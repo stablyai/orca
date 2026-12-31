@@ -7,13 +7,10 @@ import {
   type WslDistrosInUse
 } from './wsl-renderer-reask-deferrals'
 
-export {
-  broadcastWhenWslDistroRunning,
-  PREFLIGHT_WSL_DISTRO_RUNNING_CHANNEL
-} from './wsl-renderer-reask-deferrals'
+export { broadcastWhenWslDistroRunning } from './wsl-renderer-reask-deferrals'
 
 /**
- * A background read a stopped distro refused: renderers hear once it runs, so they re-ask (E9).
+ * A background read a stopped distro refused: renderers hear once it runs, so they re-ask.
  * `key` separates readers; `inUse` drops the wait once nothing could show the re-read.
  */
 export function broadcastWhenRefusedWslDistroRuns(
@@ -30,7 +27,7 @@ export function broadcastWhenRefusedWslDistroRuns(
   return Promise.resolve()
 }
 
-/** A refused background check is deferred, not done: renderers re-ask once the distro runs (E9). */
+/** A refused background check is deferred, not done: renderers re-ask once the distro runs. */
 export async function deferRefusedPreflight<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run()

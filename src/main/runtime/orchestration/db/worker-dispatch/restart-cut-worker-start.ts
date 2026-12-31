@@ -1,6 +1,6 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { WorkerDispatchRow } from '../orchestration-records'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 export const RETAINED_CHAT_BEFORE_BRIEF_STAGE = 'retained_chat_before_brief'
 
 export function chatStartBeforeBrief(worker: WorkerDispatchRow): boolean {
@@ -24,11 +24,11 @@ export function settleRestartCutWorkerStart(
   dispatchId: string,
   runtimeId: string
 ): WorkerDispatchRow | undefined {
-  const worker = db.getWorkerDispatch(dispatchId)
+  const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
   if (worker?.state !== 'starting' || worker.runtime_epoch === runtimeId) {
     return worker
   }
-  return db.markWorkerStartUnknown(
+  return db.workerDispatches.markWorkerStartUnknown(
     dispatchId,
     worker.stage,
     'The runtime restarted before worker-start reached a terminal receipt.'

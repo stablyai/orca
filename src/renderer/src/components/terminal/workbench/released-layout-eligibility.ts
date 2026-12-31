@@ -1,12 +1,12 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useAppStore } from '../../../store/index'
 import { firstOpenFileById } from '../../../store/slices/editor/tabs/workspace-editor-files'
 import { hasActiveDiffCommentDraft } from '../../diff-comments/active-diff-comment-drafts'
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
-} from '../../editor/save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isQuickCommandEditorOpen } from '../../tab-bar/quick-commands/quick-command-editor-presence'
 import { hasUnparkedEditorSlot } from './unparked-editor-slot-presence'
 

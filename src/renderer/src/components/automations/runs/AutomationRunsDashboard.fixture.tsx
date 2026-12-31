@@ -1,11 +1,18 @@
+import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { RailPageHeader, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageNav } from '@/components/rail-page/RailPageToolbar'
-import { makeAutomation, makeAutomationListRow, makeRun } from '../automations-page-fixtures'
+import {
+  makeAutomation,
+  makeAutomationListRow,
+  makeRun,
+  makeRunUsage
+} from '../automations-page-fixtures'
 import { AUTOMATIONS_FLUSH_BAND_CLASS } from '../use-automations-list-chrome'
 import {
   buildAutomationRunsDashboardEntries,
+  DEFAULT_AUTOMATION_RUNS_FILTER,
   projectAutomationRunsDashboardRun
 } from './automation-runs-dashboard-model'
 import { AutomationRunsDashboard } from './AutomationRunsDashboard'
@@ -35,7 +42,13 @@ const entriesOf = (count: number) =>
               scheduledFor: at,
               startedAt: at,
               dispatchedAt: at,
-              createdAt: at
+              createdAt: at,
+              usage:
+                index % 3 === 0
+                  ? makeRunUsage({ hasUnpricedModels: true })
+                  : index % 3 === 1
+                    ? makeRunUsage()
+                    : null
             })
           )
         })
@@ -45,6 +58,7 @@ const entriesOf = (count: number) =>
 
 // The Runs tab as AutomationsPageSurface composes it.
 function Page({ count, height }: { count: number; height: number }): React.JSX.Element {
+  const [filter, setFilter] = useState(DEFAULT_AUTOMATION_RUNS_FILTER)
   return (
     <div style={{ height }}>
       <RailPage>
@@ -65,6 +79,8 @@ function Page({ count, height }: { count: number; height: number }): React.JSX.E
             />
           }
           notice={null}
+          filter={filter}
+          onFilterChange={setFilter}
           rows={rows}
           entries={entriesOf(count)}
           failures={[]}

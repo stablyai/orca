@@ -1,6 +1,6 @@
-import { MEDIA_FILE_MIME_TYPES } from '../../../../src/shared/file-preview/media-mime-types'
+import { MEDIA_FILE_MIME_TYPES } from '#shared/file-preview/media-mime-types'
 import { OFFICE_DOCUMENT_MIME_TYPES } from '../media/mobile-file-media'
-import { compareFileNames } from '../../../../src/shared/file-listing/file-name-sort'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
 import type { UploadNode } from './mobile-file-explorer-upload-rows'
 
 export type MobileDirEntry = {
@@ -9,7 +9,7 @@ export type MobileDirEntry = {
   isSymlink?: boolean
 }
 
-export type MobileFileKind = 'text' | 'binary'
+type MobileFileKind = 'text' | 'binary'
 
 export type TreeNode = {
   id: string
@@ -24,6 +24,8 @@ export type TreeNode = {
   folder?: string
   /** Folders folded into this row, outermost first; actions target the last one. */
   folderChain?: readonly string[]
+  /** Open, and its first listing is still on the way. */
+  loading?: boolean
 }
 
 export type ToggleDirectory = (relativePath: string, folderChain?: readonly string[]) => void
@@ -40,12 +42,12 @@ export type DirectoryState = {
 
 export type DirectoryCache = Record<string, DirectoryState | undefined>
 
-export type InlineStatusNode = {
+type FolderErrorNode = {
   id: string
   relativePath: string
   depth: number
-  kind: 'loading' | 'error'
-  message?: string
+  kind: 'error'
+  message: string
 }
 
 /** Ends a part-loaded folder with "Show more". */
@@ -59,7 +61,7 @@ export type FolderPagingNode = {
 }
 
 /** A titled break in the search results, e.g. hits inside files under the name matches. */
-export type SectionNode = { id: string; relativePath: string; depth: 0; kind: 'section' }
+type SectionNode = { id: string; relativePath: string; depth: 0; kind: 'section' }
 
 /** One line inside a file that the content search matched; opens the file at that line. */
 export type ContentHitNode = {
@@ -78,7 +80,7 @@ export type ContentHitNode = {
 
 export type FileExplorerRow =
   | TreeNode
-  | InlineStatusNode
+  | FolderErrorNode
   | FolderPagingNode
   | SectionNode
   | ContentHitNode
@@ -97,6 +99,7 @@ const BINARY_EXTENSIONS = new Set([
   '.heic',
   '.ico',
   '.jpeg',
+  '.jfif',
   '.jpg',
   '.mov',
   '.mp3',
@@ -167,12 +170,7 @@ function visitDirectory(
     }
     const childState = getDirectoryCacheState(cache, tail)
     if (childState?.loading || (chain && !childState)) {
-      rows.push({
-        id: `loading:${tail}`,
-        relativePath: tail,
-        depth: depth + 1,
-        kind: 'loading'
-      })
+      node.loading = true
     } else if (childState?.error) {
       rows.push({
         id: `error:${tail}`,

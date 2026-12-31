@@ -16,7 +16,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import {
   fishRequirementViolation,
   resolveFishBinary
-} from '../../../shared/shell/testing/fish-binary-requirement'
+} from '#shared/shell/testing/fish-binary-requirement'
 import {
   buildFishVendorConfWrapperFile,
   getFishXdgDataDirsLaunchEnv

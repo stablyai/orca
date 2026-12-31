@@ -20,7 +20,7 @@ export const LEGACY_JOURNAL_RETIREMENT_REASONS = [
   'source-oversize'
 ] as const
 
-export const LEGACY_JOURNAL_RETIREMENT_OUTCOMES = [
+const LEGACY_JOURNAL_RETIREMENT_OUTCOMES = [
   // No old file, and nothing saved says this store deleted one.
   'absent',
   // Kept for now, for the reason in `defer`.
@@ -39,7 +39,7 @@ export const LEGACY_JOURNAL_RETIREMENT_OUTCOMES = [
   'proving'
 ] as const
 
-export const LEGACY_JOURNAL_RETIREMENT_ERRORS = [
+const LEGACY_JOURNAL_RETIREMENT_ERRORS = [
   'none',
   // Paused for activity, or stopped by quitting.
   'interrupted',
@@ -82,7 +82,7 @@ export const legacyJournalDeleteFailureSchema = lazyZodSchema(() =>
   })
 )
 
-export const LEGACY_JOURNAL_RETIREMENT_DEFERS = [
+const LEGACY_JOURNAL_RETIREMENT_DEFERS = [
   'none',
   // This process does not hold the profile lock, so it cannot check the store.
   'not_owner',
@@ -101,7 +101,7 @@ export const LEGACY_JOURNAL_RETIREMENT_DEFERS = [
  * Shapes builds left behind that an inventory refusal saw (`none`: neither); `unknown` for any other
  * outcome, and for refusals saved before this was recorded.
  */
-export const LEGACY_JOURNAL_RETIREMENT_ARTIFACTS = [
+const LEGACY_JOURNAL_RETIREMENT_ARTIFACTS = [
   'unknown',
   'none',
   'source_json',
@@ -119,8 +119,6 @@ const COUNT_BUCKETS = [
   '1001_10000',
   'gt_10000'
 ] as const
-export type LegacyJournalRetirementCountBucket = (typeof COUNT_BUCKETS)[number]
-
 export const LEGACY_JOURNAL_RETIREMENT_BYTES_BUCKETS = [
   'unknown',
   'lt_100mb',
@@ -176,7 +174,7 @@ export const legacyJournalRetirementSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const legacyJournalRetirementHostVersionSchema = lazyZodSchema(() =>
+const legacyJournalRetirementHostVersionSchema = lazyZodSchema(() =>
   z
     .string()
     .max(64)

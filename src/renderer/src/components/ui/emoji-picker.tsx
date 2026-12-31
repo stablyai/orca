@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
-import { getStandardEmojiShortcodeEntries } from '../../../../shared/text/emoji-shortcode-catalog'
+import { getStandardEmojiShortcodeEntries } from '#shared/text/emoji-shortcode-catalog'
 import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { cn } from '@/lib/class-names'
 import { PICKER_CONTENT_CLASS, PICKER_SCROLL_CLASS } from './picker-scroll-class'
@@ -177,7 +177,7 @@ export function EmojiPicker({
         )}
       >
         {filtered.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground/50">
+          <div className="flex h-full items-center justify-center text-muted-foreground opacity-50 forced-colors:opacity-100">
             <Search className="size-5" />
           </div>
         ) : (

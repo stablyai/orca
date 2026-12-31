@@ -1,8 +1,8 @@
 import { mayBeWslMovedRepo } from '../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   SESSION_FIELDS_PRUNED_BY_OWNER_KEY,
   sessionFieldsRemovedWithWorkspace

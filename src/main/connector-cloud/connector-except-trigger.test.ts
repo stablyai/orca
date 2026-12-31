@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
-import type { Automation } from '../../shared/automations/automation-definition'
+import { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
+import type { Automation } from '#shared/automations/automation-definition'
+import { dispatchDelivery } from './connector-deliveries'
 import { runTriggerDelivery } from './connector-triggers'
+import { fakeSeam } from './fake-connector-seam.test-fixture'
 
 const AUTOMATION: Pick<Automation, 'id' | 'bot' | 'on'> = {
   id: 'auto-1',
@@ -60,4 +62,18 @@ describe('desktop trigger delivery exceptFrom re-check', () => {
       expect.objectContaining({ source: 'linear', event: 'issue_moved', actorId: 'user-sam' })
     )
   })
+})
+
+it("marks a thread event's run with the account whose cloud brought it, so no other account gets its answer", async () => {
+  const run = vi.fn(async () => ({ id: 'run-1' }))
+  const deps = { automations: [AUTOMATION], bots: [{ id: 'agent-1' }], webhook: () => false, run }
+  const dispatched = dispatchDelivery(
+    fakeSeam().seam,
+    { account: 'user-a' },
+    { runTrigger: (delivery) => runTriggerDelivery(deps, delivery) },
+    { ...deliveryFrom('user-sam'), inThread: true },
+    () => 60_000
+  )
+  await dispatched?.done
+  expect(run).toHaveBeenCalledWith('auto-1', expect.objectContaining({ account: 'user-a' }))
 })

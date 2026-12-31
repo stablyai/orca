@@ -42,26 +42,32 @@ function forwardProjectEnvToWsl(
   }
 }
 
-export async function injectTerminalProjectEnv(args: {
-  store: unknown
+export async function resolveTerminalProjectEnv(
+  store: unknown,
   worktreeId: string | undefined
-  spawnOptions: { env?: Record<string, string> }
-  env: Record<string, string> | undefined
-}): Promise<void> {
-  if (!args.worktreeId || !hasProjectSecretStoreMethods(args.store)) {
-    return
+): Promise<Record<string, string>> {
+  if (!worktreeId || !hasProjectSecretStoreMethods(store)) {
+    return {}
   }
-  const repoId = getRepoIdFromWorktreeId(args.worktreeId)
-  const { env: projectEnv } = await resolveProjectRuntimeContext({
-    store: args.store,
-    repoId,
+  const { env } = await resolveProjectRuntimeContext({
+    store,
+    repoId: getRepoIdFromWorktreeId(worktreeId),
     principal: { kind: 'user-terminal' },
     stage: 'runtime',
     timeoutMs: 3_500
   })
-  mergeProjectEnvDefaults(projectEnv, args.spawnOptions, args.env)
+  return env
+}
+
+/** Adds the project's own variables, which never replace ones the launch already set. */
+export function injectTerminalProjectEnv(
+  projectEnv: Record<string, string>,
+  spawnOptions: { env?: Record<string, string> },
+  env: Record<string, string>
+): void {
+  mergeProjectEnvDefaults(projectEnv, spawnOptions, env)
   if (process.platform === 'win32') {
-    forwardProjectEnvToWsl(projectEnv, args.spawnOptions.env)
-    forwardProjectEnvToWsl(projectEnv, args.env)
+    forwardProjectEnvToWsl(projectEnv, spawnOptions.env)
+    forwardProjectEnvToWsl(projectEnv, env)
   }
 }

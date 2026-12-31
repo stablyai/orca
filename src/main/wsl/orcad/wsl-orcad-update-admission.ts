@@ -4,26 +4,26 @@ import {
   ORCAD_UPDATE_WSL_MOVE_RUNNING_CODE,
   type WslHostDeferredUpdate,
   type WslHostPastLiveTerminals
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { refuseOrcadHostDowngrade } from '../../managed-server/activation/orcad-host-version-admission'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import type { OrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record'
 import { readOrcadActivationRecord } from '../../managed-server/activation/orcad-activation-record-store'
 import { readOrcadActivationTransaction } from '../../managed-server/activation/orcad-activation-transaction-store'
-import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/orcad-managed-auto-update'
+import { isWaitingOrcadUpdateDeferral } from '../../managed-server/lifecycle/updates/orcad-managed-auto-update'
 import {
   managedOrcadUpdateForce,
   orcadUpdateSkipRefusal,
   planOrcadUpdateForIntent,
   type ManagedOrcadAutoUpdatePlan,
   type OrcadUpdateIntent
-} from '../../managed-server/lifecycle/orcad-managed-update-decision'
+} from '../../managed-server/lifecycle/updates/orcad-managed-update-decision'
 import {
   orcadUpdateFailureThisLaunch,
   recordOrcadUpdateFailedThisLaunch,
   type OrcadUpdateFailure,
   type OrcadUpdateFailureHost
-} from '../../managed-server/lifecycle/orcad-managed-update-failure-memory'
+} from '../../managed-server/lifecycle/updates/orcad-managed-update-failure-memory'
 import { ORCAD_ACTIVATION_POLICY_REFUSED_CODE } from '../../managed-server/activation/orcad-installed-activation'
 import {
   orcadSlotDir,
@@ -37,11 +37,14 @@ import {
   isForceableOrcadDeferral,
   managedOrcadDeployPolicy
 } from '../../managed-server/lifecycle/orcad-managed-runtime-context'
-import type { OrcadTerminalCensus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
+import {
+  orcadUpdateChatBlockers,
+  type OrcadTerminalCensus
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 type WslOrcadReadyLaunch = Extract<WslOrcadLaunch, { outcome: 'ready' }>
 
-export type WslOrcadUpdateAdmission =
+type WslOrcadUpdateAdmission =
   | {
       action: 'serve'
       version: string
@@ -53,7 +56,7 @@ export type WslOrcadUpdateAdmission =
   /** Deploy this app's build on this record. */
   | { action: 'deploy'; record: OrcadActivationRecord }
 
-export async function admitWslOrcadUpdate(args: {
+async function admitWslOrcadUpdate(args: {
   slot: OrcadSlotOptions
   record: OrcadActivationRecord
   candidateVersion: string
@@ -195,7 +198,7 @@ export function wslOrcadDeferralFailure(deployed: {
 }
 
 /** A policy refusal over a host a newer Orca runs gets its own code: an Update cannot pass it. */
-export async function wslOrcadDeferralCode(
+async function wslOrcadDeferralCode(
   slot: OrcadSlotOptions,
   deployed: { code: string; fullVersion: string },
   appVersion: string
@@ -250,7 +253,13 @@ export function wslOrcadDeployPolicy(
 /** A deferred deploy as the host row shows it, with whether its census counted no chats. */
 export async function wslOrcadDeferredUpdate(
   slot: OrcadSlotOptions,
-  deployed: { code: string; reason: string; fullVersion: string; forceable?: true },
+  deployed: {
+    code: string
+    reason: string
+    fullVersion: string
+    forceable?: true
+    firstBlockingChatTitle?: string
+  },
   appVersion: string,
   incumbent: { version: string | null; census: OrcadTerminalCensus | undefined }
 ): Promise<WslHostDeferredUpdate> {
@@ -259,10 +268,15 @@ export async function wslOrcadDeferredUpdate(
     code: await wslOrcadDeferralCode(slot, deployed, appVersion),
     reason: deployed.reason,
     incumbentVersion: incumbent.version,
+    ...(deployed.firstBlockingChatTitle
+      ? { firstBlockingChatTitle: deployed.firstBlockingChatTitle }
+      : {}),
     forceable:
       isForceableOrcadDeferral(deployed) || deployed.code === ORCAD_ACTIVATION_POLICY_REFUSED_CODE,
     // Only a counted zero lets passing live terminals proceed; older servers report no chat count.
-    ...(incumbent.census?.chatSessions === 0 ? { countedNoChats: true as const } : {}),
+    ...(incumbent.census && orcadUpdateChatBlockers(incumbent.census) === 0
+      ? { countedNoChats: true as const }
+      : {}),
     ...(incumbent.census?.incumbentStopped ? { incumbentStopped: true as const } : {})
   }
 }

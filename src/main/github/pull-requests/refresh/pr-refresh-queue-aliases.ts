@@ -1,4 +1,4 @@
-import type { GitHubPRRefreshAlias } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { GitHubPRRefreshAlias } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 /** Retire old-branch aliases when a linked-PR key survives worktree branch changes. */
 export function setLiveAlias(

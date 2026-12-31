@@ -30,6 +30,7 @@ export type OrcadHostUnavailableReason =
   | 'artifacts_unavailable'
   | 'libc_unidentified'
   | 'runtime_self_test'
+  | 'runtime_missing_library'
   | 'runtime_noexec'
   | 'windows_build_unsupported'
   | 'windows_no_extractor'
@@ -43,6 +44,7 @@ const UNAVAILABLE_BY_ERROR_NAME: Record<string, OrcadHostUnavailableReason> = {
   OrcadRemoteLaunchUnsupportedError: 'unsupported_host',
   UnidentifiedHostLibcError: 'libc_unidentified',
   RemoteNodeRuntimeSelfTestError: 'runtime_self_test',
+  RemoteNodeRuntimeMissingLibraryError: 'runtime_missing_library',
   RemoteNodeRuntimeNoexecError: 'runtime_noexec',
   RemoteWindowsBuildUnsupportedError: 'windows_build_unsupported',
   RemoteNodeRuntimeNoExtractorError: 'windows_no_extractor',
@@ -62,6 +64,7 @@ const UNAVAILABLE_BY_DEFERRAL_CODE: Record<string, OrcadHostUnavailableReason> =
 
 // Reprobed on every connect, so fixing or upgrading the host needs no new Orca version.
 const FIXABLE_ON_HOST: ReadonlySet<string> = new Set<OrcadHostUnavailableReason>([
+  'runtime_missing_library',
   'runtime_noexec',
   'windows_build_unsupported',
   'windows_no_extractor'

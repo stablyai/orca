@@ -1,16 +1,19 @@
 // Stop waking a managed orcad that keeps dying; an explicit Connect re-arms automatic starts.
-import { OrcadUnexpectedExitSchema } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
+import { OrcadUnexpectedExitSchema } from '#shared/remote-runtime/orcad-lifecycle/orcad-unexpected-exit'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import type { OrcadHealth } from '../../orcad/diagnostics/orcad-health'
 import {
   isOrcadLaunchFailure,
   orcadLaunchFailureRanProcess
 } from '../activation/orcad-launch-failure'
 import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
-import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
+import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
+import { wakeLeavingFailedBun } from './orcad-managed-bun-wake'
+import { readMachineBoot, type MachineBoot } from './orcad-machine-boot'
 import { ManagedOrcadEventWindow } from './orcad-managed-event-window'
 import { onForgetManagedOrcadAutomaticFailures } from './orcad-managed-loaded-state'
+import { trackManagedOrcadStart } from './orcad-managed-start-tracking'
 import type { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 
 export const MAX_FAILED_RUNS_PER_WINDOW = 3
@@ -97,6 +100,10 @@ export class ManagedOrcadCrashLoopBrake {
     return this.lastFailedStart.get(environmentId) ?? null
   }
 
+  recentFailures(environmentId: string): number {
+    return this.failures.recent(environmentId).length
+  }
+
   engaged(environmentId: string): boolean {
     return this.engagedHosts.has(environmentId)
   }
@@ -109,6 +116,12 @@ export class ManagedOrcadCrashLoopBrake {
     if (this.engaged(environmentId)) {
       this.engagedHosts.set(environmentId, detail)
     }
+  }
+
+  /** The next server's report of the run that ended belongs to the Bun build just left. */
+  forgetBunFailures(environmentId: string): void {
+    this.forget(environmentId)
+    this.countedFailedStarts.add(environmentId)
   }
 
   forget(environmentId: string): void {
@@ -132,9 +145,6 @@ export class ManagedOrcadCrashLoopBrake {
     }
   }
 }
-
-/** Seconds come from the host's own clock, so desktop clock skew never enters the comparison. */
-type MachineBoot = { bootId: string; machine: string; bootedAt: number; readAt: number }
 
 const brake = new ManagedOrcadCrashLoopBrake()
 
@@ -175,6 +185,10 @@ export function wakeManagedOrcadUnlessCrashLooping(
     return wakeUnlessEngaged(environmentId, epoch, hostLabel, slot, onStarting)
   })()
   wakes.set(environmentId, wake)
+  trackManagedOrcadStart(
+    environmentId,
+    wake.then(({ outcome }) => outcome === 'started' || outcome === 'not-activated')
+  )
   void wake
     .catch(() => {})
     .finally(() => {
@@ -186,6 +200,18 @@ export function wakeManagedOrcadUnlessCrashLooping(
 }
 
 async function wakeUnlessEngaged(
+  environmentId: string,
+  epoch: number,
+  hostLabel: string,
+  slot: ManagedOrcadSlot,
+  onStarting?: () => void
+): Promise<BrakedWake> {
+  return wakeLeavingFailedBun(brake, { environmentId, epoch, hostLabel, slot }, (budget) =>
+    wakeWithinBudget(environmentId, budget, hostLabel, slot, onStarting)
+  )
+}
+
+async function wakeWithinBudget(
   environmentId: string,
   epoch: number,
   hostLabel: string,
@@ -235,34 +261,6 @@ async function recordLatchedBoot(environmentId: string, slot: ManagedOrcadSlot):
     brake.setLatchedBoot(environmentId, await readMachineBoot(slot))
   }
 }
-
-/** Linux only; null elsewhere or when any part is missing. */
-async function readMachineBoot(slot: ManagedOrcadSlot): Promise<MachineBoot | null> {
-  if (isWindowsRemoteHost(slot.host)) {
-    return null
-  }
-  try {
-    const { execOrcadRemote } = await import('../install/orcad-remote-runtime-control')
-    const lines = (await execOrcadRemote(slot, ORCAD_MACHINE_BOOT_COMMAND)).trim().split('\n')
-    const [bootId, hostname, machineId, bootedAt, readAt] = lines.map((line) => line.trim())
-    const seconds = (value: string | undefined): number | null =>
-      value && /^\d+$/.test(value) ? Number(value) : null
-    const booted = seconds(bootedAt)
-    const read = seconds(readAt)
-    return lines.length === 5 && bootId && hostname && machineId && booted !== null && read !== null
-      ? { bootId, machine: `${hostname}\n${machineId}`, bootedAt: booted, readAt: read }
-      : null
-  } catch {
-    return null
-  }
-}
-
-/** Exported for its shell test. */
-export const ORCAD_MACHINE_BOOT_COMMAND =
-  '{ cat /proc/sys/kernel/random/boot_id && uname -n && cat /etc/machine-id && ' +
-  // Builtins: minimal distros ship no awk (#65477).
-  'while read -r orcad_key orcad_value; do if [ "$orcad_key" = btime ]; then ' +
-  'printf "%s\\n" "$orcad_value"; break; fi; done < /proc/stat && date +%s; } 2>/dev/null || :'
 
 /**
  * A served run releases orcad.lock on a clean exit. A reboot ends every run, but only a new boot of

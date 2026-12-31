@@ -1,19 +1,27 @@
 import { readAgentHookAdmissionPhase } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { pendingAgentHookBirthProof } from '../../../agent-hooks/installation/agent-hook-birth-proof'
-import { preModeChatGetsFullAccess } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { preModeChatGetsFullAccess } from '#shared/agent-launch/permissions/pre-mode-chat-full-access'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { StructuredAgentSessionRuntimeDeps } from '../installation/structured-agent-session-runtime-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { nativeChatShowsPromptSuggestions } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import {
+  nativeChatShowsPromptSuggestions,
+  nativeChatUsesSidecarPromptSuggestions
+} from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-servers/codex-shared-server-rollout'
 
 /** Per-agent chat gates read from this host's current settings. */
 export function structuredAgentSettingGates(
   getSettings: () => ReturnType<RuntimeStore['getSettings']>,
-  onSettingsChanged?: (
-    listener: Parameters<NonNullable<RuntimeStore['onSettingsChanged']>>[0]
-  ) => (() => void) | undefined
+  options?: {
+    onSettingsChanged?: (
+      ...args: Parameters<NonNullable<RuntimeStore['onSettingsChanged']>>
+    ) => (() => void) | undefined
+    getAgentEnvResolvers?: NonNullable<
+      StructuredAgentSessionRuntimeDeps['sidecarPromptSuggestions']
+    >['getAgentEnvResolvers']
+  }
 ): Pick<
   StructuredAgentSessionRuntimeDeps,
   | 'resolveAgentFullAccess'
@@ -21,6 +29,7 @@ export function structuredAgentSettingGates(
   | 'nativeChatBackgroundCompaction'
   | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
+  | 'sidecarPromptSuggestions'
   | 'transientRecovery'
   | 'sharedCodexServers'
 > {
@@ -41,10 +50,18 @@ export function structuredAgentSettingGates(
       }
     },
     nativeChatPromptSuggestions: () => nativeChatShowsPromptSuggestions(getSettings()),
+    sidecarPromptSuggestions: {
+      isEnabled: () => nativeChatUsesSidecarPromptSuggestions(getSettings()),
+      getSettings: () => getSettings(),
+      ...(options?.onSettingsChanged ? { onSettingsChanged: options.onSettingsChanged } : {}),
+      ...(options?.getAgentEnvResolvers
+        ? { getAgentEnvResolvers: options.getAgentEnvResolvers }
+        : {})
+    },
     transientRecovery: {
       enabled: () => getSettings().nativeChatAutoContinueOnTransientError === true,
       onDisabled: (listener) =>
-        onSettingsChanged?.((updates) => {
+        options?.onSettingsChanged?.((updates) => {
           if (updates.nativeChatAutoContinueOnTransientError === false) {
             listener()
           }

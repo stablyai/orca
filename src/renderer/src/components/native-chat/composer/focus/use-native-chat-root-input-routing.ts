@@ -1,4 +1,4 @@
-import { nativeChatComposerDestination } from './native-chat-composer-destination'
+import { nativeChatComposerDestination } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 import {
   useCallback,
   useEffect,
@@ -13,13 +13,15 @@ import {
   isNativeChatRedirectPaused,
   ownsNativeChatKeys,
   shouldFocusNativeChatPaneFromPointerTarget
-} from './native-chat-typing-redirect'
+} from '@/lib/text-input/focus/native-chat-typing-redirect'
 import {
   useNativeChatComposerRevealFocus,
   type NativeChatComposerRevealFocusArgs
 } from './use-native-chat-composer-reveal-focus'
-import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '../../subagents/native-chat-open-subagent'
+import { NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
+// A question card above a message box that stays: once clicked, it gets the keys.
+const CARD_TAKES_KEYS_SELECTOR = '[data-native-chat-question-takes-keys]'
 const SHEET_SELECTOR = `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
 
 /** A subagent sheet covers the composer, so typing must not reach it. */
@@ -109,7 +111,9 @@ export function useNativeChatRootInputRouting(
       ) {
         routeNativeChatRootKeyToInput(
           event,
-          nativeChatComposerDestination(rootRef.current, composerRef.current),
+          event.target instanceof Element && event.target.closest(CARD_TAKES_KEYS_SELECTOR)
+            ? null
+            : nativeChatComposerDestination(rootRef.current, composerRef.current),
           questionAnswerInputRef.current
         )
       }

@@ -2,8 +2,8 @@ import {
   shouldHideWorkspaceCleanupCandidate,
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupDismissal
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 
 /** Adds or drops the `dismissed` blocker so it matches `dismissals`. */
 export function applyWorkspaceCleanupDismissal(

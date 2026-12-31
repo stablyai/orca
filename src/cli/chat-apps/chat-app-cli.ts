@@ -1,7 +1,7 @@
 // Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): dispatch, attach, and errors.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { isRefOf } from '../../shared/connector-place-names'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { isRefOf } from '#shared/connector-place-names'
 import {
   CHAT_APPS,
   CORE_CHAT_VERBS,
@@ -9,7 +9,7 @@ import {
   wrongSourceRefusal,
   type ChatAppSource,
   type CoreChatVerb
-} from '../../shared/connectors/chat-app-registry'
+} from '#shared/connectors/chat-app-registry'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -27,24 +27,22 @@ import {
   formatSaved,
   refViewLine,
   type ActionResult,
-  type MessageFile,
   type RefView
 } from './chat-app-format'
 
 export {
   coreChatActionArgs,
   formatCoreActionResult,
-  formatSaved,
   readMessageText,
   refViewLine,
   type ActionResult,
-  type CoreNonAttachVerb,
-  type MessageFile,
   type RefView
 }
 
 // The host retries an unavailable cloud itself, waiting out Retry-After.
 const ACT_TIMEOUT_MS = 180_000
+// The host itself uploads a local file, and may try a refused picture again as a document.
+const LOCAL_FILE_TIMEOUT_MS = 600_000
 
 export type ActResponse =
   | { ok: true; result: ActionResult }
@@ -52,13 +50,13 @@ export type ActResponse =
 
 export type ChatActParams = {
   sessionId: string
-  source?: ChatAppSource
+  source?: ChatAppSource | 'plugin'
   verb: string
   ref?: string
   args: ConnectorActionArgs
 }
 
-export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
+type ChatAppCliRegistration<ExtraVerb extends string = never> = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: readonly CoreChatVerb[]
@@ -91,8 +89,12 @@ function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
   return verb !== 'attach' && isCoreChatVerb(verb)
 }
 
-export function refuseWrongSource(source: ChatAppSource, input: string | undefined): void {
-  const refusal = wrongSourceRefusal(source, input)
+function refuseWrongSource(
+  source: ChatAppSource,
+  input: string | undefined,
+  options?: { findsNames: boolean }
+): void {
+  const refusal = wrongSourceRefusal(source, input, options)
   if (refusal !== null) {
     throw new RuntimeClientError(refusal.code, refusal.message)
   }
@@ -114,11 +116,15 @@ export function botSessionIdFor(command: string): string {
 export async function callChatAct(
   client: HandlerContext['client'],
   params: ChatActParams,
-  options?: { command?: string; explainRefusal?: ChatAppCliRegistration['explainRefusal'] }
+  options?: {
+    command?: string
+    explainRefusal?: ChatAppCliRegistration['explainRefusal']
+    timeoutMs?: number
+  }
 ) {
   const noBotMessage = notBotSessionMessage(options?.command ?? params.source ?? 'slack')
   const answer = await client
-    .call<ActResponse>('connector.act', params, { timeoutMs: ACT_TIMEOUT_MS })
+    .call<ActResponse>('connector.act', params, { timeoutMs: options?.timeoutMs ?? ACT_TIMEOUT_MS })
     .catch((error: unknown) => {
       if (error instanceof RuntimeClientError && error.code === 'not_a_bot_session') {
         throw new RuntimeClientError(error.code, noBotMessage)
@@ -190,6 +196,13 @@ function localFileAttach<ExtraVerb extends string>(
     const sessionId = botSessionIdFor(reg.command)
     const ref = getRequiredStringFlag(flags, 'ref')
     refuseWrongSource(reg.source, ref)
+    // The host opens the path itself, so another computer's file would go in its place.
+    if (client.isRemote) {
+      throw new RuntimeClientError(
+        'invalid_environment',
+        `Attaching ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host. Run the command there, with a file on that machine. Nothing sent.`
+      )
+    }
     const file = await localFile(cwd, getRequiredStringFlag(flags, 'file'))
     const text = await readMessageText(flags, cwd, false)
     const posted = await callChatAct(
@@ -206,7 +219,11 @@ function localFileAttach<ExtraVerb extends string>(
           postId: newPostId()
         }
       },
-      { command: reg.command, explainRefusal: reg.explainRefusal }
+      {
+        command: reg.command,
+        explainRefusal: reg.explainRefusal,
+        timeoutMs: LOCAL_FILE_TIMEOUT_MS
+      }
     )
     printResult(posted, json, (value) =>
       reg.formatResult
@@ -228,14 +245,16 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
       const ref = reg.refOf
         ? reg.refOf(verb, flags, refFlag)
         : getRequiredStringFlag(flags, refFlag)
-      refuseWrongSource(reg.source, ref)
+      // find takes a name, and a channel may be called ENG-42.
+      refuseWrongSource(reg.source, ref, { findsNames: verb === 'find' })
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)
         : isCoreNonAttachVerb(verb)
           ? await coreChatActionArgs(verb, flags, cwd)
           : {}
-      if (args.download && isLocalChatAppSource(reg.source) && client.isRemote) {
+      const isLocal = isLocalChatAppSource(reg.source)
+      if (args.download && isLocal && client.isRemote) {
         throw new RuntimeClientError(
           'invalid_environment',
           `Downloading ${CHAT_APPS[reg.source].label} files only works on the machine running the Orca host.`
@@ -253,7 +272,10 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           command: reg.command,
           explainRefusal: (params, failure) =>
             reg.explainRefusal?.(params, failure) ??
-            (params.verb === 'read' && params.args.download && failure.refusal === 'unsupported'
+            (isLocal &&
+            params.verb === 'read' &&
+            params.args.download &&
+            failure.refusal === 'unsupported'
               ? oldAppDownloadError()
               : null)
         }
@@ -267,17 +289,23 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           filePath: _path,
           ...file
         } = result.download
-        const download = isLocalChatAppSource(reg.source)
-          ? result.download
-          : { ...result.download, filePath: undefined }
-        const savedTo = await saveDownload(cwd, out, download)
+        const download = isLocal ? result.download : { ...result.download, filePath: undefined }
+        const savedTo = await saveDownload(cwd, out, download, undefined, {
+          command: reg.command,
+          label: CHAT_APPS[reg.source].label
+        })
         printResult({ ...answer, result: { ...result, download: file, savedTo } }, json, () =>
           formatSaved(file, savedTo)
         )
         return
       }
       if (args.download) {
-        throw oldAppDownloadError()
+        throw isLocal
+          ? oldAppDownloadError()
+          : new RuntimeClientError(
+              'cloud_lacks_direct_files',
+              "Orca Cloud didn't send the file; nothing was saved."
+            )
       }
       const shown = result.matches
         ? { ...result, matches: result.matches.filter((match) => isRefOf(reg.source, match.ref)) }
@@ -287,7 +315,9 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
           ? reg.formatResult(verb, value)
           : isCoreChatVerb(verb)
             ? formatCoreActionResult(verb, value, { formatFindLine: reg.formatFindLine })
-            : 'Done.'
+            : value.target
+              ? refViewLine(value.target)
+              : 'Done.'
       )
     }
   }

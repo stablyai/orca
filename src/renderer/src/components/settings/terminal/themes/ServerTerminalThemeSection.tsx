@@ -1,15 +1,13 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useMemo, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import {
-  readHostOwnedSetting,
-  type HostOwnedSettings
-} from '../../../../../../shared/settings/host-owned-settings'
-import type { TerminalThemeSlot } from '../../../../../../shared/terminal-themes/terminal-color-overrides'
-import { TERMINAL_THEME_CATALOG } from '../../../../../../shared/terminal-themes/terminal-theme-catalog'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { readHostOwnedSetting, type HostOwnedSettings } from '#shared/settings/host-owned-settings'
+import type { TerminalThemeSlot } from '#shared/terminal-themes/terminal-color-overrides'
+import { TERMINAL_THEME_CATALOG } from '#shared/terminal-themes/terminal-theme-catalog'
 import {
   DEFAULT_TERMINAL_THEME_DARK,
   DEFAULT_TERMINAL_THEME_LIGHT
-} from '../../../../../../shared/terminal-themes/terminal-theme-defaults'
+} from '#shared/terminal-themes/terminal-theme-defaults'
 import { getAvailableTerminalThemeOptions } from '@/lib/terminal/appearance/terminal-theme'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -19,13 +17,12 @@ import {
   SettingsSwitchRow
 } from '../../form-controls/SettingsFormControls'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
-import type { SettingsHostScope } from '../../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,
   useServerSettingValue,
-  useSettingsHostLabel,
-  type HostSettingsReply
+  useSettingsHostLabel
 } from '../../host-scope/use-host-setting'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
@@ -205,10 +202,10 @@ export function ServerTerminalThemeSection({
         title={t('auto.components.settings.TerminalThemeSections.2318e07c68', 'Theme mode')}
         keywords={searchKeywords(
           [
-            { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-            { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
-            { key: 'auto.components.settings.terminal.search.f785374072', fallback: 'dark' },
-            { key: 'auto.components.settings.terminal.search.411229c636', fallback: 'light' }
+            ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+            ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+            ['auto.components.settings.terminal.search.f785374072', 'dark'],
+            ['auto.components.settings.terminal.search.411229c636', 'light']
           ],
           t
         )}
@@ -248,17 +245,14 @@ export function ServerTerminalThemeSection({
           )}
           keywords={searchKeywords(
             [
-              { key: 'auto.components.settings.terminal.search.f66a7cf715', fallback: 'terminal' },
-              {
-                key: 'auto.components.settings.terminal.search.da864e6cec',
-                fallback: 'light mode'
-              },
-              { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
-              {
-                key: 'auto.components.settings.terminal.search.match_dark_mode_title',
-                fallback: 'Match dark mode',
-                aliases: ['match dark']
-              }
+              ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+              ['auto.components.settings.terminal.search.da864e6cec', 'light mode'],
+              ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+              [
+                'auto.components.settings.terminal.search.match_dark_mode_title',
+                'Match dark mode',
+                { aliases: ['match dark'] }
+              ]
             ],
             t
           )}
@@ -311,14 +305,11 @@ export function ServerTerminalThemeSection({
             description={pickerDescription}
             keywords={searchKeywords(
               [
-                {
-                  key: 'auto.components.settings.terminal.search.f66a7cf715',
-                  fallback: 'terminal'
-                },
-                { key: 'auto.components.settings.terminal.search.0ce176909a', fallback: 'theme' },
-                { key: 'auto.components.settings.terminal.search.f785374072', fallback: 'dark' },
-                { key: 'auto.components.settings.terminal.search.411229c636', fallback: 'light' },
-                { key: 'auto.components.settings.terminal.search.7718d70356', fallback: 'preview' }
+                ['auto.components.settings.terminal.search.f66a7cf715', 'terminal'],
+                ['auto.components.settings.terminal.search.0ce176909a', 'theme'],
+                ['auto.components.settings.terminal.search.f785374072', 'dark'],
+                ['auto.components.settings.terminal.search.411229c636', 'light'],
+                ['auto.components.settings.terminal.search.7718d70356', 'preview']
               ],
               t
             )}

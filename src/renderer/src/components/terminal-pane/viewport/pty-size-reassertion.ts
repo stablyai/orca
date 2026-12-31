@@ -1,6 +1,6 @@
-export type PtySizeReassertionDimensions = { cols: number; rows: number }
+type PtySizeReassertionDimensions = { cols: number; rows: number }
 
-export type PtySizeReassertionOptions = {
+type PtySizeReassertionOptions = {
   isDisposed: () => boolean
   getPtyId: () => string | null
   isRemotePtyId: (ptyId: string) => boolean

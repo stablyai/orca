@@ -8,6 +8,7 @@ import {
   latestStructuredAgentSessionUserItem
 } from '../../../../shared/agent-session/requests/structured-agent-session-latest-request'
 import { codexTransientTurnError } from '../../../codex/app-server/codex-transient-turn-error'
+import type { JournalOperationWindowAnchors } from '../../agent-session-journal/operation-window/journal-domain-operation-window'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionTransientRecovery } from './structured-agent-session-transient-recovery'
@@ -18,6 +19,13 @@ import type { StructuredConversationCommandController } from '../operations/stru
 export const TRANSIENT_RECOVERY_CALLER = 'trusted-local:transient-error-continuation'
 export const TRANSIENT_RECOVERY_MESSAGE =
   'Continue the previous task. Orca sent this automatically after a temporary provider error. Check the last action and its result before repeating any work.'
+
+/** `generation()` lists only unfinished work, so it never holds the failed turn this decides on. */
+const LATEST_TURN_WINDOW: JournalOperationWindowAnchors = {
+  latestTurns: 1,
+  withoutToolOutput: true,
+  withoutReasoning: true
+}
 
 /** Runs on the execution host, so hidden chats and paired clients share exactly one retry budget. */
 export function wireTransientRecovery(
@@ -54,7 +62,9 @@ export function wireTransientRecovery(
       ) {
         return null
       }
-      const { items, submissions, cursor } = await session.journal.reads.generation()
+      const { items, submissions, cursor } = (
+        await session.journal.reads.operationWindow(LATEST_TURN_WINDOW)
+      ).snapshot
       const request = latestStructuredAgentSessionRequest(items, submissions)
       if (request?.kind !== 'turn' || request.turnState === 'running') {
         return null
@@ -87,7 +97,9 @@ export function wireTransientRecovery(
       if (!record || !session) {
         return false
       }
-      const { items, submissions } = await session.journal.reads.generation()
+      const { items, submissions } = (
+        await session.journal.reads.operationWindow(LATEST_TURN_WINDOW)
+      ).snapshot
       const request = latestStructuredAgentSessionRequest(items, submissions)
       const turn = items.find((item) => readAgentJournalTurn(item.body)?.turnId === request?.id)
       const opener = turn && structuredAgentTurnAnchors(items, submissions).get(turn.itemId)
@@ -147,6 +159,10 @@ export function createTransientRecoveryMutationDelegates(
       recovery().beforeUserAction(args[1].envelope.sessionId, () =>
         mutations.setTargetSelection(...args)
       ),
+    applyLaunchOptionsBatch: (...args: Parameters<typeof mutations.applyLaunchOptionsBatch>) => {
+      args[0].forEach((sessionId) => recovery().cancel(sessionId))
+      return mutations.applyLaunchOptionsBatch(...args)
+    },
     changeThreadGoal: (...args: Parameters<typeof mutations.changeThreadGoal>) =>
       recovery().beforeUserAction(args[1].envelope.sessionId, () =>
         mutations.changeThreadGoal(...args)

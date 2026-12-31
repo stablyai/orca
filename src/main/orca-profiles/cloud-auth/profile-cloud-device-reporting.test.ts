@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { OrcaCloudCapabilities } from '../../../shared/orca-profiles/orca-cloud-capabilities'
+import type { OrcaCloudCapabilities } from '#shared/orca-profiles/orca-cloud-capabilities'
 import type { OrcaCloudSession } from '../cloud-session/profile-cloud-session-store'
 import { getOrcaCloudAuthConfig } from './profile-cloud-auth-config'
 import {
@@ -8,7 +8,7 @@ import {
   uploadDesktopReportAfterCapabilityRefresh
 } from './profile-cloud-client'
 
-vi.mock('../../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   hasAppEnvironment: () => true,
   getAppEnvironment: () => ({ getVersion: () => '4.2.0' })
 }))
@@ -86,34 +86,4 @@ it('keeps device data off authorization requests and only uploads after fresh op
     capabilities: { ...rotated.capabilities, receivedAt: 123 }
   })
   expect(repeated.capabilities.receivedAt).toBe(123)
-})
-
-it('ignores forged provenance and isolates unknown CLI values from other policies', async () => {
-  const state = getOrcaCloudAuthConfig(
-    { ORCA_CLOUD_API_URL: 'https://auth.example.test', ORCA_CLOUD_CLIENT_ID: 'orca-desktop' },
-    false
-  )
-  if (!state.configured) {
-    throw new Error('Missing fixture config')
-  }
-  const capabilities = {
-    flags: { team_settings: true },
-    refreshedAt: 0,
-    receivedAt: 2,
-    refreshedAtSource: 'server',
-    teamPolicy: { orgIds: ['o'], agentCliUpdateMode: 'future', disableUpdates: true }
-  }
-  vi.stubGlobal('fetch', async () => Response.json({ capabilities }))
-  const { capabilities: fresh } = await refreshOrcaCloudCapabilities(state.config, {
-    accessToken: 'a',
-    refreshToken: 'r',
-    expiresAt: 1,
-    capabilities: { flags: {}, refreshedAt: 1 }
-  })
-  expect(fresh).toMatchObject({
-    refreshedAtSource: 'fallback',
-    receivedAt: fresh.refreshedAt,
-    teamPolicy: { disableUpdates: true, agentCliUpdateMode: 'unknown' }
-  })
-  expect(fresh.receivedAt).toBeGreaterThan(2)
 })

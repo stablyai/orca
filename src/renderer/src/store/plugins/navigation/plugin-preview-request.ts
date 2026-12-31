@@ -4,11 +4,11 @@ import { toast } from 'sonner'
 import {
   parsePluginInstallLink,
   type PluginInstallLink
-} from '../../../../../shared/plugins/catalog/plugin-install-link'
-import type { PluginMarketplaceGitSource } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-install-link'
+import type { PluginMarketplaceGitSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
-import type { PluginFilterKind } from '@/components/plugins/list/plugin-list-filter'
+import type { PluginFilterKind } from './plugin-filter-kind'
 
 type PluginPreviewRequest = { marketplaceSourceId: string; pluginKey: string }
 /** A linked catalog awaiting the user's "Add catalog?" answer; nothing is fetched before it. */

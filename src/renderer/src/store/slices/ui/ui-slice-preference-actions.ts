@@ -2,7 +2,7 @@ import {
   DEFAULT_STATUS_BAR_USAGE_FORMAT,
   normalizeStatusBarUsageFormat
 } from '../../../../../shared/status-bar/status-bar-usage-format'
-import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
+import type { UISlice } from './ui-slice-contract'
 import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import { workspaceHostScopeForVisibleHosts } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { createAgentsViewPreferenceActions } from './ui-slice-agents-view-preference-actions'
@@ -44,9 +44,19 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
+import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 /** Builds preference defaults and setters for the UI slice, leaving durable writes to the persistence layer. */
-export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Partial<UISlice> {
+export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
+  // Toggles made while the remote sync code loads keep click order, so the last one wins.
+  const syncRemoteAntigravityToggle = createLazyActionGroup(
+    () => import('./remote-antigravity-usage-toggle-sync'),
+    'remote-antigravity-usage-toggle-sync'
+  )(
+    (sync) => sync.scheduleRemoteAntigravityUsageToggleSync,
+    (error) => console.error('Failed to sync the Antigravity usage toggle:', error)
+  )
   return {
     gitGraphFiltersByWorktree: {},
     sidebarBody: 'workspaces',
@@ -255,18 +265,16 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
       set({ statusBarItems: updated })
       const persisted = window.api.ui.set({ statusBarItems: updated }).catch(console.error)
       if (item === 'antigravity') {
-        // Target the hosts focused at click time; the remote sync code loads on first toggle.
-        const clicked = get()
-        void import('./remote-antigravity-usage-toggle-sync')
-          .then(({ scheduleRemoteAntigravityUsageToggleSync }) =>
-            scheduleRemoteAntigravityUsageToggleSync(get, persisted, enabled, clicked)
-          )
-          .catch(console.error)
+        // Pass the state at click time, which names the focused host.
+        void syncRemoteAntigravityToggle(get, persisted, enabled, get()).catch(console.error)
       }
     },
 
     agentDashboardDrawerOpen: false,
     setAgentDashboardDrawerOpen: (open) => set({ agentDashboardDrawerOpen: open }),
+    agentDashboardDialogWorktreeId: null,
+    setAgentDashboardDialogWorktreeId: (worktreeId) =>
+      set({ agentDashboardDialogWorktreeId: worktreeId }),
     statusBarVisible: true,
     setStatusBarVisible: (v) => {
       window.api.ui.set({ statusBarVisible: v }).catch(console.error)
@@ -275,17 +283,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     setUsagePercentageDisplay: (display) => {
       const normalized = normalizeUsagePercentageDisplay(display)
-      // Why: changing the control is the discovery path, so permanently dismiss the one-time change notice.
-      window.api.ui
-        .set({
-          usagePercentageDisplay: normalized,
-          usagePercentageDisplayChangeNoticeDismissed: true
-        })
-        .catch(console.error)
-      set({
-        usagePercentageDisplay: normalized,
-        usagePercentageDisplayChangeNoticeDismissed: true
-      })
+      window.api.ui.set({ usagePercentageDisplay: normalized }).catch(console.error)
+      set({ usagePercentageDisplay: normalized })
     },
     statusBarUsageFormat: { ...DEFAULT_STATUS_BAR_USAGE_FORMAT },
     setStatusBarUsageFormat: (format) => {
@@ -302,15 +301,8 @@ export function createUiPreferenceActions(set: UISliceSet, get: UISliceGet): Par
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)
-      // Why: choosing either mode discovers the selector; old hosts never arm the new notice.
-      const updates = {
-        statusBarUsageMode: normalized,
-        ...(!get().statusBarCompactChangeNoticeDismissed
-          ? { statusBarCompactChangeNoticeDismissed: true }
-          : {})
-      }
-      window.api.ui.set(updates).catch(console.error)
-      set(updates)
+      window.api.ui.set({ statusBarUsageMode: normalized }).catch(console.error)
+      set({ statusBarUsageMode: normalized })
     }
   }
 }

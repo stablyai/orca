@@ -1,5 +1,5 @@
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
-import { agentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { agentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { CLAUDE_STRUCTURED_AGENT } from '../claude-structured-agent-definition'
 import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { randomUUID } from 'node:crypto'
@@ -8,8 +8,9 @@ import type {
   AgentSessionAcquisition,
   StructuredAgentSessionAcquireInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { claudeBackgroundUsageRecorder } from '../../../usage/background-run-usage'
 import { claudeProviderHandleLink } from '../lifecycle/claude-structured-owner-identity'
-import { claudeProviderHandleLeafUuid } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { claudeProviderHandleLeafUuid } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry'
 import type { ClaudeJournalTranslator } from '../journal/claude-journal-translator-contract'
 import type {
@@ -22,10 +23,12 @@ import type {
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import { ClaudeBackgroundTaskTracker } from '../../background-tasks/claude-background-task-tracker'
 import { ClaudeChildWorkDecoder } from '../../child-work/claude-child-work-decoder'
+import { ClaudeLiveSchedules } from '../../child-work/claude-live-schedules'
 import { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
 import type { ClaudeAcquisitionLaunch } from '../launch/claude-structured-acquisition-launch'
 import type { ClaudeNamingGeneration } from '../../conversation-naming/claude-naming-generation'
+import { adoptClaudeModelCommand, endedClaudeModelCommand } from '../turns/claude-model-command'
 import { readClaudeStartupFacts } from './claude-structured-session-startup'
 import { isClaudeNoLoginStartFailure } from './claude-structured-init-proof'
 import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from './claude-external-auth'
@@ -118,6 +121,7 @@ export function createClaudeSessionPublication(input: {
   >
 }): { acquisition: AgentSessionAcquisition; session: ClaudeSession } {
   const acquisitionGeneration = mintClaudeAcquisitionGeneration(input.deps)
+  const childWork = new ClaudeChildWorkDecoder(input.translator?.taskInvocations)
   const linkId = input.deps.mintLinkId?.()
   const link = claudeProviderHandleLink({
     sessionId: input.launch.providerSessionId,
@@ -182,8 +186,11 @@ export function createClaudeSessionPublication(input: {
       dispatchWaiters: [],
       retiredDispatchWaiters: [],
       replayContentFallbackBlocked: false,
-      backgroundTasks: new ClaudeBackgroundTaskTracker(),
-      childWork: new ClaudeChildWorkDecoder(input.translator?.taskInvocations),
+      backgroundTasks: new ClaudeBackgroundTaskTracker(undefined, (id) =>
+        childWork.workflowMembers.has(id)
+      ),
+      childWork,
+      schedules: new ClaudeLiveSchedules(kept !== null || !!input.launch.options?.resume),
       // An unread catalog is unavailable, not empty.
       commands: new ClaudeSlashCommandCatalog(),
       dispatchSequence: 0,
@@ -201,7 +208,9 @@ export function createClaudeSessionPublication(input: {
         )
       ),
       fastModeAtStart: false,
-      ...(input.launch.readOnly ? { readOnly: true } : {}),
+      ...(input.launch.readOnly
+        ? { readOnly: true, recordUsage: claudeBackgroundUsageRecorder(input.launch.cwd) }
+        : {}),
       translator: input.translator,
       delivery: input.delivery,
       events: input.request.events,
@@ -223,6 +232,8 @@ export function reportClaudeOptions(
   callbacks: ClaudeAcquireCallbacks
 ): void {
   const sessionId = input.identity.sessionId
+  const command = endedClaudeModelCommand(session)
+  let commandSelection: ReturnType<typeof adoptClaudeModelCommand>
   void refreshClaudeStructuredSessionOptions(
     session,
     timeoutMs,
@@ -231,12 +242,16 @@ export function reportClaudeOptions(
       callbacks.deliver(attempt, sessionId, () =>
         callbacks.emit(session, input.events, {
           type: 'options-reported',
+          ...(commandSelection ? { commandSelection } : {}),
           sessionId,
           fence: session.fence,
           acquisitionGeneration: session.acquisitionGeneration,
           reportedOptions: options.current
         })
-      )
+      ),
+    (settings) => {
+      commandSelection = command && adoptClaudeModelCommand(session, command, settings)
+    }
   ).catch(() => {})
 }
 

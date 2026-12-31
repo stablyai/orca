@@ -1,13 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import type { Store } from '../../persistence/loading-store/store'
-import { botToolsPath } from '../../bots/bot-tools-path'
+import { botToolsPath } from '../../bots/tools/bot-tools-path'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
   setPluginInstallServicesForRpc,
   setPluginServiceForRpc,
   setPluginViewForRpc
 } from '../../runtime/rpc/methods/plugins/plugin-rpc-slots'
+import { isRecord } from '#shared/validation/record'
 
 const DISABLED_MCP_SYNC_RETRY_BASE_MS = 30_000
 const DISABLED_MCP_SYNC_RETRY_MAX_MS = 15 * 60_000
@@ -41,8 +42,8 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
   if (!runtime) {
     return null
   }
-  const ended = runtime
-    .listAutomationsForScope({})
+  const ended = runtime.parts.commands.automations
+    .listForScope({})
     .automations.filter(
       (automation) =>
         automation.createdBy?.kind === 'plugin' && automation.createdBy.endedAt === undefined
@@ -51,8 +52,8 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
     return null
   }
   const endedAt = Date.now()
-  return runtime
-    .updateAutomations(
+  return runtime.parts.commands.automations
+    .updateMany(
       ended.map((automation) => ({
         id: automation.id,
         updates: {
@@ -69,10 +70,6 @@ export function reconcileDisabledPluginAutomations(core: DesktopCore): Promise<v
         }
       }
     })
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Checks parsed host-list metadata so valid JSON unicode escapes like `"pl\u0075gin"` never bypass cleanup. */
@@ -184,7 +181,7 @@ export function startDisabledPluginMcpServerReconciliation(
       )
       // Always notify/reconcile once the write landed, even if lazy init aborted the signal mid-write.
       if (result.wrote && !isDisposed()) {
-        core.runtime?.notifyMcpServersChanged()
+        core.runtime?.parts.events.notifyMcpServersChanged()
         void sharedMcpProcesses.reconcile(folder).catch(() => {})
       }
       if (!result.settled && isDisabledIdle()) {

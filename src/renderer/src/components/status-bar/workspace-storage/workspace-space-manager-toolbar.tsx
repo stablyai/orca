@@ -2,7 +2,7 @@ import { Check, Trash2 } from 'lucide-react'
 import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceSpaceSortKey } from './manager/workspace-space-presentation'
 import type { useWorkspaceSpaceManagerPanel } from './manager/use-workspace-space-manager-panel'
@@ -131,6 +131,7 @@ export function WorkspaceSpaceManagerToolbar({
             variant={onlyDeletable ? 'secondary' : 'outline'}
             size="sm"
             onClick={() => setOnlyDeletable((current) => !current)}
+            aria-pressed={onlyDeletable}
             className="w-24"
             aria-label={t(
               'auto.components.status.bar.WorkspaceSpaceManagerPanel.81aaf1de65',

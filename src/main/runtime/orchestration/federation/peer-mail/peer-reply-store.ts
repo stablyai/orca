@@ -1,7 +1,7 @@
 import { BOT_ANSWER_CORRECTION } from '../../../rpc/methods/orchestration/messaging/bot-request-answer'
 import type { z } from 'zod'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { PeerMailRelayPayload } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { PeerMailRelayPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import { resolveBareOrchestrationRecipient } from '../../../rpc/methods/orchestration/messaging/recipient-routing'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { PeerMailConversationRow } from '../../db/federation/peer-mail-store'
@@ -35,16 +35,14 @@ export function storePeerReply(
     runtime,
     db,
     handle,
-    keepLegacyAttachedRouting: true
+    noSenderToRefuse: true
   })
   const sender = options?.stripBotIdentity
     ? stripPeerMailSenderBotIdentity(payload.sender)
     : payload.sender
-  const runtimeId = typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+  const runtimeId = runtime.parts.host.getRuntimeId()
   const snapshotOptions: PeerMailSenderSnapshotOptions = {
-    ownInstallationId: runtimeId
-      ? getPublishedHostDescriptor(runtimeId)?.installationId
-      : undefined,
+    ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
     verifiedHostId: options?.stripBotIdentity ? undefined : options?.verifiedHostId,
     teammate: options?.stripBotIdentity === true
   }
@@ -56,7 +54,7 @@ export function storePeerReply(
     to: recipient.ok ? recipient.to : handle,
     runId: recipient.ok ? recipient.runId : undefined
   }
-  const stored = db.insertPeerMailMessage({
+  const stored = db.peerMail.insertPeerMailMessage({
     conversationId: conversation.conversation_id,
     remoteParty: payload.fromAddress,
     message: {
@@ -106,7 +104,7 @@ export function storePulledPeerReply(
   item: { conversationId: string; messageId: string; payload: string },
   options?: { verifiedHostId?: string | null; stripBotIdentity?: boolean }
 ): MessageRow | undefined {
-  const conversation = db.getPeerMailConversation(item.conversationId)
+  const conversation = db.peerMail.getPeerMailConversation(item.conversationId)
   const payload = PeerMailRelayPayload.safeParse(safeJson(item.payload))
   if (
     conversation?.role !== 'home' ||

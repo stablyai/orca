@@ -1,8 +1,8 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import { ChevronDown } from 'lucide-react'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import type { getTerminalQuickCommandScope } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import type { getTerminalQuickCommandScope } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -18,6 +18,7 @@ type TerminalQuickCommandAdvancedSectionProps = {
   selectedRepo: Pick<Repo, 'id' | 'displayName' | 'path' | 'badgeColor'> | null
   selectedRepoId: string
   selectedRepoMissing: boolean
+  selectedFolderName: string | undefined
   lastRepoScopeIdRef: MutableRefObject<string | null>
   setAdvancedOpen: Dispatch<SetStateAction<boolean>>
   setDraft: Dispatch<SetStateAction<TerminalQuickCommand>>
@@ -56,6 +57,7 @@ export function TerminalQuickCommandAdvancedSection({
   selectedRepo,
   selectedRepoId,
   selectedRepoMissing,
+  selectedFolderName,
   lastRepoScopeIdRef,
   setAdvancedOpen,
   setDraft
@@ -116,6 +118,7 @@ export function TerminalQuickCommandAdvancedSection({
               selectedScope={selectedScope}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeId={lastRepoScopeIdRef.current}
               rememberRepoScopeId={(repoId) => {
                 lastRepoScopeIdRef.current = repoId

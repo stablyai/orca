@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { isPairedRuntimeHostId } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
-export type SettingsRepoHooksEntry = {
+type SettingsRepoHooksEntry = {
   hasHooks: boolean
   hooks: OrcaHooks | null
   mayNeedUpdate: boolean
@@ -24,8 +24,7 @@ const PERMANENT_HOOKS_RPC_ERROR_CODES = [
   'selector_ambiguous',
   'invalid_argument',
   'forbidden',
-  'permission_denied',
-  'method_not_found'
+  'permission_denied'
 ] as const
 
 function isPermanentHooksRpcError(error: unknown): boolean {
@@ -129,7 +128,7 @@ export function useSettingsRepoHooksInspection(args: {
           const repoHostIdentity = getRepoHostIdentity(repo)
           const hostId = getRepoExecutionHostId(repo)
           try {
-            // Showing Settings is no act on the repo's WSL distro (E9).
+            // Showing Settings is no act on the repo's WSL distro.
             const result = await checkRuntimeHooks(hostId, repo.id, {
               background: true,
               signal: abortController.signal

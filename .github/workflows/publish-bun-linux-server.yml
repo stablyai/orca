@@ -1,0 +1,258 @@
+name: Publish Bun Linux Server
+
+# Runs after a release is out, never as part of cutting it. Without this file SSH hosts keep the Node server.
+# On a pull request it builds and checks the file but never publishes it.
+on:
+  workflow_run:
+    workflows: [Cut Release]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published desktop release to build for (e.g. v1.4.324). Empty means the newest three.
+        required: false
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/publish-bun-linux-server.yml'
+      - '.github/workflows/plan-daemon-jit-runtime.yml'
+      - 'config/scripts/orcad-distribution/server-artifact/**'
+      - 'config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/check-renewed-orcad.mjs'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-aot*'
+      - 'config/scripts/orcad-distribution/server-bundle/orcad-private-server.mjs'
+      - 'config/scripts/orcad-distribution/template/build-orcad-template.mjs'
+
+permissions: {}
+
+concurrency:
+  group: publish-bun-linux-server-${{ github.event.pull_request.number || 'release' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  plan:
+    if: github.repository == 'stablyai/orca' && github.event_name != 'pull_request'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/plan-daemon-jit-runtime.yml
+    with:
+      platform: linux-server
+      tag: ${{ inputs.tag }}
+
+  # Runs the tag's code, so it holds no secrets and no write access.
+  build:
+    needs: plan
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' || (needs.plan.result == 'success' && needs.plan.outputs.builds != '[]')) }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds || '[{"tag":"pull-request","arch":"x64"},{"tag":"pull-request","arch":"arm64"}]') }}
+    # Bun compiles ahead of time only for the chip it runs on.
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      TARGET: linux-${{ matrix.arch }}-glibc
+      ARCHIVE: orca-server-linux-${{ matrix.arch }}.tar.gz
+      ASSET: orca-server-bun-linux-${{ matrix.arch }}.tar.zst
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/tags/{0}', matrix.tag) || '' }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          cache-pnpm-store: ${{ github.event_name == 'pull_request' }}
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: config/.bun-version
+          no-cache: true
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          node config/scripts/native-build/build-orca-terminal-host.mjs --glibc-floor=server
+          node config/scripts/native-build/build-orca-sidecar.mjs --glibc-floor=server
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$TARGET" --host-compiler
+      - name: Build and pack the server
+        env:
+          ORCA_ORCAD_STANDALONE_BUN: '1'
+          # Node servers get this driver from the app; without it a host's own browser stops working.
+          ORCAD_OMIT_AGENT_BROWSER: '0'
+        run: |
+          set -euo pipefail
+          pnpm build:orcad-template --targets "$TARGET"
+          # Without this file's 1 the build silently fell back to a JIT server.
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" \
+            node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun
+      # Arm64 runners have no Chrome; this one's version comes from the lockfile.
+      - name: Find a browser for the check
+        run: |
+          set -euo pipefail
+          if [[ "$(uname -m)" == aarch64 ]]; then
+            bash .github/scripts/prepare-ubuntu-apt.sh
+            pnpm exec playwright install --with-deps --no-shell chromium
+            browser="$(node -p 'require("@playwright/test").chromium.executablePath()')"
+          else
+            browser="$(command -v google-chrome)"
+          fi
+          "$browser" --version
+          echo "BROWSER=$browser" >> "$GITHUB_ENV"
+      - name: Start and pair on the runner
+        id: committed
+        env:
+          SERVER_DIR: out/orca-server
+        run: &start-and-pair |
+          set -euo pipefail
+          # Taken before the checks, so a file that changes during or after them is never published.
+          echo "digest=$(sha256sum < "$SERVER_DIR/$ARCHIVE" | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+          node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "$SERVER_DIR/$ARCHIVE" --browser "$BROWSER"
+      # Bare images with no Node, display, GTK or X11.
+      - name: Start and pair on minimal images
+        env:
+          SERVER_DIR: out/orca-server
+        run: &start-and-pair-minimal |
+          set -euo pipefail
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            echo "::group::$image"
+            docker run --rm --init \
+              -v "$PWD/$SERVER_DIR:/artifacts:ro" \
+              -v "$PWD/config/scripts/orcad-distribution/server-artifact:/smoke:ro" \
+              -e ARCHIVE "$image" sh -ec '
+                mkdir -p /tmp/runtime
+                tar -xzf "/artifacts/$ARCHIVE" -C /tmp/runtime --strip-components=1
+                /tmp/runtime/orcad/orcad --orca-internal-child run-script \
+                  /smoke/smoke-orcad-server-artifact.mjs --archive "/artifacts/$ARCHIVE"
+              '
+            echo '::endgroup::'
+          done
+      # The committed layout list ages with every commit, so record one for exactly this commit. The server
+      # above has passed its checks and is published if anything from here on fails or takes too long.
+      - name: Renew the layout list
+        id: renew
+        continue-on-error: true
+        timeout-minutes: 14
+        run: |
+          set -euo pipefail
+          bundle=config/scripts/orcad-distribution/server-bundle
+          # Without this file the tag has an older recorder, whose lists are worse than its committed one.
+          if [ ! -f "$bundle/check-renewed-orcad.mjs" ]; then
+            echo "::notice::This tag cannot renew its layout list."
+            echo "supported=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p out/renew/{committed,home}
+          tar -xzf "out/orca-server/$ARCHIVE" -C out/renew/committed --strip-components=1
+          # Starts a real server, so it gets none of the job's variables.
+          clean=(env -i "PATH=$PATH" "HOME=$PWD/out/renew/home" LANG=C.UTF-8 ORCA_BACKGROUND_LAUNCH=1
+            ORCA_ORCAD_STANDALONE_BUN=1 ORCAD_OMIT_AGENT_BROWSER=0 "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)"
+            "ORCAD_RECORD_ORDER_SLOT=$PWD/out/renew/committed/orcad")
+          limited() { local seconds=$1; shift; timeout --kill-after=30 "$seconds" "${clean[@]}" node "$@"; }
+          limited 240 "$bundle/build-orcad-bun.mjs" --aot --record-order
+          limited 240 config/scripts/orcad-distribution/template/build-orcad-template.mjs --targets "$TARGET"
+          [ "$(cat "out/orcad-template/targets/$TARGET/.aot")" = 1 ]
+          limited 120 config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs \
+            --template out/orcad-template --target "$TARGET" --expected-runtime standalone-bun --out-dir out/orca-server-renewed
+          limited 150 "$bundle/check-renewed-orcad.mjs" \
+            --committed "out/orca-server/$ARCHIVE" --renewed "out/orca-server-renewed/$ARCHIVE" | tee -a "$GITHUB_STEP_SUMMARY"
+          cp "$bundle/orcad-aot.order" "out/orca-server-renewed/"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+      - name: Start and pair the renewed server on the runner
+        id: renewed
+        if: steps.renew.outputs.ready == 'true'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SERVER_DIR: out/orca-server-renewed
+        run: *start-and-pair
+      - name: Start and pair the renewed server on minimal images
+        id: renewed-minimal
+        if: steps.renewed.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 4
+        env:
+          SERVER_DIR: out/orca-server-renewed
+        run: *start-and-pair-minimal
+      - name: Choose the server to publish
+        id: chosen
+        env:
+          COMMITTED_DIGEST: ${{ steps.committed.outputs.digest }}
+          RENEWED_DIGEST: ${{ steps.renewed.outputs.digest }}
+          RENEWED_PASSED: ${{ steps.renewed-minimal.outcome == 'success' }}
+          SUPPORTED: ${{ steps.renew.outputs.supported != 'false' }}
+        run: |
+          set -euo pipefail
+          chosen=committed digest="$COMMITTED_DIGEST"
+          if [ "$RENEWED_PASSED" = true ]; then
+            chosen=renewed digest="$RENEWED_DIGEST"
+            cp "out/orca-server-renewed/$ARCHIVE" "out/orca-server/$ARCHIVE"
+          elif [ "$SUPPORTED" = true ]; then
+            echo "::warning title=Layout list not renewed::$TARGET is published with the committed list, which uses more memory the older it is."
+          fi
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Layout list: **$chosen**. Checked server: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+      # With this list the tag builds the same bytes again.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.renewed-minimal.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        with:
+          name: orcad-layout-list-${{ matrix.tag }}-${{ matrix.arch }}
+          path: out/orca-server-renewed/orcad-aot.order
+          retention-days: 90
+      # The same tar that was just tested, compressed about a fifth smaller.
+      - name: Pack the release asset
+        working-directory: out/orca-server
+        env:
+          DIGEST: ${{ steps.chosen.outputs.digest }}
+        run: |
+          set -euo pipefail
+          echo "$DIGEST  $ARCHIVE" | sha256sum --check --strict
+          gunzip -c "$ARCHIVE" > "${ASSET%.zst}"
+          zstd -19 --check -T0 -q "${ASSET%.zst}" -o "$ASSET"
+          # The app checks the first line after the download and the second after unpacking.
+          sha256sum "$ASSET" "${ASSET%.zst}" > "$ASSET.sha256"
+          node -e 'const fs=require("node:fs");fs.writeFileSync("client.tar",require("node:zlib").zstdDecompressSync(fs.readFileSync(process.argv[1])))' "$ASSET"
+          cmp client.tar "${ASSET%.zst}"
+          { echo "### $ASSET"; echo '```'; ls -l "$ARCHIVE" "${ASSET%.zst}" "$ASSET"; cat "$ASSET.sha256"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bun-linux-server-${{ matrix.tag }}-${{ matrix.arch }}
+          path: out/orca-server/orca-server-bun-linux-${{ matrix.arch }}.tar.zst*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: ${{ github.event_name == 'pull_request' && 7 || 1 }}
+
+  # Runs no repository code.
+  publish:
+    needs: [plan, build]
+    if: ${{ !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.plan.result == 'success' && needs.plan.outputs.builds != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: bun-linux-server-${{ matrix.tag }}-${{ matrix.arch }}
+      - name: Add the server to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ matrix.tag }}
+          ASSET: orca-server-bun-linux-${{ matrix.arch }}.tar.zst
+        run: |
+          set -euo pipefail
+          # The second checksum is for the unpacked file, which only the app sees.
+          head -n 1 "$ASSET.sha256" | sha256sum --check --strict
+          # Without --clobber an existing file makes this fail instead of being replaced.
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --repo "$GITHUB_REPOSITORY"

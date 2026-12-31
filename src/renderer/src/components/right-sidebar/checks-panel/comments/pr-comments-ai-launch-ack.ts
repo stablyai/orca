@@ -1,11 +1,11 @@
-import type { PRComment } from '../../../../../../shared/github/comments/comment-types'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
-import { isResolvablePRCommentGroup } from '../../../../../../shared/source-control/review-comments/pr-comments-resolution-prompt'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { PRCommentGroup } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isResolvablePRCommentGroup } from '#shared/source-control/review-comments/pr-comments-resolution-prompt'
 
-export type PRCommentAiLaunchAckCounts = {
+type PRCommentAiLaunchAckCounts = {
   resolved: number
   skipped: number
   failed: number
@@ -89,7 +89,7 @@ export function checksPanelReviewStableKey(asyncResultKey: string): string {
 }
 
 /** Match the shared host client's four-request cap; bulk gh calls are slow over SSH. */
-export const PR_COMMENT_ACK_MAX_CONCURRENCY = 4
+const PR_COMMENT_ACK_MAX_CONCURRENCY = 4
 
 async function mapWithBoundedConcurrency<T, R>(
   items: readonly T[],

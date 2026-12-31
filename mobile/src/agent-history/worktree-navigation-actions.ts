@@ -1,13 +1,13 @@
 import { GitBranch, MessageSquarePlus } from 'lucide-react-native'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import type { MobilePalette } from '../theme/mobile-theme'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { workspaceRouteHref } from '../navigation/workspace-execution-host'
 import { MOBILE_AI_VAULT_CAPABILITY } from './agent-history-capability'
 import { MobileAgentSessionHistoryIcon } from './MobileAgentSessionHistoryIcon'
 import type { Translate } from '../i18n/mobile-i18n'
 import { readAgentLaunchSupport } from '../session/agent-launch/agent-launch-request'
-import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '../../../src/shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
 
 type Args = {
   hostId: string
