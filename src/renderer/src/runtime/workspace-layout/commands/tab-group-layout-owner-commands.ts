@@ -12,7 +12,11 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { tabSelectionKey } from '@/store/slices/tabs/moved-tab-selection'
 import { layoutFramesFlowing } from '@/runtime/workspace-layout/frames/layout-frame-position'
-import { splitRatioIntentAt } from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import {
+  splitRatioIntentAt,
+  withGroupSplitRatios
+} from '#shared/workspace-layout/tab-groups/split-ratio-intents'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { serverTabCount } from '@/store/workspace-layout/frames/frame-drawn-desktop-created-tabs'
 import { tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
 
@@ -194,18 +198,23 @@ export function applyTabDropAsToday(worktreeId: string, drop: TabDrop): boolean 
   return moved
 }
 
-/** Draw the ratio locally, then ask main to persist it. */
+/** Draw the ratio locally, then ask main to persist it; false when `drawnSplit` no longer sits at `nodePath`. */
 export function setGroupRatioThroughLayoutOwner(
   worktreeId: string,
+  drawnSplit: TabGroupLayoutNode,
   nodePath: string,
   ratio: number
-): void {
+): boolean {
   const state = useAppStore.getState()
+  const layout = state.layoutByWorktree[worktreeId]
+  // Why the drawn split: closing a group mid-drag promotes its sibling split to this path.
+  const drawn = splitRatioIntentAt(drawnSplit, '', ratio)
+  const intent = drawn && { ...drawn, path: nodePath }
+  if (!layout || !intent || !withGroupSplitRatios(layout, [intent])) {
+    return false
+  }
   state.setTabGroupSplitRatio(worktreeId, nodePath, ratio)
-  const layout = useAppStore.getState().layoutByWorktree[worktreeId]
-  // Send split identity with the ratio so main refuses it if this path now names another split.
-  const intent = layout && splitRatioIntentAt(layout, nodePath, ratio)
-  if (intent && layout !== state.layoutByWorktree[worktreeId]) {
+  if (layout !== useAppStore.getState().layoutByWorktree[worktreeId]) {
     const keep = (): void => {}
     sendLayoutCommandToOwner(
       worktreeId,
@@ -213,4 +222,5 @@ export function setGroupRatioThroughLayoutOwner(
       { apply: keep, asToday: keep, drawn: true }
     )
   }
+  return true
 }
