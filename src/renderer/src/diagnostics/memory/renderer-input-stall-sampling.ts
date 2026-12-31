@@ -5,7 +5,7 @@ import type { RendererSurface } from './renderer-memory-sampling'
 const INPUT_STALL_THRESHOLD_MS = 1_000
 const INPUT_STALL_MIN_INTERVAL_MS = 15_000
 
-export type EventTimingLikeEntry = {
+type EventTimingLikeEntry = {
   readonly name: string
   readonly duration: number
   readonly startTime: number
@@ -13,7 +13,7 @@ export type EventTimingLikeEntry = {
   readonly processingEnd?: number
 }
 
-export type InputStallBreakdown = {
+type InputStallBreakdown = {
   eventType: string
   durationMs: number
   inputDelayMs: number
@@ -28,7 +28,7 @@ type EventTimingObserverInit = PerformanceObserverInit & {
 let eventTimingObserver: PerformanceObserver | null = null
 let lastInputStallReportedAt: number | null = null
 
-export function summarizeEventTimingStall(entry: EventTimingLikeEntry): InputStallBreakdown | null {
+function summarizeEventTimingStall(entry: EventTimingLikeEntry): InputStallBreakdown | null {
   if (!Number.isFinite(entry.duration) || entry.duration < INPUT_STALL_THRESHOLD_MS) {
     return null
   }

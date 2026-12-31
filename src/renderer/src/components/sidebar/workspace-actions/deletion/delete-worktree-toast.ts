@@ -9,10 +9,10 @@ import {
   isUncheckedWorktreeRemovalRefusal,
   type WorktreeForceDeleteReason,
   type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/removal/removal'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
-export type DeleteWorktreeToastCopy = {
+type DeleteWorktreeToastCopy = {
   title: string
   description?: string
   isDestructive: boolean

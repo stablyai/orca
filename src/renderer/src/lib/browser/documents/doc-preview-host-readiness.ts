@@ -6,11 +6,11 @@ import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseDocPreviewUrl } from '../../../../../shared/document-preview/doc-preview-scheme'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseDocPreviewUrl } from '#shared/document-preview/doc-preview-scheme'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   buildDocPreviewGrantRequestFromOwner,
   docPreviewGrantRequestKey

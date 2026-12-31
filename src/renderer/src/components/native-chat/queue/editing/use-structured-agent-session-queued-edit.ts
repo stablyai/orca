@@ -1,17 +1,17 @@
-import type { QueuedEditLeaseLoss } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-lease'
-import { queuedEditPublicationKey } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit-publication'
+import type { QueuedEditLeaseLoss } from '#shared/native-chat/input/queued-messages/queued-message-edit-lease'
+import { queuedEditPublicationKey } from '#shared/native-chat/input/queued-messages/queued-message-edit-publication'
 // Edit inside the card while prompts own the composer; host owns durable content, this pane owns typing, a delivery hold lease and compare-and-set Save.
 
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import { agentSessionSendBodyFingerprint } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   queuedCardOnScreen,
   queuedEditChangedNotice,
   queuedMessageEditableText,
   queuedMessageWithEdit
-} from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
+} from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { queuedEditNotice } from './queued-message-edit-notices'
 import {
   createNativeChatQueuedEditDraft,
@@ -29,6 +29,7 @@ import { startQueuedEditLease } from './structured-agent-session-queued-edit-lea
 import {
   useKeptNativeChatQueuedEdit,
   useNativeChatQueuedEditLifetime,
+  changeNativeChatQueuedEditText,
   nativeChatQueuedEditSaving,
   nativeChatQueuedEditEditor,
   type StructuredQueuedEditArgs,
@@ -36,7 +37,7 @@ import {
 } from './native-chat-queued-edit-session'
 
 export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditArgs) {
-  const { transport, messages, cards, submissions, composerScopeKey, promptOpen } = args
+  const { transport, messages, cards, submissions, composerScopeKey, promptOpen, remove } = args
   const { target, sessionId, capable, write } = transport
   const imagesCapable = transport.imagesCapable === true
   const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}:${composerScopeKey ?? ''}`
@@ -246,7 +247,15 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     }
     const input = nativeChatQueuedEditInput(edit, imagesCapable, transport.skillsCapable === true)
     const edited = queuedMessageWithEdit(edit.body, input)
-    if (!edited.ok || nativeChatQueuedEditHeld(edit, imagesCapable)) {
+    if (nativeChatQueuedEditHeld(edit, imagesCapable)) {
+      return
+    }
+    if (!edited.ok) {
+      if (edited.reason === 'empty') {
+        // Whitespace must not return to the composer as unsaved typing once the card leaves, which closes this edit.
+        changeNativeChatQueuedEditText(edit, '')
+        await remove(edit.messageId)
+      }
       return
     }
     const attempt = {
@@ -265,7 +274,17 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       { messageId: edit.messageId, expectedBodyFingerprint: attempt.expected, ...input }
     )
     settle(edit, attempt, result)
-  }, [activeRef, close, imagesCapable, render, sessionId, settle, write, transport.skillsCapable])
+  }, [
+    activeRef,
+    close,
+    imagesCapable,
+    remove,
+    render,
+    sessionId,
+    settle,
+    write,
+    transport.skillsCapable
+  ])
 
   const publication = useMemo(
     () => queuedEditPublicationKey({ messages, cards, submissions }, sessionId, shown?.messageId),

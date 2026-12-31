@@ -1,7 +1,4 @@
-import {
-  isAiVaultAgent,
-  type AiVaultAgent
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { isAiVaultAgent, type AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import { getTerminalTabOwnerWorktreeId } from '@/store/terminals/ownership/terminal-tab-owner-index'
 import type { AppState } from '@/store/types'
 import {
@@ -33,7 +30,7 @@ import {
 } from './terminal-session-name-state'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
-export type TerminalSessionNamePassResult = {
+type TerminalSessionNamePassResult = {
   /** Some tab's host was not known yet; owner changes should trigger another pass. */
   hostSkipped: boolean
   /** When a write held back by the grace window becomes due, if any. */

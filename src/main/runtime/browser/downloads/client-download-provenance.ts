@@ -1,7 +1,7 @@
 // Which page each paired-desktop download saved in a workspace came from, as this host committed it,
 // so a later import can name the file a page downloaded instead of guessing by time.
 
-export type ClientDownloadCommit = {
+type ClientDownloadCommit = {
   workspaceId: string
   browserPageId: string
   workspaceRelativePath: string

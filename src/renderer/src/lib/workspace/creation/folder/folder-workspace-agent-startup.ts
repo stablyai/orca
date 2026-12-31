@@ -1,7 +1,7 @@
 import {
   resolveAgentStartupPlanInputs,
   type AgentStartupSettings
-} from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+} from '#shared/agent-launch/startup/agent-startup-plan-inputs'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLocalProjectExecutionRuntimeContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -20,11 +20,11 @@ import {
   buildAgentDraftLaunchPlan,
   buildAgentStartupPlan,
   type AgentStartupPlan
-} from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentStartupShell } from '../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 /** OS of the host that owns a folder group; its agents are quoted for that host's shell. */
 export function getFolderWorkspaceAgentLaunchFact(

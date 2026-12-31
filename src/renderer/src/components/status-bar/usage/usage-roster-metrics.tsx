@@ -1,27 +1,27 @@
 import React from 'react'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import type { UsageSection } from './usage-headline-sections'
 import { UsageBar, UsageValue } from './usage-meter'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 
 export function DetailMetric({
   section,
   label,
   display,
-  title,
+  read,
   reset,
   blocked = false
 }: {
   section: UsageSection
   label: string
   display: UsagePercentageDisplay
-  title?: string
+  read: () => string
   reset?: string | null
   blocked?: boolean
 }): React.JSX.Element {
-  return (
+  const line = (
     <span
       data-usage-window={section.label}
-      title={title}
       className={`flex min-w-[min(6.25rem,100%)] flex-col gap-0.5 ${blocked ? 'opacity-50' : ''}`}
     >
       <span className="flex items-center gap-1.5">
@@ -44,4 +44,5 @@ export function DetailMetric({
       ) : null}
     </span>
   )
+  return <UsageReadingTooltip read={read}>{line}</UsageReadingTooltip>
 }

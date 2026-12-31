@@ -3,7 +3,7 @@ import type {
   OrchestrationCrewRow,
   OrchestrationWorkerApprovalEntry,
   OrchestrationWorkerApprovalsFrame
-} from '../../../../shared/orchestration/orchestration-crew'
+} from '#shared/orchestration/orchestration-crew'
 
 export type WorkerApprovalStreamSources = {
   /** The mailboxes the party's workers report to; re-read only when topology changes. */

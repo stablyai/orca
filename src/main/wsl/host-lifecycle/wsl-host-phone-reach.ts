@@ -44,7 +44,7 @@ export function phoneWakeFor(method: string | undefined, background = false): Ph
 export type WslHostPhoneReach = 'hidden' | 'ready' | 'stopped' | 'unavailable'
 
 /** Never probes or starts the distro: the desktop's own last verdict. */
-export function wslHostPhoneReach(host: {
+function wslHostPhoneReach(host: {
   mayRun: boolean
   state: string | undefined
   confirmedStopped: boolean

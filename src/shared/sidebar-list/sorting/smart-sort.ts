@@ -25,11 +25,11 @@ import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../feed/sidebar-inputs-switch'
 import { compareRecentStamps, compareSmartStamps, recentStamp } from './stamp-order'
 
 /** Recent-sort rank: `lastActivityAt`, floored at `createdAt + CREATE_GRACE_MS` while that window is open. */
-export function effectiveRecentActivity(worktree: Worktree, now: number): number {
+function effectiveRecentActivity(worktree: Worktree, now: number): number {
   return recentActivityWithCreateGrace(worktree.lastActivityAt, worktree.createdAt, now)
 }
 
-export type WorktreeSortLabelInput = Pick<Worktree, 'displayName' | 'path' | 'id' | 'hostId'>
+type WorktreeSortLabelInput = Pick<Worktree, 'displayName' | 'path' | 'id' | 'hostId'>
 
 function trimIfNeeded(value: string): string {
   const len = value.length
@@ -58,7 +58,7 @@ export function getWorktreeSortLabel(worktree: WorktreeSortLabelInput): string {
 }
 
 /** Precompute labels once for O(1) comparisons. Key by row object: same-ID cross-host rows can have different labels (STA-4343). */
-export type WorktreeSortLabels = ReadonlyMap<WorktreeSortLabelInput, string>
+type WorktreeSortLabels = ReadonlyMap<WorktreeSortLabelInput, string>
 
 export function buildWorktreeSortLabels<T extends WorktreeSortLabelInput>(
   worktrees: readonly T[]
@@ -222,7 +222,7 @@ export type SmartSortSources = {
   terminalLayoutsByTabId?: Record<string, TerminalLayoutSnapshot>
 }
 
-export type WorktreeSortRanking<W extends Worktree> = {
+type WorktreeSortRanking<W extends Worktree> = {
   sorted: W[]
   /** True when this sort found the live signal that latches Smart for the list's lifetime. */
   detectedLiveSmartSignal: boolean

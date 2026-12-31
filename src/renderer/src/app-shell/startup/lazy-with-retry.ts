@@ -26,7 +26,7 @@ import {
   type LazyChunkRecoveryAttemptOutcome
 } from './lazy-chunk-recovery-reload'
 import { waitForWebServer } from './wait-for-web-server'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { sleep } from '#shared/timers/sleep'
 
 /** React.lazy caches rejected imports permanently; retry transient failures, then request a guarded restart-prepared reload so stale/corrupt chunks can recover before the boundary. */
@@ -233,21 +233,30 @@ export function lazyWithRetry<T extends AnyComponent>(
   return lazy(() => loadLazyWithRetry(factory, options))
 }
 
-/** Only the first load may reload the window. Boundary retries just fetch the missing chunk. */
+/** Boundary retries stay local once a mounted consumer has used its recovery. */
 export function lazyWithLocalRetry<T extends AnyComponent>(
   factory: LazyFactory<T>,
-  options?: Pick<LazyWithRetryOptions, 'reloadKey'>
+  options?: Pick<LazyWithRetryOptions, 'reloadKey'> & { keepRecoveryOnUnmount?: boolean }
 ): LazyMount<T> {
   let loaded: T | null = null
-  let firstLoad = true
+  let reloadAvailable = true
   return createLazyMount(
     () => loaded,
     async (canRecover) => {
-      const allowReload = firstLoad
-      firstLoad = false
+      const allowReload = reloadAvailable
+      reloadAvailable = false
       const module = await loadLazyWithRetry(factory, {
-        ...options,
-        canRecover: () => allowReload && canRecover()
+        reloadKey: options?.reloadKey,
+        canRecover: () => {
+          if (!allowReload) {
+            return false
+          }
+          const needed = canRecover()
+          if (!needed && options?.keepRecoveryOnUnmount) {
+            reloadAvailable = true
+          }
+          return needed
+        }
       })
       loaded = module.default
       return module

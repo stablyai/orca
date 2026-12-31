@@ -2,12 +2,12 @@ import {
   registerPtySideEffectPendingGauge,
   type PtySideEffectGauge
 } from './pty-side-effect-pending-census'
-import type { ProcessedAgentStatusChunk } from '../../../../../../shared/agent-status/transport/agent-status-osc'
-import type { AgentStatus } from '../../../../../../shared/agent-status/title/agent-title-core'
+import type { ProcessedAgentStatusChunk } from '#shared/agent-status/transport/agent-status-osc'
+import type { AgentStatus } from '#shared/agent-status/title/agent-title-core'
 
 const MAX_PTY_SIDE_EFFECTS_PER_DRAIN = 64
-export const MAX_PENDING_PTY_SIDE_EFFECTS = 512
-export const MAX_EVICTED_AGENT_STATUS_PAYLOAD_CARRY = 16
+const MAX_PENDING_PTY_SIDE_EFFECTS = 512
+const MAX_EVICTED_AGENT_STATUS_PAYLOAD_CARRY = 16
 
 export type PendingPtySideEffect = {
   /** OSC 7501 activity applied before this effect's titles, already in byte order. */
@@ -24,7 +24,7 @@ type PtyOutputSideEffectQueueOptions = {
   apply: (effect: PendingPtySideEffect) => void
 }
 
-export type PtyOutputSideEffectQueue = {
+type PtyOutputSideEffectQueue = {
   enqueue: (effect: PendingPtySideEffect) => void
   scheduleDrain: () => void
   flush: () => void

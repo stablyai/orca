@@ -6,7 +6,7 @@ import {
   provenLiveDaemonVersion
 } from '../../managed-server/lifecycle/orcad-managed-version-gc'
 import { withOrcadActivationLock } from '../../managed-server/activation/orcad-activation-lock'
-import { removeRemoteInstallVersionDir } from '../../managed-server/install/remote-install-gc'
+import { removeRemoteInstallVersionDir } from '../../managed-server/install/cleanup/remote-install-gc'
 import {
   ORCAD_INSTALL_MODEL,
   remoteInstallDirName

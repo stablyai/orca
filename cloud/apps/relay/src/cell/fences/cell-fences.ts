@@ -190,14 +190,23 @@ export async function requireCellFence(
   }
 }
 
-export async function recordCommittedCellFence(
-  transaction: RelayDatabase,
-  cellId: string,
-  cellIncarnation: string,
-  attemptId: string,
-  attestedAt: number,
+type CommittedCellFence = {
+  transaction: RelayDatabase
+  cellId: string
+  cellIncarnation: string
+  attemptId: string
+  attestedAt: number
   expiresAt: number
-): Promise<void> {
+}
+
+export async function recordCommittedCellFence({
+  transaction,
+  cellId,
+  cellIncarnation,
+  attemptId,
+  attestedAt,
+  expiresAt
+}: CommittedCellFence): Promise<void> {
   await transaction.query(
     `INSERT INTO relay_cell_committed_fences
        (cell_id, attempt_id, cell_incarnation, attested_at, expires_at)

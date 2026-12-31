@@ -1,76 +1,16 @@
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../agent-hook-listener/configuration/agent-hook-notice'
-import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-contracts'
+import { OWNERSHIP_CREATED_ELSEWHERE_CHANNEL } from '../window-ownership/window-ownership-channels'
+import {
+  BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS,
+  BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS,
+  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
+} from './backend-window-relay-channel-names'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
 
-export const BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS = [
-  'automations:changed',
-  'bots:changed',
-  'runtime:orchestrationSessionWorkersChanged',
-  'runtime:peerMailReturned',
-  'runtime:mcpServersChanged',
-  'ui:sleepingMailChanged',
-  'claudeAccounts:selectedElsewhere',
-  'antigravityAccounts:selectedElsewhere',
-  'linear:linkedIssueUpdated',
-  'runtime:sidebarInputsChanged'
-] as const
-
-export const BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS = [
-  'worktree:baseStatus',
-  'worktree:remoteBranchConflict',
-  'ui:activateWorktree',
-  'ui:createTerminal',
-  'ui:splitTerminal',
-  'ui:terminalSplitEqualized',
-  'ui:focusTerminal',
-  'ui:focusEditorTab',
-  'ui:moveSessionTab',
-  'ui:openFileFromMobile',
-  'ui:revealEditorTabFromRuntime',
-  'ui:openDiffFromMobile',
-  'ui:workspaceSleep',
-  'ui:resumeSleepingAgents',
-  'ui:renameTerminal',
-  'ui:setPaneTitle',
-  'ui:closeTerminal',
-  'runtime:terminalFitOverrideChanged',
-  'runtime:terminalDriverChanged',
-  'runtime:nativeChatLaunchDraftResolved',
-  'ui:agentLaunchPaneVerdict',
-  'ui:startupDraftNotPasted',
-  'ui:launchRecipe',
-  'ui:agentHeldForUnsentText',
-  AGENT_HOOK_NOTICE_CHANNEL,
-  'ui:emulatorAutoAttach',
-  'emulator:pane-focus',
-  'emulator:session-ended',
-  'terminal:requestTabMount',
-  'terminal:requestTabCreate',
-  'ui:publishAgentLaunchTab',
-  'ui:revealTerminalPane',
-  'ui:applyAgentPaneActivity',
-  'ui:terminalTabCloseRequest',
-  'ui:sessionTabCloseRequest',
-  'ui:terminalPaneMoveToNewTabRequest'
-] as const
-
-export const BACKEND_WINDOW_RELAY_HOST_SEND_CHANNELS = [
-  ...BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS,
-  ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
-] as const
-
-export const BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS = [
-  'terminal:tabCreateReply',
-  'agentLaunch:tabPublishReply',
-  'ui:terminalPaneRevealReply',
-  'ui:agentPaneActivityReply',
-  'ui:resumeSleepingAgentsReply',
-  'ui:terminalTabCloseResponse',
-  'ui:sessionTabCloseResponse',
-  'ui:terminalPaneMoveToNewTabReply',
-  'ui:sleepingMailSnapshot',
-  'ui:sleepingMailAvailability'
-] as const
+export {
+  BACKEND_WINDOW_RELAY_BROADCAST_CHANNELS,
+  BACKEND_WINDOW_RELAY_NOTIFY_CHANNELS,
+  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
+} from './backend-window-relay-channel-names'
 
 const ALL_WINDOW_SENDS = [
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
@@ -86,14 +26,10 @@ export type BackendWindowRelayBroadcastChannel =
   | (typeof EXTRA_BROADCASTS)[number]
 export type BackendWindowRelayWindowSendChannel = (typeof ALL_WINDOW_SENDS)[number]
 /** Notifier channels compile only if listed; later-stage browser names compile for normal mode and are refused in backend mode. */
-export type RuntimeNotifierBroadcastChannel =
-  | BackendWindowRelayBroadcastChannel
-  | 'browser:session:profilesChanged'
+export type RuntimeNotifierBroadcastChannel = BackendWindowRelayBroadcastChannel
 export type RuntimeNotifierWindowChannel =
   | BackendWindowRelayWindowSendChannel
   | 'runtime:clientHostedBrowserRowsChanged'
-  | 'runtime:browserDriverChanged'
-  | 'runtime:browserRemoteViewersChanged'
 
 type Info =
   | {

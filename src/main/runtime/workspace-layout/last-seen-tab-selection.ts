@@ -4,7 +4,7 @@ import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/publishe
 import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { PureClientTabSelection } from '#shared/workspace-session/pure-client-desktop-overlay'
 
-export type LastSeenTabSelection = {
+type LastSeenTabSelection = {
   groups: DesktopLayoutView['groups'][string]
   activeGroupId?: string
   shown?: { tabId: string; type: WorkspaceVisibleTabType; fileId?: string; browserTabId?: string }

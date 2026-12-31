@@ -142,14 +142,6 @@ export function PRCommentsList(
           />
         )}
         {showLoading && <CommentsAudienceLoading presentation={presentation} />}
-        {comments.length >= 100 && (
-          <div className="mt-1.5 text-[10px] text-muted-foreground">
-            {t(
-              'auto.components.right.sidebar.checks.panel.content.751f7c6e5c',
-              'Showing first 100 comments per source'
-            )}
-          </div>
-        )}
       </div>
 
       {emptyReadError && (

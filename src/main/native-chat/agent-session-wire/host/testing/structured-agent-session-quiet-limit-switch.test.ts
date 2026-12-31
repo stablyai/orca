@@ -1,4 +1,10 @@
 import { expect, it, vi } from 'vitest'
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
+import { retainedStructuredAgentSessionWork } from '../../delivery/structured-agent-session-outgrown-retirement'
 import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
 import { claudeProviderHandle } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -17,18 +23,22 @@ const RESET = NOW + 60 * 60_000
 const name = 'late'
 const turn = { provider: 'orca' as const, clientMessageId: name }
 
-async function setupQuietSwitchRig() {
+async function setupQuietSwitchRig(
+  provider: 'claude' | 'antigravity' = 'claude',
+  settings: AutomaticSwitchPreferences = { automaticAccountSwitching: true },
+  now = () => NOW + 1000
+) {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }
   const selectOther = () => {
     home = { ...home, path: '/B' }
   }
   const adapter: AutomaticSwitchAdapter = {
-    provider: 'claude',
+    provider,
     label: 'Claude',
-    after: () => 0,
+    after: () => automaticAccountSwitchAfter(settings, provider),
     idle: () => true,
     stateKey: () => 'v0',
-    hasOtherAccount: () => true,
+    hasOtherAccount: () => provider === 'claude',
     switch: async ({ cuts }) => {
       selectOther()
       return { ...cuts[0], movedTo: 'B', handled: cuts }
@@ -39,14 +49,15 @@ async function setupQuietSwitchRig() {
     restartable: true,
     attach: { accountHome: home },
     acquiredAccountHome: () => home,
-    now: () => NOW + 1000,
+    now,
     usageLimitAutoContinue: {
       accountWitness: () => home.path,
       isAccountSwitchingEnabled: () => true,
+      isAutomaticAccountSwitchingOn: (agent) => isAutomaticSwitchingOn(settings, agent),
       isEnabled: () => true,
       isWorkspaceAsleep: () => false,
       subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['claude', adapter]])
+      automaticSwitchAdapters: new Map([[provider, adapter]])
     }
   })
   const { host, store } = rig
@@ -209,5 +220,121 @@ it('follows the selected account when its old agent retires during attribution',
     expect(ctx.completions).toEqual([])
   } finally {
     await ctx.rig.dispose()
+  }
+})
+
+it.each(['send', 'timeout', 'cancel'] as const)(
+  'rechecks a provider hold before reporting a move (%s)',
+  async (mode) => {
+    let now = NOW + 1000
+    const ctx = await setupQuietSwitchRig('claude', undefined, () => now)
+    const { rig } = ctx
+    try {
+      let held = true
+      let checks = 0
+      rig.host.deps.adapter.holdsDispatch = () => {
+        if (rig.host.deps.usageLimitAutoContinue?.accountWitness?.('claude') === '/B') {
+          checks++
+        }
+        return held
+      }
+      const turnId = await ctx.failWithUsageLimit()
+      const limit = rig.host.usageLimitContinue
+      const decision = limit.awaitLimitSwitch(SESSION, turnId)
+      await eventually(async () => {
+        await limit.tick()
+        expect(checks).toBeGreaterThan(1)
+      })
+      expect(rig.dispatch).not.toHaveBeenCalled()
+      if (mode !== 'send') {
+        for (let n = 0; n < 6; n++) {
+          now += 10_000
+          await rig.store.renewLeases([
+            {
+              sessionId: SESSION,
+              fence: ctx.fence,
+              now,
+              childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] }
+            }
+          ])
+        }
+        await limit.tick()
+        expect(await decision).toBe('held')
+        if (mode === 'cancel') {
+          await limit.cancel({ sessionId: SESSION, turnItemId: turnId, resetsAt: RESET })
+          expect(await limit.noticeAt(SESSION, turnId)).toBeUndefined()
+          return
+        }
+        expect(rig.dispatch).not.toHaveBeenCalled()
+      }
+      held = false
+      await limit.tick()
+      if (mode !== 'timeout') {
+        expect(await decision).toBe('moved')
+      }
+      await ctx.settleContinuations()
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
+
+it('publishes the finish and reset time while a schedule defers the switch verdict', async () => {
+  const ctx = await setupQuietSwitchRig('antigravity')
+  const { host, store } = ctx.rig
+  try {
+    const record = store.getRecord(SESSION)!
+    vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
+    host.deps.adapter.usageLimitWork = () => ({ command: false, schedule: true })
+    const id = await ctx.failWithUsageLimit()
+    const verdict = host.usageLimitContinue.awaitLimitSwitch(SESSION, id)
+    await host.usageLimitContinue.tick()
+    expect(host.readStatusSummary(SESSION)).toMatchObject({
+      status: 'idle',
+      usageLimitContinue: { state: 'scheduled', resetsAt: RESET }
+    })
+    expect(ctx.completions).toEqual([name])
+    expect(await Promise.race([verdict, 'pending'])).toBe('pending')
+  } finally {
+    await ctx.rig.dispose()
+  }
+})
+
+it('leaves an opted-out schedule alone while another provider switches', async () => {
+  const settings = {
+    automaticAccountSwitching: true,
+    automaticAccountSwitchingByProvider: { antigravity: false }
+  }
+  const scheduled = await setupQuietSwitchRig('antigravity', settings)
+  const { host, store } = scheduled.rig
+  try {
+    const record = store.getRecord(SESSION)!
+    vi.spyOn(store, 'getRecord').mockReturnValue({ ...record, provider: 'antigravity' })
+    host.deps.adapter.usageLimitWork = () => ({ command: false, schedule: true })
+    const { sessions, clientDelivery } = host.collaboratorsForTests()
+    const work = retainedStructuredAgentSessionWork(
+      {
+        deps: host.deps,
+        sessions,
+        childWorkOpen: clientDelivery.childWorkOpen,
+        readChildWork: clientDelivery.readChildWork
+      },
+      SESSION
+    )
+    const id = await scheduled.failWithUsageLimit()
+    await host.usageLimitContinue.tick()
+    expect([work.holdsAccountSwitch?.(), work.nonAgentChildWorkOpen?.(true)]).toEqual([true, true])
+    expect(await host.usageLimitContinue.awaitLimitSwitch(SESSION, id)).toBeNull()
+    expect(scheduled.completions).toEqual([name])
+  } finally {
+    await scheduled.rig.dispose()
+  }
+  const other = await setupQuietSwitchRig('claude', settings)
+  try {
+    const id = await other.failWithUsageLimit()
+    expect(await other.rig.host.usageLimitContinue.awaitLimitSwitch(SESSION, id)).toBe('moved')
+  } finally {
+    await other.rig.dispose()
   }
 })

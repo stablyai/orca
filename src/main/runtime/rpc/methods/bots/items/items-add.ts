@@ -3,9 +3,9 @@
 // in the chat the request landed in, right after it is stored and before that chat is woken. A crash
 // between the two leaves mail naming an item never made.
 import { randomUUID } from 'node:crypto'
-import type { BotItemsAddParams } from '../../../../../../shared/rpc-contract/bots-items-params'
+import type { BotItemsAddParams } from '#shared/rpc-contract/bots-items-params'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
-import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
 import { botItemHandoffMailId } from '#shared/bots/items/bot-item-note-runs'
 import { botItemRequestMail } from '../../../../../bots/items/bot-items-mail-text'
 import {
@@ -14,12 +14,13 @@ import {
   type BotItemLinkInput
 } from '../../../../../bots/items/bot-items-input'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
-import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcContext } from '../../../core'
 import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
+import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { keptAskers } from './close-acts-for'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
 import { sendToBot } from '../../orchestration/messaging/bot-request-send'
@@ -44,6 +45,7 @@ export async function addItem(
   const store = runtime.parts.bots.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
     ? botNamed(params.forBot, writer.bot, runtime.parts.bots.records.list())
@@ -55,7 +57,8 @@ export async function addItem(
     status: params.status ?? 'planned',
     links,
     ...(startedIn ? { startedIn } : {}),
-    ...(actsFor ? { actsFor } : {})
+    ...(actsFor ? { actsFor } : {}),
+    ...(workIsFor ? { workIsFor } : {})
   }
   if (target.id === writer.bot.id && params.chat === undefined) {
     const outcome = await store.add(

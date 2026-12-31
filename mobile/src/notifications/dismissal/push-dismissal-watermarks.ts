@@ -1,6 +1,17 @@
+import { sha256 } from '@noble/hashes/sha256'
+import { bytesToHex } from '@noble/hashes/utils'
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { OrcaPushPayload } from '../payload-identity/push-payload'
 import { nativePushDismissal } from './native-push-dismissal'
+
+const REDACTED_PUSH_ID_PATTERN = /^redacted:[0-9a-f]{64}$/
+
+// Socket dismissals carry raw host ids, while redacted gateway pushes carry `redacted:<sha256(id)>`.
+export function redactedPushNotificationId(notificationId: string): string {
+  return REDACTED_PUSH_ID_PATTERN.test(notificationId)
+    ? notificationId
+    : `redacted:${bytesToHex(sha256(notificationId))}`
+}
 
 const STORAGE_KEY = 'orca:pushDismissalWatermarks:v1'
 // Keep every live fence: count-based eviction lets delayed alerts reappear.
@@ -79,11 +90,15 @@ export async function rememberPushDismissals(payloads: readonly OrcaPushPayload[
 }
 
 async function readDismissal(payload: OrcaPushPayload, key: string): Promise<boolean> {
+  const id = redactedPushNotificationId(payload.notificationId!)
   if (nativePushDismissal) {
-    return nativePushDismissal.wasDismissed(payload)
+    return nativePushDismissal.wasDismissed({ ...payload, redactedNotificationId: id })
   }
+  const aliasKey =
+    id === payload.notificationId ? null : eventKey({ ...payload, notificationId: id })
   return (await readEntries()).some(
-    (entry) => entry.key === key && entry.seq >= payload.notificationSeq!
+    (entry) =>
+      (entry.key === key || entry.key === aliasKey) && entry.seq >= payload.notificationSeq!
   )
 }
 
