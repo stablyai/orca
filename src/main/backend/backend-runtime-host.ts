@@ -1,6 +1,6 @@
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
-import * as desktopPairing from './backend-desktop-pairing'
+import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
@@ -213,6 +213,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
     }
   })
+  const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
   let browserHost: RuntimeBrowserCommandHost | undefined
@@ -231,7 +232,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
-      desktopPairing,
+      ...mobile,
       windowRestoresTerminals: config.windowRestoresTerminals,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
