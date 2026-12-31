@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { botMentionText } from '#shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { spacing } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { mobileQuotePrefixes, QUOTE_BORDER } from './mobile-composer-quotes.web'
 import { MobilePromptPill } from './MobileBotMentionPill.web'
 import {
   IMAGE_REFERENCE_NODE,
@@ -30,6 +32,7 @@ export const FIELD_TEXT_STYLE: CSSProperties = {
 
 export function DictationCopy(props: {
   preview: NonNullable<MobileNativeChatComposerFieldProps['dictationPreview']>
+  styleQuotes: boolean
   skillToken: string | null
   bots: MobileNativeChatComposerFieldProps['mentionBots']
   imageCount: number
@@ -53,23 +56,50 @@ export function DictationCopy(props: {
   const hasDraftRanges = skill.length < preview.before.length || heardEnd < full.length
   const markers =
     imageCount > 0 && hasDraftRanges ? imageMarkersAt(full, imageCount) : EMPTY_MARKERS
-  const draft = (from: number, to: number): ReactNode[] => {
-    if (from >= to) {
-      return []
+  const quotes = props.styleQuotes ? mobileQuotePrefixes(full) : undefined
+  const rows: ReactNode[][] = [[]]
+  let prefix = quotes?.get(0) ?? 0
+  const newLine = () => {
+    if (quotes?.size) {
+      prefix = quotes.get(rows.length) ?? 0
+      rows.push([])
+    } else {
+      rows[0].push('\n')
     }
-    const nodes: ReactNode[] = []
+  }
+  // A marker can straddle the draft and the live transcript.
+  const visibleText = (text: string) => {
+    const visible = text.slice(prefix)
+    prefix = Math.max(0, prefix - text.length)
+    return visible
+  }
+  if (skill) {
+    rows[0].push(
+      <span
+        key="skill"
+        style={{ color: colors.skillToken, backgroundColor: colors.skillTokenSurface }}
+      >
+        {skill}
+      </span>
+    )
+  }
+  const draft = (from: number, to: number): void => {
+    if (from >= to) {
+      return
+    }
     const lines = promptLinesIn(full, imageCount, from, to, markers)
     let cursor = from
     for (let line = 0; line < lines.length; line++) {
       if (line > 0) {
-        nodes.push('\n')
+        newLine()
         cursor += 1
       }
+      const nodes = rows[rows.length - 1]
       const parts = lines[line]
       for (const part of parts) {
         if (part.type === 'text') {
           const text = part.text ?? ''
-          nodes.push(text)
+          nodes.push(visibleText(text))
           cursor += text.length
         } else {
           const start = cursor
@@ -89,7 +119,26 @@ export function DictationCopy(props: {
         }
       }
     }
-    return nodes
+  }
+  draft(skill.length, preview.before.length)
+  const speech = quotes?.size ? preview.text.split('\n') : [preview.text]
+  for (const [index, text] of speech.entries()) {
+    if (index > 0) {
+      newLine()
+    }
+    rows[rows.length - 1].push(
+      <span key="dictation" style={{ color: colors.textMuted }}>
+        {visibleText(text)}
+      </span>
+    )
+  }
+  rows[rows.length - 1].push(<span key="heard" ref={heard} />)
+  draft(heardEnd, full.length)
+  const quoteStyle = {
+    '--mobile-quote-rule': colors.markdownRule,
+    borderInlineStart: QUOTE_BORDER,
+    paddingInlineStart: spacing.md,
+    color: colors.textSecondary
   }
   return (
     <div
@@ -98,15 +147,16 @@ export function DictationCopy(props: {
       style={{ gridArea: '1 / 1', overflow: 'hidden', maxHeight, pointerEvents: 'none' }}
     >
       <div style={{ ...FIELD_TEXT_STYLE, position: 'relative', color: colors.textPrimary }}>
-        {skill ? (
-          <span style={{ color: colors.skillToken, backgroundColor: colors.skillTokenSurface }}>
-            {skill}
-          </span>
-        ) : null}
-        {draft(skill.length, preview.before.length)}
-        <span style={{ color: colors.textMuted }}>{preview.text}</span>
-        <span ref={heard} />
-        {draft(heardEnd, full.length)}
+        {quotes?.size
+          ? rows.map((row, index) => (
+              <div
+                key={index}
+                style={{ minHeight: S.COMPOSER_LINE_HEIGHT, ...(quotes.has(index) && quoteStyle) }}
+              >
+                {row}
+              </div>
+            ))
+          : rows[0]}
       </div>
     </div>
   )

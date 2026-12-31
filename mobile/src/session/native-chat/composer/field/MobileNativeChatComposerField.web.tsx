@@ -20,6 +20,7 @@ import { MobilePromptPillPortals } from './MobileBotMentionPill.web'
 import { DictationCopy, FIELD_TEXT_STYLE } from './MobileNativeChatComposerDictationCopy.web'
 import { createPromptComposition, flushDomObserver } from './mobile-prompt-composition.web'
 import * as promptDoc from './mobile-bot-prompt-document.web'
+import { mobileComposerQuotes } from './mobile-composer-quotes.web'
 import type { MobileNativeChatComposerFieldProps } from './mobile-native-chat-composer-field-skill'
 import { mobileNativeChatComposerFieldKeyAction } from './mobile-native-chat-composer-field-key'
 import {
@@ -67,6 +68,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
   const initial = useRef({ value, imageCount })
   const reported = useRef(false)
   const groupRoom = !!props.roomMentions
+  const styleQuotes = props.styleQuotes === true
   const members = useEffectEvent(() => props.roomMentions)
 
   const reportSelection = useEffectEvent((view: EditorView) => {
@@ -202,6 +204,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       element,
       extensions: [
         ...promptDoc.mobileBotPromptExtensions(pills.nodeView, pills.flush),
+        ...(styleQuotes ? [mobileComposerQuotes] : []),
         ...(groupRoom ? [groupMentionSeparators(promptDoc, promptDoc.DRAFT_SYNC, members)] : [])
       ],
       content: promptDoc.mobilePromptDocument(initial.current.value, initial.current.imageCount),
@@ -280,7 +283,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       instance.destroy()
       pills.flush()
     }
-  }, [pills, groupRoom])
+  }, [pills, groupRoom, styleQuotes])
 
   // Read off the ref, not state, so parents' mount effects already find the field.
   useLayoutEffect(() => {
@@ -370,6 +373,8 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     })
     field.style.setProperty('--mobile-skill-token', colors.skillToken)
     field.style.setProperty('--mobile-skill-surface', colors.skillTokenSurface)
+    field.style.setProperty('--mobile-quote-rule', colors.markdownRule)
+    field.style.setProperty('--mobile-quote-text', colors.textSecondary)
     field.setAttribute('aria-label', props.accessibilityLabel ?? placeholder ?? '')
     field.setAttribute('aria-readonly', String(editable === false))
     if (props.accessibilityHint) {
@@ -418,6 +423,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       {dictationPreview && (
         <DictationCopy
           preview={dictationPreview}
+          styleQuotes={styleQuotes}
           skillToken={skillToken}
           bots={mentionBots}
           imageCount={imageCount}
