@@ -1,6 +1,6 @@
 {
   "main": "3124cb73373065aba2bcd56c7e9d43fcae88efd8",
   "ours": "05013aeb7b5d2043caef5f44306f0bf6b9aabb1e",
-  "seeds": "merged",
-  "flood": "none"
+  "seeds": "name",
+  "flood": "trial"
 }

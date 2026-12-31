@@ -24,6 +24,12 @@ for tree in main ours newapp oldapp ${3:+fix}; do
   for built in $(git ls-files -oi --exclude-standard --directory src/packages | grep -v node_modules); do
     [ -e "$TREES/$tree/$built" ] || cp -a "$root/$built" "$TREES/$tree/$built"
   done
-  echo "$tree $(git -C "$TREES/$tree" rev-parse HEAD) $(cat $(git -C "$TREES/$tree" ls-files src/main src/shared src/renderer/src | grep 'ts$' | sed "s#^#$TREES/$tree/#") | sha256sum | cut -c1-16)"
+  echo "$tree $(git -C "$TREES/$tree" rev-parse HEAD) $(cd "$TREES/$tree" && git ls-files -z src/main src/shared src/renderer/src | grep -z 'ts$' | xargs -0 cat | sha256sum | cut -c1-16)"
 done
 cp lab/seeds/main-fixture.ts "$TREES/main/$at/zz-fixture.ts"
+
+# Proof that the mixed trees are mixed. A checkout keeps files that the other side deleted, so those may be there.
+same() { [ -z "$(git -C "$TREES/$1" diff --name-only --diff-filter=a "$2" -- "${@:3}")" ] || { echo "$1 is not $2 in ${*:3}"; exit 1; }; }
+same newapp "$2" src/renderer src/shared; same newapp "$1" src/main
+same oldapp "$2" src/main src/shared; same oldapp "$1" src/renderer
+echo "newapp and oldapp are mixed as described"
