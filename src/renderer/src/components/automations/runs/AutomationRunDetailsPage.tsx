@@ -10,6 +10,7 @@ import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import {
+  getAutomationRunListedAt,
   getAutomationRunOccurrenceAt,
   type AutomationRun
 } from '../../../../../shared/automations/history/automation-run'
@@ -221,9 +222,11 @@ export function AutomationRunDetailsPage({
             ) : (
               <span>
                 {formatAutomationDateTimeWithRelative(
-                  run.status.startsWith('skipped')
-                    ? getAutomationRunOccurrenceAt(run)
-                    : run.scheduledFor,
+                  run.rerun && startedAt === null
+                    ? getAutomationRunListedAt(run)
+                    : run.status.startsWith('skipped')
+                      ? getAutomationRunOccurrenceAt(run)
+                      : run.scheduledFor,
                   relativeNow,
                   t,
                   intlLocale
