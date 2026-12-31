@@ -4,6 +4,14 @@ import { GLASS_ON, glassSurface } from '../glass/glass-surface'
 import { layout, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet } from '../../theme/themed-styles'
 
+/** The button behind a sheet, a menu or an alert. A page's Modal focuses it as it opens, which after typing
+ *  would draw a ring around the whole screen; the browser's own ring shows at any width. */
+export const BACKDROP_BUTTON = {
+  ...StyleSheet.absoluteFill,
+  outlineStyle: 'solid',
+  outlineWidth: 0
+} as const
+
 export const bottomDrawerStylesSheet = themedStyleSheet((colors, scheme) => ({
   overlay: {
     ...StyleSheet.absoluteFill,
@@ -20,13 +28,7 @@ export const bottomDrawerStylesSheet = themedStyleSheet((colors, scheme) => ({
   backdropClear: {
     backgroundColor: 'transparent'
   },
-  // A page's Modal focuses it as the sheet opens, which after typing would draw a ring around the whole screen.
-  backdropPressable: {
-    ...StyleSheet.absoluteFill,
-    // The browser's own style draws at any width.
-    outlineStyle: 'solid',
-    outlineWidth: 0
-  },
+  backdropPressable: BACKDROP_BUTTON,
   frame: {
     flex: 1
   },
