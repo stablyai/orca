@@ -448,76 +448,82 @@ describe('older history on return to a chat', () => {
     }
   )
 
+  const openHomeAtRest = async (totalRows: number, settleMs = 200) => {
+    const oldest = totalRows - 9
+    const { owner, leave } = await keptChat(oldest, totalRows)
+    leave()
+    host.history.mockClear()
+    const answerOlderReads = holdOlderReads(totalRows + 1)
+    const view = showTranscript(owner, { manualAtRest: true })
+    owner.activate(EFFECTS)
+    stream().deliver(missedRows(totalRows + 1, totalRows + 1))
+    await settle(settleMs)
+    return { owner, oldest, answerOlderReads, ...view }
+  }
+
   it('latches automatic before reads off at rest on an exposed retained Home page across 300/3k/30k rows, while explicit intent still pages', async () => {
     for (const totalRows of [300, 3_000, 30_000]) {
-      const oldest = totalRows - 9
-      const { owner, leave } = await keptChat(oldest, totalRows)
-      leave()
-      host.history.mockClear()
-      const answerOlderReads = holdOlderReads(totalRows + 1)
-      const { result, rerender } = showTranscript(owner, { manualAtRest: true })
-      owner.activate(EFFECTS)
-      stream().deliver(missedRows(totalRows + 1, totalRows + 1))
-      await settle(2000)
+      const { owner, oldest, answerOlderReads, result, rerender } = await openHomeAtRest(
+        totalRows,
+        2000
+      )
+      const stateOf = () => [
+        result.current.retention.browsing,
+        result.current.history.isAutoLoadEnabled
+      ]
+      expect([host.history.mock.calls.length, ...stateOf()]).toEqual([0, false, false])
 
-      // Zero automatic before RPCs at rest, manual affordance offered, source-matched browsing is false.
-      expect(host.history).not.toHaveBeenCalled()
-      expect(result.current.retention.browsing).toBe(false)
-      expect(result.current.history.isAutoLoadEnabled).toBe(false)
-
-      // Explicit upward browsing (leaveEnd) releases the rest-latch and pages older history.
       act(() => result.current.retention.leaveEnd())
       await settle(0)
-      expect(result.current.retention.browsing).toBe(true)
-      expect(result.current.history.isAutoLoadEnabled).toBe(true)
-      expect(host.history).toHaveBeenCalledTimes(1)
+      expect([host.history.mock.calls.length, ...stateOf()]).toEqual([1, true, true])
       answerOlderReads()
       await settle(0)
       expect(oldestRow(owner)).toBeLessThan(oldest)
 
-      // Switching sourceKey resets source-matched browsing back to false.
       rerender({ isVisible: true, sourceKey: 'other-chat' })
-      expect(result.current.retention.browsing).toBe(false)
-      expect(result.current.history.isAutoLoadEnabled).toBe(false)
-
+      expect(stateOf()).toEqual([false, false])
       cleanup()
       resetStructuredAgentSessionReadOwnersForTests()
     }
   })
 
   it('requires real upward transcript intent (not directionless, downward, or nested-scroller touch) to load older history on an exposed Home page', async () => {
+    const asSynthetic = <T>(event: unknown): T =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal synthetic React event fields read by nativeChatReaderScrollInputHandlers.
+      event as T
     const setupHome = async () => {
-      const { owner, leave } = await keptChat(291, 300)
-      leave()
-      host.history.mockClear()
-      holdOlderReads(301)
-      const { result, root } = showTranscript(owner, { manualAtRest: true })
-      const content = document.createElement('div')
-      const nested = document.createElement('div')
+      const { result, root } = await openHomeAtRest(300)
+      const [content, nested, nestedChild] = [
+        document.createElement('div'),
+        document.createElement('div'),
+        document.createElement('span')
+      ]
       nested.style.overflowY = 'auto'
       Object.defineProperties(nested, {
         clientHeight: { value: 100, configurable: true },
         scrollHeight: { value: 400, configurable: true },
         scrollTop: { value: 40, configurable: true }
       })
-      const nestedChild = document.createElement('span')
       nested.appendChild(nestedChild)
       root.append(content, nested)
       document.body.appendChild(root)
-      owner.activate(EFFECTS)
-      stream().deliver(missedRows(301, 301))
-      await settle(200)
       return { root, content, nestedChild, result }
     }
-    const asSynthetic = <T>(event: unknown): T =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal synthetic React event fields read by nativeChatReaderScrollInputHandlers.
-      event as T
     const touch = (target: EventTarget, currentTarget: HTMLDivElement, clientY?: number) =>
       asSynthetic<React.TouchEvent<HTMLDivElement>>({
         target,
         currentTarget,
         touches: clientY === undefined ? [] : [{ clientY }]
       })
+    const runAndDispose = async (fn: (c: Awaited<ReturnType<typeof setupHome>>) => void) => {
+      const c = await setupHome()
+      act(() => fn(c))
+      await settle(0)
+      expect(host.history).toHaveBeenCalledTimes(1)
+      c.root.remove()
+      cleanup()
+      resetStructuredAgentSessionReadOwnersForTests()
+    }
 
     const c1 = await setupHome()
     const props1 = () => c1.result.current.readerInput.scrollerProps
@@ -532,9 +538,10 @@ describe('older history on return to a chat', () => {
       drag(c1.nestedChild, 200, 250)
     })
     await settle(100)
-    expect(host.history).not.toHaveBeenCalled()
-    expect(c1.result.current.retention.browsing).toBe(false)
-
+    expect([host.history.mock.calls.length, c1.result.current.retention.browsing]).toEqual([
+      0,
+      false
+    ])
     act(() => drag(c1.content, 200, 250))
     await settle(0)
     expect(host.history).toHaveBeenCalledTimes(1)
@@ -542,39 +549,20 @@ describe('older history on return to a chat', () => {
     cleanup()
     resetStructuredAgentSessionReadOwnersForTests()
 
-    // Real upward wheel & key on 900/900 Home page also load earlier history.
-    for (const trigger of [
-      (c: Awaited<ReturnType<typeof setupHome>>) =>
-        c.result.current.readerInput.scrollerProps.onWheel?.(
-          asSynthetic<React.WheelEvent<HTMLDivElement>>({
-            target: c.content,
-            currentTarget: c.root,
-            deltaY: -40,
-            ctrlKey: false
-          })
-        ),
-      (c: Awaited<ReturnType<typeof setupHome>>) =>
-        c.result.current.readerInput.scrollerProps.onKeyDown?.(
-          asSynthetic<React.KeyboardEvent<HTMLDivElement>>({
-            target: c.content,
-            currentTarget: c.root,
-            key: 'ArrowUp',
-            shiftKey: false,
-            altKey: false,
-            ctrlKey: false,
-            metaKey: false,
-            defaultPrevented: false,
-            nativeEvent: { isComposing: false }
-          })
-        )
-    ]) {
-      const c = await setupHome()
-      act(() => trigger(c))
-      await settle(0)
-      expect(host.history).toHaveBeenCalledTimes(1)
-      c.root.remove()
-      cleanup()
-      resetStructuredAgentSessionReadOwnersForTests()
-    }
+    await runAndDispose((c) =>
+      c.result.current.readerInput.scrollerProps.onWheel?.(
+        asSynthetic({ target: c.content, currentTarget: c.root, deltaY: -40 })
+      )
+    )
+    await runAndDispose((c) =>
+      c.result.current.readerInput.scrollerProps.onKeyDown?.(
+        asSynthetic({
+          target: c.content,
+          currentTarget: c.root,
+          key: 'ArrowUp',
+          nativeEvent: { isComposing: false }
+        })
+      )
+    )
   })
 })

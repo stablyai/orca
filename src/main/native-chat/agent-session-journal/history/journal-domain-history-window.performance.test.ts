@@ -237,19 +237,10 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
   })
 
   it('keeps initial client tail sizing and SQLite operation counts constant across 300, 3,000, and 30,000 rows', () => {
-    const counts: {
-      rows: number
-      returned: number
-      turns: number
-      boundaryPresent: boolean
-      sqlCalls: number
-      rowsScanned: number
-    }[] = []
-    for (const totalRows of [300, 3_000, 30_000]) {
+    const stats = [300, 3_000, 30_000].map((totalRows) => {
       const db = buildToolHeavyJournal(totalRows / 10, 7, 32)
       try {
-        let sqlCalls = 0
-        let rowsScanned = 0
+        const io = { sqlCalls: 0, rowsScanned: 0 }
         const wrapped = new WeakSet<object>()
         const origPrepare = db.prepare.bind(db)
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps prepare with identical signature.
@@ -259,27 +250,27 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
             return stmt
           }
           wrapped.add(stmt)
-          const origAll = stmt.all.bind(stmt)
-          const origGet = stmt.get.bind(stmt)
-          const origIterate = stmt.iterate.bind(stmt)
-          stmt.all = (...args: Parameters<typeof origAll>) => {
-            sqlCalls += 1
-            const out = origAll(...args)
-            rowsScanned += out.length
+          const [all, get, iter] = [
+            stmt.all.bind(stmt),
+            stmt.get.bind(stmt),
+            stmt.iterate.bind(stmt)
+          ]
+          stmt.all = (...a: Parameters<typeof all>) => {
+            const out = all(...a)
+            io.sqlCalls += 1
+            io.rowsScanned += out.length
             return out
           }
-          stmt.get = (...args: Parameters<typeof origGet>) => {
-            sqlCalls += 1
-            const out = origGet(...args)
-            if (out !== undefined) {
-              rowsScanned += 1
-            }
+          stmt.get = (...a: Parameters<typeof get>) => {
+            const out = get(...a)
+            io.sqlCalls += 1
+            io.rowsScanned += Number(out !== undefined)
             return out
           }
-          stmt.iterate = function* (...args: Parameters<typeof origIterate>) {
-            sqlCalls += 1
-            for (const row of origIterate(...args)) {
-              rowsScanned += 1
+          stmt.iterate = function* (...a: Parameters<typeof iter>) {
+            io.sqlCalls += 1
+            for (const row of iter(...a)) {
+              io.rowsScanned += 1
               yield row
             }
           }
@@ -291,45 +282,28 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
           limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
         })
         expect(res.ok).toBe(true)
-        if (!res.ok) {
-          continue
-        }
-        const oldest = res.page.items[0]
+        const items = res.ok ? res.page.items : []
         const oldestTurnId =
-          oldest?.turnScope?.kind === 'turn' ? oldest.turnScope.turnItemId : undefined
-        counts.push({
-          rows: totalRows,
-          returned: res.page.items.length,
-          turns: res.page.items.filter((item) => item.body.kind === 'turn').length,
-          boundaryPresent:
-            oldestTurnId === undefined ||
-            res.page.items.some((item) => item.itemId === oldestTurnId),
-          sqlCalls,
-          rowsScanned
-        })
+          items[0]?.turnScope?.kind === 'turn' ? items[0].turnScope.turnItemId : undefined
+        return {
+          shape: {
+            rows: totalRows,
+            returned: items.length,
+            turns: items.filter((i) => i.body.kind === 'turn').length,
+            boundaryPresent:
+              oldestTurnId === undefined || items.some((i) => i.itemId === oldestTurnId)
+          },
+          io
+        }
       } finally {
         db.close()
       }
-    }
-    expect(
-      counts.map(({ rows, returned, turns, boundaryPresent }) => ({
-        rows,
-        returned,
-        turns,
-        boundaryPresent
-      }))
-    ).toEqual([
+    })
+    expect(stats.map((s) => s.shape)).toEqual([
       { rows: 300, returned: 99, turns: 10, boundaryPresent: true },
       { rows: 3_000, returned: 99, turns: 10, boundaryPresent: true },
       { rows: 30_000, returned: 99, turns: 10, boundaryPresent: true }
     ])
-    expect([counts[1]!.sqlCalls, counts[2]!.sqlCalls]).toEqual([
-      counts[0]!.sqlCalls,
-      counts[0]!.sqlCalls
-    ])
-    expect([counts[1]!.rowsScanned, counts[2]!.rowsScanned]).toEqual([
-      counts[0]!.rowsScanned,
-      counts[0]!.rowsScanned
-    ])
+    expect([stats[1]!.io, stats[2]!.io]).toEqual([stats[0]!.io, stats[0]!.io])
   })
 })
