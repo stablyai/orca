@@ -25725,7 +25725,8 @@
         "rewindStays": "Messages already in Slack stay there.",
         "switch": "Post this chat to Slack",
         "tooltipOff": "Your messages stay in Orca",
-        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread"
+        "tooltipOn": "Your messages and {{bot}}'s replies also post to this Slack thread",
+        "changeFailed": "Couldn't change Slack posting. Try again."
       },
       "typedBy": {
         "anotherComputer": "another computer",
@@ -26122,7 +26123,15 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "loadingLatestMessages": "Loading latest messages…",
+      "terminalInstall": {
+        "installing": "Installing {{agent}}",
+        "terminal": "Installs in a terminal.",
+        "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+        "website": "Opens {{agent}}'s website.",
+        "orCheckCommand": "Or check its Command in Settings › Agents",
+        "checkCommand": "Check its Command in Settings › Agents"
+      }
     },
     "tab": {
       "bar": {
@@ -37749,6 +37758,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",
     "chatWith": "Chat with {{name}}",
     "messageContact": "Message {{name}}",
