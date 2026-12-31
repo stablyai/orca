@@ -263,10 +263,8 @@ export function useAgentMenuObservation(
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
       const cliMissing =
         target !== null &&
-        !inventoryFailed &&
         !!agent &&
-        isTuiAgent(agent) &&
-        !detection.detectedIds?.includes(agent)
+        (isTuiAgent(agent) ? !inventoryFailed && !detection.detectedIds?.includes(agent) : true)
       const selection = resolveAgentMenuSelection({
         agent,
         surface,

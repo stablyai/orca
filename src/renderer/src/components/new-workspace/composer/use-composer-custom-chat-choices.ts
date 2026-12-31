@@ -58,15 +58,13 @@ export function useComposerCustomChatChoices({
         const modelId = selectedDraft?.choices.model
         const effort = selectedDraft?.choices.options?.effort
         const pick = (picked?: AgentPickerModel, pickedEffort?: string): void => {
-          const nextModel = picked?.id ?? modelId
-          const nextEffort = picked ? pickedEffort : effort
           const draft: AgentPickerDraft = {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: custom chat drafts only name the agent; launch inputs are built by customAgentLaunchInputs.
             agent: row.agent as AgentPickerDraft['agent'],
             surface: 'chat',
             choices: {
-              ...(nextModel ? { model: nextModel } : {}),
-              ...(nextEffort ? { options: { effort: nextEffort } } : {})
+              ...(picked ? { model: picked.id } : {}),
+              ...(picked && pickedEffort ? { options: { effort: pickedEffort } } : {})
             }
           }
           onQuickAgentChange(row.agent, 'chat', draft)
