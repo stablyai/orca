@@ -17,7 +17,7 @@ function isJsonWhitespace(code: number): boolean {
   return code === 0x20 || code === 0x09 || code === 0x0a || code === 0x0d
 }
 
-function skipWhitespaceAt(prefix: string, cursor: number): number {
+export function skipWhitespaceAt(prefix: string, cursor: number): number {
   const len = prefix.length
   while (cursor < len) {
     const code = prefix.charCodeAt(cursor)
@@ -32,7 +32,7 @@ function skipWhitespaceAt(prefix: string, cursor: number): number {
   return cursor
 }
 
-function readJsonString(value: string, start: number): { end: number; text: string } | null {
+export function readJsonString(value: string, start: number): { end: number; text: string } | null {
   if (value.charCodeAt(start) !== 0x22) {
     return null
   }
@@ -104,7 +104,7 @@ function skipJsonContainer(value: string, start: number): number | null {
   return null
 }
 
-function skipJsonLiteral(value: string, start: number): number | null {
+export function skipJsonLiteral(value: string, start: number): number | null {
   const first = value.charCodeAt(start)
   if (first === 0x74 && value.startsWith('true', start)) {
     return start + 4
@@ -118,7 +118,7 @@ function skipJsonLiteral(value: string, start: number): number | null {
   return null
 }
 
-function isNumberDelimiter(prefix: string, index: number): boolean {
+export function isNumberDelimiter(prefix: string, index: number): boolean {
   if (index >= prefix.length) {
     return false
   }

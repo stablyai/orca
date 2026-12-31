@@ -23,39 +23,51 @@ type AnsweredRequest = { key: string; record: ProviderRelayRecord }
  * Lines are only parsed when a cheap substring test says they can be a request or its answer.
  */
 export class ProviderRelayPendingRequests {
-  private readonly pending = new Map<string, ProviderRelayRecord>()
-  private pendingChars = 0
-  private readonly extensionUiKeys = new Set<string>()
-  private extensionUiChars = 0
-  private initializeKey: string | null = null
-  private clientLinePartial = ''
-  private skippingClientLine = false
-  maxClientRequestId: number | null = null
-  initializeResult: string | null = null
+  private readonly pending: Map<string, ProviderRelayRecord>
+  private pendingChars: number
+  private readonly extensionUiKeys: Set<string>
+  private extensionUiChars: number
+  private initializeKey: string | null
+  private clientLinePartial: string
+  private skippingClientLine: boolean
+  maxClientRequestId: number | null
+  initializeResult: string | null
   /** Client request methods that are work until answered (a root turn no agent line opens). */
-  workMethods: ReadonlySet<string> = new Set()
+  workMethods: ReadonlySet<string>
   /** Those requests still unanswered, by id. */
-  readonly working = new Set<string>()
+  readonly working: Set<string>
   /** Session state kept for the next attach, as `relaySpawn` named it. */
-  readonly kept = new ProviderRelayKeptState()
-
+  readonly kept: ProviderRelayKeptState
   /** Held requests whose answer from the app is being written. */
-  // Each held request whose answer is being written, by key; a re-sent one replaces it.
-  private readonly writing = new Map<string, ProviderRelayRecord>()
+  private readonly writing: Map<string, ProviderRelayRecord>
   /** Writes a line to the agent while no app is attached; false while one is. */
-  toAgent: ((line: string) => boolean) | null = null
+  toAgent: ((line: string) => boolean) | null
   /** Spooled requests already answered, resolved or replaced, so a replay never asks again. */
   readonly answered: ProviderRelayAnsweredRequests
+  private readonly starts: ProviderRelayStartApprovals
 
   constructor(ackedSeq: () => number = () => 0) {
+    this.pending = new Map()
+    this.pendingChars = 0
+    this.extensionUiKeys = new Set()
+    this.extensionUiChars = 0
+    this.initializeKey = null
+    this.clientLinePartial = ''
+    this.skippingClientLine = false
+    this.maxClientRequestId = null
+    this.initializeResult = null
+    this.workMethods = new Set()
+    this.working = new Set()
+    this.kept = new ProviderRelayKeptState()
+    this.writing = new Map()
+    this.toAgent = null
     this.answered = new ProviderRelayAnsweredRequests(ackedSeq)
+    this.starts = new ProviderRelayStartApprovals()
   }
 
   get size(): number {
     return this.pending.size
   }
-
-  private readonly starts = new ProviderRelayStartApprovals()
 
   setStartMethods(methods: readonly string[]): void {
     this.starts.setMethods(methods, this.pending)
@@ -229,11 +241,12 @@ export class ProviderRelayPendingRequests {
 
   /** False for a line the envelope alone shows is none of those, which is nearly every line. */
   private mayClassify(line: string): boolean {
-    return lineGate.mayClassifyAgentLine(line, {
-      awaitingAnswer: this.awaitingAnswer,
-      awaitingInitialize: this.awaitingInitialize,
-      hasExtensionUiDialogs: this.extensionUiKeys.size > 0
-    })
+    return lineGate.mayClassifyAgentLine(
+      line,
+      this.awaitingAnswer,
+      this.awaitingInitialize,
+      this.extensionUiKeys.size > 0
+    )
   }
 
   /**
@@ -275,15 +288,24 @@ export class ProviderRelayPendingRequests {
     this.clientLinePartial = ''
     this.skippingClientLine = false
     this.toAgent?.('')
+    if (this.pending.size === 0) {
+      return
+    }
     const methods = this.kept.replyMethods
-    for (const [key, record] of methods.length > 0 ? this.pending : []) {
+    if (methods.length === 0) {
+      return
+    }
+    for (const [key, record] of this.pending) {
       if (lineGate.isExtensionUiKey(key)) {
         continue
       }
-      const named = methods.some(
-        (method) =>
-          record.line.includes(method) || record.line.includes(method.replaceAll('/', '\\/'))
-      )
+      let named = false
+      for (const method of methods) {
+        if (record.line.includes(method) || record.line.includes(method.replaceAll('/', '\\/'))) {
+          named = true
+          break
+        }
+      }
       const message = named && !this.writing.has(key) ? parseObject(record.line) : null
       if (
         message &&

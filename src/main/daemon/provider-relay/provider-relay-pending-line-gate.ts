@@ -1,7 +1,9 @@
 import {
-  leadingJsonEnvelope,
-  type LeadingProperty
-} from '#shared/json-stream/json-rpc-record-prefix'
+  ROUTING_KEY_ERROR,
+  ROUTING_KEY_ID,
+  ROUTING_KEY_RESULT,
+  scanLeadingJsonRoutingEnvelope
+} from '#shared/json-stream/json-rpc-routing-envelope'
 
 /**
  * Agent lines are gated by their leading envelope fields (`id`, `method`, `type`), which every
@@ -16,8 +18,6 @@ const ENVELOPE_MAX_FIELDS = 32
 /** Codex resolves a server request elsewhere (another client, a timeout) and says so with this. */
 export const RESOLVED_METHOD = 'serverRequest/resolved'
 const RESOLVED_METHOD_ESCAPED = 'serverRequest\\/resolved'
-/** The envelope keys that decide how a line is handled; a repeat of any other key is irrelevant. */
-const ROUTING_KEYS = new Set(['id', 'method', 'type', 'request_id', 'result', 'error'])
 
 /** JSON may spell a key or method with escapes (`"m\u0065thod"`, `\u002f`); such lines take the slow path. */
 const ESCAPED_LETTER = /\\u00[2-7][0-9a-fA-F]/
@@ -75,70 +75,76 @@ export function pruneExtensionUiDialogs(
   }
 }
 
-export type AgentLineGateState = {
-  awaitingAnswer: boolean
-  awaitingInitialize: boolean
-  hasExtensionUiDialogs: boolean
+function firstNonSpaceIndex(line: string): number {
+  const len = line.length
+  let index = 0
+  while (index < len) {
+    const code = line.charCodeAt(index)
+    if (code === 0x20 || (code >= 0x09 && code <= 0x0d)) {
+      index++
+    } else if (code > 0x7f && !NON_SPACE.test(line[index]!)) {
+      index++
+    } else {
+      return index
+    }
+  }
+  return -1
 }
 
-function mayClassifyBySubstring(line: string, state: AgentLineGateState): boolean {
+function mayClassifyBySubstring(
+  line: string,
+  awaitingAnswer: boolean,
+  hasExtensionUiDialogs: boolean
+): boolean {
   const maybeRequest =
     line.includes('"method"') &&
     (line.includes('"id"') ||
       line.includes(RESOLVED_METHOD) ||
       line.includes(RESOLVED_METHOD_ESCAPED))
-  const maybeAnswer =
-    state.awaitingAnswer && (line.includes('"result"') || line.includes('"error"'))
-  const maybeAgentEnd = state.hasExtensionUiDialogs && line.includes('"agent_end"')
+  const maybeAnswer = awaitingAnswer && (line.includes('"result"') || line.includes('"error"'))
+  const maybeAgentEnd = hasExtensionUiDialogs && line.includes('"agent_end"')
   return (
     maybeRequest || maybeAnswer || maybeAgentEnd || line.includes('control_') || mayHideKey(line)
   )
 }
 
 /** False for a line the envelope alone shows is none of those, which is nearly every line. */
-export function mayClassifyAgentLine(line: string, state: AgentLineGateState): boolean {
-  const start = line.search(NON_SPACE)
-  if (start === -1 || line[start] !== '{') {
+export function mayClassifyAgentLine(
+  line: string,
+  awaitingAnswer: boolean,
+  awaitingInitialize: boolean,
+  hasExtensionUiDialogs: boolean
+): boolean {
+  const start = firstNonSpaceIndex(line)
+  if (start === -1 || line.charCodeAt(start) !== 0x7b) {
     return false
   }
-  const head = line.slice(start, start + ENVELOPE_SCAN_CHARS)
-  const { properties, complete } = leadingJsonEnvelope(head, {
-    stopAtContainer: true,
-    maxFields: ENVELOPE_MAX_FIELDS
-  })
-  const routing = properties.filter((property) => ROUTING_KEYS.has(property.key))
-  if (new Set(routing.map((property) => property.key)).size !== routing.length) {
-    // JSON.parse keeps a repeated key's last value, which the envelope gate must not second-guess.
-    return mayClassifyBySubstring(line, state)
+  const head =
+    start === 0 && line.length <= ENVELOPE_SCAN_CHARS
+      ? line
+      : line.slice(start, start + ENVELOPE_SCAN_CHARS)
+  const scan = scanLeadingJsonRoutingEnvelope(head, ENVELOPE_MAX_FIELDS)
+  if (!scan.complete) {
+    // Repeated routing key or cut off by the window/field limit: fall back to the substring gate.
+    return mayClassifyBySubstring(line, awaitingAnswer, hasExtensionUiDialogs)
   }
-  if (!complete) {
-    // Cut by the window or the field limit: undecided, so gated by the substring test the base
-    // used for every agent line; such lines are never parsed more often than before.
-    return mayClassifyBySubstring(line, state)
-  }
-  const field = (key: string): LeadingProperty | undefined =>
-    properties.find((property) => property.key === key)
-  const method = field('method')?.value
-  const type = field('type')?.value
+  const hasId = (scan.seenMask & ROUTING_KEY_ID) !== 0
+  const { method, type } = scan
   if (type === 'extension_ui_request') {
-    return (
-      typeof method === 'string' &&
-      !EXTENSION_UI_DECORATIONS.has(method) &&
-      field('id') !== undefined
-    )
+    return typeof method === 'string' && !EXTENSION_UI_DECORATIONS.has(method) && hasId
   }
   if (type === 'agent_end') {
-    return state.hasExtensionUiDialogs
+    return hasExtensionUiDialogs
   }
   if (typeof method === 'string') {
-    return method === RESOLVED_METHOD || field('id') !== undefined
+    return method === RESOLVED_METHOD || hasId
   }
-  if (state.awaitingAnswer && (field('result') || field('error'))) {
+  if (awaitingAnswer && (scan.seenMask & (ROUTING_KEY_RESULT | ROUTING_KEY_ERROR)) !== 0) {
     return true
   }
   return (
     type === 'control_request' ||
     type === 'control_cancel_request' ||
-    (type === 'control_response' && state.awaitingInitialize)
+    (type === 'control_response' && awaitingInitialize)
   )
 }

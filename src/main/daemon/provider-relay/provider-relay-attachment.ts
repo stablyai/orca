@@ -55,32 +55,49 @@ const RELAY_CHARS_PER_DRAIN = 32 * 1024
 
 /** One client's hold on a relay. Once released (detach or takeover) it sends nothing and waits on nothing. */
 export class ProviderRelayAttachment {
+  readonly clientId: string
+  private readonly stream: ProviderRelayStream
+  private readonly relayId: string
+  private readonly onClose: () => void
   /** Drain waits in flight; release settles them so a client that stops reading holds nothing. */
-  private readonly waits = new Set<() => void>()
-  private released = false
-  private charsSinceDrain = 0
+  private readonly waits: Set<() => void>
+  private released: boolean
+  private charsSinceDrain: number
   /** Own pieces the socket has not passed on yet. */
-  private unsentPieces = 0
+  private unsentPieces: number
+  private nudge: ReturnType<typeof setTimeout> | null
+  private paused: boolean
+  /** The seq last asked while paused, and how many times in a row. */
+  private asked: { seq: number; times: number } | null
+  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
+  private onDrain: (() => void) | null
+  private readonly onPieceFlushed: () => void
 
-  constructor(
-    readonly clientId: string,
-    private readonly stream: ProviderRelayStream,
-    private readonly relayId: string,
-    private readonly onClose: () => void
-  ) {
+  constructor(clientId: string, stream: ProviderRelayStream, relayId: string, onClose: () => void) {
+    this.clientId = clientId
+    this.stream = stream
+    this.relayId = relayId
+    this.onClose = onClose
+    this.waits = new Set()
+    this.released = false
+    this.charsSinceDrain = 0
+    this.unsentPieces = 0
+    this.nudge = null
+    this.paused = false
+    this.asked = null
+    this.onDrain = null
+    this.onPieceFlushed = () => {
+      // Terminals can keep the stream from ever draining; a wait also ends once our own data has left.
+      if (--this.unsentPieces === 0) {
+        this.endWaits()
+      }
+    }
     stream.socket.once('close', onClose)
   }
 
   get active(): boolean {
     return !this.released
   }
-
-  private nudge: ReturnType<typeof setTimeout> | null = null
-  private paused = false
-  /** The seq last asked while paused, and how many times in a row. */
-  private asked: { seq: number; times: number } | null = null
-  /** Set while a backed-up stream is awaited instead of a timer; asks again once it drains. */
-  private onDrain: (() => void) | null = null
 
   release(): void {
     if (this.released) {
@@ -113,6 +130,10 @@ export class ProviderRelayAttachment {
   }
 
   sendLine(event: ProviderRelayLineEvent, { seq, line }: ProviderRelayRecord): void {
+    if (line.length <= EVENT_PIECE_CHARS) {
+      this.sendPiece(event, seq, line, false)
+      return
+    }
     let offset = 0
     do {
       const end = pieceEnd(line, offset)
@@ -250,20 +271,21 @@ export class ProviderRelayAttachment {
     piece: string,
     more: boolean
   ): void {
-    const { socket, framing } = this.stream
+    const { socket, framing, attachmentId } = this.stream
     if (this.released || socket.destroyed) {
       return
     }
     this.charsSinceDrain += piece.length
     this.unsentPieces++
-    const payload = {
-      seq,
-      ...(more ? { more: true as const } : {}),
-      ...(this.stream.attachmentId === undefined ? {} : { attachmentId: this.stream.attachmentId })
-    }
+    const moreFlag = more ? (true as const) : undefined
     const frame =
       framing === BINARY_STREAM_FRAMING
-        ? encodeBinaryRelayLineFrame(this.relayId, event, payload, piece)
+        ? encodeBinaryRelayLineFrame(
+            this.relayId,
+            event,
+            { seq, more: moreFlag, attachmentId },
+            piece
+          )
         : null
     socket.write(
       frame ??
@@ -271,14 +293,9 @@ export class ProviderRelayAttachment {
           type: 'event',
           event,
           sessionId: this.relayId,
-          payload: { ...payload, line: piece }
+          payload: { seq, more: moreFlag, attachmentId, line: piece }
         }),
-      () => {
-        // Terminals can keep the stream from ever draining; a wait also ends once our own data has left.
-        if (--this.unsentPieces === 0) {
-          this.endWaits()
-        }
-      }
+      this.onPieceFlushed
     )
   }
 

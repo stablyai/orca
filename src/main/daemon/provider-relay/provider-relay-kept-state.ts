@@ -45,20 +45,32 @@ function commonPrefix(values: readonly string[]): string {
  * agent that ended while no app was attached still opens and hands its last output on.
  */
 export class ProviderRelayKeptState {
-  private spec: ProviderRelayKeepSpec | null = null
+  private spec: ProviderRelayKeepSpec | null
   /** What every marker starts with: a line is searched once for it, not once per marker. */
-  private markerPrefix = ''
+  private markerPrefix: string
   /** Client requests named by the keep spec, by key, until answered. */
-  private readonly awaited = new Map<string, AwaitedRequest>()
+  private readonly awaited: Map<string, AwaitedRequest>
   /** Per outstanding-tracked method, the latest one answered and the seq of its answer. */
-  private readonly answered = new Map<string, AnsweredRequest>()
+  private readonly answered: Map<string, AnsweredRequest>
   /** `a:<method>` or `l:<marker>` → the latest line for it. */
-  private readonly kept = new Map<string, ProviderRelayRecord>()
-  private readonly sessionKeys = new Map<string, Set<string>>()
-  chars = 0
-  private lastAgentSeq = 0
+  private readonly kept: Map<string, ProviderRelayRecord>
+  private readonly sessionKeys: Map<string, Set<string>>
+  chars: number
+  private lastAgentSeq: number
   /** The attaching app asked for kept lines (its first reattach); any other attach drops them. */
-  sendOnAttach = false
+  sendOnAttach: boolean
+
+  constructor() {
+    this.spec = null
+    this.markerPrefix = ''
+    this.awaited = new Map()
+    this.answered = new Map()
+    this.kept = new Map()
+    this.sessionKeys = new Map()
+    this.chars = 0
+    this.lastAgentSeq = 0
+    this.sendOnAttach = false
+  }
 
   configure(spec: unknown): void {
     this.spec = readProviderRelayKeepSpec(spec)
@@ -67,7 +79,16 @@ export class ProviderRelayKeptState {
 
   /** The quoted methods the spec answers itself; a held line naming none needs no parse. */
   get replyMethods(): string[] {
-    return Object.keys(this.spec?.replies ?? {}).map((method) => JSON.stringify(method))
+    const replies = this.spec?.replies
+    if (!replies) {
+      return []
+    }
+    const keys = Object.keys(replies)
+    const quoted: string[] = []
+    for (let i = 0; i < keys.length; i++) {
+      quoted.push(JSON.stringify(keys[i]!))
+    }
+    return quoted
   }
 
   /** The fixed answer the spec gives an agent request, if any. */
@@ -83,7 +104,17 @@ export class ProviderRelayKeptState {
 
   /** Kept lines in seq order, sent on attach before held requests. */
   records(): ProviderRelayRecord[] {
-    return this.sendOnAttach ? [...this.kept.values()].sort((a, b) => a.seq - b.seq) : []
+    if (!this.sendOnAttach || this.kept.size === 0) {
+      return []
+    }
+    const out: ProviderRelayRecord[] = []
+    for (const record of this.kept.values()) {
+      out.push(record)
+    }
+    if (out.length > 1) {
+      out.sort((a, b) => a.seq - b.seq)
+    }
+    return out
   }
 
   /** The kept lines an attach sends and their names, taken together: a line kept while the attach
@@ -94,9 +125,14 @@ export class ProviderRelayKeptState {
 
   /** Which kept seq answers to which name. */
   lines(): ProviderRelayKeptLine[] {
-    return this.sendOnAttach
-      ? [...this.kept].map(([name, record]) => ({ seq: record.seq, name }))
-      : []
+    if (!this.sendOnAttach || this.kept.size === 0) {
+      return []
+    }
+    const out: ProviderRelayKeptLine[] = []
+    for (const [name, record] of this.kept) {
+      out.push({ seq: record.seq, name })
+    }
+    return out
   }
 
   /** The kept lines an attach sent (by default, the current ones), and requests the agent still owes or answered after
@@ -110,50 +146,86 @@ export class ProviderRelayKeptState {
     outstanding?: ProviderRelayOutstandingRequest[]
     launchNote?: string
   } {
-    const outstanding = [
-      ...[...this.answered.values()]
-        .filter((request) => request.seq > afterSeq)
-        .map(({ id, method, sessionId, since }) => ({
-          id,
-          method,
-          ...(sessionId ? { sessionId } : {}),
-          answered: true as const,
-          ...(since >= afterSeq ? { replayedWhole: true as const } : {})
-        })),
-      ...[...this.awaited.values()]
-        .filter((request) => request.outstanding)
-        .map(({ id, method, sessionId, since }) => ({
-          id,
-          method,
-          ...(sessionId ? { sessionId } : {}),
-          ...(since >= afterSeq ? { replayedWhole: true as const } : {})
-        }))
-    ]
-    return {
-      ...(kept.length > 0 ? { kept } : {}),
-      ...(outstanding.length > 0 ? { outstanding } : {}),
-      ...(this.spec?.note === undefined ? {} : { launchNote: this.spec.note })
+    const outstanding: ProviderRelayOutstandingRequest[] = []
+    for (const request of this.answered.values()) {
+      if (request.seq <= afterSeq) {
+        continue
+      }
+      const item: ProviderRelayOutstandingRequest = {
+        id: request.id,
+        method: request.method
+      }
+      if (request.sessionId) {
+        item.sessionId = request.sessionId
+      }
+      item.answered = true
+      if (request.since >= afterSeq) {
+        item.replayedWhole = true
+      }
+      outstanding.push(item)
     }
+    for (const request of this.awaited.values()) {
+      if (!request.outstanding) {
+        continue
+      }
+      const item: ProviderRelayOutstandingRequest = {
+        id: request.id,
+        method: request.method
+      }
+      if (request.sessionId) {
+        item.sessionId = request.sessionId
+      }
+      if (request.since >= afterSeq) {
+        item.replayedWhole = true
+      }
+      outstanding.push(item)
+    }
+    const details: {
+      kept?: ProviderRelayKeptLine[]
+      outstanding?: ProviderRelayOutstandingRequest[]
+      launchNote?: string
+    } = {}
+    if (kept.length > 0) {
+      details.kept = kept
+    }
+    if (outstanding.length > 0) {
+      details.outstanding = outstanding
+    }
+    if (this.spec?.note !== undefined) {
+      details.launchNote = this.spec.note
+    }
+    return details
   }
 
   /** Keeps the line under each marker it names. */
   observeAgentLine(record: ProviderRelayRecord): void {
     this.lastAgentSeq = record.seq
-    if (!this.spec || this.spec.lines.length === 0) {
+    const spec = this.spec
+    if (!spec || spec.lines.length === 0) {
       return
     }
     const { line } = record
     const head = line.length > MARKER_SCAN_CHARS ? line.slice(0, MARKER_SCAN_CHARS) : line
-    const { lines } = this.spec
+    const { lines } = spec
     const prefix = this.markerPrefix
     if (!prefix) {
-      lines.filter((marker) => head.includes(marker)).forEach((marker) => this.keep(marker, record))
+      for (let i = 0; i < lines.length; i++) {
+        const marker = lines[i]!
+        if (head.includes(marker)) {
+          this.keep(marker, record)
+        }
+      }
       return
     }
     // Only the first: the update's own kind precedes its payload, which may quote another's.
     const at = head.indexOf(prefix)
     if (at !== -1) {
-      lines.filter((marker) => head.startsWith(marker, at)).forEach((m) => this.keep(m, record))
+      for (let i = 0; i < lines.length; i++) {
+        const marker = lines[i]!
+        if (head.startsWith(marker, at)) {
+          this.keep(marker, record)
+        }
+      }
     }
   }
 
