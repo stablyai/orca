@@ -2,13 +2,5 @@
   "adhoc": "1.4.329",
   "helper_run": "",
   "commits": "722da8f66595ef80258f1d4791462d5233370d4d ce13f5b72380a8d7db696bf826669485044d829f",
-  "check": [
-    { "os": "macos-15", "part": "silent" },
-    {
-      "os": "macos-15",
-      "part": "silent",
-      "extra": 2,
-      "commits": "6e2651d1956b5580eacbb89ed63d521bcdcbcafa b18f6e32118e5dedbcc448b610f9872dcbfcee7b"
-    }
-  ]
+  "check": [{ "os": "macos-15-intel", "part": "silent" }]
 }
