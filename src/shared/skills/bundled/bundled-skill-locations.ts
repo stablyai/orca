@@ -23,6 +23,7 @@ export type BundledSkillLocation = {
   reason: BundledSkillLeaveReason | null
   /** Replace/--force may back up this location and install Orca’s copy. */
   replaceable: boolean
+  manualRestore?: true
   /** What the host saw at `path`; Replace moves this whole object, so copy may only promise what it holds. */
   observedKind: BundledSkillOp['observed']['kind']
 }
@@ -96,6 +97,7 @@ export function bundledSkillLocation(
     state,
     reason: op.reason && isBundledSkillLeaveReason(op.reason) ? op.reason : null,
     replaceable: (op.kind === 'leave' && op.replaceable === true) || op.kind === 'replace',
+    manualRestore: op.manualRestore,
     observedKind: op.observed.kind
   }
 }

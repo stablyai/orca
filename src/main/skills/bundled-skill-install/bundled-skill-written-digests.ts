@@ -46,24 +46,31 @@ export async function recordBundledSkillDigestWritten(
 
 /** SKILL.md bytes this build never shipped, but another Orca build on this host wrote or `npx skills`
  *  installed from Orca's repository: not a user edit. */
-export async function isOtherBuildCopy(
+export async function otherBuildCopySource(
   filesystem: BundledSkillFilesystem,
   destination: { homeDirectory: string },
   source: { name: string; releasedDigests: readonly string[] },
   observed: BundledSkillObserved,
   path: string
-): Promise<boolean> {
-  // Other entries are not Orca's; a known older release stays an update to ask about.
-  return (
-    observed.kind === 'folder' &&
-    observed.skillDigest !== null &&
-    !source.releasedDigests.includes(observed.skillDigest) &&
-    ((await wasBundledSkillDigestWritten(
+): Promise<'orca' | 'updater' | null> {
+  if (
+    observed.kind !== 'folder' ||
+    !observed.skillDigest ||
+    source.releasedDigests.includes(observed.skillDigest)
+  ) {
+    return null
+  }
+  if (
+    await wasBundledSkillDigestWritten(
       filesystem,
       destination.homeDirectory,
       source.name,
       observed.skillDigest
-    )) ||
-      (await isSkillsUpdaterCopy(filesystem, destination.homeDirectory, source.name, path)))
-  )
+    )
+  ) {
+    return 'orca'
+  }
+  return (await isSkillsUpdaterCopy(filesystem, destination.homeDirectory, source.name, path))
+    ? 'updater'
+    : null
 }

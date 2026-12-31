@@ -24,7 +24,7 @@ import { recoverySiblings } from './bundled-skill-swap-recovery'
 import { findBundledSkillSource } from './bundled-skill-source-selection'
 import { formerLeavesBesideKeep, planFormerSkillPlacements } from './renamed-skill-placement'
 import { planFormerRootPlacements } from './former-skill-roots'
-import { isOtherBuildCopy } from './bundled-skill-written-digests'
+import { otherBuildCopySource } from './bundled-skill-written-digests'
 import {
   bundledSkillPathKey,
   linkPointsAt,
@@ -98,6 +98,7 @@ function cloneBundledSkillOp(
     restoreFrom: op.restoreFrom,
     reason: op.reason,
     replaceable: op.replaceable,
+    manualRestore: op.manualRestore,
     requires: op.requires,
     cleanup,
     previous
@@ -138,18 +139,26 @@ async function planTarget(
   let folderClass = linksShared
     ? 'other'
     : await bundledSkillFreshnessClass(filesystem, classified, linked, context)
+  let manualRestore = false
   // Cloud receipts identify a different package; a current replaced copy must settle as keep.
   if (
     (classified.folderClass === 'released' || classified.folderClass === 'edited') &&
     (await hasCloudReceipt(stateDirectory, stateKeys))
   ) {
     folderClass = 'other'
-  } else if (
-    folderClass === 'edited' &&
-    (await isOtherBuildCopy(filesystem, context.input.destination, context.source, observed, path))
-  ) {
-    // A newer build's bytes are unknown here; never call them stale or offer to downgrade them.
-    folderClass = 'other-build'
+  } else if (folderClass === 'edited') {
+    const source = await otherBuildCopySource(
+      filesystem,
+      context.input.destination,
+      context.source,
+      observed,
+      path
+    )
+    if (source) {
+      folderClass = 'other-build'
+      // A person can restore one build's copy from the folder list. The global updater owns its own copies.
+      manualRestore = source === 'orca'
+    }
   }
   const { restoreFrom, cleanup } = await recoverySiblings(
     filesystem,
@@ -179,6 +188,8 @@ async function planTarget(
     restoreFrom: fields?.restoreFrom,
     reason: fields?.reason,
     replaceable: fields?.replaceable,
+    manualRestore:
+      manualRestore && (kind === 'replace' || fields?.reason === 'other-build') ? true : undefined,
     requires: fields?.requires,
     cleanup,
     previous: undefined
@@ -223,7 +234,7 @@ async function planTarget(
         break
     }
     if (context.force !== 'all' && !context.force.has(bundledSkillPathKey(path))) {
-      // Replacing another build's copy may downgrade it, so only an explicit --force offers that.
+      // A different build's copy stays current until the person explicitly chooses this path.
       return folderClass === 'other-build'
         ? leave('other-build', false)
         : leave(folderClass === 'edited' ? 'edited' : 'other', true)

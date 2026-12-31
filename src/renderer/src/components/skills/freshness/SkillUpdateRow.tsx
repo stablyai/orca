@@ -42,7 +42,8 @@ function ChoiceLine({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const backupDescriptionId = useId()
-  if (!reason && !(replace && location.replaceable)) {
+  const canReplace = replace && (location.replaceable || location.manualRestore)
+  if (!reason && !canReplace) {
     return null
   }
   return (
@@ -52,7 +53,7 @@ function ChoiceLine({
           {reason}
         </span>
       ) : null}
-      {replace && location.replaceable ? (
+      {canReplace ? (
         <div className="flex min-w-0 flex-col gap-0.5">
           <label className="flex w-fit items-start gap-1.5 text-xs text-muted-foreground">
             <Checkbox
@@ -71,6 +72,15 @@ function ChoiceLine({
             id={backupDescriptionId}
             className="pl-5.5 text-xs text-muted-foreground [overflow-wrap:anywhere]"
           >
+            {location.manualRestore ? (
+              <span className="block">
+                <span className="font-mono">{location.displayPath}</span>{' '}
+                {t(
+                  'components.skills.SkillUpdateRow.restoreOlder',
+                  'This may restore an older version.'
+                )}
+              </span>
+            ) : null}
             {replaceBackupText(location.observedKind, backup, t)}
           </span>
         </div>
@@ -164,7 +174,12 @@ export function SkillUpdateRow({
               location={location}
               reason={uniqueReason}
               backup={backup}
-              {...(replace ? { replace } : {})}
+              replace={
+                location.manualRestore &&
+                (phase !== 'plan' || (!showLocations && location.state !== 'replace'))
+                  ? undefined
+                  : replace
+              }
             />
           )
         })}
