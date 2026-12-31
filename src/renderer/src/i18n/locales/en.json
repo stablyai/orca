@@ -24155,7 +24155,6 @@
         "uploadWslOffline": "Can't attach {{name}}: Orca no longer opens its project in {{distro}} from Windows. Copy the file to a Windows folder first.",
         "uploadOldHost": "{{host}} can't receive files. Update Orca on it.",
         "uploadMoreNotAttached": "{{count}} more files weren't attached",
-        "uploadingLabel": "Uploading",
         "waitingForUpload": "Waiting for upload to finish…",
         "pasteSaving": "Saving pasted text…",
         "preparingDrop": "Preparing dropped files…",

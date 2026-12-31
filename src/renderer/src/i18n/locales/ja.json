@@ -22709,7 +22709,6 @@
         "codeLanguagePick": "コードブロックの言語",
         "retryUpload": "アップロードを再試行",
         "uploadFailed": "アップロードに失敗しました",
-        "uploadingLabel": "アップロード中",
         "waitingForUpload": "アップロードの完了を待機中…",
         "pasteSaving": "貼り付けたテキストを保存中…",
         "preparingDrop": "ドロップされたファイルを準備しています…",

@@ -22711,7 +22711,6 @@
         "uploadWslOffline": "{{name}} 파일을 첨부할 수 없습니다. Orca는 더 이상 Windows에서 {{distro}}에 있는 이 프로젝트를 열지 않습니다. 먼저 파일을 Windows 폴더에 복사하세요.",
         "uploadOldHost": "{{host}}에서는 파일을 받을 수 없습니다. 해당 호스트의 Orca를 업데이트하세요.",
         "uploadMoreNotAttached": "파일 {{count}}개가 추가로 첨부되지 않았습니다",
-        "uploadingLabel": "업로드 중",
         "waitingForUpload": "업로드 완료 대기 중…",
         "pasteSaving": "붙여넣은 텍스트 저장 중…",
         "preparingDrop": "끌어다 놓은 파일을 준비하는 중…",
