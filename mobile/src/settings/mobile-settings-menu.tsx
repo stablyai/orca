@@ -40,7 +40,7 @@ export function MobileSettingsSection({
           title={label}
           value={value}
           leading={<Icon size={18} color={colors.textSecondary} />}
-          selected={route !== undefined && isOpen(route, open)}
+          current={route !== undefined && isOpen(route, open)}
           navigates={!external}
           accessory={
             external ? (

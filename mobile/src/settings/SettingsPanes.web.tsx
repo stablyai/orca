@@ -21,16 +21,12 @@ export function SettingsPanes({ children }: { children: ReactNode }) {
   const atList = pathname === SETTINGS_PATH
   const open = useCallback(
     (href: Href) => {
-      if (atList) {
-        router.push(href)
-      } else {
-        if (router.canDismiss()) {
-          router.dismissAll()
-        }
-        router.replace(href)
+      if (router.canDismiss()) {
+        router.dismissAll()
       }
+      router.replace(href)
     },
-    [atList, router]
+    [router]
   )
   // Back on the list leaves Settings, whatever was opened beside it.
   const leave = useCallback(() => {
