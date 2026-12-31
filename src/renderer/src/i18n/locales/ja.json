@@ -28342,9 +28342,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "このホストで必須のシークレットを確認できませんでした",
-      "missingTitle": "必須のシークレット {{count}} 個が未設定です",
-      "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
-      "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
+      "missingTitle_one": "必須のシークレット {{count}} 個が未設定です",
+      "missingTitle_other": "必須のシークレット {{count}} 個が未設定です",
+      "failedTitle_one": "必須のシークレット {{count}} 個を解決できませんでした",
+      "failedTitle_other": "必須のシークレット {{count}} 個を解決できませんでした",
+      "attentionTitle_one": "必須のシークレット {{count}} 個に確認が必要です",
+      "attentionTitle_other": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
     }
   },

@@ -28385,9 +28385,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Bu ana makinedeki gerekli gizli bilgiler kontrol edilemedi",
-      "missingTitle": "{{count}} gerekli gizli bilgi bağlanmamış",
-      "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
-      "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "missingTitle_one": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "missingTitle_other": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "failedTitle_one": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "failedTitle_other": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "attentionTitle_one": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "attentionTitle_other": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
     }
   },

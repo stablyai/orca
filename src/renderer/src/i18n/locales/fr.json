@@ -28868,9 +28868,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Impossible de vérifier les secrets requis sur cet hôte",
-      "missingTitle": "{{count}} secret(s) requis non lié(s)",
-      "failedTitle": "{{count}} secret(s) requis n’ont pas pu être résolus",
-      "attentionTitle": "{{count}} secret(s) requis nécessitent votre attention",
+      "missingTitle_one": "{{count}} secret requis non lié",
+      "missingTitle_many": "{{count}} secrets requis non liés",
+      "missingTitle_other": "{{count}} secrets requis non liés",
+      "failedTitle_one": "{{count}} secret requis n’a pas pu être résolu",
+      "failedTitle_many": "{{count}} secrets requis n’ont pas pu être résolus",
+      "failedTitle_other": "{{count}} secrets requis n’ont pas pu être résolus",
+      "attentionTitle_one": "{{count}} secret requis nécessite votre attention",
+      "attentionTitle_many": "{{count}} secrets requis nécessitent votre attention",
+      "attentionTitle_other": "{{count}} secrets requis nécessitent votre attention",
       "configure": "Configurer"
     }
   },

@@ -376,9 +376,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Não foi possível verificar os segredos obrigatórios neste host",
-      "missingTitle": "{{count}} segredo(s) obrigatório(s) sem vínculo",
-      "failedTitle": "{{count}} segredo(s) obrigatório(s) falharam ao resolver",
-      "attentionTitle": "{{count}} segredo(s) obrigatório(s) precisam de atenção",
+      "missingTitle_one": "{{count}} segredo obrigatório sem vínculo",
+      "missingTitle_many": "{{count}} segredos obrigatórios sem vínculo",
+      "missingTitle_other": "{{count}} segredos obrigatórios sem vínculo",
+      "failedTitle_one": "{{count}} segredo obrigatório falhou ao resolver",
+      "failedTitle_many": "{{count}} segredos obrigatórios falharam ao resolver",
+      "failedTitle_other": "{{count}} segredos obrigatórios falharam ao resolver",
+      "attentionTitle_one": "{{count}} segredo obrigatório precisa de atenção",
+      "attentionTitle_many": "{{count}} segredos obrigatórios precisam de atenção",
+      "attentionTitle_other": "{{count}} segredos obrigatórios precisam de atenção",
       "configure": "Configurar"
     }
   },

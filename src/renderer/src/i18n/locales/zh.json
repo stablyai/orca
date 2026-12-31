@@ -28360,9 +28360,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "无法检查此主机上的必需密钥",
-      "missingTitle": "有 {{count}} 个必需密钥未绑定",
-      "failedTitle": "有 {{count}} 个必需密钥解析失败",
-      "attentionTitle": "有 {{count}} 个必需密钥需要处理",
+      "missingTitle_one": "有 {{count}} 个必需密钥未绑定",
+      "missingTitle_other": "有 {{count}} 个必需密钥未绑定",
+      "failedTitle_one": "有 {{count}} 个必需密钥解析失败",
+      "failedTitle_other": "有 {{count}} 个必需密钥解析失败",
+      "attentionTitle_one": "有 {{count}} 个必需密钥需要处理",
+      "attentionTitle_other": "有 {{count}} 个必需密钥需要处理",
       "configure": "配置"
     }
   },

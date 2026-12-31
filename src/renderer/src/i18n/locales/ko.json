@@ -28354,9 +28354,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "이 호스트에서 필수 시크릿을 확인할 수 없습니다",
-      "missingTitle": "필수 시크릿 {{count}}개 미연결",
-      "failedTitle": "필수 시크릿 {{count}}개 확인 실패",
-      "attentionTitle": "필수 시크릿 {{count}}개 확인 필요",
+      "missingTitle_one": "필수 시크릿 {{count}}개 미연결",
+      "missingTitle_other": "필수 시크릿 {{count}}개 미연결",
+      "failedTitle_one": "필수 시크릿 {{count}}개 확인 실패",
+      "failedTitle_other": "필수 시크릿 {{count}}개 확인 실패",
+      "attentionTitle_one": "필수 시크릿 {{count}}개 확인 필요",
+      "attentionTitle_other": "필수 시크릿 {{count}}개 확인 필요",
       "configure": "구성"
     }
   },

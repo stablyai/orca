@@ -28385,9 +28385,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Erforderliche Secrets konnten auf diesem Host nicht geprüft werden",
-      "missingTitle": "Erforderliche Secrets nicht gebunden: {{count}}",
-      "failedTitle": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
-      "attentionTitle": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "missingTitle_one": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "missingTitle_other": "Erforderliche Secrets nicht gebunden: {{count}}",
+      "failedTitle_one": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "failedTitle_other": "Erforderliche Secrets konnten nicht aufgelöst werden: {{count}}",
+      "attentionTitle_one": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
+      "attentionTitle_other": "Erforderliche Secrets mit Handlungsbedarf: {{count}}",
       "configure": "Konfigurieren"
     }
   },

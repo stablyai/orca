@@ -28384,9 +28384,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "無法在此主機上檢查必要機密",
-      "missingTitle": "有 {{count}} 個必要機密未繫結",
-      "failedTitle": "有 {{count}} 個必要機密無法解析",
-      "attentionTitle": "有 {{count}} 個必要機密需要注意",
+      "missingTitle_one": "有 {{count}} 個必要機密未繫結",
+      "missingTitle_other": "有 {{count}} 個必要機密未繫結",
+      "failedTitle_one": "有 {{count}} 個必要機密無法解析",
+      "failedTitle_other": "有 {{count}} 個必要機密無法解析",
+      "attentionTitle_one": "有 {{count}} 個必要機密需要注意",
+      "attentionTitle_other": "有 {{count}} 個必要機密需要注意",
       "configure": "設定"
     }
   },

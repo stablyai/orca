@@ -29761,9 +29761,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "No se pudieron comprobar los secretos requeridos en este host",
-      "missingTitle": "{{count}} secreto(s) requerido(s) sin vincular",
-      "failedTitle": "{{count}} secreto(s) requerido(s) no se pudieron resolver",
-      "attentionTitle": "{{count}} secreto(s) requerido(s) requieren atención",
+      "missingTitle_one": "{{count}} secreto requerido sin vincular",
+      "missingTitle_many": "{{count}} secretos requeridos sin vincular",
+      "missingTitle_other": "{{count}} secretos requeridos sin vincular",
+      "failedTitle_one": "{{count}} secreto requerido no se pudo resolver",
+      "failedTitle_many": "{{count}} secretos requeridos no se pudieron resolver",
+      "failedTitle_other": "{{count}} secretos requeridos no se pudieron resolver",
+      "attentionTitle_one": "{{count}} secreto requerido requiere atención",
+      "attentionTitle_many": "{{count}} secretos requeridos requieren atención",
+      "attentionTitle_other": "{{count}} secretos requeridos requieren atención",
       "configure": "Configurar"
     }
   },
