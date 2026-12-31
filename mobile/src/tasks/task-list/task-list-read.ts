@@ -1,5 +1,4 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { linearIssueReadFailureMessage } from '#shared/secure-storage/integration-credential-errors'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
@@ -181,12 +180,11 @@ export async function readTaskListRows(
       : await readLinearIssueList(input, signal)
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
-    const notice = errors?.[0] ? linearIssueReadFailureMessage(errors[0].message) : ''
     // A failed refresh must leave the last good list in the query cache. Keep usable partial rows.
-    if (notice && filtered.length === 0) {
-      throw new Error(notice)
+    if (errors?.[0] && filtered.length === 0) {
+      throw new Error(errors[0].message)
     }
-    return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask), notice }
+    return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask) }
   }
   if (provider === 'github') {
     const page = await input.fetchGitHubItemsPage(
