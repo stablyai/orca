@@ -37,7 +37,7 @@ export function ComposerHandToBotPicker({
   if (!enabled || bots.length === 0) {
     return null
   }
-  const key = value ? botRefKey(value) : ''
+  const key = value ? botRefKey({ id: value.botId, hostId: value.hostId }) : ''
   const id = 'composer-hand-to-bot'
   return (
     <div className="min-w-0 space-y-1">
