@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotOnHost } from '@/lib/bot-hosts'
 import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import {
@@ -25,6 +25,7 @@ export function useBotItemCommentWait(
   sentHere: boolean
 ): string | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const now = useNow(60_000)
   const mail = botItemCommentMailOf(item, comment)
   const sessionId = mail?.sessionId ?? ''
@@ -35,7 +36,7 @@ export function useBotItemCommentWait(
   )
   const shown = useBotItemSendingCue(showAt)
   const text = useSyncExternalStore(subscribe, () =>
-    botItemCommentWaitText(mail, comment.at, feed.getSnapshot().get(sessionId), now, t)
+    botItemCommentWaitText(mail, comment.at, feed.getSnapshot().get(sessionId), now, t, intlLocale)
   )
   return useBotItemCommentWaitHold(shown ? text : null)
 }

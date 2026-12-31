@@ -322,6 +322,7 @@ export function BotRowLineText({
   quietPlace?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   if (down) {
     return <>{botHostDownText(t, down)}</>
   }
@@ -334,7 +335,7 @@ export function BotRowLineText({
             {' · '}
           </>
         ) : null}
-        {usageLimitStopText(t, limit.stop)}
+        {usageLimitStopText(t, limit.stop, intlLocale)}
       </>
     )
   }

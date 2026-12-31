@@ -11,6 +11,7 @@ import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
 import { chatPaneKey, chatPaneKeySessionId } from '../../agent-session/view/chat-pane-address'
 import { isBotGroupMemberSession } from '../groups/bot-group'
+import { bareHourReadsAsTime } from '../../i18n/bare-hour'
 
 /** Where a turn is: a thread's service and place as people name it, or (no service) a group chat's room. */
 export type BotRowPlace = { source: ConnectorSource | null; label: string }
@@ -225,17 +226,23 @@ export function botRowPreviewPaneKey(
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const
+const HOUR = { hour: 'numeric' } as const
 
 /** How a wait's deadline reads: "2:14 AM" today, "Fri 5 PM" within the week, "Nov 14, 5 PM"
- *  further; minutes only off the hour. Each app formats with its own locale. */
-export function botWaitTimeFormat(at: number, now: number): Intl.DateTimeFormatOptions {
+ *  further; minutes only off the hour, or where `locale` would show a bare "17". Each app formats
+ *  with its own locale. */
+export function botWaitTimeFormat(
+  at: number,
+  now: number,
+  locale?: string
+): Intl.DateTimeFormatOptions {
   const date = new Date(at)
   // A reminder set to the second keeps its seconds; a whole hour stays short ("5 PM").
   const time =
     date.getSeconds() !== 0
       ? { ...CLOCK, second: '2-digit' as const }
-      : date.getMinutes() === 0
-        ? { hour: 'numeric' as const }
+      : date.getMinutes() === 0 && (locale === undefined || bareHourReadsAsTime(locale))
+        ? HOUR
         : CLOCK
   if (date.toDateString() === new Date(now).toDateString()) {
     return time

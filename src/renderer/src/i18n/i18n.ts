@@ -184,7 +184,7 @@ export function getUiIntlLocale(): string {
   return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
 }
 
-/** The clock this computer's desktop shows; undefined leaves it to the UI language. */
+/** The clock picked on this computer; undefined leaves it to the UI language. */
 export const systemHourCycle =
   typeof window === 'undefined' ? undefined : window.api?.platform?.get?.()?.hourCycle
 
