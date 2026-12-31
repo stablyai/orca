@@ -1,5 +1,6 @@
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import React, { useCallback } from 'react'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
@@ -12,6 +13,7 @@ import {
   hasWorkspaceAttachments
 } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import { toast } from 'sonner'
+import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { openLinkedUrlInWorkspaceBrowser } from './worktree-card-linked-url-open'
@@ -226,9 +228,19 @@ export function useWorktreeCardSecondaryDetails({
       if (!linearIssue) {
         return
       }
-      openTaskPage({ taskSource: 'linear', openLinearIssue: linearIssue })
+      const recorded = worktree.linkedTaskSourceContext
+      const isServer = (hostId: string) => parseExecutionHostId(hostId)?.kind === 'runtime'
+      openTaskPage({
+        taskSource: 'linear',
+        openLinearIssue: linearIssue,
+        // A server's own window records its hosts by its own names, which mean other hosts here.
+        ...(recorded?.provider === 'linear' &&
+        (isServer(recorded.hostId) || !worktreeOwnerHostIds(worktree).some(isServer))
+          ? { openLinearSourceContext: recorded }
+          : {})
+      })
     },
-    [linearIssue, openTaskPage]
+    [linearIssue, openTaskPage, worktree]
   )
   // PR focused (v1) draws the PR in its status lane; v2 draws reviews beside the title; Classic lists it with details.
   const reviewInStatusLane = newCardStyle && !newCardStyleV2

@@ -10,6 +10,7 @@ import type { JiraIssue } from '../../../../shared/jira/jira-types'
 
 import { buildLinearWorkspaceSource } from '../../../../shared/new-workspace/workspace-source'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { useAppStore } from '@/store'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { openLinearIssueWorkspaceOrStart } from '@/lib/work-items/linear/linear-issue-workspace-open'
@@ -82,11 +83,11 @@ export function useTaskPageComposerActions(
   } = appStoreActions
   // Linear string IDs need the provider-generic numeric placeholder 0.
   const openComposerForLinearItem = useCallback(
-    (issue: LinearIssue): void => {
+    (issue: LinearIssue, taskSourceContext = linearTaskSourceContext): void => {
       const linkedWorkItem = buildLinearWorkspaceSource(issue)
       openModal('new-workspace-composer', {
         linkedWorkItem,
-        taskSourceContext: linearTaskSourceContext,
+        taskSourceContext,
         prefilledName: getLinearIssueWorkspaceName(issue),
         telemetrySource: 'sidebar'
       })
@@ -94,10 +95,10 @@ export function useTaskPageComposerActions(
     [linearTaskSourceContext, openModal]
   )
   const handleUseLinearItem = useCallback(
-    (issue: LinearIssue): void => {
+    (issue: LinearIssue, sourceContext?: TaskSourceContext | null): void => {
       // Open the prefilled dialog so name, agent and setup still receive user confirmation.
       useAppStore.getState().recordFeatureInteraction('linear-tasks')
-      openComposerForLinearItem(issue)
+      openComposerForLinearItem(issue, sourceContext)
     },
     [openComposerForLinearItem]
   )

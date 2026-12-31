@@ -52,7 +52,7 @@ export function TaskPageLinearContent({
       backLabel={
         activeLinearIssueContextLabel ?? t('taskProviders.linear.listLabel', 'Linear list')
       }
-      onUse={handleUseLinearItem}
+      onUse={(issue) => handleUseLinearItem(issue, linearDetailSourceContext)}
       onOpenIssue={openRelatedLinearIssue}
       onClose={closeTaskDetailPage}
       sourceContext={linearDetailSourceContext}

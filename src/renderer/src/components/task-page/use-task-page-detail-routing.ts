@@ -7,7 +7,15 @@ import {
   registerLinearIssueConsumer
 } from '@/store/slices/linear/linear-issue-write-publication'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-import { useState, useMemo, useCallback, useLayoutEffect, useRef } from 'react'
+import {
+  useState,
+  useMemo,
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef
+} from 'react'
 import type { LinearIssue } from '../../../../shared/linear/issue-types'
 import type { JiraIssue } from '../../../../shared/jira/jira-types'
 import { useAppStore } from '@/store'
@@ -31,8 +39,14 @@ export function useTaskPageDetailRouting(
   const source = linearDetailSourceContext ?? defaultScopeSource(groups.taskPage.settings)
   const scopeKey = useAppStore(() => getLinearSourceScope(source).contextKey)
   const scope = getLinearSourceScope(source)
+  const signedOut = useAppStoreFields(
+    ['linearStatusChecked', 'linearStatus'],
+    (s) => s.linearStatusChecked && !s.linearStatus.connected
+  )
   const target = JSON.stringify([
     scopeKey,
+    // A signed-out default host closes the issue; signing in again must bring it back.
+    signedOut,
     pageData.openLinearIssue?.id,
     pageData.openLinearIssue?.workspaceId
   ])
@@ -141,13 +155,20 @@ export function useTaskPageDetailRouting(
     () => setSelectedLinearIssue(null),
     [setSelectedLinearIssue]
   )
+  // A host change closes the issue but keeps it in the page data, so opening it again must show it.
+  const showOpenedLinearIssue = useEffectEvent(({ openLinearIssue }: typeof pageData) => {
+    if (openLinearIssue && !selectedLinearIssueId) {
+      setSelectedLinearIssue(openLinearIssue, { allowOutsideList: true })
+    }
+  })
+  useEffect(() => showOpenedLinearIssue(pageData), [pageData])
   const openLinearDetailPage = useCallback(
-    (issue: LinearIssue) => {
+    (issue: LinearIssue, sourceContext = linearTaskSourceContext) => {
       openTaskPage(
         {
           taskSource: 'linear',
           openLinearIssue: issue,
-          openLinearSourceContext: linearTaskSourceContext
+          openLinearSourceContext: sourceContext
         },
         {
           recordTasksInteraction: false,
@@ -159,9 +180,9 @@ export function useTaskPageDetailRouting(
   )
   const openRelatedLinearIssue = useCallback(
     (issue: LinearIssue) => {
-      openLinearDetailPage(issue)
+      openLinearDetailPage(issue, linearDetailSourceContext)
     },
-    [openLinearDetailPage]
+    [linearDetailSourceContext, openLinearDetailPage]
   )
   const [selectedJiraIssueKeyState, setSelectedJiraIssueKey] = useState<string | null>(null)
   const [selectedJiraIssueFallbackState, setSelectedJiraIssueFallback] = useState<JiraIssue | null>(

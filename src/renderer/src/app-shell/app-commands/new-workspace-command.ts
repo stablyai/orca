@@ -17,6 +17,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { startsNewWorkspaceByDefault } from '#shared/settings/unified-sidebar-view'
 import type { AppState } from '@/store/types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
@@ -29,6 +30,7 @@ type NewWorkspaceShortcutModalData = {
   lockProject?: boolean
   prefilledName?: string
   linkedWorkItem?: LinkedWorkItemSummary
+  taskSourceContext?: TaskSourceContext | null
 }
 
 export function buildNewWorkspaceShortcutModalData(
@@ -86,7 +88,8 @@ export function buildNewWorkspaceShortcutModalData(
     telemetrySource: 'shortcut',
     prefilledName: getLinearIssueWorkspaceName(linearIssue),
     // Cmd+N from a Linear issue mirrors its Start-workspace action with source context.
-    linkedWorkItem: buildLinearWorkspaceSource(linearIssue)
+    linkedWorkItem: buildLinearWorkspaceSource(linearIssue),
+    taskSourceContext: state.taskPageData.openLinearSourceContext
   }
 }
 
