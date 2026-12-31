@@ -27,6 +27,11 @@ import { offlineRefusal } from '../../../query/offline-refusal'
 
 const NO_NOTES: readonly DiffComment[] = []
 
+// A picked terminal may be a plain shell, or its agent may have just exited: a shell would run each line of code.
+function withoutCodeExcerpt(comment: DiffComment): DiffComment {
+  return comment.source === 'markdown' ? comment : { ...comment, selectedText: undefined }
+}
+
 type SendActionsInput = {
   client: RpcClient | null
   connState: ConnectionState
@@ -137,7 +142,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         const accepted = await sendReviewTerminalText(
           client,
-          { terminal, text: formatDiffComments(comments) },
+          { terminal, text: formatDiffComments(comments.map(withoutCodeExcerpt)) },
           sendFailed
         )
         if (!accepted) {
