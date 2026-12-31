@@ -13,7 +13,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 type OpenTabOccupantAgentInput = {
   tabId: string
-  /** Use the resolved tab-strip label, not a terminal record that may retain stale Terminal N while unified OSC text is current. */
+  /** Use the live terminal title: a custom tab name says nothing about the agent, and the stored title can be stale. */
   title?: string
   defaultTitle?: string
   launchAgent?: TuiAgent

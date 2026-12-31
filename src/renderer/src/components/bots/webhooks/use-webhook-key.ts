@@ -1,5 +1,5 @@
 // Reveal and Copy for a hook's key. The key is fetched on the owner's click and held only in this
-// hook's state. Callers mount the hook per key scope (see webhookKeyScope), so a change of host,
+// hook's state. Callers mount the hook per key scope (see useWebhookKeyScope), so a change of host,
 // hook, state, key generation or account discards it.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'

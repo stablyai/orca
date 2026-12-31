@@ -11,6 +11,7 @@ import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-dra
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import {
   MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
+  mobileNativeChatImageWrites,
   pasteMobileNativeChatImagePaths
 } from '../delivery/mobile-native-chat-image-send'
 import {
@@ -199,6 +200,17 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
         let inputWriteStarted = false
+        const imagePaths = pendingImages.map((attachment) => attachment.path)
+        const followedByText = text.trim().length > 0
+        const imageWrites = () => {
+          inputWriteStarted = true
+          return mobileNativeChatImageWrites(agent, imagePaths, followedByText).map(
+            (write, index, { length }) => ({
+              text: write,
+              settleMs: index === length - 1 ? MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS : 0
+            })
+          )
+        }
         // Paste paths never carry Enter; a partial one stays marked for the next send to clear.
         const pasteImages = async (): Promise<boolean> => {
           const seededLaunchDraft = readSeededLaunchDraft()
@@ -207,8 +219,8 @@ export function useMobileNativeChatImageAttachments({
             terminal: handle,
             agent,
             deviceToken: deviceTokenRef.current,
-            imagePaths: pendingImages.map((attachment) => attachment.path),
-            followedByText: text.trim().length > 0,
+            imagePaths,
+            followedByText,
             deadline,
             onWriteStarted: () => {
               inputWriteStarted = true
@@ -229,7 +241,7 @@ export function useMobileNativeChatImageAttachments({
           deadline + MOBILE_NATIVE_CHAT_IMAGE_SETTLE_MS,
           undefined,
           sentAt,
-          { ...sendIntent, pasteImages }
+          { ...sendIntent, pasteImages, imageWrites }
         )
         if (outcome !== 'accepted' && inputWriteStarted) {
           // Rejected or unknown text/Enter may orphan an already-pasted path; both outcomes require healing.
