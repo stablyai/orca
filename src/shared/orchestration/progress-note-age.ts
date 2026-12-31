@@ -1,4 +1,3 @@
-import { localeHourCycle } from '../i18n/time-format-preference'
 import { formatShortTimeAgo } from '../time-format/short-time-ago'
 
 /** When a worker's progress note was written, in epoch ms; null when an older host sent no time.
@@ -12,11 +11,11 @@ export function progressNoteTime(updatedAt: number | string | null | undefined):
  *  with its date when no `today` is given (a rendered row has no clock to know the day). */
 export function progressNoteClock(at: number, today: number | null, locale?: string): string {
   const date = new Date(at)
-  const pinned = localeHourCycle(locale)
+  const hour12 = locale !== undefined && new Intl.Locale(locale).hourCycle === 'h12'
   const time = date.toLocaleTimeString(locale, {
-    hour: pinned === 'h12' ? 'numeric' : '2-digit',
+    hour: hour12 ? 'numeric' : '2-digit',
     minute: '2-digit',
-    ...(pinned ? { hourCycle: pinned === 'h12' ? 'h12' : 'h23' } : { hour12: false })
+    hour12
   })
   return today !== null && date.toDateString() === new Date(today).toDateString()
     ? time

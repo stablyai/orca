@@ -11,7 +11,6 @@ import { AppearanceThemeControl } from './themes/AppearanceThemeControl'
 import { AppearanceInterfaceAdvancedSettings } from './AppearanceInterfaceAdvancedSettings'
 import { AppearanceLanguageSetting } from './AppearanceLanguageSetting'
 import { AppearanceThemeSlotSettings } from './AppearanceThemeSlotSettings'
-import { AppearanceTimeFormatSetting } from './AppearanceTimeFormatSetting'
 import { AppearanceZoomSetting } from './AppearanceZoomSetting'
 import { PluginIconThemeSetting } from './PluginIconThemeSetting'
 
@@ -80,12 +79,6 @@ export function AppearanceInterfaceSection({
           forceVisible={forceVisiblePrimary}
         />
       ) : null}
-
-      <AppearanceTimeFormatSetting
-        timeFormat={settings.timeFormat}
-        forceVisible={forceVisiblePrimary}
-        onChange={(timeFormat) => updateSettings({ timeFormat })}
-      />
 
       <AppearanceZoomSetting forceVisible={forceVisiblePrimary} />
 

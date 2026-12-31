@@ -1,3 +1,4 @@
+import type { HourCycle } from '../../i18n/system-hour-cycle'
 import {
   parseSchedule,
   tryParseAutomationRrule,
@@ -39,7 +40,7 @@ const EN_DAY_NAMES = [
 export function formatAutomationScheduleTime(
   hour: number,
   minute: number,
-  hourCycle?: 'h12' | 'h23'
+  hourCycle?: HourCycle
 ): string {
   return formatTime(hour, minute, hourCycle)
 }
@@ -47,7 +48,7 @@ export function formatAutomationScheduleTime(
 const timeFormats = new Map<string, Intl.DateTimeFormat>()
 
 // Why: a UTC instant has no DST gap, so a time skipped today (2:30 on spring-forward day) keeps its saved label.
-function formatTime(hour: number, minute: number, hourCycle?: 'h12' | 'h23'): string {
+function formatTime(hour: number, minute: number, hourCycle?: HourCycle): string {
   const key = hourCycle ?? 'locale'
   let timeFormat = timeFormats.get(key)
   if (!timeFormat) {
@@ -55,7 +56,7 @@ function formatTime(hour: number, minute: number, hourCycle?: 'h12' | 'h23'): st
       hour: 'numeric',
       minute: '2-digit',
       timeZone: 'UTC',
-      ...(hourCycle ? { hourCycle } : {})
+      hourCycle
     })
     timeFormats.set(key, timeFormat)
   }
