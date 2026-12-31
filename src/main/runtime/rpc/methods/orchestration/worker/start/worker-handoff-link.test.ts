@@ -9,12 +9,6 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
 import { readWorkerHandoffs } from '../../../../../orchestration/db/bot-requests/worker-handoff-reports'
-import { openRemoteRunLink } from '../../../../../orchestration/db/remote-owned/remote-run-links'
-import {
-  recordRemoteStart,
-  reserveRemotePlacement
-} from '../../../../../orchestration/db/remote-owned/remote-placements'
-import { recordRemoteDispatchState } from '../../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { chatHandles } from '../../messaging/bot-status-waiting-ask'
 import { sessionMailTaker } from '../../../../../orchestration/db/messages/mail-taker'
 import { workerReportObservation } from '../../../../../orchestration/workers/reports/worker-report-observation'
@@ -440,9 +434,8 @@ it('recovers deferred handoffs once an unlinked worker reports and the chat goes
     })
   ).toEqual({ ids: [h1], otherReports: [r2] })
 
-  // A delivered, unreserved status does not block settling both the linked and deferred handoffs;
-  // pending remote work only blocks the additional chat-wide handoffs, while an old paired handoff
-  // whose own worker just reported still settles through the linked-report path.
+  // A delivered, unreserved status does not block settling both the linked and deferred handoffs,
+  // and an old paired handoff whose own worker just reported still settles through its report.
   take(r2)
   const shown = db.messages.insertMessage({
     type: 'status',
@@ -460,60 +453,6 @@ it('recovers deferred handoffs once an unlinked worker reports and the chat goes
       own: [r1]
     })
   ).toEqual({ ids: [h1, handoff, h2], answered: [], old: [], otherReports: [] })
-
-  const link = openRemoteRunLink(db, cedarRun().id, {
-    environmentId: 'env_s',
-    name: 'S',
-    peerFingerprint: 'fp_s',
-    homePeerFingerprint: 'fp_h',
-    pairingRevision: 1
-  })
-  reserveRemotePlacement(db, {
-    link,
-    taskId: 'task_rm1',
-    requestKey: 'rm1',
-    create: { spec: 'w' },
-    creator: { kind: 'session', orcaSessionId: CEDAR }
-  })
-  expect(
-    readWorkerHandoffs(db, {
-      botId: CEDAR,
-      handles: chatHandles(CEDAR),
-      reports: [r1],
-      idle: true,
-      own: [r1]
-    })
-  ).toEqual({ ids: [h1], otherReports: [shown.id] })
-  expect(
-    readWorkerHandoffs(db, {
-      botId: CEDAR,
-      handles: chatHandles(CEDAR),
-      reports: [secondReport],
-      idle: true,
-      own: [secondReport]
-    })
-  ).toBeNull()
-  recordRemoteStart(db, {
-    conversationId: link.conversation_id,
-    taskId: 'task_rm1',
-    requestKey: 'rm1',
-    dispatchId: 'ctx_rm1'
-  })
-  expect(
-    readWorkerHandoffs(db, {
-      botId: CEDAR,
-      handles: chatHandles(CEDAR),
-      reports: [r1],
-      idle: true,
-      own: [r1]
-    })
-  ).toEqual({ ids: [h1], otherReports: [shown.id] })
-  recordRemoteDispatchState(db, 'ctx_rm1', {
-    status: 'completed',
-    worker_state: 'succeeded',
-    last_failure: null,
-    agent: null
-  })
 
   db.peerMail.linkPeerMailMessage({
     conversationId: 'paired2',

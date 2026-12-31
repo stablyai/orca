@@ -135,9 +135,6 @@ export async function finishBotHandoffs(
       // Only the reader knows which reserved messages belong to unrelated work.
       const before = version(null)
       const idle = !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
-      if (workerReports.length === 0 && !idle) {
-        return
-      }
       const result = await orchestrationReader().read(db, 'workerHandoffs', {
         botId,
         handles,
