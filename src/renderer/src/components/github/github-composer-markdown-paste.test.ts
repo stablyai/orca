@@ -130,3 +130,10 @@ it('keeps a pasted table when the selection runs from a table cell to the text b
     'intro<br>\\| A \\| B \\|<br>\\| --- \\| --- \\|<br>\\| 1 \\| 2 \\|<br>end'
   )
 })
+
+it('keeps the tick of the first task pasted from a task to the text below', () => {
+  const secondTask = 9
+  expect(pasteText('- [x] c\n- [ ] d', false, '- [ ] aa\n- [ ] bb\n\nend', secondTask)).toBe(
+    '- [ ] aa\n- [x] c\n- [ ] d'
+  )
+})

@@ -149,6 +149,10 @@ describe('numbered checklists', () => {
     expect(
       runAt('- a\n  1. [x] b\n  2. [ ] c\n  3. [x] d\n', 'b', outdentRichMarkdownListItem, 'c')
     ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  \n  3. [x] d')
+    // A selection that ends in the outer list lifts that list and leaves the nested tasks alone.
+    expect(
+      runAt('1. aa\n   1. [x] bb\n   2. [x] cc\n2. dd\n', 'bb', outdentRichMarkdownListItem, 'dd')
+    ).toBe('aa\n\n1. [x] bb\n2. [x] cc\n\ndd')
   })
 
   it('writes no marker into a new item moved out from under a plain item', () => {

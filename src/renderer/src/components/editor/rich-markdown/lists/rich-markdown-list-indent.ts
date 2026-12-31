@@ -1,6 +1,7 @@
 import type { Command, Editor } from '@tiptap/react'
 import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
-import { TextSelection, type Transaction } from '@tiptap/pm/state'
+import { liftListItem } from '@tiptap/pm/schema-list'
+import { EditorState, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state'
 import {
   continueListNumbers,
   isNumberedList,
@@ -27,8 +28,7 @@ type ListItemContext = {
 }
 
 /** Resolve the nearest list/task item; trying one type first can act on an ancestor and corrupt mixed nesting. */
-function resolveListItemContext(editor: Editor): ListItemContext | null {
-  const { $from } = editor.state.selection
+function resolveListItemContext({ $from }: Selection): ListItemContext | null {
   let found: { itemType: ListItemTypeName; itemDepth: number } | null = null
   for (let depth = $from.depth; depth > 0; depth--) {
     const name = $from.node(depth).type.name
@@ -66,7 +66,7 @@ const sinkListItem =
   }
 
 export function indentRichMarkdownListItem(editor: Editor): boolean {
-  const context = resolveListItemContext(editor)
+  const context = resolveListItemContext(editor.state.selection)
   const itemType = context?.itemType ?? 'listItem'
   const { $from, $to } = editor.state.selection
   if (!context || $from.index(context.itemDepth - 1) !== 0) {
@@ -96,37 +96,47 @@ export function indentRichMarkdownListItem(editor: Editor): boolean {
 }
 
 export function outdentRichMarkdownListItem(editor: Editor): boolean {
-  const context = resolveListItemContext(editor)
+  const context = resolveListItemContext(editor.state.selection)
   if (!context) {
     return false
   }
   // Retype mixed items before lifting or schema-list lifts them out of their list and drops the marker.
-  if (context.parentItemType && context.parentItemType !== context.itemType) {
-    splitListBeforeCursorItem(editor)
-    retypeListAtCursor(editor, context.parentItemType)
-    return editor.commands.liftListItem(context.parentItemType)
+  const { parentItemType } = context
+  if (parentItemType && parentItemType !== context.itemType) {
+    const { $from, $to } = editor.state.selection
+    // A selection that leaves the nested list lifts items of the outer one.
+    if (!$from.blockRange($to, (node) => node === $from.node(context.itemDepth - 1))) {
+      return editor.commands.liftListItem(parentItemType)
+    }
+    const { tr, schema } = editor.state
+    splitListBeforeCursorItem(tr)
+    retypeListAtCursor(tr, parentItemType)
+    // The lift maps positions through its whole transaction, so it needs one without the steps above.
+    const retyped = EditorState.create({ doc: tr.doc, selection: tr.selection })
+    return liftListItem(schema.nodes[parentItemType])(retyped, (lift) => {
+      lift.steps.forEach((step) => tr.step(step))
+      // One transaction, so one undo restores the list.
+      editor.view.dispatch(tr.scrollIntoView())
+    })
   }
   return editor.commands.liftListItem(context.itemType)
 }
 
 /** Split out lifted items before whole-list retyping so remaining siblings retain their markers. */
-function splitListBeforeCursorItem(editor: Editor): void {
-  const context = resolveListItemContext(editor)
+function splitListBeforeCursorItem(tr: Transaction): void {
+  const context = resolveListItemContext(tr.selection)
   if (!context) {
     return
   }
-  const { state } = editor
-  const { $from } = state.selection
+  const { $from } = tr.selection
   const index = $from.index(context.itemDepth - 1)
   if (index === 0) {
     return
   }
   const list = $from.node(context.itemDepth - 1)
-  editor.view.dispatch(
-    state.tr.split($from.before(context.itemDepth), 1, [
-      { type: list.type, attrs: withShiftedStart(list.attrs, index) }
-    ])
-  )
+  tr.split($from.before(context.itemDepth), 1, [
+    { type: list.type, attrs: withShiftedStart(list.attrs, index) }
+  ])
 }
 
 /** Keep ordered-list numbering when a list is split or its tail is moved. */
@@ -134,22 +144,22 @@ function withShiftedStart(attrs: Attrs, offset: number): Attrs {
   return typeof attrs.start === 'number' ? { ...attrs, start: attrs.start + offset } : attrs
 }
 
-function retypeListAtCursor(editor: Editor, target: ListItemTypeName): void {
-  const context = resolveListItemContext(editor)
+function retypeListAtCursor(tr: Transaction, target: ListItemTypeName): void {
+  const context = resolveListItemContext(tr.selection)
   if (!context) {
     return
   }
-  const { state } = editor
-  const { from, to } = state.selection
-  const listPos = state.selection.$from.before(context.itemDepth - 1)
-  const list = state.doc.nodeAt(listPos)
+  const { $from, $to, from, to } = tr.selection
+  const { nodes } = tr.doc.type.schema
+  const listPos = $from.before(context.itemDepth - 1)
+  const list = tr.doc.nodeAt(listPos)
   if (!list) {
     return
   }
 
   // Replace the subtree atomically because separately retyping list/items creates schema-invalid intermediate states.
-  const itemType = state.schema.nodes[target]
-  const range = state.selection.$from.blockRange(state.selection.$to, (node) => node === list)
+  const itemType = nodes[target]
+  const range = $from.blockRange($to, (node) => node === list)
   const selectedEnd = range?.endIndex ?? list.childCount
   const trailing = Fragment.fromArray(list.children.slice(selectedEnd))
   const items = list.children.slice(0, selectedEnd).map((item, index) => {
@@ -163,18 +173,13 @@ function retypeListAtCursor(editor: Editor, target: ListItemTypeName): void {
         : item.content
     return itemType.create(null, content, item.marks)
   })
-  const retyped = state.schema.nodes[LIST_TYPE_FOR_ITEM[target]].create(
-    null,
-    Fragment.from(items),
-    list.marks
-  )
-  const tr = state.tr.replaceWith(listPos, listPos + list.nodeSize, retyped)
+  const retyped = nodes[LIST_TYPE_FOR_ITEM[target]].create(null, Fragment.from(items), list.marks)
+  tr.replaceWith(listPos, listPos + list.nodeSize, retyped)
   // Retyping replaces the subtree; keep the selected text instead of the replacement cursor.
   tr.setSelection(TextSelection.create(tr.doc, from, to))
   if (target === 'listItem' && readOrderedTaskListAttrs(list.attrs).ordered) {
     insertTaskMarkers(tr, listPos, list.children.slice(0, selectedEnd))
   }
-  editor.view.dispatch(tr)
 }
 
 /** Write `[x]` back as text: a plain ordered item has no checkbox, but the file must keep its marker. */
