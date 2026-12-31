@@ -10,6 +10,7 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
+  launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string
