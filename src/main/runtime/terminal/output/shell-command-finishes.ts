@@ -58,7 +58,10 @@ export class ShellCommandFinishes {
 
   private finish(ptyId: string, exitCode: number | null, startedAt: number | undefined): void {
     const { orchestration, records, output, agents, input, workers } = this.deps
-    if (isUserQuitExitStatus(exitCode)) {
+    const incarnationId = records.ptysById.get(ptyId)?.incarnationId
+    // An agent Orca stops can quit cleanly too, and its conversation still has to resume.
+    const stopping = records.intentionalPtyStops.claimExit(ptyId, incarnationId).length > 0
+    if (!stopping && isUserQuitExitStatus(exitCode)) {
       for (const paneKey of records.collectAgentStatusPaneKeysForPty(ptyId)) {
         orchestration.retireHookAuthority(paneKey, { userEnded: startedAt ?? 0 })
       }
