@@ -39,10 +39,20 @@ it("keeps one PR's unanswered comment and its failure off the next PR", async ()
   act(() => screen.update(tree(2)))
   expect(actions.isRootBusy).toBe(false)
 
+  let second!: Promise<boolean>
+  await act(async () => {
+    second = actions.addRootComment('for PR 2')
+  })
+  await act(async () => {
+    fake.requests[1]!.reject(new Error('PR 2 refused'))
+    await second
+  })
   await act(async () => {
     fake.requests[0]!.reject(new Error('PR 1 refused'))
     await first
   })
+  expect(actions.error).toBe('PR 2 refused')
+  act(() => actions.clearError())
   expect(actions.error).toBeNull()
 
   act(() => screen.update(tree(1)))

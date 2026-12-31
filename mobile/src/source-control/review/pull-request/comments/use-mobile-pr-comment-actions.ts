@@ -103,10 +103,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     queries
   } = input
   const [busyKeys, setBusyKeys] = useState<ReadonlySet<string>>(() => new Set())
-  const [failure, setFailure] = useState<{
-    pr: string | null
-    error: string | { kind: 'actionFailed' }
-  } | null>(null)
+  const [errors, setErrors] = useState<
+    ReadonlyMap<string | null, string | { kind: 'actionFailed' }>
+  >(() => new Map())
   const [postedIds, setPostedIds] = useState<readonly number[]>([])
   // Guard against overlapping fires of the same key (double-tap before the write settles).
   const inFlightRef = useRef<Set<string>>(new Set())
@@ -115,10 +114,10 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   const ready = client !== null && connState === 'connected' && !blockedOffline
   const target = useMemo(() => prCommentTarget(queries), [queries])
   const draftKey = usePrCommentDraftKey(input)
-  // A branch switch changes the PR under this hook, so busy and failure state name the PR written to.
+  // A branch switch changes the PR under this hook, so busy and error state name the PR written to.
   const pr = draftKey(null)
   const onPr = useCallback((key: string) => JSON.stringify([pr, key]), [pr])
-  const error = failure?.pr === pr ? failure.error : null
+  const error = errors.get(pr) ?? null
   const { pendingPosts, showPending } = usePendingPrPosts(pr)
 
   const setBusy = useCallback((key: string, busy: boolean) => {
@@ -133,6 +132,17 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
     })
   }, [])
 
+  const clearError = useCallback(() => {
+    setErrors((prev) => {
+      if (!prev.has(pr)) {
+        return prev
+      }
+      const next = new Map(prev)
+      next.delete(pr)
+      return next
+    })
+  }, [pr])
+
   const run = useCallback(
     async (key: string, change: PrCommentWrite): Promise<boolean> => {
       const held = onPr(key)
@@ -141,7 +151,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       }
       inFlightRef.current.add(held)
       setBusy(held, true)
-      setFailure(null)
+      clearError()
       triggerSelection()
       const pending = showPending(change)
       try {
@@ -177,7 +187,9 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
         pending?.end()
         // Contain refusals as false with feedback; callers rely on the boolean contract.
         triggerError()
-        setFailure({ pr, error: err instanceof Error ? err.message : { kind: 'actionFailed' } })
+        setErrors((prev) =>
+          new Map(prev).set(pr, err instanceof Error ? err.message : { kind: 'actionFailed' })
+        )
         return false
       } finally {
         forgetPrCommentWrite(target, change)
@@ -186,6 +198,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       }
     },
     [
+      clearError,
       gitlabProject,
       mutate,
       onPr,
@@ -307,7 +320,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
       typeof error === 'string' || error === null
         ? error
         : t('session.usePrCommentActions.actionFailed', 'Comment action failed'),
-    clearError: useCallback(() => setFailure(null), []),
+    clearError,
     isRootBusy: busyKeys.has(onPr(ROOT_KEY)),
     /** The person's own new comments and replies, oldest first. */
     postedIds,
