@@ -333,7 +333,8 @@ export type BotItemMail = {
   askedByChatId?: string | null
   /** Shared by the review groups of one outbox read, even after reassignment split the write. */
   reviewIds?: number[]
-  changes: { event: BotItemEventRecord; item: BotItemRecord }[]
+  /** `workIsFor`: whom the item was made for, where its `made` event kept it. */
+  changes: { event: BotItemEventRecord; item: BotItemRecord; workIsFor?: unknown }[]
 }
 
 export type BotItemReassignTarget =

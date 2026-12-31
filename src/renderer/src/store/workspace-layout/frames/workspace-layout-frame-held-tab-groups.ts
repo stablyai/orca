@@ -4,12 +4,12 @@ import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/workspace-layout/tab-groups/tab-types'
 import { ensureWorktreeGroup, updateGroup } from '../../slices/tabs/tab-group-state'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 
 /** One workspace as the window draws it. */
-export type DrawnWorkspace = {
+type DrawnWorkspace = {
   tabs: readonly Tab[]
   groups: readonly TabGroup[]
   tree: TabGroupLayoutNode | undefined
@@ -18,7 +18,7 @@ export type DrawnWorkspace = {
 
 /** Where held tabs go: their new group, the window's groups after the move, and the tab the user
  *  was on when it moved (shown in its new group). */
-export type HeldTabPlacement = {
+type HeldTabPlacement = {
   tabGroupIdById: ReadonlyMap<string, string>
   groups: TabGroup[]
   shownTabId: string | undefined

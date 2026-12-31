@@ -4,14 +4,18 @@ import { app, type BrowserWindow, type WebContents } from 'electron'
 import type { BackendChannelLimits } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CONNECTION_CHANGED,
+  type BackendBootstrap,
   type BackendConnectionState,
   type BackendSupervisorRole
 } from '#shared/backend/backend-service-contract'
 import { backendDocumentRole } from './backend-desktop-capabilities'
 
 export type BackendSupervisorOptions = {
+  readPluginShortcuts?: () => BackendBootstrap['pluginShortcuts']
+  readTerminalViewAttributes?: () => BackendBootstrap['terminalViewAttributes']
   readWindowRestore?: () => BackendWindowRestore | undefined
   role?: BackendSupervisorRole
+  deferRestart?: () => boolean
   rpcLimits?: BackendChannelLimits
   stallTimeoutMs?: number
   probeTimeoutMs?: number

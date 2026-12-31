@@ -4,8 +4,8 @@ import { useAppStore } from '@/store/index'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+} from '#shared/execution-host/execution-host'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { AddRepoWslHostOffer } from './AddRepoWslHostOffer'
 import { AddRepoExistingWslHostOffer } from './AddRepoExistingWslHostOffer'
 import type { DroppedHostPath } from '@/runtime/hosts/wsl/add-repo-wsl-host-folder-picker'

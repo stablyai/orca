@@ -2,7 +2,7 @@ import { useCallback, useContext, useSyncExternalStore } from 'react'
 import {
   isAbsoluteChatPath,
   isChatAttachmentStorePath
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import {
   handleChatAttachmentClick,
@@ -33,7 +33,7 @@ import { useComposerUploadState } from '../../attachments/uploads/native-chat-up
 import {
   isNativeChatPastedImagePath,
   isNativeChatPastedTextPath
-} from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+} from '#shared/native-chat/attachments/native-chat-image-label'
 import {
   readNativeChatComposerDraft,
   subscribeToNativeChatComposerDraft

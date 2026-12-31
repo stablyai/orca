@@ -1,6 +1,6 @@
-import type { PluginErrorCode } from '../../../../shared/plugins/frames/plugin-protocol'
-import type { PluginPanelCaller } from '../../../../shared/plugins/workers/plugin-panel-bridge-protocol'
-import type { PluginLinkClick } from '../../../../shared/plugins/view/plugin-view-protocol'
+import type { PluginErrorCode } from '#shared/plugins/frames/plugin-protocol'
+import type { PluginPanelCaller } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
+import type { PluginLinkClick } from '#shared/plugins/view/plugin-view-protocol'
 
 /**
  * What one admitted call carries to its side effect. `assertActive` throws once the plugin was

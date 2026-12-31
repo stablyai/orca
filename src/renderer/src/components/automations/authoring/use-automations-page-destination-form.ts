@@ -1,11 +1,11 @@
 import { resolveAutomationEditDestination } from './automation-orca-save-operations'
-import { AUTOMATION_ORPHAN_ISSUES } from '../../../../../shared/automations/ownership/automation-list-scope'
+import { AUTOMATION_ORPHAN_ISSUES } from '#shared/automations/ownership/automation-list-scope'
 import {
   recordedAutomationRunContext,
   isSameAutomationWorkspace
 } from './automation-recorded-target'
 import { useCallback, useEffect, useMemo } from 'react'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { automationWorktreesForRepo } from '../listing/automation-list-row-identity'
 import { getAutomationCreateRepos } from './automation-create-projects'

@@ -1,4 +1,4 @@
-import type { PluginManifest } from '../../../../shared/plugins/manifest/plugin-manifest'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   isInvalidDiscoveredPlugin,
   type ValidDiscoveredPlugin

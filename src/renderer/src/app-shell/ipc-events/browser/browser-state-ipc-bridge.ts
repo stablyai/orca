@@ -10,8 +10,8 @@ import {
   isClientHostedBrowserSourcePage,
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
@@ -253,7 +253,7 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, referrerToken }) => {
+    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, ...newPage }) => {
       const store = useAppStore.getState()
       const sourcePage = Object.values(store.browserPagesByWorkspace)
         .flat()
@@ -279,7 +279,7 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
         url,
         activate: activate ?? true,
         placement,
-        referrerToken
+        ...newPage
       })
       if (openedPageId) {
         markBrowserPageOpenedByPage(openedPageId)

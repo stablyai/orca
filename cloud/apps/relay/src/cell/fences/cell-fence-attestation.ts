@@ -61,14 +61,14 @@ export async function attestCellFenceAttempt(
            expires_at = excluded.expires_at`,
       [input.cellId, input.cellIncarnation, now, expiresAt]
     )
-    await recordCommittedCellFence(
+    await recordCommittedCellFence({
       transaction,
-      input.cellId,
-      input.cellIncarnation,
-      input.attemptId,
-      now,
+      cellId: input.cellId,
+      cellIncarnation: input.cellIncarnation,
+      attemptId: input.attemptId,
+      attestedAt: now,
       expiresAt
-    )
+    })
     if (!alreadyCompleted) {
       await transaction.query(
         `UPDATE relay_cell_fence_attempts SET completed_at = ? WHERE attempt_id = ?`,

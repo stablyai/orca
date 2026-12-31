@@ -1,4 +1,4 @@
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { resolveOpenCodeLaunchModelConfig } from './opencode-launch-model-config'
 import { probeOpenCodeLaunchModelContext } from './opencode-launch-model-context'

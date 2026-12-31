@@ -3,19 +3,19 @@ import {
   type GroupWindowClaim,
   type WindowOwnershipSnapshot,
   type WorkspaceSplitWindow
-} from '../../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   workspaceWindowKeyOf,
   type TabWindowDestination,
   type TabWindowWorkspace
-} from '../../../../../shared/window-ownership/tab-window-destinations'
+} from '#shared/window-ownership/tab-window-destinations'
 import type {
   WindowDropPoint,
   ClaimResult,
   TabWindowItem,
   WindowMoveTabsRequest
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { claimWindowItem, releaseWindowItem } from './window-ownership-rpc'
 

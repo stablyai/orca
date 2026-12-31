@@ -30,7 +30,7 @@ export type ReadRunningWslDistros = (options: {
 }) => Promise<WslRunningDistrosRead>
 
 /** What the running list said about the distro after a WSL pane exit. */
-export type WslPaneExitVerdict = 'lost' | 'running' | 'unavailable'
+type WslPaneExitVerdict = 'lost' | 'running' | 'unavailable'
 
 /**
  * Lost only when a running list confirmed after the exit lacks the distro. The probe is the shared,
@@ -40,7 +40,7 @@ export type WslPaneExitVerdict = 'lost' | 'running' | 'unavailable'
  * late means unchanged: the exit stays an exit. A list naming the distro inside the stop's confirm
  * window (`wsl --terminate` takes seconds) is read again once that window has passed.
  */
-export async function checkWslPaneDistro(
+async function checkWslPaneDistro(
   distro: string,
   exitAt: number,
   readRunning: ReadRunningWslDistros = readConfirmedRunningWslDistros,

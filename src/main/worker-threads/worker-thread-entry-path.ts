@@ -1,11 +1,11 @@
 import { basename, dirname, isAbsolute, join, posix, win32 } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath,
   readBunMain
-} from '../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 
 declare const __ORCA_BUNDLED_AOT_WORKERS__: boolean | undefined
 declare const __ORCA_DESKTOP_AOT_CORE_WORKERS__: Readonly<Record<string, string>> | undefined

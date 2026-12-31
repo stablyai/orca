@@ -13,7 +13,7 @@ import {
   type StructuredTab
 } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   snapshotStructuredAgentSessionOwnerInputs,
   structuredAgentSessionOwnerForTab,

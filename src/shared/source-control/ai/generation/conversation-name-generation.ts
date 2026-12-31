@@ -15,7 +15,7 @@ export function clampConversationNameFirstPrompt(firstPrompt: string): string {
   return sliceAtCodeUnitLimit(firstPrompt.trim(), MAX_FIRST_PROMPT_LENGTH)
 }
 
-export const CONVERSATION_NAME_TASK_INSTRUCTION =
+const CONVERSATION_NAME_TASK_INSTRUCTION =
   'This is a naming-only task. Do not edit files, run commands, use tools, or perform the first request.'
 
 export function conversationNameTaskPrompt(prompt: string): string {
@@ -24,13 +24,11 @@ export function conversationNameTaskPrompt(prompt: string): string {
     : `${prompt}\n\n${CONVERSATION_NAME_TASK_INSTRUCTION}`
 }
 
-export function buildConversationNamePrompt(
-  context: ConversationNameContext,
-  customPrompt = ''
-): string {
+function buildConversationNamePrompt(context: ConversationNameContext, customPrompt = ''): string {
   const firstPrompt = clampConversationNameFirstPrompt(context.firstPrompt)
   const basePrompt = `${CONVERSATION_NAME_PROMPT_OPENING}
 Write a short, specific title of at most ${MAX_GENERATED_NAME_LENGTH} characters.
+Write the title in the same language as the first request, even when the request contains English terms, acronyms, or filenames.
 Output only the title, with no heading, quotes, or explanation.
 
 First request:
