@@ -9686,6 +9686,18 @@
         "notYet": "Finish setup first to pick the people who can ask {{name}} in Teams.",
         "noMatchDetail": "Only people in a team you share with {{name}} can be added. Anyone else gets a private note to ask you."
       }
+    },
+    "delete": {
+      "chats": "This permanently deletes {{name}} and all its chats.",
+      "trash": "Its files move to the Trash.",
+      "recycleBin": "Its files move to the Recycle Bin.",
+      "chatsShared": "This permanently deletes {{name}} and everyone's chats with it.",
+      "noTrash": "Its files stay on that computer.",
+      "inUse": "Its folder stays, because a project or workspace is inside.",
+      "notItsOwn": "Its folder stays, because something else may use it.",
+      "changed": "Something changed, so {{name}} wasn't deleted yet.",
+      "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
+      "agentCopies_other": "{{agents}} keep their own copies of the chats."
     }
   },
   "mobileWebShell": {

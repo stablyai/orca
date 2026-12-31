@@ -10690,6 +10690,19 @@
         "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams.",
         "noMatchDetail": "Seules les personnes d’une équipe que vous partagez avec {{name}} peuvent être ajoutées. Les autres reçoivent un message privé les invitant à s’adresser à vous."
       }
+    },
+    "delete": {
+      "chats": "{{name}} et toutes ses discussions seront supprimés définitivement.",
+      "chatsShared": "{{name}} et les discussions de tout le monde avec lui seront supprimés définitivement.",
+      "trash": "Ses fichiers sont déplacés vers la Corbeille.",
+      "recycleBin": "Ses fichiers sont déplacés vers la Corbeille.",
+      "noTrash": "Ses fichiers restent sur cet ordinateur.",
+      "inUse": "Son dossier reste, car il contient un projet ou un espace de travail.",
+      "notItsOwn": "Son dossier reste, car autre chose l'utilise peut-être.",
+      "changed": "Quelque chose a changé. {{name}} n'a pas encore été supprimé.",
+      "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
+      "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
     }
   },
   "hostMutation": {
