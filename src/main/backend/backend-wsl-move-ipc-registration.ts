@@ -1,5 +1,5 @@
 import { noteWslMoveAutoMoveLive } from '../wsl/host-lifecycle/wsl-move-auto-move-policy'
-import type { WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
+import type { WslMovePorts, WslMoveWindows } from '../ipc/wsl/wsl-move-windows'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { WSL_MOVE_CALLS } from '#shared/backend/backend-wsl-ipc-channels'
@@ -44,6 +44,58 @@ export function registerBackendWslMoves(
   const mainWindow = () => windowByKey(MAIN_WINDOW_KEY)
   const send = (channel: string, ...args: unknown[]) =>
     void sendBackendHostPush(hostSend, null, channel, args)
+  const ports: WslMovePorts = {
+    registrar: {
+      handle: (key, handler) => handlers.set(key, handler),
+      removeHandler: (key) => handlers.delete(key)
+    },
+    userDataPath,
+    appVersion: () => getAppEnvironment().getVersion(),
+    ensureStartup: () => {
+      ensureWslMoveStartupRegistered(userDataPath, store, browser)
+      return browser
+    },
+    connectHost: connectWslMoveHost,
+    windows: {
+      replies: registrar,
+      mainWindow,
+      isMainWindow: (id) => mainWindow()?.webContents.id === id,
+      windowByKey: (key) => windowByKey(key) ?? undefined,
+      fullAppWindows: () =>
+        directory.all().map(({ row }) => ({ window: windowByKey(row.windowKey)! })),
+      sendToMainWindow: send,
+      sendToAllFullWindows: (channel, ...args) => {
+        if (channel === 'ui:projectMovePause') {
+          for (const { window } of directory.all()) {
+            window.webContents.send(channel, ...args)
+          }
+        } else {
+          send(channel, ...args)
+        }
+      },
+      presence: async () => {
+        const state = await callHost({ op: 'wslMovePresence' }).catch(() => null)
+        return state === 'away' || state === 'active' || state === 'resumed'
+          ? state
+          : 'idle-unreadable'
+      },
+      reloadableWindow: (contents) => {
+        const win = wslMoveReloadableWindow(contents, registrar)
+        return {
+          ...win,
+          reload: () => {
+            void callHost({ op: 'reloadForMove', senderId: contents.id })
+              .then(() => {
+                if (!contents.isDestroyed()) {
+                  windowSenders.emit(contents.id, 'did-finish-load')
+                }
+              })
+              .catch((error) => console.warn('[wsl-move] Reload failed:', error))
+          }
+        }
+      }
+    }
+  }
   const install = async () => {
     const { registerWslMoveWiring } = await import('../ipc/wsl/wsl-move-driver-wiring')
     setWslMoveWindowFlush(async () => {
@@ -57,81 +109,42 @@ export function registerBackendWslMoves(
       store,
       runtime,
       { list: () => rpc.getDeviceRegistry(), settled: () => rpc.pairedDevicesSettled() },
-      {
-        registrar: {
-          handle: (key, handler) => handlers.set(key, handler),
-          removeHandler: (key) => handlers.delete(key)
-        },
-        userDataPath,
-        appVersion: () => getAppEnvironment().getVersion(),
-        ensureStartup: () => {
-          ensureWslMoveStartupRegistered(userDataPath, store, browser)
-          return browser
-        },
-        connectHost: connectWslMoveHost,
-        windows: {
-          replies: registrar,
-          mainWindow,
-          isMainWindow: (id) => mainWindow()?.webContents.id === id,
-          windowByKey: (key) => windowByKey(key) ?? undefined,
-          fullAppWindows: () =>
-            directory.all().map(({ row }) => ({ window: windowByKey(row.windowKey)! })),
-          sendToMainWindow: send,
-          sendToAllFullWindows: (channel, ...args) => {
-            if (channel === 'ui:projectMovePause') {
-              for (const { window } of directory.all()) {
-                window.webContents.send(channel, ...args)
-              }
-            } else {
-              send(channel, ...args)
-            }
-          },
-          presence: async () => {
-            const state = await callHost({ op: 'wslMovePresence' }).catch(() => null)
-            return state === 'away' || state === 'active' || state === 'resumed'
-              ? state
-              : 'idle-unreadable'
-          },
-          reloadableWindow: (contents) => {
-            const win = wslMoveReloadableWindow(contents, registrar)
-            return {
-              ...win,
-              reload: () => {
-                void callHost({ op: 'reloadForMove', senderId: contents.id })
-                  .then(() => {
-                    if (!contents.isDestroyed()) {
-                      windowSenders.emit(contents.id, 'did-finish-load')
-                    }
-                  })
-                  .catch((error) => console.warn('[wsl-move] Reload failed:', error))
-              }
-            }
-          }
-        }
-      }
+      ports
     )
   }
-  const ready = directory.loaded.then(install)
-  void ready
+  let installing: Promise<void> | undefined
+  void directory.loaded
+    .then(() => (installing = install()))
     .then(() => runGatedWslMoveDesktopRewritePass({ userDataPath }))
     .catch((error) => console.warn('[wsl-move] Window recovery failed:', error))
   for (const channel of WSL_MOVE_CALLS) {
     registrar.handle(channel, async (event, ...args) => {
-      if (!handlers.size && (channel === 'wslMove:isRunning' || channel === 'wslMove:cancel')) {
-        return false
+      if (!handlers.has(channel)) {
+        if (channel === 'wslMove:isRunning' || channel === 'wslMove:cancel') {
+          return false
+        }
+        if (installing) {
+          await installing
+        } else if (
+          channel === 'wslMoveOrchestrator:sleptPanesReady' ||
+          channel === 'wslMoveOrchestrator:projectOpened'
+        ) {
+          // The page can subscribe and report its project before its first load finishes.
+          const { registerWslMoveOrchestratorHandlers } =
+            await import('../ipc/wsl/wsl-move-orchestrator-wiring')
+          if (!handlers.has(channel)) {
+            registerWslMoveOrchestratorHandlers(ports, store)
+          }
+        }
       }
-      await ready
       const handler = handlers.get(channel)
       const sender = resolveBackendSenderWindow(event.sender)
-      if (
-        !handler ||
-        !sender ||
-        windowByKey(sender.windowKey)?.webContents.id !== event.sender.id
-      ) {
+      const contents = sender && windowByKey(sender.windowKey)?.webContents
+      if (!handler || !contents || contents.isDestroyed() || contents.id !== event.sender.id) {
         throw new Error('WSL move window unavailable')
       }
       if (channel === 'wslMoveOrchestrator:sleptPanesReady') {
-        return handler({ ...event, sender: windowByKey(sender.windowKey)!.webContents }, ...args)
+        return handler({ ...event, sender: contents }, ...args)
       }
       return handler(event, ...args)
     })
