@@ -10898,6 +10898,15 @@
   },
   "whatsNew": {
     "title": "Neuigkeiten",
-    "page": "Seite {{number}} von {{count}}"
+    "page": "Seite {{number}} von {{count}}",
+    "threads": {
+      "listTitle": "Threads, jetzt auf deinem Handy",
+      "listBody": "Alle Chats von allen Computern in einer Liste. Was dich braucht, steht oben.",
+      "doneTitle": "Wische, wenn du fertig bist",
+      "doneBody": "Wische einen Thread nach links, um ihn als erledigt zu markieren und seinen Tab zu schließen. Probier es hier aus.",
+      "snoozeTitle": "Für später zurückstellen",
+      "snoozeBody": "Er kommt zur gewählten Zeit zurück oder früher, wenn er dich braucht.",
+      "open": "Threads öffnen"
+    }
   }
 }

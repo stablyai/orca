@@ -10894,6 +10894,15 @@
   },
   "whatsNew": {
     "title": "新功能",
-    "page": "第 {{number}} 页，共 {{count}} 页"
+    "page": "第 {{number}} 页，共 {{count}} 页",
+    "threads": {
+      "listTitle": "对话现已登陆手机",
+      "listBody": "所有电脑上的聊天都在一个列表里，需要你的排在最前面。",
+      "doneTitle": "处理完就滑走",
+      "doneBody": "向左滑动对话，即可标为已完成并关闭其标签页。用这一条试试。",
+      "snoozeTitle": "暂缓，稍后再看",
+      "snoozeBody": "它会在你选的时间回来，需要你时会提前回来。",
+      "open": "打开对话"
+    }
   }
 }
