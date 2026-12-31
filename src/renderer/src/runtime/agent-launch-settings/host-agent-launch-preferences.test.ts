@@ -6,6 +6,13 @@ import {
   forgetHostAgentLaunchReads,
   readHostAgentLaunchDefaults
 } from './agent-launch-settings-transport'
+import {
+  acquire,
+  cachedHostSurfacePreference,
+  refreshHostAgentLaunchPreferences,
+  resource,
+  snapshotKey
+} from './host-agent-launch-preferences-resource'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: vi.fn() }))
 vi.mock('@/runtime/rpc/compatibility/runtime-capability-proof', () => ({
@@ -64,6 +71,114 @@ afterEach(() => {
 })
 
 describe('host agent launch defaults', () => {
+  it('keeps main settings at the deadline and accepts the late surface', async () => {
+    vi.useFakeTimers()
+    try {
+      let answerCompatibility!: (value: unknown) => void
+      vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+        if (method === 'settings.getAgentLaunch') {
+          return { settings: launch }
+        }
+        return new Promise((resolve) => {
+          answerCompatibility = resolve
+        })
+      })
+      const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+      const entry = resource(owner)
+      const release = acquire(entry, () => {}, false)
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(entry.answer).toMatchObject({ disabledTuiAgents: ['codex'] })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'pending' })
+
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(entry.answer).toMatchObject({ disabledTuiAgents: ['codex'] })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'pending' })
+
+      answerCompatibility({
+        settings: {
+          nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+        }
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({
+        state: 'value',
+        value: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+      })
+      release()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('preserves a trusted surface when the compatibility read fails', async () => {
+    let failCompatibility = false
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return { settings: launch }
+      }
+      if (failCompatibility) {
+        throw new Error('offline')
+      }
+      return {
+        settings: {
+          nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+        }
+      }
+    })
+    const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+    const entry = resource(owner)
+    const release = acquire(entry, () => {}, false)
+    for (let index = 0; index < 8; index += 1) {
+      await Promise.resolve()
+    }
+    expect(cachedHostSurfacePreference(owner.environmentId, key)).toMatchObject({ state: 'value' })
+
+    failCompatibility = true
+    refreshHostAgentLaunchPreferences(owner.environmentId)
+    for (let index = 0; index < 8; index += 1) {
+      await Promise.resolve()
+    }
+    expect(cachedHostSurfacePreference(owner.environmentId, key)).toMatchObject({
+      state: 'value',
+      value: { agentDefaultSurface: 'terminal' }
+    })
+    release()
+  })
+
+  it('lets explicit null clear a trusted surface', async () => {
+    let explicitNull = false
+    vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+      if (method === 'settings.getAgentLaunch') {
+        return {
+          settings: explicitNull
+            ? { ...launch, nativeChatDefaults: null }
+            : {
+                ...launch,
+                nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+              }
+        }
+      }
+      throw new Error('no compatibility read expected')
+    })
+    const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+    const entry = resource(owner)
+    const release = acquire(entry, () => {}, false)
+    for (let index = 0; index < 8; index += 1) {
+      await Promise.resolve()
+    }
+    expect(cachedHostSurfacePreference(owner.environmentId, key)).toMatchObject({ state: 'value' })
+
+    explicitNull = true
+    refreshHostAgentLaunchPreferences(owner.environmentId)
+    for (let index = 0; index < 8; index += 1) {
+      await Promise.resolve()
+    }
+    expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'no-choice' })
+    expect(entry.answer).toMatchObject({ disabledTuiAgents: ['codex'], nativeChatDefaults: null })
+    release()
+  })
+
   it('returns explicit null without a compatibility read', async () => {
     vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
       if (method === 'settings.getAgentLaunch') {

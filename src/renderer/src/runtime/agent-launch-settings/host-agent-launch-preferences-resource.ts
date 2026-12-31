@@ -5,6 +5,7 @@ import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/r
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { HostAgentSurfacePreference } from '#shared/agent-launch/choices/agent-launch-settings'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
@@ -37,6 +38,8 @@ type Resource = {
   key: string
   owner: AgentLaunchSettingsOwner
   answer: Snapshot | null
+  surface: HostAgentSurfacePreference
+  trustedSurface?: NativeChatDefaultSettings | null
   stale?: boolean
   snapshot: Snapshot | null
   controller: AbortController | null
@@ -109,11 +112,31 @@ function settle(entry: Resource, snapshot: Snapshot): void {
   entry.deadline = undefined
   publish(entry)
 }
+function trustedSurface(entry: Resource): HostAgentSurfacePreference {
+  if (entry.trustedSurface === null || entry.surface.state === 'no-choice') {
+    return { state: 'no-choice' }
+  }
+  return entry.trustedSurface
+    ? { state: 'value', value: entry.trustedSurface }
+    : { state: 'unavailable' }
+}
+function settleRead(entry: Resource, allowPending: boolean): void {
+  if (
+    !allowPending &&
+    !entry.controller &&
+    entry.surface.state === 'pending' &&
+    entry.trustedSurface !== undefined
+  ) {
+    entry.surface = trustedSurface(entry)
+  }
+  settle(entry, entry.answer ?? 'inherited')
+}
 const hasLaunch = (entry: Resource): boolean => [...entry.holders.values()].includes('launch')
 function hasActiveLaunch(entry: Resource): boolean {
   return hasLaunch(entry) && hasRecentUserGestureFor(entry.owner.environmentId)
 }
 function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void {
+  entry.surface = { state: 'pending' }
   const id = entry.owner.environmentId
   const relay = !!parseRelayedWslHostEnvironmentId(id)
   const passive = reason !== 'launch' && (relay || !entry.holders.size)
@@ -131,25 +154,61 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
   entry.controller = controller
   entry.launchTimedOut = false
   const live = (): boolean => entry.controller === controller
-  void readHostAgentLaunchDefaults(entry.owner, controller.signal, passive || undefined).then(
+  void readHostAgentLaunchDefaults(
+    entry.owner,
+    controller.signal,
+    passive || undefined,
+    (progress) => {
+      if (!live()) {
+        return
+      }
+      entry.stale = false
+      entry.answer = {
+        defaultTuiAgent: progress.settings.defaultTuiAgent,
+        disabledTuiAgents: progress.settings.disabledTuiAgents,
+        agentLaunchChoices: progress.settings.agentLaunchChoices,
+        agentDefaultArgs: progress.settings.agentDefaultArgs,
+        agentPermissionDefault: progress.settings.agentPermissionDefault,
+        agentPermissionOverrides: progress.settings.agentPermissionOverrides,
+        customCliAgents: progress.settings.customCliAgents,
+        nativeChatDefaults: progress.settings.nativeChatDefaults
+      }
+      entry.surface = progress.surface
+      settleRead(entry, true)
+    }
+  ).then(
     (defaults) => {
       if (live()) {
-        const settings = defaults?.settings
         entry.controller = null
         entry.stale = false
-        entry.answer = settings
-          ? {
-              defaultTuiAgent: settings.defaultTuiAgent,
-              disabledTuiAgents: settings.disabledTuiAgents,
-              agentLaunchChoices: settings.agentLaunchChoices,
-              agentDefaultArgs: settings.agentDefaultArgs,
-              agentPermissionDefault: settings.agentPermissionDefault,
-              agentPermissionOverrides: settings.agentPermissionOverrides,
-              customCliAgents: settings.customCliAgents,
-              nativeChatDefaults: settings.nativeChatDefaults
-            }
-          : (entry.answer ?? 'inherited')
-        settle(entry, entry.answer)
+        if (defaults) {
+          const surface =
+            defaults.surface.state === 'unavailable' && entry.trustedSurface !== undefined
+              ? trustedSurface(entry)
+              : defaults.surface
+          if (surface.state === 'value') {
+            entry.trustedSurface = surface.value
+          } else if (surface.state === 'no-choice') {
+            entry.trustedSurface = null
+          }
+          entry.answer = {
+            defaultTuiAgent: defaults.settings.defaultTuiAgent,
+            disabledTuiAgents: defaults.settings.disabledTuiAgents,
+            agentLaunchChoices: defaults.settings.agentLaunchChoices,
+            agentDefaultArgs: defaults.settings.agentDefaultArgs,
+            agentPermissionDefault: defaults.settings.agentPermissionDefault,
+            agentPermissionOverrides: defaults.settings.agentPermissionOverrides,
+            customCliAgents: defaults.settings.customCliAgents,
+            nativeChatDefaults:
+              surface.state === 'value' ? surface.value : defaults.settings.nativeChatDefaults
+          }
+          entry.surface = surface
+        } else {
+          entry.answer ??= 'inherited'
+          entry.surface =
+            entry.trustedSurface === undefined ? { state: 'unavailable' } : trustedSurface(entry)
+        }
+        settleRead(entry, false)
       }
     },
     (error: unknown) => {
@@ -168,7 +227,9 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
           if (reason === 'change' || (!admitted && admittedRelays.has(id))) {
             entry.retry = setTimeout(() => retryRefresh(entry), 1000)
           }
-          settle(entry, entry.answer ?? 'inherited')
+          entry.surface =
+            entry.trustedSurface === undefined ? { state: 'unavailable' } : trustedSurface(entry)
+          settleRead(entry, false)
         }
       }
     }
@@ -197,7 +258,7 @@ function invalidate(owner: AgentLaunchSettingsOwner, retain: boolean): void {
   if (entry.holders.size || (retain && entry.answer && entry.answer !== 'inherited')) {
     refresh(entry, !admitted && entry.controller && hasActiveLaunch(entry) ? 'launch' : 'change')
     if (!entry.controller && entry.snapshot === null) {
-      settle(entry, entry.answer ?? 'inherited')
+      settleRead(entry, false)
     }
   } else if (retain) {
     stop(entry)
@@ -226,6 +287,7 @@ export function resource(owner: AgentLaunchSettingsOwner): Resource {
     key,
     owner,
     answer: null,
+    surface: { state: 'pending' },
     snapshot: null,
     controller: null,
     holders: new Map()
@@ -242,7 +304,7 @@ export function acquire(entry: Resource, listener: () => void, observe: boolean)
   // An explicit launch can wait past the observer deadline, but only once per slow request.
   if (!observe && entry.controller && entry.launchTimedOut) {
     if (entry.snapshot === null) {
-      settle(entry, entry.answer ?? 'inherited')
+      settleRead(entry, false)
     }
   } else if (!observe && (entry.stale || entry.answer === null) && entry.snapshot !== null) {
     entry.snapshot = null
@@ -252,11 +314,11 @@ export function acquire(entry: Resource, listener: () => void, observe: boolean)
     refresh(entry, observe ? 'observe' : 'launch')
   }
   if (entry.snapshot === null && !entry.controller) {
-    settle(entry, entry.answer ?? 'inherited')
+    settleRead(entry, false)
   } else if (entry.snapshot === null && entry.deadline === undefined) {
     entry.deadline = setTimeout(() => {
       entry.launchTimedOut ||= hasLaunch(entry)
-      settle(entry, entry.answer ?? 'inherited')
+      settleRead(entry, false)
     }, FIRST_READ_DEADLINE_MS)
   }
   return () => {
@@ -292,6 +354,14 @@ export function cachedSnapshot(
     return null
   }
   return read === 'snapshot' ? (cached.snapshot ?? cached.answer) : cached.answer
+}
+
+export function cachedHostSurfacePreference(
+  environmentId: string | undefined,
+  key: string
+): HostAgentSurfacePreference | null {
+  const cached = environmentId ? snapshotByEnvironment.get(environmentId) : undefined
+  return cached?.key === key ? cached.surface : null
 }
 
 export function effectiveAgentLaunchPreferences(
