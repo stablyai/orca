@@ -270,7 +270,9 @@ export function watchBotTurnEnds(host: BotTurnHost, options?: WatchOptions): Bot
 function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const waitForBackground = options?.waitForBackgroundWork === true
   const bgLimitMs = options?.backgroundWaitLimitMs ?? 30 * 60 * 1000
-  const turnEnds = new Map<string, number>()
+  // Only this session's changes: a turn that ended before next() is read there, not counted.
+  let watched: string | undefined
+  let changes = 0
   const abort = new AbortController()
   let ended = false
   let wake = (): void => {}
@@ -284,8 +286,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
         abort.abort(stopped())
         disposeJournal()
       } else if (event.type === 'completion') {
-        const { sessionId } = event.completion
-        turnEnds.set(sessionId, (turnEnds.get(sessionId) ?? 0) + 1)
+        changes += Number(event.completion.sessionId === watched)
       } else {
         return
       }
@@ -295,7 +296,6 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   const dispose = (): void => {
     ended = true
     abort.abort(stopped())
-    turnEnds.clear()
     disposeJournal()
     wake()
     unsubscribeCompletions()
@@ -306,8 +306,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
       if (ended) {
         throw stopped()
       }
+      watched = send.sessionId
       watchChatClosingOnItsOwnTurn(send, abort.signal)
-      let changes = 0
       let lastWorkSignature: string | undefined
       let undecidedIn: string | undefined
       const journalChanged = createKeyedTrailingEdgeCoalescer(() => {
@@ -365,10 +365,9 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           wake()
         }
       })
-      const seen = () => (turnEnds.get(send.sessionId) ?? 0) + changes
       try {
         while (!ended) {
-          const before = seen()
+          const before = changes
           // A journal that can't be read can't tell which turn was the run's.
           const end = await readRunTurn(
             host,
@@ -389,7 +388,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
                     abort.signal
                   )
                 : null
-            if (limit && (ended || before !== seen())) {
+            if (limit && (ended || before !== changes)) {
               continue
             }
             if (next && next !== 'waiting') {
@@ -406,7 +405,7 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
               return limit?.followed ? { ...result, followedLimit: limit.followed } : result
             }
           }
-          while (!ended && seen() === before) {
+          while (!ended && changes === before) {
             await new Promise<void>((resolve) => (wake = resolve))
           }
         }
