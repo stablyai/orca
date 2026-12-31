@@ -1,5 +1,6 @@
 import { lookup as dnsLookup } from 'node:dns/promises'
 import { BlockList, isIP } from 'node:net'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { PinnedEndpoint } from '../../../host/pinned-address-fetch'
 import { extractEmbeddedIpv4Addresses, isPublicIpAddress } from '../../../network/public-ip-address'
 
@@ -27,11 +28,7 @@ for (const [network, prefix] of [
   ALWAYS_BLOCKED.addSubnet(network, prefix, 'ipv6')
 }
 
-let activeDnsLookups = 0
-const dnsSlotWaiters: {
-  grant: () => void
-  cancel: (reason: WebhookDestinationError) => void
-}[] = []
+const dnsLookupSemaphore = new PrioritySemaphore(MAX_CONCURRENT_DNS_LOOKUPS)
 
 function isAlwaysBlockedIp(address: string): boolean {
   const bare = address.split('%')[0]
@@ -185,74 +182,10 @@ function assertAddressPermitted(
   }
 }
 
-async function acquireDnsSlot(signal?: AbortSignal, timeoutMs?: number): Promise<void> {
-  if (signal?.aborted) {
-    throw new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
-  }
-  if (activeDnsLookups < MAX_CONCURRENT_DNS_LOOKUPS) {
-    activeDnsLookups += 1
-    return
-  }
-  await new Promise<void>((resolve, reject) => {
-    let settled = false
-    const cleanup = (): void => {
-      if (timer) {
-        clearTimeout(timer)
-      }
-      signal?.removeEventListener('abort', onAbort)
-    }
-    const waiter = {
-      grant: () => {
-        if (settled) {
-          return
-        }
-        settled = true
-        cleanup()
-        activeDnsLookups += 1
-        resolve()
-      },
-      cancel: (reason: WebhookDestinationError) => {
-        if (settled) {
-          return
-        }
-        settled = true
-        cleanup()
-        reject(reason)
-      }
-    }
-    const removeWaiter = (): void => {
-      const idx = dnsSlotWaiters.indexOf(waiter)
-      if (idx !== -1) {
-        dnsSlotWaiters.splice(idx, 1)
-      }
-    }
-    const onAbort = (): void => {
-      removeWaiter()
-      waiter.cancel(
-        new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
-      )
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
-    const timer =
-      timeoutMs !== undefined && timeoutMs > 0
-        ? setTimeout(() => {
-            removeWaiter()
-            waiter.cancel(
-              new WebhookDestinationError('timeout', 'Webhook destination resolution timed out')
-            )
-          }, timeoutMs)
-        : null
-    timer?.unref?.()
-    dnsSlotWaiters.push(waiter)
-  })
-}
-
-function releaseDnsSlot(): void {
-  activeDnsLookups = Math.max(0, activeDnsLookups - 1)
-  const next = dnsSlotWaiters.shift()
-  if (next) {
-    next.grant()
-  }
+function destinationAbortError(signal: AbortSignal): WebhookDestinationError {
+  return signal.reason === 'dns_timeout'
+    ? new WebhookDestinationError('timeout', 'Webhook destination resolution timed out')
+    : new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
 }
 
 async function runBoundedLookup(
@@ -261,64 +194,77 @@ async function runBoundedLookup(
   signal?: AbortSignal,
   timeoutMs = DEFAULT_DNS_TIMEOUT_MS
 ): Promise<readonly { address: string }[]> {
-  await acquireDnsSlot(signal, timeoutMs)
-  let released = false
-  const releaseOnce = (): void => {
-    if (!released) {
-      released = true
-      releaseDnsSlot()
-    }
+  if (signal?.aborted) {
+    throw new WebhookDestinationError('aborted', 'Webhook destination resolution aborted')
   }
-  const lookupPromise = Promise.resolve()
-    .then(() => resolveHost(host))
-    .finally(releaseOnce)
-  // Swallow late rejections if caller timed out or aborted before the OS lookup settled.
-  lookupPromise.catch(() => {})
+  const lookupAbort = new AbortController()
+  let timer: ReturnType<typeof setTimeout> | null = null
+  const onExternalAbort = (): void => lookupAbort.abort(signal?.reason ?? 'aborted')
+  signal?.addEventListener('abort', onExternalAbort, { once: true })
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => lookupAbort.abort('dns_timeout'), timeoutMs)
+    timer.unref?.()
+  }
 
-  return await new Promise<readonly { address: string }[]>((resolve, reject) => {
-    let settled = false
-    const done = (fn: () => void): void => {
-      if (settled) {
+  let releasePermit: (() => void) | null = null
+  let handedPermitToLookup = false
+  try {
+    try {
+      releasePermit = await dnsLookupSemaphore.acquire(0, lookupAbort.signal)
+    } catch {
+      throw destinationAbortError(lookupAbort.signal)
+    }
+    if (lookupAbort.signal.aborted) {
+      throw destinationAbortError(lookupAbort.signal)
+    }
+
+    const release = releasePermit
+    handedPermitToLookup = true
+    // Keep the semaphore permit until the underlying OS lookup finishes so timed-out lookups stay bounded.
+    const lookupPromise = Promise.resolve()
+      .then(() => resolveHost(host))
+      .finally(release)
+    lookupPromise.catch(() => {})
+
+    return await new Promise<readonly { address: string }[]>((resolve, reject) => {
+      let settled = false
+      const finish = (fn: () => void): void => {
+        if (settled) {
+          return
+        }
+        settled = true
+        lookupAbort.signal.removeEventListener('abort', onLookupAbort)
+        fn()
+      }
+      const onLookupAbort = (): void =>
+        finish(() => reject(destinationAbortError(lookupAbort.signal)))
+      if (lookupAbort.signal.aborted) {
+        onLookupAbort()
         return
       }
-      settled = true
-      if (timer) {
-        clearTimeout(timer)
-      }
-      signal?.removeEventListener('abort', onAbort)
-      fn()
-    }
-    const onAbort = (): void => {
-      done(() =>
-        reject(new WebhookDestinationError('aborted', 'Webhook destination resolution aborted'))
-      )
-    }
-    if (signal?.aborted) {
-      onAbort()
-      return
-    }
-    signal?.addEventListener('abort', onAbort, { once: true })
-    const timer =
-      timeoutMs > 0
-        ? setTimeout(() => {
-            done(() =>
-              reject(
-                new WebhookDestinationError('timeout', 'Webhook destination resolution timed out')
+      lookupAbort.signal.addEventListener('abort', onLookupAbort, { once: true })
+      lookupPromise.then(
+        (result) => finish(() => resolve(result)),
+        () =>
+          finish(() =>
+            reject(
+              new WebhookDestinationError(
+                'dns_failed',
+                'Could not resolve webhook destination host'
               )
             )
-          }, timeoutMs)
-        : null
-    timer?.unref?.()
-    lookupPromise.then(
-      (result) => done(() => resolve(result)),
-      () =>
-        done(() =>
-          reject(
-            new WebhookDestinationError('dns_failed', 'Could not resolve webhook destination host')
           )
-        )
-    )
-  })
+      )
+    })
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+    signal?.removeEventListener('abort', onExternalAbort)
+    if (releasePermit && !handedPermitToLookup) {
+      releasePermit()
+    }
+  }
 }
 
 /** Validates URL syntax, resolves DNS within bounded concurrency/deadline and verifies every returned IP so callers dial pinned endpoints only. */

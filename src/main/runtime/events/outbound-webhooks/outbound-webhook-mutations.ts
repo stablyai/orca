@@ -1,14 +1,17 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   OUTBOUND_AGENT_EVENT_SUMMARIES,
-  type OutboundAgentEvent
+  type OutboundAgentEvent,
+  type OutboundAgentEventType,
+  type OutboundWebhookFilters,
+  type OutboundWebhookView
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type {
   OutboundWebhookRegisterInput,
   OutboundWebhookUpdateInput
 } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
 import type { DeliveryDeviceAuthOutcome, DeliveryTarget } from './outbound-webhook-delivery'
-import { canonicalWebhookFilters, matchesWebhookFilters } from './outbound-webhook-diagnostics'
 import { decodeWebhookSecret, generateWebhookSecret } from './outbound-webhook-signer'
 import {
   isWebhookEffectivelyEnabled,
@@ -17,6 +20,77 @@ import {
   type OutboundWebhookStore,
   type StoredField
 } from './outbound-webhook-store'
+import {
+  resolveAndValidateWebhookTarget,
+  type WebhookDestinationPolicy
+} from './outbound-webhook-url-guard'
+
+const MAX_CONCURRENT_REGISTRATIONS = 8
+
+export function matchesWebhookFilters(
+  filters: OutboundWebhookFilters,
+  event: OutboundAgentEvent
+): boolean {
+  if (filters.workspaceId && event.workspaceId !== filters.workspaceId) {
+    return false
+  }
+  if (filters.sessionId && event.sessionId !== filters.sessionId) {
+    return false
+  }
+  if (filters.dispatchId && event.dispatchId !== filters.dispatchId) {
+    return false
+  }
+  if (filters.agent && event.agent !== filters.agent) {
+    return false
+  }
+  return true
+}
+
+export function canonicalWebhookFilters(
+  filters: OutboundWebhookFilters | undefined
+): OutboundWebhookFilters {
+  if (!filters) {
+    return {}
+  }
+  return {
+    ...(filters.workspaceId ? { workspaceId: filters.workspaceId } : {}),
+    ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
+    ...(filters.dispatchId ? { dispatchId: filters.dispatchId } : {}),
+    ...(filters.agent ? { agent: filters.agent } : {})
+  }
+}
+
+export function computeRegisterFingerprint(
+  callerKey: string,
+  input: OutboundWebhookRegisterInput
+): string {
+  const payload = {
+    callerKey,
+    url: input.url,
+    events: [...new Set(input.events)].sort(),
+    filters: canonicalWebhookFilters(input.filters),
+    name: input.name ?? null,
+    enabled: input.enabled ?? true,
+    secretHash: input.secret ? createHash('sha256').update(input.secret).digest('hex') : null
+  }
+  return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
+}
+
+function sameEventSet(
+  left: readonly OutboundAgentEventType[],
+  right: readonly OutboundAgentEventType[]
+): boolean {
+  return left.length === right.length && left.every((event) => right.includes(event))
+}
+
+function sameFilters(left: OutboundWebhookFilters, right: OutboundWebhookFilters): boolean {
+  return (
+    left.workspaceId === right.workspaceId &&
+    left.sessionId === right.sessionId &&
+    left.dispatchId === right.dispatchId &&
+    left.agent === right.agent
+  )
+}
 
 export function findCommittedIdempotentRecord(
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>,
@@ -107,20 +181,23 @@ export function planUpdatedWebhook(args: {
   if (args.input.enabled === true && (current.url === null || resolvedSecret === null)) {
     throw new Error('Cannot enable webhook whose stored credentials cannot be unsealed')
   }
+  const nextEvents =
+    args.input.events !== undefined ? [...new Set(args.input.events)] : current.events
+  const nextFilters =
+    args.input.filters !== undefined ? canonicalWebhookFilters(args.input.filters) : current.filters
+  const nextEnabled = args.input.enabled !== undefined ? args.input.enabled : current.enabled
+  // Compare normalized delivery criteria so no-op re-enables or reordered events preserve active queues.
   const deliveryChanged =
-    args.input.events !== undefined ||
-    args.input.filters !== undefined ||
-    args.input.enabled !== undefined ||
-    args.nextSecret !== undefined
+    !sameEventSet(current.events, nextEvents) ||
+    !sameFilters(current.filters, nextFilters) ||
+    nextEnabled !== current.enabled ||
+    (args.nextSecret !== undefined && args.nextSecret !== current.secret)
   const updated: CommittedWebhookRecord = {
     ...current,
     name: args.input.name !== undefined ? args.input.name : current.name,
-    events: args.input.events !== undefined ? [...new Set(args.input.events)] : current.events,
-    filters:
-      args.input.filters !== undefined
-        ? canonicalWebhookFilters(args.input.filters)
-        : current.filters,
-    enabled: args.input.enabled !== undefined ? args.input.enabled : current.enabled,
+    events: nextEvents,
+    filters: nextFilters,
+    enabled: nextEnabled,
     revoked: isRevoked,
     secret: resolvedSecret,
     rawSecretField: args.nextSealedSecret ?? current.rawSecretField,
@@ -203,11 +280,13 @@ export function resolveDeliverableTarget(args: {
   snapshot: ReadonlyMap<string, CommittedWebhookRecord>
   id: string
   expectedGeneration: number
+  isDisposed: boolean
+  hasLoadFailure: boolean
   isAclDegraded: boolean
   isFenced: (id: string) => boolean
   allowManuallyDisabled?: boolean
 }): DeliveryTarget | null {
-  if (args.isAclDegraded) {
+  if (args.isDisposed || args.hasLoadFailure || args.isAclDegraded) {
     return null
   }
   const record = args.snapshot.get(args.id)
@@ -278,4 +357,120 @@ export async function prepareRegisteredCredentials(
   const secret = explicitSecret ?? generatedSecret!
   decodeWebhookSecret(secret)
   return { secret, generatedSecret, sealed: await store.sealCredentials(url, secret) }
+}
+
+type RegisterResult = { webhook: OutboundWebhookView; generatedSecret?: string }
+
+/** Bounds concurrent registration DNS/sealing work and deduplicates in-flight idempotent operationIds. */
+export class OutboundWebhookRegistrationGate {
+  private readonly semaphore = new PrioritySemaphore(MAX_CONCURRENT_REGISTRATIONS)
+  private readonly inFlight = new Map<
+    string,
+    { fingerprint: string; promise: Promise<RegisterResult> }
+  >()
+
+  async run(args: {
+    input: OutboundWebhookRegisterInput
+    createdByDeviceId: string | null
+    snapshot: ReadonlyMap<string, CommittedWebhookRecord>
+    toView: (record: CommittedWebhookRecord) => OutboundWebhookView
+    policy: () => WebhookDestinationPolicy
+    store: Pick<OutboundWebhookStore, 'sealCredentials'>
+    shutdownSignal: AbortSignal
+    assertNotDisposed: () => void
+    commitPrepared: (prepared: {
+      callerKey: string
+      fingerprint: string
+      secret: string
+      generatedSecret?: string
+      sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
+    }) => Promise<RegisterResult>
+  }): Promise<RegisterResult> {
+    const callerKey = args.createdByDeviceId ?? 'local'
+    const fingerprint = computeRegisterFingerprint(callerKey, args.input)
+    const opKey = args.input.operationId ? `${callerKey}\0${args.input.operationId}` : null
+    if (opKey) {
+      const pending = this.inFlight.get(opKey)
+      if (pending) {
+        if (pending.fingerprint !== fingerprint) {
+          throw new Error(
+            'idempotency_conflict: operationId is already in use with different parameters'
+          )
+        }
+        return { webhook: (await pending.promise).webhook }
+      }
+      const existing = findCommittedIdempotentRecord(
+        args.snapshot,
+        callerKey,
+        args.input.operationId!,
+        fingerprint
+      )
+      if (existing) {
+        return { webhook: args.toView(existing) }
+      }
+    }
+    if (args.snapshot.size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {
+      throw new Error(
+        `Maximum outbound webhook subscriptions (${MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS}) reached`
+      )
+    }
+
+    const work = this.executePrepared(args, callerKey, fingerprint)
+    if (!opKey) {
+      return work
+    }
+    this.inFlight.set(opKey, { fingerprint, promise: work })
+    return work.finally(() => {
+      if (this.inFlight.get(opKey)?.promise === work) {
+        this.inFlight.delete(opKey)
+      }
+    })
+  }
+
+  private async executePrepared(
+    args: {
+      input: OutboundWebhookRegisterInput
+      policy: () => WebhookDestinationPolicy
+      store: Pick<OutboundWebhookStore, 'sealCredentials'>
+      shutdownSignal: AbortSignal
+      assertNotDisposed: () => void
+      commitPrepared: (prepared: {
+        callerKey: string
+        fingerprint: string
+        secret: string
+        generatedSecret?: string
+        sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
+      }) => Promise<RegisterResult>
+    },
+    callerKey: string,
+    fingerprint: string
+  ): Promise<RegisterResult> {
+    let releasePermit: (() => void) | null = null
+    try {
+      releasePermit = await this.semaphore.acquire(0, args.shutdownSignal)
+    } catch {
+      args.assertNotDisposed()
+      throw new Error('register_aborted: Registration aborted')
+    }
+    try {
+      args.assertNotDisposed()
+      try {
+        await resolveAndValidateWebhookTarget(args.input.url, args.policy(), {
+          signal: args.shutdownSignal
+        })
+      } catch (error) {
+        args.assertNotDisposed()
+        throw error
+      }
+      args.assertNotDisposed()
+      const credentials = await prepareRegisteredCredentials(
+        args.store,
+        args.input.url,
+        args.input.secret
+      )
+      return await args.commitPrepared({ callerKey, fingerprint, ...credentials })
+    } finally {
+      releasePermit()
+    }
+  }
 }

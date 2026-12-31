@@ -9,22 +9,20 @@ import type {
 } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
 import type { SecretStore } from '#shared/secure-storage/secret-store'
 import {
-  OutboundWebhookDeliveryEngine,
-  type DeliveryDeviceAuthOutcome,
-  type WebhookPostFn
-} from './outbound-webhook-delivery'
-import {
-  computeRegisterFingerprint,
-  OutboundWebhookDiagnosticsTracker
-} from './outbound-webhook-diagnostics'
+  OutboundWebhookAuthGate,
+  type WebhookAuthSnapshotCheck,
+  type WebhookDeviceAuthProvider,
+  type WebhookDeviceAuthReader
+} from './outbound-webhook-auth'
+import { OutboundWebhookDeliveryEngine, type WebhookPostFn } from './outbound-webhook-delivery'
+import { OutboundWebhookDiagnosticsTracker } from './outbound-webhook-diagnostics'
 import {
   buildSyntheticTestEvent,
   collectMatchingSubscriptions,
   findCommittedIdempotentRecord,
+  OutboundWebhookRegistrationGate,
   planRegisteredWebhook,
-  planRevocationReconciliation,
   planUpdatedWebhook,
-  prepareRegisteredCredentials,
   prepareSealedSecretUpdate,
   requireTestableRecord,
   resolveDeliverableTarget
@@ -37,23 +35,13 @@ import {
 } from './outbound-webhook-store'
 import {
   readHostWebhookDestinationPolicy,
-  resolveAndValidateWebhookTarget,
   type WebhookDestinationPolicy
 } from './outbound-webhook-url-guard'
 
+export type { WebhookAuthSnapshotCheck, WebhookDeviceAuthProvider, WebhookDeviceAuthReader }
+
 const MAX_STARTUP_EVENT_BUFFER = 100
-
-export type WebhookAuthSnapshotCheck = {
-  generation: number
-  statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
-}
-
-export type WebhookDeviceAuthReader = () => Promise<WebhookAuthSnapshotCheck>
-
-type InFlightRegistration = {
-  fingerprint: string
-  promise: Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }>
-}
+const SECRET_RECOVERY_COOLDOWN_MS = 5_000
 
 export type OutboundWebhookServiceOptions = {
   profileDirectory: string
@@ -68,22 +56,25 @@ export type OutboundWebhookServiceOptions = {
 
 export class OutboundWebhookService {
   private readonly store: OutboundWebhookStore
+  private readonly auth = new OutboundWebhookAuthGate()
+  private readonly registrations = new OutboundWebhookRegistrationGate()
   private readonly diagnostics: OutboundWebhookDiagnosticsTracker
   private readonly delivery: OutboundWebhookDeliveryEngine
   private readonly policy: () => WebhookDestinationPolicy
   private readonly now: () => number
-  /** In-memory revocation fence applied immediately when revocation is confirmed, even if disk persist fails. */
-  private readonly revokedFenceIds = new Set<string>()
-  private readonly inFlightRegistrations = new Map<string, InFlightRegistration>()
-  private readonly startupBuffer: OutboundAgentEvent[] = []
+  private readonly shutdownAbort = new AbortController()
+  private readonly pendingEvents: OutboundAgentEvent[] = []
   private mutationQueue: Promise<void> = Promise.resolve()
   private loadPromise: Promise<void> | null = null
+  private secretRecoveryPromise: Promise<void> | null = null
+  private lastSecretRecoveryAt = Number.NEGATIVE_INFINITY
   private disposed = false
-  private readAuthSnapshot: WebhookDeviceAuthReader = async () => ({
-    generation: 0,
-    statusFor: () => 'indeterminate'
-  })
-  private latestReconcileAuthGeneration = 0
+
+  private readonly onAuthRevoked = (generation: number): void => {
+    void this.reconcileDeviceAccess(generation).catch((error) =>
+      console.warn('[outbound-webhooks] Background device reconciliation failed:', error)
+    )
+  }
 
   constructor(private readonly options: OutboundWebhookServiceOptions) {
     this.policy = options.policy ?? readHostWebhookDestinationPolicy
@@ -95,7 +86,7 @@ export class OutboundWebhookService {
     })
     this.diagnostics = new OutboundWebhookDiagnosticsTracker(
       this.now,
-      () => !this.disposed && this.store.isConfigured() && !this.store.isAclDegraded(),
+      () => this.isStoreHealthy() && this.store.isConfigured(),
       () => this.flushDiagnosticsSnapshot()
     )
     this.delivery = new OutboundWebhookDeliveryEngine(
@@ -106,18 +97,15 @@ export class OutboundWebhookService {
             snapshot: this.store.getCommittedSnapshot(),
             id,
             expectedGeneration,
+            isDisposed: this.disposed,
+            hasLoadFailure: this.store.getLoadFailureCode() !== null,
             isAclDegraded: this.store.isAclDegraded(),
-            isFenced: (candidateId) => this.revokedFenceIds.has(candidateId),
+            isFenced: (candidateId) => this.auth.isFenced(candidateId),
             allowManuallyDisabled: opts?.allowManuallyDisabled
           }),
-        authorizeDevice: async (deviceId) => {
-          const snapshot = await this.readAuthSnapshot()
-          const outcome = snapshot.statusFor(deviceId)
-          if (outcome === 'revoked') {
-            this.scheduleBackgroundReconcile(snapshot.generation)
-          }
-          return outcome
-        },
+        getAuthRevision: () => this.auth.getRevision(),
+        peekDeviceStatus: (deviceId) => this.auth.peekStatus(deviceId),
+        readFreshAuth: () => this.auth.readFreshForDelivery(this.onAuthRevoked),
         onAttemptComplete: (id, generation, result) =>
           this.diagnostics.recordAttempt(
             this.store.getCommittedSnapshot().get(id),
@@ -133,20 +121,23 @@ export class OutboundWebhookService {
     )
   }
 
-  /** Fast pre-check so hosts with zero active webhooks skip orchestration lookups and envelope serialization. */
+  /** Fast pre-check so hosts with zero active or recoverable webhooks skip lookups and serialization. */
   hasPotentialRecipients(): boolean {
-    if (this.disposed || this.store.isAclDegraded()) {
+    if (!this.isStoreHealthy()) {
       return false
     }
     if (!this.store.isLoaded()) {
       return this.store.isConfigured()
     }
     for (const record of this.store.getCommittedSnapshot().values()) {
-      if (isWebhookEffectivelyEnabled(record) && !this.revokedFenceIds.has(record.id)) {
+      if (isWebhookEffectivelyEnabled(record) && !this.auth.isFenced(record.id)) {
         return true
       }
     }
-    return false
+    return (
+      this.store.hasRecoverableEnabledCredentials() &&
+      this.now() - this.lastSecretRecoveryAt >= SECRET_RECOVERY_COOLDOWN_MS
+    )
   }
 
   start(): Promise<void> {
@@ -157,16 +148,8 @@ export class OutboundWebhookService {
       const loaded = await this.store.load()
       this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
     })
-      .then(() => {
-        if (!this.disposed) {
-          for (const event of this.startupBuffer.splice(0)) {
-            this.dispatchLoadedEvent(event)
-          }
-        }
-      })
-      .catch((error) => {
-        console.warn('[outbound-webhooks] Startup load failed:', error)
-      })
+      .then(() => this.flushPendingEvents())
+      .catch((error) => console.warn('[outbound-webhooks] Startup load failed:', error))
       .finally(() => {
         if (
           (this.store.getLoadFailureCode() !== null || !this.store.isLoaded()) &&
@@ -182,26 +165,46 @@ export class OutboundWebhookService {
   async reload(): Promise<void> {
     await this.withMutationLock(async () => {
       const loaded = await this.store.load()
+      if (this.store.getLoadFailureCode() !== null) {
+        this.loadPromise = null
+        this.delivery.cancelAll()
+        return
+      }
       this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded, true)
     })
   }
 
-  setDeviceAuthorizer(reader: WebhookDeviceAuthReader): void {
-    this.readAuthSnapshot = reader
+  setDeviceAuthorizer(provider: WebhookDeviceAuthProvider | WebhookDeviceAuthReader): void {
+    this.auth.setProvider(provider)
+  }
+
+  /** Synchronously invalidates pending commits and cancels affected deliveries/tests the instant pairing state changes. */
+  notePairingStateChanged(nextRevision: number): void {
+    this.auth.applyPairingStateChange(
+      nextRevision,
+      this.store.getCommittedSnapshot(),
+      this.delivery
+    )
   }
 
   dispatchEvent(event: OutboundAgentEvent): void {
-    if (this.disposed || this.store.isAclDegraded()) {
+    if (!this.isStoreHealthy()) {
       return
     }
     if (!this.store.isLoaded()) {
-      if (!this.store.isConfigured()) {
-        return
+      if (this.store.isConfigured()) {
+        this.bufferPendingEvent(event)
+        void this.start()
       }
-      if (this.startupBuffer.length < MAX_STARTUP_EVENT_BUFFER) {
-        this.startupBuffer.push(event)
-      }
-      void this.start()
+      return
+    }
+    if (
+      this.store.hasRecoverableEnabledCredentials() &&
+      (this.secretRecoveryPromise ||
+        this.now() - this.lastSecretRecoveryAt >= SECRET_RECOVERY_COOLDOWN_MS)
+    ) {
+      this.bufferPendingEvent(event)
+      void this.triggerSecretRecovery()
       return
     }
     this.dispatchLoadedEvent(event)
@@ -211,80 +214,93 @@ export class OutboundWebhookService {
     input: OutboundWebhookRegisterInput,
     createdByDeviceId: string | null
   ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
+    this.assertNotDisposed()
     await this.ensureLoadedForAccess()
-    const callerKey = createdByDeviceId ?? 'local'
-    const fingerprint = computeRegisterFingerprint(callerKey, input)
-    const opKey = input.operationId ? `${callerKey}\0${input.operationId}` : null
-
-    if (opKey) {
-      const inFlight = this.inFlightRegistrations.get(opKey)
-      if (inFlight) {
-        if (inFlight.fingerprint !== fingerprint) {
-          throw new Error(
-            'idempotency_conflict: operationId is already in use with different parameters'
-          )
-        }
-        return { webhook: (await inFlight.promise).webhook }
-      }
-      const existing = findCommittedIdempotentRecord(
-        this.store.getCommittedSnapshot(),
-        callerKey,
-        input.operationId!,
-        fingerprint
-      )
-      if (existing) {
-        return { webhook: this.toView(existing) }
-      }
+    if (createdByDeviceId) {
+      await this.auth.assertAuthorized(createdByDeviceId, this.onAuthRevoked)
     }
-
-    const work = this.executeRegister(input, createdByDeviceId, callerKey, fingerprint)
-    if (!opKey) {
-      return work
-    }
-    this.inFlightRegistrations.set(opKey, { fingerprint, promise: work })
-    return work.finally(() => {
-      if (this.inFlightRegistrations.get(opKey)?.promise === work) {
-        this.inFlightRegistrations.delete(opKey)
-      }
+    return this.registrations.run({
+      input,
+      createdByDeviceId,
+      snapshot: this.store.getCommittedSnapshot(),
+      toView: (record) => this.toView(record),
+      policy: this.policy,
+      store: this.store,
+      shutdownSignal: this.shutdownAbort.signal,
+      assertNotDisposed: () => this.assertNotDisposed(),
+      commitPrepared: ({ callerKey, fingerprint, secret, generatedSecret, sealed }) =>
+        this.runLockedMutation(createdByDeviceId, async (authRevision) => {
+          if (input.operationId) {
+            const existing = findCommittedIdempotentRecord(
+              this.store.getCommittedSnapshot(),
+              callerKey,
+              input.operationId,
+              fingerprint
+            )
+            if (existing) {
+              return { webhook: this.toView(existing) }
+            }
+          }
+          const { record, nextSnapshot } = planRegisteredWebhook({
+            snapshot: this.store.getCommittedSnapshot(),
+            input,
+            createdByDeviceId,
+            fingerprint,
+            secret,
+            sealed,
+            timestamp: this.now()
+          })
+          await this.commit(nextSnapshot, {
+            callerDeviceId: createdByDeviceId,
+            expectedAuthRevision: authRevision,
+            onPublished: () => this.diagnostics.seed(record.id, record.generation)
+          })
+          return { webhook: this.toView(record), ...(generatedSecret ? { generatedSecret } : {}) }
+        })
     })
   }
 
   async list(includeDisabled = true): Promise<OutboundWebhookView[]> {
     await this.ensureLoadedForAccess()
     this.store.assertReadable()
-    return [...this.store.getCommittedSnapshot().values()]
-      .filter(
-        (record) =>
-          includeDisabled ||
-          (isWebhookEffectivelyEnabled(record) && !this.revokedFenceIds.has(record.id))
-      )
-      .map((record) => this.toView(record))
+    return this.auth.buildEffectiveViews({
+      records: [...this.store.getCommittedSnapshot().values()],
+      aclDegraded: this.store.isAclDegraded(),
+      includeDisabled,
+      toView: (record) => this.toView(record),
+      onRevoked: this.onAuthRevoked
+    })
   }
 
   async update(
     input: OutboundWebhookUpdateInput,
     callerDeviceId: string | null
   ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
+    this.assertNotDisposed()
     await this.ensureLoadedForAccess()
     if (callerDeviceId) {
-      await this.assertDeviceAuthorized(callerDeviceId)
+      await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
     }
     const secretUpdate =
       input.secret || input.rotateSecret
         ? await prepareSealedSecretUpdate(this.store, input.secret, input.rotateSecret === true)
         : undefined
-    return await this.runLockedMutation(callerDeviceId, async () => {
+    return await this.runLockedMutation(callerDeviceId, async (authRevision) => {
       const { updated, deliveryChanged, nextSnapshot } = planUpdatedWebhook({
         snapshot: this.store.getCommittedSnapshot(),
         input,
-        isRevokedFence: (id) => this.revokedFenceIds.has(id),
+        isRevokedFence: (id) => this.auth.isFenced(id),
         nextSecret: secretUpdate?.secret,
         nextSealedSecret: secretUpdate?.sealed,
         timestamp: this.now()
       })
-      await this.commit(nextSnapshot, () => {
-        if (deliveryChanged) {
-          this.delivery.cancelSubscription(updated.id)
+      await this.commit(nextSnapshot, {
+        callerDeviceId,
+        expectedAuthRevision: authRevision,
+        onPublished: () => {
+          if (deliveryChanged) {
+            this.delivery.cancelSubscription(updated.id)
+          }
         }
       })
       return {
@@ -295,44 +311,45 @@ export class OutboundWebhookService {
   }
 
   async delete(id: string, callerDeviceId: string | null = null): Promise<boolean> {
+    this.assertNotDisposed()
     await this.ensureLoadedForAccess()
-    return await this.runLockedMutation(callerDeviceId, async () => {
+    return await this.runLockedMutation(callerDeviceId, async (authRevision) => {
       const snapshot = this.store.getCommittedSnapshot()
       if (!snapshot.has(id)) {
         return false
       }
       const nextSnapshot = new Map(snapshot)
       nextSnapshot.delete(id)
-      await this.commit(nextSnapshot, () => {
-        this.delivery.cancelSubscription(id)
-        this.diagnostics.delete(id)
-        this.revokedFenceIds.delete(id)
+      await this.commit(nextSnapshot, {
+        callerDeviceId,
+        expectedAuthRevision: authRevision,
+        onPublished: () => {
+          this.delivery.cancelSubscription(id)
+          this.diagnostics.delete(id)
+          this.auth.clearFence(id)
+        }
       })
       return true
     })
   }
 
   async test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
+    this.assertNotDisposed()
     await this.ensureLoadedForAccess()
     this.store.assertReadable()
-    if (callerDeviceId) {
-      await this.assertDeviceAuthorized(callerDeviceId)
-    }
     const record = requireTestableRecord(
       this.store.getCommittedSnapshot(),
       id,
       this.store.isAclDegraded(),
-      (candidateId) => this.revokedFenceIds.has(candidateId)
+      (candidateId) => this.auth.isFenced(candidateId)
     )
-    if (record.createdByDeviceId) {
-      await this.assertDeviceAuthorized(record.createdByDeviceId)
-    }
     const synthetic = buildSyntheticTestEvent(record, this.options.hostId(), this.now())
     const result = await this.delivery.deliverTest({
       subscriptionId: record.id,
       expectedGeneration: record.generation,
       eventId: synthetic.eventId,
-      rawBody: JSON.stringify(synthetic)
+      rawBody: JSON.stringify(synthetic),
+      callerDeviceId
     })
     return {
       delivered: result.ok,
@@ -347,12 +364,7 @@ export class OutboundWebhookService {
     if (this.disposed) {
       return
     }
-    if (expectedAuthGeneration !== undefined) {
-      this.latestReconcileAuthGeneration = Math.max(
-        this.latestReconcileAuthGeneration,
-        expectedAuthGeneration
-      )
-    }
+    this.auth.recordReconcileTarget(expectedAuthGeneration)
     await this.withMutationLock(async () => {
       if (this.disposed) {
         return
@@ -361,100 +373,67 @@ export class OutboundWebhookService {
       if (this.store.getLoadFailureCode() !== null) {
         return
       }
-      const auth = await this.readAuthSnapshot()
-      if (auth.generation < this.latestReconcileAuthGeneration) {
-        return
-      }
-      const { fencedIds, newlyRevokedIds, nextSnapshot } = planRevocationReconciliation({
+      await this.auth.reconcile({
         snapshot: this.store.getCommittedSnapshot(),
-        statusFor: auth.statusFor,
-        timestamp: this.now()
+        delivery: this.delivery,
+        timestamp: this.now(),
+        commit: (nextSnapshot, expectedAuthRevision, onPublished) =>
+          this.commit(nextSnapshot, { callerDeviceId: null, expectedAuthRevision, onPublished })
       })
-      for (const id of fencedIds) {
-        this.revokedFenceIds.add(id)
-        this.delivery.cancelSubscription(id)
-      }
-      if (!nextSnapshot) {
-        return
-      }
-      await this.commit(nextSnapshot, () =>
-        newlyRevokedIds.forEach((id) => this.delivery.cancelSubscription(id))
-      ).catch((error) =>
-        console.warn(
-          '[outbound-webhooks] Failed to persist device revocation reconciliation (in-memory fence remains active):',
-          error
-        )
-      )
     })
   }
 
   dispose(): void {
     this.disposed = true
-    this.startupBuffer.length = 0
+    this.shutdownAbort.abort('disposed')
+    this.pendingEvents.length = 0
     this.diagnostics.dispose()
     this.delivery.dispose()
   }
 
-  private commit(
+  private async commit(
     nextSnapshot: ReadonlyMap<string, CommittedWebhookRecord>,
-    onPublished?: () => void
-  ): Promise<boolean> {
-    return this.store.commitSnapshot(nextSnapshot, (entry) => this.diagnostics.read(entry), {
-      onPublished
-    })
-  }
-
-  private async executeRegister(
-    input: OutboundWebhookRegisterInput,
-    createdByDeviceId: string | null,
-    callerKey: string,
-    fingerprint: string
-  ): Promise<{ webhook: OutboundWebhookView; generatedSecret?: string }> {
-    if (createdByDeviceId) {
-      await this.assertDeviceAuthorized(createdByDeviceId)
+    options: {
+      callerDeviceId: string | null
+      expectedAuthRevision: number
+      onPublished?: () => void
     }
-    await resolveAndValidateWebhookTarget(input.url, this.policy())
-    const { secret, generatedSecret, sealed } = await prepareRegisteredCredentials(
-      this.store,
-      input.url,
-      input.secret
-    )
-
-    return await this.runLockedMutation(createdByDeviceId, async () => {
-      if (input.operationId) {
-        const existing = findCommittedIdempotentRecord(
-          this.store.getCommittedSnapshot(),
-          callerKey,
-          input.operationId,
-          fingerprint
-        )
-        if (existing) {
-          return { webhook: this.toView(existing) }
-        }
+  ): Promise<void> {
+    const published = await this.store.commitSnapshot(
+      nextSnapshot,
+      (entry) => this.diagnostics.read(entry),
+      {
+        shouldPublish: () =>
+          !this.disposed &&
+          this.auth.canPublish(options.callerDeviceId, options.expectedAuthRevision),
+        onPublished: options.onPublished
       }
-      const { record, nextSnapshot } = planRegisteredWebhook({
-        snapshot: this.store.getCommittedSnapshot(),
-        input,
-        createdByDeviceId,
-        fingerprint,
-        secret,
-        sealed,
-        timestamp: this.now()
-      })
-      await this.commit(nextSnapshot, () => this.diagnostics.seed(record.id, record.generation))
-      return { webhook: this.toView(record), ...(generatedSecret ? { generatedSecret } : {}) }
-    })
+    )
+    if (!published) {
+      this.assertNotDisposed()
+      throw this.auth.describePublishRejection(options.callerDeviceId)
+    }
   }
 
-  private runLockedMutation<T>(callerDeviceId: string | null, work: () => Promise<T>): Promise<T> {
+  private runLockedMutation<T>(
+    callerDeviceId: string | null,
+    work: (authRevision: number) => Promise<T>
+  ): Promise<T> {
     return this.withMutationLock(async () => {
+      this.assertNotDisposed()
       await this.ensureLoadedInsideLock()
       this.store.assertWritable()
-      if (callerDeviceId) {
-        await this.assertDeviceAuthorized(callerDeviceId)
-      }
-      return await work()
+      const authRevision = callerDeviceId
+        ? await this.auth.assertAuthorized(callerDeviceId, this.onAuthRevoked)
+        : this.auth.getRevision()
+      return await work(authRevision)
     })
+  }
+
+  private assertNotDisposed(): void {
+    if (this.disposed) {
+      throw new Error('service_disposed: Outbound webhook service is shut down')
+    }
   }
 
   private async ensureLoadedForAccess(): Promise<void> {
@@ -467,18 +446,51 @@ export class OutboundWebhookService {
 
   private async ensureLoadedInsideLock(): Promise<void> {
     if (!this.store.isLoaded() || this.store.getLoadFailureCode() !== null) {
-      this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), await this.store.load())
+      const loaded = await this.store.load()
+      this.diagnostics.syncLoaded(this.store.getCommittedSnapshot(), loaded)
     } else if (this.store.hasUnreadableCredentials()) {
       await this.store.retryUnsealUnreadable()
     }
   }
 
+  private triggerSecretRecovery(): Promise<void> {
+    if (this.secretRecoveryPromise) {
+      return this.secretRecoveryPromise
+    }
+    this.lastSecretRecoveryAt = this.now()
+    const run = this.withMutationLock(() => this.store.retryUnsealUnreadable())
+      .then(() => this.flushPendingEvents())
+      .catch((error) => console.warn('[outbound-webhooks] Secret recovery check failed:', error))
+      .finally(() => {
+        if (this.secretRecoveryPromise === run) {
+          this.secretRecoveryPromise = null
+        }
+      })
+    this.secretRecoveryPromise = run
+    return run
+  }
+
+  private bufferPendingEvent(event: OutboundAgentEvent): void {
+    if (this.pendingEvents.length < MAX_STARTUP_EVENT_BUFFER) {
+      this.pendingEvents.push(event)
+    }
+  }
+
+  private flushPendingEvents(): void {
+    if (this.disposed || this.pendingEvents.length === 0) {
+      return
+    }
+    for (const event of this.pendingEvents.splice(0)) {
+      this.dispatchLoadedEvent(event)
+    }
+  }
+
   private dispatchLoadedEvent(event: OutboundAgentEvent): void {
-    if (this.disposed || this.store.isAclDegraded() || this.store.getLoadFailureCode() !== null) {
+    if (!this.isStoreHealthy()) {
       return
     }
     const matched = collectMatchingSubscriptions(this.store.getCommittedSnapshot(), event, (id) =>
-      this.revokedFenceIds.has(id)
+      this.auth.isFenced(id)
     )
     if (matched.length === 0) {
       return
@@ -489,38 +501,21 @@ export class OutboundWebhookService {
     }
   }
 
-  private async assertDeviceAuthorized(deviceId: string): Promise<void> {
-    const snapshot = await this.readAuthSnapshot()
-    const outcome = snapshot.statusFor(deviceId)
-    if (outcome === 'authorized') {
-      return
-    }
-    if (outcome === 'revoked') {
-      this.scheduleBackgroundReconcile(snapshot.generation)
-      throw new Error('device_revoked: Paired device is not authorized for outbound webhooks')
-    }
-    throw new Error('pairing_unavailable: Could not verify paired device authorization right now')
-  }
-
-  private scheduleBackgroundReconcile(generation: number): void {
-    void this.reconcileDeviceAccess(generation).catch((error) =>
-      console.warn('[outbound-webhooks] Background device reconciliation failed:', error)
-    )
+  private isStoreHealthy(): boolean {
+    return !this.disposed && !this.store.isAclDegraded() && this.store.getLoadFailureCode() === null
   }
 
   private toView(record: CommittedWebhookRecord): OutboundWebhookView {
-    const effective = this.revokedFenceIds.has(record.id) ? { ...record, revoked: true } : record
+    const effective = this.auth.isFenced(record.id) ? { ...record, revoked: true } : record
     return toOutboundWebhookView(effective, this.diagnostics.read(record))
   }
 
   private flushDiagnosticsSnapshot(): Promise<void> {
     return this.withMutationLock(async () => {
-      if (
-        !this.disposed &&
-        this.store.getLoadFailureCode() === null &&
-        !this.store.isAclDegraded()
-      ) {
-        await this.commit(this.store.getCommittedSnapshot())
+      if (this.isStoreHealthy()) {
+        await this.store.commitSnapshot(this.store.getCommittedSnapshot(), (entry) =>
+          this.diagnostics.read(entry)
+        )
       }
     })
   }

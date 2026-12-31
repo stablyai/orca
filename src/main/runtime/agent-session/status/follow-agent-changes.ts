@@ -1,6 +1,8 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { startUnrefTimeout } from '#shared/timers/unref-timeout'
-import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { onHostShutdown } from '../../../host/host-shutdown-state'
 import {
   followAgentPhasesForBots,
@@ -9,7 +11,7 @@ import {
 import { isOwnerWorkPane } from '../../../bots/team-share/work-person'
 import { forgetPairedReads } from '../../../bots/work/bot-paired-handed-agents'
 import { publishTerminalAgentAttention } from '../../client/events/terminal-agent-attention-events'
-import { sanitizeOutboundWorkspaceId } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
+import { resolveOutboundWorkspaceLocation } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
 import { getActiveTerminalOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import { TerminalAgentTurnNews } from '../../push/notifications/terminal-agent-turn-news'
 import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-target'
@@ -48,17 +50,19 @@ export function followAgentChanges(parts: RuntimeParts): void {
       ? parts.records.terminalHandles.issuePty(pty)
       : (parts.records.getTerminalHandleForPaneKey(paneKey) ?? undefined)
     const wireWorkspaceId = toWireWorkspaceId(worktreeId)
-    const meta = host.store?.getWorktreeMeta?.(wireWorkspaceId)
-    const workspaceId = sanitizeOutboundWorkspaceId(
-      wireWorkspaceId,
-      worktreeMetaIdentityKey(wireWorkspaceId, meta)
-    )
-    const executionHostId = meta?.hostId ?? (connectionId ? undefined : LOCAL_EXECUTION_HOST_ID)
+    const executionHostId = connectionId
+      ? getConnectionExecutionHostId(connectionId)
+      : LOCAL_EXECUTION_HOST_ID
+    const location = resolveOutboundWorkspaceLocation({
+      store: host.store,
+      rawWorkspaceId: wireWorkspaceId,
+      executionHostId
+    })
     return {
       paneKey,
       worktreeId,
-      workspaceId,
-      executionHostId,
+      workspaceId: location.workspaceId,
+      executionHostId: location.executionHostId,
       terminalHandle,
       orchestration: getActiveTerminalOrchestrationCorrelation(
         orchestration.openedDb,

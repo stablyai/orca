@@ -49,10 +49,12 @@ export function getActiveTerminalOrchestrationCorrelation(
   handle: string | null | undefined,
   paneKey: string
 ): ActiveOrchestrationCorrelation | undefined {
-  if (!db || !handle) {
+  if (!db) {
     return undefined
   }
-  const active = db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+  const active = handle
+    ? db.dispatchLookup.getActiveDispatchForTerminal(handle, paneKey)
+    : db.dispatchLookup.getActiveDispatchForPane(paneKey)
   return active ? toCorrelation(active) : undefined
 }
 

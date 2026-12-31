@@ -5,6 +5,7 @@ import {
   writeSecureJsonFile
 } from '../../../../../shared/secure-storage/secure-file'
 import { writeSecureFileAsync } from '../../../../../shared/secure-storage/secure-file-async-write'
+import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
@@ -37,6 +38,7 @@ export function mergeDeviceRegistrySave(
 ): DeviceEntry[] {
   const known = new Set([...before.map((device) => device.deviceId), ...removed])
   const diskById = new Map(disk.devices.map((device) => [device.deviceId, device]))
+  const diskGrantsById = diskGrantIntersectionById(disk.devices)
   const saving = new Set(next.map((device) => device.deviceId))
   return [
     ...next
@@ -46,19 +48,45 @@ export function mergeDeviceRegistrySave(
         if (!diskRow) {
           return device
         }
-        return withReducedGrants(withLatestSighting(device, diskRow.lastSeenAt), diskRow)
+        return withReducedGrants(
+          withLatestSighting(device, diskRow.lastSeenAt),
+          diskGrantsById.get(device.deviceId)
+        )
       }),
     ...disk.devices.filter((device) => !known.has(device.deviceId) && !saving.has(device.deviceId))
   ]
 }
 
+// Intersect grants across all valid disk copies of a deviceId so duplicate rows cannot restore revoked grants.
+function diskGrantIntersectionById(
+  devices: readonly DeviceEntry[]
+): Map<string, ReadonlySet<RuntimeDeviceGrant>> {
+  const map = new Map<string, Set<RuntimeDeviceGrant>>()
+  for (const device of devices) {
+    const grants = new Set(device.grants ?? [])
+    const existing = map.get(device.deviceId)
+    if (!existing) {
+      map.set(device.deviceId, grants)
+    } else {
+      for (const grant of existing) {
+        if (!grants.has(grant)) {
+          existing.delete(grant)
+        }
+      }
+    }
+  }
+  return map
+}
+
 // External disk edits may reduce grants on an existing row, never add privileges to it.
-function withReducedGrants(device: DeviceEntry, diskRow: DeviceEntry): DeviceEntry {
-  if (!device.grants || device.grants.length === 0) {
+function withReducedGrants(
+  device: DeviceEntry,
+  diskGrants: ReadonlySet<RuntimeDeviceGrant> | undefined
+): DeviceEntry {
+  if (!diskGrants || !device.grants || device.grants.length === 0) {
     return device
   }
-  const diskGrants = diskRow.grants ?? []
-  const kept = device.grants.filter((grant) => diskGrants.includes(grant))
+  const kept = device.grants.filter((grant) => diskGrants.has(grant))
   if (kept.length === device.grants.length) {
     return device
   }
@@ -67,6 +95,24 @@ function withReducedGrants(device: DeviceEntry, diskRow: DeviceEntry): DeviceEnt
     return rest
   }
   return { ...device, grants: kept }
+}
+
+/** Keeps all in-memory rows when sibling disk rows were corrupt, while still honoring grant reductions on validly parsed rows. */
+function applyPartialDiskGrantReductions(
+  before: readonly DeviceEntry[],
+  next: readonly DeviceEntry[],
+  diskDevices: readonly DeviceEntry[]
+): DeviceEntry[] {
+  if (diskDevices.length === 0) {
+    return [...next]
+  }
+  const known = new Set(before.map((device) => device.deviceId))
+  const diskGrantsById = diskGrantIntersectionById(diskDevices)
+  return next.map((device) =>
+    known.has(device.deviceId)
+      ? withReducedGrants(device, diskGrantsById.get(device.deviceId))
+      : device
+  )
 }
 
 function withLatestSighting(device: DeviceEntry, diskLastSeenAt: number | undefined): DeviceEntry {
@@ -279,9 +325,10 @@ export class DeviceRegistryWriter {
         options.onCorruptBackedUp?.()
       }
     }
-    const merged =
-      disk.unreadable || disk.corruptFilePending
-        ? [...next]
+    const merged = disk.unreadable
+      ? [...next]
+      : disk.corruptFilePending
+        ? applyPartialDiskGrantReductions(before, next, disk.devices)
         : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
     return { kind: 'ready', snapshot, persisted: merged.map(stripPlaintextTokensForDisk) }
   }

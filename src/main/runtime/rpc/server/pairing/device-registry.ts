@@ -75,6 +75,14 @@ export class DeviceRegistry {
   provesAbsence: Store['provesAbsence'] = (...args) => this.store.provesAbsence(...args)
   getDevice: Store['getDevice'] = (...args) => this.store.getDevice(...args)
 
+  /** Synchronous in-memory webhook authorization verdict used for immediate cancellation and pre-publish fencing. */
+  peekWebhookDeviceStatus(deviceId: string): WebhookDeviceAuthStatus {
+    if (!this.store.isReadable()) {
+      return 'indeterminate'
+    }
+    return evaluateWebhookDeviceStatus(deviceId, this.store.devices, this.store.provesAbsence())
+  }
+
   /** Async, fail-closed webhook authorization snapshot that observes disk removals, grant reductions and hot corruption without blocking the event loop. */
   async readWebhookAuthSnapshotAsync(): Promise<WebhookDeviceAuthSnapshot> {
     if (!this.store.isReadable()) {
@@ -93,18 +101,8 @@ export class DeviceRegistry {
       const provesAbsence = this.store.provesAbsence() && !disk.doubtful
       const devices = [...this.store.devices]
       return {
-        statusFor: (deviceId: string): WebhookDeviceAuthStatus => {
-          const device = devices.find((entry) => entry.deviceId === deviceId) ?? null
-          if (
-            device &&
-            device.scope === 'runtime' &&
-            device.grants?.includes('outbound-webhooks') &&
-            hasPairedAncestors(device, devices)
-          ) {
-            return 'authorized'
-          }
-          return provesAbsence ? 'revoked' : 'indeterminate'
-        }
+        statusFor: (deviceId: string): WebhookDeviceAuthStatus =>
+          evaluateWebhookDeviceStatus(deviceId, devices, provesAbsence)
       }
     }
     return { statusFor: () => 'indeterminate' }
@@ -343,4 +341,21 @@ export class DeviceRegistry {
     this.store.adoptExternalEdits()
     return findPrincipalDevice(this.store.devices, principal)
   }
+}
+
+function evaluateWebhookDeviceStatus(
+  deviceId: string,
+  devices: readonly DeviceEntry[],
+  provesAbsence: boolean
+): WebhookDeviceAuthStatus {
+  const device = devices.find((entry) => entry.deviceId === deviceId) ?? null
+  if (
+    device &&
+    device.scope === 'runtime' &&
+    device.grants?.includes('outbound-webhooks') &&
+    hasPairedAncestors(device, devices)
+  ) {
+    return 'authorized'
+  }
+  return provesAbsence ? 'revoked' : 'indeterminate'
 }

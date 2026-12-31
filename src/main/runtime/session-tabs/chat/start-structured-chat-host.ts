@@ -1,7 +1,6 @@
-import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
 import { isOwnerWork, workPersonOfSession } from '../../../bots/team-share/work-person'
-import { sanitizeOutboundWorkspaceId } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
+import { resolveOutboundWorkspaceLocation } from '../../events/outbound-webhooks/agent-lifecycle-publisher'
 import { getActiveChatOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
@@ -133,19 +132,17 @@ function sessionEventDeps(
         if (!isOwnerWork(workPersonOfSession(host.service, sessionId))) {
           return
         }
-        const meta =
-          host.store?.getWorktreeMetaForHost?.(scope.workspaceId, scope.executionHostId) ??
-          host.store?.getWorktreeMeta?.(scope.workspaceId)
-        const workspaceId = sanitizeOutboundWorkspaceId(
-          scope.workspaceId,
-          worktreeMetaIdentityKey(scope.workspaceId, meta)
-        )
+        const location = resolveOutboundWorkspaceLocation({
+          store: host.store,
+          rawWorkspaceId: scope.workspaceId,
+          executionHostId: scope.executionHostId
+        })
         events.agentLifecycle.publishStructuredTurnEvent({
           hostId: host.runtimeId,
-          executionHostId: scope.executionHostId,
+          executionHostId: location.executionHostId,
           event,
           summary,
-          workspaceId,
+          workspaceId: location.workspaceId,
           orchestration: getActiveChatOrchestrationCorrelation(orchestration.openedDb, sessionId)
         })
       } catch (error) {

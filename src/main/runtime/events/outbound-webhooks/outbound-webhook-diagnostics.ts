@@ -1,65 +1,10 @@
-import { createHash } from 'node:crypto'
-import type {
-  OutboundAgentEvent,
-  OutboundWebhookDiagnostics,
-  OutboundWebhookFilters
-} from '#shared/outbound-webhooks/outbound-webhook-types'
-import type { OutboundWebhookRegisterInput } from '#shared/rpc-contract/outbound-webhooks/outbound-webhooks-params'
+import type { OutboundWebhookDiagnostics } from '#shared/outbound-webhooks/outbound-webhook-types'
 import type { WebhookDeliveryAttemptResult } from './outbound-webhook-http-client'
 import { defaultWebhookDiagnostics, type CommittedWebhookRecord } from './outbound-webhook-store'
 
 const DIAGNOSTICS_FLUSH_DEBOUNCE_MS = 250
 
-export function matchesWebhookFilters(
-  filters: OutboundWebhookFilters,
-  event: OutboundAgentEvent
-): boolean {
-  if (filters.workspaceId && event.workspaceId !== filters.workspaceId) {
-    return false
-  }
-  if (filters.sessionId && event.sessionId !== filters.sessionId) {
-    return false
-  }
-  if (filters.dispatchId && event.dispatchId !== filters.dispatchId) {
-    return false
-  }
-  if (filters.agent && event.agent !== filters.agent) {
-    return false
-  }
-  return true
-}
-
-export function canonicalWebhookFilters(
-  filters: OutboundWebhookFilters | undefined
-): OutboundWebhookFilters {
-  if (!filters) {
-    return {}
-  }
-  return {
-    ...(filters.workspaceId ? { workspaceId: filters.workspaceId } : {}),
-    ...(filters.sessionId ? { sessionId: filters.sessionId } : {}),
-    ...(filters.dispatchId ? { dispatchId: filters.dispatchId } : {}),
-    ...(filters.agent ? { agent: filters.agent } : {})
-  }
-}
-
-export function computeRegisterFingerprint(
-  callerKey: string,
-  input: OutboundWebhookRegisterInput
-): string {
-  const payload = {
-    callerKey,
-    url: input.url,
-    events: [...new Set(input.events)].sort(),
-    filters: canonicalWebhookFilters(input.filters),
-    name: input.name ?? null,
-    enabled: input.enabled ?? true,
-    secretHash: input.secret ? createHash('sha256').update(input.secret).digest('hex') : null
-  }
-  return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
-}
-
-/** Tracks per-subscription delivery diagnostics decoupled from immutable config snapshots, coalescing disk flushes. */
+/** Tracks per-subscription delivery diagnostics decoupled from immutable config snapshots, with at most one in-flight flush. */
 export class OutboundWebhookDiagnosticsTracker {
   private readonly entries = new Map<
     string,
@@ -67,6 +12,8 @@ export class OutboundWebhookDiagnosticsTracker {
   >()
   private flushTimer: ReturnType<typeof setTimeout> | null = null
   private dirty = false
+  private flushing = false
+  private rerunAfterFlush = false
 
   constructor(
     private readonly now: () => number,
@@ -146,6 +93,7 @@ export class OutboundWebhookDiagnosticsTracker {
 
   dispose(): void {
     this.dirty = false
+    this.rerunAfterFlush = false
     if (this.flushTimer) {
       clearTimeout(this.flushTimer)
       this.flushTimer = null
@@ -157,18 +105,33 @@ export class OutboundWebhookDiagnosticsTracker {
       return
     }
     this.dirty = true
+    if (this.flushing) {
+      this.rerunAfterFlush = true
+      return
+    }
     if (this.flushTimer) {
       return
     }
     this.flushTimer = setTimeout(() => {
       this.flushTimer = null
-      if (!this.dirty || !this.canFlush()) {
+      if (!this.dirty || !this.canFlush() || this.flushing) {
         return
       }
       this.dirty = false
-      void this.runFlush().catch((error) => {
-        console.warn('[outbound-webhooks] Failed to persist delivery diagnostics:', error)
-      })
+      this.flushing = true
+      void this.runFlush()
+        .catch((error) => {
+          console.warn('[outbound-webhooks] Failed to persist delivery diagnostics:', error)
+        })
+        .finally(() => {
+          this.flushing = false
+          if (this.rerunAfterFlush && this.canFlush()) {
+            this.rerunAfterFlush = false
+            this.scheduleFlush()
+          } else {
+            this.rerunAfterFlush = false
+          }
+        })
     }, DIAGNOSTICS_FLUSH_DEBOUNCE_MS)
     this.flushTimer.unref?.()
   }

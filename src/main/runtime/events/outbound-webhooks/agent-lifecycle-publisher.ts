@@ -5,6 +5,7 @@ import type { AgentSessionTurnCompletionEvent } from '#shared/agent-session/view
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { isAgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   classifyTerminalPendingPrompt,
   type TerminalPendingPromptKind
@@ -15,8 +16,13 @@ import {
   type OutboundAgentEventType
 } from '#shared/outbound-webhooks/outbound-webhook-types'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ActiveOrchestrationCorrelation } from '../../orchestration/workers/chat-worker-dispatches'
 import { notifyRuntimeListeners } from '../runtime-listener-delivery'
+
+const SAFE_WT2_IDENTITY_RE = /^wt2:[A-Za-z0-9._~%-]+:[A-Za-z0-9._~%-]+$/
+const SAFE_FOLDER_KEY_RE = /^folder:[^/\\\s]+$/
 
 export type AgentLifecycleEventListener = (event: OutboundAgentEvent) => void
 
@@ -38,22 +44,44 @@ export type StructuredTurnLifecycleInput = {
   orchestration?: ActiveOrchestrationCorrelation
 }
 
-/** Keeps only opaque workspace references (`wt2:...` or `folder:...`); never leaks raw filesystem paths. */
+/** Keeps only canonical opaque workspace references (`wt2:<host>:<instance>` or path-free `folder:<id>`). */
 export function sanitizeOutboundWorkspaceId(
   candidate: string | undefined,
   stableIdentityKey?: string
 ): string | undefined {
-  if (stableIdentityKey?.startsWith('wt2:')) {
+  if (stableIdentityKey && SAFE_WT2_IDENTITY_RE.test(stableIdentityKey)) {
     return stableIdentityKey
   }
   if (!candidate) {
     return undefined
   }
-  if (candidate.startsWith('wt2:')) {
+  if (SAFE_WT2_IDENTITY_RE.test(candidate)) {
     return candidate
   }
   const parsed = parseWorkspaceKey(candidate)
-  return parsed?.type === 'folder' ? candidate : undefined
+  return parsed?.type === 'folder' && SAFE_FOLDER_KEY_RE.test(candidate) ? candidate : undefined
+}
+
+/** Read-only host-scoped workspace resolution shared by terminal and chat observers: never migrates metadata or falls back across hosts. */
+export function resolveOutboundWorkspaceLocation(args: {
+  store: Pick<RuntimeStore, 'peekWorktreeMetaForHost'> | null | undefined
+  rawWorkspaceId: string
+  executionHostId: ExecutionHostId
+}): { executionHostId: ExecutionHostId; workspaceId?: string } {
+  const { store, rawWorkspaceId, executionHostId } = args
+  if (parseWorkspaceKey(rawWorkspaceId)?.type === 'folder') {
+    return { executionHostId, workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId) }
+  }
+  const meta = store?.peekWorktreeMetaForHost?.(rawWorkspaceId, executionHostId)
+  // Require explicit matching execution host so a remote event can never inherit local metadata.
+  const identityKey =
+    meta && meta.hostId === executionHostId
+      ? worktreeMetaIdentityKey(rawWorkspaceId, meta)
+      : undefined
+  return {
+    executionHostId,
+    workspaceId: sanitizeOutboundWorkspaceId(rawWorkspaceId, identityKey)
+  }
 }
 
 function attentionEventForPromptKind(kind: TerminalPendingPromptKind): OutboundAgentEventType {

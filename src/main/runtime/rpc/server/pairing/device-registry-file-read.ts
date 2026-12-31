@@ -27,47 +27,55 @@ export type DeviceRegistryFileRead = {
   corruptFilePending: boolean
 }
 
+function parseRegistryJsonText(raw: string, doubtful: boolean): DeviceRegistryFileRead {
+  const parsed: unknown = JSON.parse(raw)
+  if (!Array.isArray(parsed)) {
+    throw new Error('Device registry is not an array')
+  }
+  const devices = parsed
+    .map(normalizeLoadedDeviceRow)
+    .filter((device): device is DeviceEntry => device !== null)
+  // Why: a dropped row may still be some client's credential; set the file aside like a corrupt one.
+  const droppedRows = devices.length !== parsed.length
+  return {
+    devices,
+    unreadable: false,
+    doubtful: doubtful || droppedRows,
+    lostRows: droppedRows,
+    corruptFilePending: droppedRows
+  }
+}
+
+function classifyRegistryReadError(error: unknown, doubtful: boolean): DeviceRegistryFileRead {
+  if (isFileMissing(error)) {
+    return {
+      devices: [],
+      unreadable: false,
+      doubtful,
+      lostRows: false,
+      corruptFilePending: false
+    }
+  }
+  // Permission failure is not emptiness; saving here could erase every paired credential.
+  const unreadable = isUnreadableError(error)
+  // Corruption cannot prove revocation to a keyed client.
+  return {
+    devices: [],
+    unreadable,
+    doubtful: true,
+    lostRows: true,
+    corruptFilePending: !unreadable
+  }
+}
+
 export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFileRead {
   // Quarantined copies block revocation verdicts until removed, even if no rewrite landed.
   const doubtful = corruptRegistryCopyExists(registryPath)
   try {
     hardenExistingSecureFile(registryPath)
-    const parsed: unknown = JSON.parse(readFileSync(registryPath, 'utf-8'))
-    if (!Array.isArray(parsed)) {
-      throw new Error('Device registry is not an array')
-    }
-    const devices = parsed
-      .map(normalizeLoadedDeviceRow)
-      .filter((device): device is DeviceEntry => device !== null)
-    // Why: a dropped row may still be some client's credential; set the file aside like a corrupt one.
-    const droppedRows = devices.length !== parsed.length
-    return {
-      devices,
-      unreadable: false,
-      doubtful: doubtful || droppedRows,
-      lostRows: droppedRows,
-      corruptFilePending: droppedRows
-    }
+    return parseRegistryJsonText(readFileSync(registryPath, 'utf-8'), doubtful)
   } catch (error) {
-    if (isFileMissing(error)) {
-      return {
-        devices: [],
-        unreadable: false,
-        doubtful,
-        lostRows: false,
-        corruptFilePending: false
-      }
-    }
-    // Permission failure is not emptiness; saving here could erase every paired credential.
-    const unreadable = isUnreadableError(error)
-    // Corruption cannot prove revocation to a keyed client.
-    return {
-      devices: [],
-      unreadable,
-      doubtful: true,
-      lostRows: true,
-      corruptFilePending: !unreadable
-    }
+    return classifyRegistryReadError(error, doubtful)
   }
 }
 
@@ -77,39 +85,9 @@ export async function readDeviceRegistryFileAsync(
 ): Promise<DeviceRegistryFileRead> {
   const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
   try {
-    const parsed: unknown = JSON.parse(await readFile(registryPath, 'utf-8'))
-    if (!Array.isArray(parsed)) {
-      throw new Error('Device registry is not an array')
-    }
-    const devices = parsed
-      .map(normalizeLoadedDeviceRow)
-      .filter((device): device is DeviceEntry => device !== null)
-    const droppedRows = devices.length !== parsed.length
-    return {
-      devices,
-      unreadable: false,
-      doubtful: doubtful || droppedRows,
-      lostRows: droppedRows,
-      corruptFilePending: droppedRows
-    }
+    return parseRegistryJsonText(await readFile(registryPath, 'utf-8'), doubtful)
   } catch (error) {
-    if (isFileMissing(error)) {
-      return {
-        devices: [],
-        unreadable: false,
-        doubtful,
-        lostRows: false,
-        corruptFilePending: false
-      }
-    }
-    const unreadable = isUnreadableError(error)
-    return {
-      devices: [],
-      unreadable,
-      doubtful: true,
-      lostRows: true,
-      corruptFilePending: !unreadable
-    }
+    return classifyRegistryReadError(error, doubtful)
   }
 }
 

@@ -12,8 +12,8 @@ export function corruptRegistryCopyExists(registryPath: string): boolean {
   try {
     const prefix = corruptCopyPrefix(registryPath)
     return readdirSync(dirname(registryPath)).some((name) => name.startsWith(prefix))
-  } catch {
-    return false
+  } catch (error) {
+    return !isFileMissing(error)
   }
 }
 
@@ -22,8 +22,9 @@ export async function corruptRegistryCopyExistsAsync(registryPath: string): Prom
     const prefix = corruptCopyPrefix(registryPath)
     const names = await readdir(dirname(registryPath))
     return names.some((name) => name.startsWith(prefix))
-  } catch {
-    return false
+  } catch (error) {
+    // Only ENOENT proves no quarantine copy exists; permission/I/O failures stay doubtful.
+    return !isFileMissing(error)
   }
 }
 

@@ -1,3 +1,4 @@
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { PinnedEndpoint } from '../../../host/pinned-address-fetch'
 import {
   defaultPinnedWebhookPost,
@@ -31,57 +32,9 @@ export type DeliveryTarget = {
 
 export type DeliveryDeviceAuthOutcome = 'authorized' | 'revoked' | 'indeterminate'
 
-class ConcurrencyGate {
-  private active = 0
-  private readonly waiters: { grant: () => void; cancel: () => void }[] = []
-
-  constructor(private readonly max: number) {}
-
-  async acquire(signal: AbortSignal): Promise<boolean> {
-    if (signal.aborted) {
-      return false
-    }
-    if (this.active < this.max) {
-      this.active += 1
-      return true
-    }
-    return await new Promise<boolean>((resolve) => {
-      let settled = false
-      const waiter = {
-        grant: () => {
-          if (settled) {
-            return
-          }
-          settled = true
-          signal.removeEventListener('abort', onAbort)
-          this.active += 1
-          resolve(true)
-        },
-        cancel: () => {
-          if (settled) {
-            return
-          }
-          settled = true
-          signal.removeEventListener('abort', onAbort)
-          resolve(false)
-        }
-      }
-      const onAbort = (): void => {
-        const idx = this.waiters.indexOf(waiter)
-        if (idx !== -1) {
-          this.waiters.splice(idx, 1)
-        }
-        waiter.cancel()
-      }
-      signal.addEventListener('abort', onAbort, { once: true })
-      this.waiters.push(waiter)
-    })
-  }
-
-  release(): void {
-    this.active = Math.max(0, this.active - 1)
-    this.waiters.shift()?.grant()
-  }
+export type DeliveryAuthCheckResult = {
+  revision: number
+  statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
 }
 
 function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -119,6 +72,11 @@ type SubscriptionLane = {
   activeAbort: AbortController | null
 }
 
+type ActiveTestEntry = {
+  controller: AbortController
+  callerDeviceId: string | null
+}
+
 export type DeliveryHooks = {
   /** Synchronous lookup of the latest committed deliverable target (or null if disabled/deleted/revoked/stale generation). */
   resolveTarget: (
@@ -126,8 +84,12 @@ export type DeliveryHooks = {
     expectedGeneration: number,
     options?: { allowManuallyDisabled?: boolean }
   ) => DeliveryTarget | null
-  /** Coalesced async device authorization check (only called when createdByDeviceId is non-null). */
-  authorizeDevice: (deviceId: string) => Promise<DeliveryDeviceAuthOutcome>
+  /** Synchronous current pairing revision for zero-await pre-dial staleness checks. */
+  getAuthRevision: () => number
+  /** Synchronous in-memory device authorization peek for zero-await pre-dial verification. */
+  peekDeviceStatus: (deviceId: string) => DeliveryDeviceAuthOutcome
+  /** Coalesced async device authorization check run after slow DNS right before dialing. */
+  readFreshAuth: () => Promise<DeliveryAuthCheckResult>
   onAttemptComplete: (
     subscriptionId: string,
     generation: number,
@@ -138,9 +100,9 @@ export type DeliveryHooks = {
 
 export class OutboundWebhookDeliveryEngine {
   private readonly lanes = new Map<string, SubscriptionLane>()
-  private readonly activeTests = new Set<AbortController>()
-  private readonly deliveryGate = new ConcurrencyGate(MAX_CONCURRENT_DELIVERIES)
-  private readonly testGate = new ConcurrencyGate(MAX_CONCURRENT_TESTS)
+  private readonly activeTestsBySubscription = new Map<string, Set<ActiveTestEntry>>()
+  private readonly deliverySemaphore = new PrioritySemaphore(MAX_CONCURRENT_DELIVERIES)
+  private readonly testSemaphore = new PrioritySemaphore(MAX_CONCURRENT_TESTS)
   private disposed = false
 
   constructor(
@@ -170,36 +132,77 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Cancels queued retries and aborts any in-flight delivery for a disabled, updated, revoked or deleted subscription. */
-  cancelSubscription(subscriptionId: string): void {
+  /** Cancels queued retries and aborts any in-flight delivery OR synthetic test for this subscription. */
+  cancelSubscription(subscriptionId: string, reason = 'subscription_cancelled'): void {
     const lane = this.lanes.get(subscriptionId)
-    if (!lane) {
-      return
+    if (lane) {
+      lane.queue.length = 0
+      if (lane.retryTimer) {
+        clearTimeout(lane.retryTimer)
+        lane.retryTimer = null
+      }
+      if (lane.activeAbort) {
+        lane.activeAbort.abort(reason)
+        lane.activeAbort = null
+      }
+      this.lanes.delete(subscriptionId)
     }
-    lane.queue.length = 0
-    if (lane.retryTimer) {
-      clearTimeout(lane.retryTimer)
-      lane.retryTimer = null
+    const tests = this.activeTestsBySubscription.get(subscriptionId)
+    if (tests) {
+      for (const entry of tests) {
+        entry.controller.abort(reason)
+      }
+      this.activeTestsBySubscription.delete(subscriptionId)
     }
-    if (lane.activeAbort) {
-      lane.activeAbort.abort('subscription_cancelled')
-      lane.activeAbort = null
-    }
-    this.lanes.delete(subscriptionId)
   }
 
-  /** Unified one-shot delivery for synthetic test events; honors revocation, generation, DNS/IP guard and disposal. */
+  /** Aborts in-flight synthetic tests initiated by paired callers whose authorization changed. */
+  cancelTestsMatching(cancelReasonForCaller: (callerDeviceId: string) => string | null): void {
+    for (const [subId, entries] of this.activeTestsBySubscription) {
+      for (const entry of entries) {
+        const reason = entry.callerDeviceId ? cancelReasonForCaller(entry.callerDeviceId) : null
+        if (reason) {
+          entry.controller.abort(reason)
+          entries.delete(entry)
+        }
+      }
+      if (entries.size === 0) {
+        this.activeTestsBySubscription.delete(subId)
+      }
+    }
+  }
+
+  /** Cancels every active lane and test without permanently disposing the engine (used when reload detects corruption). */
+  cancelAll(): void {
+    for (const id of this.lanes.keys()) {
+      this.cancelSubscription(id)
+    }
+    for (const id of this.activeTestsBySubscription.keys()) {
+      this.cancelSubscription(id)
+    }
+  }
+
+  /** Unified one-shot delivery for synthetic test events under one end-to-end deadline and subscription cancellation index. */
   async deliverTest(args: {
     subscriptionId: string
     expectedGeneration: number
     eventId: string
     rawBody: string
+    callerDeviceId: string | null
   }): Promise<WebhookDeliveryAttemptResult> {
     if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
     }
-    const controller = new AbortController()
-    this.activeTests.add(controller)
+    const entry: ActiveTestEntry = {
+      controller: new AbortController(),
+      callerDeviceId: args.callerDeviceId
+    }
+    let set = this.activeTestsBySubscription.get(args.subscriptionId)
+    if (!set) {
+      set = new Set()
+      this.activeTestsBySubscription.set(args.subscriptionId, set)
+    }
+    set.add(entry)
     try {
       return await this.executeAttempt({
         subscriptionId: args.subscriptionId,
@@ -207,23 +210,21 @@ export class OutboundWebhookDeliveryEngine {
         eventId: args.eventId,
         rawBody: args.rawBody,
         allowManuallyDisabled: true,
-        gate: this.testGate,
-        externalSignal: controller.signal
+        callerDeviceId: args.callerDeviceId,
+        semaphore: this.testSemaphore,
+        externalSignal: entry.controller.signal
       })
     } finally {
-      this.activeTests.delete(controller)
+      set.delete(entry)
+      if (set.size === 0) {
+        this.activeTestsBySubscription.delete(args.subscriptionId)
+      }
     }
   }
 
   dispose(): void {
     this.disposed = true
-    for (const id of this.lanes.keys()) {
-      this.cancelSubscription(id)
-    }
-    for (const controller of this.activeTests) {
-      controller.abort('disposed')
-    }
-    this.activeTests.clear()
+    this.cancelAll()
   }
 
   /** Single network pipeline shared by queued deliveries and synthetic tests with one end-to-end deadline. */
@@ -233,7 +234,8 @@ export class OutboundWebhookDeliveryEngine {
     eventId: string
     rawBody: string
     allowManuallyDisabled: boolean
-    gate: ConcurrencyGate
+    callerDeviceId: string | null
+    semaphore: PrioritySemaphore
     externalSignal: AbortSignal
   }): Promise<WebhookDeliveryAttemptResult> {
     const initialTarget = this.hooks.resolveTarget(args.subscriptionId, args.expectedGeneration, {
@@ -241,6 +243,19 @@ export class OutboundWebhookDeliveryEngine {
     })
     if (!initialTarget || args.externalSignal.aborted) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
+    }
+
+    const devicesToVerify = new Set<string>()
+    if (initialTarget.createdByDeviceId) {
+      devicesToVerify.add(initialTarget.createdByDeviceId)
+    }
+    if (args.callerDeviceId) {
+      devicesToVerify.add(args.callerDeviceId)
+    }
+    for (const deviceId of devicesToVerify) {
+      if (this.hooks.peekDeviceStatus(deviceId) === 'revoked') {
+        return { ok: false, status: null, error: 'device_revoked', retryable: false }
+      }
     }
 
     const attemptAbort = new AbortController()
@@ -251,33 +266,22 @@ export class OutboundWebhookDeliveryEngine {
       () => attemptAbort.abort('attempt_timeout'),
       this.attemptTimeoutMs
     )
-    deadlineTimer.unref?.()
+    if (!args.allowManuallyDisabled) {
+      deadlineTimer.unref?.()
+    }
 
-    let acquired = false
+    let releasePermit: (() => void) | null = null
     try {
-      acquired = await args.gate.acquire(attemptAbort.signal)
-      if (!acquired || this.disposed || attemptAbort.signal.aborted) {
+      try {
+        releasePermit = await args.semaphore.acquire(0, attemptAbort.signal)
+      } catch {
+        return this.abortResult(attemptAbort.signal)
+      }
+      if (this.disposed || attemptAbort.signal.aborted) {
         return this.abortResult(attemptAbort.signal)
       }
 
-      if (initialTarget.createdByDeviceId) {
-        let authOutcome: DeliveryDeviceAuthOutcome
-        try {
-          authOutcome = await raceWithAbort(
-            this.hooks.authorizeDevice(initialTarget.createdByDeviceId),
-            attemptAbort.signal
-          )
-        } catch {
-          return this.abortResult(attemptAbort.signal)
-        }
-        if (authOutcome === 'revoked') {
-          return { ok: false, status: null, error: 'device_revoked', retryable: false }
-        }
-        if (authOutcome === 'indeterminate') {
-          return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
-        }
-      }
-
+      // 1. Resolve & validate destination first within remaining deadline budget.
       const remainingMs = Math.max(1, this.attemptTimeoutMs - (this.now() - startedAt))
       let resolved: { url: URL; endpoints: PinnedEndpoint[] }
       try {
@@ -299,9 +303,44 @@ export class OutboundWebhookDeliveryEngine {
         }
       }
 
-      // Final synchronous committed-target & generation check right before dialing (zero await gap).
+      // 2. Fresh async authorization AFTER slow DNS so revocations during DNS always stop delivery.
+      let checkedAuthRevision: number | null = null
+      if (devicesToVerify.size > 0) {
+        let authSnapshot: DeliveryAuthCheckResult
+        try {
+          authSnapshot = await raceWithAbort(this.hooks.readFreshAuth(), attemptAbort.signal)
+        } catch {
+          return this.abortResult(attemptAbort.signal)
+        }
+        checkedAuthRevision = authSnapshot.revision
+        for (const deviceId of devicesToVerify) {
+          const outcome = authSnapshot.statusFor(deviceId)
+          if (outcome === 'revoked') {
+            return { ok: false, status: null, error: 'device_revoked', retryable: false }
+          }
+          if (outcome === 'indeterminate') {
+            return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+          }
+        }
+      }
+
+      // 3. Zero-await final synchronous gate right before dialing.
       if (this.disposed || attemptAbort.signal.aborted) {
         return this.abortResult(attemptAbort.signal)
+      }
+      if (checkedAuthRevision !== null) {
+        if (this.hooks.getAuthRevision() !== checkedAuthRevision) {
+          return { ok: false, status: null, error: 'aborted', retryable: false }
+        }
+        for (const deviceId of devicesToVerify) {
+          const liveOutcome = this.hooks.peekDeviceStatus(deviceId)
+          if (liveOutcome === 'revoked') {
+            return { ok: false, status: null, error: 'device_revoked', retryable: false }
+          }
+          if (liveOutcome === 'indeterminate') {
+            return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+          }
+        }
       }
       const liveTarget = this.hooks.resolveTarget(args.subscriptionId, args.expectedGeneration, {
         allowManuallyDisabled: args.allowManuallyDisabled
@@ -339,20 +378,21 @@ export class OutboundWebhookDeliveryEngine {
     } finally {
       clearTimeout(deadlineTimer)
       args.externalSignal.removeEventListener('abort', onExternalAbort)
-      if (acquired) {
-        args.gate.release()
-      }
+      releasePermit?.()
     }
   }
 
   private abortResult(signal: AbortSignal): WebhookDeliveryAttemptResult {
-    const timedOut = signal.reason === 'attempt_timeout'
-    return {
-      ok: false,
-      status: null,
-      error: timedOut ? 'timeout' : 'aborted',
-      retryable: timedOut
+    if (signal.reason === 'attempt_timeout') {
+      return { ok: false, status: null, error: 'timeout', retryable: true }
     }
+    if (signal.reason === 'device_revoked') {
+      return { ok: false, status: null, error: 'device_revoked', retryable: false }
+    }
+    if (signal.reason === 'auth_unavailable') {
+      return { ok: false, status: null, error: 'auth_unavailable', retryable: false }
+    }
+    return { ok: false, status: null, error: 'aborted', retryable: false }
   }
 
   private async pump(subscriptionId: string, lane: SubscriptionLane): Promise<void> {
@@ -383,7 +423,8 @@ export class OutboundWebhookDeliveryEngine {
             eventId: item.eventId,
             rawBody: item.rawBody,
             allowManuallyDisabled: false,
-            gate: this.deliveryGate,
+            callerDeviceId: null,
+            semaphore: this.deliverySemaphore,
             externalSignal: abort.signal
           })
         } catch {

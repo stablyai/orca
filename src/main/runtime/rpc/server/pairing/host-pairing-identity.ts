@@ -10,7 +10,10 @@ import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
 import type { RuntimeBrowserPart } from '../../../browser/runtime-browser-part'
 import type { RuntimeEventsPart } from '../../../events/runtime-events-part'
-import type { WebhookAuthSnapshotCheck } from '../../../events/outbound-webhooks/outbound-webhook-service'
+import type {
+  WebhookAuthSnapshotCheck,
+  WebhookDeviceAuthProvider
+} from '../../../events/outbound-webhooks/outbound-webhook-service'
 import {
   DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE,
   E2EE_KEY_UNAVAILABLE_GUIDANCE,
@@ -134,8 +137,17 @@ export class HostPairingIdentity {
       return run
     }
 
-    // Install coalesced async fail-closed authorization; reconciliation persists revocations only on proven absence.
-    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(readWebhookAuthSnapshot)
+    const authProvider: WebhookDeviceAuthProvider = {
+      getRevision: () => this.authRevision,
+      peekStatus: (deviceId: string) => {
+        const registry = this.registry
+        return registry ? registry.peekWebhookDeviceStatus(deviceId) : 'indeterminate'
+      },
+      readFreshSnapshot: readWebhookAuthSnapshot
+    }
+
+    // Install unified pairing auth provider; changes synchronously fence in-flight work before persisting.
+    this.deps.runtime.parts.events.outboundWebhooks.setDeviceAuthorizer(authProvider)
     if (this.registry?.isReadable() && this.identityGeneration === loadIdentityGeneration) {
       void this.deps.runtime.parts.events.outboundWebhooks
         .reconcileDeviceAccess(loadAuthRevision)
@@ -147,6 +159,7 @@ export class HostPairingIdentity {
       if (!change.labelOnly) {
         const nextRevision = ++this.authRevision
         this.pendingWebhookAuth = null
+        this.deps.runtime.parts.events.outboundWebhooks.notePairingStateChanged(nextRevision)
         this.deps.runtime.parts.browser.republishClientHostedBrowserRows()
         if (this.registry?.isReadable()) {
           void this.deps.runtime.parts.events.outboundWebhooks

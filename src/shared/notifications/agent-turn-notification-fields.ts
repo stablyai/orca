@@ -81,46 +81,57 @@ export function agentTurnNotificationFields(
   }
 }
 
-/** Pure, content-free classification of a waiting/blocked terminal row: question, proven approval, or general attention. */
-export function classifyTerminalPendingPrompt(
-  row: Pick<AgentTurnRow, 'state' | 'toolName' | 'interactivePrompt' | 'programStatus'>
-): TerminalPendingPromptKind | null {
+type ParsedTerminalPendingPrompt =
+  | { kind: 'question'; question?: string }
+  | { kind: 'approval'; hasToolInput: boolean }
+  | { kind: 'attention' }
+
+function parseTerminalPendingPrompt(
+  row: Pick<
+    AgentTurnRow,
+    'state' | 'toolName' | 'toolInput' | 'interactivePrompt' | 'programStatus'
+  >
+): ParsedTerminalPendingPrompt | null {
   if (row.state !== 'blocked' && row.state !== 'waiting') {
     return null
   }
   if (isTransientAuthBlockStatus(row)) {
-    return 'attention'
-  }
-  if (
-    isAskUserQuestionTool(row.toolName) ||
-    parseAskFromStatus(row.interactivePrompt, row.toolName)?.questions.some(
-      (ask) => ask.question.trim().length > 0
-    )
-  ) {
-    return 'question'
-  }
-  if (parseNativeChatApprovalEnvelope(row.interactivePrompt) !== null) {
-    return 'approval'
-  }
-  return 'attention'
-}
-
-// The row's own wait only: an approval title over a settled row would name its finished tool.
-function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['agentPendingPrompt'] {
-  if (row.state !== 'blocked' && row.state !== 'waiting') {
-    return undefined
+    return { kind: 'attention' }
   }
   const question = parseAskFromStatus(row.interactivePrompt, row.toolName)?.questions.find(
     (ask) => ask.question.trim().length > 0
   )?.question
   if (question) {
-    return { question }
+    return { kind: 'question', question }
+  }
+  if (isAskUserQuestionTool(row.toolName)) {
+    return { kind: 'question' }
+  }
+  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt)
+  if (approval !== null) {
+    return {
+      kind: 'approval',
+      hasToolInput: Boolean(approval.tool === row.toolName && row.toolInput)
+    }
+  }
+  return { kind: 'attention' }
+}
+
+/** Pure, content-free classification of a waiting/blocked terminal row: question, proven approval, or general attention. */
+export function classifyTerminalPendingPrompt(
+  row: Pick<AgentTurnRow, 'state' | 'toolName' | 'interactivePrompt' | 'programStatus'>
+): TerminalPendingPromptKind | null {
+  return parseTerminalPendingPrompt(row)?.kind ?? null
+}
+
+// The row's own wait only: an approval title over a settled row would name its finished tool.
+function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['agentPendingPrompt'] {
+  const parsed = parseTerminalPendingPrompt(row)
+  if (parsed?.kind === 'question' && parsed.question) {
+    return { question: parsed.question }
   }
   // The envelope proves a live approval; its summary can be raw JSON, so the preview comes from the row.
-  const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt)
-  return approval && approval.tool === row.toolName && row.toolInput
-    ? { approval: true }
-    : undefined
+  return parsed?.kind === 'approval' && parsed.hasToolInput ? { approval: true } : undefined
 }
 
 /** Names the question a chat waits on, from its host status. An approval adds nothing: its
