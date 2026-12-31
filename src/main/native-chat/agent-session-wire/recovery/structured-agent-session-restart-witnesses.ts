@@ -171,7 +171,7 @@ export function createStructuredAgentSessionRestartWitnesses(deps: {
         const ended = turn?.outcome ?? turn?.state
         if (
           turn?.turnId !== stop.event.turnId ||
-          (ended !== 'interrupted' && ended !== 'cancellation')
+          (ended !== 'interrupted' && !(stop.event.asked && ended === 'cancellation'))
         ) {
           return
         }
