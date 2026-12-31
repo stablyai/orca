@@ -21,7 +21,6 @@ import {
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
-import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
 import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
@@ -46,7 +45,6 @@ export async function executePtySpawn(
 ): Promise<void> {
   const args = ctx.args
   let awaitingAnotherStart = false
-  let held: ReturnType<TerminalOutputPart['holdFirstAttachOutput']>
   // A terminal start proves its distro started only if it began after any stop of it.
   const spawnStartedAt = performance.now()
   try {
@@ -89,9 +87,6 @@ export async function executePtySpawn(
             preserveExisting: !ctx.ownsNewIncarnation || Boolean(stablePaneOwnerCandidate)
           }
         ) ?? false
-      held = ctx.ownsNewIncarnation
-        ? undefined
-        : ctx.deps.runtime?.parts.output.holdFirstAttachOutput(expectedPtyId)
     }
     const sequenceBeforeProviderSpawn = expectedPtyId
       ? (ctx.deps.runtime?.parts.output.getPtyOutputSequence(expectedPtyId) ?? 0)
@@ -297,9 +292,7 @@ export async function executePtySpawn(
         ctx.deps.runtime?.parts.screens.synchronizePtyOutputSequenceFromProvider(
           ctx.result.id,
           ctx.result.providerSequence,
-          sequenceBeforeProviderSpawn,
-          ctx.result,
-          ctx.result.id === expectedPtyId ? held?.ring : undefined
+          sequenceBeforeProviderSpawn
         ) ?? null
       ctx.provedSnapshotSeq =
         continuedSnapshotSeq ??
@@ -336,7 +329,6 @@ export async function executePtySpawn(
       joinedAnotherStart: awaitingAnotherStart
     })
   } finally {
-    held?.release()
     if (facts.preAllocatedHandle) {
       ctx.deps.trustedTerminalHandleEnv.delete(facts.preAllocatedHandle)
     }

@@ -12,12 +12,10 @@ import type { RuntimeKittyFileReader } from '../../files/paths/runtime-kitty-fil
 import type { LocalTerminalCensus } from '../../session-tabs/inventory/local-terminal-census'
 import type { RestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
 import type { LiveTerminalPlacement } from '../adoption/unshown-live-terminal-placement'
-import { readHandlePtyId } from '../input/terminal-send-target'
 import type { ActiveTerminalLookup } from '../focus/active-terminal-lookup'
 import type { TerminalFocus } from '../focus/terminal-focus'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import type { RuntimeClientScrollback } from '../output/runtime-client-scrollback'
-import { linePositionIn, UNJOINED_LINES_START } from '../output/tail/terminal-tail-restore-seed'
 import type { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type { TerminalNames } from '../title/terminal-names'
@@ -73,19 +71,11 @@ export class TerminalQueriesPart implements TerminalQueries {
     return showTerminal(this.deps, this.summaries, handle)
   }
 
-  async readTerminal(
+  readTerminal(
     handle: string,
     opts: { cursor?: number; limit?: number; screen?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
   ): Promise<RuntimeTerminalRead> {
-    const { records, output } = this.deps
-    const ptyId = readHandlePtyId(records, handle)
-    if (ptyId && output.awaitsSavedText(ptyId)) {
-      const pty = records.ptysById.get(ptyId)
-      for (const record of [...(pty ? [pty] : []), ...records.getLeavesForPty(ptyId)]) {
-        record.tailLinesTotal = linePositionIn(UNJOINED_LINES_START, record.tailLinesTotal)
-      }
-    }
     return this.controls.terminalReads.read(handle, opts, providerSnapshot)
   }
 

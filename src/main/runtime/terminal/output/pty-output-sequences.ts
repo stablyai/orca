@@ -4,8 +4,7 @@ import {
   reconcileContinuedProviderOffset,
   takeEndpointLossesForAttach,
   providerSnapshotLead,
-  recordEndpointLoss,
-  splitEndpointLossesAtAttach
+  recordEndpointLoss
 } from './provider-sequence-reconciliation'
 import type { AttachProviderSequence, EndpointLoss } from './provider-sequence-reconciliation'
 
@@ -116,14 +115,6 @@ export class PtyOutputSequences {
         sequence: this.of(ptyId),
         connection: lostConnection
       })
-    )
-  }
-
-  /** Whether this connection, or a newer one, dropped since the last attach. */
-  lost(ptyId: string, connection: number | undefined): boolean {
-    return (
-      splitEndpointLossesAtAttach(this.endpointLosses.get(ptyId), connection).afterSnapshot.length >
-      0
     )
   }
 

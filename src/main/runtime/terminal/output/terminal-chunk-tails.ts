@@ -9,7 +9,6 @@ import {
   tailGainedNewerBlockedReason
 } from '../wait/terminal-wait-tail-state'
 import type { PtyOutputIngestionDeps } from './pty-output-ingestion-contract'
-import type { PublishedTerminalOutput } from './terminal-published-output-ring'
 import type { ShellCommandMarks } from './shell-command-marks'
 import { appendNormalizedToTailBuffer } from './tail/terminal-tail-buffer'
 import {
@@ -21,33 +20,25 @@ import {
 } from './tail/terminal-tail-state'
 import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
-type OutputChunk = PublishedTerminalOutput & { ptyId: string; at: number }
+type OutputChunk = { ptyId: string; data: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
-
-/** The escape the live output is inside of. While saved text covers it, the stored lines can end in another. */
-function livePendingAnsi(
-  { tailSeed, tailPendingAnsi }: RuntimePtyWorktreeRecord,
-  { seq, rawLength }: Pick<OutputChunk, 'seq' | 'rawLength'>
-): string {
-  return tailSeed && tailSeed.through > seq - rawLength ? tailSeed.livePendingAnsi : tailPendingAnsi
-}
 
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
 export class TerminalChunkTails {
   constructor(
     private readonly deps: Pick<
       PtyOutputIngestionDeps,
-      'window' | 'records' | 'input' | 'output' | 'registry'
+      'window' | 'records' | 'input' | 'registry'
     >,
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
 
-  record(chunk: OutputChunk): void {
+  record(ptyId: string, data: string, at: number): void {
     const { records, registry } = this.deps
-    const { ptyId, data } = chunk
+    const chunk: OutputChunk = { ptyId, data, at }
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
-    const pendingAnsiBefore = pty && livePendingAnsi(pty, chunk)
+    const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
     // Compared before the PTY's tail moves on.
     const mirrorsPty = pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
     const normalized = pty ? this.appendToPty(pty, chunk) : null
@@ -71,59 +62,34 @@ export class TerminalChunkTails {
    *  and the cursor may have moved. */
   noteGap(ptyId: string): void {
     const pty = this.deps.registry().ensurePtyRecord(ptyId)
-    const seed = pty?.tailSeed
-    if (seed) {
-      seed.livePendingAnsi = PENDING_CURSOR_JUMP
-    }
-    // The saved text already shows what is missing.
-    const covered = seed && this.deps.output.getPtyOutputSequence(ptyId) <= seed.through
     if (pty) {
-      pty.tailPendingAnsi = covered ? pty.tailPendingAnsi : PENDING_CURSOR_JUMP
+      pty.tailPendingAnsi = PENDING_CURSOR_JUMP
       // Before any output, too: a gap ahead of the reattach fence still rules out its vouch.
       pty.commandPaint ??= new TerminalCommandPaint()
       pty.commandPaint.noteGap()
     }
     for (const leaf of this.deps.records.getLeavesForPty(ptyId)) {
-      if (!covered || leaf.tailPendingAnsi !== pty?.tailPendingAnsi) {
-        leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
-      }
+      leaf.tailPendingAnsi = PENDING_CURSOR_JUMP
     }
   }
 
   private appendToPty(
     pty: RuntimePtyWorktreeRecord,
-    { ptyId, data, at, seq, rawLength, transformed }: OutputChunk
+    { ptyId, data, at }: OutputChunk
   ): NormalizedChunk {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
     pty.lastOutputAt = at
-    const seed = pty.tailSeed
-    const covered = (seed?.through ?? 0) - (seq - rawLength)
-    const normalized = normalizeTerminalChunk(data, livePendingAnsi(pty, { seq, rawLength }))
-    if (seed) {
-      seed.livePendingAnsi = normalized.pendingAnsi
-    }
+    const normalized = normalizeTerminalChunk(data, pty.tailPendingAnsi)
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
+    pty.tailPendingAnsi = normalized.pendingAnsi
     this.shellCommandMarks.notePaintMarks(
       ptyId,
       observeTerminalCommandPaint(pty, data, normalized.text, at)
     )
-    // The snapshot may already show this live output. Only the line buffers skip it.
-    let tail: NormalizedChunk | null = normalized
-    if (covered > 0 && covered >= rawLength) {
-      tail = null
-    } else if (covered > 0 && (transformed || rawLength !== data.length)) {
-      // No place to cut: repeated lines beat lost ones.
-      pty.tailTruncated = true
-    } else if (covered > 0) {
-      tail = normalizeTerminalChunk(data.slice(covered), pty.tailPendingAnsi)
-    }
-    if (tail) {
-      pty.tailPendingAnsi = tail.pendingAnsi
-      appendToTail(pty, tail)
-    }
+    appendToTail(pty, normalized)
     this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)
     return normalized
   }

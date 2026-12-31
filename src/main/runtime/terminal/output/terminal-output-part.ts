@@ -29,7 +29,6 @@ import {
   type RuntimeTerminalDataMeta,
   RuntimeTerminalStreamConsumers
 } from './runtime-terminal-stream-consumers'
-import { restoredTerminalTailSeedAllowed } from './tail/terminal-tail-restore-seed'
 import { terminalLastOutput } from './tail/terminal-tail-read'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { TerminalOutput, TerminalOutputDeps } from './terminal-output-contract'
@@ -48,8 +47,6 @@ export class TerminalOutputPart implements TerminalOutput {
   readonly agentStatusPublisher: TerminalAgentStatusPublisher
   readonly commandCodeCompletion: CommandCodeCompletion
 
-  /** Attaches in flight per PTY: a pane's and main's own can overlap. */
-  private readonly firstAttaches = new Map<string, number>()
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
   private readonly providerModeTrackersByPtyId = new Map<string, TerminalKittyKeyboardModeTracker>()
   // OSC 9999 status frames can span PTY chunks.
@@ -200,33 +197,6 @@ export class TerminalOutputPart implements TerminalOutput {
     listener: (data: string, meta?: RuntimeTerminalDataMeta) => void
   ): () => void {
     return this.terminalStreamConsumers.subscribe(ptyId, listener)
-  }
-
-  holdFirstAttachOutput(ptyId: string) {
-    const pty = this.deps.records.ptysById.get(ptyId)
-    if (this.outputSequences.has(ptyId) || (pty && !restoredTerminalTailSeedAllowed(pty))) {
-      return undefined
-    }
-    const held = this.retainPublishedTerminalOutput(ptyId)
-    this.firstAttaches.set(ptyId, (this.firstAttaches.get(ptyId) ?? 0) + 1)
-    const release = () => {
-      held.release()
-      const others = (this.firstAttaches.get(ptyId) ?? 1) - 1
-      if (others > 0) {
-        this.firstAttaches.set(ptyId, others)
-      } else {
-        this.firstAttaches.delete(ptyId)
-      }
-    }
-    return { ring: held.ring, release }
-  }
-
-  /** Saved text may still be put in front of the lines received so far. */
-  awaitsSavedText(ptyId: string): boolean {
-    return (
-      !this.outputSequences.reconciled().has(ptyId) &&
-      (this.firstAttaches.has(ptyId) || this.deps.ptyHost.isKnownUnattachedLocalDaemonPty(ptyId))
-    )
   }
 
   /** Keeps this PTY's published output from now on, so a phone stream can later resume from it. */

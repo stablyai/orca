@@ -35,19 +35,6 @@ type RestorableTerminalTailRecord = {
   tailPreview: string | null
 }
 
-/** Positions given out before the saved text is joined count from here: no line count gets this far,
- *  and a million lines a second for 200 years still leaves them safe integers. */
-export const UNJOINED_LINES_START = 1e15
-
-/** `position` in the range `linesTotal` counts in. After the join, one from before it means the oldest line. */
-export function linePositionIn(linesTotal: number, position: number): number {
-  const early = position >= UNJOINED_LINES_START
-  if (early === linesTotal >= UNJOINED_LINES_START) {
-    return position
-  }
-  return early ? 0 : position + UNJOINED_LINES_START
-}
-
 export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRecord): boolean {
   return (
     record.lastOutputAt === null &&
@@ -58,7 +45,7 @@ export function restoredTerminalTailSeedAllowed(record: RestorableTerminalTailRe
 }
 
 // Deliberately untouched: historical bytes must not read as fresh activity or a live wait signal.
-export function applyRestoredTerminalTailSeed(
+function applyRestoredTerminalTailSeed(
   record: RestorableTerminalTailRecord,
   seed: RestoredTerminalTailSeed,
   options: { cloneRings?: boolean; claimOwner?: boolean } = {}
@@ -77,7 +64,7 @@ export function applyRestoredTerminalTailSeed(
   record.tailRedrawCursor = seed.redrawCursor
   record.tailTruncated = seed.truncated
   // A terminal continuing a dormant pane's line cursors already counted these lines.
-  record.tailLinesTotal = Math.max(record.tailLinesTotal % UNJOINED_LINES_START, seed.linesTotal)
+  record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
 }
 

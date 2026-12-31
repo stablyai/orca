@@ -80,7 +80,6 @@ describe('continued attach snapshotSeq during live output', () => {
   it('places output that beats the first reattach reply against its snapshot, so none is repeated or lost', async () => {
     const runtime = createRuntime()
     const ptyId = 'pty-adopt-early-output'
-    const pty = runtime.parts.registry.recordPtyWorktree(ptyId, WORKTREE_ID, { connected: true })
     const window = new FakeWindow()
     const session = createPtyIpcSession({ mainWindow: window.asDelivery(), runtime })
     wirePtyIpcSession(session)
@@ -123,7 +122,6 @@ describe('continued attach snapshotSeq during live output', () => {
       print('five')
       session.flushPendingData()
 
-      expect(pty.tailPartialLine).toBe('zero one two three four five')
       const early = adopted?.result.earlyOutput
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: FakeWindow records the payloads main sent on pty:data.
       const sent = window.webContents.sentOn('pty:data') as { data: string; seq?: number }[]
@@ -141,50 +139,6 @@ describe('continued attach snapshotSeq during live output', () => {
       clearProviderPtyState(ptyId, { exitProven: true })
       await runtime.parts.exits.onPtyExit(ptyId, 0)
       session.ptyWindowHolders.dispose()
-    }
-  })
-
-  it('reads everything once from a position given out before the saved text was joined', async () => {
-    const runtime = createRuntime()
-    const ptyId = 'pty-adopt-position'
-    const pty = runtime.parts.registry.recordPtyWorktree(ptyId, WORKTREE_ID, { connected: true })
-    const handle = runtime.parts.records.terminalHandles.issuePty(pty)
-    const read = (cursor: number) => runtime.parts.queries.readTerminal(handle, { cursor })
-    let given: Awaited<ReturnType<typeof read>> | undefined
-    try {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: completePaneAdoption only invokes provider.spawn during attach.
-      const provider = {
-        spawn: async () => {
-          runtime.parts.ingestion.onPtyData(ptyId, 'L3\r\nL4\r\n', 2)
-          given = await read(0)
-          return {
-            id: ptyId,
-            isReattach: true,
-            snapshot: 'L1\r\nL2\r\n',
-            snapshotCols: GRID.cols,
-            snapshotRows: GRID.rows,
-            providerSequence: { value: 8, generation: 'continued' as const }
-          }
-        }
-      } as unknown as IPtyProvider
-      await completePaneAdoption({
-        runtime,
-        store: undefined,
-        provider,
-        connectionId: null,
-        spawnOptions: GRID,
-        owner: { tabId: TAB_ID, leafId: LEAF_ID, ptyId },
-        worktreeId: WORKTREE_ID
-      })
-      runtime.parts.ingestion.onPtyData(ptyId, 'L5\r\n', 3)
-      expect(given?.tail).toEqual(['L3', 'L4'])
-      const joined = await read(Number(given?.nextCursor))
-      expect(joined.tail).toEqual(['L1', 'L2', 'L3', 'L4', 'L5'])
-      runtime.parts.ingestion.onPtyData(ptyId, 'L6\r\n', 4)
-      expect((await read(Number(joined.nextCursor))).tail).toEqual(['L6'])
-    } finally {
-      clearProviderPtyState(ptyId, { exitProven: true })
-      await runtime.parts.exits.onPtyExit(ptyId, 0)
     }
   })
 })

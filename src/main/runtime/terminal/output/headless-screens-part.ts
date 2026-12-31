@@ -23,8 +23,6 @@ import type {
   HeadlessTerminalSnapshots
 } from './headless-terminal-snapshots'
 import type { PaintedTerminalReads } from './painted-terminal-reads'
-import type { TerminalPublishedOutputRing } from './terminal-published-output-ring'
-import { prepareLeafTailMirrorMatches } from './tail/terminal-tail-state'
 import {
   providerSnapshotLead,
   type AttachProviderSequence
@@ -32,7 +30,6 @@ import {
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import {
-  applyRestoredTerminalTailSeed,
   applyRestoredTerminalTailSeedToTargets,
   buildRestoredTerminalTailSeed,
   restoredTerminalTailSeedAllowed
@@ -41,8 +38,6 @@ import type { TerminalBufferSelection } from './terminal-buffer-selection'
 import type { TerminalScreens } from './terminal-screens'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import type { TrustedTerminalScreens } from './trusted-terminal-screens'
-
-type SavedTerminalText = { snapshot?: string; pendingEscapeTailAnsi?: string }
 
 export class HeadlessScreensPart implements HeadlessScreens {
   readonly headlessTerminals = new Map<string, RuntimeHeadlessTerminal>()
@@ -134,24 +129,12 @@ export class HeadlessScreensPart implements HeadlessScreens {
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
     providerSequence: AttachProviderSequence,
-    runtimeSequenceAtSpawnStart?: number,
-    saved?: SavedTerminalText,
-    ring?: TerminalPublishedOutputRing
+    runtimeSequenceAtSpawnStart?: number
   ): number {
     const { output, pruning } = this.deps
-    if (
-      ring &&
-      saved?.snapshot &&
-      providerSequence.generation === 'continued' &&
-      !output.outputSequences.reconciled().has(ptyId)
-    ) {
-      this.joinFirstAttachTail(
-        ptyId,
-        providerSequence,
-        // An escape cut at the end of the snapshot continues in the output after it.
-        saved.snapshot + (saved.pendingEscapeTailAnsi ?? ''),
-        ring
-      )
+    if (providerSnapshotLead(providerSequence) > 0) {
+      // The reply's newer copy will not be stored: its last lines still arrive live.
+      this.seedTailFromAttachScreen(ptyId)
     }
     const synchronized = output.outputSequences.synchronize(
       ptyId,
@@ -180,56 +163,6 @@ export class HeadlessScreensPart implements HeadlessScreens {
       })
     }
     return synchronized.sequence
-  }
-
-  private joinFirstAttachTail(
-    ptyId: string,
-    sequence: AttachProviderSequence,
-    snapshot: string,
-    ring: TerminalPublishedOutputRing
-  ): void {
-    const { records, output, registry, input } = this.deps
-    const early = output.getPtyOutputSequence(ptyId)
-    const lead = providerSnapshotLead(sequence)
-    const pty = early || lead ? registry().ensurePtyRecord(ptyId) : null
-    if (!pty) {
-      return
-    }
-    const leaves = records.getLeavesForPty(ptyId)
-    const mirrors = prepareLeafTailMirrorMatches(pty, leaves)
-    const targets = [pty, ...leaves.filter((_, i) => mirrors[i])]
-    // Still in the pre-attach numbering and grid. A later checkpoint may cover part of this stream.
-    const point = ring.pointAt(lead)
-    const suffix = early <= lead ? [] : point && ring.readAfter(point, early)
-    if (!suffix) {
-      for (const target of targets) {
-        target.tailTruncated = true
-      }
-      return
-    }
-    const seed = buildRestoredTerminalTailSeed(
-      snapshot + suffix.map((chunk) => chunk.data).join('')
-    )
-    if (!seed) {
-      return
-    }
-    const checks = input().waitBlockedChecks
-    checks.flushPending(ptyId)
-    const livePendingAnsi = pty.tailPendingAnsi
-    for (const target of targets) {
-      applyRestoredTerminalTailSeed(target, seed, { claimOwner: target === pty })
-      target.tailWaitState = undefined
-    }
-    // A connection already lost no longer sends what the saved text shows.
-    if (lead > early && !output.outputSequences.lost(ptyId, sequence.connection)) {
-      pty.tailSeed = {
-        through: sequence.value + lead,
-        connection: sequence.connection,
-        livePendingAnsi
-      }
-    }
-    checks.forget(ptyId)
-    checks.primeBaselineFromSeededTail(ptyId)
   }
 
   resolveProviderSnapshotSequence(
@@ -301,6 +234,18 @@ export class HeadlessScreensPart implements HeadlessScreens {
       this.deps.ingestion().seededTitles.apply(ptyId, title)
       // An adopting runtime may already have published this tab under its default title.
       this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
+    }
+  }
+
+  /** The saved lines up to where the attach's live output starts. Call before that output is stored. */
+  seedTailFromAttachScreen(ptyId: string): void {
+    const screen = this.headlessRetention.attachScreens.get(ptyId)
+    if (screen) {
+      // A cursor waiting below the last text is saved as a move down, which stored lines ignore.
+      // oxlint-disable-next-line no-control-regex -- the saved screen's own move down
+      const text = screen.data.replace(/\x1b\[(\d+)B/g, (_, rows) => '\n'.repeat(Number(rows)))
+      // An escape cut at the end of the screen continues in the output after it.
+      this.seedRestoredTail(ptyId, text + (screen.pendingEscapeTailAnsi ?? ''))
     }
   }
 

@@ -47,6 +47,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     // A later history overlay can include the very bytes we are about to write.
     const screen = screens.headlessRetention.attachScreens.get(ptyId)
     if (screen) {
+      screens.seedTailFromAttachScreen(ptyId)
       screens.seedHeadlessTerminal(ptyId, screen)
     }
     const outputSequence = output.outputSequences.advance(ptyId, sequenceChars)
@@ -68,14 +69,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
       escapeTail,
       ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})
     })
-    this.chunkTails.record({
-      ptyId,
-      data,
-      at,
-      seq: outputSequence,
-      rawLength: sequenceChars,
-      transformed
-    })
+    this.chunkTails.record(ptyId, data, at)
     this.applyTitlesAndStatus(ptyId, statusChunk, titleScan, previousTitleTail)
     output.terminalStreamConsumers.publish(
       ptyId,
@@ -96,6 +90,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
   notePtyDataGap(ptyId: string, droppedChars = 0): void {
     const { records, output, screens } = this.deps
     output.outputSequences.noteGap(ptyId, droppedChars)
+    screens.seedTailFromAttachScreen(ptyId)
     this.chunkTails.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)

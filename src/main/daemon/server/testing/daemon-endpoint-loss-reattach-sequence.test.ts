@@ -215,6 +215,7 @@ describe.skipIf(process.platform === 'win32')(
       sub.emitOutput(initial)
       await adapter.disconnectOnly()
       adapter = new DaemonPtyAdapter(options)
+      runtime.parts.registry.recordPtyWorktree(ptyId, worktreeId, { connected: true })
       const chunks: PublishedChunk[] = []
       bindAdapterOutput(chunks)
       adapter.onBackgroundStreamEvent((event) => {
@@ -259,6 +260,11 @@ describe.skipIf(process.platform === 'win32')(
       return chunks
     }
 
+    function savedLines(): string[] {
+      const pty = runtime.parts.records.ptysById.get(ptyId)!
+      return [...pty.tailBuffer.slice(), pty.tailPartialLine]
+    }
+
     async function attachMain() {
       const result = await adapter.attach(ptyId)
       runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(
@@ -294,9 +300,21 @@ describe.skipIf(process.platform === 'win32')(
             .map((line) => line.trimEnd())
         ).toEqual(['draft', '', 'onetwo'])
         expect(replies).toEqual(['\x1b[3;4R', '\x1b[3;7R'])
+        expect(savedLines()).toEqual(['draft', 'onetwo'])
         expect(screens.terminalScreens.caughtUpModel(ptyId)).toBe(model)
       }
     )
+
+    it('stores output once when the restored copy holds it before it arrives', async () => {
+      await restartDuringOutput(false, ['one\r\n'.repeat(30), '', 'two\r\n'])
+      heldOutput = []
+      const result = await attachMain()
+      expect(result.snapshot).toContain('two')
+      for (const { release } of heldOutput) {
+        release()
+      }
+      expect(savedLines()).toEqual([...Array<string>(30).fill('one'), 'two', ''])
+    })
 
     it('resumes a split escape when output starts during the history overlay', async () => {
       await restartDuringOutput(false, ['Keep draft\r\n\x1b[2', '', 'K\r\x1b[H\x1b[6n'])
