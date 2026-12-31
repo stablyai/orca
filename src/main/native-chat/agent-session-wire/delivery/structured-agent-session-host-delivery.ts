@@ -1,5 +1,6 @@
 // Open conversations with queued sends always need delivery; opening also wakes leftover recovery.
 
+import { launchToolsOrKeptOpening } from './structured-agent-session-kept-opening'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { syncStructuredSessionLocationFromStore } from '../host/structured-agent-session-host-tabs'
 import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
@@ -102,11 +103,13 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     retainedStructuredAgentSessionWork(workSources, id, continuingId)
   const owesWork = async (id: string, cId: string) =>
     sessions.has(id) && (await structuredAgentSessionChildOwesWork(retainedWork(id, cId)))
-  const toolsRefreshDue = launchToolsRefreshDue(deps.launchTools, owesWork, (id, outdated, owes) =>
+  const launchTools = launchToolsOrKeptOpening(deps, sessions)
+  const toolsRefreshDue = launchToolsRefreshDue(launchTools, owesWork, (id, outdated, owes) =>
     deps.adapter.keptLaunchOutgrown?.(id, outdated, owes)
   )
   const retireOutgrownChild = createStructuredAgentSessionOutgrownRetirement({
     deps,
+    launchTools,
     sessions,
     retainedWork,
     readStopping: input.clientDelivery.readStopping,

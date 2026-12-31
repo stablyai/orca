@@ -153,13 +153,13 @@ export function structuredAgentSessionChildOnOtherAccount(
 
 export function createStructuredAgentSessionOutgrownRetirement(input: {
   deps: StructuredAgentSessionHostDeps
+  launchTools: NonNullable<StructuredAgentSessionHostDeps['launchTools']>
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   retainedWork: (sessionId: string, continuingId?: string) => RetirementDeps['work']
   readStopping: StructuredAgentSessionClientDelivery['readStopping']
   stopOutgrownAgent: RetirementDeps['stopAgent']
 }): StructuredAgentSessionOutgrownRetirement {
-  const { deps, sessions } = input
-  const { launchTools } = deps
+  const { deps, sessions, launchTools } = input
   const workHost = { store: deps.store, sessions }
   return async (sessionId, continuingId, next, committed, keepChild) => {
     // Defer retirement while personal Stop holds handover; its next step decides.
@@ -226,13 +226,11 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
       launchToolsChanged: async () => {
         const kept = await deps.adapter.keptLaunchOutgrown?.(
           sessionId,
-          launchTools?.outdated(sessionId) === true,
+          launchTools.outdated(sessionId),
           () => structuredAgentSessionChildOwesWork(input.retainedWork(sessionId, continuingId))
         )
         // Pending: not durable yet, so not retired here; the send's handover holds it.
-        return kept === 'pending'
-          ? false
-          : (kept ?? (await launchTools?.changed(sessionId)) === true)
+        return kept === 'pending' ? false : (kept ?? (await launchTools.changed(sessionId)))
       },
       launchCliOutdated: async () => {
         if (session?.child?.phase !== 'ready') {

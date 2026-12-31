@@ -1,4 +1,11 @@
 import { afterEach, expect, it } from 'vitest'
+import { codexKeptLaunchOutgrown } from '../../../../codex/app-server/codex-app-server-relay'
+import {
+  attached,
+  reattachedChildren
+} from '../../../../provider-relay/provider-relay-attached-agents'
+import type { RelayedProviderChild } from '../../../../provider-relay/relayed-provider-child'
+import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -16,7 +23,10 @@ import {
 
 let rig: QueuedMessageTestRig
 
-afterEach(() => rig.dispose())
+afterEach(async () => {
+  attached.clear()
+  await rig.dispose()
+})
 
 // A kept agent that ended while Orca was closed is handed back once, to replay its output: the send
 // waiting on it never reached it, so a fresh agent takes it exactly once, after that output.
@@ -149,4 +159,153 @@ it('keeps an outgrown kept agent that starts work of its own as a send is about 
   expect(rig.closeSession).not.toHaveBeenCalled()
   expect(rig.starts).toHaveBeenCalledTimes(1)
   expect(checks).toBeGreaterThanOrEqual(4)
+})
+
+/** A bot's chat at rest whose own Codex was kept from the last run of Orca, its output read. */
+async function keptBotRig(hostDeps: Partial<StructuredAgentSessionHostDeps> = {}) {
+  rig = await createQueuedMessageTestRig({
+    restartable: true,
+    hostDeps: { isBotHome: () => true, ...hostDeps }
+  })
+  const current = rig
+  await current.settleAccepted(await current.workingSend(), 'one')
+  const relay = { unread: false }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the checks read only these members of the relayed child.
+  const child = {
+    exited: null,
+    attachResult: { launchNote: 'tools=none' },
+    replayAcked: () => !relay.unread,
+    settle: async () => {},
+    scheduleReplayAck: () => {}
+  } as unknown as RelayedProviderChild
+  attached.set(SESSION, child)
+  reattachedChildren.add(child)
+  const outgrown = codexKeptLaunchOutgrown(child, 'none')
+  const { adapter } = current.host.deps
+  adapter.keptLaunchOutgrown = (_id, outdated, owes) =>
+    attached.has(SESSION) ? outgrown(outdated, owes) : undefined
+  current.closeSession.mockImplementation(async () => attached.delete(SESSION) || true)
+  const send = async (text: string) => {
+    const { id, result } = current.send(text)
+    await result
+    const { loop } = current.host.collaboratorsForTests().conversationDelivery
+    await eventually(() => expect(loop.isRunning(SESSION)).toBe(false))
+    return id
+  }
+  return { current, relay, adapter, send }
+}
+
+const row = (uuid: string) => ({ provider: 'orca' as const, clientMessageId: uuid })
+const scope = { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+
+it("replaces a bot's kept agent once, at the first message after a restart", async () => {
+  const { current, send } = await keptBotRig()
+  await current.settleAccepted(await send('first'), 'two')
+  expect(current.starts).toHaveBeenCalledTimes(2)
+  await send('second')
+  expect(current.dispatch).toHaveBeenCalledTimes(3)
+  expect(current.starts).toHaveBeenCalledTimes(2)
+  expect(current.closeSession).toHaveBeenCalledTimes(1)
+})
+
+type Kept = Awaited<ReturnType<typeof keptBotRig>>
+const working =
+  (kind: 'command' | 'agent') =>
+  ({ current }: Kept): void =>
+    current.host.publishChildWorkEvidence(SESSION, [
+      {
+        type: 'live',
+        observedAt: 1,
+        child: {
+          handle: { idKind: 'task_id', id: 'bg' },
+          kind,
+          residency: 'background',
+          state: 'working',
+          stoppable: true
+        }
+      }
+    ])
+
+// Replacing any of these would cut work, or lose a conversation nothing saved.
+it.each<[string, Partial<StructuredAgentSessionHostDeps>, ((kept: Kept) => void)?]>([
+  [
+    'a turn',
+    {},
+    ({ current }) =>
+      current
+        .providerEvents()
+        .appendItem(row('turn'), { kind: 'turn', turnId: 'turn', state: 'running' }, scope)
+  ],
+  ['a background command', {}, working('command')],
+  ['a background helper', {}, working('agent')],
+  [
+    'an open question',
+    {},
+    ({ current }) =>
+      current.providerEvents().appendItem(
+        row('ask'),
+        {
+          kind: 'approval',
+          title: 'Run command?',
+          detail: null,
+          options: [{ id: 'yes', label: 'Allow' }],
+          resolution: {
+            state: 'pending',
+            selectedOptionId: null,
+            resolvedBy: null,
+            resolvedAt: null
+          }
+        },
+        scope
+      )
+  ],
+  ['a message it holds', {}, ({ adapter }) => void (adapter.holdsDispatch = () => true)],
+  [
+    'an active goal',
+    {},
+    ({ current }) =>
+      current.providerEvents().appendItem(
+        row('goal'),
+        {
+          kind: 'status',
+          text: 'Goal set',
+          threadGoal: {
+            state: 'set',
+            goal: {
+              objective: 'Ship it',
+              status: 'active',
+              tokenBudget: null,
+              tokensUsed: 0,
+              timeUsedSeconds: 0,
+              createdAt: 1,
+              updatedAt: 1
+            }
+          }
+        },
+        scope
+      )
+  ],
+  ['unread output', {}, ({ relay }) => void (relay.unread = true)],
+  [
+    'a wakeup it set',
+    {},
+    ({ current }) =>
+      current
+        .providerEvents()
+        .appendItem(
+          row('wake'),
+          { kind: 'tool-call', name: 'ScheduleWakeup', input: {}, state: 'completed' },
+          scope
+        )
+  ],
+  ['a job its tools left running', { readDetachedJobs: async () => 'running' }],
+  ['an unsaved chat', { ephemeralSession: () => true }],
+  ['a chat that is no bot', { isBotHome: () => false }]
+])("keeps a bot's agent over a restart with %s", async (_name, hostDeps, arrange) => {
+  const kept = await keptBotRig(hostDeps)
+  arrange?.(kept)
+  await kept.current.host.flushStreamedEvents(SESSION)
+  await kept.send('after the restart')
+  expect(kept.current.closeSession).not.toHaveBeenCalled()
+  expect(kept.current.starts).toHaveBeenCalledTimes(1)
 })
