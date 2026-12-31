@@ -1,0 +1,40 @@
+NOT A COUNTED SET. Written before the first run. Set 6 stays NOT MET, whatever this shows.
+
+What was wrong
+  Set 6 imitated the desktop's own output delivery for local panes and left messages out. When a pane whose output
+  was kept back is shown again, the desktop sends `pty:modelRestoreNeeded` (reason `unhide`, with the stream position
+  and an episode number). The lab only set the "repaint" flag. The message also resets half-read status reports and
+  asks for a newer picture when one is under way. So wrong text in panes that were hidden is unreliable on both sides.
+
+What changes
+  Local panes no longer use an imitation. `lab-real.test.ts` runs the product's own code on both sides of the channel:
+  createPtyIpcSession/wirePtyIpcSession, the visibility, acknowledgement and snapshot handlers, the provider listeners,
+  the real runtime and its screen model, the app's dispatcher, claims, marker channel and output processor. The lab
+  only supplies the shell's output, the user (show, hide), and a channel that keeps the order and can be slow.
+  Remote panes already ran the product's host stream and app multiplexer. New for them: a lost link and a new stream,
+  and a host that restarts while the shell lives on.
+  What happens when is drawn before the run from one generator, and how long a picture takes from another, so one
+  request more or less no longer changes the rest of a seed.
+
+Messages of the desktop to a local pane, and who sends them now
+  marker `hidden-drop`   first output dropped while hidden, queued output dropped at hide, tail broken, dropped by the daemon
+  marker `unhide`        shown again (with the kept tail when it still fits; repeated until the app confirms a repaint)
+  marker `pending-cap`   more waiting than the limit (tiny-window runs only)
+  marker `delivery-heal` after a send that failed; in the app after the channel was replaced and after a server restart
+  `droppedOutput` data   queries saved from dropped output
+  `midEscape`, `background`, position and length of each block; `pty:exit`; picture replies; the app's acknowledgements
+Per case: shown again = yes. Reconnect, local (channel replaced) = yes. Server restart = yes, local and remote.
+Reconnect, remote = yes: the product sends no marker there, but a new first picture and the pause state again.
+Second viewer = the product sends no marker for it; it only moves who answers queries. Local panes have it as a
+registered second viewer; two real remote viewers are the unchanged `v3` lab.
+
+Still left out, on both sides
+  titles, bells and agent states of local panes: the desktop sends them itself from its own reading, not the pane
+  resizes during output; images; the watchdog for a dead channel (15 s ticks, same marker as `delivery-heal`)
+  moving a terminal to another window; Windows' own terminal layer; older hosts (separate runs)
+  the desktop asking the pane for its own text when it has no model yet (only before any output)
+  the full reattach of a pane after its app window was reloaded
+
+Compared: main 3124cb73 (the main of set 6) and the frozen a1a3de1a, on seeds never used before.
+Local seeds run twice, once with the shell left running, as a shell that exits may take the last repaint with it.
+A send that fails is only tried while more output follows, because the product repairs it with the next output.

@@ -2,7 +2,7 @@
 import json
 import sys
 
-LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60, "escape": 60}
+LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "real": 0.04, "name": 60, "escape": 60}
 units = []
 
 
@@ -121,6 +121,23 @@ elif which == "statuspart":
     for tree, letter in BOTH:
         split(tree, f"e{letter}", "edge", 1760001, 500, 4, first=0, SETTLE="1")
     units += [{**u, "name": f"{u['name']}k", "env": {**u["env"], "MARKER": "1"}} for u in units if u["lab"] in ("q", "qp", "edge")]
+elif which == "real1":
+    # Not counted: main of set 6 against the frozen pair, with the product's own delivery in place of the lab's. See real-delivery.txt.
+    for tree, letter in BOTH:
+        for tag, env in (("", {}), ("n", {"NOEXIT": "1"})):
+            split(tree, f"l{tag}o{letter}", "real", 1870001, 625, 8, ONLY="local", XW="once", SETTLE="1", **env)
+            split(tree, f"l{tag}n{letter}", "real", 1870001, 625, 8, ONLY="local", SETTLE="1", **env)
+        split(tree, f"lc{letter}", "real", 1880001, 250, 4, ONLY="local", CAPS="1", SETTLE="1")
+        split(tree, f"rno{letter}", "real", 1890001, 625, 8, ONLY="remote", XW="once", SETTLE="1")
+        split(tree, f"rnn{letter}", "real", 1890001, 625, 8, ONLY="remote", SETTLE="1")
+        split(tree, f"e{letter}", "edge", 1860001, 500, 4, first=0, SETTLE="1", MARKER="1")
+    general(BOTH, "p", 1800001, 1810001)
+    viewers(BOTH, "P", 1830001)
+    query_sets(BOTH, "P", 1840001)
+    tiny(BOTH, "p", 1820001)
+    for unit in units:
+        if unit["lab"] in ("q", "qp"):
+            unit["env"]["MARKER"] = "1"
 else:
     sys.exit("unknown set")
 names = [u["name"] for u in units]
