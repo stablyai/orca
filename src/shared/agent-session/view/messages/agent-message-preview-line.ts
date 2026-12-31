@@ -27,7 +27,8 @@ const SINGLE_UNDERSCORE_EMPHASIS = new RegExp(
 )
 
 type AgentMessagePreviewLine = {
-  /** The first line with words, as plain text; empty when the message has none outside code. */
+  /** The first line with words, as plain text; an alert's marker only when nothing
+   *  else has words; empty when the message has none outside code. */
   line: string
   /** Whether the message holds anything the line leaves out: more lines, markup, a link's address. */
   more: boolean
@@ -38,13 +39,18 @@ type AgentMessagePreviewLine = {
 export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
   const whole = text.trim()
   const fences = createMarkdownFenceTracker()
-  const lines = whole.split('\n')
+  const lines = whole.split(/\r?\n/)
+  let alertMarker = ''
   for (const [index, raw] of lines.entries()) {
     const line = raw.trim()
-    if (fences.consume(line) || fences.insideFence || isGitHubCalloutMarker(lines, index)) {
+    if (fences.consume(line) || fences.insideFence) {
       continue
     }
     const plain = plainMarkdownLine(line)
+    if (isGitHubCalloutMarker(lines, index)) {
+      alertMarker ||= plain
+      continue
+    }
     if (/[\p{L}\p{N}]/u.test(plain)) {
       const cut = cutAtGrapheme(plain, PREVIEW_MAX_CHARS)
       // A bare web address is a link only in the open message, so the row must open to reach it.
@@ -52,7 +58,7 @@ export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
       return { line: cut, more: cut !== whole || bareAddress }
     }
   }
-  return { line: '', more: whole.length > 0 }
+  return { line: alertMarker, more: whole.length > 0 }
 }
 
 function plainMarkdownLine(line: string): string {
