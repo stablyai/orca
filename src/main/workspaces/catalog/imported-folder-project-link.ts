@@ -10,7 +10,10 @@ import {
   getProjectIdForProviderIdentity,
   hasProjectRemoteIdentity
 } from '#shared/project/host-setup/project-host-setup-projection'
-import type { ProjectHostSetupExistingFolderArgs } from '#shared/project/project-types'
+import type {
+  ProjectHostSetupExistingFolderArgs,
+  ProjectProviderIdentity
+} from '#shared/project/project-types'
 import { splitGitRemoteKey } from '#shared/git/remotes/git-remote-identity'
 import { isFolderRepo } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
@@ -24,6 +27,28 @@ export type RepositoryMetadataOwner = {
   enqueueRepositoryMetadata: (repos: readonly Repo[]) => void
   resolveRepositoryMetadata: (repo: Repo) => Promise<boolean>
   proveOriginIsNotFork: (repo: Repo, projectId: string) => Promise<boolean>
+}
+
+/** A folder project stores no remote, so this asks the checkout that a Git setup named. */
+async function assertCheckoutMatchesProject(
+  path: string,
+  provider: ProjectProviderIdentity
+): Promise<void> {
+  const remotes = await readGitRemoteIdentities(path)
+  const slug = `${provider.owner}/${provider.repo}`.toLowerCase()
+  // Hosts are not compared: an SSH alias or a custom Enterprise host can name the same server.
+  if (remotes.some((remote) => splitGitRemoteKey(remote.canonicalKey, String)?.tail === slug)) {
+    return
+  }
+  const parent = await fetchGitHubForkParent(path)
+  if (
+    parent &&
+    getProjectIdForProviderIdentity({ provider: 'github', ...parent }) ===
+      getProjectIdForProviderIdentity(provider)
+  ) {
+    return
+  }
+  assertImportedFolderRemoteMatchesProject({ gitRemoteIdentity: remotes[0] ?? null }, provider)
 }
 
 export async function linkImportedFolderToProject(
@@ -72,22 +97,7 @@ export async function linkImportedFolderToProject(
     isFolderRepo(repo) &&
     getProjectIdentityKey(repo) !== args.projectId
   ) {
-    // A folder project stores no remote, so ask the checkout that this Git setup named.
-    const remotes = await readGitRemoteIdentities(repo.path)
-    const slug = `${selectedProvider.owner}/${selectedProvider.repo}`.toLowerCase()
-    // Hosts are not compared: an SSH alias or a custom Enterprise host can name the same server.
-    if (!remotes.some((remote) => splitGitRemoteKey(remote.canonicalKey, String)?.tail === slug)) {
-      const parent = await fetchGitHubForkParent(repo.path)
-      if (
-        !parent ||
-        getProjectIdForProviderIdentity({ provider: 'github', ...parent }) !== args.projectId
-      ) {
-        assertImportedFolderRemoteMatchesProject(
-          { gitRemoteIdentity: remotes[0] ?? null },
-          selectedProvider
-        )
-      }
-    }
+    await assertCheckoutMatchesProject(repo.path, selectedProvider)
     repo = currentRow()
   }
   // Legacy icon-only matches keep their existing acceptance without a new probe or stamp.

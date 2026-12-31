@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const github = vi.hoisted(() => ({
-  parentOfOrigin: null as { owner: string; repo: string } | null
+const github = vi.hoisted((): { parentOfOrigin: { owner: string; repo: string } | null } => ({
+  parentOfOrigin: null
 }))
 
 vi.mock('electron', () => ({ ipcMain: { handle: vi.fn() } }))
