@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { ComposioKeyForm } from './ComposioKeyForm'
 import { useComposioKey } from './composio-key-client'
 import { useRemoveComposioKey } from './composio-remove-key-confirm'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function ComposioKeyControl({
   hostId

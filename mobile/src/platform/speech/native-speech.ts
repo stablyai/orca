@@ -22,7 +22,7 @@ export type NativeSpeechEngine = {
   readonly onError: (handler: (code: string) => void) => void
 }
 
-export type NativeSpeechServer = {
+type NativeSpeechServer = {
   readonly serve: (params: unknown) => Promise<unknown>
   // This phone promises audio never reaches the computer; only a page whose recognizer is armed may open the mic. Older pages stream to the computer and are refused.
   readonly mayCapture: () => Promise<boolean>

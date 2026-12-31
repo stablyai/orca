@@ -6,15 +6,15 @@ import {
   checkoutRegistrationAfterTrash,
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { GitWorktreeExecOptions } from '../../../git/worktrees/worktree-operation-options'
 import { captureAcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   removeMissingWorktreeRegistration,
   removeWorktree
@@ -38,7 +38,7 @@ import {
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
 import { CompanionChangesRefusal } from '../task-folder/companion-removal-preflight'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
@@ -214,6 +214,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
             keepCompanionChanges: args.keepCompanionChanges,
+            beforeCompanionDelete: args.beforeCompanionDelete,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
@@ -232,6 +233,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
         keepCompanionChanges: args.keepCompanionChanges,
+        beforeCompanionDelete: args.beforeCompanionDelete,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

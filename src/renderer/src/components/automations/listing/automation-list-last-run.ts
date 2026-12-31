@@ -1,12 +1,12 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   getAutomationRunListedAt,
   type AutomationRun,
   type AutomationRunStatus
-} from '../../../../../shared/automations/history/automation-run'
-import type { ExternalAutomationJob } from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/history/automation-run'
+import type { ExternalAutomationJob } from '#shared/automations/external/external-automation'
 import {
   formatAutomationDateTime,
   formatAutomationRelativeTime,
@@ -15,7 +15,7 @@ import {
 import {
   getToneForAutomationRunStatus,
   type AutomationLastRunTone
-} from '../../../../../shared/automation-last-run'
+} from '#shared/automation-last-run'
 
 export type AutomationLastRunSnapshot = {
   at: number | null

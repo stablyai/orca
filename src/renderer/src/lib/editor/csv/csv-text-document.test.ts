@@ -94,6 +94,19 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
+  it('keeps tab-separated rows intact when clearing a heading leaves a leading tab', () => {
+    const source = 'Item\tPrice, EUR\r\nTea\t12\r\nCoffee\t25\r\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'cells', edits: [{ row: 0, column: 0, value: '' }] }
+    )
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([
+      ['', 'Price, EUR'],
+      ['Tea', '12'],
+      ['Coffee', '25']
+    ])
+  })
   it('keeps a comma CSV with one data row intact after editing a heading with tabs', () => {
     const source = 'Name,Price\nTea,10'
     const path = 'orders.csv'

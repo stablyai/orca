@@ -140,6 +140,16 @@ export class PiTitlebarExtensionService {
     return this.writeManagedExtension(path, source, report) === 'written' ? path : undefined
   }
 
+  homeWriter(path: string, kind: PiAgentKind) {
+    return (report: ReportError) => {
+      if (!this.pathExists(path)) {
+        return 'missing' as const
+      }
+      this.installManagedExtensions(path, kind, { report })
+      return undefined
+    }
+  }
+
   /** Refreshes Orca-owned extension files in a Pi agent dir; user-owned files with these names stay. */
   installManagedExtensions(
     sourceAgentDir: string,
@@ -147,7 +157,7 @@ export class PiTitlebarExtensionService {
     options?: { includeStatusExtension?: boolean; report?: ReportError }
   ): PiManagedExtensionEnv {
     const includeStatusExtension = options?.includeStatusExtension !== false
-    if (kind === 'prime-agent' && !includeStatusExtension) {
+    if (!includeStatusExtension) {
       return { sourceAgentDir }
     }
     const extensionsDir = join(sourceAgentDir, 'extensions')
@@ -169,12 +179,6 @@ export class PiTitlebarExtensionService {
         withOrcaManagedExtensionMarker(getPiPrefillExtensionSource(kind)),
         options?.report
       )
-    }
-    if (!includeStatusExtension) {
-      return {
-        extensionDir: extensionsDir,
-        sourceAgentDir
-      }
     }
     const statusExtensionPath = join(extensionsDir, ORCA_PI_AGENT_STATUS_EXTENSION_FILE)
     const statusSource = withOrcaManagedExtensionMarker(getPiAgentStatusExtensionSource(kind))
@@ -256,13 +260,7 @@ export class PiTitlebarExtensionService {
       if (kind === 'omp' && (!path || status.ORCA_OMP_STATUS_EXTENSION !== path)) {
         this.rememberOmpFallback(ptyId, path)
       } else if (home) {
-        rememberPlugin(ptyId, kind, sourceAgentDir, (report) => {
-          if (!this.pathExists(sourceAgentDir)) {
-            return 'missing'
-          }
-          this.installManagedExtensions(sourceAgentDir, kind, { report })
-          return undefined
-        })
+        rememberPlugin(ptyId, kind, sourceAgentDir, this.homeWriter(sourceAgentDir, kind))
       }
       if (kind === 'pi') {
         return home ? { ORCA_PI_SOURCE_AGENT_DIR: sourceAgentDir } : {}

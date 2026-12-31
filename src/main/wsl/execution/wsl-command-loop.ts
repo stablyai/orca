@@ -160,7 +160,8 @@ class WslCommandLoopHandle implements WslCommandLoop {
   }
 
   get witnessesRunning(): boolean {
-    return this.isReady && this._alive && !this.exitNoted
+    // One told to end proves nothing: a hung one can outlive its kill.
+    return this.isReady && this._alive && !this.exitNoted && !this.stopRequested
   }
 
   run(command: string): RemoteCommandChannel {
@@ -185,6 +186,7 @@ class WslCommandLoopHandle implements WslCommandLoop {
     const commandChannel: RemoteCommandChannel = Object.assign(channel, {
       stdin: new Writable({ write: refuseStdin }),
       stderr,
+      reusedShell: true as const,
       close: () => {
         // The command runs inside the loop, so stopping it means stopping the loop.
         if (!entry.settled) {

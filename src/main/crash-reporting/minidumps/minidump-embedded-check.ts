@@ -13,7 +13,7 @@ const CHECK_LOG_PATTERN =
   /^\[(?:\d+:){1,2}\d{4}\/\d{6}\.\d{3,6}:(FATAL|CHECK|DFATAL|ERROR)(?::[^:\]\r\n]{1,80})*:([^:\]\r\n]{1,512}?)(?:\((\d+)\)|:(\d+))\]\s*(.+)$/
 const ERROR_CHECK_PATTERN = /\b(?:Check failed:|D?CHECK failed:|Intentionally causing D?CHECK\b)/i
 
-export type LocatedCheckMessage = {
+type LocatedCheckMessage = {
   readonly message: string
   readonly file?: string
   readonly line?: number

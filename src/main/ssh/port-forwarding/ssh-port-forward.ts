@@ -150,10 +150,29 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       entry.localPort === localPort &&
       entry.remoteHost === remoteHost &&
       entry.remotePort === remotePort
-    // Rebinding would drop active client sockets; mutate in place so provider close callbacks see the new label.
-    if (sameMapping && !conn.isDisposed() && this.isForwardServing(id, conn)) {
-      entry.label = label
-      return entry
+    if (!conn.isDisposed() && this.isForwardServing(id, conn)) {
+      // Mutate in place so provider close callbacks see the new label.
+      if (sameMapping) {
+        entry.label = label
+        return entry
+      }
+      if (entry.localPort !== localPort) {
+        const replacement = await this.addForwardWithId(
+          id,
+          entry.connectionId,
+          conn,
+          localPort,
+          remoteHost,
+          remotePort,
+          label
+        )
+        await this.closeForward(existing)
+        // A disconnect during that wait removes the replacement too.
+        if (conn.isDisposed() || this.forwards.get(id)?.entry !== replacement) {
+          throw new PortForwardTornDownError()
+        }
+        return replacement
+      }
     }
     const oldEntry = { ...entry }
 
@@ -211,6 +230,10 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
       return Promise.resolve(null)
     }
     this.forwards.delete(id)
+    return this.closeForward(forward)
+  }
+
+  private closeForward(forward: StartedPortForward<TConnection>): Promise<PortForwardEntry> {
     const closing: ForwardInTransit = {
       kind: 'closing',
       connectionId: forward.entry.connectionId,
@@ -236,6 +259,11 @@ export class SshPortForwardManager<TConnection extends PortForwardConnection = S
   isForwardServing(id: string, conn: TConnection): boolean {
     const forward = this.forwards.get(id)
     return forward !== undefined && forward.isLive?.(conn) !== false
+  }
+
+  /** Whether the provider that started this forward was already listening when start resolved. */
+  forwardListensOnStart(id: string): boolean {
+    return this.forwards.get(id)?.listeningOnStart === true
   }
 
   /** As `isForwardServing`, but waits for a move to another login. */

@@ -16,4 +16,20 @@ describe('getProjectRemoteDisplay', () => {
       'https://gitlab.example.com:8929/group/team/repo'
     )
   })
+
+  it('does not link a dotless SSH host, which can be just a Host alias', () => {
+    expect(webUrlFor('git@github-work:acme/widgets.git')).toBeNull()
+    expect(webUrlFor('ssh://git@gitlab-work/group/repo.git')).toBeNull()
+    expect(webUrlFor('http://nas:3000/acme/widgets.git')).toBe('http://nas:3000/acme/widgets')
+    expect(
+      getProjectRemoteDisplay({
+        gitRemoteIdentity: {
+          canonicalKey: 'unused',
+          remoteName: 'origin',
+          remoteUrl: 'git@gitlab-work:group/repo.git',
+          webOrigin: 'https://gitlab.example.com'
+        }
+      })?.webUrl
+    ).toBe('https://gitlab.example.com/group/repo')
+  })
 })

@@ -1,11 +1,11 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { createEmptyRateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-state-factory'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import type {
   ClaudeManagedAccountSummary,
   ClaudeRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-accounts/managed-account-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ClaudeSwitcherForOwner } from './ClaudeSwitcherForOwner'
 import { useAppStore } from '../../../store/index'
 

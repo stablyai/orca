@@ -7,8 +7,8 @@ import {
   selectExistingMcpConfigCandidates,
   type McpConfigDirectoryEntry,
   type McpConfigInspection
-} from '../../../../../shared/mcp/configuration/mcp-config'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/mcp/configuration/mcp-config'
+import { errorMessage } from '#shared/errors/error-message'
 import { joinPath } from '../../../lib/path'
 import { extractIpcErrorMessage } from '../../errors/ipc-error'
 

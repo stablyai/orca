@@ -1,5 +1,5 @@
-import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
-import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 
 export function isLinkEditorShortcut(
   event: Pick<KeyboardEvent, 'altKey' | 'code' | 'ctrlKey' | 'isComposing' | 'key' | 'metaKey'>,

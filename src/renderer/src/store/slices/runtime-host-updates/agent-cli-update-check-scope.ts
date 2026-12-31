@@ -1,19 +1,19 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AGENT_CLI_UPDATE_AGENTS,
   type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
   type AgentCliUpdateCheckResult
-} from '../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   agentCliInstalledAfter,
   agentCliUpdateRunsAfterCheck,
   sameAgentCliUpdates,
   type AgentCliUpdateRun,
   type AgentCliUpdateHost
-} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
 
 export const FULL_CHECK_SCOPE = ''
 

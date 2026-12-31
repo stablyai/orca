@@ -277,7 +277,7 @@ async function claudeConfigDirs(userDataPath: string): Promise<string[]> {
   ].filter((dir) => !removedProfile(userDataPath, dir))
 }
 
-export type ClaudeCodeThemeSyncResult = {
+type ClaudeCodeThemeSyncResult = {
   replaced: string[]
   /** A restore this profile owes could not finish yet. */
   restorePending: boolean

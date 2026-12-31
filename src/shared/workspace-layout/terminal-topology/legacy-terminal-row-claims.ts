@@ -58,7 +58,7 @@ export function readCanonicalPtyOwnersForLegacyRows(
     : null
 }
 
-export type CanonicalPtyClaim =
+type CanonicalPtyClaim =
   | { kind: 'subsumed'; canonicalTabId: string }
   | { kind: 'retained'; releasedPtyIds: Set<string>; reconnectPtyId?: string }
 

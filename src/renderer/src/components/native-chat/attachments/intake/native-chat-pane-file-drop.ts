@@ -9,10 +9,10 @@ import { isAgentInlineImageMimeType } from '#shared/native-chat/input/composer/a
 import {
   type DroppedPathConsumer,
   OS_FILE_DROP_OWNER_ATTRIBUTE
-} from '../../../../../../shared/file-import/native-file-drop-preparation'
+} from '#shared/file-import/native-file-drop-preparation'
 
 /** Workspace files use composer handlers; OS files use the pane’s native file owner. */
-export type NativeChatPaneDragKind = 'os' | 'workspace'
+type NativeChatPaneDragKind = 'os' | 'workspace'
 
 /** File managers can also advertise text/uri-list. During hover only MIME hints are available. */
 export function draggedImageCount(items?: DataTransferItemList): number {
@@ -38,7 +38,7 @@ export function draggedImageCount(items?: DataTransferItemList): number {
   return count
 }
 
-export type NativeChatPaneDragEvent = {
+type NativeChatPaneDragEvent = {
   currentTarget: { contains: (node: Node | null) => boolean }
   target?: EventTarget | null
   dataTransfer: Pick<DataTransfer, 'types'>
@@ -70,7 +70,7 @@ export type NativeChatPaneDropClaim = {
   onDropCapture: (event: React.DragEvent<HTMLDivElement>) => void
 }
 
-export function nativeChatPaneDragKind(
+function nativeChatPaneDragKind(
   dataTransfer: Pick<DataTransfer, 'types'> | null
 ): NativeChatPaneDragKind | null {
   if (!dataTransfer) {
@@ -83,7 +83,7 @@ export function nativeChatPaneDragKind(
 }
 
 /** Crossing child boundaries must not end pane hover state. */
-export function movedWithinDropSurface(event: NativeChatPaneDragEvent): boolean {
+function movedWithinDropSurface(event: NativeChatPaneDragEvent): boolean {
   const enteredNode = event.relatedTarget
   return enteredNode instanceof Node && event.currentTarget.contains(enteredNode)
 }
