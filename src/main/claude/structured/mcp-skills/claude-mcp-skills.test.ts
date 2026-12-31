@@ -275,7 +275,11 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
         pluginDir
       })
       const probed: string[] = []
-      await refreshed(
+      const list = async (s: McpSkillsServer): Promise<McpSkillsListing> => {
+        probed.push(s.transport === 'http' && s.headers.Authorization ? 'signed' : s.name)
+        return { status: 'none' }
+      }
+      const skills = await refreshed(
         [
           http('user', 'connected', 'user'),
           http('local', 'connected', 'local'),
@@ -301,12 +305,11 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
             mcpServers: { dynamic: helper },
             plugins: [{ name: 'kit', path: pluginDir }]
           },
-          list: async (s) => (
-            probed.push(s.transport === 'http' && s.headers.Authorization ? 'signed' : s.name),
-            { status: 'none' }
-          )
+          list
         }
       )
+      await save(join(pluginDir, '.mcp.json'), { protected: open })
+      await refreshed([plugin('protected')], { skills, list })
       expect(probed.toSorted()).toEqual([
         'plugin:kit:legacy-public',
         'plugin:kit:public',
