@@ -1,16 +1,27 @@
-import { session } from 'electron'
+import { app } from 'electron'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { durableWriteTempPath, writeFileDurableSync } from '../../../filesystem/durable-file-write'
 import { getBrowserExtensionInstallStore } from '../installation/browser-extension-install-store'
 import { clearBrowserExtensionProfileSessionData } from './browser-extension-data-removal'
 
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
+const PARTITION_DATA_DIRECTORY_NAME = 'Partitions'
 const queuedThisRun = new Set<string>()
 let cleanup: Promise<void> | null = null
 
 function retiredProfilesPath(): string {
   return join(getBrowserExtensionInstallStore().root, RETIRED_PROFILES_FILE)
+}
+
+/** A retired profile's whole folder is cold-deleted on the next start, before any session loads it. */
+function retiredProfilePartitionDirectory(partition: string): string {
+  return join(
+    app.getPath('userData'),
+    PARTITION_DATA_DIRECTORY_NAME,
+    partition.slice('persist:'.length)
+  )
 }
 
 function readRetiredProfiles(): Set<string> {
@@ -58,7 +69,12 @@ export async function retireBrowserExtensionProfileStorage(
   }
 }
 
-/** Runs even with extensions off, before a newly launched process opens their settings databases. */
+/**
+ * Runs even with extensions off, before a newly launched process opens their settings databases.
+ * A deleted profile's partition must never be opened again: fromPartition would recreate its
+ * folder and keep its databases open for the rest of the run. At cold start the whole folder
+ * goes instead, which also releases the files left open by the run that deleted the profile.
+ */
 export function removeRetiredBrowserExtensionProfileStorage(): Promise<void> {
   cleanup ??= (async () => {
     const pending = readRetiredProfiles()
@@ -66,8 +82,17 @@ export function removeRetiredBrowserExtensionProfileStorage(): Promise<void> {
       if (queuedThisRun.has(partition)) {
         continue
       }
-      await clearBrowserExtensionProfileSessionData(session.fromPartition(partition))
-      // Preserve retirements queued while asynchronous storage clearing was running.
+      try {
+        await rm(retiredProfilePartitionDirectory(partition), { recursive: true, force: true })
+      } catch (error) {
+        console.warn(
+          '[browser-extensions] Could not remove retired profile partition folder:',
+          partition,
+          error
+        )
+        continue
+      }
+      // Preserve retirements queued while asynchronous folder removal was running.
       const current = readRetiredProfiles()
       current.delete(partition)
       writeRetiredProfiles(current)
