@@ -41,6 +41,7 @@ export function useTabStripOverflowNavigation({
   isFocused,
   layoutKey,
   slotIds,
+  slotWidths,
   worktreeId
 }: {
   activeVisibleTabId: string | null
@@ -51,6 +52,7 @@ export function useTabStripOverflowNavigation({
   layoutKey: string
   /** Every slot in strip order, mounted or not: a windowed strip's DOM holds only part of it. */
   slotIds: readonly string[]
+  slotWidths?: readonly number[]
   worktreeId: string
 }): {
   tabStripRef: RefObject<HTMLDivElement | null>
@@ -70,6 +72,7 @@ export function useTabStripOverflowNavigation({
   const tabCloseGenerationRef = useRef(0)
   const activeTabIdRef = useRef<string | null>(null)
   const slotIdsRef = useRef<readonly string[]>(slotIds)
+  const slotWidthsRef = useRef<readonly number[] | undefined>(slotWidths)
   const hoverDeferredRevealIdsRef = useRef<Set<string>>(new Set())
   const scrollAnchorRef = useRef<{
     activeTabId: string | null
@@ -173,7 +176,9 @@ export function useTabStripOverflowNavigation({
       const offscreenOpened = findOffscreenOpenedTabStripSlot(el, knownIds)
       if (offscreenOpened) {
         revealTabStripSlot(el, offscreenOpened)
-      } else if (!revealFirstUnmountedTabStripSlot(el, slotIdsRef.current, deferred)) {
+      } else if (
+        !revealFirstUnmountedTabStripSlot(el, slotIdsRef.current, deferred, slotWidthsRef.current)
+      ) {
         return
       }
       stickToEndRef.current = isTabStripScrolledToEnd(el)
@@ -192,7 +197,8 @@ export function useTabStripOverflowNavigation({
   }, [activeVisibleTabId])
   useLayoutEffect(() => {
     slotIdsRef.current = slotIds
-  }, [slotIds])
+    slotWidthsRef.current = slotWidths
+  }, [slotIds, slotWidths])
 
   useLayoutEffect(() => {
     const strip = tabStripRef.current
@@ -249,7 +255,12 @@ export function useTabStripOverflowNavigation({
             revealTabStripSlot(strip, offscreenOpened)
           } else {
             const opened = [...tabIds].filter((id) => !prev.tabIds.has(id))
-            revealFirstUnmountedTabStripSlot(strip, slotIdsRef.current, opened)
+            revealFirstUnmountedTabStripSlot(
+              strip,
+              slotIdsRef.current,
+              opened,
+              slotWidthsRef.current
+            )
           }
         }
         stickToEndRef.current = isTabStripScrolledToEnd(strip)

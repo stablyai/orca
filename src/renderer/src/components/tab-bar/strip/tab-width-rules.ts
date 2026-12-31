@@ -7,6 +7,7 @@ export const TAB_PILL_MIN_WIDTH_PX = 88
 export const TAB_CONTAINER_WIDTH_CLASSES = 'flex-1 max-w-max min-w-[88px] [&>*]:max-w-[220px]'
 
 // Compact pinned browser tabs size to their favicon and status controls instead of the 88px title floor.
+export const TAB_PINNED_ICON_ONLY_WIDTH_PX = 30
 export const TAB_PINNED_ICON_ONLY_CONTAINER_CLASSES = 'flex-none max-w-max'
 
 // Reserve a stable editing width during inline rename without measuring or storing layout in React.

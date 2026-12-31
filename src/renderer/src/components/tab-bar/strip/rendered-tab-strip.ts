@@ -14,6 +14,8 @@ export type RenderedTabStrip = {
   /** A bot's Home, outside the strip's scroll. */
   pinnedSortableIds: string[]
   pinnedCount: number
+  /** Per-slot overflow widths when compact icon-only pinned browser tabs share a windowed strip. */
+  slotWidths?: readonly number[]
   /** Other tabs share the bar beside a pinned Home. */
   stripHasTabs: boolean
 }
@@ -22,11 +24,13 @@ export function resolveRenderedTabStrip({
   itemProjection,
   pinnedSortableIds,
   stripSortableIds,
+  slotWidths,
   clientHostedBrowserRows
 }: {
   itemProjection: Pick<TabBarItemProjection, 'orderedItems' | 'dropIndicatorByVisibleId'>
   pinnedSortableIds: string[]
   stripSortableIds: string[]
+  slotWidths?: readonly number[]
   clientHostedBrowserRows: readonly ClientHostedBrowserRow[]
 }): RenderedTabStrip {
   const orderedItems = itemProjection.orderedItems
@@ -42,6 +46,7 @@ export function resolveRenderedTabStrip({
     clientHostedBrowserRows,
     pinnedSortableIds,
     pinnedCount,
+    slotWidths,
     stripHasTabs: orderedItems.length + clientHostedBrowserRows.length > pinnedCount
   }
 }

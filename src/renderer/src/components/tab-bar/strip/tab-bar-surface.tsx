@@ -116,7 +116,8 @@ export function renderTabBarSurface(
       disambiguatedTerminalTitles: itemProjection.disambiguatedTerminalTitles,
       activeClientHostedBrowserRowId,
       segments,
-      itemOffset
+      itemOffset,
+      slotWidths: strip.slotWidths
     })
 
   return (
@@ -156,6 +157,7 @@ export function renderTabBarSurface(
         stripRef={tabStripRef}
         subscribeToStripResize={subscribeToStripResize}
         sortableIds={sortableIds}
+        slotWidths={strip.slotWidths}
         activeVisibleTabId={activeVisibleTabId}
         renderStrip={(segments) => (
           <div
