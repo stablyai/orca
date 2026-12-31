@@ -1,8 +1,15 @@
 import { createContext, useCallback, useContext, useSyncExternalStore } from 'react'
-import { useFocusEffect, usePathname, type Href } from 'expo-router'
+import {
+  useFocusEffect,
+  useGlobalSearchParams,
+  usePathname,
+  useSegments,
+  type Href
+} from 'expo-router'
 import { createListenerSet } from '#shared/collections/listener-set'
 import { holdSessionLeave } from '../session/session-leave-guard'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
+import { stringifyRouteHref, type RouterHref } from './route-href'
 
 /** The computer's screen beside Home's list: a workspace or room, and its tab in view once that is known. */
 type Beside = { hostId: string; targetId: string; paneKey?: string }
@@ -12,7 +19,6 @@ export const BesideHomeContext = createContext(false)
 
 let opener: ((href: Href) => void) | null = null
 let shown: Beside | null = null
-let lastOpened: string | null = null
 const listeners = createListenerSet()
 
 /** Set while Home stands beside the screens it opens; they then open there rather than over it. */
@@ -43,7 +49,6 @@ export function openBeside(href: string): boolean {
       targetId: decodeURIComponent(target),
       paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined
     })
-    lastOpened = href
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matched as a computer's screen above.
     opener(href as Href)
   }
@@ -58,21 +63,12 @@ export function showBeside(next: Beside | null): void {
 
 export const shownBeside = (): Beside | null => shown
 
-/** The href of the screen at `pathname`; one that just opened isn't in the page's address yet. */
-export function hrefBeside(pathname: string): string | null {
-  const at = window.location
-  return decodedPath(at.pathname) === decodedPath(pathname)
-    ? `${at.pathname}${at.search}`
-    : lastOpened
-}
-
-/** A path as its ids read; one with a stray % reads as it is. */
-export function decodedPath(pathname: string): string {
-  try {
-    return decodeURIComponent(pathname)
-  } catch {
-    return pathname
-  }
+/** The href of the screen beside Home, from the router: a screen that just opened isn't in the page's address yet. */
+export function useHrefBeside(): string {
+  const segments: string[] = useSegments()
+  const params = useGlobalSearchParams()
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the open route's own segments and params.
+  return stringifyRouteHref({ pathname: `/${segments.join('/')}`, params } as RouterHref)
 }
 
 /** Whether a computer's screen is open beside Home; Back then steps through that side first. */
@@ -94,13 +90,10 @@ export function useShowBeside(hostId: string, targetId: string, paneKey: string 
 export function useOpenOverHome(): (() => void) | null {
   const beside = useContext(BesideHomeContext)
   const client = usePageBridgeClient()
-  const pathname = usePathname()
+  const href = useHrefBeside()
   const open = useCallback(() => {
-    const href = hrefBeside(pathname)
-    if (href) {
-      client.notifyNavigate(href)
-    }
-  }, [client, pathname])
+    client.notifyNavigate(href)
+  }, [client, href])
   return beside ? open : null
 }
 

@@ -314,11 +314,16 @@ export function useBackPastBeneath(): () => void {
   const client = usePageBridgeClient()
   const router = useRouter()
   const navigation = useNavigation()
+  const besideHome = useContext(BesideHomeContext)
   return useCallback(() => {
     if ((navigation.getState()?.index ?? 0) >= 2) {
       router.dismiss(2)
+    } else if (besideHome) {
+      // Only Home is beneath both.
+      router.dismissAll()
+      router.replace('/')
     } else if (!holdSessionLeave('shell') && !client.notifyNavigateBack()) {
       router.back()
     }
-  }, [client, navigation, router])
+  }, [besideHome, client, navigation, router])
 }
