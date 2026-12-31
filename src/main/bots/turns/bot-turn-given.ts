@@ -115,9 +115,10 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
-// Resumed prompts normally stay with the agent, except for a new agy session or a Claude compaction.
+// Resumed prompts normally stay with the agent, except for a new agy session, or once Claude or Codex
+// compacts.
 function launchMemory(memory: string | null, agent: BotLaunchedRules['agent'], delivered: boolean) {
-  return delivered || agent === 'antigravity' || agent === 'claude'
+  return delivered || agent === 'antigravity' || agent === 'claude' || agent === 'codex'
     ? botMemoryKnown(null, memory)
     : null
 }
@@ -222,7 +223,7 @@ export function openedBotPrompt(
     prior?.context === context &&
     (opened.source === 'opening' ||
       (prior.files.soul === files.soul && prior.files.memory === files.memory))
-  // Claude brings back this launch's files; what turns told the chat before them is unknown.
+  // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
   const returned =
     opened.source === 'opening-or-launch'
       ? { context, files: { ...files, memoryUpdated: true as const, soulUpdated: true as const } }
