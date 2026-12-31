@@ -6,7 +6,6 @@ import {
   agentJournalItemKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { QUEUED_RIG_CALLER } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -25,7 +24,13 @@ import { eventually } from '../../native-chat/agent-session-wire/host/testing/st
 import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
-import { HOUR, makeAutomation, makeAutomationRun, setup } from './limited-chat-run.test-fixture'
+import {
+  clearChat,
+  HOUR,
+  makeAutomation,
+  makeAutomationRun,
+  setup
+} from './limited-chat-run.test-fixture'
 
 it('keeps a scheduled bot post open for the answer after switching', async () => {
   const t = await setup(1)
@@ -349,18 +354,6 @@ it('rejoins a wait after restart, sends one continue, and returns its answer', a
     await t.rig.dispose()
   }
 })
-
-async function clearChat(t: Awaited<ReturnType<typeof setup>>) {
-  const fields = agentSessionConversationCommandFields('clear')
-  const cleared = await t.rig.host.conversationCommand(QUEUED_RIG_CALLER, {
-    envelope: {
-      ...t.rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
-      expectedRuntimeFence: t.fence()
-    },
-    command: 'clear'
-  })
-  expect(cleared).toMatchObject({ ok: true })
-}
 
 /** Watches a plain scheduled chat's run as the app does, launched or found again after a restart. */
 function observePlainRun(t: Awaited<ReturnType<typeof setup>>, run: AutomationRun) {

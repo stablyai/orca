@@ -7,6 +7,7 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
 import {
@@ -17,7 +18,8 @@ import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-iden
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
-  hostTestMessage
+  hostTestMessage,
+  hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -302,4 +304,17 @@ export async function setup(
       clock = t
     }
   }
+}
+
+/** Clears the chat's context with the real command. */
+export async function clearChat(t: Awaited<ReturnType<typeof setup>>) {
+  const fields = agentSessionConversationCommandFields('clear')
+  const cleared = await t.rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...t.rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
+      expectedRuntimeFence: t.fence()
+    },
+    command: 'clear'
+  })
+  expect(cleared).toMatchObject({ ok: true })
 }

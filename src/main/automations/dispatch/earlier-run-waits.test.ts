@@ -22,6 +22,7 @@ import type { AutomationRunTargetResult } from '../ownership/run-target-resoluti
 import {
   HOUR,
   makeAutomation,
+  clearChat,
   makeAutomationRun,
   setup
 } from '../observation/limited-chat-run.test-fixture'
@@ -440,5 +441,22 @@ it('opens no chat for a slot when no run is open in it', async () => {
   } finally {
     setStructuredAgentSessionHost(null)
     await t.rig.dispose()
+  }
+})
+
+it('skips no slot in the chat for a usage limit from before it was cleared', async () => {
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+  const run = makeAutomationRun({ chatSessionId: SESSION, status: 'dispatch_failed' })
+  const t = await setup(0, undefined, { asRun: run })
+  try {
+    setStructuredAgentSessionHost(t.host)
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    expect(await slotSkipped([run], 'chat')).toBe(true)
+    await clearChat(t)
+    expect(await slotSkipped([run], 'chat')).toBe(false)
+  } finally {
+    setStructuredAgentSessionHost(null)
+    await t.rig.dispose()
+    vi.useRealTimers()
   }
 })
