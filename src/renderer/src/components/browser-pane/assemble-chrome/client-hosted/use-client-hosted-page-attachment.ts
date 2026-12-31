@@ -10,7 +10,7 @@ import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/brows
 import type { ClientHostedBrowserPagePaneProps } from '../../describe-page/browser-page-types'
 
 /** What the Reload control asked for while the pane has no guest. */
-export type ClientHostedMissingGuestIntent = 'stop' | 'reload'
+type ClientHostedMissingGuestIntent = 'stop' | 'reload'
 
 // A Reload retry is pending until the pane's next wake claims it, then owned by that wake until it settles.
 type RetryState = 'idle' | 'pending' | 'waking'

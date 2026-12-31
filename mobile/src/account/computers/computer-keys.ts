@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../../src/shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 /** What the sign-in service says of the account's computers: the keys of those signed in now. */
 export const ComputerKeys = lazyZodSchema(() =>

@@ -153,6 +153,10 @@ function titleCaseWord(word: string): string {
   if (/^[A-Z]{2,}\d*$/.test(normalized) || /^[A-Z]+-\d+$/i.test(normalized)) {
     return normalized.toUpperCase()
   }
+  // GitHub, macOS, PRs: a capital after the first character is the word's own spelling; keep it.
+  if (/.\p{Lu}/u.test(normalized) && /\p{Ll}/u.test(normalized)) {
+    return normalized
+  }
   const acronymPossessive = normalized.match(/^([A-Z]{2,}\d*)'([sS])$/)
   if (acronymPossessive) {
     return `${acronymPossessive[1].toUpperCase()}'s`

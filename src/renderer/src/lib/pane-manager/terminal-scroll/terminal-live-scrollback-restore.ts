@@ -28,7 +28,7 @@ const scheduleSettleWithTimeout: ScheduleSettle = (run, delayMs) => {
   return () => clearTimeout(timer)
 }
 
-export type TerminalLiveScrollbackRestoreTarget = TerminalScrollIntentTarget & {
+type TerminalLiveScrollbackRestoreTarget = TerminalScrollIntentTarget & {
   parser?: {
     registerCsiHandler?: (
       id: { prefix?: string; final: string },

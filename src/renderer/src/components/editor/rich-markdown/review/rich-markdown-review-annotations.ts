@@ -12,6 +12,8 @@ import { findRichMarkdownSelectedTextRanges } from './rich-markdown-review-text-
 import { getRichMarkdownSelectionVisibleText } from './rich-markdown-visible-text-map'
 import {
   getRichMarkdownCommentBlocks,
+  getRichMarkdownSerializedCommentBlocks,
+  mayCountSerializedLines,
   type RichMarkdownCommentBlock
 } from './rich-markdown-comment-blocks'
 
@@ -20,7 +22,7 @@ const RICH_MARKDOWN_ANNOTATION_EDGE_PADDING_PX = 8
 const RICH_MARKDOWN_ANNOTATION_SELECTION_GAP_PX = 8
 const RICH_MARKDOWN_ANNOTATION_POPOVER_MIN_HEIGHT_PX = 220
 
-export type RichMarkdownComposerState = {
+type RichMarkdownComposerState = {
   lineNumber: number
   startLine?: number
 }
@@ -77,28 +79,33 @@ export function getRichMarkdownAnnotationHighlightRanges(
 
 export function getRichMarkdownAnnotationHighlightRangesForComment(
   editor: Editor,
-  comment: Pick<DiffComment, 'lineNumber' | 'selectedText' | 'startLine'>,
+  comment: Pick<DiffComment, 'countsFileLines' | 'lineNumber' | 'selectedText' | 'startLine'>,
   markdownSourceLineOffset: number,
   prebuiltBlocks?: readonly RichMarkdownCommentBlock[]
 ): RichMarkdownAnnotationHighlightRange[] {
-  const blocks = prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
   const selectedText = comment.selectedText?.trim()
   if (!selectedText) {
     return []
   }
   const bodyLineNumber = Math.max(1, comment.lineNumber - markdownSourceLineOffset)
-  const block = blocks.find(
-    (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
-  )
-  if (block) {
-    const blockRanges = findRichMarkdownSelectedTextRanges({
-      editor,
-      selectedText,
-      from: block.from,
-      to: block.to
-    })
-    if (blockRanges.length > 0) {
-      return blockRanges
+  const readFileBlocks = () => prebuiltBlocks ?? getRichMarkdownCommentBlocks(editor)
+  const readSerializedBlocks = () => getRichMarkdownSerializedCommentBlocks(editor)
+  for (const readBlocks of mayCountSerializedLines(comment)
+    ? [readSerializedBlocks, readFileBlocks]
+    : [readFileBlocks]) {
+    const block = readBlocks().find(
+      (candidate) => candidate.startLine <= bodyLineNumber && bodyLineNumber <= candidate.endLine
+    )
+    if (block) {
+      const blockRanges = findRichMarkdownSelectedTextRanges({
+        editor,
+        selectedText,
+        from: block.from,
+        to: block.to
+      })
+      if (blockRanges.length > 0) {
+        return blockRanges
+      }
     }
   }
   return findRichMarkdownSelectedTextRanges({ editor, selectedText })
@@ -197,7 +204,7 @@ function getCurrentRichMarkdownSelectionRect(root: HTMLElement): DOMRect | null 
   return Array.from(range.getClientRects()).find((candidate) => candidate.width > 0) ?? null
 }
 
-export function getRichMarkdownAnnotationButtonTop(
+function getRichMarkdownAnnotationButtonTop(
   selectionBottomInRoot: number,
   rootHeight: number
 ): number {
@@ -259,7 +266,12 @@ export function getRichMarkdownAnnotationTargetForAnchor(
 ): RichMarkdownAnnotationTarget {
   const blocks = getRichMarkdownCommentBlocks(editor)
   const bounds = getRichMarkdownRangeBounds(
-    getRichMarkdownAnnotationHighlightRangesForComment(editor, anchor, 0, blocks)
+    getRichMarkdownAnnotationHighlightRangesForComment(
+      editor,
+      { ...anchor, countsFileLines: true },
+      0,
+      blocks
+    )
   )
   const block = blocks.find((candidate) => candidate.endLine >= anchor.lineNumber) ?? blocks.at(-1)!
   const from = bounds?.from ?? block.from
