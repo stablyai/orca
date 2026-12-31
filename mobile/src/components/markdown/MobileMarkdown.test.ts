@@ -243,12 +243,16 @@ it('reads an indented HTML table as text and links, not code, and keeps its dash
   ])
 })
 
-it('keeps adjacent HTML table cells apart', () => {
-  // Why: compact cells <td>12</td><td>3</td> were joined into the number 123.
-  const source =
-    '<table><tr><th>Passed</th><th>Failed</th></tr><tr><td>12</td><td>3</td></tr></table>'
+it.each([
+  // Compact cells <td>12</td><td>3</td> were joined into the number 123.
+  [['Passed', 'Failed'], ['12', '3'], 'Passed Failed\n12 3'],
+  // Once apart, a cell that is only a Markdown mark must not open a heading or a list.
+  [['#', 'Name'], ['1', 'Foo'], '#\u00A0Name\n1 Foo'],
+  [['A', 'B'], ['-', '3'], 'A B\n\u200A-\u00A03']
+])('keeps adjacent HTML table cells %j and %j apart as text', (head, row, value) => {
+  const source = `<table><tr><th>${head.join('</th><th>')}</th></tr><tr><td>${row.join('</td><td>')}</td></tr></table>`
   expect(parseMobileMarkdownTree(source, false).children).toMatchObject([
-    { type: 'paragraph', children: [{ type: 'text', value: 'Passed Failed\n12 3' }] }
+    { type: 'paragraph', children: [{ type: 'text', value }] }
   ])
 })
 

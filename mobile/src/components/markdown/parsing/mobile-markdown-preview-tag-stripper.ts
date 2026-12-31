@@ -223,27 +223,51 @@ function closingMarkupTagNames(value: string): Set<string> {
   return names
 }
 
-// Why: without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
-const tableTagGaps = new Map([
-  ['td', ' '],
-  ['th', ' '],
-  ['tr', '\n']
-])
+/** A line that is only a Markdown mark; its cell needs a no-break space to stay text. */
+const LONE_MARK = /^\s*(?:#{1,6}|\+|[-=*_]+|\d{1,9}[.)])$/
+/** Row text that could open a Markdown block. A hair space keeps it text; indentation could read as code. */
+const ROW_MARK = /^\s*(?:\d+[.)]|[^\s\p{L}\d])/u
+
+function tableTagGap(gap: string, line: string, text: string): string {
+  // The source already breaks the line here.
+  if (!gap || /^\s*\n/.test(text)) {
+    return ''
+  }
+  const markEnd = LONE_MARK.test(line) ? '\u00A0' : ''
+  return gap === '\n' ? `${markEnd}\n${ROW_MARK.test(text) ? '\u200A' : ''}` : markEnd || gap
+}
 
 export function stripMobileMarkdownMarkupTags(value: string): string {
   let output = ''
-  // Why: reading the end of `output` itself flattens the whole string each time.
+  // Why: reading `output` itself flattens the whole string each time.
   let lastChar = ''
+  let line = ''
+  // Without a gap, adjacent cells <td>12</td><td>3</td> read as 123.
+  let gap = ''
+  let gapSpace = ''
   const append = (text: string): void => {
-    output += text
-    lastChar = text.at(-1) ?? lastChar
+    if (!text) {
+      return
+    }
+    if (gap && !/[\S\n]/.test(text)) {
+      gapSpace += text
+      return
+    }
+    const added = tableTagGap(gap, line, text) + gapSpace + text
+    gap = gapSpace = ''
+    output += added
+    lastChar = added.at(-1) ?? lastChar
+    const lineStart = added.lastIndexOf('\n') + 1
+    // A lone mark is short, so the start of the line is enough.
+    line = ((lineStart ? '' : line) + added.slice(lineStart, lineStart + 16)).slice(0, 16)
   }
   let cursor = 0
   const closingTagNames = closingMarkupTagNames(value)
   while (cursor < value.length) {
     const start = value.indexOf('<', cursor)
     if (start === -1) {
-      return output + value.slice(cursor)
+      append(value.slice(cursor))
+      return output
     }
     append(value.slice(cursor, start))
 
@@ -266,7 +290,8 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
     const end = findMobileMarkdownMarkupTagEnd(value, nameEnd)
     if (end < 0) {
       if (end === -2) {
-        return output + value.slice(start)
+        append(value.slice(start))
+        return output
       }
       const nestedStart = value.indexOf('<', nameEnd)
       const isNestedGeneric =
@@ -332,7 +357,7 @@ export function stripMobileMarkdownMarkupTags(value: string): string {
     ) {
       append(value.slice(start, end + 1))
     } else if (!isClosing && /\S/.test(lastChar)) {
-      append(tableTagGaps.get(lowerName) ?? '')
+      gap = lowerName === 'tr' ? '\n' : gap || (/^t[dh]$/.test(lowerName) ? ' ' : '')
     }
     cursor = end + 1
   }
