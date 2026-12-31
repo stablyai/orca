@@ -43,7 +43,10 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
-import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
+import {
+  useNativeChatOrcaStopView,
+  type NativeChatOrcaStopView
+} from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
 import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
@@ -100,6 +103,26 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
       linkifyFilePaths
     />
   )
+}
+
+/** Retry, only on the card of the message it sends again. */
+function rejectedSendRetryButton(
+  { rejectedSendRetry: retry }: NativeChatOrcaStopView,
+  messageId: string | undefined,
+  t: ReturnType<typeof useTranslate>
+): React.JSX.Element | undefined {
+  return retry && retry.cardId === messageId ? (
+    <Button
+      type="button"
+      size="toolbar"
+      disabled={retry.asking}
+      onClick={(event) =>
+        retry.retryNow(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
+      }
+    >
+      {t('components.native-chat.queuedMessages.retry', 'Retry')}
+    </Button>
+  ) : undefined
 }
 
 export function NativeChatNoticeRow({
@@ -336,10 +359,7 @@ export function NativeChatNoticeRow({
         t
       )
     : undefined
-  const retry =
-    messageId !== undefined && orcaStopView.rejectedSendRetry?.cardId === messageId
-      ? orcaStopView.rejectedSendRetry
-      : null
+  const retryButton = rejectedSendRetryButton(orcaStopView, messageId, t)
   const failureNotice = nativeChatFailureNotice({
     text: block.text,
     failure,
@@ -350,7 +370,7 @@ export function NativeChatNoticeRow({
     remoteHost,
     wslDistro,
     unsentMessage,
-    retry: retry !== null,
+    retry: retryButton !== undefined,
     t
   })
   const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)
@@ -407,18 +427,6 @@ export function NativeChatNoticeRow({
   const continueButton = continueOffered ? (
     <NativeChatInterruptedContinueButton size="toolbar" onContinue={orcaStopView.continueNow} />
   ) : null
-  const retryButton = retry ? (
-    <Button
-      type="button"
-      size="toolbar"
-      disabled={retry.asking}
-      onClick={(event) =>
-        retry.retryNow(event.currentTarget === event.currentTarget.ownerDocument.activeElement)
-      }
-    >
-      {t('components.native-chat.queuedMessages.retry', 'Retry')}
-    </Button>
-  ) : null
   const setupButton = (
     <NativeChatSetupButton failureKind={block.failure?.kind} rowId={messageId} compact />
   )
@@ -446,13 +454,14 @@ export function NativeChatNoticeRow({
         words={stopWords ?? text}
         detail={shownDetail}
         action={
-          isNativeChatSetupFailureKind(block.failure?.kind) || continueButton || retryButton ? (
+          isNativeChatSetupFailureKind(block.failure?.kind) || continueButton ? (
             <>
               {setupButton}
               {continueButton}
-              {retryButton}
             </>
-          ) : undefined
+          ) : (
+            retryButton
+          )
         }
         messageId={copyId}
         plain={plainRow}

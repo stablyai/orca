@@ -16,7 +16,8 @@ import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/a
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import {
   MobileNativeChatForkedFromContext,
-  MobileNativeChatNoticeContext
+  MobileNativeChatNoticeContext,
+  type MobileNativeChatNoticeView
 } from './mobile-native-chat-notice-context'
 import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatChecklist } from '../../input/tasks/MobileNativeChatTaskList'
@@ -43,12 +44,13 @@ import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
 import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { agentSessionWriteNoticeParts } from '../../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionWriteNoticeParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import { noticeWords, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatBotCard } from '../bot-cards/mobile-native-chat-bot-cards'
 import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
@@ -72,6 +74,29 @@ import { NATIVE_CHAT_GOAL_CHECK_SUMMARY } from '../../../../../../src/shared/nat
 
 function toneColor(colors: MobilePalette, tone: NativeChatNoticeTone): string {
   return { warning: colors.statusAmber, error: colors.statusRed, notice: colors.textMuted }[tone]
+}
+
+/** Retry, only on the line of the message it sends again. */
+function rejectedSendRetryAction(
+  { continuation, toast }: MobileNativeChatNoticeView,
+  cardId: string | undefined,
+  t: Translate
+) {
+  const retry = continuation?.rejectedSendRetry
+  if (!retry || retry.cardId !== cardId) {
+    return null
+  }
+  return {
+    label: t('common.retry', 'Retry'),
+    disabled: retry.asking,
+    onPress: () =>
+      void retry.retryNow().then((failure) => {
+        if (failure) {
+          const parts = agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
+          toast?.(mobileAgentSessionWriteNoticeText(parts, t))
+        }
+      })
+  }
 }
 
 // Render system notices separately so they cannot read as the agent’s own prose.
@@ -143,13 +168,12 @@ export function MobileNativeChatNoticeRow({
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
-  const offered = names.continuation?.rejectedSendRetry
-  const retry = offered && offered.cardId === cardId ? offered : null
+  const retryAction = rejectedSendRetryAction(names, cardId, t)
   const {
     text: lineText,
     details: failureDetail,
     startCard
-  } = noticeWords(notice, names, unsentMessage, t, retry !== null)
+  } = noticeWords(notice, names, unsentMessage, t, retryAction !== null)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
@@ -408,17 +432,6 @@ export function MobileNativeChatNoticeRow({
           : (verify?.action ?? null)
       const lineTone = notice.orcaStop && startCard ? 'error' : look.tone
       const details = detail || payload ? diagnosticString : null
-      const lineAction = retry && {
-        label: t('common.retry', 'Retry'),
-        disabled: retry.asking,
-        onPress: () =>
-          void retry.retryNow().then((failure) => {
-            if (failure) {
-              const parts = agentSessionWriteNoticeParts(failure, 'send', { retryControl: true })
-              names.toast?.(mobileAgentSessionWriteNoticeText(parts, t))
-            }
-          })
-      }
       if (!lineTone && !action && !details && !signedIn) {
         return <MobileNativeChatQuietNotice {...quiet}>{shownText}</MobileNativeChatQuietNotice>
       }
@@ -437,7 +450,7 @@ export function MobileNativeChatNoticeRow({
           muted={muted}
           text={shownText}
           action={action}
-          lineAction={lineAction}
+          lineAction={retryAction}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
           detailsOnly={startCard}

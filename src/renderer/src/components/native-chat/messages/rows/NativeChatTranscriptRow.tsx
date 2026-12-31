@@ -38,7 +38,7 @@ import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYo
 
 /** Still a not-sent message, so it offers no reply or rewind, but with no line of its own. */
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every reader checks `text` and `sending` before drawing either.
-const UNSENT_SAID_BELOW = {} as NativeChatDeliveryNotice
+const UNSENT_SAID_BY_CARD = {} as NativeChatDeliveryNotice
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -93,6 +93,22 @@ function timedRowsAfter(
   return members.flatMap(
     (member) => timedRows?.get(member.id)?.map(({ key, node }) => <div key={key}>{node}</div>) ?? []
   )
+}
+
+/** Where a message is said not to be sent: on its own failed-start card, else on the line under it. */
+function unsentWords(
+  message: NativeChatMessage,
+  { agentName, hostAgentName, deliveryNotices }: NativeChatTranscriptRowContext
+): { deliveryNotice?: NativeChatDeliveryNotice; unsentMessage?: 'said' | 'unsaid' } {
+  const card = unsentCardOf(message)
+  const saidByCard = card !== undefined && startNoticeSaysNotSent(card, [agentName, hostAgentName])
+  const notice = deliveryNotices?.get(message.id)
+  const deliveryNotice = saidByCard && message.unsent && notice ? UNSENT_SAID_BY_CARD : notice
+  if (message.answersUnsent === undefined) {
+    return { deliveryNotice }
+  }
+  const saidByLine = deliveryNotices?.get(message.answersUnsent)?.text !== undefined
+  return { deliveryNotice, unsentMessage: saidByLine && !saidByCard ? 'said' : 'unsaid' }
 }
 
 /** Wrap message, status and rollup for one virtualized measurement; internal spacing is the row’s, inter-row gaps the window’s. */
@@ -152,20 +168,7 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   } = slot
   // Rows drawn from the slot's own list: a note cluster's or a fold's members.
   const members = itemNotes ?? updates ?? [message]
-  const unsentCard = unsentCardOf(message)
-  const cardSaysNotSent =
-    unsentCard !== undefined &&
-    startNoticeSaysNotSent(unsentCard, [context.agentName, context.hostAgentName])
-  const hostNotice = context.deliveryNotices?.get(message.id)
-  // The message's own failed-start card says it, so the line above would only repeat it.
-  const deliveryNotice =
-    cardSaysNotSent && message.unsent && hostNotice ? UNSENT_SAID_BELOW : hostNotice
-  const unsentMessage =
-    message.answersUnsent === undefined
-      ? undefined
-      : cardSaysNotSent || context.deliveryNotices?.get(message.answersUnsent)?.text === undefined
-        ? 'unsaid'
-        : 'said'
+  const { deliveryNotice, unsentMessage } = unsentWords(message, context)
   const predecessors = context.taskListPredecessors.get(message.id)
   const expanded = turnKey ? context.expandedTurnIds.has(turnKey) : undefined
   const marker = newRowsMarker ? (

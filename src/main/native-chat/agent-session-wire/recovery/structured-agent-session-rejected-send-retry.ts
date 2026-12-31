@@ -115,7 +115,7 @@ async function imageMissing(
     return false
   }
   const found = await Promise.all(
-    body.blocks.map((block) =>
+    body.blocks.map(async (block) =>
       block.type === 'image-ref' && block.path && isAbsolute(block.path)
         ? stat(block.path).then(
             (file) => file.isFile(),

@@ -2,8 +2,8 @@ import type {
   NativeChatMessage,
   NativeChatToolCallBlock
 } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { unsentCardOf } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
-import { startNoticeSaysNotSent } from '../../../../../../src/shared/agent-session/failures/agent-session-start-notice-words'
+import { unsentCardOf } from '#shared/native-chat/transcript/continuation/native-chat-rejected-send-retry'
+import { startNoticeSaysNotSent } from '#shared/agent-session/failures/agent-session-start-notice-words'
 import type { NativeChatTaskListPredecessors } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'

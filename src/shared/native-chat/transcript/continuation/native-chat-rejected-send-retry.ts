@@ -56,7 +56,7 @@ export function isRetryableRejectedSend(
 }
 
 /** The item key of the send a failed start's row names; one keyed by its agent's run names none. */
-export function startFailureRowSendKey(rowId: string): string | undefined {
+function startFailureRowSendKey(rowId: string): string | undefined {
   const identity = parseAgentJournalItemKey(rowId)
   const { clientMessageId = '' } = identity?.provider === 'orca' ? identity : {}
   const named = clientMessageId.startsWith('start-failure:')
