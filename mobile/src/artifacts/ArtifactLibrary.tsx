@@ -8,7 +8,7 @@ import {
   X
 } from 'lucide-react-native'
 import { createContext, useContext, useMemo, useRef, useState } from 'react'
-import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
+import { SectionList, Keyboard, StyleSheet, View } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { MobileStateView } from '../components/feedback/MobileStateView'
@@ -18,6 +18,8 @@ import {
   ListRow,
   SectionHeader
 } from '../components/list/ListGroup'
+import { ListMoves } from '../components/motion/ListMoves'
+import { SECOND_TAP_MS } from '../components/motion/sheet-motion-values'
 import { NavBar } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { useNow } from '../hooks/use-now'
@@ -25,92 +27,19 @@ import type { HostProfile } from '../host-catalog/host-profile'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../src/shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { formatEventTime } from '../i18n/event-time-format'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { useWindowSafeAreaInsets } from '../layout/side-safe-area'
-import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { foldArtifactSearchText, type MobileArtifact } from './artifact-list'
-import { ArtifactAvailabilityError, useArtifactLibrary } from './use-artifact-library'
-import type { ArtifactOffer } from './use-artifact-hosts'
-import { ARTIFACTS_OPEN_HERE, useArtifactViewer } from './ArtifactViewer'
+import { useArtifactLibrary } from './use-artifact-library'
+import { useOpenArtifact } from './use-open-artifact'
 import { dragDismissesKeyboard } from '../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../components/list/SearchScroll'
-
-export function MobileArtifacts({
-  host,
-  isCurrent,
-  onClose
-}: {
-  isCurrent: ArtifactOffer['isCurrent']
-  host: HostProfile | undefined
-  onClose: () => void
-}) {
-  const t = useMobileTranslation()
-  const { open, close, viewer } = useArtifactViewer()
-  const colors = useMobileColors()
-  const insets = useWindowSafeAreaInsets()
-  const reduceMotion = useReduceMotion()
-  const back = () => (viewer ? close() : onClose())
-  return (
-    <Modal
-      visible
-      animationType={reduceMotion ? 'none' : 'slide'}
-      onRequestClose={back}
-      statusBarTranslucent
-      navigationBarTranslucent
-      supportedOrientations={['portrait', 'landscape']}
-    >
-      <View
-        style={{
-          flex: 1,
-          backgroundColor: colors.groupedPage,
-          paddingTop: insets.top,
-          paddingBottom: insets.bottom,
-          paddingLeft: insets.left,
-          paddingRight: insets.right
-        }}
-      >
-        <View style={{ flex: 1 }}>
-          <View
-            style={{ flex: 1 }}
-            accessibilityElementsHidden={!!viewer}
-            importantForAccessibility={viewer ? 'no-hide-descendants' : 'auto'}
-          >
-            {host ? (
-              <ArtifactLibrary
-                visible={!viewer}
-                host={host}
-                isCurrent={isCurrent}
-                onClose={onClose}
-                onSelect={open}
-              />
-            ) : viewer ? null : (
-              <MobileStateView
-                title={t('artifacts.offline', 'Computer disconnected')}
-                message={t('artifacts.reconnect', 'Reconnect your computer to see its artifacts.')}
-                action={{ label: t('artifacts.close', 'Close artifacts'), onPress: onClose }}
-              />
-            )}
-          </View>
-          {viewer ? (
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: colors.bgBase }]}
-              accessibilityViewIsModal
-            >
-              {viewer}
-            </View>
-          ) : null}
-        </View>
-      </View>
-    </Modal>
-  )
-}
 
 // Only mounted rows need to check expirations between day boundaries.
 const ArtifactClock = createContext(0)
@@ -122,26 +51,30 @@ function artifactDayBoundaries(now: number) {
   return { today, weekStart }
 }
 
-function ArtifactLibrary({
-  visible,
+/** What a computer has published; its frame is a screen in the app and a sheet on the page. */
+export function ArtifactLibrary({
   host,
-  isCurrent,
-  onClose,
-  onSelect
+  onClose
 }: {
-  visible: boolean
-  isCurrent: ArtifactOffer['isCurrent']
-  host: HostProfile
+  host: Pick<HostProfile, 'id' | 'name'>
   onClose: () => void
-  onSelect: (item: MobileArtifact) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(libraryStyles)
-  const now = useNow(60_000, visible)
+  const now = useNow(60_000)
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
   const list = useRef<SectionList<MobileArtifact, (typeof groups)[number]>>(null)
-  const { query, pages, refresh } = useArtifactLibrary(host.id, visible, isCurrent)
+  const { query, pages, connected, refresh } = useArtifactLibrary(host.id)
+  const { open, opensHere } = useOpenArtifact()
+  const openedAt = useRef(0)
+  const openOnce = (item: MobileArtifact) => {
+    // A double tap would open it twice, one over the other.
+    if (Date.now() - openedAt.current >= SECOND_TAP_MS) {
+      openedAt.current = Date.now()
+      open(item)
+    }
+  }
   const { fetchNextPage } = query
   const unavailable = pages?.find((page) => page.status !== 'ok')?.status
   const items = useMemo(() => {
@@ -180,7 +113,9 @@ function ArtifactLibrary({
     return sections.filter((section) => section.data.length > 0)
   }, [items, needle, t, today, weekStart])
   const retry = t('artifacts.retry', 'Try again')
-  const failed = query.isError && !query.isFetchNextPageError
+  // What was already read stays up through a lost connection.
+  const offline = !connected && !pages
+  const failed = connected && query.isError && !query.isFetchNextPageError
   return (
     <ArtifactClock.Provider value={now}>
       <NavBar
@@ -200,7 +135,7 @@ function ArtifactLibrary({
             icon={RefreshCw}
             accessibilityLabel={t('artifacts.refresh', 'Refresh artifacts')}
             onPress={refresh}
-            disabled={query.isFetching}
+            disabled={query.isFetching || !connected}
           />
         }
         accessory={
@@ -216,7 +151,12 @@ function ArtifactLibrary({
           ) : undefined
         }
       />
-      {query.isPending ? (
+      {offline ? (
+        <MobileStateView
+          title={t('artifacts.offline', 'Computer disconnected')}
+          message={t('artifacts.reconnect', 'Reconnect your computer to see its artifacts.')}
+        />
+      ) : query.isPending ? (
         <MobileStateView loading title={t('artifacts.loading', 'Loading artifacts…')} />
       ) : unavailable || failed ? (
         <MobileStateView
@@ -226,93 +166,91 @@ function ArtifactLibrary({
               : t('artifacts.error', 'Couldn’t load artifacts')
           }
           message={
-            query.error instanceof ArtifactAvailabilityError
-              ? t(
-                  'artifacts.checkFailed',
-                  'Couldn’t check artifact sharing. Try again to check this computer.'
-                )
-              : unavailable === 'disabled'
-                ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
-                : unavailable === 'unconfigured'
-                  ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
-                  : unavailable === 'reconnect-required'
-                    ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
-                        host: host.name
-                      })
-                    : undefined
+            unavailable === 'disabled'
+              ? t('artifacts.disabled', 'Artifact sharing is off on this computer.')
+              : unavailable === 'unconfigured'
+                ? t('artifacts.unconfigured', 'Artifacts aren’t configured on this computer.')
+                : unavailable === 'reconnect-required'
+                  ? t('artifacts.signInHint', 'Sign in to Orca on {{host}}, then try again.', {
+                      host: host.name
+                    })
+                  : undefined
           }
           action={{ label: retry, onPress: refresh }}
         />
       ) : (
-        <SectionList
-          ref={list}
-          sections={groups}
-          stickySectionHeadersEnabled={false}
-          renderSectionHeader={({ section }) => (
-            <SectionHeader
-              title={section.title}
-              count={needle ? section.data.length : undefined}
-              accessibilityLabel={section.title}
-              first={section === groups[0]}
-            />
-          )}
-          keyExtractor={(item) => item.artifact.slug}
-          style={[styles.column, { maxWidth: contentMaxWidth }]}
-          contentContainerStyle={styles.content}
-          {...dragDismissesKeyboard()}
-          keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
-          refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
-          ListEmptyComponent={
-            needle ? (
-              <MobileStateView
-                icon={SearchX}
-                title={t('artifacts.noResults', 'No matches in loaded artifacts')}
-                action={{
-                  label: t('artifacts.clear', 'Clear search'),
-                  onPress: () => setSearch('')
-                }}
+        <>
+          <SectionList
+            ref={list}
+            sections={groups}
+            stickySectionHeadersEnabled={false}
+            renderSectionHeader={({ section }) => (
+              <SectionHeader
+                title={section.title}
+                count={needle ? section.data.length : undefined}
+                accessibilityLabel={section.title}
+                first={section === groups[0]}
               />
-            ) : (
-              <MobileStateView
-                icon={Files}
-                title={t('artifacts.empty', 'No artifacts yet')}
-                message={t(
-                  'artifacts.emptyHint',
-                  'HTML and Markdown files you publish from Orca will appear here.'
-                )}
-              />
-            )
-          }
-          ListFooterComponent={
-            query.hasNextPage ? (
-              <ListRow
-                accent
-                busy={query.isFetching}
-                title={
-                  query.isFetchingNextPage
-                    ? t('artifacts.loading', 'Loading artifacts…')
-                    : query.isFetchNextPageError
-                      ? t('artifacts.retryMore', 'Try loading more again')
-                      : t('artifacts.more', 'Load more artifacts')
-                }
-                onPress={() => void fetchNextPage({ cancelRefetch: false })}
-              />
-            ) : undefined
-          }
-          renderItem={({ item, index, section }) => (
-            <View
-              style={[
-                styles.row,
-                index === 0 && styles.first,
-                index === section.data.length - 1 && styles.last
-              ]}
-            >
-              {index > 0 && <View style={styles.separator} />}
-              <ArtifactRow item={item} onSelect={onSelect} />
-            </View>
-          )}
-        />
+            )}
+            keyExtractor={(item) => item.artifact.slug}
+            style={[styles.column, { maxWidth: contentMaxWidth }]}
+            contentContainerStyle={styles.content}
+            {...dragDismissesKeyboard()}
+            keyboardShouldPersistTaps="handled"
+            automaticallyAdjustKeyboardInsets
+            refreshControl={<RefreshControl refreshing={query.isRefetching} onRefresh={refresh} />}
+            ListEmptyComponent={
+              needle ? (
+                <MobileStateView
+                  icon={SearchX}
+                  title={t('artifacts.noResults', 'No matches in loaded artifacts')}
+                  action={{
+                    label: t('artifacts.clear', 'Clear search'),
+                    onPress: () => setSearch('')
+                  }}
+                />
+              ) : (
+                <MobileStateView
+                  icon={Files}
+                  title={t('artifacts.empty', 'No artifacts yet')}
+                  message={t(
+                    'artifacts.emptyHint',
+                    'HTML and Markdown files you publish from Orca will appear here.'
+                  )}
+                />
+              )
+            }
+            ListFooterComponent={
+              query.hasNextPage ? (
+                <ListRow
+                  accent
+                  busy={query.isFetching}
+                  title={
+                    query.isFetchingNextPage
+                      ? t('artifacts.loading', 'Loading artifacts…')
+                      : query.isFetchNextPageError
+                        ? t('artifacts.retryMore', 'Try loading more again')
+                        : t('artifacts.more', 'Load more artifacts')
+                  }
+                  onPress={() => void fetchNextPage({ cancelRefetch: false })}
+                />
+              ) : undefined
+            }
+            renderItem={({ item, index, section }) => (
+              <View
+                style={[
+                  styles.row,
+                  index === 0 && styles.first,
+                  index === section.data.length - 1 && styles.last
+                ]}
+              >
+                {index > 0 && <View style={styles.separator} />}
+                <ArtifactRow item={item} opensHere={opensHere} onSelect={openOnce} />
+              </View>
+            )}
+          />
+          <ListMoves data={needle ? undefined : groups} />
+        </>
       )}
       <SearchScroll query={search} list={list} />
     </ArtifactClock.Provider>
@@ -321,9 +259,12 @@ function ArtifactLibrary({
 
 function ArtifactRow({
   item,
+  opensHere,
   onSelect
 }: {
   item: MobileArtifact
+  /** False where a tap leaves for the browser. */
+  opensHere: boolean
   onSelect: (item: MobileArtifact) => void
 }) {
   const colors = useMobileColors()
@@ -344,12 +285,10 @@ function ArtifactRow({
     .join(' · ')
   return (
     <ListRow
-      navigates={!expired && ARTIFACTS_OPEN_HERE}
-      accessibilityRole={ARTIFACTS_OPEN_HERE ? undefined : 'link'}
+      navigates={!expired && opensHere}
+      accessibilityRole={opensHere ? undefined : 'link'}
       accessory={
-        expired || ARTIFACTS_OPEN_HERE ? undefined : (
-          <ExternalLink size={16} color={colors.textSecondary} />
-        )
+        expired || opensHere ? undefined : <ExternalLink size={16} color={colors.textSecondary} />
       }
       accessible={expired}
       emphasis="content"
