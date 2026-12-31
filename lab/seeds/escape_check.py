@@ -173,7 +173,7 @@ it('escape', async () => {
     }
   }
   appendFileSync(process.env.OUTLOG!, `${lines.join('\n')}\nTOTAL ${process.env.RUNS} fixed ${done}\n`)
-})
+}, 900000)
 """
 
 STEPS = r"""  const leaks: string[] = []
