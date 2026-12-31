@@ -168,6 +168,20 @@ export function useMovedGroupStatus(
   return useSyncExternalStore(subscribe, read, () => null)
 }
 
+/** Returns the same array while no dot changes, as `useSyncExternalStore` needs. */
+function createMovedGroupStatusesReader(
+  moved: readonly { group: BotGroup; feed: StructuredAgentSessionStatusFeedOwner }[]
+): () => readonly ReturnType<typeof botGroupStatus>[] {
+  let last: ReturnType<typeof botGroupStatus>[] = []
+  return () => {
+    const next = moved.map(({ group, feed }) => botGroupFeedStatus(group, feed.getSnapshot()))
+    if (!shallow(last, next)) {
+      last = next
+    }
+    return last
+  }
+}
+
 /** The dots of the groups among `groups` that another window holds, by entry id. */
 export function useMovedGroupStatuses(
   groups: readonly { id: string; group: BotGroup }[]
@@ -190,16 +204,7 @@ export function useMovedGroupStatuses(
     },
     [moved]
   )
-  const read = useMemo(() => {
-    let last: ReturnType<typeof botGroupStatus>[] = []
-    return () => {
-      const next = moved.map(({ group, feed }) => botGroupFeedStatus(group, feed.getSnapshot()))
-      if (!shallow(last, next)) {
-        last = next
-      }
-      return last
-    }
-  }, [moved])
+  const read = useMemo(() => createMovedGroupStatusesReader(moved), [moved])
   const statuses = useSyncExternalStore(subscribe, read, read)
   return useMemo(
     () => new Map(moved.map(({ id }, index) => [id, statuses[index] ?? null])),
