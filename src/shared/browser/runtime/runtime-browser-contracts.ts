@@ -109,8 +109,7 @@ export type BrowserGotoResult = { url: string; title: string }
 export type BrowserFillResult = { filled: string }
 export type BrowserTypeResult = { typed: boolean }
 export type BrowserSelectResult = { selected: string }
-/** `moved` is false when there was nothing further to scroll to; older hosts never send it. */
-export type BrowserScrollResult = { scrolled: 'up' | 'down'; moved?: boolean }
+export type BrowserScrollResult = { scrolled: 'up' | 'down' }
 /** `moved` is false when history had no page in that direction; older hosts never send it. */
 export type BrowserBackResult = { url: string; title: string; moved?: boolean }
 export type BrowserReloadResult = { url: string; title: string }

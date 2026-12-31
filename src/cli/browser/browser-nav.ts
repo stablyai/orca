@@ -139,11 +139,7 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
       amount,
       ...target
     })
-    printBrowserResult(result, json, (v) =>
-      v.moved === false
-        ? `Nothing scrolled ${v.scrolled}. This is the end, or the part that scrolls is elsewhere on the page.`
-        : `Scrolled ${v.scrolled}`
-    )
+    printBrowserResult(result, json, (v) => `Scrolled ${v.scrolled}`)
   },
   wait: async ({ flags, client, cwd, json }) => {
     const selector = getPresentStringFlag(flags, 'selector')

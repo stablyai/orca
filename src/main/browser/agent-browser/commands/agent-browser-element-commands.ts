@@ -23,6 +23,7 @@ import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
 
+// What agent-browser scrolls when no amount is given.
 const DEFAULT_SCROLL_PIXELS = 300
 
 export class AgentBrowserElementCommands {
@@ -250,12 +251,12 @@ export class AgentBrowserElementCommands {
     browserPageId?: string
   ): Promise<BrowserScrollResult> {
     return this.executor.enqueueInertAction(worktreeId, browserPageId, async (sessionName) => {
-      // agent-browser's own scroll only knows the window, and does not say whether it moved.
+      // agent-browser scrolls the window, which app layouts keep still while a panel inside scrolls.
       const target = await this.elementCalls.captureElement(sessionName, ':root', {
         pointAtTarget: false
       })
       const distance = (direction === 'up' ? -1 : 1) * (amount ?? DEFAULT_SCROLL_PIXELS)
-      const moved = await this.elementCalls.callElementFunction(
+      await this.elementCalls.callElementFunction(
         sessionName,
         target,
         'the page',
@@ -263,7 +264,7 @@ export class AgentBrowserElementCommands {
         SCROLL_VIEW_FUNCTION,
         { args: [distance] }
       )
-      return { scrolled: direction, moved: moved === true }
+      return { scrolled: direction }
     })
   }
 
