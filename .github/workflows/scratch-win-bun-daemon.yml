@@ -1,0 +1,72 @@
+name: scratch win bun daemon
+on:
+  push:
+    branches: [nwparker/scratch-win-bun-daemon]
+permissions:
+  contents: read
+concurrency:
+  group: scratch-win-bun-daemon
+  cancel-in-progress: true
+env:
+  ORCA_BACKGROUND_LAUNCH: '1'
+  ORCA_TELEMETRY_DISABLED: '1'
+  DO_NOT_TRACK: '1'
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      jobs: ${{ steps.p.outputs.jobs }}
+      trial: ${{ steps.p.outputs.trial }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: p
+        run: |
+          echo "jobs=$(jq -c .jobs lab/win/run.json)" >> "$GITHUB_OUTPUT"
+          echo "trial=$(jq -r .trial lab/win/run.json)" >> "$GITHUB_OUTPUT"
+  run:
+    needs: plan
+    name: ${{ matrix.cases }} ${{ matrix.round }} defender ${{ matrix.defender }}
+    runs-on: windows-2025
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    env:
+      TRIAL: ${{ needs.plan.outputs.trial }}
+      ROUND: ${{ matrix.round }}
+      DEFENDER: ${{ matrix.defender }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Defender
+        shell: powershell
+        run: ./lab/win/defender.ps1 -Mode ${{ matrix.defender }}
+      - name: Published installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /c/wd3/new /c/wd3/tool
+          gh release download v1.4.330-hourly.202612312101 -R stablyai/orca-hourly -p orca-windows-setup.exe -D /c/wd3/new
+          echo "e91bd20805282870ff1918822ddfd9c747c108739ccd5c3650f71d315438350e */c/wd3/new/orca-windows-setup.exe" | sha256sum -c
+          echo 'SETUP=C:\wd3\new\orca-windows-setup.exe' >> "$GITHUB_ENV"
+          cp lab/win/* /c/wd3/tool/
+          cd /c/wd3/tool && npm init -y >/dev/null && npm install --no-audit --no-fund playwright@1.66.1
+      - name: Test
+        shell: bash
+        working-directory: C:\wd3\tool
+        run: |
+          bad=0
+          for c in ${{ matrix.cases }}; do echo "##### $c"; node win.mjs "$c" || bad=1; done
+          exit $bad
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.defender }}-${{ matrix.round }}-${{ strategy.job-index }}
+          path: C:\wd3\out
+          if-no-files-found: ignore
