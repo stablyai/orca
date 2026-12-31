@@ -14,18 +14,19 @@ afterEach(() => {
 })
 
 it('finds a host agy in ~/.gemini/bin when that directory is absent from PATH', async () => {
+  const platform = process.platform
   const home = mkdtempSync(join(tmpdir(), 'orca-agy-gemini-bin-'))
   homes.push(home)
   const bin = join(home, '.gemini', 'bin')
   mkdirSync(bin, { recursive: true })
-  const stub = join(bin, 'agy')
+  const stub = join(bin, platform === 'win32' ? 'agy.exe' : 'agy')
   writeFileSync(stub, '#!/bin/sh\n')
   chmodSync(stub, 0o755)
 
-  await expect(
-    resolveAntigravityHostProgram('agy', {
-      platform: 'darwin',
-      env: { HOME: home, PATH: '/usr/bin:/bin' }
-    })
-  ).resolves.toBe(stub)
+  const env =
+    platform === 'win32'
+      ? { USERPROFILE: home, PATH: 'C:\\Windows\\System32', PATHEXT: '.EXE;.CMD;.BAT;.COM' }
+      : { HOME: home, PATH: '/usr/bin:/bin' }
+
+  await expect(resolveAntigravityHostProgram('agy', { platform, env })).resolves.toBe(stub)
 })
