@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { handleShimmerAnimationStart } from '@/components/ui/shared-animation-clock'
+import { handleLiveSweepAnimationStart } from '@/components/ui/shared-animation-clock'
 import { useTranslate } from '@/i18n/use-translate'
 import { isWindowVisible } from '@/lib/window-activity/window-visibility-interval'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
@@ -22,10 +22,12 @@ export function NativeChatLiveSweep({ words }: { words: string }): React.JSX.Ele
       aria-hidden
       data-native-chat-find-skip
       ref={observeOffscreenAnimation}
-      onAnimationStart={handleShimmerAnimationStart}
-      className="pointer-events-none absolute inset-0 select-none overflow-hidden text-ellipsis text-transparent shimmer shimmer-color-foreground shimmer-angle-0 shimmer-spread-9 shimmer-duration-2200 shimmer-steps-30 motion-reduce:hidden forced-colors:hidden"
+      onAnimationStart={handleLiveSweepAnimationStart}
+      className="pointer-events-none absolute inset-0 select-none overflow-hidden motion-reduce:hidden forced-colors:hidden"
     >
-      {words}
+      <span className="live-sweep-band">
+        <span className="live-sweep-words">{words}</span>
+      </span>
     </span>
   )
 }
