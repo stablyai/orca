@@ -1,4 +1,4 @@
-export type EmulatorOpeningMode = 'last-used' | 'ask' | 'specific'
+type EmulatorOpeningMode = 'last-used' | 'ask' | 'specific'
 export type EmulatorDevicePreference = {
   backend: 'ios' | 'android'
   kind: 'avd' | 'device'

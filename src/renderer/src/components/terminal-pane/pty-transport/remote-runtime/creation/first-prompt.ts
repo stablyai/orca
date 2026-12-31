@@ -12,7 +12,7 @@ import { webTerminalPlacementParentTabId } from '@/runtime/hosted-terminals/plac
 import type { CreatedSession } from './created-session'
 
 /** The prompt a new agent starts with; the plan says whether its launch already carries it. */
-export type FirstPrompt = {
+type FirstPrompt = {
   agent: TuiAgent
   launch: FreshWorkspaceAgentLaunch
   plan: LaunchAgentStartupPromptPlan

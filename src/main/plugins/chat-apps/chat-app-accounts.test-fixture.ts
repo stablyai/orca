@@ -22,6 +22,7 @@ export const emptyInbox = {
   seen: async () => undefined,
   received: async () => undefined,
   moved: async () => true,
+  grew: async () => undefined,
   people: async () => [],
   forget: async () => undefined,
   leave: async () => undefined,
@@ -70,6 +71,12 @@ export class FakePlugin {
   can: ChatOptionalCall[] = []
   changes: [ChatOptionalCall, string, string?][] = []
   onChange: () => ChatDone = () => ({ kind: 'done' })
+  /** Turned off by the owner. */
+  isOff = false
+  /** Its version of now still brings the app. */
+  hasApp = true
+  /** Given up, or refused by Orca. */
+  isErrored = false
   private version = 'version 1'
   private listeners = new Set<(event: { contentPacksChanged: boolean }) => void>()
   private chat: PluginWorkerChatHandle | null = this.newProcess()
@@ -82,7 +89,16 @@ export class FakePlugin {
     },
     runningWorker: () => (this.chat ? { chat: this.chat } : null),
     getDiscovered: () => [INSTALLED],
-    findApprovedPlugin: () => ({ ...INSTALLED, consentFingerprint: this.version }),
+    findApprovedPlugin: () =>
+      this.isOff
+        ? null
+        : {
+            ...INSTALLED,
+            manifest: this.hasApp ? INSTALLED.manifest : { contributes: {} },
+            consentFingerprint: this.version
+          },
+    workerState: () => ({ state: this.isErrored ? 'errored' : 'restarting', restarts: 0 }),
+    activationError: () => null,
     captureLog: () => () => undefined
   } as unknown as PluginService
 
@@ -162,6 +178,9 @@ export class FakePlugin {
       },
       download: async () => ({ kind: 'unknown' }),
       history: async (...asked) => this.onHistory(...asked),
+      openDirect: async () => ({ kind: 'unknown' }),
+      find: async () => ({ kind: 'unknown' }),
+      isMember: async () => ({ kind: 'unknown' }),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -188,6 +207,8 @@ class ChatAppTestWorld {
   bot: Bot | undefined
   /** Runs before the bot's record is written. */
   onListed: () => void = () => undefined
+  /** What that write waits for. */
+  listing: () => Promise<void> | undefined = () => undefined
   quitOrca: () => Promise<unknown> = async () => undefined
   readonly killed: string[] = []
 
@@ -201,6 +222,7 @@ class ChatAppTestWorld {
     this.clearFails = false
     this.bot = undefined
     this.onListed = () => undefined
+    this.listing = () => undefined
   }
 
   async end(): Promise<void> {
@@ -250,6 +272,7 @@ class ChatAppTestWorld {
       bot: () => this.bot,
       listAccounts: async (_botId, pluginAccounts) => {
         this.onListed()
+        await this.listing()
         this.bot &&= { ...this.bot, pluginAccounts }
       },
       inbox: emptyInbox,

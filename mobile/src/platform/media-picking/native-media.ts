@@ -28,7 +28,7 @@ import {
 
 // Stage native media behind handles because raw/base64 image sizes exceed reply caps; inject device calls to test provider/cancel/size failures.
 
-export type NativeMediaFileHandle = {
+type NativeMediaFileHandle = {
   offset: number | null
   readBytes: (length: number) => Promise<Uint8Array>
   close: () => void

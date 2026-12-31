@@ -71,7 +71,7 @@ function getDrainNow(): number {
   return Date.now()
 }
 
-export function drainQueuedOutputImpl(): void {
+function drainQueuedOutputImpl(): void {
   markTerminalOutputDrainStarted()
   let writes = 0
   const startedAt = getDrainNow()

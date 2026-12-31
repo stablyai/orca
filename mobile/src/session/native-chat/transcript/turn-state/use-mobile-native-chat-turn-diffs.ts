@@ -1,11 +1,11 @@
 import { useMemo } from 'react'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatTurnMembership } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatTurnMembership } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import {
   nativeChatTurnDiffs,
   nativeChatUnsettledTurnKey,
   type NativeChatTurnDiff
-} from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
+} from '#shared/native-chat/tools/native-chat-turn-diffs'
 
 type TurnDiffAggregation = {
   diffsByTurn: ReadonlyMap<string, NativeChatTurnDiff>

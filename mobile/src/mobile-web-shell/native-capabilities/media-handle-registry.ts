@@ -19,14 +19,14 @@ export type StagedMedia = {
   readonly name?: string
 }
 
-export type MediaChunkRange = {
+type MediaChunkRange = {
   readonly uri: string
   readonly start: number
   readonly end: number
   readonly eof: boolean
 }
 
-export type MediaHandleRegistryDeps = {
+type MediaHandleRegistryDeps = {
   readonly now: () => number
   readonly discard: (uri: string) => void
 }

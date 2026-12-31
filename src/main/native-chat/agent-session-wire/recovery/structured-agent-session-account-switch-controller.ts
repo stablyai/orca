@@ -32,7 +32,7 @@ import {
 
 /** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
  *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-export function switchBatches(
+function switchBatches(
   adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
   cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
 ) {
@@ -99,7 +99,7 @@ export function createAccountSwitchController(
       | undefined
     const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
-      return (
+      const current =
         record !== undefined &&
         active() &&
         !modelFallbackBlocked(cut, auto, context.now) &&
@@ -135,7 +135,11 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
-      )
+      return current === true &&
+        record.provider === 'antigravity' &&
+        context.deps.adapter?.usageLimitWork?.(id) === 'schedule-or-workflow'
+        ? 'defer'
+        : current
     }
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
@@ -149,8 +153,14 @@ export function createAccountSwitchController(
           after,
           (reason) => limits.attempt(id, cut, context.now(), reason)
         )
-        if (entry?.record && isCurrent(entry)) {
+        if (entry?.record && check(entry) !== false) {
           const list = cuts.get(entry.record.provider) ?? []
+          // The old agent may be gone by the time the continuation starts.
+          if (entry.record.provider === 'antigravity') {
+            entry.commandsRunning =
+              context.deps.adapter?.usageLimitWork?.(id) === 'command' ||
+              context.childWorkOpen(id, 'commands')
+          }
           list.push(entry)
           cuts.set(entry.record.provider, list)
           return entry
@@ -291,13 +301,13 @@ export function createAccountSwitchController(
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter, canNote)
+              ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             record(candidates, report, moved)
             if (active()) {
-              await notes.writeResult(moved, adapter, canNote)
+              await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

@@ -1,13 +1,10 @@
 import { createContext, useContext, useRef, useSyncExternalStore } from 'react'
-import {
-  createMembershipStore,
-  type MembershipStore
-} from '../../../../../shared/collections/membership-store'
+import { createMembershipStore, type MembershipStore } from '#shared/collections/membership-store'
 import { Pencil, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   QueuedMessageRowTool,
   QueuedMessagesBlockedReason

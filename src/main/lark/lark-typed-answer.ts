@@ -8,7 +8,7 @@ import { larkConversationExternalId, larkReplyAccount } from './lark-message-tex
 import { retireLarkPrompts } from './lark-prompt-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter } from './lark-router'
-import type { LarkRoutedMessage } from './lark-router-types'
+import type { LarkPendingPrompt, LarkRoutedMessage } from './lark-router-types'
 
 export async function answerLarkByTyping(input: {
   routed: LarkRoutedMessage
@@ -16,10 +16,11 @@ export async function answerLarkByTyping(input: {
   seam: ExternalConversationSeam | null
   host: ExternalConversationHost
   router: LarkRouter
+  onAnswered: (card: LarkPendingPrompt) => void
 }): Promise<boolean> {
   const { routed, client, seam, router } = input
   const { app, bot, event, text } = routed
-  // A group message outside a topic opens a new one, which shows no question yet.
+  // A new request in a group has no chat yet, so no question either.
   const containerId = routed.isGroup ? routed.existingThreadId : (event.threadId ?? event.chatId)
   if (!containerId || !client || !seam) {
     return false
@@ -49,7 +50,10 @@ export async function answerLarkByTyping(input: {
       Number(event.createTime) >= Number(card.sentAt) &&
       [undefined, card.openMessageId, topicRoot].includes(event.parentId || undefined) &&
       canActOnLocalConversation(bot, 'lark', app.appId, app.ownerOpenId, event.senderOpenId),
-    retire: (cards, why) => retireLarkPrompts(client, cards, why),
+    retire: (cards, why) => {
+      cards.forEach(input.onAnswered)
+      return retireLarkPrompts(client, cards, why)
+    },
     say: (notice) => replyLarkNote(client, event.messageId, notice)
   })
 }

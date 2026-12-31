@@ -11,7 +11,7 @@ import { AGENT_SESSION_ATTACHMENT_CHUNK_BYTES as STAGING_COPY_CHUNK_BYTES } from
 
 // Isolate native imports so handlers can be tested with injected device calls.
 // Android may return an uncopied content: URI; copy it into cache before minting a handle whose release deletes the file.
-export function ownsStagedMediaUri(uri: string): boolean {
+function ownsStagedMediaUri(uri: string): boolean {
   return uri.startsWith('file:')
 }
 
@@ -61,7 +61,7 @@ async function copyFileInChunks(source: FsFile, destination: FsFile): Promise<vo
 }
 
 // Weigh before calling: on expo-file-system 58.0.13, File.copy() can produce empty files for piped content: URIs (#53385).
-export async function copyPickedMediaIntoCache(uri: string): Promise<string> {
+async function copyPickedMediaIntoCache(uri: string): Promise<string> {
   const destination = stagedMediaFile('bin')
   destination.create({ overwrite: true })
   try {
