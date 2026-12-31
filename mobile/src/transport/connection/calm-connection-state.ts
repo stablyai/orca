@@ -118,5 +118,6 @@ export function useCalmOnline(
   client: Pick<RpcClient, 'getLastConnectedAt'> | null
 ): boolean {
   const state = online ? 'connected' : 'disconnected'
-  return useCalmConnectionState(state, client?.getLastConnectedAt() ?? null) === 'connected'
+  const shown = useCalmConnectionState(state, client?.getLastConnectedAt() ?? null)
+  return online || shown === 'connected'
 }

@@ -31,19 +31,16 @@ const keptCommentSchema: z.ZodType<BotItemPendingComment, unknown> = z.object({
   failed: z.boolean()
 })
 
-const keptIds = new Map<string, ReadonlySet<string>>()
+const kept = new Map<string, readonly BotItemPendingComment[]>()
 
 keepBotItemPendingComments((itemKey, entries) => {
   const draftKey = botItemCommentDraftKey(itemKey)
   // One the computer answered is its own from then on.
   const waiting = entries.filter(({ eventId }) => eventId === null)
-  const ids = new Set(waiting.map(({ event }) => event.id))
-  keptIds.get(itemKey)?.forEach((id) => {
-    if (!ids.has(id)) {
-      settleMobileNativeChatInFlightSend(id)
-    }
-  })
-  keptIds.set(itemKey, ids)
+  // One that changed is saved anew, so a restart matches it as this run does.
+  const old = kept.get(itemKey)?.filter((entry) => !waiting.includes(entry)) ?? []
+  old.forEach(({ event }) => settleMobileNativeChatInFlightSend(event.id))
+  kept.set(itemKey, waiting)
   registerSavedMobileNativeChatInFlightSends(
     draftKey,
     waiting.map((entry) => ({
@@ -67,11 +64,11 @@ export function useKeptBotItemComments(itemKey: string): void {
   const saved = useMobileNativeChatSavedInFlightVersion()
   useEffect(() => {
     const draftKey = botItemCommentDraftKey(itemKey)
-    const kept = claimMobileNativeChatInFlightSends((scope) => scope === draftKey)
-    if (kept.length > 0) {
+    const returned = claimMobileNativeChatInFlightSends((scope) => scope === draftKey)
+    if (returned.length > 0) {
       returnBotItemPendingComments(
         itemKey,
-        kept.flatMap(({ itemComment }) => keptCommentSchema.safeParse(itemComment).data ?? [])
+        returned.flatMap(({ itemComment }) => keptCommentSchema.safeParse(itemComment).data ?? [])
       )
     }
   }, [itemKey, saved])
