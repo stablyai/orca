@@ -105,24 +105,24 @@ export async function dispatchTaskToWorker(params: {
   // Dev workers need orca-dev to reach the dev socket.
   const devMode = isOrcaDevProfile(process.env)
   const cliTarget = runtime.parts.orchestration.getTerminalOrchestrationCliTarget(targetHandle)
-  const preamble = buildDispatchPreamble({
-    taskId: task.id,
-    dispatchId: dispatch.id,
-    canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
-    taskSpec: strippedSpec,
-    coordinatorHandle: params.coordinatorHandle,
-    workerHandle: targetHandle,
-    devMode,
-    ...cliTarget,
-    ...(baseDrift ? { baseDrift } : {})
-  })
-
   const gates = db.decisionGates.listGates({ taskId: task.id, status: 'resolved' })
   let gateContext = ''
   if (gates.length > 0) {
     const latest = gates.at(-1)!
     gateContext = `\n\n--- DECISION GATE RESOLVED ---\nQuestion: ${latest.question}\nResolution: ${latest.resolution}\n\n---\n`
   }
+
+  const preamble = buildDispatchPreamble({
+    taskId: task.id,
+    dispatchId: dispatch.id,
+    canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,
+    taskSpec: strippedSpec + gateContext,
+    coordinatorHandle: params.coordinatorHandle,
+    workerHandle: targetHandle,
+    devMode,
+    ...cliTarget,
+    ...(baseDrift ? { baseDrift } : {})
+  })
 
   const usesBriefPointer = shouldUseWindowsDispatchBriefPointer({
     runsOnNativeWindows: cliTarget.runsOnNativeWindows
@@ -155,7 +155,7 @@ export async function dispatchTaskToWorker(params: {
             ),
             operationId: dispatch.id
           }
-        : { purpose: 'dispatch-preamble', body: preamble + gateContext, operationId: dispatch.id }
+        : { purpose: 'dispatch-preamble', body: preamble, operationId: dispatch.id }
     })
   } catch (err) {
     // Enter may already have landed; an unobserved turn must not requeue the preamble or revoke worker_done authority (#16095).

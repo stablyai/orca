@@ -5,6 +5,7 @@ import {
   AGENT_MAIL_QUOTING_RULE
 } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
+import { antigravityDispatchBrief } from '#shared/orchestration/workers/antigravity-dispatch-brief'
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '#shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '#shared/cli/windows-sandbox-cli-escalation'
@@ -192,10 +193,12 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  const brief = `${header}${drift}${subDispatch}
 
 === TASK ===
 ${params.taskSpec}`
+  // A chat stores the usual order, which every app version can show; its adapter reorders on send.
+  return params.runsInAntigravity && !chat ? antigravityDispatchBrief(brief) : brief
 }
 
 export type DispatchPreambleSendOptions = Pick<

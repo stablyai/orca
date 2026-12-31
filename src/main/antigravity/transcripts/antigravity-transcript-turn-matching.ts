@@ -69,7 +69,7 @@ export type AntigravityJournalTurn = {
   userItemId: string | null
   userTextDigest: string | null
   userTextLength: number
-  /** The prompt as agy records its leading slash commands, when that differs from what Orca sent. */
+  /** The prompt as agy records its leading slash commands or got its brief, when the chat's differs. */
   agyRecordedPrompt: { digest: string; length: number } | null
   userTextEmpty: boolean
   hasNonText: boolean

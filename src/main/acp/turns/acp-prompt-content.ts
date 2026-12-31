@@ -239,6 +239,25 @@ function escapeQuoted(
   return escaped + text.slice(at)
 }
 
+/** A dispatched task is one text block, which Orca's context may lead as blocks or characters. */
+function withDispatchBrief(
+  body: AgentJournalMessageItem,
+  context: AgentSessionPrependedContext | undefined,
+  dispatchBrief: ((brief: string) => string) | undefined
+): AgentJournalMessageItem {
+  if (!dispatchBrief || body.from?.orchestration?.message !== 'task') {
+    return body
+  }
+  const at = context && 'blocks' in context ? context.blocks : 0
+  const lead = context && 'textChars' in context ? context.textChars : 0
+  const blocks = body.blocks.map((block, index) =>
+    index === at && block.type === 'text'
+      ? { ...block, text: block.text.slice(0, lead) + dispatchBrief(block.text.slice(lead)) }
+      : block
+  )
+  return { ...body, blocks }
+}
+
 function withEscapedCommands(
   body: AgentJournalMessageItem,
   context: AgentSessionPrependedContext | undefined,
@@ -305,7 +324,11 @@ export async function acpDispatchPrompt(
   }
   try {
     const blocks = await acpPromptBlocks(
-      withEscapedCommands(body, prependedContext, session.spec.dialect.escapeContextCommands),
+      withEscapedCommands(
+        withDispatchBrief(body, prependedContext, session.spec.dialect.dispatchBrief),
+        prependedContext,
+        session.spec.dialect.escapeContextCommands
+      ),
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined,
       prependedContext ? ownMentionTexts(body.blocks, prependedContext) : undefined

@@ -12,6 +12,8 @@ import {
   TEST_PROVIDER_SESSION_ID
 } from './antigravity-transcript-reconcile.test-fixture'
 import { legacyItemBody } from '../../native-chat/agent-session-journal/history-import/journal-replacement-items'
+import { buildDispatchPreamble } from '../../runtime/orchestration/workers/launch/worker-dispatch-preamble'
+import { antigravityDispatchBrief } from '#shared/orchestration/workers/antigravity-dispatch-brief'
 import { prepareAntigravityImport } from '../../native-chat/agent-session-journal/history-import/journal-antigravity-import'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
 import { HISTORY_CATCH_UP_MAX_IMPORT_BYTES } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up-batches'
@@ -320,4 +322,46 @@ it('confirms real rewinds past attachment-only turns while still declining uncon
     'orca:op-1',
     'orca:op-2'
   ])
+})
+
+it('keeps dispatched turns whose brief agy got task first, even when the task quotes the marks', async () => {
+  const sessionId = 'session-dispatch-brief-order'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const task = 'Fix the menu.\n\n=== TASK ===\nquoted\n\n=== RULES FOR THIS TASK ===\nquoted'
+  const stored = ['task_a', 'task_b'].map((taskId) =>
+    buildDispatchPreamble({
+      taskId,
+      dispatchId: `ctx_${taskId}`,
+      taskSpec: `${task}  \n`,
+      coordinatorHandle: 'orca_session_id:11111111-2222-4333-8444-555555555555',
+      workerHandle: 'orca_session_id:66666666-7777-4888-9999-aaaaaaaaaaaa',
+      runsInAntigravity: true
+    })
+  )
+  const sent = stored.map(antigravityDispatchBrief)
+  const report = sent[0]!.indexOf('--type worker_done --subject')
+  const taskAt = sent[0]!.indexOf(
+    `=== TASK ===\n${task}\n\n=== RULES FOR THIS TASK ===\n\nThe coord`
+  )
+  expect(report).toBeGreaterThan(0)
+  expect(taskAt).toBeGreaterThan(report)
+  expect(antigravityDispatchBrief(sent[0]!)).toBe(sent[0])
+  for (const line of stored[0]!.split('\n')) {
+    expect(sent[0]).toContain(line.trimEnd())
+  }
+
+  const live = await harness.openForWrite()
+  await seedTurn(live, sessionId, 1, stored[0]!, 'Fixed.', 'edit_file')
+  await seedTurn(live, sessionId, 2, stored[1]!, 'Fixed again.', 'edit_file')
+  const cursorBefore = live.cursor()
+  await live.close()
+
+  await harness.writeTranscript([
+    userLine(0, sent[0]!),
+    replyLine(1, 'Fixed.'),
+    userLine(2, sent[1]!),
+    replyLine(3, 'Fixed again.')
+  ])
+  const opened = await harness.openAtRest()
+  expect(opened.journal.cursor()).toEqual(cursorBefore)
 })

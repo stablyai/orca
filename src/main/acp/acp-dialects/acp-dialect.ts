@@ -450,6 +450,8 @@ export type AcpDialect = AcpDialectBase & {
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
    *  a message or quotes in it (not the person's own words) and in the whole naming turn. */
   escapeContextCommands?(text: string): string
+  /** Rewrites the brief of a task Orca dispatched, on send only: the chat keeps the usual one. */
+  dispatchBrief?(brief: string): string
   /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
    *  another follows with a break. */
   gluesTextBlocks?: true

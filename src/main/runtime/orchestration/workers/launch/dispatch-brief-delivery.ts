@@ -115,12 +115,12 @@ export function buildStoredDispatchBriefPreamble(args: {
     briefContext?.runsInAntigravity !== undefined
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
-  const preamble = buildDispatchPreamble({
+  return buildDispatchPreamble({
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task.id,
     dispatchId: dispatch.id,
-    taskSpec,
+    taskSpec: `${taskSpec}${briefContext?.gateContext ?? ''}`,
     coordinatorHandle,
     coordinatedFrom: db.peerRuns.getPeerRun(dispatch.run_id)?.home_label,
     workerHandle,
@@ -130,7 +130,6 @@ export function buildStoredDispatchBriefPreamble(args: {
     unreadMail:
       db.directMail.getLatestUnreadMessageSequence(`dispatch:${dispatch.id}`) !== undefined
   })
-  return briefContext?.gateContext ? `${preamble}${briefContext.gateContext}` : preamble
 }
 
 /** Authorize `orchestration.brief`: allow the assigned worker, its creator/Run coordinator, or unattributed local shells; reject foreign workers/Runs. */

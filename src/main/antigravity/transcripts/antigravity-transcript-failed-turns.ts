@@ -6,6 +6,7 @@ import type {
   AgentJournalRenderItem,
   AgentJournalTurnLifecycle
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import { antigravityDispatchBrief } from '#shared/orchestration/workers/antigravity-dispatch-brief'
 import { readAgentJournalTurnOutcome } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { JournalExecutionOutputProbe } from '../../native-chat/agent-session-journal/item-lifecycle/journal-lifecycle-reads'
 import type { StructuredAgentSessionHistoryJournal } from '../../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
@@ -98,7 +99,8 @@ export function recordAntigravitySignalItem(
 export function finalizeAntigravityJournalTurn(e: JournalTurnBuilder): AntigravityJournalTurn {
   const assist = normalizeAntigravityText(e.assistantTexts.join('\n'))
   const user = normalizeAntigravityText(e.userText)
-  const agy = agyRecordedSlashCommandPrompt(user)
+  const brief = antigravityDispatchBrief(user)
+  const agy = brief === user ? agyRecordedSlashCommandPrompt(user) : brief
   const hasAssistText = assist.length > 0
   const failedAttempt =
     e.userItemId !== null &&

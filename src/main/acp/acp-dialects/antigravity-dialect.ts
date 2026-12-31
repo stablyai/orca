@@ -3,6 +3,7 @@ import {
   ANTIGRAVITY_VERIFICATION_REQUIRED,
   isAntigravityVerificationNotice
 } from '../../../shared/agent-accounts/antigravity/antigravity-account-verification'
+import { antigravityDispatchBrief } from '#shared/orchestration/workers/antigravity-dispatch-brief'
 import { toolCallHasSideEffects } from '#shared/agent-session/requests/tool-call-side-effects'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
@@ -332,6 +333,7 @@ export const ANTIGRAVITY_ACP_DIALECT: AcpDialect = {
   // Logout would clear the account shared by every Antigravity chat on this host.
   withheldCommands: ['logout'],
   escapeContextCommands: (text) => text.replace(CONTEXT_COMMAND_SLASH, '$1/\u200b'),
+  dispatchBrief: antigravityDispatchBrief,
   // agy 1.5.25 concatenates text blocks, for the model and in its transcript alike.
   gluesTextBlocks: true,
   // agy acp yields an active prompt on a concurrent session/prompt without cancelling background work.
