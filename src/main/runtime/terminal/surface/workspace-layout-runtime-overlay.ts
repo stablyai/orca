@@ -15,8 +15,7 @@ import {
 import {
   applyEditorViewsAndEmptyGroups,
   buildLoneEmptyGroupWorkspace,
-  patchBesideOverlay,
-  type BesideOverlay
+  patchBesideOverlay
 } from './workspace-layout-held-view-overlay'
 import {
   partialReloadKeysBetween,
@@ -207,7 +206,8 @@ export function createPartitionOverlay(
       }
       const base = baseLoad.loaded
       let workspaces: Record<string, WorkspaceLayout> | null = null
-      let beside: BesideOverlay = {}
+      let lastFocusedAt: LoadedWorkspaceLayoutRead['desktopView']['lastFocusedAt'] | null = null
+      let tabLabels: LoadedWorkspaceLayoutRead['facts']['tabLabels'] | null = null
       const defineWorkspace = (key: string, value: WorkspaceLayout) =>
         Object.defineProperty((workspaces ??= { ...base.layout.workspaces }), key, {
           value,
@@ -224,13 +224,18 @@ export function createPartitionOverlay(
         if (outcome.workspace !== baseWs) {
           defineWorkspace(key, outcome.workspace)
         }
-        beside = patchBesideOverlay(base, key, outcome, beside)
+        ;({ lastFocusedAt, tabLabels } = patchBesideOverlay(
+          base,
+          key,
+          outcome,
+          lastFocusedAt,
+          tabLabels
+        ))
       }
       for (const key of loneEmptyGroupKeys) {
         defineWorkspace(key, buildLoneEmptyGroupWorkspace(session, baseLoad, key, held![key]!))
       }
-      const { groups, panes, lastFocusedAt, tabLabels } = beside
-      if (!workspaces && !groups && !panes && !lastFocusedAt && !tabLabels) {
+      if (!workspaces && !lastFocusedAt && !tabLabels) {
         if (
           previous &&
           previous.loaded !== base &&
@@ -247,15 +252,7 @@ export function createPartitionOverlay(
       }
       const overlaid: LoadedWorkspaceLayoutRead = {
         layout: workspaces ? { hostId: base.layout.hostId, workspaces } : base.layout,
-        desktopView:
-          groups || panes || lastFocusedAt
-            ? {
-                ...base.desktopView,
-                ...(groups ? { groups } : {}),
-                ...(panes ? { panes } : {}),
-                ...(lastFocusedAt ? { lastFocusedAt } : {})
-              }
-            : base.desktopView,
+        desktopView: lastFocusedAt ? { ...base.desktopView, lastFocusedAt } : base.desktopView,
         facts: tabLabels ? { ...base.facts, tabLabels } : base.facts
       }
       if (previous && previous.loaded !== overlaid && previous.changedKeys !== null) {
