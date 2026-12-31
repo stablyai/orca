@@ -5,7 +5,14 @@ import { taskItemResultKey } from './github-task-identity'
 
 /** Leaves the item as it is, so it clears only its own earlier failure. */
 export type SideAction = 'copy' | 'create'
-type TaskItemFailure = { key: string; name: string; text: string; action?: SideAction }
+type TaskItemFailure = {
+  key: string
+  name: string
+  text: string
+  action?: SideAction
+  /** The status the change was for: an item read with it needs no failure, whoever made the change. */
+  wanted?: string
+}
 
 const NONE: readonly TaskItemFailure[] = []
 
@@ -25,15 +32,18 @@ export function useTaskItemFailures(hostId: string | undefined) {
         : current
     )
   }, [])
-  const failItem = useCallback((item: ActionableTaskItem, text: string, action?: SideAction) => {
-    const key = taskItemResultKey(item)
-    setHeld((current) => ({
-      ...current,
-      failures: [
-        ...current.failures.filter((failure) => failure.key !== key),
-        { key, name: taskReference(item), text, action }
-      ]
-    }))
-  }, [])
+  const failItem = useCallback(
+    (item: ActionableTaskItem, text: string, action?: SideAction, wanted?: string) => {
+      const key = taskItemResultKey(item)
+      setHeld((current) => ({
+        ...current,
+        failures: [
+          ...current.failures.filter((failure) => failure.key !== key),
+          { key, name: taskReference(item), text, action, wanted }
+        ]
+      }))
+    },
+    []
+  )
   return { itemFailures: held.failures, failItem, clearItemFailure }
 }
