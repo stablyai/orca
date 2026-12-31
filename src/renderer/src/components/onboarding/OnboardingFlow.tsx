@@ -47,6 +47,44 @@ function openerOutsideMenus(opener: HTMLElement | null): HTMLElement | null {
     : opener
 }
 
+/** Keeps focus in the setup while it shows, then returns it unless something else has it. */
+function useSetupFocus({ busyLabel, setLifecycleRootRef }: ReturnType<typeof useOnboardingFlow>) {
+  const rootRef = useRef<HTMLDivElement>(null)
+  const ref = useComposedRefs(setLifecycleRootRef, rootRef)
+  const openerRef = useRef<HTMLElement | null>(null)
+  const lastFocusRef = useRef<HTMLElement | null>(null)
+  useEffect(
+    () =>
+      // Dialogs without a trigger leave focus on the body.
+      subscribeOverlayCloses(() => {
+        returnFocusFromBody(lastFocusRef.current)
+        returnFocusFromBody(rootRef.current)
+      }),
+    []
+  )
+  useEffect(() => {
+    if (busyLabel) {
+      // The focused button is now disabled, and Radix cannot return focus to it.
+      rootRef.current?.focus({ preventScroll: true })
+    }
+  }, [busyLabel])
+  useEffect(() => () => returnFocusFromBody(openerRef.current), [])
+  return {
+    ref,
+    onMountAutoFocus: (event: Event) => {
+      event.preventDefault()
+      openerRef.current = openerOutsideMenus(currentFocusTarget()) ?? openerRef.current
+      rootRef.current?.focus({ preventScroll: true })
+    },
+    onUnmountAutoFocus: (event: Event) => event.preventDefault(),
+    onFocus: (event: React.FocusEvent<HTMLDivElement>) => {
+      if (event.currentTarget.contains(event.target)) {
+        lastFocusRef.current = event.target
+      }
+    }
+  }
+}
+
 export default function OnboardingFlow({
   onboarding,
   onOnboardingChange
@@ -136,26 +174,7 @@ export default function OnboardingFlow({
     return () => removeAppKeyListener('keydown', onKeyDown)
   }, [requestSkipConfirmation, skipConfirmOpen, languagePickerOpen])
 
-  const rootRef = useRef<HTMLDivElement>(null)
-  const scopeRef = useComposedRefs(flow.setLifecycleRootRef, rootRef)
-  const openerRef = useRef<HTMLElement | null>(null)
-  const lastFocusRef = useRef<HTMLElement | null>(null)
-  useEffect(
-    () =>
-      // Dialogs without a trigger leave focus on the body.
-      subscribeOverlayCloses(() => {
-        returnFocusFromBody(lastFocusRef.current)
-        returnFocusFromBody(rootRef.current)
-      }),
-    []
-  )
-  useEffect(() => {
-    if (busyLabel) {
-      // The focused button is now disabled, and Radix cannot return focus to it.
-      rootRef.current?.focus({ preventScroll: true })
-    }
-  }, [busyLabel])
-  useEffect(() => () => returnFocusFromBody(openerRef.current), [])
+  const setupFocus = useSetupFocus(flow)
 
   if (waitingForSettings) {
     return <OnboardingLanguageLoading />
@@ -179,20 +198,9 @@ export default function OnboardingFlow({
         />
 
         <FocusScope.Root
-          ref={scopeRef}
+          {...setupFocus}
           trapped
           loop
-          onMountAutoFocus={(event) => {
-            event.preventDefault()
-            openerRef.current = openerOutsideMenus(currentFocusTarget()) ?? openerRef.current
-            rootRef.current?.focus({ preventScroll: true })
-          }}
-          onUnmountAutoFocus={(event) => event.preventDefault()}
-          onFocus={(event) => {
-            if (event.currentTarget.contains(event.target)) {
-              lastFocusRef.current = event.target
-            }
-          }}
           role="dialog"
           aria-label={t('auto.components.onboarding.OnboardingFlow.277ba45540', 'Orca onboarding')}
           aria-modal="true"
