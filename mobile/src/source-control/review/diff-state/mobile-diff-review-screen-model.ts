@@ -58,7 +58,8 @@ export type ReviewDiffState =
   | { kind: 'error'; itemKey: string; message: string }
 
 export type ComposerState =
-  | { mode: 'create'; lineNumber: number; noteId: string }
+  /** On `item`, which can leave the list while the note is written. */
+  | { mode: 'create'; item: MobileDiffReviewQueueItem; lineNumber: number; noteId: string }
   | { mode: 'edit'; comment: DiffComment }
 
 export type SendSheetState =
