@@ -10,7 +10,7 @@ import {
 } from '../../drafts/use-document-edit-draft'
 import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { triggerError } from '../../platform/haptics/haptics'
-import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
+import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { spacing } from '../../theme/mobile-theme'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { MobileFilePreviewSource } from './mobile-file-preview-request'
@@ -52,9 +52,8 @@ export function MobileFilePreviewEditDraft(props: {
 /** Where the preview's floating bars sit: above the keyboard while it is up. */
 export function useFilePreviewFloatingBarBottom(): number {
   const insets = useSafeAreaInsets()
-  const keyboardHeight = useKeyboardOcclusion()
   return resolveMarkdownFloatingActionsBottom({
-    keyboardLift: keyboardHeight,
+    keyboardLift: useWindowBottomKeyboardHeight(insets.bottom),
     restingBottom: insets.bottom + spacing.lg,
     liftedClearance: spacing.md
   })

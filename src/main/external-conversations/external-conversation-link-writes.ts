@@ -250,6 +250,7 @@ export function writeChatLink(
   const named = appName ?? found?.link.appName
   const link: ExternalConversationLink = {
     ...base,
+    ...(kept?.compacting ? { compacting: kept.compacting } : {}),
     ...(named ? { appName: named } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
     ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),

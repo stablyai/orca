@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import {
   formatMarkdownDocLink,
   getMarkdownDocCompletionTarget,

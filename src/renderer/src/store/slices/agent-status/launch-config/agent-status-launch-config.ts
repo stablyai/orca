@@ -1,14 +1,15 @@
 import { savedConversationAccount } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type { AppState } from '../../../types'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  conversationAgentOf,
+  customAgentIdOfLaunch
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -17,7 +18,7 @@ import {
   getLeafIdFromPaneKey,
   getTabIdFromPaneKey
 } from '../pane-authority/agent-status-pane-key-tab-binding'
-import { launchConfigsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
+import { launchConfigsEqual } from '#shared/agent-session/lifecycle/resume/agent-resume-record-equivalence'
 
 export function normalizeLaunchConfigRegistrationMetadata(
   paneKey: string,
@@ -153,7 +154,7 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? savedConversationAccount(record, args)
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
+  if (args.registry || !record?.launchConfig || record.agent !== conversationAgentOf(agentType)) {
     return args.registry
   }
   return args.launchAttested ||
@@ -195,7 +196,8 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  // Without its custom agent's id, the record would resume as plain Claude.
+  if (record?.launchConfig && !customAgentIdOfLaunch(record.launchConfig)) {
     const { launchConfig: _note, ...withoutNote } = record
     const launchConfig = savedConversationAccount(record, {
       agentType: record.agent,

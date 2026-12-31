@@ -1,7 +1,7 @@
 import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
-export type FileSearchSelectedTextProvider = () => string | null | undefined
-export const FILE_SEARCH_SELECTED_TEXT_MAX_CHARS = 2 * 1024
+type FileSearchSelectedTextProvider = () => string | null | undefined
+const FILE_SEARCH_SELECTED_TEXT_MAX_CHARS = 2 * 1024
 
 const LINE_FEED_CODE_UNIT = 10
 const CARRIAGE_RETURN_CODE_UNIT = 13

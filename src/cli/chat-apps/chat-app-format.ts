@@ -1,7 +1,7 @@
 // Shared output formatting for per-app chat CLI commands (`orca slack`, `orca lark`, ...).
-import type { CoreChatVerb } from '../../shared/connectors/chat-app-registry'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { formatFileSize } from '../../shared/text/format-bytes'
+import type { CoreChatVerb } from '#shared/connectors/chat-app-registry'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { formatFileSize } from '#shared/text/format-bytes'
 
 export type RefView = { ref: string; label: string }
 type MessageFile = { id: string; name: string; type?: string; size?: number }

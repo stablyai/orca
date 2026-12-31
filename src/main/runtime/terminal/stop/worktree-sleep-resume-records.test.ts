@@ -1,11 +1,16 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type {
   SleepingAgentLaunchConfig,
   SleepingAgentSessionRecord
 } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { syncCustomCliProcessConfigs } from '#shared/agent-status/process/custom-cli-process-registry'
 import type { PtyLaunchFacts } from '../launch/launch-evidence'
-import { captureWorktreeSleepResumeRecords } from './worktree-sleep-resume-records'
+import {
+  applyWorktreeSleepResumeRecords,
+  captureWorktreeSleepResumeRecords
+} from './worktree-sleep-resume-records'
 
 const WORKTREE_ID = 'repo-1::/workspace'
 const PANE_KEY = 'tab-1:11111111-1111-4111-8111-111111111111'
@@ -94,3 +99,75 @@ it('only keeps the account of the same conversation on host sleep without a held
     agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
   })
 })
+
+afterEach(() => {
+  syncCustomCliProcessConfigs([])
+})
+
+it.each([
+  {
+    pane: 'a live row',
+    rows: [{ ...tokenlessRow, agentType: 'claude-work' }],
+    launch: heldLaunch
+  },
+  {
+    pane: 'no row or launch',
+    rows: [],
+    launch: { incarnationId: null, launchEvidence: { kind: 'gone', incarnationId: null } }
+  }
+] satisfies { pane: string; rows: AgentStatusIpcPayload[]; launch: PtyLaunchFacts }[])(
+  'keeps a slept custom agent off the plain Claude login with $pane',
+  async ({ rows, launch }) => {
+    syncCustomCliProcessConfigs([
+      {
+        id: 'claude-work',
+        name: 'Claude Work',
+        command: 'claude',
+        args: [],
+        env: { CLAUDE_CONFIG_DIR: '/work' },
+        promptInjectionMode: 'argv',
+        hookPreset: 'claude-hooks'
+      }
+    ])
+    const saved: SleepingAgentSessionRecord = {
+      ...savedFirstSession,
+      launchConfig: { agentArgs: '', agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work' } }
+    }
+    const capture = await captureWorktreeSleepResumeRecords({
+      worktreeId: WORKTREE_ID,
+      paneKeysByPtyId: new Map([['pty-1', [PANE_KEY]]]),
+      launchByPtyId: new Map([['pty-1', launch]]),
+      readRowsForPane: () => rows,
+      readSavedRecord: async () => saved,
+      checkAgentPresence: null,
+      capturedAt: 30
+    })
+    const session = applyWorktreeSleepResumeRecords(
+      {
+        ...getDefaultWorkspaceSession(),
+        tabsByWorktree: {
+          [WORKTREE_ID]: [
+            {
+              id: 'tab-1',
+              ptyId: 'pty-1',
+              worktreeId: WORKTREE_ID,
+              title: 'Claude Work',
+              customTitle: null,
+              color: null,
+              sortOrder: 0,
+              createdAt: 1
+            }
+          ]
+        },
+        sleepingAgentSessionsByPaneKey: { [PANE_KEY]: saved }
+      },
+      capture,
+      ['pty-1']
+    )
+    expect(session?.sleepingAgentSessionsByPaneKey?.[PANE_KEY]).toMatchObject({
+      agent: 'claude',
+      origin: 'worktree-sleep',
+      launchConfig: { agentArgs: '', agentEnv: { ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work' } }
+    })
+  }
+)

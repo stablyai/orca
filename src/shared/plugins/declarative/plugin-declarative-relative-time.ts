@@ -20,7 +20,7 @@ export const pluginRelativeTimeCellSchema = lazyZodSchema(() =>
     })
     .strict()
 )
-export type PluginRelativeTimeUnit = 'second' | 'minute' | 'hour' | 'day'
+type PluginRelativeTimeUnit = 'second' | 'minute' | 'hour' | 'day'
 const UNIT_MS: [PluginRelativeTimeUnit, number][] = [
   ['day', 86_400_000],
   ['hour', 3_600_000],
@@ -29,7 +29,7 @@ const UNIT_MS: [PluginRelativeTimeUnit, number][] = [
 ]
 
 /** The largest whole unit for `diffMs` (negative is the past), as Intl.RelativeTimeFormat takes. */
-export function pluginRelativeTimeParts(diffMs: number): {
+function pluginRelativeTimeParts(diffMs: number): {
   value: number
   unit: PluginRelativeTimeUnit
 } {

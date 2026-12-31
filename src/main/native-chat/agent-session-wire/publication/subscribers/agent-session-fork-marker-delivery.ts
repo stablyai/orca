@@ -6,7 +6,7 @@ import type { SubscriberDeliveryPort } from './agent-session-subscriber-catch-up
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 
-export function watchForkSourceNames(refresh: (sources?: readonly string[]) => void): () => void {
+function watchForkSourceNames(refresh: (sources?: readonly string[]) => void): () => void {
   return sessionCrewChanges.subscribe((change) => {
     if (change.has('names') || change.has('records')) {
       refresh(change.recordIds)

@@ -6,7 +6,6 @@ import { getBrowserExtensionInstallStore } from '../installation/browser-extensi
 import { clearBrowserExtensionProfileSessionData } from './browser-extension-data-removal'
 
 const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
-const queuedThisRun = new Set<string>()
 let cleanup: Promise<void> | null = null
 
 function retiredProfilesPath(): string {
@@ -43,34 +42,17 @@ function writeRetiredProfiles(partitions: ReadonlySet<string>): void {
   }
 }
 
-/** Chromium keeps native settings databases open until quit, including unloaded extensions. */
-export async function retireBrowserExtensionProfileStorage(
-  sess: Electron.Session,
-  partition: string
-): Promise<void> {
-  try {
-    const pending = readRetiredProfiles()
-    pending.add(partition)
-    writeRetiredProfiles(pending)
-    queuedThisRun.add(partition)
-  } finally {
-    await clearBrowserExtensionProfileSessionData(sess)
-  }
-}
-
-/** Runs even with extensions off, before a newly launched process opens their settings databases. */
+/**
+ * Only earlier versions wrote this list; deleting a profile now queues its whole folder instead.
+ * Runs even with extensions off, before a newly launched process opens their settings databases.
+ */
 export function removeRetiredBrowserExtensionProfileStorage(): Promise<void> {
   cleanup ??= (async () => {
     const pending = readRetiredProfiles()
     for (const partition of pending) {
-      if (queuedThisRun.has(partition)) {
-        continue
-      }
       await clearBrowserExtensionProfileSessionData(session.fromPartition(partition))
-      // Preserve retirements queued while asynchronous storage clearing was running.
-      const current = readRetiredProfiles()
-      current.delete(partition)
-      writeRetiredProfiles(current)
+      pending.delete(partition)
+      writeRetiredProfiles(pending)
     }
   })()
   return cleanup

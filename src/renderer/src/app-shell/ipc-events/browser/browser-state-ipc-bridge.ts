@@ -10,8 +10,8 @@ import {
   isClientHostedBrowserSourcePage,
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'

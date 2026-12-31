@@ -1,6 +1,6 @@
 import type { Editor } from '@tiptap/core'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 
 export type RichMarkdownImageRuntimeContext = Omit<RuntimeFileOperationArgs, 'connectionId'> & {
@@ -43,7 +43,7 @@ type RichMarkdownImageStorage = {
   }
 }
 
-export type RichMarkdownImageNodeStorage = { runtimeContext?: unknown }
+type RichMarkdownImageNodeStorage = { runtimeContext?: unknown }
 
 function getRichMarkdownImageStorage(editor: Editor): RichMarkdownImageStorage {
   // SAFETY: the rich Markdown image extension owns and initializes this storage.

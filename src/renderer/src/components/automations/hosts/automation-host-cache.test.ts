@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { StableAutomationCatalogRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { StableAutomationCatalogRef } from '#shared/automations/ownership/automation-owner-ref'
 import { createAutomationHostCache } from './automation-host-cache'
 
 const SELF: StableAutomationCatalogRef = {

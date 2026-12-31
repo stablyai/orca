@@ -4,8 +4,8 @@ import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
   KeybindingOverrides
-} from '../../../../../shared/keybindings/types'
-import { isOlderKeybindingSnapshot } from '../../../../../shared/keybindings/keybinding-snapshot-generation'
+} from '#shared/keybindings/types'
+import { isOlderKeybindingSnapshot } from '#shared/keybindings/keybinding-snapshot-generation'
 
 const EMPTY_KEYBINDINGS: KeybindingOverrides = {}
 

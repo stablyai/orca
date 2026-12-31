@@ -13,14 +13,14 @@ import { PLUGIN_ICON_RULE_TEXT } from '../images/plugin-image-fields'
 
 export const PLUGIN_CUSTOM_EDITOR_LIMIT = 16
 
-export const PLUGIN_CUSTOM_EDITOR_PRIORITIES = ['default', 'option'] as const
+const PLUGIN_CUSTOM_EDITOR_PRIORITIES = ['default', 'option'] as const
 
 /** What the editor frame receives: the file's text, or its raw bytes. */
-export const PLUGIN_CUSTOM_EDITOR_CONTENT_KINDS = ['text', 'bytes'] as const
-export type PluginCustomEditorContentKind = (typeof PLUGIN_CUSTOM_EDITOR_CONTENT_KINDS)[number]
+const PLUGIN_CUSTOM_EDITOR_CONTENT_KINDS = ['text', 'bytes'] as const
+type PluginCustomEditorContentKind = (typeof PLUGIN_CUSTOM_EDITOR_CONTENT_KINDS)[number]
 
 /** Where the editor may run: `isolated` needs the desktop app's isolated frame. */
-export const PLUGIN_CUSTOM_EDITOR_FRAMES = ['any', 'isolated'] as const
+const PLUGIN_CUSTOM_EDITOR_FRAMES = ['any', 'isolated'] as const
 export type PluginCustomEditorFrame = (typeof PLUGIN_CUSTOM_EDITOR_FRAMES)[number]
 
 export const pluginCustomEditorContributionSchema = z

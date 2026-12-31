@@ -27,7 +27,7 @@ function isWritablePRCacheStore(store: OptionalPRCacheStore): store is HostPRCac
   return typeof store.setGitHubCache === 'function'
 }
 
-export function createWorkspaceCleanupPRBackfill(
+function createWorkspaceCleanupPRBackfill(
   store: HostPRCacheStore,
   runtime: HostPRBackfillRuntime,
   now: () => number = Date.now

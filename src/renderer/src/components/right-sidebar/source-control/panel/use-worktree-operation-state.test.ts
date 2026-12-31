@@ -9,12 +9,9 @@ import {
   setNativeChatComposerDraftStorageForTests
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { GitHistoryResult } from '../../../../../../shared/git/history/git-history-types'
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../../../shared/git/status/git-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHistoryResult } from '#shared/git/history/git-history-types'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
 import { useSourceControlCommitAction } from '../commit/use-commit-action'
 import { refreshGitStatusForWorktree } from '../sync/git-status-refresh'
 import { recordFailedRemoteAction } from '../sync/settle-worktree-notices'
