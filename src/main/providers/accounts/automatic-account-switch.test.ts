@@ -372,7 +372,8 @@ it.each([
   'manual',
   'restarted',
   'restarted, all spent',
-  'restarted, unreadable'
+  'restarted, unreadable',
+  'restarted, known full refused'
 ] as const)(
   'checks unread accounts once before giving up or picking one blind (%s)',
   async (scenario) => {
@@ -409,6 +410,10 @@ it.each([
         const full = makeReading('codex', 'c', { weekly: [100, NOW + HOUR], updatedAt: NOW })
         rateLimits['parts'].inactiveCodex.cache.set('c', full)
       }
+      if (scenario === 'restarted, known full refused') {
+        const old = { weekly: [100, NOW + 24 * HOUR] as const, updatedAt: NOW - HOUR }
+        rateLimits['parts'].inactiveCodex.cache.set('b', makeReading('codex', 'b', old))
+      }
       const pending = Promise.withResolvers<void>()
       const entered = Promise.withResolvers<void>()
       vi.mocked(fetchCodexRateLimits).mockImplementation(async (options) => {
@@ -422,6 +427,14 @@ it.each([
           scenario === 'restarted, unreadable'
         ) {
           throw new Error('offline')
+        }
+        if (scenario === 'restarted, known full refused') {
+          return {
+            ...makeReading('codex', id, { updatedAt: NOW }),
+            status: 'error',
+            error: 'limited',
+            usageMetadata: { failureKind: 'rate-limited' }
+          }
         }
         if (scenario === 'manual') {
           settings = { ...settings, activeCodexManagedAccountIdsByRuntime: { host: 'b', wsl: {} } }
@@ -482,7 +495,8 @@ it.each([
         fresh: ['b'],
         elapsed: ['b'],
         restarted: ['c'],
-        'restarted, unreadable': ['b']
+        'restarted, unreadable': ['b'],
+        'restarted, known full refused': ['c']
       }
       expect(moves).toEqual(moved[scenario] ?? [])
       if (scenario === 'fresh') {

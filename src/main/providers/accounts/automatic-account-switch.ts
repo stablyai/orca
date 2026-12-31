@@ -259,7 +259,8 @@ export async function switchAccountAfterLimit(
     }
     let next = await search()
     let reread: AutomaticAccountSwitchResult['reread']
-    const wait = Math.min(10_000, deadlineAt - deps.now())
+    // Leave time to select an account after a read that never answers.
+    const wait = Math.min(10_000, deadlineAt - deps.now() - 3_000)
     assertCurrent()
     const pending =
       !onward &&
