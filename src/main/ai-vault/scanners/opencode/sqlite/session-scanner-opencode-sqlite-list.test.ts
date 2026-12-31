@@ -64,10 +64,7 @@ function writeStore(dbPath: string, rows: readonly TestSessionRow[], withTaskTyp
   }
 }
 
-async function listedSessionIds(
-  agent: 'zcode' | 'opencode',
-  dbPath: string
-): Promise<string[]> {
+async function listedSessionIds(agent: 'zcode' | 'opencode', dbPath: string): Promise<string[]> {
   const issues: AiVaultScanIssue[] = []
   const candidates = await listOpenCodeSqliteSessions({
     dbPaths: [dbPath],
