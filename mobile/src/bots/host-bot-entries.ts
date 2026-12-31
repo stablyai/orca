@@ -286,6 +286,7 @@ export function drawHostBotEntries(
           offline,
           rows: [drawnHome, ...lines],
           own,
+          homeRow: home.row,
           workers: statusWorkers,
           pairedServerAsk: listing.pairedServerAskBotIds?.includes(bot.id) === true,
           agents: readersRows(home.row.agents ?? [], othersWork)

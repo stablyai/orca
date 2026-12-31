@@ -7,7 +7,10 @@ import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { botLatestTurn, restsOnFailedTurn } from '#shared/bots/sidebar/bot-search-status'
 import type { RuntimeWorktreeAgentRow } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
-import { getWorktreeDotStatus } from '../../worktree/workspace-list/workspace-list-ordering'
+import {
+  getWorktreeDotStatus,
+  getWorktreeStatus
+} from '../../worktree/workspace-list/workspace-list-ordering'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileBotRowFacts } from '../host-bot-row-facts'
 
@@ -19,6 +22,7 @@ export function hostBotActivity({
   offline,
   rows,
   own,
+  homeRow,
   workers,
   pairedServerAsk,
   agents
@@ -32,6 +36,7 @@ export function hostBotActivity({
   rows: readonly { row: { isActive?: boolean } }[]
   /** Its home's own status, without its workers'. */
   own: WorktreeStatus
+  homeRow: Worktree
   workers: readonly Worktree[]
   /** A paired server's prompt waits in its Home chat. */
   pairedServerAsk: boolean
@@ -60,12 +65,12 @@ export function hostBotActivity({
         failed,
         hostDown: Boolean(offline),
         itemsNeedYou,
-        // A workspace's dot is failed while another of its agents still works.
+        // A workspace's dot is failed while another of its agents still works; the host's plain status
+        // isn't, and leaves out agents gone quiet too long to count.
         workerStatuses: [
-          ...workers.map(getWorktreeDotStatus),
-          ...[...agents, ...workers.flatMap((worker) => worker.agents ?? [])].map(({ state }) =>
-            state === 'working' ? 'working' : 'inactive'
-          )
+          ...workers.flatMap((worker) => [getWorktreeDotStatus(worker), getWorktreeStatus(worker)]),
+          // The home's also counts other people's agents, so one of the reader's must be working.
+          ...(agents.some(({ state }) => state === 'working') ? [getWorktreeStatus(homeRow)] : [])
         ]
       })
   }
