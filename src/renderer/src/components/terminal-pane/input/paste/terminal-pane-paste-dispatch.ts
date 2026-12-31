@@ -59,7 +59,10 @@ type PasteTextIntoTerminalPaneArgs = {
   canContinue: () => boolean
   planOptions?: Pick<
     TerminalPasteTextOptions,
-    'forceBracketedPaste' | 'forceBracketedPasteForMultiline' | 'windowsInputRecordNewline'
+    | 'agentInForeground'
+    | 'forceBracketedPaste'
+    | 'forceBracketedPasteForMultiline'
+    | 'windowsInputRecordNewline'
   >
 }
 
@@ -88,7 +91,10 @@ export async function pasteTextIntoTerminalPane({
   const isHolding = (): boolean => transport?.isHoldingInput?.() === true
   return executeTerminalPastePlan(plan, {
     pasteText: (pasteText, pasteOptions) =>
-      pasteTerminalText(pane.terminal, pasteText, pasteOptions),
+      pasteTerminalText(pane.terminal, pasteText, {
+        ...pasteOptions,
+        agentInForeground: planOptions?.agentInForeground
+      }),
     writePty:
       ptyId !== null && !isHolding()
         ? (data, signal) => writeTerminalPastePtyInput(transport, data, inputKind, signal)

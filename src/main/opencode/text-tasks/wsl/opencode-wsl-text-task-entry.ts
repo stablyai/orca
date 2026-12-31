@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { SearchSubprocessLineAccumulator } from '../../../../shared/process-streams/search-subprocess-lines'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import { killSourceControlAgentProcess } from '../../../text-generation/execution/source-control-agent-termination'
 import { spawnSupervisedAgent } from '../../../text-generation/execution/source-control-supervised-agent-spawn'
 import {

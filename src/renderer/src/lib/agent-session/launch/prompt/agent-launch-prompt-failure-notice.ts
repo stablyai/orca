@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '../structured-agent-session-launch-label'
 import { copyAgentLaunchPrompt } from './copy-agent-launch-prompt'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 export function notifyAgentLaunchPromptNotSent(agent: TuiAgent, content?: string): void {
   const message = translate(

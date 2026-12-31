@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
-import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { isReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -18,8 +18,8 @@ import {
   markUpdaterSetupRegistered,
   pendingUpdaterSetupRegistration
 } from './updater-setup-registration'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'

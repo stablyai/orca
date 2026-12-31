@@ -1,6 +1,6 @@
-import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
-import { isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
-import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '../../../../../shared/file-access/files-runtime-capabilities'
+import { filePreviewForPath } from '#shared/file-preview/file-preview-kind'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
+import { TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import { bytesCustomEditorClaims } from '@/store/plugins/file-editors/plugin-custom-editors'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 

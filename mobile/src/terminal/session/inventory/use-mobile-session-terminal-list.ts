@@ -113,7 +113,7 @@ export function useMobileSessionTerminalList(
             for (const handle of webReadyHandlesRef.current) {
               if (shouldPrune(handle)) {
                 // Its pane remounts a new, empty document if the handle comes back.
-                terminalResume.forget(handle)
+                terminalResume.documentEmptied(handle)
               }
             }
             for (const cache of [

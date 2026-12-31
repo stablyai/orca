@@ -14,7 +14,7 @@ type SessionEditCommit = (
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
 ) => Promise<void>
 
-export type MovedPaneHistoryClaimResult = {
+type MovedPaneHistoryClaimResult = {
   sessionId: string | undefined
   /** Persists installed sibling restore ids so release builds find unstarted split panes from saved state. */
   persistSiblingRestoreBindings: () => Promise<void>

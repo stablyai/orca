@@ -30,16 +30,27 @@ export type PreservedBranchCleanupTarget = {
   pushTarget?: GitPushTarget
 }
 
-export async function forceDeletePreservedBranch(
-  targets: Map<string, PreservedBranchCleanupTarget>,
-  store: RuntimeStore,
-  worktreeSelector: string,
-  branchName: string,
-  expectedHead: string,
-  hostId: string | undefined,
-  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void,
+type PreservedBranchForceDelete = {
+  targets: Map<string, PreservedBranchCleanupTarget>
+  store: RuntimeStore
+  worktreeSelector: string
+  branchName: string
+  expectedHead: string
+  hostId: string | undefined
+  deleteTarget: (worktreeId: string, hostId?: ExecutionHostId) => void
   cleanupId?: string
-): Promise<ForceDeleteWorktreeBranchResult> {
+}
+
+export async function forceDeletePreservedBranch({
+  targets,
+  store,
+  worktreeSelector,
+  branchName,
+  expectedHead,
+  hostId,
+  deleteTarget,
+  cleanupId
+}: PreservedBranchForceDelete): Promise<ForceDeleteWorktreeBranchResult> {
   const removalTarget = parseExactWorktreeIdSelector(worktreeSelector)
   const normalizedHostId = parseExecutionHostId(hostId)?.id
   const exactTarget = removalTarget

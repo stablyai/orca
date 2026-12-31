@@ -30,7 +30,7 @@ export type CustomCliAgentFormState = {
   iconUrl: string
 }
 
-export type BuiltInCliProfilePreset = {
+type BuiltInCliProfilePreset = {
   key: string
   label: string
   name: string
@@ -141,6 +141,7 @@ export function parseCustomCliAgentForm(
   derivedId: string,
   otherIds: readonly string[],
   t: Translate,
+  platform: NodeJS.Platform,
   initial?: CustomCliAgentConfig | null
 ): { ok: true; data: CustomCliAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
@@ -219,7 +220,7 @@ export function parseCustomCliAgentForm(
     id,
     name,
     command,
-    args: parseCustomAcpArgsText(form.argsText),
+    args: parseCustomAcpArgsText(form.argsText, platform),
     ...(form.detectCmd.trim() ? { detectCmd: form.detectCmd.trim() } : {}),
     ...(form.expectedProcess.trim() ? { expectedProcess: form.expectedProcess.trim() } : {}),
     ...(Object.keys(env).length > 0 ? { env } : {}),

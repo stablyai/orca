@@ -1,9 +1,9 @@
 import type { SidebarInputsReadResult } from '#shared/sidebar-list/feed/sidebar-inputs-feed-contract'
 
 /** A multi-page batch stays readable this long after its last page read. */
-export const FEED_PIN_IDLE_MS = 30_000
-export const FEED_PIN_MAX_BYTES = 16 * 1024 * 1024
-export const FEED_PIN_MAX_BATCHES = 8
+const FEED_PIN_IDLE_MS = 30_000
+const FEED_PIN_MAX_BYTES = 16 * 1024 * 1024
+const FEED_PIN_MAX_BATCHES = 8
 
 type Pin = { pages: readonly SidebarInputsReadResult[]; bytes: number; expiresAt: number }
 

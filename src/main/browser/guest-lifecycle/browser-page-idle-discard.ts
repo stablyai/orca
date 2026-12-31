@@ -22,7 +22,7 @@ import {
 } from '../../power/system-power-lifecycle'
 
 /** Clock injection keeps policy tests independent of wall time and shared clock heuristics. */
-export function createBrowserPageIdleDiscard(sources: {
+function createBrowserPageIdleDiscard(sources: {
   now: () => number
   awake: () => boolean
   subscribe: (changed: () => void) => () => void

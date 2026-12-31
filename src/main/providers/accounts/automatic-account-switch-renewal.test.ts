@@ -1,3 +1,4 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { CodexResetCreditCoordinator } from '../../codex-accounts/reset-credits/codex-reset-credit-coordinator'
 import { buildCodexResetCreditExpectedScope } from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
@@ -15,19 +16,19 @@ import { standingRefusals } from './account-refusals'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
-} from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import { makeReading, retryCases } from './automatic-switch.test-fixture'
 import { resolveNextHostAccount } from './next-account-resolution'
-import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import * as fbCd from '#shared/settings/account-fallback-cooldowns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as telemetryClient from '../../telemetry/client'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import * as resume from '../../codex/history/resume/codex-resume-account-eligibility'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
+import { acceptOnB, createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
 vi.mock('../../rate-limits/providers/codex/codex-fetcher', () => ({
   fetchCodexRateLimits: vi.fn(async () => null)
@@ -490,6 +491,27 @@ describe('provider-dated marks after an early reset', () => {
   })
 })
 
+// a is the limited account, where the usage comes back; c is one more that works.
+it.each(['c', 'a'])('goes on to %s when a Claude account has no plan', async (last) => {
+  const t = await start('claude', last === 'c' ? ['a', 'b', 'c'] : ['a', 'b'], 'a', {})
+  await t.stop(SESSION, NOW + 3 * HOUR, NOW)
+  await acceptOnB(t)
+  t.setOpenWork(() => t.active() === 'c')
+  await t.stop(SESSION, 'no-plan', NOW + 4000, false, 'second', true)
+  const root = agentJournalItemKey({ provider: 'orca', clientMessageId: 'usage-limited' })
+  const wait = await t.onwardWait(last)
+  expect(wait).toEqual([root, root, last === 'c' ? 'held' : NOW + 3 * HOUR])
+  expect(t.sends()).toBe(1)
+  t.setOpenWork(() => false)
+  if (last === 'a') {
+    t.setClock(NOW + 3 * HOUR + 150_000)
+  }
+  await t.sweep()
+  await eventually(() => expect(t.sends()).toBe(2))
+  expect(t.settings().claudeManagedAccounts[1]).not.toHaveProperty('signedOutAt')
+  expect(t.marks()).toMatchObject({ 'v1:m:b:all': NOW + 4000 + DAY })
+})
+
 it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count, unnamed) => {
   const batch = scenario === 'fresh chat joins'
   const hand = scenario === 'person picked'
@@ -505,11 +527,7 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   }
   const resetAt = unnamed ? unnamed.hours && NOW + unnamed.hours * HOUR : end
   await t.stop(SESSION, resetAt, NOW, !unnamed)
-  t.enable()
-  await t.sweep()
-  await eventually(() => expect(t.sends()).toBe(1))
-  await t.acceptLast(SESSION)
-  t.setClock(NOW + 5000)
+  await acceptOnB(t)
   if (batch) {
     await t.attachOn('session-b', 'b')
   }
@@ -559,6 +577,10 @@ it.each(retryCases)('retries %s when %s', async (provider, scenario, used, count
   await t.sweep()
   expect(t.active()).toBe('a')
   expect(t.sends()).toBe(2)
+  if (scenario === 'b signs out') {
+    const turn = agentJournalItemKey({ provider: 'orca', clientMessageId: 'second' })
+    expect(await t.host.usageLimitContinue.awaitLimitSwitch(SESSION, turn)).toBe('moved')
+  }
   if (scenario === 'host moved') {
     await t.acceptLast(SESSION)
     t.setClock(NOW + 10_000)

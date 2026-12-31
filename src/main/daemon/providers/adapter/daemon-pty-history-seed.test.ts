@@ -12,6 +12,7 @@ import { DaemonServer } from '../../server/daemon-server'
 import { getDaemonSocketPath } from '../../launch/daemon-spawner'
 import type { SubprocessHandle } from '../../sessions/session-subprocess-handle'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
+import { DaemonPtySessionProbes } from './daemon-pty-session-probes'
 
 const failingRename = vi.hoisted((): { endsWith: string | null } => ({ endsWith: null }))
 vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => {
@@ -28,6 +29,7 @@ vi.mock('#shared/file-write/windows-retry-file-operations', async (original) => 
 function controllableSubprocess(): {
   handle: SubprocessHandle
   emit: (data: string) => void
+  end: () => void
 } {
   let onDataCb: ((data: string) => void) | null = null
   let onExitCb: ((code: number) => void) | null = null
@@ -36,6 +38,7 @@ function controllableSubprocess(): {
     emit(data: string) {
       onDataCb?.(data)
     },
+    end: exit,
     handle: {
       pid: 45109,
       getForegroundProcess: () => null,
@@ -62,6 +65,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
   let adapter: DaemonPtyAdapter | undefined
 
   afterEach(async () => {
+    vi.restoreAllMocks()
     adapter?.dispose()
     await server?.shutdown()
     if (dir) {
@@ -70,11 +74,12 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
   })
 
   /** Every restart also ends the terminal host, as a crash or a computer restart does. */
-  function restartableHost() {
+  function restartableHost(version: { protocolVersion?: number } = {}) {
     const root = mkdtempSync(join(tmpdir(), 'orca-history-restart-'))
     dir = root
     const historyPath = join(root, 'history')
     let shell = controllableSubprocess()
+    let started = 0
     let runs = 0
     let openApp = (): DaemonPtyAdapter => adapter!
     const restart = async (): Promise<DaemonPtyAdapter> => {
@@ -85,21 +90,32 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       const socketPath = getDaemonSocketPath(runDir)
       const tokenPath = join(runDir, 'daemon.token')
       server = new DaemonServer({
+        ...version,
         socketPath,
         tokenPath,
-        spawnSubprocess: () => (shell = controllableSubprocess()).handle,
+        spawnSubprocess: () => {
+          started += 1
+          return (shell = controllableSubprocess()).handle
+        },
         hostTerminalLedgerDir: join(runDir, 'terminals')
       })
       await server.start()
-      openApp = () => (adapter = new DaemonPtyAdapter({ socketPath, tokenPath, historyPath }))
+      openApp = () =>
+        (adapter = new DaemonPtyAdapter({ ...version, socketPath, tokenPath, historyPath }))
       return openApp()
+    }
+    const pausePane = async ({ endsLate = false } = {}): Promise<void> => {
+      if (endsLate) {
+        shell.handle.kill = () => {}
+      }
+      await adapter!.shutdown('pane', { keepHistory: true, immediate: !endsLate })
     }
     const printAndSleep = async (text: string): Promise<void> => {
       shell.emit(`${text}\r\n`)
       await expect
         .poll(async () => (await adapter!.getBufferSnapshot('pane'))?.data ?? '')
         .toContain(text)
-      await adapter!.shutdown('pane', { keepHistory: true, immediate: true })
+      await pausePane()
     }
     /** The app dies; the terminal host and its shells live on. */
     const crashApp = (): DaemonPtyAdapter => {
@@ -110,6 +126,9 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       restart,
       crashApp,
       print: (text: string) => shell.emit(text),
+      endShell: () => shell.end(),
+      shellCount: () => started,
+      pausePane,
       printAndSleep,
       historyPath
     }
@@ -236,7 +255,44 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     expect(existsSync(historyFolder)).toBe(false)
   })
 
-  it('saves old and new output after a slept pane with damaged files wakes, and keeps the old while it cannot', async () => {
+  it.each([
+    ['', undefined, 2],
+    // It starts an empty shell first and replaces it.
+    [' on a terminal host without attach-only', 30, 3]
+  ])(
+    'keeps every old row when a slept shell ends while its pane wakes%s',
+    async (_, protocolVersion, shells) => {
+      const { restart, print, pausePane, endShell, shellCount, historyPath } = restartableHost({
+        protocolVersion
+      })
+      const pane = { sessionId: 'pane', cols: 80, rows: 24 }
+      const app = await restart()
+      await app.spawn({ ...pane, isNewSession: true })
+      const rows = Array.from({ length: 1500 }, (_row, i) => `ROW-${i}-`)
+      print(rows.map((row) => `${row}\r\n`).join(''))
+      await pausePane({ endsLate: true })
+
+      const ask = DaemonPtySessionProbes.prototype.getAppliedSize
+      vi.spyOn(DaemonPtySessionProbes.prototype, 'getAppliedSize').mockImplementationOnce(
+        async function (this: DaemonPtySessionProbes, id) {
+          const size = await ask.call(this, id)
+          endShell()
+          return size
+        }
+      )
+      const woken = await app.spawn(pane)
+      expect(woken.isReattach).toBeUndefined()
+      expect(woken.coldRestore?.scrollback.match(/ROW-\d+-/g)).toEqual(rows)
+      expect(shellCount()).toBe(shells)
+
+      print('AFTER-WAKE\r\n')
+      await pausePane()
+      const saved = await new HistoryReader(historyPath).detectColdRestore('pane')
+      expect(saved?.snapshotAnsi.match(/ROW-\d+-|AFTER-WAKE/g)).toEqual([...rows, 'AFTER-WAKE'])
+    }
+  )
+
+  it('saves old and new output after a slept pane with damaged files wakes, and keeps the shell while it cannot', async () => {
     dir = mkdtempSync(join(tmpdir(), 'orca-damaged-wake-'))
     const socketPath = getDaemonSocketPath(dir)
     const tokenPath = join(dir, 'daemon.token')
@@ -278,12 +334,15 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
     appendFileSync(join(files, 'output.log'), Buffer.alloc(64, 7))
     failingRename.endsWith = 'checkpoint.json'
     await adapter.spawn(pane)
-    expect(await printAndSleep('LOST-OUTPUT')).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
+    // Sleeping now would end the shell with its newest output in no file.
+    await expect(printAndSleep('HELD-OUTPUT')).rejects.toThrow('could not be written')
+    expect(
+      JSON.stringify(await new HistoryReader(historyPath).detectColdRestoreState('pane'))
+    ).toMatch(/ROW-0-.*FIRST-OUTPUT.*SECOND-OUTPUT/)
 
     failingRename.endsWith = null
-    await adapter.spawn(pane)
     expect(await printAndSleep('THIRD-OUTPUT')).toMatch(
-      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*THIRD-OUTPUT/
+      /ROW-0-.*ROW-2999-.*FIRST-OUTPUT.*SECOND-OUTPUT.*HELD-OUTPUT.*THIRD-OUTPUT/
     )
   })
 

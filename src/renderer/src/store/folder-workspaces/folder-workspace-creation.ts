@@ -12,8 +12,10 @@ import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runt
 import { formatFolderWorkspaceCreateError } from '../../lib/workspace/paths/folder-workspace-path-status'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { holdCreatedSidebarWorkspace } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
-import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
-import { mergeCreatedFolderWorkspace } from './folder-workspace-catalog'
+import {
+  createLocalFolderWorkspaceHostResolver,
+  mergeCreatedFolderWorkspace
+} from './folder-workspace-catalog'
 import { selectFolderWorkspaces } from '../workspaces/catalog/workspace-record-fields'
 
 export function createFolderWorkspaceCreateAction(
@@ -68,7 +70,7 @@ export function createFolderWorkspaceCreateAction(
       const ownedWorkspace = adoptFromEndpoint(target, {
         kind: 'folderWorkspace',
         row: workspace,
-        resolveOwnHostId: (row) => getFolderWorkspaceHostId(row, projectGroups)
+        resolveOwnHostId: createLocalFolderWorkspaceHostResolver(projectGroups)
       })
       set((s) => ({
         folderWorkspaces: mergeCreatedFolderWorkspace(

@@ -4,7 +4,7 @@ import type {
   OrchestrationSendResult,
   OrchestrationUnsentResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
@@ -17,7 +17,7 @@ import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
-import { peopleTurnIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
@@ -188,7 +188,7 @@ async function admitBotRequestMail(
     depth: chain.depth,
     askers: requestAskersOf(acting.turn),
     askedBy: requestAskedBy(acting.turn),
-    isFor: peopleTurnIsFor(acting.turn),
+    isFor: turnsWorkIsFor(acting.turn),
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),
@@ -203,7 +203,9 @@ async function admitBotRequestMail(
     rootKey: chain.rootKey ?? `send:${randomUUID()}`,
     // A send is keyed by the chat it lands in: only this same send to that chat again is a duplicate;
     // a new request to a bot the chain reached is delivered.
-    ...(sendTurn ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params) } : {}),
+    ...(sendTurn
+      ? { sendKey: botRequestSendKey(sendTurn, target, landsIn, purpose, params, item?.uid) }
+      : {}),
     toBotId: target.id,
     purpose
   }

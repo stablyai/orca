@@ -11,10 +11,12 @@ import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { projectViewCacheKeyTarget, projectViewSourceScope } from '../cache/cache-identity'
 import { applyRowPatch, optimisticFieldValueFromMutation } from './project-cache'
 import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
+import type { createProjectFieldWriteActivity } from './project-field-write-activity'
 
 export function createProjectFieldActions(
   set: AppStoreSet,
-  get: AppStoreGet
+  get: AppStoreGet,
+  fieldWrites: ReturnType<typeof createProjectFieldWriteActivity>
 ): Pick<GitHubSlice, 'updateProjectFieldValue' | 'clearProjectFieldValue'> {
   // Serialize each field so rapid board moves reach GitHub in user order.
   type FieldWrite = {
@@ -118,8 +120,9 @@ export function createProjectFieldActions(
     value: GitHubProjectFieldMutationValue | null
   ): Promise<GitHubProjectMutationResult> => {
     const table = get().projectViewCache[cacheKey]?.data
+    const sourceScope = projectViewSourceScope(projectViewCacheKeyTarget(cacheKey))
     const key = JSON.stringify([
-      projectViewSourceScope(projectViewCacheKeyTarget(cacheKey)),
+      sourceScope,
       githubProjectHost(table?.project.host).toLowerCase(),
       table?.project.id ?? cacheKey,
       rowId,
@@ -140,10 +143,12 @@ export function createProjectFieldActions(
       write.confirmed = current
     }
     write.baselineViewsByCache.set(cacheKey, table?.selectedView)
+    const finishWrite = table ? fieldWrites.beginWrite(sourceScope, table.project) : undefined
     const request = mutate(cacheKey, rowId, fieldId, value, write)
     write.tail = request
     pending.set(key, write)
     const cleanup = (): void => {
+      finishWrite?.()
       if (pending.get(key)?.tail === request) {
         pending.delete(key)
       }

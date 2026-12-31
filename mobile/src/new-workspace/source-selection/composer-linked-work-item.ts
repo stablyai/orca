@@ -1,6 +1,7 @@
-import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
-import { getLinearIssueWorkspaceName } from '../../../../src/shared/workspace/naming/workspace-name'
-import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import { getLinearIssueWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
+import type { JiraIssue } from '#shared/jira/jira-types'
 import {
   buildGitHubWorkspaceSource,
   buildGitLabWorkspaceSource,
@@ -9,16 +10,16 @@ import {
   buildWorkspaceSourceSelection,
   getWorkspaceSourceName,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../src/shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 
 type JiraIssueSource = Pick<JiraIssue, 'key' | 'title' | 'url'>
-import { resolveComposerBranchPick as resolveSharedComposerBranchPick } from '../../../../src/shared/new-workspace/composer-branch-selection'
+import { resolveComposerBranchPick as resolveSharedComposerBranchPick } from '#shared/new-workspace/composer-branch-selection'
 import type {
   MobileComposerCreateSelection,
   SmartNameSelection
 } from './mobile-composer-source-types'
-import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
-import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '../../../../src/shared/worktree/types'
+import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '#shared/new-workspace/workspace-source'
+import type { GitPushTarget as WorkspaceCreateGitPushTarget } from '#shared/worktree/types'
 
 export function buildGitHubLinkedWorkItem(item: {
   type: 'issue' | 'pr'
@@ -78,8 +79,11 @@ export function buildJiraLinkedWorkItem(issue: JiraIssueSource): MobileLinkedWor
   return buildJiraWorkspaceSource(issue)
 }
 
-export function resolveJiraAutoName(issue: JiraIssueSource): string {
-  return getWorkspaceSourceName(buildJiraWorkspaceSource(issue)).seedName
+export function resolveJiraAutoName(
+  issue: JiraIssueSource,
+  jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
+): string {
+  return getWorkspaceSourceName(buildJiraWorkspaceSource(issue), { jiraIssueKeyCasing }).seedName
 }
 
 export function buildSmartNameSelection(args: {
@@ -129,7 +133,7 @@ export function resolveComposerCreateSelection(args: {
   return branchName ? { kind: 'new-branch', branchName } : null
 }
 
-export type ComposerBranchPick = {
+type ComposerBranchPick = {
   base: { baseBranch: string; branchNameOverride?: string }
   reuseEligibleBranch: string | null
   reuseSelectedBranch: boolean

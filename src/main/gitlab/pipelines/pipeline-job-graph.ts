@@ -6,7 +6,7 @@ import {
   GitLabIncompletePaginationError
 } from '../requests/gitlab-paginated-list'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
-import type { ProjectRef } from '../projects/project-ref-parser'
+import { stripGitLabSubfolder, type ProjectRef } from '../projects/project-ref-parser'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import { isSameGitLabProjectRef } from '#shared/gitlab/gitlab-project-ref'
 
@@ -84,6 +84,11 @@ function mapBridgeAsJob(raw: GitLabRawBridge, pipelineId: number): GitLabPipelin
   }
 }
 
+/** GitLab returns jobs newest first; ascending ids follow the pipeline's stages. */
+function inCreationOrder<T extends { id?: number }>(jobs: T[]): T[] {
+  return jobs.sort((a, b) => (a.id ?? 0) - (b.id ?? 0))
+}
+
 async function fetchPipelineJobList(
   repoPath: string,
   projectRef: ProjectRef,
@@ -103,7 +108,7 @@ async function fetchPipelineJobList(
     signal
   )
   const jobProjectRef = isSameGitLabProjectRef(projectRef, mrProjectRef) ? undefined : projectRef
-  return jobs.map((job) => mapPipelineJob(job, pipelineId, jobProjectRef))
+  return inCreationOrder(jobs).map((job) => mapPipelineJob(job, pipelineId, jobProjectRef))
 }
 
 async function fetchPipelineBridges(
@@ -115,7 +120,7 @@ async function fetchPipelineBridges(
   localGitOptions: LocalGitExecOptions,
   signal: AbortSignal
 ): Promise<GitLabRawBridge[]> {
-  return fetchAllGitLabPages<GitLabRawBridge>(
+  const bridges = await fetchAllGitLabPages<GitLabRawBridge>(
     repoPath,
     mrProjectRef,
     `projects/${encodedProject(projectPath)}/pipelines/${pipelineId}/bridges`,
@@ -123,6 +128,7 @@ async function fetchPipelineBridges(
     localGitOptions,
     signal
   )
+  return inCreationOrder(bridges)
 }
 
 function childPipelineTarget(
@@ -143,9 +149,9 @@ function childPipelineTarget(
       const url = new URL(webUrl)
       const marker = url.pathname.indexOf('/-/pipelines/')
       if (marker > 0) {
-        const projectRef = resolveGitLabRemoteProjectPath(
+        const candidate = resolveGitLabRemoteProjectPath(
           {
-            host: url.host || parentProjectRef.host,
+            host: parentProjectRef.host,
             path: url.pathname.slice(1, marker).replace(/\/$/, '')
           },
           webUrl,
@@ -153,6 +159,10 @@ function childPipelineTarget(
           connectionId,
           localGitOptions
         )
+        const projectRef =
+          !candidate.subfolder && parentProjectRef.subfolder
+            ? stripGitLabSubfolder(candidate, parentProjectRef.subfolder)
+            : candidate
         if (projectRef.path) {
           return { projectRef, pipelineId: childId }
         }
@@ -227,7 +237,8 @@ export async function fetchPipelineJobs(
 
   const childTargets: { projectRef: ProjectRef; pipelineId: number }[] = []
   const seenChildIds = new Set<number>()
-  for (const bridge of bridges) {
+  // Past the cap, the newest children are the ones to expand.
+  for (const bridge of bridges.toReversed()) {
     const target = childPipelineTarget(bridge, repoPath, projectRef, connectionId, localGitOptions)
     if (!target || seenChildIds.has(target.pipelineId)) {
       continue
@@ -238,6 +249,7 @@ export async function fetchPipelineJobs(
       break
     }
   }
+  childTargets.reverse()
 
   const childJobBatches = await mapWithConcurrencyLimit(
     childTargets,

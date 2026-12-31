@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
@@ -19,17 +19,18 @@ import {
 } from './session-exit-teardown'
 import type { SessionOptions } from './session-options'
 import { WslShellExitMarkerScanner } from './session-wsl-shell-exit-marker'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { randomUUID } from 'node:crypto'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
 
 import type {
   SessionState,
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
+import type { ReplySnapshotOptions } from '../emulation/reply-sized-snapshot'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+import type { TerminalExitCause } from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
   readonly sessionId: string
@@ -220,7 +221,7 @@ export class Session extends SessionProcessInspection {
     this.producerPause.release({ resume: true, reason: 'released' })
   }
 
-  getSnapshot(opts: { scrollbackRows?: number } = {}): TerminalSnapshot | null {
+  getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     this.startupIngress.snapshotBarrier()
     return this.output.getSnapshot(opts)
   }
@@ -239,7 +240,7 @@ export class Session extends SessionProcessInspection {
       : this.output.takePendingOutput(
           includeSnapshot,
           includeSnapshot && opts.teardownSnapshot === true ? this.prepareForFinalSnapshot() : '',
-          () => this.getSnapshot(),
+          (besideBytes) => this.getSnapshot({ besideBytes }),
           opts.overflowTail
         )
   getCwd = (): string | null => this.output.getCwd()

@@ -1,12 +1,12 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type {
   AgentStatusEntry,
   AgentStatusState
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export function makeRepo(): Repo {
   return {

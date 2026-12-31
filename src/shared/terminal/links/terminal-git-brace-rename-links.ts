@@ -4,12 +4,18 @@ const SUMMARY_PREFIXES = [' rename ', ' copy ']
 const SUMMARY_SIMILARITY = / \(\d+%\)$/
 const STAT_SUFFIX = /^ \| +(?:\d+(?: [+-]*)?|Bin(?: .*)?)$/
 // Why spaces: git separates `--numstat` fields with tabs, but a terminal only moves the cursor, so its rows hold blanks.
-const NUMSTAT_PREFIX = /^((?:-|\d+)[\t ]+)(?:-|\d+)[\t ]+/
+export const GIT_NUMSTAT_PREFIX = /^((?:-|\d+)[\t ]+)(?:-|\d+)[\t ]+/
 const SUMMARY_MODE_PREFIX = /^ (?:(?:create|delete) mode \d{6}|mode change \d{6} => \d{6}) /
 
 // Why: git prints a stat or summary path field as `prefix{old => new}suffix` when both paths share
 // directories (diff.c pprint_rename); the field may contain spaces, so read it by the line's shape.
 function readGitPathField(lineText: string): { start: number; field: string } | null {
+  // Only --numstat puts the path last, with no alignment padding after it.
+  const numstat = GIT_NUMSTAT_PREFIX.exec(lineText)
+  if (numstat) {
+    const start = numstat[0].length
+    return start < lineText.length ? { start, field: lineText.slice(start) } : null
+  }
   const line = lineText.trimEnd()
   const summaryPrefix = SUMMARY_PREFIXES.find((prefix) => line.startsWith(prefix))
   if (summaryPrefix) {
@@ -18,7 +24,7 @@ function readGitPathField(lineText: string): { start: number; field: string } | 
       ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
       : null
   }
-  const fieldPrefix = (NUMSTAT_PREFIX.exec(line) ?? SUMMARY_MODE_PREFIX.exec(line))?.[0]
+  const fieldPrefix = SUMMARY_MODE_PREFIX.exec(line)?.[0]
   if (fieldPrefix) {
     return { start: fieldPrefix.length, field: line.slice(fieldPrefix.length) }
   }
@@ -86,7 +92,7 @@ function renameBraces(field: string): { open: number; arrow: number; close: numb
 
 // Why: `cksum`, `sum` and `wc` also print two numbers and a name, but only git's tabs put both next fields on tab stops.
 function isUntabbedNumstatRow(lineText: string): boolean {
-  const match = NUMSTAT_PREFIX.exec(lineText)
+  const match = GIT_NUMSTAT_PREFIX.exec(lineText)
   return (
     match !== null &&
     !match[0].includes('\t') &&

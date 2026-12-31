@@ -8,8 +8,13 @@ import {
 import type { RepoUpdate as RepoUpdateParams } from './repo-params'
 import {
   SETUP_AGENT_STARTUP_POLICIES,
-  type SetupAgentStartupPolicy
+  type HookSettingsChange
 } from '../../workspace-setup/orca-yaml-hook-types'
+import {
+  HOOK_COMMAND_SOURCE_POLICIES,
+  ImportedSetupSchema,
+  SETUP_RUN_POLICIES
+} from '../../workspace-setup/hooks/workspace-hook-settings-schema'
 import type { ExternalWorktreeImportBase } from '../../worktree/visibility/external-worktree-inbox'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
@@ -23,14 +28,11 @@ import {
 } from '../../worktree/visibility/visibility-sources'
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
+import { sanitizeRepoUpstream } from '../../repository/repo-row-normalization'
 
 type RepoUpdateField = keyof z.infer<typeof RepoUpdateParams>['updates']
 
-type RepoUpdateValues = Repo &
-  ExternalWorktreeImportBase & {
-    /** Changes this one hook setting, keeping the rest of the saved row's. */
-    setupAgentStartupPolicy?: SetupAgentStartupPolicy
-  }
+type RepoUpdateValues = Repo & ExternalWorktreeImportBase & HookSettingsChange
 
 type ClearedByNull =
   | 'projectGroupOrder'
@@ -82,24 +84,6 @@ const finiteNumber: FieldCheck = (value) => (Number.isFinite(value) ? value : un
 const stringList: FieldCheck = (value) =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string') ? value : undefined
 
-export function sanitizeRepoUpstream(value: unknown): Repo['upstream'] | undefined {
-  if (value === null) {
-    return null
-  }
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const candidate = value as { owner?: unknown; repo?: unknown; host?: unknown }
-  const owner = typeof candidate.owner === 'string' ? candidate.owner.trim() : ''
-  const repo = typeof candidate.repo === 'string' ? candidate.repo.trim() : ''
-  if (!owner || !repo) {
-    return undefined
-  }
-  // Preserve upstream host identity to distinguish GHES forks from same-named github.com repos.
-  const host = typeof candidate.host === 'string' ? candidate.host.trim() : ''
-  return host ? { owner, repo, host } : { owner, repo }
-}
-
 /** `null`: not checked here, because the store resolves it against the saved row or takes it as is. */
 export const REPO_UPDATE_CHECKS = {
   displayName: null,
@@ -107,7 +91,12 @@ export const REPO_UPDATE_CHECKS = {
   repoIcon: dropUnless(sanitizeRepoIcon),
   upstream: dropUnless(sanitizeRepoUpstream),
   hookSettings: null,
+  setupRunPolicy: dropUnless(oneOf(SETUP_RUN_POLICIES)),
   setupAgentStartupPolicy: dropUnless(oneOf(SETUP_AGENT_STARTUP_POLICIES)),
+  commandSourcePolicy: dropUnless(oneOf(HOOK_COMMAND_SOURCE_POLICIES)),
+  setupScript: dropUnless(string),
+  archiveScript: dropUnless(string),
+  importedSetup: dropUnless((value) => ImportedSetupSchema.safeParse(value).data),
   // Throws, so the whole update is refused.
   editorFormatter: clearable((value) => editorFormatterSchema.parse(value)),
   worktreeBaseRef: (value) => (value === null ? undefined : clearable(string)(value)),

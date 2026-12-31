@@ -11,7 +11,7 @@ export function markMobileNativeChatInputStale(terminal: string): void {
   staleInputTerminals.add(terminal)
 }
 
-export function isMobileNativeChatInputStale(terminal: string): boolean {
+function isMobileNativeChatInputStale(terminal: string): boolean {
   return staleInputTerminals.has(terminal)
 }
 

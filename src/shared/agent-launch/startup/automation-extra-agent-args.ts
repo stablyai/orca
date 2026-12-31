@@ -18,7 +18,7 @@ import {
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_DISPLAY_NAMES } from '../catalog/tui-agent-display-names'
 
-export const EXTRA_AGENT_ARGS_MAX_BYTES = 4096
+const EXTRA_AGENT_ARGS_MAX_BYTES = 4096
 export const EXTRA_AGENT_ARGS_HOST_UPDATE_REQUIRED =
   'Update Orca on this host to use extra arguments.'
 export const EXTRA_AGENT_ARGS_REQUIRE_FRESH_SESSION =
@@ -142,11 +142,11 @@ function extraAgentArgsFailure(
   return { ok: false, error, errorCode, ...(params ? { errorParams: params } : {}) }
 }
 
-export type ParsedExtraAgentArgs =
+type ParsedExtraAgentArgs =
   | { ok: true; tokens: string[]; kinds: ReadonlySet<ExtraAgentArgKind> }
   | ExtraAgentArgsFailure
 
-export type MergedAgentArgs = { ok: true; agentArgs: string } | { ok: false; error: string }
+type MergedAgentArgs = { ok: true; agentArgs: string } | { ok: false; error: string }
 
 /** Saved extras as the launch sees them; whitespace-only text means none. */
 export function hasExtraAgentArgs(value: string | null | undefined): value is string {

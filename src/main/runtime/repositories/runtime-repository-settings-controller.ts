@@ -3,6 +3,10 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { isRepoHidden } from '../../../shared/project/catalog/hidden-projects'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RepoUpdate } from '../../../shared/rpc-contract/projects/repo-update'
+import {
+  applyHookSettingsChange,
+  takeHookSettingsChange
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -91,7 +95,7 @@ export class RuntimeRepositorySettingsController {
     const store = this.requireStore()
     const repo = await this.deps.resolveRepo(repoSelector)
     assertWslMoveRepoWritable(store, repo)
-    const { setupAgentStartupPolicy, ...rowUpdates } = updates
+    const { change, rest: rowUpdates } = takeHookSettingsChange(updates)
     const sanitizedUpdates = omitUndefined(rowUpdates)
     if ('worktreeBasePath' in updates && updates.worktreeBasePath === undefined) {
       sanitizedUpdates.worktreeBasePath = undefined
@@ -99,23 +103,18 @@ export class RuntimeRepositorySettingsController {
     if ('worktreeBaseRef' in updates && updates.worktreeBaseRef === undefined) {
       sanitizedUpdates.worktreeBaseRef = undefined
     }
-    const buildSetupHookSettings = setupAgentStartupPolicy
-      ? (await import('../../../shared/workspace-setup/repo-hook-settings-defaults'))
-          .buildSetupAgentStartupHookSettings
-      : null
     const write = (proven: Pick<Repo, 'folderUpgradeGitRootPath'>): Repo | null => {
       assertWslMoveRepoWritable(store, repo)
       // Why read here: the caller's copy of the row may predate a script another device just saved.
       const saved = store.getRepoForHost(repo.id, getRepoExecutionHostId(repo)) ?? repo
-      const hookSettings =
-        setupAgentStartupPolicy && buildSetupHookSettings
-          ? {
-              hookSettings: buildSetupHookSettings(
-                sanitizedUpdates.hookSettings ?? saved.hookSettings,
-                setupAgentStartupPolicy
-              )
-            }
-          : {}
+      const hookSettings = change
+        ? {
+            hookSettings: applyHookSettingsChange(
+              sanitizedUpdates.hookSettings ?? saved.hookSettings,
+              change
+            )
+          }
+        : {}
       return store.updateRepo(repo, { ...sanitizedUpdates, ...hookSettings, ...proven })
     }
     const updated =

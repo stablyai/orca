@@ -26,6 +26,13 @@ import {
 // The move's plain errors start with their code; what follows can hold paths.
 const CODE_BEFORE_TEXT = /^[a-z]+_\w+(?=[:\s]|$)/u
 
+export function sleptHistoryRefusal(problems: WslMoveSleptScrollback['problems']): WslMoveRefusal {
+  return refusal('wsl_move_export_incomplete', {
+    exportReason: problems[0].exportReason,
+    reasons: problems.map(({ text }) => text)
+  })
+}
+
 export async function journalSleptWslMove(
   deps: Pick<WslMoveDriverDeps, 'exportManifest' | 'userDataPath' | 'initiator' | 'readCatalog'>,
   prepared: WslMovePrepared,
@@ -36,10 +43,7 @@ export async function journalSleptWslMove(
   focusBeforePause?: WslMoveFocusBeforePause
 ): Promise<WslMoveCutover | WslMoveRefusal> {
   if (slept.problems.length > 0) {
-    return refusal('wsl_move_export_incomplete', {
-      exportReason: slept.problems[0].exportReason,
-      reasons: slept.problems.map(({ text }) => text)
-    })
+    return sleptHistoryRefusal(slept.problems)
   }
   try {
     // The slept state, which the session freeze then holds for the rest of the move.

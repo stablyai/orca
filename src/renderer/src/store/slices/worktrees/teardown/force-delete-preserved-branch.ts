@@ -1,6 +1,6 @@
-import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { WorktreeSlice } from '../worktree-slice-contract'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { toast } from 'sonner'
 import { warnIfBranchRecovery } from './branch-recovery-toast'
 import { runtimeRpcErrorData } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -10,8 +10,8 @@ import { toRuntimeWorktreeSelector } from '../../../../runtime/rpc/targets/runti
 import {
   preservedBranchCleanupScopeKey,
   type PreservedBranchCleanup
-} from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { ForceDeleteWorktreeBranchResult } from '../../../../../../shared/worktree/create-types'
+} from '#shared/git/branches/preserved-branch-cleanup'
+import type { ForceDeleteWorktreeBranchResult } from '#shared/worktree/create-types'
 
 import {
   forgetPreservedBranchCleanup,
@@ -20,11 +20,11 @@ import {
   type PreservedBranchRequest
 } from './preserved-branch-cleanup-target'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
-import { notPendingMessage } from '../../../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import { notPendingMessage } from '#shared/git/branches/preserved-branch-force-delete-refusal'
 import {
   preservedBranchFailureDescription,
   preservedBranchFailureTitleNode
-} from '@/components/sidebar/workspace-actions/deletion/preserved-branch-failure-rows'
+} from '@/components/sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-failure-rows'
 import {
   hostMultiplePendingMessage,
   PreservedBranchRendererRefusal,
