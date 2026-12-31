@@ -85,6 +85,28 @@ describe('Codex standalone generated images', () => {
   })
 })
 
+describe('Codex question reply transcript rows', () => {
+  const REPLY = `<send_user_message_question_reply>
+${JSON.stringify([
+  {
+    questionItemId: JSON.stringify(['request_user_input_async', 'call_demo', 0]),
+    question: 'Which branch should I use?',
+    answer: 'Use the release branch.'
+  }
+])}
+</send_user_message_question_reply>`
+
+  it('renders a quoted question above the answer in a user transcript row', () => {
+    const message = decodeCodexTranscriptLine(
+      JSON.stringify({ type: 'event_msg', payload: { type: 'user_message', message: REPLY } }),
+      'reply'
+    )
+    expect(message?.blocks).toEqual([
+      { type: 'text', text: '> Which branch should I use?\n\nUse the release branch.' }
+    ])
+  })
+})
+
 describe('Codex legacy prompts with attached images', () => {
   const PATH = '/tmp/shot one.png'
   // Codex writes both records for one legacy prompt.
