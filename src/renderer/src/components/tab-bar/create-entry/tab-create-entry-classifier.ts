@@ -229,15 +229,22 @@ export function getTabEntryOptions(
     }
   }
 
-  const explicitUrl = classifyExplicitUrl(trimmed, t)
-  if (explicitUrl?.kind === 'blocked' && SCOPED_CODE_NAME.test(trimmed)) {
-    // Why: `Foo::bar.baz` looks like a new file and `T::new` like a Windows drive, so offer only a search and real files.
+  if (SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
     const status = fileListStatusOption(fileList, t)
-    const { existingFiles } = findFilesAtTarget(trimmed, status ? [] : fileList.files, limit)
-    const exactFiles = existingFiles.filter(isExactFileMatch)
-    const otherFiles = existingFiles.filter((file) => !isExactFileMatch(file))
-    return toOptions([...exactFiles, search, ...otherFiles], limit, status)
+    const files = getPreparedQuickOpenFiles(status ? [] : fileList.files)
+    const existingFiles = findExistingFileMatches(trimmed, files, limit)
+    const namedFiles = existingFiles.filter((file) => file.matchKind !== 'fuzzy')
+    const fuzzyFiles = existingFiles.filter((file) => file.matchKind === 'fuzzy')
+    // Reserve a search slot even when file names fill the list.
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...fuzzyFiles],
+      limit,
+      status
+    )
   }
+
+  const explicitUrl = classifyExplicitUrl(trimmed, t)
   if (explicitUrl) {
     return explicitUrl.kind === 'blocked'
       ? [blockedOption('invalid-url', explicitUrl.message)]
