@@ -1,7 +1,6 @@
 // The notes Orca adds to a bot chat's turns, each scoped by whom the chat is for (botTurnScope): a
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
-import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
 import { botIdleItemsNote, type BotTurnNoteRead } from '../items/bot-idle-items-note'
@@ -62,11 +61,10 @@ export type BotTurnNotes = {
 const turnItems = (audience: BotTurnAudience): BotItemAccess =>
   botItemsOfPeople(botItemPeopleOfAudience(audience))
 
-/** A report, a wait, mail or an automation opened the turn. The owner's words on an item come as mail. */
+/** A report, a wait, mail or an automation opened the turn. A person's words on an item come as mail
+ *  too, which `readStoppedItem` tells. */
 const startedByOrca = (message: Parameters<BotTurnNoteRead>[2]): boolean =>
-  message?.from
-    ? !orchestrationMailNotice(message.from)?.messages.some((mail) => mail.ownerSourced)
-    : Boolean(message?.automationRun || message?.memorySource)
+  Boolean(message?.from || message?.automationRun || message?.memorySource)
 
 export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
   // A slow or failed read keeps what the chat last got (undefined).

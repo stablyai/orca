@@ -5,7 +5,7 @@ import type { BotAgent } from '#shared/bot-types'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botItemTitleInTurn } from '../chats/bot-active-work'
 import { type BotItemAccess, botItemListScope } from './bot-item-access'
-import { itemUidsInMail, mailItemUids } from './bot-item-report-fact'
+import { itemUidsInMail, mailedItemEvents, mailItemUids } from './bot-item-report-fact'
 
 /** Read at most; more only when the longest stopped still have a worker or reminder behind them. */
 const READ = 48
@@ -39,7 +39,7 @@ export const readStoppedItem =
     const { botItems } = runtime.parts.bots
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const scope = { botId: turn.botId, ...botItemListScope(turn.access) }
-    const chats = await botItems.store().chatsWithWork(scope)
+    const chats = await botItems.store().chatsWithWork(scope, mailedItemEvents(db, turn.from))
     const route = routeFrom(chats.map((chatId) => ({ chatId })))
     const chatIds = chats.filter((chatId) => route?.(chatId) === turn.sessionId)
     if (chatIds.length === 0) {

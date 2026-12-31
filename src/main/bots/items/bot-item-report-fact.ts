@@ -4,8 +4,8 @@ import {
   type AgentMessageSource,
   orchestrationMailNotice
 } from '#shared/agent-session/journal/agent-session-message-source'
-import { parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
-import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
+import { parseBotItemMailEventIds, parseBotItemMailUids } from '#shared/bots/items/bot-item-owner'
+import { isOpenBotItemStatus, parseBotItemEventId } from '#shared/bots/items/bot-items'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { StructuredMailReportItem } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
@@ -61,6 +61,17 @@ export function mailItemUids(
     return reportsOnly ? [] : parseBotItemMailUids(mail?.payload)
   })
 }
+
+/** The item changes a message's mail tells of. */
+export const mailedItemEvents = (
+  db: OrchestrationDb,
+  from: AgentMessageSource | undefined
+): number[] =>
+  (orchestrationMailNotice(from)?.messages ?? []).flatMap(({ messageId }) =>
+    parseBotItemMailEventIds(db.inbox.getMessageById(messageId)?.payload).flatMap(
+      (id) => parseBotItemEventId(id) ?? []
+    )
+  )
 
 /** Of `items`, those whose mail gets the chat to act on them: `from`'s, which this turn has, and a
  *  linked worker's report or question the chat has yet to read. */

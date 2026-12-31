@@ -258,7 +258,8 @@ export class BotItemsReads {
   chatsHoldingItems = (botId: string, chatIds: readonly string[]) =>
     readChatsHoldingItems(this.db, this.canMutateSchema, botId, chatIds)
 
-  chatsWithWork = (scope: BotStoppedItemsScope) => readChatsWithWork(this.db, scope)
+  chatsWithWork = (scope: BotStoppedItemsScope, events: readonly number[]) =>
+    readChatsWithWork(this.db, scope, events)
 
   stopped = (query: BotStoppedItemsQuery) =>
     readStoppedItems(this.db, this.tables.columns.items, query)

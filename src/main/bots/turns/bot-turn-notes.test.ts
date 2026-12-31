@@ -86,8 +86,8 @@ const runtime = () =>
         botItems: {
           store: () => ({
             list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query),
-            chatsWithWork: async (scope: Parameters<BotItemsStore['chatsWithWork']>[0]) =>
-              items.chatsWithWork(scope),
+            chatsWithWork: async (...args: Parameters<BotItemsStore['chatsWithWork']>) =>
+              items.chatsWithWork(...args),
             stopped: async (query: Parameters<BotItemsStore['stopped']>[0]) => items.stopped(query)
           }),
           views: async (records: BotItemRecord[]) =>
@@ -211,6 +211,9 @@ it('says each stop once, the oldest first, through comments, a restart and a tur
     '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
   )
   items.comment(item.uid, 'Still on it', actor)
+  const kim = { kind: 'owner' as const, person: { accountId: 'acct-2', name: 'Kim' } }
+  const said = items.ownerComment(item.uid, 'Any news?', kim)
+  expect(items.chatsWithWork({ botId: BOT }, [said.eventId ?? 0])).toEqual([])
   items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
   expect(await noteAfter(first?.idleKey)).toBeNull()
   items.set(item.uid, { status: 'working' }, actor)

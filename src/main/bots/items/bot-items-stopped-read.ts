@@ -17,18 +17,25 @@ export type BotStoppedItemsQuery = BotStoppedItemsScope & {
   limit: number
 }
 
-/** `stop` names this stop: the event that last put work behind the item, or made it In progress or
- *  Waiting from another status, written `at`. */
+/** `stop` names this stop: the event that last put work behind the item, made it In progress or
+ *  Waiting from another status or gave it to the bot, written `at`. */
 export type BotStoppedItem = { item: BotItemRecord; stop: number; at: number }
 
 const WORK_SQL = `owner_bot_id = ? AND status IN ('working', 'waiting')`
 
-/** The chats that hold any item In progress or Waiting. */
-export function readChatsWithWork(db: SyncDatabase, scope: BotStoppedItemsScope): string[] {
+/** The chats that hold any item In progress or Waiting; none when a person made any of `events`, the
+ *  changes a turn's mail tells of. */
+export function readChatsWithWork(
+  db: SyncDatabase,
+  scope: BotStoppedItemsScope,
+  events: readonly number[]
+): string[] {
   const people = peopleScope(scope)
   return db
-    .prepare(`SELECT DISTINCT chat_id FROM items WHERE ${WORK_SQL}${people.sql}`)
-    .all(scope.botId, ...people.args)
+    .prepare(`SELECT DISTINCT chat_id FROM items WHERE ${WORK_SQL}${people.sql}
+         AND NOT EXISTS (SELECT 1 FROM item_events WHERE id IN (SELECT value FROM json_each(?))
+           AND json_extract(actor, '$.kind') = 'owner')`)
+    .all(scope.botId, ...people.args, JSON.stringify(events))
     .map((row) => String(row.chat_id))
 }
 
@@ -45,7 +52,7 @@ export function readStoppedItems(
        FROM (SELECT items.*, MAX(
            COALESCE((SELECT MAX(added_event) FROM item_links
              WHERE item_uid = items.uid AND kind IN ('dispatch', 'automation')), 0),
-           (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind = 'made'
+           (SELECT id FROM item_events WHERE item_uid = items.uid AND (kind IN ('made', 'reassigned')
              OR (kind = 'status' AND json_extract(data, '$.from') NOT IN ('working', 'waiting')))
              ORDER BY id DESC LIMIT 1)
          ) AS stop
