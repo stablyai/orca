@@ -12,6 +12,7 @@ import { createListenerSet } from '#shared/collections/listener-set'
 
 let panes: LegacyRelayBridgedPane[] = []
 const listeners = createListenerSet()
+let portEpoch = 0
 /** Which pane (tab and leaf) holds each bridged PTY; a second pane never drives the same shell. */
 const claims = new Map<string, string>()
 let subscribed = false
@@ -55,6 +56,10 @@ export function legacyRelayBackendEpoch(): number {
   return backendEpoch
 }
 
+export function legacyRelayPortEpoch(): number {
+  return portEpoch
+}
+
 function ensureSubscribed(): void {
   const api = typeof window === 'undefined' ? undefined : window.api?.legacyRelayBridge
   if (subscribed || !api) {
@@ -85,6 +90,8 @@ function ensureSubscribed(): void {
   api.onPortReplaced?.(() => {
     if (!backendLost) {
       firstListing = list()
+      portEpoch++
+      listeners.notify()
     }
   })
   api.onPanes((next) => {

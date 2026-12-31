@@ -17,7 +17,8 @@ import {
   legacyRelayBridgedPane,
   legacyRelayBackendEpoch,
   legacyRelayBackendLost,
-  onLegacyRelayBridgedPanesChanged
+  onLegacyRelayBridgedPanesChanged,
+  legacyRelayPortEpoch
 } from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import { legacyRelayBridgeUnreachableMessage } from './legacy-relay-bridge-copy'
 
@@ -38,6 +39,27 @@ async function attachViewer(
       throw error
     }
     return { status: 'unverifiable' }
+  }
+}
+
+// A replaced port needs a new replay, but only a replaced backend can reuse acquisition ids.
+function trackAttach(ptyId: string) {
+  const backend = legacyRelayBackendEpoch()
+  const port = legacyRelayPortEpoch()
+  return (
+    mounted: boolean,
+    result: LegacyRelayBridgeAttachResult
+  ): 'current' | 'replaced' | 'gone' => {
+    if (backend !== legacyRelayBackendEpoch()) {
+      return 'gone'
+    }
+    if (mounted && port === legacyRelayPortEpoch()) {
+      return 'current'
+    }
+    if (result.status === 'attached') {
+      window.api.legacyRelayBridge?.detach({ ptyId, acquisitionId: result.acquisitionId })
+    }
+    return mounted ? 'replaced' : 'gone'
   }
 }
 
@@ -85,24 +107,6 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     dropViewer()
   }
 
-  /** False when the pane left while the attach was in flight; a late success is released. */
-  const stillWanted = (
-    at: number,
-    backend: number,
-    result: LegacyRelayBridgeAttachResult
-  ): boolean => {
-    if (backend !== legacyRelayBackendEpoch()) {
-      return false
-    }
-    if (at === epoch && mode === 'bridge') {
-      return true
-    }
-    if (result.status === 'attached') {
-      api?.detach({ ptyId, acquisitionId: result.acquisitionId })
-    }
-    return false
-  }
-
   const showUnreachable = (): void => {
     if (unreachableMessage === null) {
       unreachableMessage = legacyRelayBridgeUnreachableMessage()
@@ -128,13 +132,13 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
       return
     }
     reattaching = true
-    const backend = legacyRelayBackendEpoch()
+    const attachState = trackAttach(ptyId)
     const at = epoch
     const seq = ++seqs.issued
     try {
       // Replay in stream order: applying the reply’s screen would erase relay output printed after it.
       const result = await attachViewer(api, ptyId, true)
-      if (!stillWanted(at, backend, result)) {
+      if (attachState(at === epoch && mode === 'bridge', result) !== 'current') {
         return
       }
       if (result.status === 'attached') {
@@ -162,6 +166,7 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     if (!api || unsubscribe.length > 0) {
       return
     }
+    let port = legacyRelayPortEpoch()
     unsubscribe = [
       api.onData((event) => {
         if (mode === 'bridge' && event.ptyId === ptyId) {
@@ -195,9 +200,10 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
           showUnreachable()
           return
         }
-        if (!pane) {
-          lastState = null
-          // Reconnect must reattach; a disconnected bridge proves no exit, and its replacement forwards only attached panes.
+        // Both a new bridge and a new port need a replay even when the lease is still live.
+        if (!pane || port !== legacyRelayPortEpoch()) {
+          port = legacyRelayPortEpoch()
+          lastState = pane?.state ?? null
           dropViewer()
           void reattach()
           return
@@ -224,12 +230,16 @@ export function createLegacyRelayBridgeTransport(ptyId: string, inner: PtyTransp
     mode = 'bridge'
     lastState = null
     subscribe()
-    const backend = legacyRelayBackendEpoch()
+    const attachState = trackAttach(ptyId)
     const at = epoch
     const seq = ++seqs.issued
     const result = await attachViewer(api, ptyId)
-    if (!stillWanted(at, backend, result)) {
+    const state = attachState(at === epoch && mode === 'bridge', result)
+    if (state === 'gone') {
       return undefined
+    }
+    if (state === 'replaced') {
+      return { id: ptyId, isReattach: true, replay: '' }
     }
     if (result.status === 'exited' || result.status === 'not-bridged') {
       release()

@@ -79,15 +79,21 @@ export function registerLegacyRelayBridgeIpc(
     if (stream && !delivery) {
       return { status: 'unverifiable' }
     }
-    const { attachLegacyRelayPane } = await loadLegacyRelayBridge()
+    const { attachLegacyRelayPane, detachLegacyRelayPane } = await loadLegacyRelayBridge()
+    let replaySent = false
     const result = await attachLegacyRelayPane(
       args.data.ptyId,
       delivery
-        ? (ptyId, replay) =>
-            delivery.send({ t: 'push', c: CHANNELS.replay, p: [{ ptyId, replay }] })
+        ? (ptyId, replay) => {
+            replaySent = delivery.send({ t: 'push', c: CHANNELS.replay, p: [{ ptyId, replay }] })
+          }
         : args.data.replayInStream === true
     )
     if (result.status === 'attached') {
+      if (delivery && (!replaySent || delivery.signal.aborted)) {
+        detachLegacyRelayPane(args.data.ptyId, result.acquisitionId)
+        return { status: 'unverifiable' }
+      }
       reattachRepaint.afterReattach(args.data.ptyId)
     } else if (result.status === 'exited') {
       reattachRepaint.forget(args.data.ptyId)
