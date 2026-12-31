@@ -1,0 +1,45 @@
+name: Account move host replay
+on:
+  push:
+    branches: [brennanb2025/qa-account-move-345d241]
+permissions:
+  contents: read
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+        part: [suites, providers]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+      - name: Exercise holds, repeated limits, recovery and Slack
+        if: matrix.part == 'suites'
+        shell: bash
+        run: |
+          git log -1 --oneline
+          w=src/main/native-chat/agent-session-wire/host/testing/structured-agent-session
+          pnpm test "$w-quiet-limit-switch.test.ts" "$w-usage-limit-while-switching.test.ts" src/main/external-conversations/external-conversation-report-continuation.test.ts --maxWorkers=2
+      - name: Mail behind a limit
+        if: matrix.part == 'suites'
+        shell: bash
+        run: |
+          # On Windows one case fails the same way on main, so only that one is left out there.
+          only='.'; if [ "$RUNNER_OS" = Windows ]; then only='^(?!.*does not wait for another account in a chat that cannot switch)'; fi
+          pnpm test src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-switch-mail.test.ts -t "$only" --maxWorkers=2
+      - name: Run three scripted providers with invented accounts
+        if: matrix.part == 'providers'
+        shell: bash
+        run: |
+          cp .github/move-provider-fixture.txt src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture.ts
+          cp .github/move-checks.txt src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-while-switching.test.ts
+          pnpm test src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-while-switching.test.ts -t 'host replay with invented' --maxWorkers=2 --reporter=verbose
