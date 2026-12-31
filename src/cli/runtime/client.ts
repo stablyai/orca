@@ -241,7 +241,7 @@ export class RuntimeClient {
         undefined,
         options?.probe ? { statusProbe: true } : undefined
       )
-      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
+      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result, response._meta?.runtimeId)
       const graphState = response.result.graphStatus
       return {
         id: response.id,
@@ -307,7 +307,7 @@ export class RuntimeClient {
       { timeoutMs }
     )
     if (this.remoteSelected) {
-      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
+      ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result, response._meta?.runtimeId)
     }
     const capabilities = response.result.capabilities ?? []
     if (!capabilities.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {

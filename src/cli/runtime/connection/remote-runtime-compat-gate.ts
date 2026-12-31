@@ -155,7 +155,7 @@ export class RemoteRuntimeCompatGate {
         if (response.ok === false) {
           throw new RuntimeRpcFailureError(response)
         }
-        this.noteVerifiedStatus(response.result)
+        this.noteVerifiedStatus(response.result, response._meta.runtimeId)
         this.recordUsage(connection, response._meta.runtimeId, response.result)
       },
       args.envelope,
@@ -249,13 +249,13 @@ export class RemoteRuntimeCompatGate {
     })
     if (response.ok) {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a status.get reply is the host's RuntimeStatus.
-      this.noteRelayedHostStatus(response.result as RuntimeStatus)
+      this.noteRelayedHostStatus(response.result as RuntimeStatus, response._meta.runtimeId)
     }
     return response
   }
 
-  private noteRelayedHostStatus(status: RuntimeStatus): void {
-    this.noteVerifiedStatus(status)
+  private noteRelayedHostStatus(status: RuntimeStatus, runtimeId?: string | null): void {
+    this.noteVerifiedStatus(status, runtimeId)
     this.relayedHostStatus = status
   }
 
@@ -307,21 +307,22 @@ export class RemoteRuntimeCompatGate {
     return environments.find((saved) => saved.id === selector)?.name ?? selector
   }
 
-  noteVerifiedStatus(status: RuntimeStatus): void {
+  noteVerifiedStatus(status: RuntimeStatus, runtimeId?: string | null): void {
     assertRuntimeCompatible(status, this.serverName ?? 'the server')
-    this.verifiedVersion = verifiedVersionFromStatus(status, null)
+    this.verifiedVersion = verifiedVersionFromStatus(status, runtimeId ?? null)
     this.checked = true
   }
 
   refusal(response: RuntimeRpcFailure, method: string): RuntimeRpcFailureError {
     const replyRuntimeId = response._meta?.runtimeId || null
-    const serverVersion =
-      this.verifiedVersion &&
-      (!replyRuntimeId ||
-        !this.verifiedVersion.runtimeId ||
-        replyRuntimeId === this.verifiedVersion.runtimeId)
-        ? this.verifiedVersion.version
-        : null
+    if (
+      this.verifiedVersion?.runtimeId &&
+      replyRuntimeId &&
+      replyRuntimeId !== this.verifiedVersion.runtimeId
+    ) {
+      this.verifiedVersion = null
+    }
+    const serverVersion = this.verifiedVersion?.version ?? null
     return remoteRefusal(response, method, {
       serverName: this.serverName,
       serverVersion,
