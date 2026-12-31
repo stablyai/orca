@@ -33,6 +33,7 @@ export { maybeQueueStructuredAgentSessionSend } from './structured-agent-session
 
 type QueuedMessageDrainDeps = {
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  chatPaused?: (sessionId: string) => boolean
   getRecord: (sessionId: string) => AgentSessionRecord | null
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
@@ -116,9 +117,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
+  /** One that can't be read now goes on to the claim, which asks again and retries. */
+  private knownPaused(sessionId: string): boolean {
+    try {
+      return this.deps.chatPaused?.(sessionId) === true
+    } catch {
+      return false
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (this.disposed || !session || moving.has(session.journal)) {
+    if (this.disposed || !session || moving.has(session.journal) || this.knownPaused(sessionId)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.
@@ -148,7 +158,11 @@ export class StructuredAgentSessionQueuedMessageDrain {
                 card.targetSelection.agent,
                 this.deps.getRecord(sessionId)?.provider
               )
-            if (!updateAllowsSend(this.deps, sessionId, switchesAgent)) {
+            // A pause or an update can land while the claim waits.
+            if (
+              this.deps.chatPaused?.(sessionId) ||
+              !updateAllowsSend(this.deps, sessionId, switchesAgent)
+            ) {
               throw new QueuedMessageAdmissionUnavailableError(
                 new TerminalUpdateAdmissionClosedError()
               )
