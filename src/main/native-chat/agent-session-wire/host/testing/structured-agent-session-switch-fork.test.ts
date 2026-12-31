@@ -3,7 +3,10 @@ import { copyFile, mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import * as appServer from '../../../../codex/app-server/codex-app-server-session'
-import { copyCodexConversation } from '../../../../codex/codex-conversation-copy'
+import {
+  codexThreadForkParams,
+  copyCodexConversation
+} from '../../../../codex/codex-conversation-copy'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
@@ -158,6 +161,33 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(JSON.stringify(original)).toContain('CODEX_REPLY')
     const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(newer))
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
+  })
+})
+
+it('keeps Codex fork persistence explicit without dropping the paginated turn boundary', () => {
+  const input = {
+    threadId: THREAD,
+    cwd: 'workspace',
+    lastTurnId: 'selected',
+    sourceThread: { model: 'source-model', modelProvider: 'provider' }
+  }
+  const expected = {
+    threadId: THREAD,
+    cwd: 'workspace',
+    lastTurnId: 'selected',
+    excludeTurns: true,
+    threadSource: 'user',
+    model: 'source-model',
+    modelProvider: 'provider'
+  }
+  expect(codexThreadForkParams(input)).toStrictEqual(expected)
+  expect(codexThreadForkParams({ ...input, ephemeral: true })).toStrictEqual({
+    ...expected,
+    ephemeral: true
+  })
+  expect(codexThreadForkParams({ ...input, ephemeral: false })).toStrictEqual({
+    ...expected,
+    ephemeral: false
   })
 })
 

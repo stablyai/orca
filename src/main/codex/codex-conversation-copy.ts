@@ -99,6 +99,29 @@ async function turns(
   return all
 }
 
+export function codexThreadForkParams(input: {
+  threadId: string
+  lastTurnId?: string
+  beforeTurnId?: string
+  cwd: string
+  selectedModel?: string
+  sourceThread?: Record<string, unknown> | null
+  // The short-lived copy server cannot hand off an ephemeral thread for resume.
+  ephemeral?: boolean
+}) {
+  const { threadId, lastTurnId, beforeTurnId, cwd } = input
+  return {
+    threadId,
+    ...(lastTurnId ? { lastTurnId } : beforeTurnId ? { beforeTurnId } : {}),
+    excludeTurns: true,
+    ...(input.ephemeral === undefined ? {} : { ephemeral: input.ephemeral }),
+    cwd,
+    // A copy is a user thread too, so its Full Access turns show a server's form.
+    threadSource: 'user',
+    ...codexForkModelOverrides(input.selectedModel, input.sourceThread)
+  }
+}
+
 export async function copyCodexConversation(
   input: CopyInput,
   invocation: CodexProviderInvocationDeps | undefined
@@ -232,15 +255,17 @@ export async function copyCodexConversation(
         signal.throwIfAborted()
         dispatched = true
         const fork = asRecord(
-          await rpc.request('thread/fork', {
-            threadId: input.providerSessionId,
-            ...(lastTurnId ? { lastTurnId } : beforeTurnId ? { beforeTurnId } : {}),
-            excludeTurns: true,
-            cwd,
-            // A copy is a user thread too, so its Full Access turns show a server's form.
-            threadSource: 'user',
-            ...codexForkModelOverrides(record.options?.model, metadata)
-          })
+          await rpc.request(
+            'thread/fork',
+            codexThreadForkParams({
+              threadId: input.providerSessionId,
+              lastTurnId,
+              beforeTurnId,
+              cwd,
+              selectedModel: record.options?.model,
+              sourceThread: metadata
+            })
+          )
         )
         const thread = asRecord(fork?.thread)
         const id = thread?.id
