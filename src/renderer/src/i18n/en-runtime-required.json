@@ -3995,6 +3995,10 @@
       "workspacesInput": "Workspaces & input"
     },
     "project": {
+      "env": {
+        "skippedLines_one": "Skipped line {{lines}}. Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.",
+        "skippedLines_other": "Skipped {{count}} lines ({{lines}}). Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number."
+      },
       "header": {
         "folderCount_one": "{{count}} folder",
         "folderCount_other": "{{count}} folders",

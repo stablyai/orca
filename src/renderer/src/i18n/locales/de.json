@@ -3705,6 +3705,8 @@
         "importEmpty": "Keine gültigen KEY=VALUE-Paare im .env-Text gefunden.",
         "importedOne": "1 Variable hinzugefügt",
         "importedMany": "{{count}} Variablen hinzugefügt",
+        "skippedLines_one": "Zeile {{lines}} übersprungen. Verwende KEY=VALUE. Namen bestehen aus A–Z, a–z, 0–9 und _ und dürfen nicht mit einer Ziffer beginnen.",
+        "skippedLines_other": "{{count}} Zeilen übersprungen ({{lines}}). Verwende KEY=VALUE. Namen bestehen aus A–Z, a–z, 0–9 und _ und dürfen nicht mit einer Ziffer beginnen.",
         "invalidNameShort": "Verwende A–Z, 0–9 und _",
         "duplicateName": "{{key}} existiert bereits",
         "removedToast": "{{key}} entfernt",

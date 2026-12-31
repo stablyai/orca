@@ -3704,6 +3704,8 @@
         "importEmpty": "在 .env 文字中找不到有效的 KEY=VALUE 配對。",
         "importedOne": "已新增 1 個變數",
         "importedMany": "已新增 {{count}} 個變數",
+        "skippedLines_one": "已略過第 {{lines}} 行。請使用 KEY=VALUE 格式。名稱只能使用 A–Z、a–z、0–9 和 _，且不能以數字開頭。",
+        "skippedLines_other": "已略過 {{count}} 行（行號：{{lines}}）。請使用 KEY=VALUE 格式。名稱只能使用 A–Z、a–z、0–9 和 _，且不能以數字開頭。",
         "invalidNameShort": "請使用 A–Z、0–9 和 _",
         "duplicateName": "{{key}} 已存在",
         "removedToast": "已移除 {{key}}",

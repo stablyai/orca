@@ -2397,6 +2397,8 @@
         "importEmpty": "在 .env 文本中未找到有效的 KEY=VALUE 键值对。",
         "importedOne": "已添加 1 个变量",
         "importedMany": "已添加 {{count}} 个变量",
+        "skippedLines_one": "已跳过第 {{lines}} 行。请使用 KEY=VALUE 格式，名称仅限使用 A–Z、a–z、0–9 和 _，且不能以数字开头",
+        "skippedLines_other": "已跳过 {{count}} 行（行号：{{lines}}）。请使用 KEY=VALUE 格式，名称仅限使用 A–Z、a–z、0–9 和 _，且不能以数字开头",
         "invalidNameShort": "仅限使用 A–Z、0–9 和 _",
         "duplicateName": "{{key}} 已存在",
         "removedToast": "已移除 {{key}}",

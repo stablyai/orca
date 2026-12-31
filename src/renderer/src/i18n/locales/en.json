@@ -3691,6 +3691,8 @@
         "importEmpty": "No valid KEY=VALUE pairs found in .env text.",
         "importedOne": "Added 1 variable",
         "importedMany": "Added {{count}} variables",
+        "skippedLines_one": "Skipped line {{lines}}. Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.",
+        "skippedLines_other": "Skipped {{count}} lines ({{lines}}). Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.",
         "invalidNameShort": "Use A–Z, 0–9, and _",
         "duplicateName": "{{key}} already exists",
         "removedToast": "Removed {{key}}",

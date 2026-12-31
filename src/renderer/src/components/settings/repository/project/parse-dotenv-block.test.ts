@@ -100,7 +100,7 @@ describe('parseDotenvBlock', () => {
     ['closing quote followed by a comment', `KEY="${PEM.join('\n')}" # key`, '\n']
   ])('reads a %s value that spans lines', (_name, line, newline) => {
     const parsed = parseDotenvBlock(`A=1${newline}${line}${newline}B=2`)
-    expect(parsed.skippedCount).toBe(0)
+    expect(parsed.skippedLines).toEqual([])
     expect(Object.fromEntries(parsed.entries)).toEqual({ A: '1', KEY: PEM.join('\n'), B: '2' })
   })
 
@@ -113,7 +113,7 @@ describe('parseDotenvBlock', () => {
       D: '"y',
       E: '3'
     })
-    expect(parsed.skippedCount).toBe(0)
+    expect(parsed.skippedLines).toEqual([])
   })
 
   // dotenv ends both values at the closing ]" or }" line; escaped quotes are decoded here.

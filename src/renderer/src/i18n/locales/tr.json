@@ -3705,6 +3705,8 @@
         "importEmpty": ".env metninde geçerli KEY=VALUE çifti bulunamadı.",
         "importedOne": "1 değişken eklendi",
         "importedMany": "{{count}} değişken eklendi",
+        "skippedLines_one": "{{lines}}. satır atlandı. KEY=VALUE biçimini kullanın. Adlarda A–Z, a–z, 0–9 ve _ kullanılır; adlar rakamla başlayamaz.",
+        "skippedLines_other": "{{count}} satır atlandı ({{lines}}). KEY=VALUE biçimini kullanın. Adlarda A–Z, a–z, 0–9 ve _ kullanılır; adlar rakamla başlayamaz.",
         "invalidNameShort": "A–Z, 0–9 ve _ kullanın",
         "duplicateName": "{{key}} zaten mevcut",
         "removedToast": "{{key}} kaldırıldı",

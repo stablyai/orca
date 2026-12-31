@@ -2397,6 +2397,8 @@
         "importEmpty": ".env テキストに有効な KEY=VALUE ペアが見つかりませんでした。",
         "importedOne": "1 個の変数を追加しました",
         "importedMany": "{{count}} 個の変数を追加しました",
+        "skippedLines_one": "{{lines}} 行目をスキップしました。KEY=VALUE の形式で入力してください。名前には A–Z、a–z、0–9、_ を使用でき、数字で始めることはできません。",
+        "skippedLines_other": "{{count}} 行をスキップしました（行番号: {{lines}}）。KEY=VALUE の形式で入力してください。名前には A–Z、a–z、0–9、_ を使用でき、数字で始めることはできません。",
         "invalidNameShort": "A–Z、0–9、_ を使用してください",
         "duplicateName": "{{key}} はすでに存在します",
         "removedToast": "{{key}} を削除しました",

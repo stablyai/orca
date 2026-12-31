@@ -2375,6 +2375,8 @@
         "importEmpty": ".env 텍스트에서 유효한 KEY=VALUE 쌍을 찾지 못했습니다.",
         "importedOne": "변수 1개를 추가했습니다",
         "importedMany": "변수 {{count}}개를 추가했습니다",
+        "skippedLines_one": "{{lines}}번째 줄을 건너뛰었습니다. KEY=VALUE 형식을 사용하세요. 이름에는 A–Z, a–z, 0–9, _만 사용할 수 있으며 숫자로 시작할 수 없습니다.",
+        "skippedLines_other": "{{count}}개 줄을 건너뛰었습니다(줄 번호: {{lines}}). KEY=VALUE 형식을 사용하세요. 이름에는 A–Z, a–z, 0–9, _만 사용할 수 있으며 숫자로 시작할 수 없습니다.",
         "invalidNameShort": "A–Z, 0–9, _만 사용하세요",
         "duplicateName": "{{key}}이(가) 이미 존재합니다",
         "removedToast": "{{key}} 제거됨",

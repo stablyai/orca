@@ -18,6 +18,8 @@ import { saveProjectEnvChanges, type EnvChange } from './project-env-writes'
 import { ProjectEnvVarAddRow } from './ProjectEnvVarAddRow'
 import { ProjectEnvVarRow } from './ProjectEnvVarRow'
 
+const MAX_LISTED_SKIPPED_LINES = 10
+
 type ProjectEnvVarsSectionProps = {
   project: Project | null
   updateProject?: (
@@ -71,17 +73,34 @@ export function ProjectEnvVarsSection({
     }
   })
 
+  const skippedLinesText = (lines: number[]): string => {
+    const listed = lines.slice(0, MAX_LISTED_SKIPPED_LINES).join(', ')
+    return t(
+      'settings.project.env.skippedLines',
+      'Skipped {{count}} lines ({{lines}}). Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.',
+      {
+        count: lines.length,
+        lines: lines.length > MAX_LISTED_SKIPPED_LINES ? `${listed}, …` : listed,
+        defaultValue_one:
+          'Skipped line {{lines}}. Use KEY=VALUE. Names use A–Z, a–z, 0–9 and _, and can’t start with a number.'
+      }
+    )
+  }
+
   const importDotenvText = async (text: string, source: 'file' | 'paste'): Promise<void> => {
-    const { entries: parsed } = parseDotenvBlock(text)
+    const { entries: parsed, skippedLines } = parseDotenvBlock(text)
+    const skippedNote = skippedLines.length
+      ? { description: skippedLinesText(skippedLines), duration: 15000 }
+      : undefined
     if (parsed.length === 0) {
       const message = t(
         'settings.project.env.importEmpty',
         'No valid KEY=VALUE pairs found in .env text.'
       )
       if (source === 'paste') {
-        setFieldError(message)
+        setFieldError(skippedNote?.description ?? message)
       } else {
-        toast.error(message)
+        toast.error(message, skippedNote)
       }
       return
     }
@@ -99,7 +118,10 @@ export function ProjectEnvVarsSection({
           : t('settings.project.env.importedMany', 'Added {{count}} variables', {
               count: parsed.length
             }),
-        undo.length ? { action: undoAction(undo) } : undefined
+        {
+          action: undo.length ? undoAction(undo) : undefined,
+          ...skippedNote
+        }
       )
     } catch (error) {
       toast.error(errorMessage(error))
