@@ -160,7 +160,12 @@ export const BOT_METHODS = [
     params: BotChat,
     handler: ({ botId }, { runtime }) => {
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      return bot ? botProjectChoices(runtime, bot) : { projects: [], repos: [] }
+      return botProjectChoices(
+        bot ?? {},
+        runtime.listProjects(),
+        runtime.listVisibleProjectHostSetups(),
+        runtime.parts.catalog.listVisibleRepos()
+      )
     }
   }),
   defineMethod({

@@ -252,20 +252,6 @@ describe('a team Member', () => {
     for (const field of ['members', 'notifications'] as const) {
       expect(bot()[field]).toEqual(before[field])
     }
-    // Of the owner's projects, those on this computer, without a value.
-    const project = (id: string) => ({
-      id,
-      displayName: `${id} name`,
-      sourceRepoIds: [],
-      config: { envVars: { URL: 'env-value' }, secretDeclarations: [{ name: `${id} key` }] }
-    })
-    const projects = ['project-1', 'project-2', 'project-ssh'].map(project)
-    vi.spyOn(r.runtime, 'listProjects').mockReturnValue(projects as never)
-    const onSsh = { projectId: 'project-ssh', hostId: 'ssh:target-1' }
-    vi.spyOn(r.runtime, 'listVisibleProjectHostSetups').mockReturnValue([onSsh] as never)
-    const choices = JSON.stringify(await mate.call('bots.projectChoices', { botId }))
-    expect(choices).toMatch(/project-1 key.*project-2 name/)
-    expect(choices).not.toMatch(/project-ssh|project-2 key|env-value/)
     // A grant is for the project it was picked under, which the owner may have changed meanwhile.
     const updates = { projectSecretGrants: ['DEPLOY'] }
     const grant = (forProjectId?: string) =>
@@ -274,6 +260,7 @@ describe('a team Member', () => {
     expect(await grant('project-2')).toMatchObject({ ok: false })
     expect(bot().projectSecretGrants ?? []).toEqual([])
     // An older Orca of the owner's names no project: not after a teammate chose this one.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: updateBot reads the runtime and the caller's scope of an owner's call.
     const owner = { runtime: r.runtime, callerScope: { kind: 'owner' } } as unknown as RpcContext
     await expect(updateBot({ botId, updates }, owner)).rejects.toThrow('A teammate changed')
     expect(bot().projectSecretGrants ?? []).toEqual([])

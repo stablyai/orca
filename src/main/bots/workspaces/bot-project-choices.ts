@@ -5,18 +5,18 @@ import {
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
 import { getProjectHostIds } from '#shared/project/catalog/project-compatibility-host-merge'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 /** This computer's projects as the pickers draw them, field by field, and the one the bot has. */
 export function botProjectChoices(
-  runtime: OrcaRuntimeService,
-  bot: Pick<Bot, 'projectId'>
+  bot: Pick<Bot, 'projectId'>,
+  projects: readonly Project[],
+  setups: readonly ProjectHostSetup[],
+  repos: readonly Repo[]
 ): BotProjectChoices {
-  const repos = runtime.parts.catalog.listVisibleRepos()
-  const setups = runtime.listVisibleProjectHostSetups()
   return {
-    projects: runtime
-      .listProjects()
+    projects: projects
       .filter(
         (project) =>
           project.id === bot.projectId ||
