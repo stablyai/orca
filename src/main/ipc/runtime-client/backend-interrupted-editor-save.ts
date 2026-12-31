@@ -9,9 +9,7 @@ const localFile = lazyZodSchema(() =>
     filePath: z.string().min(1),
     access: z.object({ kind: z.literal('user-file') }).optional(),
     expectedExecutionHostId: z.literal('local'),
-    connectionId: z.undefined().optional(),
-    expectedSshTargetId: z.undefined().optional(),
-    expectedSshConnectionGeneration: z.undefined().optional()
+    connectionId: z.undefined().optional()
   })
 )
 const textSave = lazyZodSchema(() =>

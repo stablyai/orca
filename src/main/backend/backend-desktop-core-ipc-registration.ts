@@ -63,9 +63,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           await import('../filesystem/access/local-file-access-resolution')
         const { localFileHasSavedBytes } =
           await import('../filesystem/local-file-io/local-disk-bytes-replace')
-        const access = req.args.userFile ? { kind: 'user-file' } : undefined
-        const path = await resolveLocalFileRequestPath(req.args.path, access, store)
-        return localFileHasSavedBytes(path, req.args.sha256)
+        const { guardWslUncPathAccess } = await import('../wsl/filesystem/wsl-unc-access-gate')
+        return guardWslUncPathAccess(req.args.path, async () => {
+          const access = req.args.userFile ? { kind: 'user-file' } : undefined
+          const path = await resolveLocalFileRequestPath(req.args.path, access, store)
+          return localFileHasSavedBytes(path, req.args.sha256)
+        })
       }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
