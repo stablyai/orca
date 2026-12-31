@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { ArrowLeft, ChevronDown, Lock, X } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Lock, Maximize2, PanelRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -39,7 +39,54 @@ import {
 
 const MAIN = ''
 
-/** Tops a subagent's view in one line: back, a switcher over every subagent, its clock, Stop and Close. */
+function SubagentPresentationToggleButton({
+  controls
+}: {
+  controls: NativeChatSubagentSheetControls
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  const { presentation, canShowBeside, onTogglePresentation } = controls
+  if (!presentation || !onTogglePresentation) {
+    return null
+  }
+  const isBeside = presentation === 'beside'
+  const disabled = !isBeside && !canShowBeside
+  const label = isBeside
+    ? t('components.native-chat.subagents.viewAsSheet', 'View as sheet')
+    : t('components.native-chat.subagents.openBesideChat', 'Open beside chat')
+  const tooltip = disabled
+    ? t('components.native-chat.subagents.openBesideChatNarrow', 'Widen chat to open beside')
+    : label
+  const button = (
+    <Button
+      type="button"
+      variant="ghost-muted"
+      size="icon-xs"
+      className="shrink-0"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onTogglePresentation}
+    >
+      {isBeside ? (
+        <Maximize2 aria-hidden className="size-4" />
+      ) : (
+        <PanelRight aria-hidden className="size-4" />
+      )}
+    </Button>
+  )
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        {disabled ? <span className="inline-flex">{button}</span> : button}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" sideOffset={4}>
+        {tooltip}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
+/** Tops a subagent's view in one line: back, a switcher over every subagent, its clock, Stop, layout toggle and Close. */
 export function NativeChatSubagentSheetHeader({
   chain,
   entries,
@@ -77,24 +124,27 @@ export function NativeChatSubagentSheetHeader({
   const backLabel = t('components.native-chat.subagents.backTo', 'Back to {{value0}}', {
     value0: back.label
   })
+  const showBack = controls.presentation !== 'beside' || parentId !== undefined
   return (
     <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-border/60 px-2 text-chat-foreground-strong">
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button
-            type="button"
-            variant="ghost-muted"
-            size="icon-xs"
-            aria-label={backLabel}
-            onClick={() => onOpen(back.to)}
-          >
-            <ArrowLeft aria-hidden className="size-4" />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
-          {backLabel}
-        </TooltipContent>
-      </Tooltip>
+      {showBack ? (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost-muted"
+              size="icon-xs"
+              aria-label={backLabel}
+              onClick={() => onOpen(back.to)}
+            >
+              <ArrowLeft aria-hidden className="size-4" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" sideOffset={4}>
+            {backLabel}
+          </TooltipContent>
+        </Tooltip>
+      ) : null}
       {state ? <NativeChatSubagentStatusIcon state={state} still /> : null}
       <div className="flex min-w-10 flex-1">
         <DropdownMenu>
@@ -174,6 +224,7 @@ export function NativeChatSubagentSheetHeader({
       </div>
       <div className="flex min-w-0 items-center gap-1">
         {controls.stop}
+        <SubagentPresentationToggleButton controls={controls} />
         <Button
           {...{ [NATIVE_CHAT_SUBAGENT_SHEET_CLOSE_ATTRIBUTE]: '' }}
           type="button"

@@ -11,24 +11,50 @@ import {
 import { createPortal } from 'react-dom'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
+  NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE,
   closeNativeChatSubagentOnEscape,
-  openNativeChatSubagent,
+  resetNativeChatSubagentForSession,
+  setNativeChatSubagentPresentation,
   takeNativeChatSubagentPromptFocus,
-  useNativeChatOpenSubagent
+  useNativeChatOpenSubagent,
+  useNativeChatSubagentPresentationOverride,
+  type SubagentDetailPresentationMode
 } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatComposerTrayProvider } from '../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
+import {
+  MIN_BESIDE_CONTAINER_WIDTH_PX,
+  canShowSubagentBeside,
+  clampSubagentBesideWidthPx,
+  parseSubagentDetailPresentationPreference,
+  readSubagentBesideWidthPx,
+  resolveSubagentDetailPresentation,
+  writeSubagentBesideWidthPx
+} from './subagent-detail-layout'
 
 type NativeChatSubagentSheetHostValue = {
   paneKey: string
   element: HTMLElement | null
-  /** The sheet reports itself mounted, which makes the rest of the pane inert. */
+  /** The subagent surface reports itself mounted; sheet mode makes the main pane inert. */
   setShown: (shown: boolean) => void
-  /** Inside a mounted sheet, where the open subagent's own waiting prompt draws. */
+  /** Inside a mounted sheet or side pane, where the open subagent's own waiting prompt draws. */
   promptSlot: HTMLElement | null
   setPromptSlot: (element: HTMLElement | null) => void
+  /** Effective presentation mode (`sheet` on narrow panes or by default, `beside` when docked). */
+  presentation: SubagentDetailPresentationMode
+  /** Whether the chat container is wide enough for side-by-side presentation. */
+  canShowBeside: boolean
+  /** Override this chat pane's presentation mode for the current session. */
+  setPresentation: (mode: SubagentDetailPresentationMode) => void
+  /** Measured width of the outer chat container, used to clamp side-pane resizing. */
+  containerWidthPx: number | null
+  /** Clamped side-pane width in pixels when open beside chat. */
+  besideWidthPx: number
+  /** Commit a drag or keyboard resized side-pane width. */
+  commitBesideWidthPx: (widthPx: number) => void
   /** The open subagent's Stop, while it can be stopped. */
   stop?: React.ReactNode
   /** Which agent's prompt waits on the person: undefined none, null the main agent. */
@@ -76,7 +102,9 @@ export function NativeChatSubagentSheetPromptSlot({
     if (!target || box.parentNode === target) {
       return
     }
-    const sheet = box.parentElement?.closest<HTMLElement>('[role="dialog"]')
+    const sheet = box.parentElement?.closest<HTMLElement>(
+      `[${NATIVE_CHAT_SUBAGENT_SHEET_ATTRIBUTE}]`
+    )
     const hadFocus = box.contains(document.activeElement)
     target.appendChild(box)
     // A Show that swapped the sheet to this prompt's subagent: the card takes focus as it arrives,
@@ -128,7 +156,7 @@ export function NativeChatSubagentSheetPromptSlot({
   )
 }
 
-/** Wraps a chat pane's content: a subagent sheet portals in above it and the content goes inert under it. */
+/** Wraps a chat pane's content: a subagent view portals over it as a sheet or beside it on wide panes. */
 export function NativeChatSubagentSheetLayer({
   paneKey,
   sessionKey,
@@ -140,12 +168,90 @@ export function NativeChatSubagentSheetLayer({
   sessionKey: string | null
   children: React.ReactNode
 }): React.JSX.Element {
+  const containerRef = useRef<HTMLDivElement>(null)
   const [element, setElement] = useState<HTMLDivElement | null>(null)
   const [promptSlot, setPromptSlot] = useState<HTMLElement | null>(null)
   const [shown, setShown] = useState(false)
+  const [containerWidthPx, setContainerWidthPx] = useState<number | null>(null)
+  const [desiredBesideWidthPx, setDesiredBesideWidthPx] = useState(() =>
+    readSubagentBesideWidthPx(typeof localStorage === 'undefined' ? null : localStorage)
+  )
+  const preferredMode = useAppStoreKey('settings', (settings) =>
+    parseSubagentDetailPresentationPreference(settings?.nativeChatSubagentBesideByDefault)
+  )
+  const sessionOverrideMode = useNativeChatSubagentPresentationOverride(paneKey)
+
+  useLayoutEffect(() => {
+    const node = containerRef.current
+    if (!node) {
+      return undefined
+    }
+    const updateWidth = (): void => {
+      const rectWidth = node.getBoundingClientRect().width
+      const measured = rectWidth > 0 ? rectWidth : node.clientWidth
+      if (!Number.isFinite(measured) || measured <= 0) {
+        return
+      }
+      const rounded = Math.round(measured)
+      setContainerWidthPx((previous) => (previous === rounded ? previous : rounded))
+    }
+    updateWidth()
+    if (typeof ResizeObserver === 'undefined') {
+      return undefined
+    }
+    const observer = new ResizeObserver(updateWidth)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const canShowBeside = canShowSubagentBeside(containerWidthPx)
+  const presentation = resolveSubagentDetailPresentation({
+    preferredMode,
+    sessionOverrideMode,
+    containerWidthPx
+  })
+  const besideWidthPx = clampSubagentBesideWidthPx(
+    desiredBesideWidthPx,
+    containerWidthPx ?? MIN_BESIDE_CONTAINER_WIDTH_PX
+  )
+  const setPresentation = useCallback(
+    (mode: SubagentDetailPresentationMode) => setNativeChatSubagentPresentation(paneKey, mode),
+    [paneKey]
+  )
+  const commitBesideWidthPx = useCallback((widthPx: number) => {
+    setDesiredBesideWidthPx(widthPx)
+    writeSubagentBesideWidthPx(typeof localStorage === 'undefined' ? null : localStorage, widthPx)
+  }, [])
+
   const host = useMemo<NativeChatSubagentSheetHostValue>(
-    () => ({ paneKey, element, setShown, promptSlot, setPromptSlot, stop, waiting }),
-    [element, paneKey, promptSlot, stop, waiting]
+    () => ({
+      paneKey,
+      element,
+      setShown,
+      promptSlot,
+      setPromptSlot,
+      presentation,
+      canShowBeside,
+      setPresentation,
+      containerWidthPx,
+      besideWidthPx,
+      commitBesideWidthPx,
+      stop,
+      waiting
+    }),
+    [
+      besideWidthPx,
+      canShowBeside,
+      commitBesideWidthPx,
+      containerWidthPx,
+      element,
+      paneKey,
+      presentation,
+      promptSlot,
+      setPresentation,
+      stop,
+      waiting
+    ]
   )
   const sessionRef = useRef({ paneKey, sessionKey })
   useEffect(() => {
@@ -158,18 +264,29 @@ export function NativeChatSubagentSheetLayer({
       return
     }
     if (previous.sessionKey !== null) {
-      openNativeChatSubagent(paneKey, null)
+      resetNativeChatSubagentForSession(paneKey)
     }
     sessionRef.current = { paneKey, sessionKey }
   }, [paneKey, sessionKey])
+
+  const mainInert = shown && presentation === 'sheet'
   return (
     <NativeChatSubagentSheetHost value={host}>
       <NativeChatComposerTrayProvider>
-        {/* Contents keeps the pane's flex layout; inert still reaches every descendant. */}
-        <div className="contents" inert={shown}>
-          {children}
+        <div
+          ref={containerRef}
+          className="relative flex min-h-0 w-full flex-1 flex-row overflow-hidden"
+        >
+          {/* Stable main chat column keeps scroll and composer draft intact across sheet/beside transitions. */}
+          <div
+            data-native-chat-main-pane=""
+            className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+            inert={mainInert}
+          >
+            {children}
+          </div>
+          <div ref={setElement} className="contents" />
         </div>
-        <div ref={setElement} className="contents" />
       </NativeChatComposerTrayProvider>
     </NativeChatSubagentSheetHost>
   )
