@@ -74,9 +74,16 @@ it('orders a mail reply after the new question but before its later or still pen
   const later = posted('later-report', 3, 60)
   const question = line('question', 3)
   const answer = { ...turn('answer'), endedAt: 50 }
-  const running = { ...turn('running'), botId: 'other', sessionId: 'other', reply: undefined }
+  const unsaved = { ...turn('unsaved'), reply: undefined }
+  const running = {
+    ...turn('running'),
+    botId: 'other',
+    sessionId: 'other',
+    reply: undefined,
+    placed: true as const
+  }
   const quick = { ...turn('quick'), botId: 'fast', sessionId: 'fast', endedAt: 30 }
-  const owner = { ...question, turns: [quick, answer, running] }
+  const owner = { ...question, turns: [quick, unsaved, answer, running] }
   const messages = [line('post', 1), line('report', 2, ['post'], 40), owner]
   const replies = [later, report]
   const visible = (page: BotGroupMessage[]) =>
@@ -84,7 +91,7 @@ it('orders a mail reply after the new question but before its later or still pen
       ...(row.author.kind === 'owner' ? [row.id] : []),
       ...row.turns.map(({ operationId }) => operationId)
     ])
-  const order = ['question', 'quick', 'report', 'answer', 'later-report', 'running']
+  const order = ['question', 'quick', 'unsaved', 'report', 'answer', 'later-report', 'running']
   expect(visible([owner])).toEqual(order)
   expect(visible(messages)).toEqual(['post', ...order])
   const separated = botGroupRoomTimeline(messages, replies).find(

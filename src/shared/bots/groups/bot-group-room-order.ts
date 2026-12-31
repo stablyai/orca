@@ -205,11 +205,15 @@ function withPostedReplies(
       if (reply) {
         posted.set(turn.operationId, { ...reply, turn: { ...turn, reply: reply.turn.reply } })
       } else if (owner && !turn.openerKeepsTurn && !turn.error && !turn.revoked) {
-        // Put pending answers last. Keep a settled answer with no known end in its original place.
+        // Put pending answers last. Keep a settled answer with no known end in its original place:
+        // without `placed`, an unsaved reply can also mean an older build's finished turn.
         const pending =
-          turn.reply === undefined && turn.outcome === undefined && turn.endedAt === undefined
+          turn.placed === true &&
+          turn.reply === undefined &&
+          turn.outcome === undefined &&
+          turn.endedAt === undefined
         const end = turn.endedAt ?? (pending ? Infinity : 0)
-        const report = pending && turn.placed ? reports.get(turn.sessionId) : undefined
+        const report = pending ? reports.get(turn.sessionId) : undefined
         const later =
           report && report.sequence > message.sequence && report.serves?.id !== message.id
         if (
@@ -291,7 +295,7 @@ function withPostedReplies(
         groupId: message.groupId,
         threadId: message.threadId,
         sequence: order.after,
-        createdAt: turn.endedAt ?? message.createdAt,
+        createdAt: message.createdAt,
         text: '',
         author: { kind: 'bot', id: turn.botId, name: turn.botName },
         turns: [turn],
