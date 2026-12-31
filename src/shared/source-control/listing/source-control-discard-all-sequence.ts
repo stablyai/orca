@@ -58,6 +58,7 @@ export function isSubmoduleWorktreeOnlyChange(entry: GitStatusEntry): boolean {
   return (
     entry.area === 'unstaged' &&
     entry.status !== 'deleted' &&
+    !entry.conflictStatus &&
     !!submodule &&
     !submodule.commitChanged
   )
