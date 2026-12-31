@@ -17,7 +17,7 @@ import { scrollListToTop } from '../components/list/scroll-to-top'
 import { useTabPlaces } from '../components/list/use-tab-places'
 import {
   AutomationCatalogNotes,
-  AutomationNewButton,
+  automationListBar,
   automationRootedListBar,
   AutomationTabs,
   type AutomationHeaderBar
@@ -237,7 +237,7 @@ export function AutomationManager(props: {
           runFilters.selectAutomation('')
         }
         setTab('automations')
-        stack.leaveDetail()
+        stack.leaveRemoved()
       }
     )
   }
@@ -310,7 +310,10 @@ export function AutomationManager(props: {
       onSelect={(next) =>
         next === tab
           ? scrollListToTop(list.current)
-          : leaveThrough(props.leaveGuard, () => setTab(next))
+          : leaveThrough(props.leaveGuard, () => {
+              stack.clearBeside()
+              setTab(next)
+            })
       }
       disabled={catalog.busy}
     />
@@ -322,14 +325,17 @@ export function AutomationManager(props: {
   const header = (bar: AutomationHeaderBar) => (
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
-      <RouteOfflineBanner
-        host={{ name: props.hostName, client: props.client, down: props.serverDown }}
-        hasData={catalog.loaded}
-        // Runs have reads of their own.
-        asOf={tab === 'runs' ? null : catalog.revision}
-        // Change notices keep the paired computer's list current; a server's is polled.
-        live={props.executionHost === undefined}
-      />
+      {/* The list's own is there beside its page. */}
+      {bar.page && stack.own.beside ? null : (
+        <RouteOfflineBanner
+          host={{ name: props.hostName, client: props.client, down: props.serverDown }}
+          hasData={catalog.loaded}
+          // Runs have reads of their own.
+          asOf={tab === 'runs' ? null : catalog.revision}
+          // Change notices keep the paired computer's list current; a server's is polled.
+          live={props.executionHost === undefined}
+        />
+      )}
     </>
   )
   const runsTab = tab === 'runs'
@@ -351,7 +357,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { create: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : automationListBar(stack, disabled || !catalog.loaded, create)
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
@@ -407,7 +413,10 @@ export function AutomationManager(props: {
         <AutomationRunsBar filters={runFilters} rows={catalog.rows} />
       ) : null}
       {onLeave ? null : <AutomationListBar search={listSearch} covered={stack.listCovered} />}
-      <TransientToast message={toast.message} bottomInset={covered ?? 0} />
+      <TransientToast
+        message={stack.pageBeside ? null : toast.message}
+        bottomInset={covered ?? 0}
+      />
     </View>
   )
   const runPage = openedRun ? (
@@ -481,7 +490,14 @@ export function AutomationManager(props: {
   ) : null
   return (
     <>
-      <AutomationPages stack={stack} list={listPage} detail={detailPage} run={runPage} />
+      <AutomationPages
+        stack={stack}
+        onNew={disabled || !catalog.loaded ? null : create}
+        inView={{ tab, catalog, listSearch, runFilters, history }}
+        list={listPage}
+        detail={detailPage}
+        run={runPage}
+      />
       <AutomationEditorSheet
         request={editor}
         open={editorOpen}

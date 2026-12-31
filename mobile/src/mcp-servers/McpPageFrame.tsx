@@ -16,7 +16,8 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 export function McpPageFrame(props: {
   title: string
   subtitle?: string
-  onBack: () => void
+  /** Null while the list stands beside this page. */
+  onBack: (() => void) | null
   trailing?: ReactNode
   /** An offline or reconnecting line pinned directly under the nav bar. */
   banner?: ReactNode
@@ -45,11 +46,13 @@ export function McpPageFrame(props: {
           grouped
           style={styles.bar}
           leading={
-            <NavBarButton
-              icon={ChevronLeft}
-              accessibilityLabel={t('common.back', 'Back')}
-              onPress={props.onBack}
-            />
+            props.onBack ? (
+              <NavBarButton
+                icon={ChevronLeft}
+                accessibilityLabel={t('common.back', 'Back')}
+                onPress={props.onBack}
+              />
+            ) : undefined
           }
           title={props.title}
           subtitle={props.subtitle || undefined}

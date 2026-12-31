@@ -135,7 +135,22 @@ export function useOpenTaskItem(
         : { actionItem: next, detailRequestItem: kind === 'open' ? next : shown.detailRequestItem }
     )
   }, [])
-  const setActionItem = useCallback((update: ItemUpdate) => publish(update, 'open'), [publish])
+  // Shown beside the list without a tap, which starts nothing on the computer.
+  const shownUnasked = useRef(false)
+  const setActionItem = useCallback(
+    (update: ItemUpdate) => {
+      shownUnasked.current = false
+      publish(update, 'open')
+    },
+    [publish]
+  )
+  const showUnasked = useCallback(
+    (item: ActionableTaskItem | null) => {
+      shownUnasked.current = true
+      publish(item, 'open')
+    },
+    [publish]
+  )
   const hydrateActionItem = useCallback(
     (update: ItemUpdate) => publish(update, 'hydrate'),
     [publish]
@@ -184,6 +199,8 @@ export function useOpenTaskItem(
     actionItem,
     detailRequestItem,
     setActionItem,
+    showUnasked,
+    shownUnasked,
     hydrateActionItem,
     claimPublication,
     claimItemResult,

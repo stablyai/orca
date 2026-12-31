@@ -109,6 +109,7 @@ export function MobileTasksItemDetailPage({
   model,
   workspaceCreation,
   sendToBot,
+  besideList,
   item,
   onBack,
   onOpenSubIssue,
@@ -118,8 +119,11 @@ export function MobileTasksItemDetailPage({
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
   sendToBot: SendTaskToBot
+  /** The list stands beside this page. */
+  besideList: boolean
   item: ActionableTaskItem
-  onBack: () => void
+  /** Null while the list it was picked in stands beside it. */
+  onBack: (() => void) | null
   onOpenSubIssue: (child: LinearIssueChild) => void
   hasSubIssueOpen: boolean
   /** The sub-issues list with the page of the one tapped in it pushed over. */
@@ -147,13 +151,15 @@ export function MobileTasksItemDetailPage({
     if (pager.page && !pager.swipe.current.closing) {
       pager.close()
     } else {
-      onBack()
+      onBack?.()
     }
     return true
   }
-  useBackClaim(back)
-  // The list's own line is under this page.
-  const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
+  useBackClaim(onBack || pager.page ? back : null)
+  // The list's own line is under this page, or beside it.
+  const offlineLine = besideList ? null : (
+    <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
+  )
   const main = (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <DetailNavBar
@@ -260,7 +266,7 @@ function DetailNavBar({
   detail: DetailPayload | null
   copyKey: string
   sendToBot: SendTaskToBot
-  onBack: () => void
+  onBack: (() => void) | null
 }) {
   const t = useMobileTranslation()
   const anchor = useRef(null)
@@ -275,21 +281,32 @@ function DetailNavBar({
     <>
       <NavBar
         leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={onBack}
-            accessibilityLabel={t('common.back', 'Back')}
-          />
+          onBack ? (
+            <NavBarButton
+              icon={ChevronLeft}
+              onPress={onBack}
+              accessibilityLabel={t('common.back', 'Back')}
+            />
+          ) : undefined
         }
         title={navTitle(item)}
         subtitle={navSubtitle(item)}
         trailing={
-          <NavBarButton
-            ref={anchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
-            onPress={() => setOpen(true)}
-          />
+          <>
+            {onBack ? null : (
+              <NavBarButton
+                icon={ExternalLink}
+                accessibilityLabel={taskExternalOpenLabel(item, t)}
+                onPress={() => void openExternalLink(item.source.url)}
+              />
+            )}
+            <NavBarButton
+              ref={anchor}
+              icon={Ellipsis}
+              accessibilityLabel={t('tasks.itemActions.moreActions', 'More actions')}
+              onPress={() => setOpen(true)}
+            />
+          </>
         }
         refreshing={showRefreshLine || (rereading && model.detailRefreshing)}
       />

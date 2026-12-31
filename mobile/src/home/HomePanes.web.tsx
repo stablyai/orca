@@ -11,7 +11,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { usePathname, useRouter, type Href } from 'expo-router'
 import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
-import { ListFoldContext, MakeRoomContext } from '../layout/list-fold'
+import { ListFoldContext, MakeRoomContext, TakeRoomContext } from '../layout/list-fold'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { PaneWidthContext } from '../layout/pane-size'
 import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
@@ -114,11 +114,13 @@ export function HomePanes({ children }: { children: ReactNode }) {
         <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
           <BesideHomeContext value>
             <HostSidebarShownContext value={wide}>
-              <MakeRoomContext value={makeRoom}>
-                <BesideFault at={pathname} onFault={onFault}>
-                  {children}
-                </BesideFault>
-              </MakeRoomContext>
+              <TakeRoomContext value={wide ? setFolded : null}>
+                <MakeRoomContext value={makeRoom}>
+                  <BesideFault at={pathname} onFault={onFault}>
+                    {children}
+                  </BesideFault>
+                </MakeRoomContext>
+              </TakeRoomContext>
             </HostSidebarShownContext>
           </BesideHomeContext>
         </PaneWidthContext>

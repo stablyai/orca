@@ -27,7 +27,15 @@ const Count = asNavBarButton(function Count({ children }: { children: ReactNode 
   return <View style={styles.count}>{children}</View>
 })
 
-const LED_ON = new Set(['files', 'source-control', 'review', 'agent-history'])
+const LED_ON = new Set([
+  'files',
+  'source-control',
+  'review',
+  'agent-history',
+  'tasks',
+  'automations',
+  'mcp'
+])
 
 /** Whether this ask's chat, or its bot, is what stands beside Feed. */
 export function isAskBeside(ask: FeedAsk, beside: Beside | null): boolean {

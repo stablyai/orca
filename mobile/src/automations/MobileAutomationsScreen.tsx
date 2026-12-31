@@ -115,11 +115,13 @@ export function MobileAutomationsScreen() {
               <NavBar
                 grouped
                 leading={
-                  <NavBarButton
-                    icon={ChevronLeft}
-                    accessibilityLabel={t('automations.mobile.back', 'Back')}
-                    onPress={bar.page.onBack}
-                  />
+                  bar.page.onBack ? (
+                    <NavBarButton
+                      icon={ChevronLeft}
+                      accessibilityLabel={t('automations.mobile.back', 'Back')}
+                      onPress={bar.page.onBack}
+                    />
+                  ) : undefined
                 }
                 title={bar.page.title}
                 subtitle={bar.page.subtitle}

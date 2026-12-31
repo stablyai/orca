@@ -23,25 +23,32 @@ export function ProjectDraftPage({
 }: {
   draft: GitHubProjectRow
   projectTitle: string | undefined
-  onBack: () => void
+  /** Null while the board stands beside it. */
+  onBack: (() => void) | null
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const updated = useTaskAge(draft.updatedAt)
-  useBackClaim(() => {
-    onBack()
-    return true
-  })
+  useBackClaim(
+    onBack
+      ? () => {
+          onBack()
+          return true
+        }
+      : null
+  )
   return (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <NavBar
         leading={
-          <NavBarButton
-            icon={ChevronLeft}
-            onPress={onBack}
-            accessibilityLabel={t('common.back', 'Back')}
-          />
+          onBack ? (
+            <NavBarButton
+              icon={ChevronLeft}
+              onPress={onBack}
+              accessibilityLabel={t('common.back', 'Back')}
+            />
+          ) : undefined
         }
         title={t('tasks.projectDetailDrawer.draftIssue', 'Draft issue')}
         subtitle={projectTitle}
