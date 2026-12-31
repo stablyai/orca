@@ -40,6 +40,11 @@ it('opens the visible one of several same-named local definitions', async () => 
     'def run():\n    def ^out(): ...\n    def inner():\n        nonlocal out\n        def ^out(): ...\n        |out()\n'
   ]
   const csharp = [
+    'class RuleAttribute : System.Attribute { public int ^limit; } class A { void M(int limit) { [Rule(|limit = 1)] void Local() {} } }',
+    'class A { int limit; int[] a; int this[int ^limit] => a[|limit]; }',
+    'class A { int limit; int M(int n) { switch (n) { case 0: int ^limit = 2; return limit; default: |limit = 3; return limit; } } }',
+    'class A { int limit; int M() {\n#if DEBUG\nint ^limit = 1;\nreturn |limit;\n#else\nreturn 2;\n#endif\n} }',
+    'class A { int ^limit; int M() {\n#if DEBUG\nint limit = 1;\nreturn limit;\n#else\nreturn |limit;\n#endif\n} }',
     'class Quota { int limit; Quota(int ^limit) { this.limit = |limit; } }',
     'class Quota { int ^limit; Quota(int limit) { this.|limit = limit; } }',
     'class A { int limit; int Read() { int ^limit = 4; return |limit; } }',

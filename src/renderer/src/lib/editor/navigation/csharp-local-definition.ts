@@ -58,11 +58,14 @@ function isValueName(user: Node): boolean {
     case 'anonymous_object_creation_expression':
     case 'with_initializer':
       return user.nextSibling?.type !== '='
-    case 'assignment_expression':
-      // In new Item { price = price } only the second price can refer to a local.
+    case 'assignment_expression': {
+      // In an initializer or [Rule(limit = value)], the left name is a member.
+      const container = parent.parent?.type
       return (
-        parent.parent?.type !== 'initializer_expression' || parent.firstNamedChild?.id !== user.id
+        (container !== 'initializer_expression' && container !== 'attribute_argument') ||
+        parent.childForFieldName('left')?.id !== user.id
       )
+    }
     default:
       return true
   }
@@ -81,6 +84,7 @@ function visibleName(parent: Node, from: Node, name: string): Node | null {
     case 'anonymous_method_expression':
       return isFrom('body') ||
         isFrom('accessors') ||
+        from.type === 'arrow_expression_clause' ||
         from.type === 'constructor_initializer' ||
         from.type === 'block'
         ? findParameter(parent.childForFieldName('parameters'), name)
@@ -108,28 +112,42 @@ function visibleName(parent: Node, from: Node, name: string): Node | null {
       return /^(?:local_declaration|for|using|fixed)_statement$/.test(parent.parent?.type ?? '')
         ? findVariable(parent, name, from)
         : null
+    case 'preproc_if':
+    case 'preproc_elif':
+    case 'preproc_else':
+      // Sibling branches are mutually exclusive. Only follow the branch containing the cursor.
+      return isFrom('alternative') ? null : earlierLocal(parent, name, from)
+    case 'compilation_unit':
+      return from.type === 'global_statement' || from.type === 'preproc_if'
+        ? earlierLocal(parent, name, from)
+        : null
     case 'block':
     case 'switch_section':
-    case 'compilation_unit':
-      if (parent.type === 'compilation_unit' && from.type !== 'global_statement') {
-        return null
-      }
-      for (const child of parent.namedChildren) {
-        if (child?.id === from.id) {
-          break
-        }
-        const statement = child?.type === 'global_statement' ? child.firstNamedChild : child
-        if (statement?.type === 'local_declaration_statement') {
-          const variable = findVariableInStatement(statement, name)
-          if (variable) {
-            return variable
-          }
-        }
-      }
-      return null
+    case 'switch_body':
+      return earlierLocal(parent, name, from)
     default:
       return null
   }
+}
+
+function earlierLocal(scope: Node, name: string, until?: Node): Node | null {
+  for (const child of scope.namedChildren) {
+    if (child?.id === until?.id) {
+      break
+    }
+    const statement = child?.type === 'global_statement' ? child.firstNamedChild : child
+    // Locals declared directly in a switch section remain in scope in later sections.
+    const variable =
+      statement?.type === 'switch_section'
+        ? earlierLocal(statement, name)
+        : statement?.type === 'local_declaration_statement'
+          ? findVariableInStatement(statement, name)
+          : null
+    if (variable) {
+      return variable
+    }
+  }
+  return null
 }
 
 function named(node: Node | null | undefined, name: string): Node | null {
