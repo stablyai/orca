@@ -3416,7 +3416,10 @@
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      "moreWaiting": "還有 {{count}} 個在等你",
+      "previousAsk": "上一個需要你的項目",
+      "nextAsk": "下一個需要你的項目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新增"
@@ -3424,7 +3427,10 @@
     "beside": {
       "opensFullScreen": "這會以全螢幕開啟",
       "nothingOpen": "沒有開啟的項目",
-      "pickFromList": "從清單中選擇一項，在這裡開啟。"
+      "pickFromList": "從清單中選擇一項，在這裡開啟。",
+      "foldList": "收起清單",
+      "allClear": "全部處理完了。接下來呢？",
+      "whatsNext": "接下來呢？"
     }
   },
   "hooks": {

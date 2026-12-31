@@ -3416,7 +3416,10 @@
         "openSite": "想打开 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "还有 {{count}} 个在等你"
+      "moreWaiting": "还有 {{count}} 个在等你",
+      "previousAsk": "上一个需要你的项目",
+      "nextAsk": "下一个需要你的项目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新建"
@@ -3424,7 +3427,10 @@
     "beside": {
       "opensFullScreen": "这会全屏打开",
       "nothingOpen": "没有打开的内容",
-      "pickFromList": "从列表中选择一项，在这里打开。"
+      "pickFromList": "从列表中选择一项，在这里打开。",
+      "foldList": "收起列表",
+      "allClear": "全部处理完了。接下来呢？",
+      "whatsNext": "接下来呢？"
     }
   },
   "hooks": {
