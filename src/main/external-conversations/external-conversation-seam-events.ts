@@ -50,7 +50,7 @@ export function createSeamEvents(
     workLinks: async (link) => (await host.bots?.workLinks(link)) ?? [],
     workerActivities: (links, opts) => conversationWorkerActivities(host, links, opts),
     promptsAudience,
-    mirrorTurn: (id) => deps.slackMirror()?.turnEnded(id) ?? null,
+    mirrorTurn: (id, continued) => deps.slackMirror()?.turnEnded(id, continued) ?? null,
     replyFill: deps.replyFill,
     slackNotice: deps.slackNotice,
     enqueueLocalTurnReply: deps.enqueueLocalTurnReply,

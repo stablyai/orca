@@ -117,7 +117,7 @@ const SESSION_GROUPS = [
     async () => (await import('./notifications/notifications')).NOTIFICATION_METHODS
   ),
   group([], async () => (await import('./agent-launch/agent-launch')).AGENT_LAUNCH_METHODS, {
-    exactNames: ['agent.launch', 'agent.launchReplay']
+    exactNames: ['agent.launch', 'agent.launchReplay', 'customCliAgent.launch']
   }),
   group(
     ['agent.'],
