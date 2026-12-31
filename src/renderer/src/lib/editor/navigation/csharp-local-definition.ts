@@ -3,6 +3,14 @@ import { isInScope } from './lexical-name-scope'
 
 // A type header is outside its declaration_list but cannot see top-level locals either.
 const TYPE_DECLARATION = /^(?:class|struct|interface|record|enum|delegate)_declaration$/
+const NESTED_FUNCTION =
+  /^(?:lambda_expression|anonymous_method_expression|local_function_statement)$/
+const EXPRESSION_BINDINGS = [
+  'declaration_expression',
+  'declaration_pattern',
+  'recursive_pattern',
+  'tuple_pattern'
+]
 
 /** Resolve a value name at the cursor without advertising locals as definitions to other files. */
 export function findCSharpLocalDeclaration(user: Node | null): Node | null {
@@ -24,21 +32,37 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     current = child
   }
   const name = user.text
+  let nestedFunction: Node | null = null
   for (const parent of ancestors.toReversed()) {
     if (
       parent.type === 'declaration_list' ||
       parent.type === 'ERROR' ||
-      TYPE_DECLARATION.test(parent.type)
+      TYPE_DECLARATION.test(parent.type) ||
+      startsPattern(parent, current)
     ) {
       break
     }
     const declared = visibleName(parent, current, name)
     if (declared) {
-      return declared
+      // A pattern, `out` or deconstructed variable in a nested function may hide the outer name.
+      return nestedFunction && bindsNameInScope(nestedFunction, user, EXPRESSION_BINDINGS)
+        ? null
+        : declared
+    }
+    if (NESTED_FUNCTION.test(parent.type)) {
+      nestedFunction = parent
     }
     current = parent
   }
   return null
+}
+
+/** `is limit.Max` and `is limit(1, 2)` start with a type, `is { limit.Max: 1 }` with a member. */
+function startsPattern(parent: Node, from: Node): boolean {
+  return (
+    /^(?:constant_pattern|subpattern)$/.test(parent.type) &&
+    /^(?:member_access|invocation)_expression$/.test(from.type)
+  )
 }
 
 function isValueName(user: Node): boolean {
@@ -235,7 +259,7 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
     }
     // Variables and parameters cannot bind a name with explicit type arguments.
     const statement = reference === user ? scope.childWithDescendant(user) : null
-    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+    return statement && bindsNameInScope(statement, user, LOCAL_BINDINGS) ? null : local
   }
   return null
 }
@@ -243,18 +267,18 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
 const CSHARP_BINDING_SCOPE =
   /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
 
-function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+const LOCAL_BINDINGS = [
+  'variable_declarator',
+  'parameter',
+  'implicit_parameter',
+  'foreach_statement',
+  'catch_declaration',
+  ...EXPRESSION_BINDINGS
+]
+
+function bindsNameInScope(statement: Node, user: Node, bindingTypes: string[]): boolean {
   const symbol = user.text
-  const bindings = statement.descendantsOfType([
-    'variable_declarator',
-    'parameter',
-    'implicit_parameter',
-    'foreach_statement',
-    'catch_declaration',
-    'declaration_expression',
-    'declaration_pattern',
-    'recursive_pattern'
-  ])
+  const bindings = statement.descendantsOfType(bindingTypes)
   return bindings.some((binding) => {
     if (!binding) {
       return false
@@ -265,8 +289,9 @@ function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
         binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
       )
     }
-    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
-    if (name?.text !== symbol) {
+    const names =
+      binding.type === 'implicit_parameter' ? [binding] : binding.childrenForFieldName('name')
+    if (!names.some((name) => name?.text === symbol)) {
       return false
     }
     // A pattern or out variable may occur deep inside an expression in a sibling function.
