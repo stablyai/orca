@@ -33,12 +33,14 @@ type StartingShellState = {
 
 /** Tells when a starting shell can take a paste, from its output and its cursor line. */
 export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean) => void) {
-  let outputTail = ''
+  /** A visible pane sees its output twice while watched, so each source has its own tail. */
+  const tails = { pane: '', watch: '' }
   /** The tty echoes keys typed before the prompt, which moves the cursor too. */
   let typedColumns = 0
   let limitTimer: ReturnType<typeof setTimeout> | undefined
   let settleTimer: ReturnType<typeof setTimeout> | undefined
-  let stopWatching: (() => void) | undefined
+  let stopWatchingOutput: (() => void) | undefined
+  let stopRelease: (() => void) | undefined
   const pasteMode = (): boolean => deps.terminal.modes.bracketedPasteMode
   // shortcut: any text counts, so a paste at "loading..." or a theme's early prompt goes out unmarked.
   const isPromptVisible = (): boolean =>
@@ -56,15 +58,18 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
       shell.ready ||= isPromptVisible()
     },
     noteTyped(data: string): void {
-      shell.ready ||= isPromptVisible()
-      typedColumns = /[\r\n]/.test(data) ? 0 : typedColumns + data.length
-    },
-    observe(data: string): void {
       if (shell.ready) {
         return
       }
-      const output = outputTail + data
-      outputTail = output.slice(1 - PASTE_MODE_ON.length)
+      shell.ready ||= isPromptVisible()
+      typedColumns = /[\r\n]/.test(data) ? 0 : typedColumns + data.length
+    },
+    observe(data: string, source: keyof typeof tails = 'pane'): void {
+      if (shell.ready) {
+        return
+      }
+      const output = tails[source] + data
+      tails[source] = output.slice(1 - PASTE_MODE_ON.length)
       // Off last means the shell runs a command, such as an agent that turns paste mode on itself.
       // A pane that attached to a running shell can stay here, and `includes` is much cheaper on its output.
       if (
@@ -80,9 +85,6 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
     },
     /** dash, ksh and tcsh say nothing at their prompt: text before the cursor stands in for it. */
     async watchForPrompt(): Promise<void> {
-      if (!shell.waiting) {
-        return
-      }
       await deps.whenOutputParsed()
       if (shell.waiting && isPromptVisible()) {
         settleTimer ??= setTimeout(() => {
@@ -98,12 +100,16 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
       onData: (data, meta) => {
         shell.observe(data)
         callbacks.onData?.(data, meta)
-        void shell.watchForPrompt()
+        if (shell.waiting) {
+          void shell.watchForPrompt()
+        }
       },
       onReplayData: (data, meta) => {
         shell.observe(data)
         callbacks.onReplayData?.(data, meta)
-        void shell.watchForPrompt()
+        if (shell.waiting) {
+          void shell.watchForPrompt()
+        }
       },
       onConnect: () => {
         callbacks.onConnect?.()
@@ -111,29 +117,35 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
         void onAttached()
       }
     }),
-    /** Main sends a hidden pane no output, so it would miss the signal. */
-    watchHiddenOutput(ptyId: string | null): void {
-      stopWatching?.()
-      stopWatching = undefined
+    /** For the time input is held: main sends a hidden pane no output, so it would miss the signal. */
+    watchTerminal(ptyId: string | null): void {
+      stopWatchingOutput?.()
+      shell.stopWatchingRelease()
+      stopWatchingOutput = undefined
+      tails.watch = ''
       if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
-        const stopData = subscribeToPtyData(ptyId, shell.observe)
-        const stopRelease = window.api.ownership?.onRelease(
+        stopWatchingOutput = subscribeToPtyData(ptyId, (data) => shell.observe(data, 'watch'))
+        stopRelease = window.api.ownership?.onRelease(
           () => isOwnershipReleaseHeld(ptyId) && deps.onReleased()
         )
-        stopWatching = () => [stopData, stopRelease].forEach((stop) => stop?.())
       }
+    },
+    /** Later than the output: a large paste can still be going out when the window lets go. */
+    stopWatchingRelease(): void {
+      stopRelease?.()
+      stopRelease = undefined
     },
     stopWaiting(): void {
       clearTimeout(limitTimer)
       clearTimeout(settleTimer)
       settleTimer = undefined
-      stopWatching?.()
-      stopWatching = undefined
+      stopWatchingOutput?.()
+      stopWatchingOutput = undefined
       shell.waiting = false
     },
     forget(): void {
       shell.fresh = shell.ready = false
-      outputTail = ''
+      tails.pane = tails.watch = ''
       typedColumns = 0
       shell.painted = undefined
     }

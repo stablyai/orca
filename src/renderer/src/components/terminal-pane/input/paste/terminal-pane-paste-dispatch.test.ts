@@ -117,6 +117,8 @@ type StartingPaneOptions = {
   connected?: boolean
   asked?: string
   bound?: boolean
+  startedOnServer?: boolean
+  acknowledges?: boolean
   fromLastMount?: PtyPreconnectInputEntry[]
   keepForNextMount?: (input: PtyPreconnectInputEntry) => boolean
 }
@@ -126,6 +128,8 @@ function createStartingPane({
   connected = true,
   asked = PTY_ID,
   bound = true,
+  startedOnServer = false,
+  acknowledges = true,
   ...handoff
 }: StartingPaneOptions = {}) {
   const sent: string[] = []
@@ -135,7 +139,8 @@ function createStartingPane({
     refusingChunks: false,
     silent: false,
     hasStartupWork: false,
-    holding: !bound,
+    // As the remote transport: it holds input until its first connect is done.
+    holding: !bound || !connected,
     ptyId: bound ? asked : null
   }
   const terminal = {
@@ -164,6 +169,7 @@ function createStartingPane({
           )
         : accepted
     },
+    ...(acknowledges ? {} : { sendInputAccepted: undefined }),
     sendInputImmediate: () => true,
     resize: () => true,
     isConnected: () => state.connected,
@@ -174,7 +180,7 @@ function createStartingPane({
     terminal,
     isWindowsHost: () => false,
     dropsPaste: () => false,
-    takeStartedOnServer: () => false,
+    takeStartedOnServer: () => startedOnServer,
     whenOutputParsed: async () => {},
     onRefused: () => {},
     onReplaced: () => {},
@@ -204,6 +210,8 @@ function createStartingPane({
       transport.earlyPaste?.shellStarted(state.ptyId ?? PTY_ID, true)
     },
     type: (data: string) => transport.sendInput(data, 'driving'),
+    typeAcknowledged: (data: string, signal?: AbortSignal) =>
+      transport.sendInputAccepted?.(data, 'driving', { signal }),
     paste: (
       text: string,
       isTargetCurrent = (mayBeUnconnected = false) => mayBeUnconnected || state.connected
@@ -277,22 +285,74 @@ describe('a paste made before the shell is ready', () => {
     await expect(pane.paste('echo demo\n')).resolves.toMatchObject({ status: 'pasted' })
     expect(pane.sent).toEqual([])
 
-    pane.state.connected = true
+    Object.assign(pane.state, { connected: true, holding: false })
     pane.terminal.modes.bracketedPasteMode = true
     await pane.attached()
     expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~'])
   })
 
   it('still waits after attaching to a remote shell that is starting', async () => {
-    const pane = createStartingPane({ fresh: false, connected: false })
+    const pane = createStartingPane({ fresh: false, connected: false, startedOnServer: true })
     await pane.paste('echo demo\n')
-    pane.state.connected = true
+    Object.assign(pane.state, { connected: true, holding: false })
     await pane.attached()
     await vi.advanceTimersByTimeAsync(3000)
     expect(pane.sent).toEqual([])
 
     pane.print(PASTE_MODE_ON)
     expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~'])
+  })
+
+  it('goes out once attached to an old remote terminal whose program says nothing', async () => {
+    const pane = createStartingPane({ fresh: false, connected: false })
+    await pane.paste('echo demo\n')
+    pane.type('x')
+    Object.assign(pane.state, { connected: true, holding: false })
+    await pane.attached()
+    expect(pane.sent).toEqual(['echo demo\r', 'x'])
+  })
+
+  it.each([true, false])(
+    'is refused, not swallowed, at a pane with no connection (attached before: %s)',
+    async (wasAttached) => {
+      const pane = createStartingPane({ fresh: false })
+      if (wasAttached) {
+        await pane.attached()
+      }
+      Object.assign(pane.state, { connected: false, refusing: true })
+      await expect(pane.paste('echo demo\n')).resolves.toMatchObject({ status: 'cancelled' })
+      expect(pane.type('x')).toBe(false)
+    }
+  )
+
+  it('never sends an acknowledged write that its caller gave up while it was held', async () => {
+    const pane = createStartingPane()
+    await pane.paste('echo demo\n')
+    const caller = new AbortController()
+    const givenUp = pane.typeAcknowledged('/tmp/a ', caller.signal)
+    const kept = pane.typeAcknowledged('/tmp/b ')
+    caller.abort()
+    await expect(givenUp).resolves.toBe(false)
+    pane.print(PASTE_MODE_ON)
+    await expect(kept).resolves.toBe(true)
+    expect(pane.sent).toEqual(['\x1b[200~echo demo\r\x1b[201~', '/tmp/b '])
+  })
+
+  it('moves to another window whole when an SSH pane is still sending it', async () => {
+    const release = stubWindowRelease()
+    const pane = createStartingPane({ asked: 'ssh-pty-1', acknowledges: false })
+    await pane.paste(`${'a'.repeat(100_000)}\n`)
+    pane.type('x')
+    pane.print(PASTE_MODE_ON)
+    expect(pane.sent).toEqual([BRACKETED_PASTE_START])
+    await vi.advanceTimersByTimeAsync(2)
+    const before = pane.sent.join('')
+    release('ssh-pty-1')
+    const moved = takeOwnershipHeldInput('transfer-1')['ssh-pty-1'].map(({ data }) => data)
+    abortOwnershipReleaseHold('transfer-1', () => {})
+    await vi.advanceTimersByTimeAsync(100)
+    expect(pane.sent.join('')).toBe(before)
+    expect(before + moved.join('')).toBe(`\x1b[200~${'a'.repeat(100_000)}\r\x1b[201~x`)
   })
 
   it('is dropped by Ctrl+C, which goes out at once', async () => {
@@ -453,8 +513,8 @@ describe('a paste made before the shell is ready', () => {
     await pane.paste(`${'a'.repeat(70_000)}\n`)
     await pane.paste(`${'b'.repeat(70_000)}\n`)
     pane.print(PASTE_MODE_ON)
-    for (let turn = 0; turn < 5000 && !pane.sent.at(-1)?.includes('\r'); turn += 1) {
-      await Promise.resolve()
+    for (let turn = 0; turn < 50 && !pane.sent.at(-1)?.includes('\r'); turn += 1) {
+      await vi.advanceTimersByTimeAsync(1)
     }
     pane.type('\x03')
     await vi.advanceTimersByTimeAsync(1)
@@ -477,7 +537,7 @@ describe('a paste made before the shell is ready', () => {
     await pane.paste(`${'a'.repeat(100_000)}\n`)
     pane.print(PASTE_MODE_ON)
     pane.state.ptyId = 'remote:env-1:pty-2'
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(100)
     expect(pane.sent).toHaveLength(1)
   })
 
@@ -489,7 +549,7 @@ describe('a paste made before the shell is ready', () => {
     pane.type('x')
     pane.print(PASTE_MODE_ON)
     pane.type('y')
-    await vi.advanceTimersByTimeAsync(1)
+    await vi.advanceTimersByTimeAsync(200)
     expect(Math.max(...pane.sent.map((data) => data.length))).toBe(16_384)
     expect(pane.sent.join('')).toBe(`\x1b[200~${'a'.repeat(1_100_000)}\r\x1b[201~xy`)
   })
@@ -554,6 +614,7 @@ describe('a paste made before the shell is ready', () => {
         fresh: false,
         connected: false,
         bound: false,
+        startedOnServer: true,
         fromLastMount,
         keepForNextMount: deferredSplitPaneConnectionInput(handle).onPreconnectInput
       })
