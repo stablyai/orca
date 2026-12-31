@@ -30,6 +30,7 @@ import type { PRSnapshotReply } from '../../github/pull-requests/refresh/pull-re
 import type { GitHubRepositoryIdentity } from '../../github/repositories/repository-identity'
 import type { GitHubLabelListItem } from '../../github/work-items/label-colors'
 import type { GitHubPreviewRefused } from '../../github/work-items/work-item-preview-refusal'
+import type { PrefetchGitHubTasksResult } from '../../github/work-items/github-task-cache-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails,
@@ -63,6 +64,7 @@ export type GitHubRpcResults = {
   'github.prComments': PRComment[]
   'github.prFileContents': GitHubPRFileContents
   'github.prForBranch': PRSnapshotReply
+  'github.prefetchTasks': PrefetchGitHubTasksResult
   'github.project.addIssueCommentBySlug': GitHubProjectCommentMutationResult
   'github.project.clearItemField': GitHubProjectMutationResult
   'github.project.deleteIssueCommentBySlug': GitHubProjectMutationResult

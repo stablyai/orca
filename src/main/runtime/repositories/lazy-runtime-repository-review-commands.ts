@@ -177,6 +177,10 @@ export class LazyRuntimeGitHubRepositoryQueryCommands implements RuntimeGitHubRe
 
   validateGitHubAccountBinding: RuntimeGitHubRepositoryQuerySurface['validateGitHubAccountBinding'] =
     async (...args) => (await this.load()).validateGitHubAccountBinding(...args)
+
+  prefetchGitHubTasks: RuntimeGitHubRepositoryQueryCommands['prefetchGitHubTasks'] = async (
+    ...args
+  ) => (await this.load()).prefetchGitHubTasks(...args)
 }
 
 type LazyRepositoryHooksCommandsDeps<TRepo extends WorkspaceHookOwner> = {

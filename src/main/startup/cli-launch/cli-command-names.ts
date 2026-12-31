@@ -44,6 +44,7 @@ export const CLI_COMMAND_NAMES = [
   'full-screenshot',
   'geolocation',
   'get',
+  'github',
   'gmail',
   'google',
   'goto',

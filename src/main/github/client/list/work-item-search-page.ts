@@ -10,6 +10,8 @@ import {
 } from './work-item-search-batch'
 import { codeHostReadExecutionScope as workItemSearchScope } from '../../../source-control/code-host-read-execution-scope'
 
+export const MAX_WORK_ITEM_SEARCH_PAGE_SIZE = 100
+
 type PageInfo = { endCursor: string | null; hasNextPage: boolean }
 export type SearchConnection<T> = { issueCount: number; pageInfo: PageInfo; nodes: T[] }
 const cursors = new BoundedMap<string, { at: number; cursor: string }>({
@@ -56,13 +58,19 @@ export async function searchWorkItemPage<T>(args: {
   noCache?: boolean
   skipExhausted?: boolean
   cacheResults?: boolean
-}): Promise<{ nodes: T[]; acceptEnd?: () => void }> {
+  initialCursor?: { position: number; cursor: string }
+}): Promise<{
+  nodes: T[]
+  acceptEnd?: () => void
+  exhausted: boolean
+  nextCursor?: { position: number; cursor: string }
+}> {
   const { options, noCache } = args
   const environment = { ...(options.env ?? process.env) }
   if (!Number.isSafeInteger(args.limit) || args.limit < 1) {
     throw new Error('Invalid GitHub search page limit')
   }
-  const limit = Math.min(100, args.limit)
+  const limit = Math.min(MAX_WORK_ITEM_SEARCH_PAGE_SIZE, args.limit)
   const offset = (args.page - 1) * limit
   if (offset + limit > 1000) {
     throw new Error('Only the first 1000 search results are available (HTTP 422)')
@@ -75,12 +83,20 @@ export async function searchWorkItemPage<T>(args: {
     offset > 0 &&
     workItemSearchEnded(execution, args.search, args.searchType, offset)
   ) {
-    return { nodes: [] }
+    return { nodes: [], exhausted: true }
   }
   const scope = JSON.stringify([execution, args.searchType ?? 'ISSUE', search])
   let position = 0
   let after: string | undefined
-  if (!noCache) {
+  if (
+    args.initialCursor &&
+    args.initialCursor.position > 0 &&
+    args.initialCursor.position <= offset &&
+    args.initialCursor.cursor
+  ) {
+    position = args.initialCursor.position
+    after = args.initialCursor.cursor
+  } else if (!noCache) {
     for (let at = offset; at > 0; at--) {
       const cached = cursors.get(`${scope}:${at}`)
       if (cached && Date.now() - cached.at < WORK_ITEM_SEARCH_CACHE_MS) {
@@ -123,7 +139,7 @@ export async function searchWorkItemPage<T>(args: {
       throw new Error('GitHub search response missing pagination')
     }
     if (skipped.issueCount <= offset) {
-      return { nodes: [] }
+      return { nodes: [], exhausted: true }
     }
     if (!skipped.pageInfo.hasNextPage) {
       throw new Error('GitHub search pagination ended before requested page')
@@ -152,14 +168,21 @@ export async function searchWorkItemPage<T>(args: {
   if (!Array.isArray(result.nodes) || !result.pageInfo) {
     throw new Error('GitHub search response missing page')
   }
-  remember(position + result.nodes.length, result.pageInfo, at)
+  const nextPosition = position + result.nodes.length
+  remember(nextPosition, result.pageInfo, at)
   const nodes = result.nodes.slice(offset - position, offset - position + limit)
-  if (!end || result.pageInfo.hasNextPage || position + result.nodes.length !== result.issueCount) {
-    return { nodes }
+  const exhausted = !result.pageInfo.hasNextPage && nextPosition === result.issueCount
+  const nextCursor = result.pageInfo.endCursor
+    ? { position: nextPosition, cursor: result.pageInfo.endCursor }
+    : undefined
+  if (!end || !exhausted) {
+    return { nodes, exhausted, ...(nextCursor ? { nextCursor } : {}) }
   }
   // Wait for the provider-specific fields to pass validation before skipping a later page.
   return {
     nodes,
+    exhausted: true,
+    ...(nextCursor ? { nextCursor } : {}),
     acceptEnd: () => {
       end.count = result.issueCount
     }

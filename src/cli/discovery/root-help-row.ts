@@ -24,6 +24,7 @@ export const ROOT_HELP_SECTIONS = [
   'Terminals',
   'Orchestration',
   'Computer Use',
+  'GitHub',
   'Linear',
   'Jira',
   'Mobile Emulator (iOS Simulator / Android)',

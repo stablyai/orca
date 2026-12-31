@@ -647,6 +647,7 @@ import {
 } from './github/github-repo-target-params'
 import {
   IssuesList,
+  PrefetchGitHubTasks,
   RateLimit,
   WorkItem,
   WorkItemByOwnerRepo,
@@ -2128,6 +2129,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'github.prComments': PullRequestComments,
   'github.prFileContents': PullRequestFileContents,
   'github.prForBranch': PrForBranch,
+  'github.prefetchTasks': PrefetchGitHubTasks,
   'github.project.addIssueCommentBySlug': SlugIssueComment,
   'github.project.clearItemField': ClearProjectItemField,
   'github.project.deleteIssueCommentBySlug': SlugIssueCommentDelete,

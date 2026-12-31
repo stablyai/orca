@@ -24,6 +24,7 @@ import type { ClassifiedError } from '#shared/errors/classified-error'
 import { errorMessage } from '#shared/errors/error-message'
 import { DESCRIPTION_NOT_SAVED, mergeDescriptionEdit } from '../work-items/description-merge'
 import { githubBodyImageUrls, githubBodyMediaHeaders } from '../attachments/body-image-urls'
+import { invalidateGitHubTaskCacheForRepo } from '../work-item-cache/github-task-cache-service'
 
 const ISSUE_IDS_QUERY = `query($owner: String!, $name: String!, $number: Int!, $duplicateOf: Int!, $withDuplicate: Boolean!) {
   repository(owner: $owner, name: $name) {
@@ -205,6 +206,7 @@ export async function updateIssue(
   const repo = `${ownerRepo.owner}/${ownerRepo.repo}`
   const errors: ClassifiedError[] = []
   let bodyImageUrls: Record<string, string> | undefined
+  let attemptedMutation = false
 
   const description = await resolveDescriptionBody(
     ownerRepo,
@@ -218,6 +220,7 @@ export async function updateIssue(
   const { body } = description
 
   if (updates.state) {
+    attemptedMutation = true
     await acquire()
     try {
       await (updates.state === 'closed'
@@ -233,6 +236,7 @@ export async function updateIssue(
   }
 
   if (body !== undefined) {
+    attemptedMutation = true
     await acquire()
     try {
       const { stdout } = await ghExecFileAsync(
@@ -288,6 +292,7 @@ export async function updateIssue(
   }
 
   if (hasEditArgs) {
+    attemptedMutation = true
     await acquire()
     try {
       await ghExecFileAsync(editArgs, ghOptions)
@@ -299,6 +304,17 @@ export async function updateIssue(
     }
   }
 
+  // Invalidate whenever any remote write was attempted so partial failures cannot leave stale cached state.
+  if (attemptedMutation) {
+    await invalidateGitHubTaskCacheForRepo({
+      ownerRepo,
+      connectionId,
+      wslDistro: ghOptions.wslDistro ?? localGitOptions.wslDistro,
+      ghAccount: ghOptions.ghAccount ?? localGitOptions.ghAccount,
+      host: ghOptions.host,
+      env: ghOptions.env
+    })
+  }
   if (errors.length > 0) {
     return combinedClassifiedFailure(errors)
   }

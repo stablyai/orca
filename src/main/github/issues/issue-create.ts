@@ -12,6 +12,7 @@ import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'
 import { codeHostFailure } from '#shared/source-control/code-host-failure-copy'
+import { invalidateGitHubTaskCacheForRepo } from '../work-item-cache/github-task-cache-service'
 
 function githubIssueErrorMessage(error: unknown): string {
   const { stderr, stdout } = extractExecError(error)
@@ -67,6 +68,16 @@ export async function createIssue(
     const parseIssue = (stdout: string) =>
       JSON.parse(stdout) as { number?: number; html_url?: string; url?: string }
 
+    const invalidateCache = () =>
+      invalidateGitHubTaskCacheForRepo({
+        ownerRepo,
+        connectionId,
+        wslDistro: ghOptions.wslDistro ?? localGitOptions.wslDistro,
+        ghAccount: ghOptions.ghAccount ?? localGitOptions.ghAccount,
+        host: ghOptions.host,
+        env: ghOptions.env
+      })
+
     let data: { number?: number; html_url?: string; url?: string }
     try {
       const { stdout } = await createIssueRequest(body)
@@ -90,6 +101,7 @@ export async function createIssue(
           { ...ghOptions, stdin: JSON.stringify({ body }) }
         )
       } catch (patchErr) {
+        await invalidateCache()
         const patchMessage = githubIssueErrorMessage(patchErr)
         const identity = data.html_url ?? data.url ?? `#${data.number}`
         return {
@@ -104,6 +116,7 @@ export async function createIssue(
     if (typeof data.number !== 'number') {
       return codeHostFailure('github.unexpectedResponse')
     }
+    await invalidateCache()
     return {
       ok: true,
       number: data.number,

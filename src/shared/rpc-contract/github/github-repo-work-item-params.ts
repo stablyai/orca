@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { GITHUB_TASK_CACHE_STATES } from '../../github/work-items/github-task-cache-types'
 import { GITHUB_WORK_ITEMS_BATCH_MAX } from '../../github/work-items/work-item-types'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { OptionalGhAccountExpectation, RepoSelector, SlugRepo } from './github-repo-target-params'
@@ -78,5 +79,15 @@ export const WorkItemsCount = lazyZodSchema(() =>
 export const RateLimit = lazyZodSchema(() =>
   z.object({
     force: z.boolean().optional()
+  })
+)
+
+export const PrefetchGitHubTasks = lazyZodSchema(() =>
+  z.object({
+    repos: z.array(requiredString('Missing repo')).max(200).optional(),
+    all: OptionalBoolean,
+    state: z.enum(GITHUB_TASK_CACHE_STATES).optional(),
+    limit: z.number().int().positive().max(500).optional(),
+    forceRefresh: OptionalBoolean
   })
 )
