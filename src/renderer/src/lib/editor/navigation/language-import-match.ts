@@ -53,6 +53,7 @@ export function findPythonNamedBinding(
 
 type LanguageImportLookup = {
   family: LanguageFamilyId
+  passive?: boolean
   worktreePath: string
   relativePath: string
   sourceText: string
@@ -64,6 +65,7 @@ type LanguageImportLookup = {
 
 export async function findLanguageImportMatch({
   family,
+  passive,
   worktreePath,
   relativePath,
   sourceText,
@@ -88,7 +90,7 @@ export async function findLanguageImportMatch({
     )
   }
   if (family === 'python') {
-    return findPythonAbsoluteSymbolImport(importText, symbolName)
+    return findPythonAbsoluteSymbolImport(importText, symbolName, passive)
   }
   if (family === 'java') {
     return findJavaLocalSymbolImport(sourceText, relativePath, symbolName)
