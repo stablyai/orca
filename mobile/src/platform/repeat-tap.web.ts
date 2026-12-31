@@ -27,6 +27,10 @@ type Tap = Down & {
 }
 
 let last: Tap | null = null
+let landedAt: number | null = null
+
+/** When the finger behind the press being handled came down; now for a key's or a screen reader's. */
+export const pressLandedAt = (): number => landedAt ?? performance.now()
 
 /** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */
 export function stretchDoubleTap(ms: number): void {
@@ -127,13 +131,13 @@ export function startIgnoringRepeatTaps(): void {
   document.addEventListener(
     'pointerdown',
     ({ target, clientX: x, clientY: y, timeStamp: at, isPrimary }) => {
-      if (!(target instanceof Element)) {
+      // Another finger is not a second tap, and the press stays the first one's.
+      if (!(target instanceof Element) || !isPrimary) {
         return
       }
       down = { control: target.closest(CONTROL) ?? target, x, y, at }
       ignored = null
-      // Another finger is not a second tap.
-      if (last === null || !isPrimary) {
+      if (last === null) {
         return
       }
       const again = last.control.contains(target)
@@ -188,6 +192,8 @@ export function startIgnoringRepeatTaps(): void {
         }
         return
       }
+      landedAt = down.at
+      setTimeout(() => (landedAt = null))
       const tap: Tap = {
         ...down,
         places: placesOnScreen(),

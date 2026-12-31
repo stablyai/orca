@@ -110,7 +110,11 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <RisenSheetRows style={[styles.buttons, stacked && styles.stacked]}>
+      {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
+      <RisenSheetRows
+        key={[title, message, confirmLabel].flat().join('\n')}
+        style={[styles.buttons, stacked && styles.stacked]}
+      >
         {cancelLabel === null ? null : (
           <AnswersRuler cancel={cancelText} confirm={confirmText} onCrowdedChange={setStacked} />
         )}
