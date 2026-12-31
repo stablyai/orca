@@ -41,7 +41,7 @@ const BRANCH_CHANGE_LIST_CACHE_LIMITS: SettledDiffCacheLimits<CachedBranchChange
 
 const attributeStampProbes: StampProbes = new Map()
 
-export const settledBranchChangeListCache = new SettledDiffCache(BRANCH_CHANGE_LIST_CACHE_LIMITS)
+const settledBranchChangeListCache = new SettledDiffCache(BRANCH_CHANGE_LIST_CACHE_LIMITS)
 
 /** Rollback switch: `ORCA_GIT_BRANCH_CHANGES_REUSE=0` reruns the changed-files diff on every poll. */
 function isBranchChangeListReuseEnabled(): boolean {

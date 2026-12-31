@@ -13,9 +13,9 @@ import type { RuntimeFileCommandHost } from './file-command-host'
 import { isChatScratchWorktreeId } from './chat-scratch-file-root'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'
 
-export type EditorFileOpen = RuntimeEditorFileOpen
+type EditorFileOpen = RuntimeEditorFileOpen
 
-export type EditorOpenHost = {
+type EditorOpenHost = {
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
   groupFor: (worktreeId: string) => string | undefined
   revealEditorTab?: (reveal: RuntimeEditorTabReveal) => void
@@ -88,7 +88,7 @@ export async function openEditorFileThroughLayoutOwner(
   }
 }
 
-export function openEditorFileInWindow(
+function openEditorFileInWindow(
   notifier: Pick<RuntimeNotifier, 'openFile'> | null | undefined,
   open: EditorFileOpen
 ): void {

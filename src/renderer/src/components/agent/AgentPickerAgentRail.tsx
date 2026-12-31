@@ -86,7 +86,8 @@ const focusOnMount = (node: HTMLElement | null) => node?.focus({ preventScroll: 
 export type AgentPickerAgentRailProps = {
   entries: AgentPickerEntry[]
   /** Null while the Blank Terminal tile is the selected agent. */
-  pane: Agent | null
+  pane: string | null
+  chatTabs?: readonly AgentPickerChoice[]
   blankTerminal?: AgentPickerChoice
   defaultAgent?: Agent | 'blank' | null
   onSetDefault?: (agent: Agent) => void
@@ -221,6 +222,7 @@ export function AgentPickerAgentRail({
 
 function AgentPickerAgentList({
   entries,
+  chatTabs,
   pane,
   blankTerminal,
   defaultAgent,
@@ -332,6 +334,19 @@ function AgentPickerAgentList({
           </AgentDefaultContextMenu>
         )
       })}
+      {chatTabs?.map((tab) => (
+        <AgentPickerRailTab
+          key={tab.id}
+          label={tab.label}
+          variant={variant}
+          selected={tab.id === pane}
+          matched={matchingAgents?.includes(tab.id)}
+          dimmed={Boolean(matchingAgents?.length) && !matchingAgents?.includes(tab.id)}
+          onClick={tab.onSelect}
+        >
+          {tab.icon}
+        </AgentPickerRailTab>
+      ))}
       {Array.from({ length: loadingAgents }, (_, index) => (
         <div
           key={index}

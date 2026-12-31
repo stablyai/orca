@@ -23,9 +23,9 @@ import {
   type BrowserClientDownloadRouteOutcome
 } from './browser-client-download-routing'
 
-export const BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD = 'browser.clientHost.fileChannel.write'
-export const BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD = 'browser.clientHost.fileChannel.abort'
-export const BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD = 'browser.clientHost.fileChannel.begin'
+const BROWSER_CLIENT_FILE_CHANNEL_WRITE_METHOD = 'browser.clientHost.fileChannel.write'
+const BROWSER_CLIENT_FILE_CHANNEL_ABORT_METHOD = 'browser.clientHost.fileChannel.abort'
+const BROWSER_CLIENT_FILE_CHANNEL_BEGIN_METHOD = 'browser.clientHost.fileChannel.begin'
 
 type RelayFilesystem = {
   // will-download must setSavePath synchronously, so create the directory before returning.

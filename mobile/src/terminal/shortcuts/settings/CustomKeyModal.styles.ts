@@ -35,7 +35,7 @@ export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill
   },
   keyCellSelected: {
-    backgroundColor: colors.surfaceBright
+    backgroundColor: colors.accentBlue
   },
   keyCellText: {
     fontSize: 13,
@@ -44,7 +44,7 @@ export const customKeyModalStylesSheet = themedStyleSheet((colors) => ({
     fontFamily: typography.monoFamily
   },
   keyCellTextSelected: {
-    color: colors.bgBase
+    color: colors.onAccent
   },
   enterGroup: {
     marginTop: spacing.lg

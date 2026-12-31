@@ -138,7 +138,8 @@ export function updateChoices(
   if (!changes.length || previous.profile !== profile) {
     return previous
   }
-  if (visible) {
+  // The closed list leaves out an unused chat by its base row, so a choice for one must land there.
+  if (visible && !changes.some((row) => previous.rows.get(row.key)?.unused)) {
     return applyWakes(previous, changes, visible)
   }
   const rows = combinedRows(previous)

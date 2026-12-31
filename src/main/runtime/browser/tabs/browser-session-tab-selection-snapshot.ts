@@ -3,7 +3,7 @@ import { selectMobileSessionTab } from '../../session-tabs/layout/mobile-session
 
 type SessionTabGroup = NonNullable<RuntimeMobileSessionTabsSnapshot['tabGroups']>[number]
 
-export type BrowserSessionTabSelectionResult = {
+type BrowserSessionTabSelectionResult = {
   snapshot: RuntimeMobileSessionTabsSnapshot
   groups: SessionTabGroup[]
   placedInTargetGroup: boolean

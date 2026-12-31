@@ -2,7 +2,7 @@ const LINE_EDITOR_READY_SEQUENCES = ['\x1b[?2004h', '\x1b[?1034h', '\x1b]133;A\x
 /** Kiro's shell integration prints this only inside PS1, so a `vared` in a startup file cannot fake it. */
 export const KIRO_PROMPT_START_SEQUENCES = ['\x1b]697;StartPrompt\x07'] as const
 
-export type LineEditorReadyOutputScanState = {
+type LineEditorReadyOutputScanState = {
   tail: string
   readonly sequences: readonly string[]
   readonly maxTailLength: number

@@ -3,7 +3,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { Text, View } from 'react-native'
 import { CircleCheck, FolderKanban, Gauge, ListChecks, Tag, Users } from 'lucide-react-native'
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'

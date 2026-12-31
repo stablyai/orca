@@ -1,7 +1,7 @@
 import { FlatList, View } from 'react-native'
 import { Check } from 'lucide-react-native'
-import type { GitFileStatus } from '../../../../../../src/shared/git/status/git-status-types'
-import type { GitHubPRFile } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 import {
   MobileLoadErrorState,
   MobileStateView

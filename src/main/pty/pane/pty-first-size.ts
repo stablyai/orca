@@ -6,7 +6,7 @@ export type PtyGridSize = { cols: number; rows: number }
 export const UNMEASURED_PTY_SIZE: PtyGridSize = { cols: 120, rows: 40 }
 
 /** The grids windows last measured for each tab group, and for a workspace shown as one group. */
-export type WorkspaceViewGrids = {
+type WorkspaceViewGrids = {
   byGroupId?: Record<string, PtyGridSize>
   singleGroup?: PtyGridSize
 }

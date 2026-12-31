@@ -1,9 +1,6 @@
 import { expect, it } from 'vitest'
-import {
-  containsSecretLike,
-  redactSecretLike,
-  sanitizeCrashReportString
-} from './crash-report-redaction'
+import { containsSecretLike } from './contains-secret-like'
+import { redactSecretLike, sanitizeCrashReportString } from './crash-report-redaction'
 
 it('redacts env-style secret assignments whose key word has a prefix', () => {
   expect(
@@ -13,6 +10,88 @@ it('redacts env-style secret assignments whose key word has a prefix', () => {
   ).toBe(
     'NOTION_TOKEN=[redacted] MY_API_KEY=[redacted] DB_PASSWORD=[redacted] AWS_SECRET_ACCESS_KEY=[redacted] private_key=[redacted] access-key=[redacted]'
   )
+})
+
+it.each([
+  [
+    'GITHUB_TOKEN=\nCLIENT_SECRET="my top secret phrase"',
+    'GITHUB_TOKEN=\nCLIENT_SECRET=[redacted]'
+  ],
+  ['API_KEY=\r\nAUTH_TOKEN=Bearer synthetic-key', 'API_KEY=\r\nAUTH_TOKEN=[redacted]'],
+  [
+    'API_KEY=\nDATABASE_URL="postgres://internal secret words"',
+    'API_KEY=\nDATABASE_URL=[redacted]'
+  ],
+  ['token:\n  password: "my private words"', 'token:\n  password=[redacted]'],
+  ['token:\npassword:\n  "my private words"', 'token:\npassword=[redacted]'],
+  [
+    'token:\n  "secret": "my private words", "keep": 1',
+    'token:\n  "secret": [redacted], "keep": 1'
+  ],
+  ['token:\n  DB_PASS: "my private words"', 'token=[redacted]'],
+  ['token:\n  AUTHORIZATION: Basic abc123==', 'token=[redacted]'],
+  ['token:\n  DATABASE_URL=\n  "my private words"', 'token=[redacted]'],
+  ['token:\n  CLIENT_SECRET="first\nsecond"', 'token:\n  CLIENT_SECRET=[redacted]'],
+  ['token:\n  "my private words"', 'token=[redacted]'],
+  ['password:\n  QUJDREVG==', 'password=[redacted]'],
+  ['token:\n  "secret=my private words"', 'token=[redacted]'],
+  [
+    'Authorization: Basic QUJDREU=\nError: failed',
+    'Authorization: [redacted-secret]\nError: failed'
+  ],
+  [
+    'Authorization:\nBearer\nshort-key\nnext detail',
+    'Authorization:\n[redacted-secret]\nnext detail'
+  ],
+  [
+    'Authorization:\r\nBasic\r\nQUJDREU=\r\nError: failed',
+    'Authorization:\r\n[redacted-secret]\r\nError: failed'
+  ],
+  ['Authorization: Token\nshort-key status=401', 'Authorization: [redacted-secret] status=401'],
+  ['token:\nBearer "my private words"', 'token=[redacted]'],
+  ['token:\nBearer password="my private words"', 'token=[redacted]'],
+  [
+    String.raw`token:
+CLIENT_SECRET='my \'quoted\' private phrase' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+CLIENT_SECRET=\'my private phrase\' status=401`,
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  [
+    String.raw`token:
+\"secret\": \"my \\\"quoted\\\" private phrase\", \"status\":401`,
+    String.raw`token:
+\"secret\": [redacted], \"status\":401`
+  ],
+  [
+    'token:\nCLIENT_SECRET=\\"first private\nsecond private\\" status=401',
+    'token:\nCLIENT_SECRET=[redacted] status=401'
+  ],
+  ['token:\nCLIENT_SECRET="private_TOKEN="', 'token:\nCLIENT_SECRET=[redacted]'],
+  ['token:\nToken ="my private words"', 'token:\nToken=[redacted]'],
+  ['token:\nBearer : "my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nprivateCredential42', 'token=[redacted]'],
+  ['token:\nAPI_KEY=Basic\r\n"my private words"', 'token=[redacted]'],
+  ['token:\nconfig: Bearer\nDOMException: denied', 'token=[redacted]\nDOMException: denied'],
+  ['token:\nFOO=\nTypeError: failed', 'token=[redacted]\nTypeError: failed'],
+  ['token:\nQUJDREU=\nError: failed', 'token=[redacted]\nError: failed'],
+  [
+    'password:\nFOO=\n  at async checkAuth (/app/auth.ts:12)',
+    'password=[redacted]\n  at async checkAuth ([redacted-path])'
+  ],
+  ['password:\nuser: password="my private words"', 'password=[redacted]'],
+  ['password:\nuser: Bearer password="my private words"', 'password=[redacted]'],
+  ['GITHUB_TOKEN=   \nTypeError: ECONNREFUSED', 'GITHUB_TOKEN=   \nTypeError: ECONNREFUSED'],
+  [
+    'Error: missing token:\n  at new CheckAuth (/app/auth.ts:12)',
+    'Error: missing token:\n  at new CheckAuth ([redacted-path])'
+  ]
+])('protects a credential across a line break in crash details %#', (input, expected) => {
+  expect(sanitizeCrashReportString(input)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
 })
 
 it('leaves prose and non-secret assignments alone', () => {

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
+import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
@@ -15,7 +15,7 @@ import type { ListedHostBots } from './host-bot-listing'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   botCreateMenuActions,
   botGroupMenuActions,

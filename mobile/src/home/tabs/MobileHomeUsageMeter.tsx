@@ -27,7 +27,7 @@ export function MobileHomeUsageMeter(props: {
   const bar = getUsageBarState(props.limits, props.usageWindow, props.fetching)
   const display = useUsagePercentageDisplay()
   const { shown, color } = usageBarFill(bar.usedPercent, bar.unavailable, display, colors)
-  const reset = getWindowResetLabel(props.usageWindow, props.now)
+  const reset = getWindowResetLabel(props.usageWindow, props.now, t)
   const width = useSharedValue(props.reducedMotion ? (shown ?? 0) : 0)
 
   useEffect(() => {
@@ -59,11 +59,7 @@ export function MobileHomeUsageMeter(props: {
             <Text style={styles.meterValue}>{value}</Text>
           )}
         </View>
-        {reset ? (
-          <Text style={styles.reset} numberOfLines={1}>
-            {reset}
-          </Text>
-        ) : null}
+        {reset ? <Text style={styles.reset}>{reset}</Text> : null}
       </View>
     </View>
   )

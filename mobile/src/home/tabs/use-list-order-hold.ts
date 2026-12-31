@@ -8,7 +8,7 @@ import {
   type RefObject
 } from 'react'
 import { Animated, Platform, type GestureResponderEvent, type ScrollViewProps } from 'react-native'
-import { mergeHeldOrder } from '../../../../src/shared/collections/held-order'
+import { mergeHeldOrder } from '#shared/collections/held-order'
 import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
 
 const ORDER_HOLD_TAIL_MS = 800

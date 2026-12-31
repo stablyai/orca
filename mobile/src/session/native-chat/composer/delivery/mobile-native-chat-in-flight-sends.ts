@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -14,7 +14,7 @@ import type {
   MobileNativeChatSavedImage
 } from '../drafts/mobile-native-chat-saved-drafts'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Sends cleared from the box before their outcome was known. `held` marks one a live hold is waiting on;
 // the rest came back with the page and wait for their chat to open.
@@ -48,6 +48,7 @@ export function beginMobileNativeChatInFlightSend(
   extra: {
     clientMessageId?: string
     command?: boolean
+    skillOrigin?: string | null
     // Its chips (only those this send took); a queued message also brings its own skills and id, so it is saved once.
     intent?: MobileNativeChatSendIntent
   } = {}
@@ -79,6 +80,7 @@ export function beginMobileNativeChatInFlightSend(
       kind,
       text,
       skills: queued?.skills ?? inputs.skills,
+      ...(extra.skillOrigin ? { skillOrigin: extra.skillOrigin } : {}),
       images: (carried?.images ?? []).map(({ path }) => ({ path })),
       files: savedMobileNativeChatFiles(carried?.files ?? []),
       sessionId: origin.pendingKey?.slice(origin.draftKey.length + 1) ?? null,
@@ -99,6 +101,15 @@ export function beginMobileNativeChatInFlightSend(
     saveMobileNativeChatDraft(scope, 'immediate')
   }
   return id
+}
+
+/** The chat draws it as a message, though it starts like a command. */
+export function noteMobileNativeChatInFlightDrawn(id: string | null): void {
+  const entry = id ? inFlightSends.get(id) : undefined
+  if (entry?.send.command) {
+    entry.send = { ...entry.send, drawn: true }
+    saveMobileNativeChatDraft(entry.scope, 'immediate')
+  }
 }
 
 function dropCarriedChips(

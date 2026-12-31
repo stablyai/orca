@@ -8,6 +8,8 @@ import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane
 import { shownThreadTitle } from './unified/thread-list-title'
 import { createThreadOwnerChangeCheck } from './start-thread'
 import type { SavedThread, SidebarThread, useThreadHistory } from './thread-history'
+import { canReopenThread } from './can-reopen-thread'
+import { nextSnoozeRevision } from './snooze/snooze-history'
 import { launchPaneKey } from './thread-record'
 
 type History = ReturnType<typeof useThreadHistory>
@@ -206,10 +208,19 @@ async function confirmAndDeleteThread(
     const stop = previous.pendingClose
     const launch =
       stop?.kind === 'terminal' && previous.pane === `launch-${parsePaneKey(stop.pane)?.tabId}`
+    // Other computers can still have it: they must learn that it was deleted, and when.
     const marker =
-      historyOnly || launch || previous.pane === `launch-${thread.tab.id}`
+      launch ||
+      previous.pane === `launch-${thread.tab.id}` ||
+      (historyOnly && !canReopenThread(previous))
         ? null
-        : { ...previous, pendingClose: undefined, deleted: true, title: '' }
+        : {
+            ...previous,
+            pendingClose: undefined,
+            deleted: true,
+            title: '',
+            completionAt: nextSnoozeRevision(previous)
+          }
     await history.replace(previous, marker).catch(() => {
       toast.error(t('threads.deleteError', 'Could not delete the thread.'))
     })

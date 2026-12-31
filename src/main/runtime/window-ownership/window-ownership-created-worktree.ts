@@ -7,7 +7,7 @@ import {
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
-export type MembershipReconcileRunner = {
+type MembershipReconcileRunner = {
   readonly getPorts: () => WindowOwnershipPorts
   readonly getQuiesceTimeoutMs: () => number
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>

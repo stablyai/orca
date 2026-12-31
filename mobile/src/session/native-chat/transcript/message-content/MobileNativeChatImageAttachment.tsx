@@ -2,8 +2,8 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import { ImageFadeIn } from '../../../../components/motion/ImageFadeIn'
 import { MobileMarkdownRemoteImageGate } from '../../../../components/markdown/blocks/MobileMarkdownRemoteImageGate'
-import { classifyRemoteImageRefBlock } from '../../../../../../src/shared/native-chat/media/remote-chat-image-url'
-import type { NativeChatViewedImage } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-viewed-images'
+import { classifyRemoteImageRefBlock } from '#shared/native-chat/media/remote-chat-image-url'
+import type { NativeChatViewedImage } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import {
   MobileNativeChatImageRowContext,
   MobileNativeChatRowOverlaysContext,

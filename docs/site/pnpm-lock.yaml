@@ -166,7 +166,7 @@ overrides:
   zod@>=4 <4.6.6: 4.6.7
   path-to-regexp@>=4.0.0 <6.3.0: 6.3.0
   '@vercel/node>undici': 6.29.1
-  '@vercel/python-analysis>js-yaml': 4.3.2
+  '@vercel/python-analysis>js-yaml': 4.3.3
   '@vercel/python-analysis>minimatch': 11.0.10
   '@vercel/cli-support>smol-toml': 1.9.1
   '@vercel/cli-support>undici': 6.29.1
@@ -176,7 +176,7 @@ overrides:
   '@vercel/backends>path-to-regexp': 8.4.0
   '@vercel/express>path-to-regexp': 8.4.0
   '@vercel/hono>path-to-regexp': 8.4.0
-  tar@>=7.0.0 <8.0.0: 8.0.2
+  tar@>=7.0.0 <8.0.0: 8.2.2
   '@vercel/container>smol-toml': 1.9.1
   '@vercel/nft>glob': ^14.0.6
   '@radix-ui/react-scroll-area': 1.2.10
@@ -2983,8 +2983,8 @@ packages:
   jose@5.9.6:
     resolution: {integrity: sha512-AMlnetc9+CV9asI19zHmrgS/WYsWUwCn2R7RzlbJWD7F9eWYUTGyBmU9o6PxngtLGOiDGPRu+Uc4fhKzbpteZQ==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   json-schema-to-ts@1.6.4:
@@ -3759,8 +3759,8 @@ packages:
     resolution: {integrity: sha512-uxc/zpqFg6x7C8vOE7lh6Lbda8eEL9zmVm/PLeTPBRhh1xCgdWaQ+J1CUieGpIfm2HdtsUpRv+HshiasBMcc6A==}
     engines: {node: '>=6'}
 
-  tar@8.0.2:
-    resolution: {integrity: sha512-1keL/dBVXwzliTinVjILeV/qZ2K3NNVFpg4JM1h3REOUJFamSLZmzVbCJXS6mF91//NwSaCbQ0gqmNwzE+ExCA==}
+  tar@8.2.2:
+    resolution: {integrity: sha512-SD0n5qq4mQyn/g6I2TpxzUPzMiCquZOH2E6dRmJ/E9PfV6XFz9Al2lKnGjFIBEVG69k8xnkBCmw+RmD1y7M90w==}
     engines: {node: '>=22'}
 
   throttleit@2.1.0:
@@ -4331,7 +4331,7 @@ snapshots:
       node-fetch: 2.7.0
       nopt: 8.1.0
       semver: 7.8.5
-      tar: 8.0.2
+      tar: 8.2.2
     transitivePeerDependencies:
       - encoding
       - supports-color
@@ -5484,7 +5484,7 @@ snapshots:
     dependencies:
       '@vercel/build-utils': 15.12.1
       smol-toml: 1.9.1
-      tar: 8.0.2
+      tar: 8.2.2
     optional: true
 
   '@vercel/detect-agent@2.0.0':
@@ -5549,7 +5549,7 @@ snapshots:
       path-to-regexp: 8.4.2
       semver: 7.5.4
       stat-mode: 0.3.0
-      tar: 8.0.2
+      tar: 8.2.2
       tinyexec: 0.3.2
       tree-kill: 1.2.2
       uid-promise: 1.0.0
@@ -5722,7 +5722,7 @@ snapshots:
     dependencies:
       '@bytecodealliance/preview2-shim': 0.17.6
       fs-extra: 11.1.1
-      js-yaml: 4.3.2
+      js-yaml: 4.3.3
       minimatch: 11.0.10
       smol-toml: 1.9.1
       zod: 4.6.7
@@ -6541,7 +6541,7 @@ snapshots:
   jose@5.9.6:
     optional: true
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
     optional: true
@@ -7701,7 +7701,7 @@ snapshots:
 
   tapable@2.3.3: {}
 
-  tar@8.0.2:
+  tar@8.2.2:
     optional: true
 
   throttleit@2.1.0:

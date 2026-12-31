@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useTakenWorkspaceNames } from '../runtime/use-taken-workspace-names'
 import { BottomDrawerModalHost } from '../../../components/bottom-drawer/bottom-drawer-modal-host'
@@ -56,7 +56,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const repositories = useLauncherRepositories(props)
   const { draft, repoCatalog } = repositories
   const { note, setNote, prompt, settleDraft } = draft
-  const { cancel, send, onClose, onCreated, onStarted } = useModalLifecycle(props, draft)
+  const { cancel, send, sendAndLeave, onClose, onCreated, onStarted } = useModalLifecycle(
+    props,
+    draft
+  )
   const { repos, selectedRepo, lockAutoSelection, lockWith } = repoCatalog
   const navigation = useNewWorktreeDrawerNavigation(visible)
   const {
@@ -256,7 +259,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     }
   })
 
-  const sendingTask = submittingDraft && submit.busy
+  const sendingTask =
+    submittingDraft && submit.busy && !threadStart.starting && !createSubmit.preparing
+  const close = () => {
+    if (!threadStart.leave(sendAndLeave) && !createSubmit.leave()) {
+      cancel()
+    }
+  }
   const formInteractive =
     !machine?.switching && navigation.formSheetInteractive && !dictation.setup.shown
   const menuAvailable =
@@ -279,7 +288,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           agentBack,
           closeSource: views.closeSource,
           closeSetupTrust: createSubmit.closeSetupTrust,
-          closeForm: sendingTask || machine?.switching ? null : cancel
+          closeForm: sendingTask || machine?.switching ? null : close
         })
       }
     >
@@ -316,7 +325,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           sendingTask={sendingTask}
           menuOpen={menu !== null}
           listening={dictation.busy}
-          onClose={cancel}
+          onClose={close}
         >
           {(below) => (
             <LauncherBox

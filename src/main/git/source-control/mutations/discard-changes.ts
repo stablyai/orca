@@ -206,7 +206,7 @@ export function assertPathsWithinWorktree(
   }
 }
 
-export function isWithinWorktree(
+function isWithinWorktree(
   pathApi: Pick<typeof path, 'isAbsolute' | 'relative' | 'sep'>,
   resolvedWorktree: string,
   resolvedTarget: string

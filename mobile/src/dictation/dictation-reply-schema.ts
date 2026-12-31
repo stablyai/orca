@@ -1,11 +1,7 @@
 import * as z from 'zod'
-import type { RuntimeSpeechModelSummary } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import {
-  hostUnionArms,
-  salvagedOptional,
-  salvagingArray
-} from '../../../src/shared/validation/zod-salvage'
-import { normalizeDictationTerms } from '../../../src/shared/speech/dictation/dictation-dictionary'
+import type { RuntimeSpeechModelSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { hostUnionArms, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { normalizeDictationTerms } from '#shared/speech/dictation/dictation-dictionary'
 
 const SPEECH_MODEL_PROVIDERS = hostUnionArms<RuntimeSpeechModelSummary['provider']>({
   local: true,
