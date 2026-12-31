@@ -65,7 +65,7 @@ function botWishMail(
 /** Whether everybody who asked is a teammate without the bot now. */
 function askersGone(runtime: OrcaRuntimeService, botId: string, people: BotRequestAsker[]) {
   const { shareRoles } = runtime.parts.bots.records
-  const asked = whoAsked(people).map(teammateOf)
+  const asked = whoAsked(people).map((one) => teammateOf(one, true))
   return (
     asked.length > 0 &&
     asked.every((one) => one && shareRoles.accessOf({ botId, accountId: one.accountId }) === 'none')

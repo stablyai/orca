@@ -363,7 +363,7 @@ export class BotWishes {
     const unnamed = whoAsked(wish.people).filter((one) => one.kind === 'person' && !one.name)
     const names = unnamed.flatMap((one) => {
       const share = shares.find(
-        (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one)?.accountId
+        (entry) => entry.kind === 'account' && entry.accountId === teammateOf(one, true)?.accountId
       )
       return botAccountDisplayName(share) ?? []
     })

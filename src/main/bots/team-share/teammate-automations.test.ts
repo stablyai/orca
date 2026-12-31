@@ -86,6 +86,7 @@ function host(member: boolean) {
           shareRoles: {
             accessOf: () => access,
             roleOf: () => undefined,
+            teamOf: () => undefined,
             adminNames: () => []
           }
         },

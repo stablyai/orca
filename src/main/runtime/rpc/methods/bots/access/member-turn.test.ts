@@ -77,16 +77,24 @@ const typed = (accountId?: string) =>
   accountId
     ? { typedBy: { by: 'device', deviceId: `d-${accountId}`, accountId, own: false, share: true } }
     : { typedBy: { by: 'host' } }
-const slack = (userId: string, viaAccount?: string) => ({
+const slack = (userId: string, viaAccount?: string, more: object = {}) => ({
   origin: 'connector',
   asker: {
     source: 'slack',
     userId,
     role: 'member',
     place: { kind: 'public_channel', id: 'C1' },
-    ...(viaAccount ? { viaAccount } : {})
+    ...(viaAccount ? { viaAccount } : {}),
+    ...more
   }
 })
+/** Each app by the account its server names: the one that lets them ask, or that of a person added by hand. */
+const linked = (['viaAccount', 'sharedAccount'] as const).flatMap((mark) =>
+  ['slack', 'github', 'linear', 'discord', 'teams'].map((source) => ({
+    how: `in ${source}, by ${mark}`,
+    by: (accountId: string) => slack(`U_${accountId}`, undefined, { source, [mark]: accountId })
+  }))
+)
 const leasChat = [
   {
     kind: 'person' as const,
@@ -225,8 +233,17 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
   ['the owner', [typed()], false],
   ['an Admin', [typed('ben')], false],
   ['someone it was shared with by hand', [typed('ana')], false],
-  ['someone without Orca who may ask in Slack', [slack('U_DANA')], false],
-  ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], true],
+  ...['slack', 'github', 'telegram'].map((source): [string, Record<string, unknown>[], boolean] => [
+    `someone Orca doesn’t know who may ask in ${source}`,
+    [slack('U_DANA', undefined, { source })],
+    true
+  ]),
+  ['someone Orca doesn’t know, whom the owner joined', [slack('U_DANA'), typed()], false],
+  ...linked.flatMap(({ how, by }): [string, Record<string, unknown>[], boolean][] => [
+    [`a Member ${how}`, [by('lea')], true],
+    [`an Admin ${how}`, [by('ben')], false],
+    [`someone it was shared with by hand ${how}`, [by('ana')], false]
+  ]),
   ['an Admin with a Member who wrote while it ran', [typed('ben'), typed('lea')], false],
   [
     'several people’s queued messages sent as one',
@@ -293,7 +310,10 @@ it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
   ['a Member', [typed('lea')], ['Lea']],
   ['the owner with a Member who joined', [typed(), typed('lea')], ['Lea']],
   ['an Admin with a Member who joined', [typed('ben'), typed('lea')], ['Lea']],
-  ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], []],
+  ...linked.flatMap(({ how, by }): [string, Record<string, unknown>[], string[] | null][] => [
+    [`a Member ${how}`, [by('lea')], []],
+    [`an Admin ${how}`, [by('ben')], null]
+  ]),
   ['someone without Orca who may ask in Slack', [slack('U_DANA')], []],
   ['a report or another bot’s mail', [FROM_A_BOT], []],
   ['a report with the owner who joined', [FROM_A_BOT, typed()], []],
@@ -362,6 +382,7 @@ it.each<[string, Record<string, unknown>]>([
   ['the owner', typed()],
   ['somebody it was shared with by hand', typed('ana')],
   ['somebody in Slack without an account', slack('U_DANA')],
+  ...linked.map(({ how, by }): [string, Record<string, unknown>] => [`somebody ${how}`, by('ana')]),
   ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
   ['an automation', { automationRun: {}, memorySource: 'x' }]
 ])('changes nothing for a bot without a team: %s', async (_who, body) => {
@@ -371,6 +392,8 @@ it.each<[string, Record<string, unknown>]>([
   journals[RANGER_THREAD] = [item]
   expect(await askForChange()).toEqual({ kind: 'allowed' })
   expect(await run('bots.memory.forget')).toBe('ran')
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  expect(await withHome(RANGER_THREAD)).toEqual(bot)
 })
 
 it('reads the role as it is when the command runs', async () => {
@@ -475,6 +498,42 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await removes({ bot: { ...bot, chat: { sessionId: RANGER_CHAT } } })).toBe(true)
   journals[RANGER_THREAD] = [message('m2', typed('ben'))]
   expect(await withHome(RANGER_THREAD)).toEqual(bot)
+})
+
+it('leaves someone Orca doesn’t know only the automations made for their own login', async () => {
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  const dana = slack('U_DANA', undefined, { source: 'github' })
+  journals[RANGER_THREAD] = [message('m1', dana)]
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot })).toBe(false)
+  const refused = (made: object) => {
+    saved = { bot: { ...bot, ...made } }
+    return Promise.all(
+      [
+        ['automation.update', { updates: { enabled: false } }],
+        ['automation.update', { updates: { rrule: 'FREQ=DAILY' } }],
+        ['automation.runNow', {}],
+        ['automation.delete', {}]
+      ].map(([method, params]) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the rows above.
+        refusedAutomation(method as string, RANGER_THREAD, { id: 'a1', ...(params as object) })
+      )
+    )
+  }
+  expect(await refused({})).toEqual([true, true, true, true])
+  expect(await refused({ home: 'lea' })).toEqual([true, true, true, true])
+  const isFor = { kind: 'person', ...dana.asker, workspaceId: 'T1' }
+  expect(await refused({ isFor })).toEqual([false, false, false, false])
+  expect(await refused({ isFor: { ...isFor, userId: 'U_SOL' } })).toEqual([true, true, true, true])
+})
+
+it.each(linked)('saves and finds a Member’s automation as theirs $how', async ({ by }) => {
+  const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
+  journals[RANGER_THREAD] = [message('m1', by('lea'))]
+  expect(await withHome(RANGER_THREAD)).toEqual({ ...bot, home: 'lea' })
+  saved = { bot: { ...bot, home: 'lea' } }
+  expect(await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })).toBe(false)
+  saved = { bot }
+  expect(await refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })).toBe(true)
 })
 
 it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
@@ -713,7 +772,7 @@ it.each<[string, Record<string, unknown>, RegExp | null]>([
   ['the owner', typed(), null],
   ['an Admin', typed('ben'), null],
   ['a Member', typed('lea'), /Only an Admin can do this/],
-  ['someone who may only ask', slack('U_DANA'), /can add a check command/]
+  ['someone who may only ask', slack('U_DANA'), /Only an Admin can do this/]
 ])('takes a check command for an automation of no bot from %s, or not', async (_, by, refusal) => {
   const create = vi
     .spyOn(runtime.parts.commands.automations, 'create')
@@ -745,9 +804,5 @@ it.each<[string, Record<string, unknown>, RegExp | null]>([
     const said = await make(chat, { precheck: { command: 'true', timeoutSeconds: 1 } })
     expect(said, chat).toMatch(refusal ?? /reached the store/)
     expect(create).toHaveBeenCalledTimes(refusal ? 0 : 1)
-  }
-  // Without one, whoever may only ask still makes it.
-  if ('asker' in by) {
-    expect(await make(WORKER, {})).toMatch(/reached the store/)
   }
 })
