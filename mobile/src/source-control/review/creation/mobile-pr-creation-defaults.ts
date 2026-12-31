@@ -1,12 +1,12 @@
-import { withTimeout } from '../../../../../src/shared/concurrency/promise-timeout-fallback'
-import { getRepoIdFromWorktreeId } from '../../../../../src/shared/worktree/id'
-import { normalizeRepoSourceControlAiOverrides } from '../../../../../src/shared/source-control/ai/settings/source-control-ai-repo-settings'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { normalizeRepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-repo-settings'
 import { nativeChatRepoListRead } from '../../../session/agent-launch/mobile-runtime-repo-operations'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import type { MobileHostedReviewPrefill } from './mobile-hosted-review-service'
 import { sourceControlSettingsRead } from '../../settings/mobile-source-control-settings-operations'
 
-export type MobilePrCreationDefaults = { draft: boolean; useTemplate: boolean }
+type MobilePrCreationDefaults = { draft: boolean; useTemplate: boolean }
 
 // Older hosts report project choices only on the repository list.
 async function readProjectDefaults(

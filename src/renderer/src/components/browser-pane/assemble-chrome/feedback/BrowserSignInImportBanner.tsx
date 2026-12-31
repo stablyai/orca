@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { BrowserBrandIcon } from '../../import/BrowserBrandIcon'
-import type { BrowserSignInImportOffer } from '../../../../../../shared/browser/cookies/browser-sign-in-import-offer'
+import type { BrowserSignInImportOffer } from '#shared/browser/cookies/browser-sign-in-import-offer'
 
 export type BrowserSignInImportBannerPhase =
   | { kind: 'offer' }
@@ -27,7 +27,7 @@ export function shortBrowserLabel(browserLabel: string): string {
 }
 
 /** Splits raw/path-heavy or long import failures into a concise summary plus expandable details. */
-export function summarizeFailureReason(
+function summarizeFailureReason(
   reason: string,
   fallbackSummary: string
 ): { summary: string; details: string | null } {

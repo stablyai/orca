@@ -1,6 +1,6 @@
-import type { ClassifiedError } from '../../../shared/errors/classified-error'
-import { classifiedCodeHostError as classified } from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { ClassifiedError } from '#shared/errors/classified-error'
+import { classifiedCodeHostError as classified } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { GlabNonListResponseError } from './glab-api-response'
 
 export function classifyGlabError(stderr: string): ClassifiedError {

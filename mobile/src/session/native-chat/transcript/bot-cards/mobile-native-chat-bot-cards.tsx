@@ -8,7 +8,7 @@ import {
   type NativeChatDirectiveBotCard,
   type NativeChatMessageBotCard,
   type NativeChatPhoneBotCardRenderers
-} from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+} from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
   isConnectorCardOffer,
   MobileNativeChatConnectorOfferRow

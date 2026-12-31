@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
@@ -17,12 +16,13 @@ import type {
   MobileDiffReviewQueueFilter,
   MobileDiffReviewQueueItem
 } from '../diff-state/mobile-diff-review-queue'
-import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type { ReviewReadyState } from '../diff-state/mobile-diff-review-screen-model'
 import {
   isPrSidebarDetailsPlaceholder,
   prSidebarDetailsNeedFetch
 } from '../pull-request/mobile-pr-sidebar-state'
 import type { MobilePrSidebarController } from '../pull-request/use-mobile-pr-sidebar-controller'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type Input = {
   hostId: string
@@ -30,15 +30,14 @@ type Input = {
   connState: ConnectionState
   worktreeId: string
   filter: MobileDiffReviewQueueFilter
-  screenState: ReviewScreenState
+  review: ReviewReadyState | null
   prSidebar: MobilePrSidebarController
   setActionError: (message: string | null) => void
 }
 
 /** The branch's GitHub pull request as the diff screen uses it: viewed state, threads and line comments. */
 export function useMobileDiffReviewGitHub(input: Input) {
-  const { hostId, client, connState, worktreeId, filter, screenState, prSidebar, setActionError } =
-    input
+  const { hostId, client, connState, worktreeId, filter, review, prSidebar, setActionError } = input
   const {
     prSidebarState,
     prSidebarIsGithubRepo,
@@ -64,10 +63,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
     }
   }, [ensurePrSidebarDetails, needsDetails, refetchPRSidebar, sidebarKind, wantsPullRequest])
 
-  const localHeadOid =
-    screenState.kind === 'ready'
-      ? (screenState.branchCompare?.summary.headOid ?? screenState.status.head ?? null)
-      : null
+  const localHeadOid = review?.branchCompare?.summary.headOid ?? review?.status.head ?? null
   const data = prSidebarState.kind === 'ready' ? prSidebarState.data : null
   const details =
     data?.details && !isPrSidebarDetailsPlaceholder(data.details) ? data.details : null
@@ -115,7 +111,7 @@ export function useMobileDiffReviewGitHub(input: Input) {
       }
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return Promise.resolve(false)
       }
       const path = item.filePath

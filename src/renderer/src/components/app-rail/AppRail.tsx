@@ -28,7 +28,7 @@ import {
 import { ActivityRailButton } from './ActivityRailButton'
 import { RevealCurrentRailButton } from './RevealCurrentRailButton'
 import { WorkspaceBoardRailButton } from './WorkspaceBoardRailButton'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import {
   APP_RAIL_ICON_SIZE,
   APP_RAIL_ICON_STROKE_WIDTH,
@@ -87,9 +87,9 @@ export function AppRail({
         : null,
     [setupProgress]
   )
-  // Milestones sits at the top of the account menu, so Help's own list leaves it out; the menu has its own groups, so
-  // Help's rows come grouped. The rail owns the controller so its feedback dialog outlives the account menu closing.
-  const help = useHelpMenuController(null, 'grouped')
+  // The account menu lists Milestones, feedback and links itself, so its Help submenu takes only the app rows.
+  // The rail owns the controller so its feedback dialog outlives the account menu closing.
+  const help = useHelpMenuController(null, 'app')
 
   const toolbarRef = useRef<HTMLDivElement | null>(null)
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null)

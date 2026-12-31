@@ -38,6 +38,10 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
   },
   {
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}media-preview`,
+    pattern: /\/src\/main\/media\/backend-media-preview-reader\.ts$/
+  },
+  {
     // Above browser, which would own the shared file: a link's first hover card must not load the browser and agents.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}link-preview`,
     pattern: /\/src\/(?:main\/(?:runtime\/rpc\/methods\/)?|shared\/browser\/)link-preview[./]/

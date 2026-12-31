@@ -6,17 +6,18 @@ import {
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
-import type { AutomationPrecheck } from '../../../shared/automations/automation-definition'
-import type { AutomationPrecheckResult } from '../../../shared/automations/history/automation-run'
-import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
+import type { AutomationPrecheck } from '#shared/automations/automation-definition'
+import type { AutomationPrecheckResult } from '#shared/automations/history/automation-run'
+import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '#shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { applyHostHookOrcaCliEnv } from '../../workspace-hooks/hook-orca-cli-env'
+import { removeOrcaVirtualDisplayEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
   decodeShellOutputTail,
@@ -165,6 +166,7 @@ function spawnLocalPrecheck(
     let unsubscribeShutdown: (() => void) | undefined
 
     const childEnv = { ...process.env, ...env }
+    removeOrcaVirtualDisplayEnv(childEnv, env)
     applyHostHookOrcaCliEnv(childEnv)
     const child = spawn(command, {
       cwd: target.cwd,

@@ -15,7 +15,7 @@ import {
 } from '../cutover-recovery/wsl-move-host-automations-lock'
 import { registerWslMoveDesktopRewriteStore } from './wsl-move-desktop-rewrite-stores'
 
-export const WSL_MOVE_HOST_AUTOMATIONS_STORE_ID = 'host-automations'
+const WSL_MOVE_HOST_AUTOMATIONS_STORE_ID = 'host-automations'
 
 /** One moved automation as the manifest carried it; the host row keeps this `updatedAt`. */
 export type WslMoveMovedAutomation = { id: string; updatedAt: number | null }

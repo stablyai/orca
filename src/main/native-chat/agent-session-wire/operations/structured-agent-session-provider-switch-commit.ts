@@ -1,11 +1,11 @@
 import * as pc from './structured-agent-session-provider-switch-permission-check'
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import * as bo from '../../../telemetry/bot-outcomes'
 import { attachParamsForRecord } from '../acquisition/structured-agent-session-attach'
 import type {
@@ -306,6 +306,7 @@ async function commitProviderSwitchRecord(
   if (!providerChanged) {
     return updated
   }
+  context.deps.conversationNaming?.publishName(updated.location.workspaceId, sessionId)
   let homeSyncFailed = failed
   if (onSw && !failed) {
     try {

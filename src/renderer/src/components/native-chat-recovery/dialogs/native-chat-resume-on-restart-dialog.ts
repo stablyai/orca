@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const pendingOpen = new Set<string>()
 const listeners = createListenerSet()

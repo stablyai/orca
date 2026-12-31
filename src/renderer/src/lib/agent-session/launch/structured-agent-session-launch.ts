@@ -57,7 +57,7 @@ import {
 } from './structured-agent-session-launch-options'
 import { releaseStructuredLaunchSource } from './structured-agent-session-launch-source-handoff'
 import * as launchDraft from './structured-agent-session-launch-draft'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { abandonStructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-abandon'
 import { adoptPairedHostSeed } from './structured-agent-session-launch-host-seed'
 

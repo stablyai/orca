@@ -1,10 +1,7 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import {
-  getUtf8ByteLengthForCodePoint,
-  readUtf8CodePointAt
-} from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { getUtf8ByteLengthForCodePoint, readUtf8CodePointAt } from '#shared/text/utf8-byte-limits'
 
-export type PastePayloadMetadata = {
+type PastePayloadMetadata = {
   byteLength: number
   exceededLimit: boolean
   hasControlSequences: boolean
@@ -12,7 +9,7 @@ export type PastePayloadMetadata = {
   lineCount: number
 }
 
-export const PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS = 256 * 1024
+const PASTE_PAYLOAD_METADATA_YIELD_CODE_UNITS = 256 * 1024
 
 export function measurePastePayloadMetadata(
   text: string,

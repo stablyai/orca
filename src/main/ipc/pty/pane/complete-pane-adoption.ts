@@ -31,11 +31,11 @@ import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pt
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { matchEarlyAttachOutput } from '../spawn/early-attach-output'
-import { ptySizes } from '../delivery/visibility-state'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
-} from '../delivery/attached-pty-size'
+} from '../../../pty/delivery/attached-pty-size'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
@@ -268,6 +268,7 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
+    runtime?.parts.screens.headlessRetention.attachScreens.delete(owner.ptyId)
     runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

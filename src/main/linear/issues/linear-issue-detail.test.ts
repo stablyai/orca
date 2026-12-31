@@ -35,7 +35,7 @@ function readDetail(secondPage: (controller: AbortController) => Response) {
     },
     proxySession: () => null
   })
-  const credential = { apiKey: 'test' }
+  const credential = { apiKey: 'test', onAuthResult: async () => {} }
   return readLinearIssueDetail(
     {
       client: createLinearClient({

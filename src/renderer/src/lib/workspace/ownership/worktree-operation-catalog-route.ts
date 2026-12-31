@@ -4,12 +4,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   selectWorktreesByRepo,
   selectDetectedWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { addRoute, resolveExactWorktreeRoute, routeForOwner } from './worktree-owner-route'
 import {
   findIndexedDetectedWorktrees,

@@ -9,8 +9,8 @@ import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
 import { toWorktreeDeleteIdentities, type WorktreeDeleteIdentity } from './worktree-delete-request'
 
 /**

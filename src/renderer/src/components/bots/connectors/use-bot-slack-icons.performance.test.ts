@@ -4,7 +4,7 @@
 // reads it not at all.
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useBotSlackIcons } from './use-bot-slack-icons'
 
 let hostIds: string[] = []

@@ -12,9 +12,9 @@ import {
   getCheckCountChips,
   getCheckCountsHeadline
 } from '@/components/github/pr-check-counts'
-import { getProviderChecksOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { CheckStatus } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { CheckStatus } from '#shared/github/pull-requests/pull-request-types'
 import { CHECK_COLOR, CHECK_ICON } from './check-presentation'
 
 function outcomeHeadline(outcome: CheckStatus | 'cancelled' | 'none', t: Translate): string {

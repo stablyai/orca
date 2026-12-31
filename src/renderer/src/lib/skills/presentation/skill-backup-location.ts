@@ -1,9 +1,9 @@
-import type { BundledSkillOpOutcome } from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillOpOutcome } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   collapseHomePath,
   skillBackupDirectory
-} from '../../../../../shared/skills/bundled/bundled-skill-locations'
-import { bundledSkillOpBackupPaths } from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
+} from '#shared/skills/bundled/bundled-skill-locations'
+import { bundledSkillOpBackupPaths } from '#shared/skills/bundled/bundled-skill-backup-refusal'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'

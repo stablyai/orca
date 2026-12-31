@@ -1,8 +1,8 @@
 import {
   MAX_REMOTE_TAB_FAVICON_URL_LENGTH,
   remoteTabFaviconUrl
-} from '../../../../shared/browser/browser-favicon-url'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/browser/browser-favicon-url'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { iconDataUrl, type IconPngEncoder } from '../../sidebar-inputs/repo-icons/icon-data-url'
 import {
   fetchRemoteRepoIcon,
@@ -25,7 +25,7 @@ const MAX_ENTRIES = 1024
  * Tab favicons as small data URLs, because the phone's page shell loads no https image. A miss
  * publishes the https URL and republishes the waiting workspaces once the icon is inlined.
  */
-export class BrowserTabFaviconDataUrls {
+class BrowserTabFaviconDataUrls {
   // Insertion order is recency: a hit moves its entry to the end.
   private readonly inlined = new Map<string, { dataUrl: string | null; expiresAt: number }>()
   private readonly waiting = new Map<string, Set<string>>()

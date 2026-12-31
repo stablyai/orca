@@ -357,7 +357,7 @@ function getActionPresentation(
       ]
         .filter(Boolean)
         .join(' · '),
-      icon: <AgentIcon agent={option.option.agent} size={14} />,
+      icon: <AgentIcon agent={option.option.agent} icon={option.option.row?.icon} size={14} />,
       label:
         labelOverride ?? t('auto.components.tab.bar.TabBarCreateEntry.b27864279e', 'Launch agent'),
       showDetail: true

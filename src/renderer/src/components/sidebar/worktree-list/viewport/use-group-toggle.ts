@@ -39,6 +39,8 @@ export function useGroupToggleWithScrollAnchor(args: {
     }
     scrollAnchorRef.current = {
       ...anchor,
+      // The keys below no longer line up with the recorded offsets.
+      fallbackOffsets: undefined,
       fallbackKeys: [
         ...pinnedKeys,
         ...(anchor.fallbackKeys ?? []).filter((key) => !pinnedKeys.includes(key))

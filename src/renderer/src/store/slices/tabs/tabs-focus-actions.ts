@@ -4,7 +4,7 @@ import type { TabsSlice } from './tabs-slice-contract'
 import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import {
   clearCreatedTabSelectionsForWorktree,

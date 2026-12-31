@@ -31,16 +31,16 @@ import {
 import {
   isAgentConvertibleImagePath,
   isAgentInlineImagePath
-} from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+} from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
-import { isAgentSessionAttachmentStorePath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatImageNumberLabel } from '../../composer/editor/NativeChatImageReferencePill'
+import { nativeChatImageNumberLabel } from '../../media/images/native-chat-image-label'
 
 // Named annotations keep their filename and put the paste ID on the parent folder.
 const NAMED_PASTE_FOLDER = /^orca-paste-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i

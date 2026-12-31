@@ -8,15 +8,15 @@ import type { Root, RootContent } from 'hast'
 import {
   commentMarkdownSanitizeSchema,
   commentMarkdownAllowedTagNames
-} from '../../../../../shared/markdown/comment-markdown-sanitize-schema'
+} from '#shared/markdown/comment-markdown-sanitize-schema'
 import { commentMarkdownUrlTransform } from '../../comment-markdown/comment-markdown-sanitize'
-import { remarkUnknownHtmlAsText } from '../../../../../shared/markdown/comment-markdown-unknown-html-as-text'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
-import { commentMarkdownRemarkPlugins } from '../../../../../shared/markdown/comment-markdown-remark-plugins'
-import { remarkChatMath } from '../../../../../shared/markdown/chat-markdown-math'
-import { remarkSpacedFileDestinations } from '../../../../../shared/markdown/remark-spaced-file-destinations'
-import { remarkWindowsPaths } from '../../../../../shared/markdown/remark-windows-paths'
+import { remarkUnknownHtmlAsText } from '#shared/markdown/comment-markdown-unknown-html-as-text'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
+import { commentMarkdownRemarkPlugins } from '#shared/markdown/comment-markdown-remark-plugins'
+import { remarkChatMath } from '#shared/markdown/chat-markdown-math'
+import { remarkSpacedFileDestinations } from '#shared/markdown/remark-spaced-file-destinations'
+import { remarkWindowsPaths } from '#shared/markdown/remark-windows-paths'
 import { remarkNativeChatFileDestinations } from './native-chat-markdown-file-destinations'
 
 const EMPTY_SOURCES: readonly string[] = Object.freeze([])

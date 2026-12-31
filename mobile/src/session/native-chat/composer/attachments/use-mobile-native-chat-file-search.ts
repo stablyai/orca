@@ -3,9 +3,10 @@ import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatFileSearchRead } from '../../../../files/explorer/native-chat-file-search-operations'
 import {
   getPreparedQuickOpenFiles,
+  QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS,
   rankQuickOpenFiles
-} from '../../../../../../src/shared/quick-open/quick-open-path-search'
-import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
+} from '#shared/quick-open/quick-open-path-search'
+import { withFolderPaths } from '#shared/quick-open/quick-open-folder-paths'
 
 const FILE_SEARCH_DEBOUNCE_MS = 120
 const FILE_SEARCH_RESULT_LIMIT = 16
@@ -26,9 +27,9 @@ type SearchAnswer = {
   client: RpcClient | null
   worktreeId: string | null
 }
-/** How a query is keyed: an answer's query is this form of what was typed. */
+/** Keep the typed spelling so the host can rank an exact path before applying the limit. */
 export function normalizeFileSearchQuery(query: string): string {
-  return query.trim().toLowerCase().slice(0, 256)
+  return query.trim().slice(0, QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS)
 }
 
 const NO_ANSWER: SearchAnswer = { query: null, paths: [], client: null, worktreeId: null }
@@ -54,6 +55,8 @@ export function useMobileNativeChatFileSearch(args: {
   )
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sequenceRef = useRef(0)
+  // The query on its way: asked again meanwhile, it is the same question.
+  const waitingRef = useRef<{ query: string; sequence: number; generation: number } | null>(null)
   const queryCacheRef = useRef(new Map<string, { paths: string[]; at: number }>())
   const queryCacheGenerationRef = useRef<number | null>(null)
 
@@ -92,7 +95,10 @@ export function useMobileNativeChatFileSearch(args: {
         queryCacheRef.current.clear()
       }
       const normalizedQuery = normalizeFileSearchQuery(query)
-      const cachedEntry = queryCacheRef.current.get(normalizedQuery)
+      const cacheKey = /[\\/]/.test(normalizedQuery)
+        ? normalizedQuery
+        : normalizedQuery.toLowerCase()
+      const cachedEntry = queryCacheRef.current.get(cacheKey)
       const cached =
         cachedEntry && Date.now() - cachedEntry.at < FILE_SEARCH_MAX_AGE_MS
           ? cachedEntry.paths
@@ -107,10 +113,19 @@ export function useMobileNativeChatFileSearch(args: {
         setNativeChatFilePaths(cached, normalizedQuery)
         return
       }
+      const waiting = waitingRef.current
+      if (
+        waiting?.query === normalizedQuery &&
+        waiting.sequence === sequenceRef.current &&
+        waiting.generation === generation
+      ) {
+        return
+      }
       if (timerRef.current) {
         clearTimeout(timerRef.current)
       }
       const sequence = ++sequenceRef.current
+      waitingRef.current = { query: normalizedQuery, sequence, generation }
       const lastPaths = cachedEntry?.paths ?? []
       setNativeChatFilePaths(lastPaths)
       timerRef.current = setTimeout(() => {
@@ -123,8 +138,8 @@ export function useMobileNativeChatFileSearch(args: {
           if (!isCurrentRequest()) {
             return
           }
-          queryCacheRef.current.delete(normalizedQuery)
-          queryCacheRef.current.set(normalizedQuery, { paths, at: Date.now() })
+          queryCacheRef.current.delete(cacheKey)
+          queryCacheRef.current.set(cacheKey, { paths, at: Date.now() })
           while (queryCacheRef.current.size > FILE_SEARCH_QUERY_CACHE_LIMIT) {
             const oldest = queryCacheRef.current.keys().next().value
             if (oldest === undefined) {
@@ -161,6 +176,9 @@ export function useMobileNativeChatFileSearch(args: {
         })()
           .catch(answerLastPaths)
           .finally(() => {
+            if (waitingRef.current?.sequence === sequence) {
+              waitingRef.current = null
+            }
             // A connection cutover retired this read; the query still on screen asks again.
             if (
               mountedRef.current &&

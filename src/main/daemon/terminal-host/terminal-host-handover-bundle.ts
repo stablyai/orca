@@ -55,7 +55,7 @@ export function isHandoverPathInsideDir(candidatePath: string, expectedDir: stri
   )
 }
 
-export function isHandoverBundleHeader(value: unknown): value is TerminalHostHandoverBundle {
+function isHandoverBundleHeader(value: unknown): value is TerminalHostHandoverBundle {
   if (typeof value !== 'object' || value === null || !('version' in value)) {
     return false
   }

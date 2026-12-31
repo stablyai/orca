@@ -33,7 +33,7 @@ export {
 }
 
 /** Windows agy corrupts bracketed pastes past 4,096 UTF-16 code units; keep margin below it (#53937). */
-export const WINDOWS_ANTIGRAVITY_PASTE_MAX_UTF16_UNITS = 4_000
+const WINDOWS_ANTIGRAVITY_PASTE_MAX_UTF16_UNITS = 4_000
 
 export type ResolvedTerminalAgentPromptWrite = {
   filePath: string | null
@@ -56,7 +56,7 @@ type AntigravityPromptTargetPty = Pick<
 
 let reportedMissingWindowsAcl = false
 
-export function isWslTerminalPty(
+function isWslTerminalPty(
   pty: Pick<RuntimePtyWorktreeRecord, 'isWsl' | 'wslDistro' | 'worktreeId'> | undefined
 ): boolean {
   if (!pty) {
@@ -72,7 +72,7 @@ export function isWslTerminalPty(
   return Boolean(worktreePath && isWslUncPath(worktreePath))
 }
 
-export function shouldOffloadWindowsAntigravityPrompt(args: {
+function shouldOffloadWindowsAntigravityPrompt(args: {
   platform: NodeJS.Platform
   pty: AntigravityPromptTargetPty | undefined
   pastePayload: string
@@ -91,7 +91,7 @@ export function shouldOffloadWindowsAntigravityPrompt(args: {
   )
 }
 
-export function buildWindowsAntigravityPromptFilePointer(filePath: string): string {
+function buildWindowsAntigravityPromptFilePointer(filePath: string): string {
   return `The full prompt was saved to "${filePath}" because it exceeds Windows Antigravity's terminal paste limit. Read that entire file from start to finish first and follow all instructions in it.`
 }
 

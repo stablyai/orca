@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
-import { sharedPromiseSettlementWaiters } from '../../../../src/shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { AttachmentContentError } from './mobile-chat-attachment-errors'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { recomputeOn } from '../../hooks/recompute-on'
@@ -11,7 +11,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import {
   attachmentTextChunkSchema,
   type AttachmentTextRead
-} from '../../../../src/shared/attachment-text/attachment-text-source'
+} from '#shared/attachment-text/attachment-text-source'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 

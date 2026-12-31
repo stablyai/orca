@@ -226,7 +226,7 @@ const isAntigravityAssistantRecordId = (recordId: string): boolean =>
   isLegacyStepRecordId(recordId) || recordId.startsWith('item:p:') || recordId.startsWith('item:m:')
 
 /** Text of a root single-text `legacy:antigravity:<sessionId>:step:<N>` message without presentation override. */
-export function legacyAntigravityStepText(
+function legacyAntigravityStepText(
   item: AgentJournalRenderItem,
   role: 'user' | 'assistant'
 ): string | null {

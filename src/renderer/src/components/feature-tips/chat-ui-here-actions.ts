@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
-import type { AgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
-import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
+import type { AgentDefaultSurface } from '#shared/native-chat/settings/native-chat-appearance-settings'
+import { normalizeAgentDefaultSurface } from '#shared/native-chat/settings/native-chat-providers'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { CHAT_LAUNCH_DEFAULT_SECTION_ID } from '../settings/chat/chat-launch-search'
@@ -13,7 +13,7 @@ import {
 const KEPT_SURFACE_NOTICE_ID = 'feature-tip-kept-surface'
 
 /** `saved` leaves confirmation to the caller; `reported` means a notice named the agents kept on their own surface, or a later change superseded this one. */
-export type FeatureTipSurfaceResult = 'failed' | 'saved' | 'reported'
+type FeatureTipSurfaceResult = 'failed' | 'saved' | 'reported'
 
 export async function setAgentDefaultSurfaceFromFeatureTip(
   surface: AgentDefaultSurface,
@@ -53,7 +53,7 @@ export async function setAgentDefaultSurfaceFromFeatureTip(
       toast.success(
         translate(
           'featureTips.chatUiHere.switched',
-          'Chat UI is now the default for new agents. You can switch back any time in Settings → Chat UI.'
+          'Chat UI is now the default for new agents. You can switch back any time in Settings → Chat & voice → Chat UI.'
         )
       )
     }
@@ -63,11 +63,11 @@ export async function setAgentDefaultSurfaceFromFeatureTip(
       surface === 'chat'
         ? translate(
             'featureTips.chatUiHere.saveFailed',
-            'Could not turn on Chat UI. Turn it on in Settings → Chat UI.'
+            'Could not turn on Chat UI. Turn it on in Settings → Chat & voice → Chat UI.'
           )
         : translate(
             'featureTips.chatUiHere.terminalSaveFailed',
-            'Could not switch to terminal. Turn off Chat UI in Settings → Chat UI.'
+            'Could not switch to terminal. Turn off Chat UI in Settings → Chat & voice → Chat UI.'
           )
     )
     return 'failed'

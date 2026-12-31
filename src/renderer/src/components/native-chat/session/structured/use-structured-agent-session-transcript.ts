@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { withNativeChatCutTurnNotices } from '../../../../../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { withNativeChatCutTurnNotices } from '#shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 import { useNativeChatContextClearFloor } from '../../conversation/projection/use-native-chat-context-clear-floor'
 import { useStructuredAgentSessionMessages } from '../../conversation/projection/use-structured-agent-session-messages'
 import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
@@ -86,6 +86,11 @@ export function useStructuredAgentSessionTranscript({
       olderHistoryGeneration: paging.olderHistoryGeneration,
       loadOlder: paging.loadOlder
     },
-    historyWindow: { open: window.open, returnToLive: window.returnToLive, shown: shown !== null }
+    historyWindow: {
+      open: window.open,
+      returnToLive: window.returnToLive,
+      shown: shown !== null,
+      endIsFixed: window.endIsFixed
+    }
   }
 }

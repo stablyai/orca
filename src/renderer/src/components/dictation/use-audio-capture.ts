@@ -10,9 +10,9 @@ import {
   type DictationCaptureWorkletMessage,
   type DictationCaptureWorkletOptions
 } from '@/components/dictation/dictation-capture-worklet-protocol'
-import { DICTATION_SAMPLE_RATE } from '../../../../shared/rpc-contract/speech/speech-params'
-import { DICTATION_METER_WINDOW_MS } from '../../../../shared/speech/dictation/dictation-audio-meter'
-import { START_DICTATION_TIMEOUT_MS } from '../../../../shared/speech/dictation/dictation-finish-deadlines'
+import { DICTATION_SAMPLE_RATE } from '#shared/rpc-contract/speech/speech-params'
+import { DICTATION_METER_WINDOW_MS } from '#shared/speech/dictation/dictation-audio-meter'
+import { START_DICTATION_TIMEOUT_MS } from '#shared/speech/dictation/dictation-finish-deadlines'
 import { useAudioCaptureMeter, type DictationMeterPublisher } from './use-audio-capture-meter'
 import { useAudioCaptureStopTail, type StopCaptureOptions } from './use-audio-capture-stop-tail'
 
@@ -45,6 +45,18 @@ const CAPTURE_WORKLET_OPTIONS: DictationCaptureWorkletOptions = {
   outputSampleRate: DICTATION_SAMPLE_RATE,
   frameSamples: DICTATION_SAMPLE_RATE / 10,
   levelWindowMs: DICTATION_METER_WINDOW_MS
+}
+// Silent sink avoids binding mic capture to a sleeping or broken hardware output device.
+const CAPTURE_AUDIO_CONTEXT_OPTIONS: AudioContextOptions & { sinkId: { type: 'none' } } = {
+  sinkId: { type: 'none' }
+}
+
+function createCaptureAudioContext(): AudioContext {
+  try {
+    return new AudioContext(CAPTURE_AUDIO_CONTEXT_OPTIONS)
+  } catch {
+    return new AudioContext()
+  }
 }
 
 export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
@@ -165,7 +177,7 @@ export function useAudioCapture(publishMeter?: DictationMeterPublisher) {
       let processor: AudioWorkletNode | null = null
       try {
         // Run at the hardware rate and resample in the worklet; forcing 16kHz can produce macOS microphone silence.
-        context = new AudioContext()
+        context = createCaptureAudioContext()
         contextRef.current = context
 
         // Explicitly resume AudioContext because Chromium may suspend it pending a user gesture.

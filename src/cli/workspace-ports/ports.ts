@@ -27,18 +27,11 @@ async function listFoldersAtPath(
   client: Pick<HandlerContext['client'], 'call'>,
   folderPath: string
 ): Promise<FolderWorkspace[]> {
-  try {
-    const { result } = await client.call('folderWorkspace.list')
-    const target = normalizeRuntimePathForComparison(folderPath)
-    return result.folderWorkspaces.filter(
-      (row) => normalizeRuntimePathForComparison(row.folderPath) === target
-    )
-  } catch (error) {
-    if (error instanceof RuntimeRpcFailureError && isMethodMissing(error, HOSTS_BEFORE.v1_4_61)) {
-      return []
-    }
-    throw error
-  }
+  const { result } = await client.call('folderWorkspace.list')
+  const target = normalizeRuntimePathForComparison(folderPath)
+  return result.folderWorkspaces.filter(
+    (row) => normalizeRuntimePathForComparison(row.folderPath) === target
+  )
 }
 
 async function worktreeIdAtSelector(

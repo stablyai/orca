@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parsePathInput, resolveSegmentStep } from './remote-file-browser-entry-actions'
+import {
+  parsePathInput,
+  resolveSegmentStep,
+  typedBrowsePath
+} from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -41,6 +45,39 @@ describe('parsePathInput', () => {
     expect(parsePathInput('~/a\\b', 'posix')).toEqual(
       expect.objectContaining({ base: 'home', committedSegments: [], trailingFilter: 'a\\b' })
     )
+  })
+})
+
+describe('typedBrowsePath', () => {
+  it.each([
+    ['~/proj', 'posix', '~/proj'],
+    ['~/proj/src/', 'posix', '~/proj/src'],
+    ['/srv/a /', 'posix', '/srv/a /'],
+    ['/srv/a\\b', 'posix', '/srv/a\\b'],
+    ['../other', 'posix', '/srv/app/../other'],
+    ['C:\\Projects\\app', 'win32', 'C:\\Projects\\app'],
+    ['c:', 'win32', 'C:\\'],
+    ['/M:/data', 'win32', 'M:\\data'],
+    ['~//proj', 'posix', null],
+    ['proj', 'posix', null]
+  ] as const)('opens exactly the folder typed as %s on a %s host', (raw, pathFlavor, expected) => {
+    expect(typedBrowsePath(raw, '/srv/app', pathFlavor)).toBe(expected)
+  })
+
+  it('reads a Windows path pasted with "Copy as path" quotes, on a Windows host only', () => {
+    expect(typedBrowsePath(' "C:\\Program Files\\App" ', null, 'win32')).toBe(
+      'C:\\Program Files\\App'
+    )
+    expect(typedBrowsePath('"C:/me"', '/srv', 'posix')).toBe('/srv/"C:/me"')
+    // The preview is kept while the closing quote is edited, so the opening one reads the same.
+    expect(typedBrowsePath('"C:\\me', 'D:\\', 'win32')).toBe('C:\\me')
+    expect(typedBrowsePath('"me\\app"', 'D:\\', 'win32')).toBe('D:\\"me\\app"')
+    expect(typedBrowsePath('C:\\me\\Program ', null, 'win32')).toBe('C:\\me\\Program /')
+  })
+
+  it('does not guess a relative folder before the current one is known', () => {
+    expect(typedBrowsePath('src/app', null, 'posix')).toBeNull()
+    expect(typedBrowsePath('~/proj', null, 'posix')).toBe('~/proj')
   })
 })
 

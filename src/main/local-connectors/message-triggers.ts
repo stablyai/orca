@@ -21,7 +21,7 @@ export type LocalMessageTriggers = {
 }
 
 /** A person's new group message that asked the bot nothing. */
-export type HeardGroupMessage = {
+type HeardGroupMessage = {
   source: LocalChatEventSource
   /** Every ref a rule may name its place by. */
   placeRefs: readonly string[]
@@ -43,7 +43,7 @@ export type HeardGroupMessage = {
 }
 
 /** Asked only once a rule matches. */
-export type HeardMessageLookups = {
+type HeardMessageLookups = {
   ownerIsInGroup: () => Promise<boolean>
   /** Whether it was recalled since, where the app may send it late. */
   isGone?: () => Promise<boolean>

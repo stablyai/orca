@@ -5,7 +5,7 @@ import {
 } from '../../automations/scheduling/automation-schedules'
 import type { Automation } from '../../automations/automation-definition'
 
-export type BotAutomationWhenPart<T = AutomationEventTrigger> =
+type BotAutomationWhenPart<T = AutomationEventTrigger> =
   | { kind: 'schedule'; schedule: AutomationScheduleDescriptor }
   | { kind: 'event'; trigger: T }
 

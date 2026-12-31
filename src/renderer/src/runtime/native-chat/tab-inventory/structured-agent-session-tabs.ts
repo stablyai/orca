@@ -1,8 +1,8 @@
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { readTabRowChanges } from '@/store/record-transitions/keyed-tab-row-changes'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export type StructuredTab = Tab & { contentType: 'agent-session' }
 

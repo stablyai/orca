@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 type DisplayNameKind = CreateWorktreeArgs['displayNameKind']
 
-export function sanitizeWorktreeDisplayName(input: string): string | undefined {
+function sanitizeWorktreeDisplayName(input: string): string | undefined {
   const withoutControls = Array.from(input, (char) => {
     const code = char.charCodeAt(0)
     return code <= 0x1f || (code >= 0x7f && code <= 0x9f) ? ' ' : char
@@ -19,7 +19,7 @@ export function sanitizeWorktreeDisplayName(input: string): string | undefined {
   return sanitized || undefined
 }
 
-export function resolveWorktreeCreateDisplayName(
+function resolveWorktreeCreateDisplayName(
   input: string | undefined,
   kind: DisplayNameKind
 ): string | undefined {
@@ -83,7 +83,7 @@ export function resolveWorktreeCreateDisplayNameMeta(
     : {}
 }
 
-export function shouldSetDisplayName(
+function shouldSetDisplayName(
   requestedName: string,
   branchName: string,
   sanitizedName: string

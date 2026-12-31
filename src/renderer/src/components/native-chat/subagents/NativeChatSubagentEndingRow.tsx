@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { NATIVE_CHAT_SUBAGENT_FAILURE_PRESENTATION } from './native-chat-subagent-ending'

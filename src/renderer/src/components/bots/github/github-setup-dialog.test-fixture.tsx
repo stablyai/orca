@@ -4,20 +4,20 @@ import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmat
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
 import { stopAwaitingGitHub } from '@/lib/bot-github-state'
-import { cancelConnectorConnect } from '@/lib/connector-connect-state'
+import { cancelConnectorConnect } from '@/lib/bots/connectors/connector-connect-state'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeRepo } from '../../worktree-jump/worktree-jump-palette-test-fixtures'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { Bot } from '../../../../../shared/bot-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorGitHubInstallation,
   ConnectorGitHubLinkedAccount
-} from '../../../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import {
   openGitHubInstall,
   resetGitHubInstallForTests,
   useGitHubInstallRecord
-} from '@/lib/bot-github-install-record'
+} from '@/lib/bots/connectors/bot-github-install-record'
 import { BotGitHubSetupDialog } from './BotGitHubSetupDialog'
 import { GitHubInstallPill } from './GitHubInstallPill'
 

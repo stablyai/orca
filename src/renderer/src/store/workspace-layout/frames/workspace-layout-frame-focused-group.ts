@@ -1,4 +1,4 @@
-import { findClosedGroupSuccessorId } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { findClosedGroupSuccessorId } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import type { LayoutFrameStoreState } from './workspace-layout-frame-store-patch'
 

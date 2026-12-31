@@ -1,17 +1,17 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View, type TextStyle } from 'react-native'
-import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
   nativeChatToolFullPayload,
   nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
+} from '#shared/native-chat/tools/native-chat-tool-output'
 import type {
   NativeChatMessage,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AgentJournalBoundedPayload } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/native-chat-types'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { chatMetaType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'

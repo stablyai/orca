@@ -6,12 +6,13 @@ import type {
   AutomaticSwitchTerminalAdapter,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { awaitWithinDeadline } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { NoSubscriptionStop } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { awaitWithinDeadline } from '#shared/concurrency/promise-timeout-fallback'
 import {
   isTerminalPaneAccountsWarm,
   warmTerminalPaneAccounts
 } from '../../../pty/pane/terminal-pane-account-registry'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AgentPaneChange } from '../../../agent-hooks/observations/agent-transition-detector'
 import { claudeLimitTurnEnd, type Turn } from './claude-terminal-limit'
@@ -74,6 +75,7 @@ export type ActiveTerminalOnward = PendingTerminalOnward & {
   signedOutAt: number
   cause?: AutomaticSwitchOnwardCause
   resetsAt?: number
+  noSubscription?: NoSubscriptionStop
 }
 
 export const isManagedQuota = (pending: ActiveTerminalOnward) =>

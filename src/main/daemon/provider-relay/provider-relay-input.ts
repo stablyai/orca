@@ -1,6 +1,5 @@
 import { ProviderRelayError } from '../protocol/provider-relay-error'
-
-export const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
+import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** An agent that stops reading must not grow the daemon's buffer without bound; the client retries. */
 const MAX_QUEUED_INPUT_BYTES = 16 * 1024 * 1024

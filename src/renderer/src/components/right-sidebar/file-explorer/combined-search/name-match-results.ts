@@ -3,7 +3,7 @@ import {
   isDotfileRelativePath,
   normalizeRelativePath
 } from '#shared/file-access/cross-platform-path'
-import { compareFileNames } from '../../../../../../shared/file-listing/file-name-sort'
+import { compareFileNames } from '#shared/file-listing/file-name-sort'
 import {
   createFileNameFilterMatcher,
   foldFinalSigma,
@@ -11,16 +11,13 @@ import {
   lowerFileNameFilterText,
   prepareFileNameFilterPaths,
   splitFileNameFilterTokens
-} from '../../../../../../shared/file-listing/file-name-filter-tokens'
+} from '#shared/file-listing/file-name-filter-tokens'
 import {
   mapNormalizedRange,
   normalizePaletteText,
   type NormalizedText
-} from '../../../../../../shared/palette-match/normalized-text'
-import {
-  composeQuickOpenText,
-  NON_ASCII
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/palette-match/normalized-text'
+import { composeQuickOpenText, NON_ASCII } from '#shared/quick-open/quick-open-path-search'
 
 export const NAME_MATCH_PREVIEW_LIMIT = 5
 

@@ -26,6 +26,7 @@ import { terminalSleepClientEvents } from './worktree-terminal-sleep-events'
 export class WorktreeTerminalLeases {
   private readonly lock = new WorktreeTerminalMutationLock()
   readonly sleepStates = new WorktreeSleepStateMap<RuntimeWorktreeTerminalSleepState>()
+  private readonly lateEndsByWorktree = new Map<string, number>()
 
   constructor(private readonly emitClientEvent: (event: RuntimeClientEvent) => void) {}
 
@@ -96,6 +97,16 @@ export class WorktreeTerminalLeases {
 
   localSleepGeneration(worktreeId: string): number | undefined {
     return this.sleepStates.get(hostSleepKey(LOCAL_EXECUTION_HOST_ID, worktreeId))?.generation
+  }
+
+  noteLateSleepEnd(worktreeId: string): void {
+    const key = worktreeIdentityKey(worktreeId)
+    this.lateEndsByWorktree.set(key, this.lateSleepEnds(worktreeId) + 1)
+  }
+
+  /** Terminals that ended only after their sleep was given up, in this run of the app. */
+  lateSleepEnds(worktreeId: string): number {
+    return this.lateEndsByWorktree.get(worktreeIdentityKey(worktreeId)) ?? 0
   }
 
   /** Forgets this computer's sleep of a workspace whose terminals now open on another host. */

@@ -2,38 +2,36 @@
  * chat coordinates. Orca resolves the receiving bot first, then reads who the sending turn is for from
  * its own record, never the model's. */
 
-import type { Bot } from '../../../../../../shared/bot-types'
-import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
+import type { Bot } from '#shared/bot-types'
+import { botOfAddress, parseBotAddress } from '#shared/bot-roster'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
-import { botShareAskerOf } from '../../../../../../shared/bots/chats/bot-home-of'
+import { botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import type {
   BotActingTurn,
   BotRequestConversation
 } from '../../../../../bots/access/bot-request-asker'
 import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { withCarriedAskers } from '../../../../../bots/access/bot-request-askers-of'
-import type {
-  AutomationTriggeredBy,
-  BotRequestAsker
-} from '../../../../../../shared/bots/access/bot-acts-for'
+import type { AutomationTriggeredBy, BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import {
   BOT_REQUEST_GROUP_WORKER_REFUSAL,
   botNotFound,
   type BotRequestRefusal
 } from '../../../../../bots/requests/bot-request-policy'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import type { DispatchContextRow } from '../../../../orchestration/db/orchestration-records'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { currentRunCoordinatorOrcaSessionId } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { mayNameSession, readSessionRecipient } from './session-recipient'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import {
   isOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
-import type { PairedSender } from '../../../../../../shared/orchestration/mailbox/paired-sender-name'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { PairedSender } from '#shared/orchestration/mailbox/paired-sender-name'
 import { isOwnBackgroundWake, toOtherChat } from './bot-chat-self-mail'
 import { readBotTurn } from './bot-turn-read'
 
@@ -155,14 +153,21 @@ export function creatorSession(
   db: OrchestrationDb,
   sender: OrchestrationCallerIdentity
 ): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
-  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+  const dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
     sender.address,
     sender.paneKey ?? undefined
   )
-  if (!dispatch) {
-    return { sessionId: null, dispatchId: null, terminalCreated: false }
-  }
-  const dispatchId = dispatch.id
+  return dispatch
+    ? { ...dispatchCreator(db, dispatch), dispatchId: dispatch.id }
+    : { sessionId: null, dispatchId: null, terminalCreated: false }
+}
+
+/** The chat at the top of the line of workers that started a Dispatch, or that a terminal did. */
+export function dispatchCreator(
+  db: OrchestrationDb,
+  started: DispatchContextRow
+): { sessionId: string | null; terminalCreated: boolean } {
+  let dispatch = started
   for (let hop = 0; hop < MAX_CREATOR_HOPS && dispatch.creator_dispatch_id; hop += 1) {
     const creator = db.dispatches.getDispatchContextById(dispatch.creator_dispatch_id)
     if (!creator) {
@@ -172,7 +177,6 @@ export function creatorSession(
   }
   return {
     sessionId: dispatch.creator_orca_session_id,
-    dispatchId,
     terminalCreated: dispatch.creator_orca_session_id === null && dispatch.creator_handle !== null
   }
 }
@@ -211,7 +215,13 @@ export async function readActingSender(
     const asTeammate = (entry: BotRequestAsker) => (entry.kind === 'owner' ? asker : entry)
     const carried = mail.carriedAskers?.map(asTeammate)
     const isFor = mail.carriedIsFor?.map(asTeammate)
-    const turn = { ...OWNER_TURN, askers: [asker], askedBy: [asker] }
+    const people = [asker]
+    const turn = {
+      ...OWNER_TURN,
+      askers: people,
+      askedBy: people,
+      isFor: { people, asked: people }
+    }
     return {
       sessionId: null,
       bot: null,
@@ -266,7 +276,7 @@ async function readOwnActingSender(
       return {
         sessionId: creator.sessionId,
         bot: creatorBot,
-        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor },
+        turn: { ...OWNER_TURN, askers: actsFor, askedBy: actsFor, reportFor: actsFor },
         conversation: read.conversation,
         triggeredBy: read.triggeredBy,
         worker: creator.dispatchId,

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 
 // Require unguarded members, salvage typed guards to their existing fallbacks, and retain unknown for truthiness-only reads.
 
@@ -35,6 +35,33 @@ export const terminalPathResolutionSchema = z.looseObject({
     })
   )
 })
+
+const nonEmptyText = z.string().min(1)
+const linkedFileSchema = z.looseObject({
+  exists: z.literal(true),
+  isDirectory: z.literal(false),
+  worktree: z.string().trim().min(1).optional()
+})
+
+// A Markdown link opens what the reply names, so refuse a malformed reply instead of salvaging it:
+// a dropped `readOnly` or `openTarget` would open the file as editable or at another path.
+export const markdownLinkResolutionSchema = z.union([
+  z.looseObject({ exists: z.literal(false), isDirectory: z.boolean() }),
+  z.looseObject({ exists: z.literal(true), isDirectory: z.literal(true) }),
+  linkedFileSchema.extend({
+    openTarget: z.discriminatedUnion('kind', [
+      z.looseObject({
+        kind: z.literal('absolute-file'),
+        absolutePath: nonEmptyText,
+        grantId: nonEmptyText,
+        readOnly: z.boolean().optional()
+      }),
+      z.looseObject({ kind: z.literal('worktree-file'), relativePath: nonEmptyText }),
+      z.looseObject({ kind: z.literal('unsupported'), reason: z.string() })
+    ])
+  }),
+  linkedFileSchema.extend({ openTarget: z.undefined().optional(), relativePath: nonEmptyText })
+])
 
 // Save callers read acceptance, or parse the reply themselves; require no members.
 export const fileWriteReplySchema = z.unknown()
