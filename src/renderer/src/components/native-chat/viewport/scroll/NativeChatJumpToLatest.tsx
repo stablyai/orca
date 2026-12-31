@@ -27,7 +27,7 @@ export function NativeChatJumpToLatest({
   return (
     <div
       data-native-chat-jump-latest=""
-      className="pointer-events-none absolute inset-x-0 bottom-[max(calc(var(--spacing)*3),var(--native-chat-worker-jump-lift,0px))] flex items-end justify-center gap-2 px-12 @max-lg:px-3"
+      className="pointer-events-none absolute inset-x-0 z-1 bottom-[max(calc(var(--spacing)*3),var(--native-chat-worker-jump-lift,0px))] flex items-end justify-center gap-2 px-12 @max-lg:px-3"
     >
       {beside}
       <Tooltip>
