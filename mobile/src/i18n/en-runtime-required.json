@@ -1144,10 +1144,6 @@
       "done": "Done",
       "title": "Filter & display"
     },
-    "githubProjectList": {
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields"
-    },
     "pickerProjection": {
       "repos_one": "{{count}} repo",
       "repos_other": "{{count}} repos",
