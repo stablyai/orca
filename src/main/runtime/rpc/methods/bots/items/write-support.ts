@@ -7,6 +7,7 @@ import type { Bot } from '../../../../../../shared/bot-types'
 import {
   botItemEventId,
   botItemPrRefOfUrl,
+  parseBotItemNumber,
   parseBotItemPrRef,
   type BotItem
 } from '../../../../../../shared/bots/items/bot-items'
@@ -38,6 +39,8 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own. */
+  otherBotOwner?: BotItem['owner']
   /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
   advice?: BotItemWriteOutcome['advice']
   /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
@@ -67,22 +70,29 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
 export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
   botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.lostItem
 
-/** The item a number (as the CLI shows it) or uid names on this host. */
+const ITEM_UID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/** The item a number or uid names on this host, or null. */
+export async function findItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord | null> {
+  const number = parseBotItemNumber(ref)
+  return number === null ? store.get(ref.trim()) : store.byNumber(number)
+}
+
+/** `findItem`, refusing a ref that names none. */
 export async function resolveItem(
   store: BotItemsRemote,
   ref: string,
   /** What an asking bot does about one nothing made (`lostItemOf`). */
   lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
 ): Promise<BotItemRecord> {
-  const trimmed = ref.trim()
-  const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
+  const item = await findItem(store, ref)
   if (!item) {
+    const trimmed = ref.trim()
+    // Only a uid, which a request names before its item is there, can be one that was never made.
     throw new BotItemError(
       'not_found',
-      /^\d+$/.test(trimmed)
-        ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
+      !ITEM_UID.test(trimmed)
+        ? `No item ${parseBotItemNumber(ref) ?? trimmed} on this computer. \`orca bot item list --all\` lists them.`
         : `Item ${trimmed} was never made: a request named it, but making it failed. ${lostItem()}`
     )
   }
@@ -133,7 +143,12 @@ export async function writeResult(
   // A write from another chat of the bot owes the item's chat a mail.
   await runtime.parts.bots.botItems.sendOwedMail()
   const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  return {
+    item: item!,
+    eventId: eventId === null ? null : botItemEventId(eventId),
+    ...(record.ownerBotId === writer.bot.id ? {} : { otherBotOwner: item!.owner }),
+    ...rest
+  }
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */

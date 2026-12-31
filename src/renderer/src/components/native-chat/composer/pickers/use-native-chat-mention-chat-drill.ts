@@ -2,7 +2,7 @@
 // and where, and the filter is whatever is typed after that point, spaces included.
 import { useCallback, useEffect, useMemo, useState, type KeyboardEvent } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
 import type {
   NativeChatBotChatPicker,
   NativeChatMentionChat

@@ -3,9 +3,9 @@ import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,
   AiVaultSearchStatus
-} from '../../shared/ai-vault/search/ai-vault-search-types'
-import { unavailableSessionSearchStatus } from '../../shared/ai-vault/search/ai-vault-search-unavailable-status'
-import type { AiVaultSearchSettings } from '../../shared/ai-vault/search/ai-vault-search-settings'
+} from '#shared/ai-vault/search/ai-vault-search-types'
+import { unavailableSessionSearchStatus } from '#shared/ai-vault/search/ai-vault-search-unavailable-status'
+import type { AiVaultSearchSettings } from '#shared/ai-vault/search/ai-vault-search-settings'
 import { SessionSearchIndexer } from './indexing/session-search-indexer'
 import { SessionSearchReaders } from './worker/session-search-readers'
 import { sessionSearchHistoryCutoffMs } from './session-search-retention-policy'

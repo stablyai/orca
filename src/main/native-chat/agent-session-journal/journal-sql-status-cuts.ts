@@ -171,7 +171,7 @@ function usageLimitCutForTurn(
   }
 }
 
-export type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
+type LatestRequestBoundary = ReturnType<typeof latestRequestBoundary>
 
 export function usageLimitCutForBoundary(
   state: JournalSqlStatusContext,

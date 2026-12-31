@@ -10,7 +10,7 @@ import { prefetchLinkPeek } from '@/components/native-chat/links/previews/link-h
 import { previewableWebUrl } from '@/components/native-chat/links/previews/native-chat-web-link-preview'
 import { useUrlPeekBody } from '@/components/native-chat/links/previews/use-url-peek-body'
 import { CARD_OFFSET, WINDOW_MARGIN } from '@/components/native-chat/links/previews/link-peek-side'
-import { parseGitHubIssueOrPRLink } from '../../../../../../shared/github/repositories/links'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import type {
   TerminalUrlPreview,
   TerminalUrlTarget

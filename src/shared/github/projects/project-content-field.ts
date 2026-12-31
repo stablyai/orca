@@ -8,7 +8,7 @@ type ProjectContent = Pick<
   issueType?: GitHubProjectRow['content']['issueType']
 }
 
-export type ProjectContentField =
+type ProjectContentField =
   | { kind: 'parent'; parent: NonNullable<ProjectContent['parentIssue']> }
   | { kind: 'repository'; repository: string }
   | { kind: 'progress'; progress: NonNullable<ProjectContent['subIssuesProgress']> }

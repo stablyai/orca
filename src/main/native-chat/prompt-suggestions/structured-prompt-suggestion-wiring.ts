@@ -1,8 +1,8 @@
-import type { AgentSessionPromptSuggestion } from '../../../shared/agent-session/agent-session-wire'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { PromptSuggestionPredictorConfig } from '../../../shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
+import type { AgentSessionPromptSuggestion } from '#shared/agent-session/agent-session-wire'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { PromptSuggestionPredictorConfig } from '#shared/native-chat/prompt-suggestions/prompt-suggestion-predictor-config'
 import type { AgentSessionJournal } from '../agent-session-journal/store/journal-store'
 import type { JournalWriterCommit } from '../agent-session-journal/writing/journal-writer-changes'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -44,7 +44,7 @@ export type StructuredPromptSuggestionControllerDeps = {
   maxConcurrent?: number
 }
 
-export type CommittedRootTurnEdge =
+type CommittedRootTurnEdge =
   | { kind: 'none' }
   | { kind: 'running' }
   | {

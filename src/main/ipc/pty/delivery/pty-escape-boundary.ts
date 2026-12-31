@@ -1,12 +1,14 @@
 /** Where each PTY's escape parser stands between accepted payloads, so deliveries that start inside an escape are marked for the renderer. */
-import { advanceTerminalEscapeBoundary } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { advanceTerminalEscapeBoundary } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { PreScannedEscapeBoundary } from '../../../runtime/terminal/output/pty-escape-tails'
+import {
+  ensureHiddenDeliveryRecord,
+  hiddenDeliveryRecords,
+  releaseIdleHiddenDeliveryRecord
+} from './pty-hidden-delivery-record'
 
 /** An open escape's state prefix, '' at ground, or null when bytes main never saw make it unknown. */
 export type PtyEscapeBoundary = string | null
-
-// Absent = ground; most PTYs sit at ground between payloads.
-const boundaryByPty = new Map<string, PtyEscapeBoundary>()
 
 const CAN = 0x18
 const SUB = 0x1a
@@ -54,27 +56,26 @@ export function advancePtyEscapeBoundary(
   data: string,
   preScanned?: PreScannedEscapeBoundary
 ): PtyEscapeBoundary {
-  const before = peekPtyEscapeBoundary(id)
+  const record = hiddenDeliveryRecords.get(id)
+  const before = record ? record.escapeBoundary : ''
   const after =
     preScanned !== undefined && before === preScanned.beforeStatePrefix && !C1_CONTROL_RE.test(data)
       ? preScanned.afterStatePrefix
       : advanceEscapeBoundary(before, data)
-  if (after === '') {
-    boundaryByPty.delete(id)
-  } else {
-    boundaryByPty.set(id, after)
+  // Most PTYs sit at ground between payloads and need no record.
+  if (after !== before) {
+    const written = record ?? ensureHiddenDeliveryRecord(id)
+    written.escapeBoundary = after
+    if (after === '') {
+      releaseIdleHiddenDeliveryRecord(id, written)
+    }
   }
   return before
 }
 
-/** The boundary at the stream's current position, without consuming bytes. */
-function peekPtyEscapeBoundary(id: string): PtyEscapeBoundary {
-  return boundaryByPty.has(id) ? (boundaryByPty.get(id) ?? null) : ''
-}
-
 /** A provider (the daemon's background thinning) dropped bytes main never saw. */
 export function markPtyEscapeBoundaryUnknown(id: string): void {
-  boundaryByPty.set(id, null)
+  ensureHiddenDeliveryRecord(id).escapeBoundary = null
 }
 
 /**
@@ -89,12 +90,4 @@ export function escapeBoundaryFields(boundary: PtyEscapeBoundary | undefined): {
     return {}
   }
   return { midEscape: boundary === null ? 'unknown' : true }
-}
-
-export function clearPtyEscapeBoundary(id: string): void {
-  boundaryByPty.delete(id)
-}
-
-export function _resetPtyEscapeBoundaryForTest(): void {
-  boundaryByPty.clear()
 }

@@ -7,6 +7,7 @@ import {
   isRuntimeRpcQueueOverloadError,
   toRemoteRuntimeClientErrorLike
 } from '#shared/remote-runtime/remote-runtime-client-error-classification'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { isSshSignInPendingTerminalError } from '../../../errors/terminal-ssh-sign-in-error'
 
 export function isRemoteTerminalStaleMessage(message: string): boolean {
@@ -40,6 +41,11 @@ export function isRetryableUnboundAttachError(error: unknown): boolean {
     isRuntimeRpcQueueOverloadError(clientError) ||
     isRemoteTerminalStaleMessage(runtimeTerminalErrorMessage(error))
   )
+}
+
+/** A host refusal, or a server the user disconnected: retrying cannot help until the user acts. */
+export function isRefusedUntilUserReconnects(error: unknown): boolean {
+  return isHostRefusalError(error) || hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
 }
 
 // Stale pairing is refused before host dispatch; retry the binding on refreshed pairing without treating the terminal as changed.
