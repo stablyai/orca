@@ -1,5 +1,12 @@
+import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
+import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
+import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
-import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
+import {
+  BackendRuntimeCoreIpcInvokeParamsSchema,
+  type BackendRuntimeCoreIpcHostParams
+} from '#shared/backend/backend-runtime-contract'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { lstat, readdir } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
@@ -182,4 +189,43 @@ async function prepareBackendBunRuntime(
   await prepareBunAotRuntimeForBoot(store)
   app.onWillQuit(observeInstalledBunAotRuntime(publish))
   await startBunAotRuntimeLifecycle(store)
+}
+
+export function invokeBackendDocumentIpc(
+  coreIpcHost: BackendCoreIpcHost,
+  documentLifecycle: BackendDocumentSenderLifecycle,
+  incarnation: string,
+  params: unknown,
+  signal: AbortSignal,
+  binding?: BackendDocumentBinding,
+  ports?: Electron.MessagePortMain[]
+): Promise<unknown> {
+  const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+  if (
+    process.parentPort &&
+    (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+      invoke.channel === 'speech:startDictation' ||
+      invoke.channel === 'speech:stopDictation' ||
+      invoke.channel === 'speech:cancelDictation' ||
+      invoke.channel === 'speech:feedAudio')
+  ) {
+    const owner = binding && documentLifecycle.deviceSender(binding)
+    if (
+      !owner ||
+      (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+      invoke.channel === 'speech:feedAudio'
+    ) {
+      throw new Error('The document has ended.')
+    }
+    return coreIpcHost.invoke(invoke, signal, owner, ports)
+  }
+  // Settings sends no owner. Quit Completely must never sweep a replacement backend.
+  if (
+    invoke.channel === 'pty:management:killAll' &&
+    invoke.args.length &&
+    invoke.args[0] !== incarnation
+  ) {
+    throw new Error('Backend changed during Quit Completely.')
+  }
+  return coreIpcHost.invoke(invoke, signal)
 }

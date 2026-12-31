@@ -1,10 +1,12 @@
 import * as desktopPairing from './backend-desktop-pairing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
 import { installBackendHttpClient } from './backend-desktop-sync'
-import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
+import {
+  createBackendBunRuntime,
+  invokeBackendDocumentIpc
+} from './backend-desktop-groups-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
@@ -39,7 +41,6 @@ import {
   BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD,
   DesktopMetricsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
-  BackendRuntimeCoreIpcInvokeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
@@ -421,34 +422,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
-        const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
-        if (
-          process.parentPort &&
-          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
-            invoke.channel === 'speech:startDictation' ||
-            invoke.channel === 'speech:stopDictation' ||
-            invoke.channel === 'speech:cancelDictation' ||
-            invoke.channel === 'speech:feedAudio')
-        ) {
-          const owner = binding && documentLifecycle.deviceSender(binding)
-          if (
-            !owner ||
-            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
-            invoke.channel === 'speech:feedAudio'
-          ) {
-            throw new Error('The document has ended.')
-          }
-          return coreIpcHost.invoke(invoke, signal, owner, ports)
-        }
-        // Settings sends no owner. Quit Completely must never sweep a replacement backend.
-        if (
-          invoke.channel === 'pty:management:killAll' &&
-          invoke.args.length &&
-          invoke.args[0] !== args.incarnation
-        ) {
-          throw new Error('Backend changed during Quit Completely.')
-        }
-        return coreIpcHost.invoke(invoke, signal)
+        return invokeBackendDocumentIpc(
+          coreIpcHost,
+          documentLifecycle,
+          args.incarnation,
+          params,
+          signal,
+          binding,
+          ports
+        )
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
