@@ -1,14 +1,37 @@
 import { scrollRichMarkdownElementIntoView } from '../../rich-markdown/viewport/rich-markdown-viewport'
 import { revealMarkdownNavigationDetails } from './markdown-navigation-details'
 import { default as MarkdownHeadingSlugger } from 'github-slugger'
+import remarkParse from 'remark-parse'
+import { unified } from 'unified'
+import { remarkGfmTagFilter } from '#shared/markdown/remark-gfm-tag-filter'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 
 const INLINE_MATH_SELECTOR = '[data-type="inline-math"][data-latex]'
+const INLINE_HTML_SELECTOR = '[data-raw-markdown-html-inline]'
+const inlineHtmlParser = unified().use(remarkParse).use(remarkGfmTagFilter).freeze()
+
+// Why: HTML chips also hold text Preview shows, such as `<your_token>` or a filtered `<title>`.
+function isHtmlInPreview(source: string): boolean {
+  const tree = inlineHtmlParser.parse(`x${source}`)
+  inlineHtmlParser.runSync(tree)
+  const [paragraph] = tree.children
+  return (
+    paragraph?.type === 'paragraph' &&
+    paragraph.children.some((child) => child.type === 'html' && child.value.startsWith('<'))
+  )
+}
 
 function headingAnchorText(node: Node): string {
   if (node instanceof Element && node.matches(INLINE_MATH_SELECTOR)) {
     // Preview slugs the LaTeX before KaTeX adds its visual and accessible text.
     return node.getAttribute('data-latex') ?? ''
+  }
+  if (
+    node instanceof Element &&
+    node.matches(INLINE_HTML_SELECTOR) &&
+    isHtmlInPreview(node.textContent ?? '')
+  ) {
+    return ''
   }
   if (node.nodeType === Node.TEXT_NODE) {
     return node.textContent ?? ''
@@ -47,7 +70,7 @@ export function scrollToAnchorInEditor(
   const headings = root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6')
   const slugger = new MarkdownHeadingSlugger()
   for (const heading of headings) {
-    const text = heading.querySelector(INLINE_MATH_SELECTOR)
+    const text = heading.querySelector(`${INLINE_MATH_SELECTOR}, ${INLINE_HTML_SELECTOR}`)
       ? headingAnchorText(heading)
       : (heading.textContent ?? '')
     if (slugger.slug(text) === decoded) {
