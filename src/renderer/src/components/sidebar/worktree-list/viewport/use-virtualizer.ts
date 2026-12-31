@@ -7,6 +7,8 @@ import {
 } from '@tanstack/react-virtual'
 import type { Range } from '@tanstack/react-virtual'
 import {
+  COMPACT_ROW_GAP,
+  ROW_GAP,
   estimateRenderRowSize,
   extractWorktreeVirtualRowIndexes,
   getStickyHeaderIndexes,
@@ -56,6 +58,7 @@ export function useWorktreeListVirtualizer(args: {
   programmaticScrollMarks: ProgrammaticScrollMarks
 }) {
   const { renderRows, lifted, firstHeaderIndex, scrollRef, scrollOffsetRef } = args
+  const { compactCards } = args.projection
   const stickyHeaderIndexes = useMemo(() => getStickyHeaderIndexes(renderRows), [renderRows])
   const hasHostHeaders = stickyHeaderIndexes.some(
     (index) => renderRows[index]?.type === 'host-header'
@@ -119,7 +122,8 @@ export function useWorktreeListVirtualizer(args: {
             renderRows,
             index ?? -1,
             firstHeaderIndex,
-            activeStickyRef.current.groupIndex
+            activeStickyRef.current.groupIndex,
+            compactCards
           )
         )
       }
@@ -132,7 +136,8 @@ export function useWorktreeListVirtualizer(args: {
           renderRows,
           index,
           firstHeaderIndex,
-          activeStickyRef.current.groupIndex
+          activeStickyRef.current.groupIndex,
+          compactCards
         )
       }
       const row = index === null ? undefined : renderRows[index]
@@ -151,9 +156,12 @@ export function useWorktreeListVirtualizer(args: {
       }
       // Why: TanStack returns the cached slot size for entry-less measures, so the gap must be added to the DOM box or it compounds on every remeasure.
       const box = entry?.borderBoxSize?.[0]
-      return Math.round(box ? box.blockSize : element.offsetHeight) + 6
+      return (
+        Math.round(box ? box.blockSize : element.offsetHeight) +
+        (compactCards ? COMPACT_ROW_GAP : ROW_GAP)
+      )
     },
-    [firstHeaderIndex, isCurrentVirtualRowElement, renderRows]
+    [compactCards, firstHeaderIndex, isCurrentVirtualRowElement, renderRows]
   )
 
   const [smoothScrollRevision, onRetired] = useReducer((revision: number) => revision + 1, 0)
@@ -168,7 +176,8 @@ export function useWorktreeListVirtualizer(args: {
         renderRows,
         index,
         firstHeaderIndex,
-        activeStickyRef.current.groupIndex
+        activeStickyRef.current.groupIndex,
+        compactCards
       ) +
       (renderRows[index]?.type === 'item' || renderRows[index]?.type === 'folder-workspace'
         ? frame.before + frame.closing + frame.after

@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isPinnedWorktreeRow, workspaceRowIdentity } from './renderable-rows'
 import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import { COMPACT_ROW_GAP, ROW_GAP } from '../viewport/virtual-rows'
 import {
   getFolderWorkspaceRowGeometry,
   getWorktreeCardContentIndentDirect,
@@ -65,9 +66,14 @@ export function buildLineageRowProjection(
   statusLane = newCardStyle,
   // Compact lines (as under a bot) stack in normal flow, spaced by their own list.
   // `v2`: Minimal (v2) cards, which have no leading status lane and wider inner padding.
-  { compactLine = false, v2 = false }: { compactLine?: boolean; v2?: boolean } = {}
+  // `compactCards`: the Compact card layout, which packs rows closer together.
+  {
+    compactLine = false,
+    v2 = false,
+    compactCards = false
+  }: { compactLine?: boolean; v2?: boolean; compactCards?: boolean } = {}
 ) {
-  const rowGap = compactLine ? 0 : 6
+  const rowGap = compactLine ? 0 : compactCards ? COMPACT_ROW_GAP : ROW_GAP
   const frames: LineageRowFrame[] = []
   const stack: number[] = []
   const isGrouped = groupBy !== 'none'
@@ -204,6 +210,7 @@ export function buildLineageRowProjection(
   const hasAnyLineageFamily = hasNestedLineage || hasCollapsedLineage
   return {
     frames,
+    compactCards,
     hasAnyLineageFamily,
     get occurrencesByIdentity(): Map<string, number[]> {
       if (!cachedOccurrencesByIdentity) {
@@ -312,10 +319,17 @@ export function useLineageRowProjection({
   const statusLane = useAppStoreKey('worktreeCardProperties', (worktreeCardProperties) =>
     newCardStyle && !newCardStyleV2 ? worktreeCardProperties.includes('status') : false
   )
+  const compactCards = useAppStoreKey(
+    'settings',
+    (settings) => !newCardStyle && settings?.compactWorktreeCards === true
+  )
   const projection = useMemo(
     () =>
-      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, { v2: newCardStyleV2 }),
-    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2]
+      buildLineageRowProjection(rows, groupBy, newCardStyle, statusLane, {
+        v2: newCardStyleV2,
+        compactCards
+      }),
+    [rows, groupBy, newCardStyle, statusLane, newCardStyleV2, compactCards]
   )
   const firstHeaderIndex = useMemo(
     () => rows.findIndex((row) => row.type === 'header' || row.type === 'host-header'),

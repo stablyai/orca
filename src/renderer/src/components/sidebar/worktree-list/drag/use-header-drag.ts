@@ -73,6 +73,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
   rows: HostSectionRow[]
   renderRows: readonly RenderRow[]
   firstHeaderIndex: number
+  compactCards?: boolean
   allRepoIds: string[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]
@@ -87,6 +88,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rows,
     renderRows,
     firstHeaderIndex,
+    compactCards = false,
     allRepoIds,
     repoMap,
     projectGroups,
@@ -256,25 +258,27 @@ export function useWorktreeSidebarHeaderDrag(args: {
     () =>
       getRepoHeaderSectionEndByRepoId({
         rows: renderRows,
-        firstHeaderIndex
+        firstHeaderIndex,
+        compactCards
       }),
-    [firstHeaderIndex, renderRows]
+    [compactCards, firstHeaderIndex, renderRows]
   )
   const projectGroupHeaderSectionEndByGroupId = useMemo(
     () =>
       getProjectGroupHeaderSectionEndByGroupId({
         rows: renderRows,
-        firstHeaderIndex
+        firstHeaderIndex,
+        compactCards
       }),
-    [firstHeaderIndex, renderRows]
+    [compactCards, firstHeaderIndex, renderRows]
   )
 
   const rootProjectHeaderSectionEndByKey = useMemo(
     () =>
       hasProjectGroups
-        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex)
+        ? getRootProjectHeaderSectionEndByKey(renderRows, firstHeaderIndex, compactCards)
         : EMPTY_INDEX_MAP,
-    [hasProjectGroups, renderRows, firstHeaderIndex]
+    [compactCards, hasProjectGroups, renderRows, firstHeaderIndex]
   )
 
   return {

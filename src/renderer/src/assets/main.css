@@ -3799,6 +3799,12 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   --worktree-lineage-title-center: 19px;
 }
 
+[data-worktree-lineage-row]:not([data-worktree-lineage-compact]):has(
+    > * [data-worktree-card-single-line='compact']
+  ) {
+  --worktree-lineage-title-center: 15px;
+}
+
 /* Continuous segments must not cast a horizontal shadow at every virtual boundary.
    A closed family is one segment covering one card, so it keeps the card's shadow. */
 [data-worktree-family-segment]:not([data-worktree-family-closed]),
