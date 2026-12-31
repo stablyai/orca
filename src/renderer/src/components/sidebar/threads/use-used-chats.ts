@@ -15,6 +15,8 @@ const sameChats = (chats: ReadonlyMap<string, SavedThread['host']>) => chats
 const sameIds = (ids: ReadonlySet<string>) => ids
 const sameFeeds = (feeds: ReadonlySet<StructuredAgentSessionStatusFeedOwner>) => feeds
 
+type ChatFeed = { chat: string; feed: StructuredAgentSessionStatusFeedOwner }
+
 function reportsUse(feed: StructuredAgentSessionStatusFeedOwner, chat: string): boolean {
   return !!(
     feed.getSnapshot().get(chat)?.status || feed.getNamingSnapshot().get(chat)?.conversationName
@@ -28,6 +30,11 @@ function confirmsUnused(feed: StructuredAgentSessionStatusFeedOwner, chat: strin
     feed.getNamingSnapshot().get(chat)?.unused === true &&
     !reportsUse(feed, chat)
   )
+}
+
+/** The feeds change in place; `_revision` says when to read them again. */
+function readUnusedChats(feeds: readonly ChatFeed[], _revision: number): ReadonlySet<string> {
+  return new Set(feeds.flatMap(({ chat, feed }) => (confirmsUnused(feed, chat) ? [chat] : [])))
 }
 
 /** Which chats Orca opened are known to be used or unused. A chat in neither set is unknown. */
@@ -76,10 +83,6 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
     const stops = [...activeFeeds].map((feed) => feed.activate())
     return () => stops.forEach((stop) => stop())
   }, [activeFeeds])
-  const unused = useMemo(
-    () => new Set(feeds.flatMap(({ chat, feed }) => (confirmsUnused(feed, chat) ? [chat] : []))),
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- The feeds change in place; the revision says when to read them again.
-    [feeds, revision]
-  )
+  const unused = useMemo(() => readUnusedChats(feeds, revision), [feeds, revision])
   return { used: useUsedOrcaOpenedChats(marked), unused: useShallow(sameIds)(unused) }
 }
