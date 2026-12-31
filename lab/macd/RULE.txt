@@ -185,6 +185,12 @@ NEXT    Rules for the check of the release after v1.4.328, written before that r
           names      every row that counts processes notes the whole command line of each one from the start, and of each one that ended or stayed.
           If #93937 is in: one question, the pane works without Retry, at most 25 s from "Restart service", on the release's own Bun service (not possible before a release).
 
+SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/scratch-both-restart at c1734fdfd63b0298fd5615d6755591a79241433b: main 5da4c884706 + #94528 a3b31daf9ca + #93937 0d7e9c85afd.
+          Refreshed once from be1b2f6a7de, because main changed the terminal service and the process wrapper since (#97292, #96924 and others); no conflict, 54 of 54 checks. In every file
+          that only one PR touches the tree is that PR's head merged with main. Rows, by the rules already written: PANES 2, OLDER, BOTH (final rule) on arm64; NOTICE on both chips;
+          SILENT on both chips with BASE = main 5da4c884706 and FIX = this commit. BACK on published v1.4.328. A failure in one PR's rows doesn't block the other unless they share the
+          failing file. One build only; if Apple refuses or stalls, stop and report.
+
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
           Hang on Bun, Restart: Node, marked. Control: app and service started again without touching the setting: still Node. Then off, 5 s, on: the marker is gone, the running service
