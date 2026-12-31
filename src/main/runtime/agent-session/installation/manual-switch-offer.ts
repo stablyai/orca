@@ -247,7 +247,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     trackAccountSessionMove({
       provider: pick.provider,
       stage: 'asked',
-      offered: keys.size + sleeping.size
+      offered: keys.size + sleeping.size + left
     })
     const offerId = randomUUID()
     receipt.offer = {
