@@ -146,6 +146,7 @@ export const FOLDER_WORKSPACE_METHODS = [
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         runtime.deleteFolderWorkspace(params.folderWorkspaceId, {
           requireUniqueId: params.requireUniqueId,
+          approvedArchiveHash: params.approvedArchiveHash,
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
           deletingGroupId: params.deletingGroupId,

@@ -11,7 +11,6 @@ import {
   type NativeSyntheticEvent,
   type ScrollViewInstance
 } from 'react-native'
-import { useHoldFoldingRows } from '../../components/bottom-drawer/second-tap-guard'
 import { MotionView } from '../../components/motion/css-transition'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus } from 'lucide-react-native'
@@ -94,7 +93,7 @@ export function MobileSessionSidebar({
   const { client, presentedConnState } = controller.connection
   const { activeSessionTabId } = controller.tabState
   const { switchSessionTab } = controller.tabSwitching
-  const { handleCloseSessionTab } = controller.closeActions
+  const { askAboutUnsavedNote, handleCloseSessionTab } = controller.closeActions
   const { handleOpenNewTab, createTabBusy } = controller.panelRoutes
   const { statusDot } = controller.presentation
   const stopConfirm = useMobileSessionTabStopConfirm(
@@ -104,7 +103,8 @@ export function MobileSessionSidebar({
   )
   const pick = (tab: MobileSessionTabSummary['tab']) => {
     const pending = controller.selection.pendingSelectionRef.current
-    if (tab.id !== activeSessionTabId) {
+    // A new tab still opening covers the current one, which then has to come back.
+    if (tab.id !== activeSessionTabId || controller.presentation.pendingTabCovers) {
       switchSessionTab(tab, { wakeWslDistro: true })
     } else if (
       (tab.type === 'terminal' || tab.type === 'agent-session') &&
@@ -121,15 +121,22 @@ export function MobileSessionSidebar({
     }
   }
   // Stable for the memoized tab list; each call runs this render's handlers.
-  const latest = useRef({ pick, ask: stopConfirm.ask, close: handleCloseSessionTab })
+  const handlers = {
+    pick,
+    ask: stopConfirm.ask,
+    askNote: askAboutUnsavedNote,
+    close: handleCloseSessionTab
+  }
+  const latest = useRef(handlers)
   useEffect(() => {
-    latest.current = { pick, ask: stopConfirm.ask, close: handleCloseSessionTab }
+    latest.current = handlers
   })
   const onPick = useCallback((tab: MobileSessionTabSummary['tab']) => latest.current.pick(tab), [])
   const closeTab = useCallback<typeof handleCloseSessionTab>(
     (tab, closingTogether) => latest.current.close(tab, closingTogether),
     []
   )
+  const askNote = useCallback<typeof askAboutUnsavedNote>((tab) => latest.current.askNote(tab), [])
   const keepsRunningOnClose = useMobileSessionKeepRunningOnClose(client, tabs)
   const holdsUnsent = useCallback(
     (tab: MobileSessionTabSummary['tab']) =>
@@ -137,7 +144,6 @@ export function MobileSessionSidebar({
     [hostId, worktreeId]
   )
   const onStopTabs = useCallback((stop: MobileSessionTabStop) => latest.current.ask(stop), [])
-  const [rowsHeld, holdRows] = useHoldFoldingRows()
   const createDisabled = createTabBusy || presentedConnState !== 'connected'
   const pillBottom = insets.bottom + spacing.md
   const reduceMotion = useReduceMotion()
@@ -228,17 +234,17 @@ export function MobileSessionSidebar({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View ref={contentRef} pointerEvents={rowsHeld ? 'none' : undefined}>
+        <View ref={contentRef}>
           <MobileSessionSidebarPlaces controller={controller} sidebar={sidebar} />
           <MobileSessionSidebarTabs
             activeSessionTabId={activeSessionTabId}
+            askAboutUnsavedNote={askNote}
             handleCloseSessionTab={closeTab}
             tabs={tabs}
             now={now}
             frozen={!sidebar.docked}
             onPick={onPick}
             onStopTabs={onStopTabs}
-            onRowClosing={holdRows}
             keepsRunningOnClose={keepsRunningOnClose}
             holdsUnsent={holdsUnsent}
             onCurrentLayout={revealCurrent}

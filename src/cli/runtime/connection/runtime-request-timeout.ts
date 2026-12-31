@@ -16,6 +16,8 @@ import { RuntimeClientError } from './types'
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
 // The budget desktop and mobile give the same clone.
 const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
+// Host budget is 45s for creation plus prompt readiness; give the reply transport generous slack.
+const CUSTOM_CLI_AGENT_LAUNCH_REPLY_TIMEOUT_MS = 60_000
 // The host looks the file up before the download's own budget starts.
 const GOOGLE_DOWNLOAD_TIMEOUT_MS = FILE_DOWNLOAD_TIMEOUT_MS + 60_000
 
@@ -47,6 +49,9 @@ export function resolveRuntimeMethodTimeoutMs(
     }
   }
   return Math.max(
+    method === 'customCliAgent.launch' || method === 'customAcpAgent.launch'
+      ? CUSTOM_CLI_AGENT_LAUNCH_REPLY_TIMEOUT_MS
+      : 0,
     artifactMethodTimeoutMs(method),
     botUpdateTimeoutMs(method, params),
     workspaceMutationTimeoutMs(method, params),
@@ -76,6 +81,9 @@ export function resolveLocalReplyTimeoutMs(
 }
 
 function extendedReplyTimeoutMs(method: string): number {
+  if (method === 'customCliAgent.launch' || method === 'customAcpAgent.launch') {
+    return CUSTOM_CLI_AGENT_LAUNCH_REPLY_TIMEOUT_MS
+  }
   if (method === 'projectHostSetup.clone') {
     return PROJECT_CLONE_TIMEOUT_MS
   }

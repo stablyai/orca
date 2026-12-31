@@ -140,9 +140,9 @@ export function HostScreenOverlays({
               routeHost={actionServer.routeHost ?? undefined}
               computer={computer}
               onCancel={confirmOnly ? closeActionSheet : () => state.setConfirmDelete(null)}
-              onDelete={() => {
+              onDelete={(force) => {
                 if (state.confirmDelete) {
-                  void actions.handleDeleteWorktree(state.confirmDelete)
+                  void actions.handleDeleteWorktree(state.confirmDelete, force)
                 }
                 state.setConfirmDelete(null)
                 state.setActionTarget(null)

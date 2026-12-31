@@ -12,7 +12,7 @@ import { EXPIRED_EVENT } from './composio-api-answers'
 import { composioKeyEnvelopeFile } from './composio-key-store'
 import { ComposioSavedFile } from './composio-saved-file'
 
-export const COMPOSIO_USER_PATH = 'body.metadata.user_id'
+const COMPOSIO_USER_PATH = 'body.metadata.user_id'
 
 export type ComposioIngress = { automationId: string; hookId: string }
 const Saved = lazyZodSchema(() =>
@@ -89,7 +89,7 @@ export function composioTriggersOfRule(automation: Automation): string[] | null 
   return clause?.values ?? null
 }
 
-export type ComposioCallRoute =
+type ComposioCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'expired'; accountId: string; app: string }
   | { kind: 'none' }

@@ -29,7 +29,7 @@ const WRITE_DEBOUNCE_MS = 5 * 60_000
 const MAX_READINGS_FILE_BYTES = 2 * 1024 * 1024
 const PRUNE_INTERVAL_SEC = 60 * 60
 
-export type UsageReadingsStoreOptions = {
+type UsageReadingsStoreOptions = {
   debounceMs?: number
   now?: () => number
 }

@@ -45,7 +45,7 @@ export function fileUrlFolder(rawUrl: string): string | null {
   return filePath ? folderOf(filePath) : null
 }
 
-/** Path-only containment for synchronous navigation handlers; symlinks need isFileUrlInsideFolder. */
+/** Path-only containment for synchronous navigation handlers; symlinks need resolveFileUrlInsideFolder. */
 export function isFileUrlInsideFolderByPath(folder: string, rawUrl: string): boolean {
   const targetPath = tryFileUrlToPath(rawUrl)
   return targetPath !== null && isInsideDirectory(folder, targetPath)

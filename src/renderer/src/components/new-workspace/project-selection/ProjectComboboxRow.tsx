@@ -122,7 +122,7 @@ export function ProjectOptionRow({
     <div
       role="option"
       id={optionId}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current ? 'true' : undefined}
       onMouseDown={(event) => event.preventDefault()}
@@ -193,7 +193,7 @@ export function ChatOption({
     <div
       role="option"
       id={armed ? `${listId}-armed` : undefined}
-      aria-selected={armed}
+      aria-selected={current}
       data-armed={armed || undefined}
       data-current={current || undefined}
       onMouseDown={(event) => event.preventDefault()}

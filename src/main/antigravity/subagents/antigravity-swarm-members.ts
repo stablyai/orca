@@ -39,7 +39,7 @@ export type SwarmMemberSnapshot = {
   state: NativeChatSubagentState
 }
 
-export type SwarmMembersReadResult =
+type SwarmMembersReadResult =
   | { kind: 'missing' | 'invalid' | 'error' }
   | { kind: 'unchanged'; stat?: CachedFileStat }
   | {

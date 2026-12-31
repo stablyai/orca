@@ -16,6 +16,9 @@ import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { codexTurnParams } from './codex-structured-message-options'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
+import { startCodexTurn } from './codex-structured-turn-start'
+import { steerCodexTurn } from './codex-structured-turn-steer'
+import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 
 const CLOSE = '\u2500'.repeat(60)
 
@@ -74,7 +77,12 @@ const PLAN = {
 } satisfies StructuredAgentSessionTurnContextPlan
 
 /** What Orca sends for `body`, through the ride-along and the Codex turn. */
-async function sent(host: CodexTurnHost, body: AgentJournalMessageItem, provider = 'codex') {
+async function sent(
+  host: CodexTurnHost,
+  body: AgentJournalMessageItem,
+  provider = 'codex',
+  plan: StructuredAgentSessionTurnContextPlan = PLAN
+) {
   const record = {
     ...agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId: 's1' })),
     provider
@@ -85,7 +93,7 @@ async function sent(host: CodexTurnHost, body: AgentJournalMessageItem, provider
       sessionId: 's1',
       record: () => record,
       journal: { reads: { automationResultNotes: async () => ({ items: [], submissions: [] }) } },
-      turnContext: { plan: async () => PLAN, launchUpdate: async () => PLAN }
+      turnContext: { plan: async () => plan, launchUpdate: async () => plan }
     } as unknown as Parameters<typeof structuredAgentSessionRideAlong>[0],
     {
       clientMessageId: 'm1',
@@ -106,6 +114,8 @@ async function sent(host: CodexTurnHost, body: AgentJournalMessageItem, provider
 
 const codex = (runningVersion: string | null): CodexTurnHost => ({
   threadId: 'thread',
+  modelProvider: 'openai',
+  modelProviderDefaultEndpoint: true,
   options: new Map(),
   dispatchEchoes: createCodexDispatchEchoes(),
   connection: { request: async () => ({}) },
@@ -121,7 +131,7 @@ const mailText = (params: Awaited<ReturnType<typeof sent>>) =>
 const words = (params: Awaited<ReturnType<typeof sent>>) =>
   params.input.map((input) => ('text' in input ? String(input.text) : ''))
 
-it('sends an older Codex, and any other agent, the whole message as before', async () => {
+it('sends the whole message on older CLIs, custom providers and other agents', async () => {
   const body = mail({})
   const whole = {
     input: [
@@ -134,7 +144,28 @@ it('sends an older Codex, and any other agent, the whole message as before', asy
   }
   expect(await sent(codex('0.174.9'), body)).toEqual(whole)
   expect(await sent(codex(null), body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: 'custom' }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProvider: undefined }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: false }, body)).toEqual(
+    whole
+  )
+  expect(
+    await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: undefined }, body)
+  ).toEqual(whole)
   expect(await sent(codex('0.175.0'), body, 'claude')).toEqual(whole)
+})
+
+it('keeps the full worker report when a custom provider also gets new standing instructions', async () => {
+  const host = { ...codex('0.180.0'), modelProvider: 'custom' }
+  const report = await sent(host, mail({}), 'codex', {
+    text: 'NEW RULES\n\nNEW SOUL\n\nMEMORY',
+    standing: { text: 'NEW SOUL', rules: 'NEW RULES', rest: 'MEMORY' },
+    given: () => {}
+  })
+  expect(words(report).join()).toContain('It keeps tabs.')
+  expect(words(report).join()).toContain('MEMORY')
+  expect(words(report).join()).not.toMatch(/NEW (SOUL|RULES)/)
+  expect(Object.keys(report.additionalContext ?? {}).sort()).toEqual(['orca_rules', 'orca_soul'])
 })
 
 it("takes only a worker's mail out of the message, and never sends Orca's words as the worker's", async () => {
@@ -174,4 +205,57 @@ it('splits long mail under the size Codex cuts at, losing nothing', async () => 
   const parts = mailText(await sent(codex('0.175.0'), mail({ body })))
   expect(parts.every((value) => Buffer.byteLength(value) <= 40_000)).toBe(true)
   expect(parts.join('')).toContain(body)
+})
+
+// Mail replaces the set before it, and a compaction in that turn then brings the old SOUL.md back.
+it.each([
+  ['a changed SOUL.md', 'NEW SOUL', 'NEW SOUL', 'MEMORY'],
+  ['the note for a long one', `NEW SOUL${'x'.repeat(40_000)}`, 'is in the message', 'NEW SOUL']
+])('sends %s along with later mail, word for word', async (_name, soul, entry, inMessage) => {
+  const host = codex('0.175.0')
+  const changed = await sent(host, mail({}), 'codex', {
+    text: `OLD RULES\n\n${soul}\n\nMEMORY`,
+    standing: { text: soul, rules: 'OLD RULES', rest: 'MEMORY' },
+    given: () => {}
+  })
+  expect(changed.additionalContext?.orca_soul?.value).toContain(entry)
+  expect(words(changed)[0]).toContain(inMessage)
+  expect(words(changed).join()).toContain('MEMORY')
+  // A copy in the message would stay in the chat after every compaction.
+  expect(words(changed).join()).not.toContain('OLD RULES')
+  expect(changed.additionalContext?.orca_rules?.value).toContain('OLD RULES')
+  expect(words(changed).join()).not.toContain('It keeps tabs.')
+  expect(mailText(changed)).toHaveLength(1)
+
+  const later = await sent(host, mail({ id: 'msg_2' }))
+  expect(later.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
+  expect(mailText(later)).toHaveLength(1)
+
+  const rules = { text: 'NEW RULES', standing: { rules: 'NEW RULES', rest: '' }, given: () => {} }
+  const ruled = await sent(host, mail({ id: 'msg_3' }), 'codex', rules)
+  expect(ruled.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
+  expect(ruled.additionalContext?.orca_rules?.value).toContain('NEW RULES')
+  expect(words(ruled).join()).not.toContain('NEW RULES')
+
+  host.threadId = 'after a clear'
+  expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()
+})
+
+// Otherwise later mail puts a SOUL.md in force that Codex refused and the owner has since undone.
+it('forgets a SOUL.md whose message Codex refused, in a start and in a steer', async () => {
+  const host = codex('0.175.0')
+  const soul = (text: string) => ({ ...mail({}), standing: { text, blocks: [] } })
+  const start = { clientMessageId: 'm1', body: soul('REFUSED') }
+  const refusal = new CodexAppServerRequestError('turn/start', -32600, 'no')
+  host.connection.request = async () => {
+    throw refusal
+  }
+  await expect(startCodexTurn(host, start)).rejects.toBe(refusal)
+  expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()
+
+  codexTurnParams(host, soul('TAKEN'))
+  host.dispatchEchoes.arm('m2')
+  await steerCodexTurn(host, 'turn', { ...start, clientMessageId: 'm2' })
+  const later = (await sent(host, mail({}))).additionalContext?.orca_soul?.value
+  expect(later).toMatch(/^TAKEN/)
 })

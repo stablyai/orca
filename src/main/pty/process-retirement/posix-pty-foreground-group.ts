@@ -8,7 +8,7 @@ const PROCESS_TABLE_LOOKUP_TIMEOUT_MS = 250
 const PROCESS_TABLE_QUERY_TIMEOUT_MS = PROCESS_TABLE_LOOKUP_TIMEOUT_MS / 2
 const PROCESS_TABLE_MAX_BYTES = 64 * 1024
 
-export type PosixPtyForegroundGroupDeps = {
+type PosixPtyForegroundGroupDeps = {
   platform?: NodeJS.Platform
   currentPid?: number
   readProcessTable?: () => Promise<string>
@@ -90,7 +90,7 @@ function parseProcessRows(output: string): ProcessRow[] {
 }
 
 /** Use tty tpgid to match kernel resize delivery; login(1), shells and foreground TUIs can occupy different groups. */
-export function getPosixPtyForegroundGroup(
+function getPosixPtyForegroundGroup(
   output: string,
   rootPid: number,
   ptsName: string,

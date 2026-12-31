@@ -1,3 +1,4 @@
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
 import {
   readCompleteRecipeForDraft,
   type RepoActionRecipe
@@ -158,7 +159,7 @@ export function withRepoAiActionRecipeText(
   _settings: Pick<GlobalSettings, 'sourceControlAi' | 'commitMessageAi' | 'defaultTuiAgent'> | null,
   actionId: SourceControlActionId,
   text: ActionRecipeTextDraft,
-  repoId = ''
+  repo: RepoHostTarget
 ): RepoSourceControlAiOverrides {
   const preferencesEdited = !sameDraftLaunchPreferences(
     text,
@@ -166,7 +167,7 @@ export function withRepoAiActionRecipeText(
   )
   const own = base.actionOverrides?.[actionId]
   const currentRecipe = own ?? {}
-  const next = withRepoTextModelEdits(base, repoId, actionId, text.modelEdits)
+  const next = withRepoTextModelEdits(base, repo, actionId, text.modelEdits)
   return normalizeRepoAiDraft(
     setActionOverride(next, actionId, {
       ...currentRecipe,

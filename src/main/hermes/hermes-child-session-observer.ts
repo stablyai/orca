@@ -38,7 +38,7 @@ const DEFAULT_TIMING = {
 const MAX_BACKOFF_MS = 10_000
 const MAX_CONSECUTIVE_FAILURES = 5
 
-export type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
+type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
   dbPath?: string
   readSubagents?: (query: HermesSubagentsQuery) => Promise<HermesSubagentsReadResult>
 }

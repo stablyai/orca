@@ -9,7 +9,7 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { prepareCodexKickoffTurn, codexTurnParams } from './codex-structured-message-options'
+import { prepareCodexKickoffTurn, requestCodexTurn } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
@@ -176,29 +176,29 @@ export async function startCodexTurn(
     }
     return {
       kind: 'sent' as const,
-      response: host.connection
-        .request(
-          'turn/start',
-          {
-            threadId: host.threadId,
-            clientUserMessageId: input.clientMessageId,
-            ...codexTurnParams(host, body, input.mcpAppContext),
-            ...permission,
-            ...nativeOptions,
-            collaborationMode
-          },
-          {
-            timeoutMs: input.timeoutMs,
-            onReply: (reply) => {
-              // Record before the rest of the reply's stdout chunk is translated.
-              const turnId = readCodexTurnId(reply)
-              if (turnId) {
-                host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
-              }
-              input.onReply?.()
+      response: requestCodexTurn(
+        host,
+        'turn/start',
+        { body, mcpAppContext: input.mcpAppContext },
+        {
+          threadId: host.threadId,
+          clientUserMessageId: input.clientMessageId,
+          ...permission,
+          ...nativeOptions,
+          collaborationMode
+        },
+        {
+          timeoutMs: input.timeoutMs,
+          onReply: (reply) => {
+            // Record before the rest of the reply's stdout chunk is translated.
+            const turnId = readCodexTurnId(reply)
+            if (turnId) {
+              host.dispatchEchoes.repliedTurn(input.clientMessageId, host.threadId, turnId)
             }
+            input.onReply?.()
           }
-        )
+        }
+      )
         .catch((error: unknown) => {
           if (
             host.permissions &&

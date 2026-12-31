@@ -9,6 +9,7 @@ function withoutDeliveryFields(entry: AgentStatusEntry) {
     mirroredEvidenceReceivedAt: _mirroredEvidenceReceivedAt,
     observation: _observation,
     acceptedStatusSeq: _acceptedStatusSeq,
+    replacedHostUpdatedAt: _replacedHostUpdatedAt,
     ...content
   } = entry
   return content

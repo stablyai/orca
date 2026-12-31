@@ -38,6 +38,10 @@ export type GitWorktreeExecOptions = {
 export type WorktreeRemovalPreflightOptions = GitWorktreeExecOptions & {
   ignoredUntrackedPaths?: readonly string[]
   discardSubmoduleWork?: boolean
+  /** Refuse only over what the delete confirm counts: Git's submodule ignore settings apply. */
+  onlyShownChanges?: boolean
+  /** With `onlyShownChanges`: status rows that do not refuse. */
+  toleratedRows?: ReadonlySet<string>
 }
 
 /** Exact base ref and commit the create's availability probe verified for `baseBranch`. */

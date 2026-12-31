@@ -25,9 +25,18 @@ import {
   assertPreviewWithinTransportBudget,
   previewableBinaryByteLimit
 } from './file-preview-budget'
-import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
+import type {
+  AttachmentTextChunk,
+  AttachmentTextRequest
+} from '#shared/attachment-text/attachment-text-source'
+import { remoteRpcResultExceedsContentBudget } from '#shared/remote-runtime/rpc/remote-rpc-content-budget'
+import {
+  readSnapshotFileRange,
+  readLocalFileRange
+} from '../../filesystem/local-file-io/local-file-range-read'
 import {
   openLocalRegularFile,
+  readImageFileSignature,
   readLocalFilePrefix
 } from '../../filesystem/local-file-io/local-regular-file-read'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -78,7 +87,7 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    const content = await readLocalMobileFile(filePath, store, options)
+    const { content, size } = await readLocalMobileFile(filePath, store, options)
     const truncated = truncateMobileFilePreview(content)
 
     return {
@@ -86,7 +95,8 @@ export class RuntimeFileReads {
       relativePath,
       content: truncated.content,
       truncated: truncated.truncated,
-      byteLength: truncated.byteLength
+      // Why: a truncated read only holds the first 512 KB; the note shows the file's real size.
+      byteLength: truncated.truncated ? size : truncated.byteLength
     }
   }
 
@@ -234,8 +244,9 @@ export class RuntimeFileReads {
   async readChatImagePreview(
     worktreeSelector: string,
     filePath: string,
-    maxContentBytes?: number
-  ): Promise<RuntimeFilePreviewResult> {
+    maxContentBytes?: number,
+    range?: Omit<AttachmentTextRequest, 'path'>
+  ): Promise<RuntimeFilePreviewResult | (AttachmentTextChunk & { mimeType?: string })> {
     requireLocalRuntimeFileRoute(await this.host.resolveRuntimeFileTarget(worktreeSelector))
     const store = this.host.requireStore()
     // Automatic loads never wake a stopped WSL distro.
@@ -246,6 +257,34 @@ export class RuntimeFileReads {
       const extensionless = filePreviewExtension(imagePath) === ''
       if (preview?.kind !== 'image' && !extensionless) {
         throw new Error('not_an_image')
+      }
+      if (range) {
+        const target = windowsFsPath(imagePath)
+        const { handle } = await openLocalRegularFile(target)
+        try {
+          const reply = await readSnapshotFileRange(
+            handle,
+            target,
+            { ...range, path: windowsFsPath(filePath) },
+            LOCAL_PREVIEWABLE_BINARY_MAX_BYTES,
+            async () => {
+              const mimeType = preview?.mimeType ?? (await readImageFileSignature(handle))?.mimeType
+              if (!mimeType) {
+                throw new Error('not_an_image')
+              }
+              return mimeType
+            }
+          )
+          if (
+            maxContentBytes !== undefined &&
+            remoteRpcResultExceedsContentBudget(reply, maxContentBytes, ['contentBase64'])
+          ) {
+            throw new Error('file_too_large')
+          }
+          return reply
+        } finally {
+          await handle.close()
+        }
       }
       const buffer = await readPreviewBytes(
         windowsFsPath(imagePath),
@@ -308,9 +347,9 @@ async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
   options: RuntimeReadOptions
-): Promise<string> {
+): Promise<{ content: string; size: number }> {
   // Bound preview reads so large files cannot block the WebSocket.
-  const { bytes } = await readLocalRuntimeFilePrefix(
+  const { bytes, size } = await readLocalRuntimeFilePrefix(
     filePath,
     store,
     MOBILE_FILE_READ_MAX_BYTES + 1,
@@ -320,7 +359,7 @@ async function readLocalMobileFile(
   if (isBinaryBuffer(bytes)) {
     throw new Error('binary_file')
   }
-  return bytes.toString('utf8')
+  return { content: bytes.toString('utf8'), size }
 }
 
 export async function readLocalRuntimeFilePrefix(
