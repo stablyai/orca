@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { View, type LayoutChangeEvent } from 'react-native'
 import type { useMobileDiffReviewController } from '../use-mobile-diff-review-controller'
+import { useNavRail } from '../../../layout/nav-rail'
 import { useResponsiveLayout } from '../../../layout/responsive-layout'
 import { mobileStatusReadError } from '../../changes/mobile-status-read-error'
 import { SourceControlErrorText } from '../../changes/SourceControlErrorText'
@@ -26,7 +27,9 @@ import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
 import { MobileDiffReviewFooter } from './MobileDiffReviewFooter'
 import { MobileDiffReviewHeader } from './MobileDiffReviewHeader'
+import { MobileDiffReviewRailActions, MobileDiffReviewRailButtons } from './MobileDiffReviewRail'
 import { useMobileDiffReviewOverflowActions } from './use-mobile-diff-review-overflow-actions'
+import { useMobileDiffReviewSteps } from './use-mobile-diff-review-steps'
 import { MobilePRSidebar } from '../pull-request/MobilePRSidebar'
 import { RightDrawer } from '../../../components/right-drawer/RightDrawer'
 import {
@@ -74,6 +77,8 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
     isGitLab: controller.prSidebarProvider === 'gitlab'
   })
   const item = controller.currentItem
+  const steps = useMobileDiffReviewSteps(controller)
+  const inRail = useNavRail()
   const partialBranchError =
     controller.filter === 'all' && item && controller.screenState.kind === 'ready'
       ? controller.screenState.branchError
@@ -101,18 +106,14 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   const { openingTarget } = controller
   const named =
     item ?? (openingTarget && { ...openingTarget, scope: scopeForTargetArea(openingTarget.area) })
+  const place = item && {
+    position: controller.currentIndex + 1,
+    count: controller.filteredQueue.length
+  }
   const position =
     named &&
-    mobileDiffReviewPositionLabel(
-      {
-        item: named,
-        place: item && {
-          position: controller.currentIndex + 1,
-          count: controller.filteredQueue.length
-        }
-      },
-      t
-    )
+    // The side strip counts the files between its own arrows.
+    mobileDiffReviewPositionLabel({ item: named, place: inRail ? null : place }, t)
   // A thread's Reply or row opens it over the diff, as the Comments page does.
   const threadPager = useOptionPager<'thread'>()
   const [openThread, setOpenThread] = useState<{ id: string; focusReply: boolean } | null>(null)
@@ -135,6 +136,12 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           .find((thread) => thread.threadId === openThread.id) ?? null)
   // Dock review sidebar only when wide; otherwise showPRSidebar toggles RightDrawer overlay.
   const showInlineDock = presentationMode === 'inline' && controller.prSidebarIsSupportedRepo
+  // The pull request's drawer covers the page, not the side strip beside it.
+  const drawerOpen =
+    presentationMode === 'overlay' &&
+    controller.showPRSidebar &&
+    controller.prSidebarIsSupportedRepo
+  const railSteps = inRail && !drawerOpen ? steps : null
   const gitStatus = controller.screenState.kind === 'ready' ? controller.screenState.status : null
 
   // Load docked PR data on visibility; overlay loads on trigger press.
@@ -177,6 +184,16 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           subtitleLead={position?.folder}
           onBack={onBack}
           onOpenFiles={() => item && controller.openSheet({ kind: 'files' })}
+          railButtons={
+            railSteps && place ? (
+              <MobileDiffReviewRailButtons
+                steps={railSteps}
+                place={place}
+                actions={overflowActions}
+                unsentNotes={controller.unsentComments.length}
+              />
+            ) : null
+          }
         />
         <RouteOfflineBanner
           hasData={item !== null || controller.screenState.kind === 'ready'}
@@ -269,18 +286,8 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               filter={controller.filter}
               onBack={onBack}
             />
-            {item ? (
-              <MobileDiffReviewFooter
-                busyAction={controller.busyAction}
-                item={item}
-                selection={controller.lineSelection}
-                onComment={controller.commentOnLines}
-                onClearSelection={() => controller.selectLines(null)}
-                onMarkViewed={() => void controller.markReviewed()}
-                onStageAndOpenNext={controller.stageAndOpenNext}
-                onMoveFile={controller.moveFile}
-              />
-            ) : null}
+            {railSteps ? <MobileDiffReviewRailActions steps={railSteps} /> : null}
+            {steps && !inRail ? <MobileDiffReviewFooter steps={steps} /> : null}
           </View>
           {showInlineDock ? (
             <View style={mobilePrSidebarStyles.dockColumn}>
@@ -307,10 +314,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
         </View>
         <MobileDiffReviewDrawers controller={controller} />
         {presentationMode === 'overlay' ? (
-          <RightDrawer
-            visible={controller.showPRSidebar && controller.prSidebarIsSupportedRepo}
-            onClose={() => controller.setShowPRSidebar(false)}
-          >
+          <RightDrawer visible={drawerOpen} onClose={() => controller.setShowPRSidebar(false)}>
             <MobilePRSidebar
               provider={controller.prSidebarProvider === 'gitlab' ? 'gitlab' : 'github'}
               state={controller.prSidebarState}
