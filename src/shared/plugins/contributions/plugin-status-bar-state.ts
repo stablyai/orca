@@ -7,3 +7,4 @@ export type PluginStatusBarOverrides = Readonly<
 
 /** main → renderer: a new PluginStatusBarOverrides snapshot. */
 export const PLUGIN_STATUS_BAR_CHANGED_CHANNEL = 'plugins:statusBarChanged'
+export const PLUGIN_PANEL_BADGES_CHANGED_CHANNEL = 'plugins:panelBadgesChanged'

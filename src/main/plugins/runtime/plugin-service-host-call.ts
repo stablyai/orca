@@ -116,7 +116,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
   desktop: PluginDesktopFrameServices | null | undefined
   panels: PluginPanelBridgeServices | null
   /** The service's desktop sinks; each is absent where this Orca has none. */
-  sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
+  sinks: Pick<PluginServiceOptions, 'statusBar' | 'panelBadges' | 'appearance' | 'editorTypography'>
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
 }): PluginHostCallPolicy {
@@ -129,6 +129,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
         input.log?.(plugin.pluginKey)
       )
     : undefined
+  const { panelBadges } = input.sinks
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
     allowProposed: plugin?.isDev === true,
@@ -143,6 +144,21 @@ export function resolvePluginServiceHostCallPolicy(input: {
             wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
+            setPanelBadge:
+              plugin && panelBadges
+                ? (id, badge) => {
+                    if (!plugin.manifest.contributes.panels.some((panel) => panel.id === id)) {
+                      return false
+                    }
+                    panelBadges.replace(
+                      plugin.pluginKey,
+                      pluginStatusBarRevision(plugin),
+                      id,
+                      badge
+                    )
+                    return true
+                  }
+                : undefined,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(

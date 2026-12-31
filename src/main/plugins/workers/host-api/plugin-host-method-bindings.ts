@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { PluginPanelBadge } from '#shared/plugins/contributions/plugin-panel-badge'
 import {
   isPluginHostMethodName,
   PLUGIN_HOST_API,
@@ -123,6 +124,7 @@ export type PluginHostServices = {
   desktop?: PluginDesktopFrameServices | null
   /** The plugin's open panels and its worker; absent where no panel host runs. */
   panels?: PluginPanelBridgeServices | null
+  setPanelBadge?: (id: string, badge: PluginPanelBadge | null) => boolean
   /** Absent where no Orca window draws a status bar. */
   statusBar?: PluginStatusBarServices | null
   /** The runtime methods the `orca` CLI calls, for workspace actions; absent without a runtime. */

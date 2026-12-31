@@ -57,6 +57,7 @@ export function bindPluginHostServices(input: {
   pluginsDataDir: string
   desktop?: PluginDesktopFrameServices | null
   panels?: PluginPanelBridgeServices | null
+  setPanelBadge?: PluginHostServices['setPanelBadge']
   renderer?: PluginHostRendererActions | null
   wslHosts?: PluginWslHosts | null
   /** The calling plugin's `contributes.settings`: defaults and value checks. */
@@ -76,6 +77,7 @@ export function bindPluginHostServices(input: {
     desktop: input.desktop ?? null,
     confirm: input.desktop?.confirm ?? null,
     panels: input.panels ?? null,
+    setPanelBadge: input.setPanelBadge,
     statusBar: input.statusBar
       ? statusBarServices(input.statusBar, input.declaredStatusBarItemIds, input.statusBarRevision)
       : null,

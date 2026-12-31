@@ -6,6 +6,9 @@ const TOP_ACTIVITY_MORE_BUTTON_WIDTH = 32
 const LABELED_TAB_CHROME_WIDTH = 38
 const LABELED_TAB_CHAR_WIDTH = 7
 const LABELED_TAB_COUNT_WIDTH = 22
+// A plugin count may read 99+. Include the six-pixel gap before either badge.
+const PANEL_COUNT_WIDTH = 30
+const PANEL_DOT_WIDTH = 13
 // A labeled tab drawn as its icon alone, plus the gap after it.
 const LABELED_TAB_COMPACT_WIDTH = 30
 // Room for one wide glyph (a W or a CJK character) and an ellipsis, so the open tab's title stays readable.
@@ -16,6 +19,7 @@ type TopActivityItem = {
   title: string
   labeledTab?: boolean
   count?: number
+  pluginBadge?: { count?: number }
 }
 
 /** A title's drawn width in px, or null where it can't be measured. */
@@ -72,7 +76,14 @@ export function getTopActivityBarLayout<T extends TopActivityItem>(
     if (compact) {
       return LABELED_TAB_COMPACT_WIDTH
     }
-    return LABELED_TAB_CHROME_WIDTH + titleWidth(item) + (item.count ? LABELED_TAB_COUNT_WIDTH : 0)
+    const extra = item.pluginBadge
+      ? item.pluginBadge.count
+        ? PANEL_COUNT_WIDTH
+        : PANEL_DOT_WIDTH
+      : item.count
+        ? LABELED_TAB_COUNT_WIDTH
+        : 0
+    return LABELED_TAB_CHROME_WIDTH + titleWidth(item) + extra
   }
   const compactIds = new Set<ActiveRightSidebarTab>()
   if (!availableWidth || !Number.isFinite(availableWidth)) {

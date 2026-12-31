@@ -7,6 +7,7 @@ declare module 'orca/worker' {
     Disposable,
     HostApi,
     HostApiVersion,
+    HostParams,
     JsonValue,
     PluginEventName,
     PluginEvents,
@@ -40,6 +41,8 @@ declare module 'orca/worker' {
   /** `signal` aborts when the request times out or its panel closes. */
   export type PanelRequestContext = { panel: PanelCaller; signal: AbortSignal }
   export type PanelsApi = {
+    /** Set a badge on a declared desktop panel tab. Pass only its id to clear. Since host API 1.12. */
+    setBadge(params: HostParams<'panels.setBadge'>): Promise<void>
     /** Answers a panel's `plugin.request(name, input)` with a JSON value. A thrown error whose
      *  `code` is a host error code (`invalid_params`, `conflict`, ...) reaches the panel with it;
      *  any other is `action_failed`. */

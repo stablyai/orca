@@ -43,6 +43,7 @@ import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugi
 import type { PluginGitSourceResolution } from '../../../shared/plugins/installation/plugin-git-resolution'
 
 import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import type { PluginPanelBadges } from '../../../shared/plugins/contributions/plugin-panel-badge'
 import type { PluginStatusBarOverrides } from '../../../shared/plugins/contributions/plugin-status-bar-state'
 import type { PluginDeclaredSettingsSnapshot } from '../../../shared/plugins/contributions/plugin-settings-values'
 import type { PluginJsonValue } from '../../../shared/plugins/workers/plugin-host-api-storage-schemas'
@@ -282,6 +283,8 @@ export type PluginsApi = {
   onAutoUpdateChanged: (callback: (event: PluginAutoUpdateEvent) => void) => () => void
   /** What workers set with `statusBar.update`. Desktop only; older hosts reject. */
   statusBarState?: () => Promise<PluginStatusBarOverrides>
+  panelBadgeState?: () => Promise<PluginPanelBadges>
+  onPanelBadgesChanged?: (callback: (badges: PluginPanelBadges) => void) => () => void
   /** Runs plugins' `editor.save.before` on a buffer about to be saved. Older hosts lack it. */
   editorSaveHook?: (event: {
     workspaceId: string | null

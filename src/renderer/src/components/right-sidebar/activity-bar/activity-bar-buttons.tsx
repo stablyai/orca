@@ -1,4 +1,6 @@
 import React, { Suspense, useRef, useState } from 'react'
+import type { PluginPanelBadge as PanelBadge } from '#shared/plugins/contributions/plugin-panel-badge'
+import { PluginPanelBadge } from '../plugin-panels/PluginPanelBadge'
 import { MoreHorizontal } from 'lucide-react'
 import type { ActivityBarPosition, ActiveRightSidebarTab } from '#shared/ui-chrome/ui-chrome-types'
 import type { CheckStatus as CoarseCheckStatus } from '#shared/github/pull-requests/pull-request-types'
@@ -24,6 +26,7 @@ const LazyTopActivityOverflowMenuContent = lazyWithRetry(
 export type ActivityBarItem = {
   id: ActiveRightSidebarTab
   pluginKey?: string
+  pluginBadge?: PanelBadge
   icon: React.ComponentType<{ size?: number; className?: string }>
   title: string
   accessibleTitle?: string
@@ -279,6 +282,20 @@ export function ActivityBarButton({
         </span>
       )}
 
+      {item.pluginBadge ? (
+        <PluginPanelBadge
+          badge={item.pluginBadge}
+          className={
+            showLabel
+              ? undefined
+              : isPill
+                ? 'absolute -right-0.5 top-0'
+                : item.pluginBadge.count
+                  ? 'absolute right-0 top-0'
+                  : 'absolute right-1 top-1'
+          }
+        />
+      ) : null}
       {effectiveStatus && effectiveStatus !== 'neutral' && (
         <div
           className={cn(
@@ -310,8 +327,8 @@ export function ActivityBarButton({
     </button>
   )
 
-  // A visible title names the tab; only icon-only tabs need a tooltip.
-  if (showLabel) {
+  // A labeled tab still needs a tooltip to explain its badge.
+  if (showLabel && !item.pluginBadge) {
     return button
   }
   return (

@@ -4,6 +4,7 @@ import {
   resolvePluginPanelPathIcon,
   type ResolvedPluginPanelPathIcon
 } from '#shared/plugins/contributions/plugin-panel-path-icon'
+import type { PluginPanelBadges } from '#shared/plugins/contributions/plugin-panel-badge'
 import type { ActivePluginPanel } from '@/store/plugins/catalog/plugin-contribution-catalog'
 import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
 import {
@@ -200,7 +201,8 @@ export function withDistinctPluginPanelNames(
 export function getPluginPanelActivityItems(
   panels: ActivePluginPanel[],
   panelErrors: Readonly<Record<string, true>> = {},
-  builtInNames: ReadonlySet<string> = NO_NAMES
+  builtInNames: ReadonlySet<string> = NO_NAMES,
+  badges: PluginPanelBadges = {}
 ): ActivityBarItem[] {
   return panels.map((panel) => ({
     id: panel.tabKey,
@@ -218,6 +220,13 @@ export function getPluginPanelActivityItems(
     shortcut: '',
     // Plugin panels are app-wide, so a bot's page offers them beside its own tabs.
     onBotPage: true,
-    ...(panelErrors[panel.tabKey] ? { statusIndicator: 'failure' as const } : {})
+    // A plugin cannot obscure the host's error indicator.
+    ...(panelErrors[panel.tabKey]
+      ? { statusIndicator: 'failure' as const }
+      : {
+          pluginBadge: Object.hasOwn(badges[panel.pluginKey] ?? {}, panel.id)
+            ? badges[panel.pluginKey][panel.id]
+            : undefined
+        })
   }))
 }

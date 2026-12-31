@@ -265,6 +265,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
           requiredPluginFailuresChanged: true
         })
         broadcastToAllWindows('plugins:statusBarChanged', {})
+        broadcastToAllWindows('plugins:panelBadgesChanged', {})
       }
       hadConnection = true
     }
