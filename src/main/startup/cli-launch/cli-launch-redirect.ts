@@ -218,7 +218,8 @@ function getCommandLaunchArgs(
 
 function findCommandIndex(args: readonly string[], commandNames: readonly string[]): number {
   return findCliCommandIndex(
-    args,
+    // `--no-sandbox=` takes no next word, so `serve` after it is never read as its value.
+    args.map((arg) => (DESKTOP_FLAGS.has(arg) ? `${arg}=` : arg)),
     commandNames.map((name) => [name]),
     CLI_LAUNCH_VALUE_FLAG_NAMES
   )
