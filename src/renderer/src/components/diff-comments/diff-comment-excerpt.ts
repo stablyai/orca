@@ -10,7 +10,12 @@ export function getDiffCommentExcerpt(
   modelLines: readonly string[],
   note: Pick<DiffComment, 'lineNumber' | 'startLine'>
 ): string | undefined {
-  const excerpt = getReviewExcerptLines(modelLines.join('\n'), note)
+  const firstLine = note.startLine ?? note.lineNumber
+  const noted = modelLines.slice(firstLine - 1, note.lineNumber)
+  const excerpt = getReviewExcerptLines(noted.join('\n'), {
+    startLine: 1,
+    lineNumber: noted.length
+  })
     .map((line) => ellipsizeCodeUnits(line, MAX_EXCERPT_LINE_LENGTH))
     .join('\n')
   return excerpt.trim() ? excerpt : undefined
