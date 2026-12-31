@@ -30,7 +30,7 @@ import { writeRemoteFileStaged } from './runtime-staged-file-save'
 const DELETE_OR_COPY_TIMEOUT = { timeoutMs: 15_000, responseTimeoutMs: 5 * 60_000 }
 
 /** Null when the content fits one request; otherwise the refusal an older host's frame cap needs. */
-function remoteWriteTooLargeError(content: string): Error | null {
+export function remoteWriteTooLargeError(content: string): Error | null {
   // Why: one UTF-16 unit escapes to at most 6 bytes, so most saves skip encoding.
   if (content.length * 6 + 2 <= REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES) {
     return null
