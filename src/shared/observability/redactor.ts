@@ -248,8 +248,9 @@ function* credentialsAroundKnownValues(text: string): Generator<FoundCredential>
   // Short password names go last, as in `redactString`.
   yield* assignmentsAround(text, isShortPasswordName)
   for (const match of text.matchAll(FLAG_ARGUMENT)) {
-    const [, flag, name, , value] = match as unknown as [string, string, string, string, string]
-    if (isFlagCredential(name, value)) {
+    const flag = match[1]!
+    const value = match[4]!
+    if (isFlagCredential(match[2]!, value)) {
       const start = match.index + flag.length
       const reach = { start: match.index, end: start + value.length }
       yield { reach, span: { start, end: reach.end, tag: 'labeled-kv' } }
