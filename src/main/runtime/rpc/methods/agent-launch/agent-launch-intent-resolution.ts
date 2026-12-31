@@ -64,7 +64,9 @@ async function agentLaunchIntent(
     ...(params.nativeChatDefault !== undefined
       ? { nativeChatDefault: params.nativeChatDefault }
       : {}),
-    ...(params.surface ? { surface: params.surface } : {})
+    ...(params.surface ? { surface: params.surface } : {}),
+    ...(params.ephemeral ? { ephemeral: true as const } : {}),
+    ...(params.parentSessionId ? { parentSessionId: params.parentSessionId } : {})
   }
 }
 

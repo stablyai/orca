@@ -4,11 +4,14 @@
 
 import { assertBotGroupSessionAccess } from '../../../../../bots/groups/bot-group-session-access'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY,
+  AGENT_SESSION_SIDEBAR_THREADS_RUNTIME_CAPABILITY
+} from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
-import type { RpcContext } from '../../../core'
+import { InvalidArgumentError, type RpcContext } from '../../../core'
 import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import { structuredAgentSessionHostRefusal } from '../../../../agent-session/installation/structured-agent-session-host-refusal'
 import {
@@ -154,6 +157,30 @@ export async function requireRenameStructuredHost(
     return requireInstalledStructuredHost(ctx, sessionId)
   }
   assertBotGroupSessionAccess(ctx.runtime, sessionId)
+  if (!getStructuredAgentSessionHost()) {
+    await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+  }
+  return requireHostOrRefusal()
+}
+
+/** Sidebar chat list/archive/unarchive reads no journal, blocks plugins, and admits local or paired CLI callers. */
+export async function requireSidebarChatHost(
+  ctx: RpcContext,
+  sessionId?: string
+): Promise<StructuredAgentSessionHost> {
+  if (ctx.plugin) {
+    throw new InvalidArgumentError('Plugins cannot list or archive sidebar chats.')
+  }
+  const pairedCliAllowed =
+    ctx.clientKind === 'runtime' &&
+    (ctx.clientCapabilities?.includes(AGENT_SESSION_SIDEBAR_THREADS_RUNTIME_CAPABILITY) === true ||
+      ctx.clientCapabilities?.includes(AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY) === true)
+  if (!supportsStructuredSessions(ctx) && !pairedCliAllowed) {
+    return requireInstalledStructuredHost(ctx, sessionId)
+  }
+  if (sessionId) {
+    assertBotGroupSessionAccess(ctx.runtime, sessionId)
+  }
   if (!getStructuredAgentSessionHost()) {
     await ctx.runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }

@@ -15,15 +15,18 @@ ORCA agent list --json
 
 With `truncated: true` a second match can be missing: complete `worktree ps` and `terminal list` with `--limit <totalCount>`, narrow `agent list` with `--worktree <selector>`. If no agent or more than one fits, ask the user which one.
 
-## Rename
+## Rename & Archive
 
 ```text
+ORCA chat list [--worktree <selector>] [--include-archived] --json
+ORCA chat archive --session <orca_session_id:id> --json
+ORCA chat unarchive --session <orca_session_id:id> --json
 ORCA chat rename --session <orca_session_id:id> --name '<name>' --json
 ORCA terminal rename --terminal <handle> --title '<name>' --json
 ORCA terminal set-pane-title --terminal <handle> --title '<name>' --json
 ```
 
-A chat has no terminal handle, so only the first works on it. The second names a whole tab, the third one pane of a split tab.
+`chat list` returns sidebar native chat threads including closed-tab threads (and archived threads with `--include-archived`), along with `launchedByAgent`, `parentSessionId`, and `ephemeral` provenance. `chat archive` marks an idle chat Done/archived (closing its tab without deleting the worktree or conversation history), and `chat unarchive` restores it. A chat has no terminal handle, so `chat rename` works on chats; `terminal rename` names a whole tab and `terminal set-pane-title` names one pane of a split tab.
 
 ## After you send
 

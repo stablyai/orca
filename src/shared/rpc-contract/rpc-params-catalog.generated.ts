@@ -1206,6 +1206,11 @@ import {
   SendRecordedParams
 } from './structured-agent-session/structured-agent-session-send-recorded-params'
 import {
+  ArchiveChatParams,
+  ListSidebarChatsParams,
+  UnarchiveChatParams
+} from './structured-agent-session/structured-agent-session-sidebar-params'
+import {
   LiveTextShownParams,
   SubscribeParams
 } from './structured-agent-session/structured-agent-session-subscribe-params'
@@ -1462,6 +1467,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.adoptCodexThreadNames': AdoptCodexThreadNamesParams,
   'agentSession.agents': AgentsParams,
   'agentSession.approveAutoReviewDenial': AutoReviewApprovalParams,
+  'agentSession.archive': ArchiveChatParams,
   'agentSession.backgroundCommand': BackgroundCommandParams,
   'agentSession.cancel': CancelParams,
   'agentSession.cancelUsageLimitContinue': CancelUsageLimitContinueParams,
@@ -1482,6 +1488,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.history': HistoryParams,
   'agentSession.hold': HoldParams,
   'agentSession.item': ItemParams,
+  'agentSession.list': ListSidebarChatsParams,
   'agentSession.liveTextShown': LiveTextShownParams,
   'agentSession.mcp': AgentSessionMcpParams,
   'agentSession.mcpAppCallTool': AgentSessionMcpAppCallToolParams,
@@ -1526,6 +1533,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agentSession.subscribeTurnCompletions': SubscribeTurnCompletionsParams,
   'agentSession.threadGoal': ThreadGoalParams,
   'agentSession.toolCaller': ToolCallerParams,
+  'agentSession.unarchive': UnarchiveChatParams,
   'agentSession.unsubscribe': UnsubscribeParams,
   'agentSession.workflowAgentTranscript': WorkflowAgentTranscriptParams,
   'agentSessionAttachment.read': AttachmentReadParams,

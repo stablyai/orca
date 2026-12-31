@@ -246,6 +246,22 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     agent:
       '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   },
+  'agent launch': {
+    ephemeral:
+      '--ephemeral            Auto-archive the native chat from the sidebar once settled and closed',
+    'parent-session':
+      '--parent-session <id>  Record explicit parent Orca session ID for delegated chat provenance'
+  },
+  'chat list': {
+    worktree: '--worktree <selector>  Filter sidebar chats to one worktree or folder workspace',
+    'include-archived': '--include-archived     Include archived (Done) chats in the list'
+  },
+  'chat archive': {
+    session: '--session <id>        Chat session id to archive (mark done in the sidebar)'
+  },
+  'chat unarchive': {
+    session: '--session <id>        Archived chat session id to restore to the sidebar'
+  },
   'chat rename': {
     session: '--session <id>        Chat session id (defaults to the chat this runs in)',
     name: '--name <text>         New name for the chat'

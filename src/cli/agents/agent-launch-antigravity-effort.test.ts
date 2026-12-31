@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import type { RuntimeClient } from '../runtime/client'
+import { RuntimeClient } from '../runtime/client'
 import {
   AGENT_LAUNCH_CUSTOM_CLI_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY
@@ -180,4 +180,68 @@ it('refuses custom CLI agent launches on older hosts and refuses --surface chat 
     })
   ).rejects.toThrow('Custom CLI agents launch in a terminal')
   expect(call).not.toHaveBeenCalled()
+})
+
+it('parses --ephemeral and --parent-session and gates them on agent.launch.ephemeral.v1', async () => {
+  const parentId = '44444444-4444-4444-8444-444444444444'
+  const parsed = readCliAgentLaunch(
+    new Map<string, string | boolean>([
+      ['ephemeral', true],
+      ['parent-session', `orca_session_id:${parentId}`]
+    ]),
+    'claude',
+    { createsWorktree: false }
+  )
+  expect(parsed).toMatchObject({
+    agent: 'claude',
+    ephemeral: true,
+    parentSessionId: parentId
+  })
+
+  expect(() =>
+    readCliAgentLaunch(new Map([['parent-session', 'bad']]), 'claude', { createsWorktree: false })
+  ).toThrow('--parent-session')
+
+  expect(() =>
+    readCliCustomCliLaunch(new Map<string, string | boolean>([['ephemeral', true]]))
+  ).toThrow('--ephemeral')
+  expect(() =>
+    readCliCustomCliLaunch(new Map<string, string | boolean>([['parent-session', parentId]]))
+  ).toThrow('--parent-session')
+
+  const client = new RuntimeClient('/tmp/orca-agent-launch-ephemeral-test', 5000)
+  const call = vi.spyOn(client, 'call').mockImplementation(async () => ({
+    ok: true as const,
+    id: 'req-1',
+    result: {
+      outcome: { kind: 'structured', sessionId: 'child-1234', handle: 'agent-session-child-1234' },
+      worktreeId: 'wt-1',
+      receipt: { mode: 'structured', preferred: 'structured', reason: 'user_default', detail: '' }
+    },
+    _meta: { runtimeId: 'test-runtime' }
+  }))
+
+  await expect(
+    callAgentLaunch(
+      client,
+      parsed,
+      { target: { kind: 'existing', worktree: 'id:wt-1' } },
+      OLDER_HOST
+    )
+  ).rejects.toMatchObject({ code: 'incompatible_runtime' })
+  expect(call).not.toHaveBeenCalled()
+
+  await callAgentLaunch(client, parsed, { target: { kind: 'existing', worktree: 'id:wt-1' } }, [
+    ...OLDER_HOST,
+    'agent.launch.ephemeral.v1'
+  ])
+  expect(call).toHaveBeenCalledWith(
+    'agent.launch',
+    expect.objectContaining({
+      agent: 'claude',
+      ephemeral: true,
+      parentSessionId: parentId
+    }),
+    undefined
+  )
 })

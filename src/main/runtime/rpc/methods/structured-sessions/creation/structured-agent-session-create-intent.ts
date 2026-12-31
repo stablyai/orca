@@ -17,6 +17,9 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   userConversationName?: string
+  launchedByAgent?: true
+  parentSessionId?: string
+  ephemeral?: true
 }): string {
   return computeAgentSessionPayloadFingerprint({
     method: 'agentSession.create',
@@ -30,7 +33,10 @@ export function structuredAgentSessionCreateIntentFingerprint(params: {
       firstMessage: params.firstMessage,
       optionsMode: params.optionsMode,
       options: params.options,
-      userConversationName: params.userConversationName
+      userConversationName: params.userConversationName,
+      launchedByAgent: params.launchedByAgent,
+      parentSessionId: params.parentSessionId,
+      ephemeral: params.ephemeral
     }
   })
 }

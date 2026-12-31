@@ -46,6 +46,7 @@ import {
   agentLaunchTabViewerRule,
   type AgentLaunchView
 } from './agent-launch-tab-publication'
+import { resolveAgentLaunchProvenance } from './agent-launch-provenance'
 
 /** Replay-safe launches keep the nested attach in the same stable caller namespace as the launch. */
 export function agentLaunchSurfaceFactory(
@@ -71,9 +72,15 @@ export function agentLaunchSurfaceFactory(
       tabId,
       withoutPrompt,
       firstMessage,
+      ephemeral,
+      parentSessionId,
       signal
     }) => {
       const sessionId = requested ?? createOrcaSessionId(randomUUID)
+      const provenance = await resolveAgentLaunchProvenance(context, {
+        ...(ephemeral ? { ephemeral } : {}),
+        ...(parentSessionId ? { parentSessionId } : {})
+      })
       const supported = supportedStructuredSeedOptions(
         agent,
         narrowStructuredLaunchSeedOptions(options)
@@ -130,6 +137,9 @@ export function agentLaunchSurfaceFactory(
         ...(seeded?.model ? { optionsMode: 'replace-model-selection' as const } : {}),
         ...(seeded ? { options: seeded } : {}),
         ...(tabId ? { tabId } : {}),
+        ...(provenance.launchedByAgent ? { launchedByAgent: provenance.launchedByAgent } : {}),
+        ...(provenance.parentSessionId ? { parentSessionId: provenance.parentSessionId } : {}),
+        ...(provenance.ephemeral ? { ephemeral: provenance.ephemeral } : {}),
         ...(atRest ? { atRest: true as const } : {}),
         ...(firstMessage ? { firstMessage } : {}),
         ...(firstMessage && isPersonRpcCaller(context)

@@ -75,6 +75,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   atRest?: boolean
   userConversationName?: string
+  launchedByAgent?: true
+  parentSessionId?: string
+  ephemeral?: true
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<PreparedStructuredAgentSessionCreate> {
@@ -152,6 +155,9 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
       ...resolvedAttach,
       ...(picked ? { options: picked } : {}),
       ...(args.tabId ? { surfaceTabId: args.tabId } : {}),
+      ...(args.launchedByAgent ? { launchedByAgent: true as const } : {}),
+      ...(args.parentSessionId ? { parentSessionId: args.parentSessionId } : {}),
+      ...(args.ephemeral ? { ephemeral: true as const } : {}),
       provider: resolved.provider,
       agent: resolved.agent,
       envelope: { ...args.envelope, payloadFingerprint: hostFingerprint }
@@ -303,6 +309,9 @@ export async function createStructuredAgentSessionForWorktree(args: {
   firstMessage?: StructuredAgentSessionFirstMessage
   signal?: AbortSignal
   userConversationName?: string
+  launchedByAgent?: true
+  parentSessionId?: string
+  ephemeral?: true
   beforeFirstMessage?: () => void | Promise<void>
   beforeDelivery?: () => boolean
 }): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {

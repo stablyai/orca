@@ -389,3 +389,38 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     expect(bad.normalized).toBe(true)
   }
 })
+
+it('round-trips agent launch provenance fields, keeps older rows untouched, and drops malformed values', () => {
+  const parentId = 'parent-chat-1234'
+  const withProvenance: AgentSessionRecord = {
+    ...agentSessionRecordFixture(),
+    launchedByAgent: true,
+    parentSessionId: parentId,
+    ephemeral: true
+  }
+  const stored = encodeAgentSessionRecord(withProvenance)
+  expect(isPersistedAgentSessionRecord(stored)).toBe(true)
+  expect(decodePersistedAgentSessionRecord(stored)).toEqual({
+    record: withProvenance,
+    normalized: false
+  })
+
+  const legacy = encodeAgentSessionRecord(agentSessionRecordFixture())
+  const decodedLegacy = decodePersistedAgentSessionRecord(legacy)
+  expect(decodedLegacy.normalized).toBe(false)
+  expect(decodedLegacy.record.launchedByAgent).toBeUndefined()
+  expect(decodedLegacy.record.parentSessionId).toBeUndefined()
+  expect(decodedLegacy.record.ephemeral).toBeUndefined()
+
+  const malformed = decodePersistedAgentSessionRecord(
+    Object.assign({}, legacy, {
+      launchedByAgent: false,
+      parentSessionId: 'term_not_a_session',
+      ephemeral: 'yes'
+    })
+  )
+  expect(malformed.normalized).toBe(true)
+  expect(malformed.record.launchedByAgent).toBeUndefined()
+  expect(malformed.record.parentSessionId).toBeUndefined()
+  expect(malformed.record.ephemeral).toBeUndefined()
+})
