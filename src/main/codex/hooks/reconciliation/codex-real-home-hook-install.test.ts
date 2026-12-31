@@ -166,7 +166,7 @@ describe("removing Orca's Codex hooks", () => {
         hooks: { Stop: kept }
       })
       const approvals = readHookTrustEntries(home.tomlPath)
-      expect([...approvals.keys()]).toEqual([stopApprovalKey(home, 1)])
+      expect(approvals.size).toBe(1)
       expect(approvals.get(stopApprovalKey(home, 1))?.trustedHash).toBe(HASHES.stop)
     }
   )
