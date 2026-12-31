@@ -329,7 +329,7 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
     )
   })
 
-  it('keeps non-stoppable tool-call subagents non-stoppable across follow-up live updates and reconcile', () => {
+  it('keeps a tool-call subagent non-stoppable on stateless reports until it becomes a live child session', () => {
     const translator = new AcpTimelineTranslator({
       sessionId: 'root-non-stoppable',
       dialect: GENERIC_ACP_DIALECT
@@ -361,8 +361,10 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
         })
       })
     ])
+    expect(translator.children.live()).toEqual([])
+    expect(translator.subagents.openNonStoppableIds).toEqual(['tool-sub-1'])
 
-    // Follow-up live update omitting `stoppable` (e.g. subagent_update metadata patch) must stay non-stoppable.
+    // A report without state does not register a live child session, so the row stays non-stoppable.
     translator.notification(
       'session/update',
       {
@@ -370,8 +372,7 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
         update: {
           sessionUpdate: 'subagent_update',
           sessionId: 'tool-sub-1',
-          title: 'Refined audit',
-          state: { state: 'running' }
+          title: 'Refined audit'
         }
       },
       420
@@ -387,25 +388,48 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
         })
       })
     ])
+    expect(translator.children.live()).toEqual([])
     expect(translator.subagents.openNonStoppableIds).toEqual(['tool-sub-1'])
 
-    // Reconciling a non-stoppable subagent (e.g. restored across detach/reattach) also preserves `stoppable: false`.
-    translator.subagents.reconcile('tool-sub-1', 'idle', 'root-non-stoppable', 430)
+    // Once the agent reports the child as running, it joins live child sessions and becomes stoppable.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'tool-sub-1',
+          title: 'Active audit',
+          state: { state: 'running' }
+        }
+      },
+      430
+    )
     expect(translator.subagents.drainEvidence()).toEqual([
       expect.objectContaining({
         type: 'live',
         child: expect.objectContaining({
           handle: { idKind: 'task_id', id: 'tool-sub-1' },
-          state: 'idle',
-          stoppable: false
+          state: 'working',
+          description: 'Active audit',
+          stoppable: true
         })
       })
     ])
+    expect(translator.children.live()).toEqual(['tool-sub-1'])
+    expect(translator.subagents.openNonStoppableIds).toEqual([])
 
-    // A label-only patch while idle preserves both `liveState: 'idle'` and `stoppable: false`.
-    translator.subagents.translate(
-      [{ id: 'tool-sub-1', label: 'Waiting on review' }],
-      { thread: 'root-non-stoppable' },
+    // Subsequent stateless reports keep Stop available while the id is in live child sessions.
+    translator.notification(
+      'session/update',
+      {
+        sessionId: 'root-non-stoppable',
+        update: {
+          sessionUpdate: 'subagent_update',
+          sessionId: 'tool-sub-1',
+          title: 'Still active'
+        }
+      },
       440
     )
     expect(translator.subagents.drainEvidence()).toEqual([
@@ -413,32 +437,13 @@ describe('GENERIC_ACP_DIALECT subagents view support', () => {
         type: 'live',
         child: expect.objectContaining({
           handle: { idKind: 'task_id', id: 'tool-sub-1' },
-          state: 'idle',
-          description: 'Waiting on review',
-          stoppable: false
-        })
-      })
-    ])
-
-    // Ending and restarting as a new child-session run resets sticky non-stoppable state.
-    translator.subagents.reconcile('tool-sub-1', 'completed', 'root-non-stoppable', 450)
-    translator.subagents.drainEvidence()
-    translator.subagents.translate(
-      [{ id: 'tool-sub-1', state: 'working', restart: true }],
-      { thread: 'root-non-stoppable' },
-      460
-    )
-    expect(translator.subagents.drainEvidence()).toEqual([
-      expect.objectContaining({
-        type: 'live',
-        restart: true,
-        child: expect.objectContaining({
-          handle: expect.objectContaining({ idKind: 'task_id', id: 'tool-sub-1' }),
           state: 'working',
+          description: 'Still active',
           stoppable: true
         })
       })
     ])
+    expect(translator.children.live()).toEqual(['tool-sub-1'])
     expect(translator.subagents.openNonStoppableIds).toEqual([])
   })
 })
