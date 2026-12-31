@@ -543,35 +543,33 @@ it('reads one reviewer snapshot and lists teams only when the viewer may', async
     expect(incomplete).toMatchObject({ ok: true, result: { canClose: true } })
     expect(Reflect.get(Reflect.get(incomplete, 'result'), 'reviewers')).toBeUndefined()
   }
-  // Classic repo-only tokens without read:org retry without reviewer fields and keep access/labels.
-  gh.mockRejectedValueOnce(
-    Object.assign(new Error('gh: INSUFFICIENT_SCOPES'), {
-      code: 1,
-      stdout: JSON.stringify({
-        errors: [
-          {
-            type: 'INSUFFICIENT_SCOPES',
-            message:
-              "The 'slug' field requires one of the following scopes: ['read:org', 'read:discussion']"
-          }
-        ]
+  const labels = [{ name: 'bug', color: 'd73a4a' }]
+  for (const error of [
+    { type: 'INSUFFICIENT_SCOPES', message: "The 'slug' field requires read:org" },
+    {
+      type: 'FORBIDDEN',
+      path: ['repository', 'pullRequest', 'reviewRequests', 'nodes', 0, 'requestedReviewer']
+    }
+  ]) {
+    gh.mockRejectedValueOnce(
+      Object.assign(new Error(error.type), { code: 1, stdout: JSON.stringify({ errors: [error] }) })
+    )
+    gh.mockResolvedValueOnce(
+      prReply({
+        author: { login: 'dev' },
+        labels: { nodes: labels, pageInfo: { hasNextPage: false } }
       })
+    )
+    const fallback = await call('hostedReview.properties')
+    expect(fallback).toMatchObject({
+      ok: true,
+      result: { canClose: true, canEditLabels: true, labels, author: 'dev' }
     })
-  )
-  gh.mockResolvedValueOnce(
-    prReply({
-      labels: { nodes: [{ name: 'bug', color: 'd73a4a' }], pageInfo: { hasNextPage: false } }
-    })
-  )
-  const fallback = await call('hostedReview.properties')
-  expect(fallback).toMatchObject({
-    ok: true,
-    result: { canClose: true, canEditLabels: true, labels: [{ name: 'bug', color: 'd73a4a' }] }
-  })
-  expect(Reflect.get(Reflect.get(fallback, 'result'), 'reviewers')).toBeUndefined()
-  expect(gh.mock.calls.at(-1)?.[0]).not.toEqual(
-    expect.arrayContaining([expect.stringContaining('reviewRequests')])
-  )
+    expect(Reflect.get(Reflect.get(fallback, 'result'), 'reviewers')).toBeUndefined()
+    const query = gh.mock.calls.at(-1)?.[0].find((arg) => arg.startsWith('query='))
+    expect(query).not.toContain('reviewRequests')
+    expect.soft(query).toContain('author { login }')
+  }
   gh.mockResolvedValueOnce({ stdout: '{"login":"maya","avatar_url":"a"}\n', stderr: '' })
   gh.mockResolvedValueOnce({ stdout: '{"slug":"web"}\n{"slug":"web"}\n', stderr: '' })
   await expect(call('hostedReview.reviewerCandidates')).resolves.toMatchObject({

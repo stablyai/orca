@@ -7,7 +7,7 @@ import type {
 import { acquire, release } from '../../execution/github-operation-slots'
 import { resolveGitHubRepoExecution } from '../../repositories/github-api-repository'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
-import { readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
+import { readGitHubGraphQLErrors, readGitHubGraphQLResponse } from '../check/pr-check-graphql-read'
 import {
   GITHUB_REVIEWER_FIELDS,
   githubReviewerFields,
@@ -21,30 +21,23 @@ const reviewAccessQuery = (
     viewerPermission
     pullRequest(number: $number) {
       number viewerCanClose viewerCanReopen viewerCanUpdate viewerCanLabel
+      author { login }
       labels(first: 100) { nodes { name color } pageInfo { hasNextPage } }
       ${includeReviewers ? GITHUB_REVIEWER_FIELDS : ''}
     }
   }
 }`
 
-const graphQLErrorsSchema = lazyZodSchema(() =>
-  z.object({
-    errors: z
-      .array(z.object({ type: z.string().nullish(), message: z.string().nullish() }))
-      .nullish()
-  })
-)
-
 function isReviewerScopeError(payload: unknown): boolean {
-  const parsed = graphQLErrorsSchema.safeParse(payload)
-  const errors = parsed.success ? (parsed.data.errors ?? []) : []
+  const errors = readGitHubGraphQLErrors(payload)
   return (
     errors.length > 0 &&
     errors.every(
-      ({ type, message }) =>
-        type === 'INSUFFICIENT_SCOPES' &&
-        (/'(?:slug|combinedSlug)'/.test(message ?? '') ||
-          /\bread:(?:org|discussion)\b/.test(message ?? ''))
+      ({ type, message, path }) =>
+        (type === 'FORBIDDEN' && path?.includes('reviewRequests')) ||
+        (type === 'INSUFFICIENT_SCOPES' &&
+          (/'(?:slug|combinedSlug)'/.test(message ?? '') ||
+            /\bread:(?:org|discussion)\b/.test(message ?? '')))
     )
   )
 }
@@ -110,7 +103,6 @@ export async function readGitHubReviewAccess(
       reviewAccessQuery(true),
       ['-F', `number=${target.number}`]
     )
-    // Classic repo-only tokens lack read:org for Team.slug; retry without reviewer fields.
     if (isReviewerScopeError(payload)) {
       ;({ payload, failure } = await readGitHubGraphQLResponse(
         ownerRepo,
