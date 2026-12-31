@@ -7354,6 +7354,7 @@
             "wslStartRetryHint": "WSL hat zu lange nicht geantwortet. Sobald WSL bereit ist, startet „Erneut versuchen“ dieses Terminal erneut und führt einen noch wartenden Befehl aus.",
             "retryUnavailable": "Die Verbindung konnte noch nicht wiederhergestellt werden. In Kürze erneut versuchen.",
             "ownerUnaskedDaemon": "Ein älterer Terminaldienst führt dieses Terminal möglicherweise noch aus, daher hat Orca keine zweite Kopie gestartet. Orca beenden und erneut öffnen, um zu versuchen, die Verbindung wiederherzustellen.",
+            "ownerSilentDaemon": "Der Terminaldienst antwortet nicht. Dieses Terminal läuft darin möglicherweise noch. Starte den Dienst neu, um Terminals wieder zu nutzen. Ein Neustart beendet deine offenen Terminals und Agenten.",
             "retryStillHeld": "Weiterhin belegt. Orca beenden und erneut öffnen.",
             "retryRunningElsewhere": "Diese Agenten-Sitzung läuft bereits in einem anderen Tab.",
             "hostStoppedIdle": "Dieser Host wurde im Leerlauf gestoppt. Öffne seinen Arbeitsbereich oder starte ein Terminal, um ihn wieder zu starten.",
@@ -27653,6 +27654,7 @@
         "checkingRelay": "Wird geprüft…",
         "adoptedTitle": "Laufenden Terminaldienst neu starten?",
         "adoptedDescription": "Orca hat sich mit einem bestehenden Terminaldienst verbunden. Ein Neustart beendet alle zugehörigen Terminals und Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
+        "silentDescription": "Der Terminaldienst antwortet nicht. Ein Neustart beendet die Terminals und Agenten, die darin laufen, auch solche ohne geöffneten Tab, sowie alle, die du seit seinem Ausfall geöffnet hast. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen.",
         "killAllSessionsDescription": "Beendet jede Terminalsitzung und ihre Agenten, auch solche ohne geöffneten Tab. Nicht gespeicherte Arbeit geht verloren.",
         "someSessionsUnchecked": "Einige Sitzungen konnten nicht geprüft werden.",
         "restartDescription": "Ein Neustart beendet alles, was in deinen geöffneten Terminals läuft, einschließlich Agenten. Nicht gespeicherte Arbeit geht verloren. Terminals auf Remote-Hosts sind nicht betroffen."

@@ -7,7 +7,12 @@ const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
  */
 export const PANE_OWNER_UNASKED_DAEMON_ERROR = `${PANE_OWNER_UNVERIFIED_ERROR}_unasked_daemon`
 
+/** The unasked daemon is this app's own, and it does not answer: only a restart helps. */
+export const PANE_OWNER_SILENT_DAEMON_ERROR = `${PANE_OWNER_UNASKED_DAEMON_ERROR}_silent`
+
 /** Runtime callers get the released code: older clients rewrite only it, and their restart cannot reach this host. */
 export function withReleasedPaneOwnerCode(message: string): string {
-  return message.replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, PANE_OWNER_UNVERIFIED_ERROR)
+  return message
+    .replaceAll(PANE_OWNER_SILENT_DAEMON_ERROR, PANE_OWNER_UNVERIFIED_ERROR)
+    .replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, PANE_OWNER_UNVERIFIED_ERROR)
 }
