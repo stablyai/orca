@@ -5,6 +5,7 @@ import { agent } from './agent-session-attachment-failure-words'
 import type { AgentSessionFailureFact } from './agent-session-failure'
 import {
   agentCliInstallationFailureWords,
+  sayAgentSessionFailureEnglish,
   type AgentSessionFailureSay
 } from './agent-session-failure-copy'
 import {
@@ -32,7 +33,6 @@ export const AGENT_SESSION_START_NOTICE_COPY = {
   checkInTerminal: 'Check that {{agent}} starts in a terminal on {{host}}.',
   keepFolderPrivate: 'Let only the user who runs Orca own and open it.',
   heldByOrcaServer: "Orca's own Codex server still holds this conversation.",
-  // Unused until the restart notices are joined.
   couldNotContinue: "{{agent}} couldn't continue after the restart."
 } as const
 
@@ -210,4 +210,31 @@ export function agentSessionStartNotice(
   }
   const details = startFactDetails(fact, context, say, sayNotice)
   return { text: joinSentences(words), ...(details ? { details } : {}) }
+}
+
+/** Whether a failed start can fold into its interrupted-turn stop card without losing setup advice. */
+export function isJoinableStartFailureFact(fact: AgentSessionFailureFact): boolean {
+  return startCardOf(fact, sayAgentSessionFailureEnglish) !== undefined
+}
+
+/** What Details hold when a failed restart start is folded into its interrupted-turn stop card. */
+export function agentSessionRestartFailureDetails(
+  fact: AgentSessionFailureFact | undefined,
+  context: Pick<AgentSessionStartNoticeContext, 'agentName' | 'hostName'>,
+  say: AgentSessionFailureSay,
+  sayNotice: AgentSessionStartNoticeSay
+): string {
+  const lead = sayNotice('couldNotContinue', agent(say, { agentName: context.agentName }))
+  if (!fact) {
+    return lead
+  }
+  const card = startCardOf(fact, say)
+  const extra =
+    card === 'storageFull' || card === 'programMissing'
+      ? sayNotice(card, { host: context.hostName })
+      : undefined
+  const detail = card
+    ? startFactDetails(fact, context, say, sayNotice)
+    : (agentSessionFailureDetails(fact, say) ?? '')
+  return [lead, extra, detail].filter(Boolean).join('\n')
 }

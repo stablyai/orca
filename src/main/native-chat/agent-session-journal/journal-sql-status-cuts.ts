@@ -43,7 +43,8 @@ export function latestRequestBoundary(
   floor: number,
   budget?: JournalCutRowBudget,
   switchingFrom?: string,
-  includeReports = false
+  includeReports = false,
+  skipRefusedRestartContinuation = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -96,11 +97,18 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       switching?.has(item.itemId) ||
-      isJournalSqlSkippedRequestRow(state, item, commands, skipReports, (send) => {
-        if (refusedContinue === undefined) {
-          refusedContinue = isNativeChatUsageLimitContinue(item.body, true) ? send : null
-        }
-      }) ||
+      isJournalSqlSkippedRequestRow(
+        state,
+        item,
+        commands,
+        skipReports,
+        (send) => {
+          if (refusedContinue === undefined) {
+            refusedContinue = isNativeChatUsageLimitContinue(item.body, true) ? send : null
+          }
+        },
+        skipRefusedRestartContinuation
+      ) ||
       (!(item.body.kind === 'message' && item.body.role === 'user') &&
         !readAgentJournalTurn(item.body))
   )
@@ -329,7 +337,7 @@ export function readJournalSqlOrcaStopCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): NativeChatOrcaStopCut | null {
-  const latest = latestRequestBoundary(state, floor, undefined, undefined, true)
+  const latest = latestRequestBoundary(state, floor, undefined, undefined, true, true)
   if (latest.kind !== 'turn' || latest.verdict !== 'interruption') {
     return null
   }

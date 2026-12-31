@@ -8,7 +8,10 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../journal/agent-session-journal-item-key'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '../journal/agent-session-journal-item-key'
 import { selectAgentSessionCurrentRequests } from '../requests/agent-session-current-requests'
 import {
   agentJournalSubmissionReturnedToCard,
@@ -23,7 +26,17 @@ import {
 import { compareNativeChatTranscriptMessages } from '../../native-chat/transcript/native-chat-transcript-projection'
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
-import { isStructuredAgentSessionStartFailureRow } from '../failures/structured-agent-session-start-failure-row-key'
+import {
+  isStructuredAgentSessionStartFailureRow,
+  structuredAgentSessionStartFailureRowIdentity
+} from '../failures/structured-agent-session-start-failure-row-key'
+import { readAgentSessionOrcaStop } from '../lifecycle/stopping/agent-session-orca-stop'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+} from '../lifecycle/stopping/agent-session-restart-continuation'
+import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
+import { isCrossProviderHarnessSwitchStatus } from '../lifecycle/provider-switch/agent-session-provider-switch'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import { projectStructuredItemsToNativeChat } from './structured-agent-session-projection'
 import {
@@ -134,6 +147,116 @@ function startFailureRowsAfter(
   return rows
 }
 
+function isRejectedRestartContinuationSend(
+  body: Extract<AgentJournalRenderItem['body'], { kind: 'message' }>,
+  sub: AgentJournalSubmission | undefined
+): sub is AgentJournalSubmission {
+  return (
+    body.origin === 'restart-continuation' &&
+    !body.command &&
+    sub?.dispatchState === 'rejected' &&
+    sub.origin !== 'client' &&
+    !sub.answeredInTurn &&
+    !dispatchWasWithdrawn(sub) &&
+    !agentJournalSubmissionReturnedToCard(sub)
+  )
+}
+
+function matchesRestartStartFailure(
+  item: AgentJournalRenderItem,
+  stopTurnId: string,
+  clientMessageId: string,
+  keyedSend: ReadonlyMap<string, string>
+): boolean {
+  return (
+    isStructuredAgentSessionStartFailureRow(item.itemId) &&
+    item.turnScope?.kind !== 'unknown' &&
+    (item.turnScope?.kind !== 'turn' ||
+      stopTurnId === '' ||
+      item.turnScope.turnItemId === stopTurnId) &&
+    (keyedSend.get(item.itemId) ?? clientMessageId) === clientMessageId
+  )
+}
+
+function restartStopBoundaryTurnId(item: AgentJournalRenderItem): string | undefined {
+  if (item.body.kind !== 'status') {
+    return undefined
+  }
+  const stop = readAgentSessionOrcaStop(item.body.orcaStop)
+  if (!stop || stop.cause === 'move') {
+    return undefined
+  }
+  return item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : ''
+}
+
+/** Start-failure rows answering a rejected restart continuation after a non-move stop.
+ *  Stops at new work, incompatible scope, mismatched start keys, or multiple failures for one attempt. */
+function restartStartFailureRows(
+  items: readonly AgentJournalRenderItem[],
+  submissions: readonly AgentJournalSubmission[],
+  submissionsByItemId: ReadonlyMap<string, AgentJournalSubmission>
+): Map<string, string> | undefined {
+  const keyedSend = new Map(
+    submissions.map((s) => [
+      agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(s.clientMessageId)),
+      s.clientMessageId
+    ])
+  )
+  const rows = new Map<string, string>()
+  let stopTurnId: string | undefined
+  let attempt: { itemId: string; clientMessageId: string; failureId?: string } | undefined
+  const reset = () => {
+    stopTurnId = undefined
+    attempt = undefined
+  }
+  for (const item of items) {
+    const { body } = item
+    if (
+      isAgentSessionContextClear(body) ||
+      isCrossProviderHarnessSwitchStatus(body) ||
+      (readAgentJournalTurn(body) && isRootAgentJournalItem(item))
+    ) {
+      reset()
+    } else if (body.kind === 'status') {
+      if (readAgentSessionOrcaStop(body.orcaStop)) {
+        stopTurnId = restartStopBoundaryTurnId(item)
+        attempt = undefined
+      } else if (
+        body.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE ||
+        body.text === AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE
+      ) {
+        reset()
+      } else if (
+        stopTurnId !== undefined &&
+        attempt !== undefined &&
+        matchesRestartStartFailure(item, stopTurnId, attempt.clientMessageId, keyedSend)
+      ) {
+        if (attempt.failureId !== undefined) {
+          rows.delete(attempt.failureId)
+          attempt = undefined
+        } else {
+          attempt.failureId = item.itemId
+          rows.set(item.itemId, attempt.itemId)
+        }
+      }
+    } else if (body.kind === 'message' && body.role === 'user' && isRootAgentJournalItem(item)) {
+      const sub = submissionsByItemId.get(item.itemId)
+      if (stopTurnId !== undefined && isRejectedRestartContinuationSend(body, sub)) {
+        attempt = { itemId: item.itemId, clientMessageId: sub.clientMessageId }
+      } else {
+        reset()
+      }
+    } else if (isRootAgentJournalItem(item)) {
+      const inTurn =
+        stopTurnId && item.turnScope?.kind === 'turn' && item.turnScope.turnItemId === stopTurnId
+      if (!inTurn) {
+        reset()
+      }
+    }
+  }
+  return rows.size > 0 ? rows : undefined
+}
+
 /** Start-failure rows hidden because a later resend replaced the rejected send they answered. */
 export function structuredAgentSessionReplacedStartFailureRowIds(
   items: readonly AgentJournalRenderItem[],
@@ -235,6 +358,8 @@ export function projectStructuredAgentSessionMessageRows(
       submission
     ])
   )
+  const restartFailures =
+    rejected.size > 0 ? restartStartFailureRows(items, submissions, submissionsByItemId) : undefined
   const unreadSteers = structuredAgentSessionUnreadSteers(visibleItems, submissions)
   const clearedNotes = clearedAutomationResultIds(visibleItems)
   const delivered: NativeChatMessage[] = []
@@ -253,9 +378,7 @@ export function projectStructuredAgentSessionMessageRows(
           }
         : submission?.queuedMessageId && row.from
           ? deliveredAgentMailRow(row, submission.queuedMessageId)
-          : unsentFailures?.has(row.id)
-            ? { ...row, answersUnsent: unsentFailures.get(row.id) }
-            : withNotAnswered(row, submission)
+          : withFailureOrStopMark(row, submission, unsentFailures, restartFailures)
     // Until handover, queued sends have no conversation position.
     if (
       submission &&
@@ -347,6 +470,24 @@ export function pendingStructuredSessionPrompts({
       item.body.resolution.state === 'pending' &&
       isActionableStructuredAgentSessionPrompt(item.itemId, actionablePromptIds)
   )
+}
+
+/** Annotate a failed-start row with the send it answered, or mark an unanswered steer. */
+function withFailureOrStopMark(
+  row: NativeChatMessage,
+  submission: AgentJournalSubmission | undefined,
+  unsentFailures: ReadonlyMap<string, string> | undefined,
+  restartFailures: ReadonlyMap<string, string> | undefined
+): NativeChatMessage {
+  const answersUnsent = unsentFailures?.get(row.id)
+  if (answersUnsent !== undefined) {
+    return { ...row, answersUnsent }
+  }
+  const answersRestartContinuation = restartFailures?.get(row.id)
+  if (answersRestartContinuation !== undefined) {
+    return { ...row, answersRestartContinuation }
+  }
+  return withNotAnswered(row, submission)
 }
 
 /** A steer a Stop or a close cut off before the agent read it; other marker values are ignored. */

@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsCiResultLines } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import { withoutPullRequestEventRows } from '../../../../../../shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { withJoinedRestartRows } from './native-chat-joined-restart-rows'
+import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import type { NativeChatTurnRows } from './use-native-chat-turn-membership'
 
 /** The rows the transcript draws (CI result lines leave it entirely unless shown), their turns,

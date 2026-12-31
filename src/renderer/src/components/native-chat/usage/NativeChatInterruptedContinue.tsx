@@ -149,6 +149,7 @@ export function useNativeChatInterruptedContinuation(input: {
   const {
     continueAvailable,
     offeredTurnItemId: offered,
+    offeredKey,
     failed: failedHere
   } = nativeChatInterruptedContinueState({
     capability,
@@ -208,11 +209,12 @@ export function useNativeChatInterruptedContinuation(input: {
     [usageLimitTurnItemId, usageCapability, sessionId, reportComposerError, focusComposer, agent]
   )
   const continueNow = useCallback((): void => {
-    if (offered === null) {
+    if (offered === null || offeredKey === null) {
       return
     }
     const turnItemId = offered
-    setAttempt({ asked: turnItemId, failedOn: null })
+    const askKey = offeredKey
+    setAttempt({ asked: askKey, failedOn: null })
     reportComposerError(null)
     void nativeChatInterruptedContinueAccepted(
       callStructuredAgentSession(target, 'agentSession.continueInterrupted', {
@@ -221,10 +223,10 @@ export function useNativeChatInterruptedContinuation(input: {
       })
     ).then((accepted) => {
       if (!accepted) {
-        setAttempt((current) => failNativeChatInterruptedContinue(current, turnItemId))
+        setAttempt((current) => failNativeChatInterruptedContinue(current, askKey))
       }
     })
-  }, [offered, target, sessionId, reportComposerError, setAttempt])
+  }, [offered, offeredKey, target, sessionId, reportComposerError, setAttempt])
   const remoteHost = target.kind === 'environment'
   const view = useMemo(
     () => ({

@@ -9,7 +9,14 @@ import { BotTurnedOffLine } from '@/components/bots/home-chat/BotTurnedOffLine'
 import { nativeChatBotCard } from '../../native-chat-bot-cards'
 import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
-import { isContinuedStop } from '../../conversation/slots/native-chat-joined-restart-rows'
+import {
+  isContinuedStop,
+  joinedRestartFailure
+} from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
+import { agentSessionRestartFailureDetails } from '#shared/agent-session/failures/agent-session-start-notice-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import { sayAgentSessionStartNoticeTranslated } from '@/lib/agent-session/failure-text/agent-session-start-failure-words-text'
+import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
 import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChatProblemNotice'
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
@@ -92,6 +99,36 @@ function planMarkdown(content: string, rowKey?: string): React.JSX.Element {
       linkifyFilePaths
     />
   )
+}
+
+function joinedRestartView(
+  block: NativeChatTextBlock,
+  context: {
+    agentName?: string
+    hostLabel: string | null
+    remoteHost: boolean
+    t: ReturnType<typeof useTranslate>
+  }
+): { detail: string; block: NativeChatTextBlock } | undefined {
+  const failure = block.orcaStop ? joinedRestartFailure(block) : undefined
+  if (!failure) {
+    return undefined
+  }
+  return {
+    detail: agentSessionRestartFailureDetails(
+      readWholeAgentSessionFailureFact(failure.failure),
+      {
+        agentName: context.agentName,
+        hostName: structuredAgentSessionHostPlace(context.remoteHost, context.hostLabel, context.t)
+      },
+      sayAgentSessionFailureTranslated,
+      sayAgentSessionStartNoticeTranslated
+    ),
+    block:
+      failure.providerFrame && !block.providerFrame
+        ? { ...block, providerFrame: failure.providerFrame }
+        : block
+  }
 }
 
 export function NativeChatNoticeRow({
@@ -320,6 +357,7 @@ export function NativeChatNoticeRow({
   if (tooOld) {
     return <NativeChatModelCliTooOldCard tooOld={tooOld} />
   }
+  const restartJoined = joinedRestartView(block, { agentName, hostLabel, remoteHost, t })
   const stopWords = orcaStop
     ? nativeChatOrcaStopWords(
         { cause: orcaStop.cause, continued: isContinuedStop(block) },
@@ -340,7 +378,7 @@ export function NativeChatNoticeRow({
     t
   })
   const text = stopWords ? stopWords.title : (hostCopyStatusRowText(block, t) ?? failureNotice.text)
-  const failureDetail = failureNotice.details
+  const failureDetail = restartJoined ? restartJoined.detail : failureNotice.details
   // The dock's card says the chat's current stop, and a past one leaves only Antigravity's sign-in
   // offer; a current notice the card is not saying (e.g. a /compact's) keeps its full row.
   // Mixed-block system messages and subagent sheets (no dock card) keep their full text and details.
@@ -355,7 +393,14 @@ export function NativeChatNoticeRow({
   }
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const shownDetail = detail && nativeChatHostDetailText(detail, t)
-  const tone = stopWords ? 'notice' : look.kind === 'line' ? look.tone : null
+  const tone = stopWords
+    ? restartJoined
+      ? 'error'
+      : 'notice'
+    : look.kind === 'line'
+      ? look.tone
+      : null
+  const detailsBlock = restartJoined ? restartJoined.block : block
   if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
     return (
       // The clear border keeps its icon and words in the boxed notice's columns.
@@ -366,9 +411,9 @@ export function NativeChatNoticeRow({
     )
   }
   const details =
-    block.providerFrame || detail ? (
+    detailsBlock.providerFrame || detail ? (
       <Details.ProviderFrameRow
-        block={block}
+        block={detailsBlock}
         detail={shownDetail}
         summary={t('components.native-chat.notices.details', 'Details')}
         revealChevronOnHover
@@ -401,7 +446,7 @@ export function NativeChatNoticeRow({
       plainRow
     ) : (
       <NativeChatProblemNotice
-        block={block}
+        block={detailsBlock}
         agentName={agentName}
         tone={tone}
         words={stopWords ?? text}

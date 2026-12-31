@@ -9,12 +9,14 @@ import type { AgentSessionLatestTurn } from '../../../agent-session/agent-sessio
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
 import type {
+  AgentJournalItemBody,
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalCardReturnedItemIds,
+  agentJournalSubmissionProvenUnwritten,
   type AgentJournalCardSubmission
 } from '../../../agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
@@ -60,6 +62,8 @@ export function orcaStopCauseOfRow(item: AgentJournalRenderItem): AgentSessionOr
 export type NativeChatOrcaStopCut = {
   turnItemId: string
   cause: AgentSessionOrcaStopCause
+  /** Latest proven-unwritten refused restart continuation after this cut, if any. */
+  refusedContinuationId?: string
 }
 
 export function refusedUsageLimitContinue(
@@ -76,6 +80,60 @@ export function refusedUsageLimitContinue(
     failure.refusal?.code === 'agent_session_operation_invalid' &&
     failure.refusal.details?.reason === 'continuationSuperseded'
   )
+}
+
+/** Only a host restart continuation proven unwritten before delivery can leave the Orca-stop cut open. */
+export function refusedRestartContinuation(
+  send: Pick<
+    AgentJournalSubmission,
+    | 'origin'
+    | 'dispatchState'
+    | 'handoverRecorded'
+    | 'handedOverAt'
+    | 'rejection'
+    | 'answeredInTurn'
+  >,
+  body: AgentJournalItemBody | null | undefined
+): boolean {
+  return (
+    send.origin === 'host' &&
+    send.dispatchState === 'rejected' &&
+    !send.answeredInTurn &&
+    agentJournalSubmissionProvenUnwritten(send) &&
+    body?.kind === 'message' &&
+    body.role === 'user' &&
+    body.origin === 'restart-continuation'
+  )
+}
+
+function refusedRestartCandidatesOf(
+  submissions: readonly AgentJournalCardSubmission[],
+  enabled: boolean | undefined
+): Map<string, AgentJournalCardSubmission> | undefined {
+  if (!enabled) {
+    return undefined
+  }
+  let map: Map<string, AgentJournalCardSubmission> | undefined
+  for (const submission of submissions) {
+    if (submission.dispatchState === 'rejected' && !refusedUsageLimitContinue(submission)) {
+      map ??= new Map()
+      map.set(agentJournalSubmissionKey(submission.clientMessageId), submission)
+    }
+  }
+  return map
+}
+
+function skipRefusedRestartRow(
+  item: AgentJournalRenderItem,
+  candidates: ReadonlyMap<string, AgentJournalCardSubmission> | undefined,
+  onRefused: ((clientMessageId: string) => void) | undefined
+): boolean {
+  const candidate = candidates?.get(item.itemId)
+  if (!candidate || !refusedRestartContinuation(candidate, item.body)) {
+    return false
+  }
+  onRefused?.(candidate.clientMessageId)
+  return true
 }
 
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
@@ -97,6 +155,10 @@ export function latestNativeChatTurnSinceRequest(
     countCommandTurns?: boolean
     /** The host's newest turn record: a long turn's own row can predate the loaded tail. */
     latestTurn?: AgentSessionLatestTurn | null
+    /** Skip proven-unwritten refused restart continuations (Orca-stop cut only). */
+    skipRefusedRestartContinuations?: boolean
+    /** Invoked newest-first for each skipped refused restart continuation. */
+    onRefusedRestartContinuation?: (clientMessageId: string) => void
   }
 ): { turnItem: AgentJournalRenderItem; verdict: AgentTurnOutcome | null } | null {
   const ignoreUnconfirmedPending = options?.ignoreUnconfirmedPending === true
@@ -117,6 +179,10 @@ export function latestNativeChatTurnSinceRequest(
       ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
     }
   }
+  const refusedRestartCandidates = refusedRestartCandidatesOf(
+    submissions,
+    options?.skipRefusedRestartContinuations
+  )
   let skipReports: boolean | undefined
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
@@ -135,6 +201,11 @@ export function latestNativeChatTurnSinceRequest(
       continue
     }
     if (item.body.kind === 'message' && item.body.role === 'user') {
+      if (
+        skipRefusedRestartRow(item, refusedRestartCandidates, options?.onRefusedRestartContinuation)
+      ) {
+        continue
+      }
       return null
     }
     const turn = readAgentJournalTurn(item.body)
@@ -255,6 +326,7 @@ export function latestNativeChatOrcaStopCut(
 ): NativeChatOrcaStopCut | null {
   // A turn's rows follow its turn row, so the one scan that finds the turn passes its stop row.
   const causes = new Map<string, AgentSessionOrcaStopCause>()
+  let refusedContinuationId: string | undefined
   const latest = latestNativeChatTurnSinceRequest(
     items,
     submissions,
@@ -266,14 +338,22 @@ export function latestNativeChatOrcaStopCut(
         causes.set(item.turnScope.turnItemId, cause)
       }
     },
-    { latestTurn }
+    {
+      latestTurn,
+      skipRefusedRestartContinuations: true,
+      onRefusedRestartContinuation: (id) => {
+        refusedContinuationId ??= id
+      }
+    }
   )
   if (!latest || latest.verdict !== 'interruption') {
     return null
   }
   const turnItemId = latest.turnItem.itemId
   const cause = causes.get(turnItemId)
-  return cause ? { turnItemId, cause } : null
+  return cause
+    ? { turnItemId, cause, ...(refusedContinuationId ? { refusedContinuationId } : {}) }
+    : null
 }
 
 /** Intentional shutdown is cancellation in status; retain raw cut verdicts for Continue. */

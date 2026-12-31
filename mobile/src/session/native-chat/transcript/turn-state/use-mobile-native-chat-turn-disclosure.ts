@@ -24,6 +24,7 @@ import { mobileNativeChatFooterGap } from '../projection/mobile-native-chat-row-
 import { mobileNativeChatTurnLineSideProps } from './mobile-native-chat-turn-line-sides'
 import { useMobileNativeChatTranscriptRows } from './use-mobile-native-chat-transcript-rows'
 import { nativeChatRowsInDrawOrder } from '#shared/native-chat/transcript/turns/native-chat-turn-grouping'
+import { withJoinedRestartRows } from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import { useMobileNativeChatTurnStatus } from './use-mobile-native-chat-turn-status'
 import { useMobileNativeChatQuietTurns } from './mobile-native-chat-quiet-turns'
 import { useMobileNativeChatQuietAnswers } from './use-mobile-native-chat-quiet-answers'
@@ -67,17 +68,24 @@ export function useMobileNativeChatTurnDisclosure({
     partialTurnKey
   } = useMemo(() => {
     const membership = enabled ? nativeChatTurnMembership(messages, turnJournal) : null
-    const turnKeys = membership
+    const rawTurnKeys = membership
       ? nativeChatRowsInDrawOrder(membership.turnKeys, membership.drawOrder)
       : NO_TURN_KEYS
-    const ordered = membership
+    const rawOrdered = membership
       ? nativeChatRowsInDrawOrder(messages, membership.drawOrder)
       : messages
-    noteMobileNativeChatSetupRowsSubset(ordered, messages)
+    const joined = enabled
+      ? withJoinedRestartRows({ messages: rawOrdered, turnKeys: rawTurnKeys })
+      : { messages: rawOrdered, turnKeys: rawTurnKeys }
+    noteMobileNativeChatSetupRowsSubset(joined.messages, messages)
     return {
-      ordered,
-      rows: foldBotTurnNotes(ordered, turnKeys, isWorking ? membership?.liveTurnKey : undefined),
-      turnKeys,
+      ordered: joined.messages,
+      rows: foldBotTurnNotes(
+        joined.messages,
+        joined.turnKeys,
+        isWorking ? membership?.liveTurnKey : undefined
+      ),
+      turnKeys: joined.turnKeys,
       liveTurnKey: membership?.liveTurnKey,
       partialTurnKey: membership?.partialTurnKey,
       unresolvedRowIds: membership?.unresolvedRowIds

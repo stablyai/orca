@@ -156,3 +156,61 @@ it('keeps no callback for a continuation whose start failed', async () => {
     set.mockRestore()
   }
 })
+
+it('keeps the SQL Orca-stop cut open after a failed Continue start and lets a retry succeed', async () => {
+  const { current, cut } = await interruptedChat()
+  current.failNextStart(new Error('the agent could not start'))
+  const first = await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+  expect(first.outcome).toBe('pending')
+  await eventually(async () => {
+    const { items, submissions } = await readTestJournalSnapshot(current.journal())
+    expect(items.some(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))).toBe(true)
+    expect(submissions.some((s) => s.origin === 'host' && s.dispatchState === 'rejected')).toBe(
+      true
+    )
+  })
+  // SQL cut skips the proven-unwritten refused restart continuation so Continue works again.
+  expect(await current.journal().reads.orcaStopCut()).toEqual(cut)
+
+  current.dispatch.mockResolvedValueOnce({
+    state: 'accepted',
+    providerIdentity: { provider: 'codex', threadId, turnId: 'next', ordinal: 0 }
+  })
+  const second = await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+  expect(second.outcome).toBe('pending')
+  await eventually(async () => {
+    const texts = await rowTexts(current)
+    expect(texts).toContain(
+      'Orca asked this agent to continue after a restart. Your own prompt was not re-sent.'
+    )
+  })
+  expect(await current.journal().reads.orcaStopCut()).toBeNull()
+})
+
+it('closes the SQL Orca-stop cut on a newer user send or unknown-delivery continuation', async () => {
+  const { current, cut } = await interruptedChat()
+  current.failNextStart(new Error('the agent could not start'))
+  await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+  await eventually(async () => {
+    const { submissions } = await readTestJournalSnapshot(current.journal())
+    expect(submissions.some((s) => s.origin === 'host' && s.dispatchState === 'rejected')).toBe(
+      true
+    )
+  })
+  expect(await current.journal().reads.orcaStopCut()).toEqual(cut)
+
+  // A newer user send closes the cut.
+  await current.workingSend()
+  expect(await current.journal().reads.orcaStopCut()).toBeNull()
+})
+
+it('closes the SQL Orca-stop cut when a continuation settles unknown', async () => {
+  const { current, cut } = await interruptedChat()
+  current.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'the reply was lost' })
+  await current.host.restartResume.continueInterrupted(SESSION, cut.turnItemId)
+  await eventually(async () => {
+    const { submissions } = await readTestJournalSnapshot(current.journal())
+    expect(submissions.some((s) => s.origin === 'host' && s.dispatchState === 'unknown')).toBe(true)
+  })
+  expect(await current.journal().reads.orcaStopCut()).toBeNull()
+})

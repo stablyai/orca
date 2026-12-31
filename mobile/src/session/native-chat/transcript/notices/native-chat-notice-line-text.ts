@@ -7,11 +7,17 @@ import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
+  agentSessionRestartFailureDetails,
   agentSessionStartNotice,
   recordedStartFailure
 } from '#shared/agent-session/failures/agent-session-start-notice-words'
 import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
+import {
+  isContinuedStop,
+  joinedRestartFailure
+} from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
 import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-context'
@@ -55,11 +61,23 @@ export function noticeWords(
   unsentMessage: 'said' | 'unsaid' | undefined,
   t: Translate
 ): { text: string; details?: string } {
+  const say = mobileAgentSessionFailureSay(t)
+  const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
+  const restartFailure = notice.orcaStop ? joinedRestartFailure(notice) : undefined
+  if (restartFailure) {
+    return {
+      text: noticeLineText(notice, names, t),
+      details: agentSessionRestartFailureDetails(
+        readWholeAgentSessionFailureFact(restartFailure.failure),
+        { agentName: names.agentName, hostName },
+        say,
+        mobileAgentSessionStartNoticeSay(t)
+      )
+    }
+  }
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const { agentName } = names
   const recorded = failure && recordedStartFailure(notice.text, failure, [agentName])
-  const say = mobileAgentSessionFailureSay(t)
-  const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
   return (
     (recorded &&
       agentSessionStartNotice(
@@ -92,12 +110,22 @@ function noticeLineText(
   }
   if (notice.orcaStop) {
     const say = nativeChatOrcaStopSay(t)
-    return nativeChatOrcaStopRowText(
+    const continued = isContinuedStop(notice)
+    const stopped = nativeChatOrcaStopRowText(
       notice.orcaStop.cause,
       names.hostName ?? say('unnamedServer'),
-      { continueAvailable: names.continuation?.continueAvailable === true, remoteHost: true },
+      {
+        continueAvailable: continued || names.continuation?.continueAvailable === true,
+        remoteHost: true
+      },
       say
     )
+    return continued
+      ? joinSentences([
+          stopped,
+          t('chat.restartNote.continued', 'The agent was asked to continue after the restart.')
+        ])
+      : stopped
   }
   if (notice.lookAroundOff) {
     return t(

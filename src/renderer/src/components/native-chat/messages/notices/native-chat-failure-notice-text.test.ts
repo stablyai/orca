@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { AGENT_SESSION_ORCA_STOP_PRESENTATION } from '#shared/agent-session/lifecycle/stopping/agent-session-orca-stop'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_MESSAGE,
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE,
+  AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
+} from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -10,7 +18,26 @@ import {
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { structuredAgentSessionStartFailureRowIdentity } from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { stripNoiseMessages } from '#shared/native-chat/transcript/messages/native-chat-noise'
+import {
+  isContinuedStop,
+  joinedRestartFailure,
+  withJoinedRestartRows
+} from '#shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
+import { latestNativeChatOrcaStopCut } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { latestNativeChatUsageLimitCut } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  nativeChatInterruptedContinueState,
+  NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
+} from '#shared/native-chat/transcript/continuation/native-chat-interrupted-continue'
+import { agentSessionRestartFailureDetails } from '#shared/agent-session/failures/agent-session-start-notice-words'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { sayAgentSessionFailureEnglish } from '#shared/agent-session/failures/agent-session-failure-copy'
+import { sayAgentSessionStartNoticeTranslated } from '@/lib/agent-session/failure-text/agent-session-start-failure-words-text'
+import { nativeChatOrcaStopWords } from './native-chat-orca-stop-words-text'
 import { nativeChatFailureNotice } from './native-chat-failure-notice-text'
+import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
+import { isTextBlock } from '#shared/native-chat/native-chat-types'
 
 const t = (_key: string, fallback: string): string => fallback
 
@@ -274,5 +301,365 @@ describe('which failure row answers an unsent message', () => {
     expect(answered({ origin: 'host' }, [continuation, failed])).toEqual([undefined])
     // An older host's row may not say who sent it.
     expect(answered({ origin: undefined }, [continuation, failed])).toEqual([undefined])
+  })
+})
+
+describe('joined restart-failure notices and Continue guard', () => {
+  const startFailure: AgentSessionFailureFact = {
+    kind: 'providerStartFailed',
+    detail: { text: '(code 1)\nboom', audience: 'log' }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these cases read only the English fallback.
+  const tTranslate = ((_key: string, fallback: string, values?: Record<string, string>) =>
+    values
+      ? fallback.replace(/\{\{(\w+)\}\}/g, (_, k) => values[k] ?? '')
+      : fallback) as Parameters<typeof nativeChatFailureNotice>[0]['t']
+  const turnItem = (id = 'turn-1', outcome?: 'failure'): AgentJournalRenderItem => ({
+    itemId: id,
+    revision: 1,
+    sequence: 1,
+    observedAt: 1,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'turn',
+      turnId: id,
+      state: outcome ? 'completed' : 'interrupted',
+      ...(outcome ? { outcome } : {}),
+      completedAt: 1
+    }
+  })
+  const stopItem = (
+    cause: 'quit' | 'update' | 'reboot' | 'move' = 'quit'
+  ): AgentJournalRenderItem => ({
+    itemId: `orca:stale-session:s:shutdown-1-${cause}`,
+    revision: 1,
+    sequence: 2,
+    observedAt: 2,
+    turnScope: { kind: 'turn', turnItemId: 'turn-1' },
+    body: {
+      kind: 'status',
+      text: 'Orca stopped while this response was in progress.',
+      tone: 'error',
+      presentation: AGENT_SESSION_ORCA_STOP_PRESENTATION,
+      orcaStop: { cause }
+    }
+  })
+  const contItem = (id: string, sequence: number): AgentJournalRenderItem => ({
+    itemId: agentJournalSubmissionKey(id),
+    revision: 1,
+    sequence,
+    observedAt: sequence,
+    turnScope: { kind: 'thread' },
+    body: {
+      kind: 'message',
+      role: 'user',
+      origin: 'restart-continuation',
+      blocks: [{ type: 'text', text: AGENT_SESSION_RESTART_CONTINUATION_MESSAGE }]
+    }
+  })
+  const contSub = (id: string, over?: Partial<AgentJournalSubmission>): AgentJournalSubmission => ({
+    clientMessageId: id,
+    fence: 1,
+    payloadFingerprint: 'fp-restart',
+    dispatchState: 'rejected',
+    providerItemId: null,
+    reason: 'Claude stopped before it finished starting. Send your message to try again.',
+    rejection: startFailure,
+    submittedAt: 10,
+    resolvedAt: 20,
+    handoverRecorded: true,
+    origin: 'host',
+    answeredInTurn: null,
+    ...over
+  })
+  const startErr = (
+    key: string,
+    sequence: number,
+    failure: AgentSessionFailureFact = startFailure,
+    turnScope: AgentJournalRenderItem['turnScope'] = { kind: 'thread' }
+  ): AgentJournalRenderItem => ({
+    itemId: agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(key)),
+    revision: 1,
+    sequence,
+    observedAt: sequence,
+    turnScope,
+    body: {
+      kind: 'status',
+      tone: 'error',
+      ...agentSessionFailureWords(failure, { agentName: 'Claude', surface: 'row' })
+    }
+  })
+  const noteItem = (
+    id: string,
+    text: string,
+    sequence: number,
+    tone?: 'error' | 'warning'
+  ): AgentJournalRenderItem => ({
+    itemId: `orca:restart-continuation:s:${id}`,
+    revision: 1,
+    sequence,
+    observedAt: sequence,
+    turnScope: { kind: 'thread' },
+    body: { kind: 'status', text, ...(tone ? { tone } : {}) }
+  })
+  const projectJoined = (
+    items: readonly AgentJournalRenderItem[],
+    subs: readonly AgentJournalSubmission[]
+  ) => {
+    const messages = stripNoiseMessages(projectStructuredAgentSessionMessages(items, [], subs))
+    return withJoinedRestartRows({ messages, turnKeys: messages.map((m) => m.turnItemId) })
+  }
+
+  it.each([
+    ['legacy refused triple', AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, false],
+    ['legacy not-connected triple', AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE, false],
+    ['legacy refused before start-error', AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, true],
+    ['current pair (post-#95610)', null, false]
+  ])(
+    'folds %s into one stop card with fact-only Details and Continue',
+    (_name, noteText, noteFirst) => {
+      const items = [
+        turnItem(),
+        stopItem('quit'),
+        contItem('c1', 3),
+        ...(noteText && noteFirst ? [noteItem('n1', noteText, 4, 'error')] : []),
+        startErr('g1', noteFirst ? 5 : 4),
+        ...(noteText && !noteFirst ? [noteItem('n1', noteText, 5, 'error')] : [])
+      ]
+      const subs = [contSub('c1')]
+      const joined = projectJoined(items, subs)
+      expect(joined.messages).toHaveLength(1)
+      const block = joined.messages[0]!.blocks.find(isTextBlock)!
+      expect(joinedRestartFailure(block)?.failure).toEqual(startFailure)
+      expect(
+        nativeChatOrcaStopWords(
+          { cause: block.orcaStop!.cause, continued: isContinuedStop(block) },
+          { machine: 'MacBook Pro', remoteHost: false, continueAvailable: true },
+          tTranslate
+        )
+      ).toEqual({ title: 'Response interrupted', detail: 'The app was closed on MacBook Pro.' })
+      const details = agentSessionRestartFailureDetails(
+        joinedRestartFailure(block)?.failure,
+        { agentName: 'Claude', hostName: 'MacBook Pro' },
+        sayAgentSessionFailureEnglish,
+        sayAgentSessionStartNoticeTranslated
+      )
+      expect(details).toBe(
+        "Claude couldn't continue after the restart.\nClaude exited while starting (code 1).\nboom"
+      )
+      expect(details).not.toContain('stopped before it finished starting')
+      expect(details).not.toContain('Send your message')
+      const cut = latestNativeChatOrcaStopCut(items, subs)
+      expect(cut).toEqual({ turnItemId: 'turn-1', cause: 'quit', refusedContinuationId: 'c1' })
+      expect(
+        nativeChatInterruptedContinueState({
+          capability: 'supported',
+          cut,
+          isWorking: false,
+          resuming: false,
+          attempt: NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
+        }).offeredTurnItemId
+      ).toBe('turn-1')
+    }
+  )
+
+  it('re-enables Continue on each new proven refusal and settles to continued on success', () => {
+    const base = [turnItem(), stopItem('quit')]
+    const s0 = nativeChatInterruptedContinueState({
+      capability: 'supported',
+      cut: latestNativeChatOrcaStopCut(base, []),
+      isWorking: false,
+      resuming: false,
+      attempt: NO_NATIVE_CHAT_INTERRUPTED_CONTINUE_ATTEMPT
+    })
+    const asked1 = { asked: s0.offeredKey, failedOn: null }
+    const items1 = [...base, contItem('c1', 3), startErr('g1', 4)]
+    expect(
+      latestNativeChatOrcaStopCut(items1, [
+        contSub('c1', { dispatchState: 'pending', resolvedAt: null })
+      ])
+    ).toBeNull()
+    const subs1 = [contSub('c1', { submittedAt: 10, resolvedAt: 20 })]
+    const s1 = nativeChatInterruptedContinueState({
+      capability: 'supported',
+      cut: latestNativeChatOrcaStopCut(items1, subs1),
+      isWorking: false,
+      resuming: false,
+      attempt: asked1
+    })
+    expect(s1.offeredTurnItemId).toBe('turn-1')
+    expect(s1.offeredKey).not.toBe(asked1.asked)
+    const items2 = [...items1, contItem('c2', 5), startErr('g2', 6)]
+    const subs2 = [...subs1, contSub('c2', { submittedAt: 30, resolvedAt: 40 })]
+    expect(
+      nativeChatInterruptedContinueState({
+        capability: 'supported',
+        cut: latestNativeChatOrcaStopCut(items2, subs2),
+        isWorking: false,
+        resuming: false,
+        attempt: { asked: s1.offeredKey, failedOn: null }
+      }).offeredTurnItemId
+    ).toBe('turn-1')
+    expect(projectJoined(items2, subs2).messages).toHaveLength(1)
+    const items3 = [
+      ...items2,
+      contItem('c3', 7),
+      noteItem('n3', AGENT_SESSION_RESTART_CONTINUATION_NOTE, 8)
+    ]
+    const subs3 = [
+      ...subs2,
+      contSub('c3', { dispatchState: 'accepted', submittedAt: 50, resolvedAt: 60 })
+    ]
+    expect(latestNativeChatOrcaStopCut(items3, subs3)).toBeNull()
+    const joined3 = projectJoined(items3, subs3)
+    expect(joined3.messages).toHaveLength(1)
+    expect(isContinuedStop(joined3.messages[0]!.blocks.find(isTextBlock)!)).toBe(true)
+  })
+
+  it('never folds by proximity, newer user send, incompatible scope, setup failure, move stop, or separate refusal', () => {
+    expect(
+      projectJoined([turnItem(), stopItem('quit'), startErr('g1', 3)], []).messages
+    ).toHaveLength(2)
+    expect(
+      projectJoined(
+        [
+          turnItem(),
+          stopItem('quit'),
+          contItem('c1', 3),
+          noteItem('n1', AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, 4, 'error')
+        ],
+        [contSub('c1')]
+      ).messages
+    ).toHaveLength(2)
+    const userSend: AgentJournalRenderItem = {
+      itemId: agentJournalSubmissionKey('u2'),
+      revision: 1,
+      sequence: 3,
+      observedAt: 3,
+      turnScope: { kind: 'thread' },
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'new work' }] }
+    }
+    const userSub = contSub('u2', { origin: 'client', payloadFingerprint: 'fp-user' })
+    const afterUser = [turnItem(), stopItem('quit'), userSend, startErr('g1', 4)]
+    expect(projectJoined(afterUser, [userSub]).messages).toHaveLength(3)
+    expect(latestNativeChatOrcaStopCut(afterUser, [userSub])).toBeNull()
+    expect(
+      projectJoined(
+        [
+          turnItem(),
+          stopItem('quit'),
+          contItem('c1', 3),
+          startErr('g1', 4, startFailure, { kind: 'turn', turnItemId: 'turn-other' })
+        ],
+        [contSub('c1')]
+      ).messages
+    ).toHaveLength(2)
+    expect(
+      projectJoined(
+        [
+          turnItem(),
+          stopItem('quit'),
+          contItem('c1', 3),
+          startErr('g1', 4, { kind: 'notSignedIn' })
+        ],
+        [contSub('c1')]
+      ).messages
+    ).toHaveLength(2)
+    expect(
+      projectJoined(
+        [turnItem(), stopItem('move'), contItem('c1', 3), startErr('g1', 4)],
+        [contSub('c1')]
+      ).messages
+    ).toHaveLength(2)
+  })
+
+  it('preserves unknown delivery, old-host safety, update/reboot titles, usage-limit isolation, and streaming identity', () => {
+    const unknownItems = [
+      turnItem(),
+      stopItem('quit'),
+      contItem('c1', 3),
+      noteItem('u1', AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE, 4, 'warning')
+    ]
+    const unknownSubs = [contSub('c1', { dispatchState: 'unknown', handedOverAt: 15 })]
+    expect(projectJoined(unknownItems, unknownSubs).messages).toHaveLength(2)
+    expect(latestNativeChatOrcaStopCut(unknownItems, unknownSubs)).toBeNull()
+    const oldHostSubs = [
+      contSub('c1', {
+        origin: undefined,
+        handoverRecorded: undefined,
+        rejection: { kind: 'providerStartFailed' }
+      })
+    ]
+    expect(
+      latestNativeChatOrcaStopCut(
+        [turnItem(), stopItem('quit'), contItem('c1', 3), startErr('g1', 4)],
+        oldHostSubs
+      )
+    ).toBeNull()
+    for (const [cause, expectedTitle] of [
+      ['update', 'Restarted for an update'],
+      ['reboot', 'Your computer restarted']
+    ] as const) {
+      const joined = projectJoined(
+        [turnItem(), stopItem(cause), contItem('c1', 3), startErr('g1', 4)],
+        [contSub('c1')]
+      )
+      expect(joined.messages).toHaveLength(1)
+      expect(
+        nativeChatOrcaStopWords(
+          {
+            cause: joined.messages[0]!.blocks.find(isTextBlock)!.orcaStop!.cause,
+            continued: false
+          },
+          { machine: 'MacBook Pro', remoteHost: false, continueAvailable: true },
+          tTranslate
+        ).title
+      ).toBe(expectedTitle)
+    }
+    const limitItems: AgentJournalRenderItem[] = [
+      turnItem('turn-limit', 'failure'),
+      {
+        itemId: 'limit-row',
+        revision: 1,
+        sequence: 2,
+        observedAt: 2,
+        turnScope: { kind: 'turn', turnItemId: 'turn-limit' },
+        body: {
+          kind: 'status',
+          tone: 'warning',
+          ...agentSessionFailureWords(
+            { kind: 'usageLimitReached', usageLimit: { window: 'session' } },
+            { agentName: 'Claude', surface: 'row' }
+          )
+        }
+      },
+      contItem('c1', 3)
+    ]
+    expect(latestNativeChatUsageLimitCut(limitItems, [contSub('c1')])).toBeNull()
+    const streamItems: AgentJournalRenderItem[] = [
+      turnItem(),
+      stopItem('quit'),
+      contItem('c1', 3),
+      startErr('g1', 4),
+      {
+        itemId: 'reply-1',
+        revision: 1,
+        sequence: 5,
+        observedAt: 5,
+        turnScope: { kind: 'thread' },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'a' }] }
+      }
+    ]
+    const messages1 = stripNoiseMessages(
+      projectStructuredAgentSessionMessages(streamItems, [], [contSub('c1')])
+    )
+    const turnKeys = messages1.map((m) => m.turnItemId)
+    const joined1 = withJoinedRestartRows({ messages: messages1, turnKeys })
+    const messages2 = messages1.slice()
+    messages2[2] = { ...messages2[2]!, blocks: [{ type: 'text', text: 'ab' }] }
+    noteRevisedInPlace(messages2, messages1, [2])
+    const joined2 = withJoinedRestartRows({ messages: messages2, turnKeys })
+    expect(joined2.messages[0]).toBe(joined1.messages[0])
+    expect(joined2.messages).toHaveLength(2)
   })
 })

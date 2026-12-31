@@ -11,6 +11,7 @@ import {
   nativeChatNoticeLook,
   type NativeChatNoticeTone
 } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+import { joinedRestartFailure } from '../../../../../../src/shared/native-chat/transcript/continuation/native-chat-joined-restart-rows'
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
@@ -167,7 +168,8 @@ export function MobileNativeChatNoticeRow({
     look.kind === 'codex-notice' ||
     look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
-  const payload = notice.providerFrame?.payload
+  const restartFailure = notice.orcaStop ? joinedRestartFailure(notice) : undefined
+  const payload = notice.providerFrame?.payload ?? restartFailure?.providerFrame?.payload
   const payloadText = payload
     ? `${payload.truncated ? `${t('chat.notice.truncatedResponse', 'Provider response truncated (original size: {{bytes}} bytes).', { bytes: payload.byteLength })}\n` : ''}${payload.head}`
     : ''
@@ -398,8 +400,9 @@ export function MobileNativeChatNoticeRow({
               accessibilityHint: signIn.hint
             }
           : (verify?.action ?? null)
+      const lineTone = restartFailure ? 'error' : look.tone
       const details = detail || payload ? diagnosticString : null
-      if (!look.tone && !action && !details && !signedIn) {
+      if (!lineTone && !action && !details && !signedIn) {
         return <MobileNativeChatQuietNotice {...quiet}>{shownText}</MobileNativeChatQuietNotice>
       }
       return (
@@ -407,13 +410,13 @@ export function MobileNativeChatNoticeRow({
           icon={
             signedIn
               ? CircleCheck
-              : look.tone === 'warning'
+              : lineTone === 'warning'
                 ? AlertTriangle
-                : look.tone === 'error'
+                : lineTone === 'error'
                   ? AlertCircle
                   : Info
           }
-          tone={look.tone === 'error' ? 'red' : look.tone === 'warning' ? 'amber' : 'neutral'}
+          tone={lineTone === 'error' ? 'red' : lineTone === 'warning' ? 'amber' : 'neutral'}
           muted={muted}
           text={shownText}
           action={action}
