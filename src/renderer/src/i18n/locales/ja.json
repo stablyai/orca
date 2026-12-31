@@ -15220,7 +15220,6 @@
           "restartAsWslHost": {
             "button": "WSL ホストとして再起動",
             "title": "WSL ホストとして再起動しますか？",
-            "description": "{{host}} 上のすべてのターミナルと Agent（SSH ホストが開いたものを含む）を終了し、Orca のサーバーを WSL ホストとして再起動します。",
             "cancel": "キャンセル",
             "action": "ターミナルを終了して再起動"
           },
@@ -36619,7 +36618,8 @@
       "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
       "changed": "変更があったため、{{name}} はまだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "copiesLeft": "一部のチャットが {{agents}} に残っている可能性があります。"
     }
   },
   "speechModelUpdate": {
@@ -37628,6 +37628,7 @@
       "quarterHour": "15 分"
     },
     "newChat": "新規チャット",
+    "newChatIn": "{{project}} で新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
     "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",

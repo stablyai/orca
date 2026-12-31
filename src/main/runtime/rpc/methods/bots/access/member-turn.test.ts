@@ -39,6 +39,10 @@ vi.mock('../../../../../bots/chats/bot-session-tabs', async (original) => ({
   ...(await original<object>()),
   ...(await import('../../orchestration/messaging/bot-recipient.test-fixture')).botSessionTabsMock
 }))
+vi.mock('../../../../../bots/hosts/bot-structured-host', async (original) => ({
+  ...(await original<object>()),
+  ...(await import('../../orchestration/messaging/bot-recipient.test-fixture')).botChatSessionMock
+}))
 vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
   ...(await original<object>()),
   ...(await import('../../orchestration/messaging/bot-recipient.test-fixture')).botChatSessionMock

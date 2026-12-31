@@ -12974,7 +12974,6 @@
           "restartAsWslHost": {
             "button": "Reiniciar como host WSL",
             "title": "Reiniciar como host WSL?",
-            "description": "Encerra todos os terminais e agentes em {{host}}, incluindo os abertos por um host SSH, e depois reinicia o servidor do Orca como host WSL.",
             "cancel": "Cancelar",
             "action": "Encerrar terminais e reiniciar"
           },
@@ -37153,7 +37152,8 @@
       "changed": "Algo mudou, então {{name}} ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
+      "copiesLeft": "Alguns chats ainda podem estar em {{agents}}."
     }
   },
   "speechModelUpdate": {
@@ -38363,6 +38363,7 @@
       "quarterHour": "15 minutos"
     },
     "newChat": "Novo chat",
+    "newChatIn": "Novo chat em {{project}}",
     "options": "Opções de threads",
     "optionsActiveFilters_one": "Opções de threads ({{count}} filtro ativo)",
     "optionsActiveFilters_other": "Opções de threads ({{count}} filtros ativos)",

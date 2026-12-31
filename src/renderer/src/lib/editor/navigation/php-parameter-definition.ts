@@ -39,6 +39,10 @@ export function findPhpParameter(
     }
     const parameters = scope.childForFieldName('parameters')
     if (node.id !== parameters?.id && node.id !== scope.childForFieldName('body')?.id) {
+      // A capture list reads variables from the scope where the closure is created.
+      if (node.type === 'anonymous_function_use_clause') {
+        continue
+      }
       return null
     }
     for (const parameter of parameters?.namedChildren ?? []) {
@@ -48,7 +52,13 @@ export function findPhpParameter(
       }
     }
     // Only arrow functions capture surrounding variables implicitly.
-    if (scope.type !== 'arrow_function') {
+    const isCaptured =
+      scope.type === 'arrow_function' ||
+      scope.namedChildren
+        .find((child) => child?.type === 'anonymous_function_use_clause')
+        ?.descendantsOfType('variable_name')
+        .some((captured) => captured?.text === symbolName)
+    if (!isCaptured) {
       return null
     }
   }
