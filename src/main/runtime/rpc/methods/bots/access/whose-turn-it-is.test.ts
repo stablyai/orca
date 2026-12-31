@@ -10,8 +10,10 @@ import type {
   AgentJournalMessageItem
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationBotTarget } from '#shared/automation-bot-target'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { askedBy, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { BotShareRoles } from '../../../../../bots/team-share/bot-share-roles'
 import { createBotWriterLines } from '../../../../../bots/turns/bot-writer-line'
@@ -19,6 +21,7 @@ import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import {
   dispatchWorker,
+  DOCS_CHAT,
   journals,
   message,
   RANGER_THREAD,
@@ -27,6 +30,7 @@ import {
   WORKER
 } from '../../orchestration/messaging/bot-recipient.test-fixture'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
+import { readBotTurn } from '../../orchestration/messaging/bot-recipient'
 import { memberTurnRefuses } from './member-turn'
 import { readBotWriteTurn } from './write-turn'
 
@@ -123,6 +127,7 @@ const LEA = {
   workspaceId: null,
   role: 'member'
 } as const
+const ANA = { ...LEA, userId: 'ana', name: 'Ana' }
 const OWNER = { kind: 'owner' } as const
 const onPhone = (accountId: string, own: boolean) => ({
   typedBy: {
@@ -159,8 +164,9 @@ const report = (...people: BotRequestAsker[]) =>
     db.messages.insertMessage({ id, from, to, subject: 'done', type: 'worker_done', payload })
     db.db.prepare('UPDATE dispatch_contexts SET status = ?').run('completed')
   })
-/** Another bot's request, in a turn of `people` there. */
-const request = (...people: BotRequestAsker[]) =>
+/** Another bot's request, as Orca records the turn there that sent it. */
+type Sent = Record<'askers' | 'askedBy' | 'isFor', BotRequestAsker[]>
+const requestOf = (sent: Sent) =>
   mailed((id) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     db.botRequests.admitBotRequest({
@@ -169,15 +175,23 @@ const request = (...people: BotRequestAsker[]) =>
       toBotId: 'ranger',
       purpose: 'handoff',
       depth: 1,
-      record: JSON.stringify({
-        askers: people,
-        askedBy: people,
-        isFor: people,
-        purpose: 'handoff'
-      }),
+      record: JSON.stringify({ ...sent, purpose: 'handoff' }),
       message: { id, from: 'bot:docs', to, subject: 'read it', type: 'handoff' }
     })
   })
+const request = (...people: BotRequestAsker[]) =>
+  requestOf({ askers: people, askedBy: people, isFor: people })
+/** One the other bot sends in the turn this message opens there. */
+const requestFrom = async (body: Body) => {
+  journals[DOCS_CHAT] = [message('d0', body)]
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  const { turn } = await readBotTurn(runtime, db, DOCS_CHAT)
+  return requestOf({
+    askers: requestAskersOf(turn),
+    askedBy: requestAskedBy(turn),
+    isFor: turnsWorkIsFor(turn)
+  })
+}
 /** The answer to a question on an item, which was asked for `people`. */
 const answer = (...people: BotRequestAsker[]) =>
   mailed((id) => {
@@ -203,7 +217,7 @@ const fromLeasComputer = () =>
 
 type Owns = 'owner' | 'Lea' | 'Ben' | 'Ana' | 'Dana' | 'nobody known'
 // Each way a turn can start, after a turn of somebody else, and whose it is.
-it.each<[start: string, opens: () => Body, whose: Owns, told?: string]>([
+it.each<[start: string, opens: () => Body | Promise<Body>, whose: Owns, told?: string]>([
   ['the owner at this computer', () => typed(), 'owner'],
   ['the owner on their phone', () => onPhone('maya', true), 'owner'],
   ['a Member on their computer', () => typed('lea'), 'Lea'],
@@ -238,13 +252,39 @@ it.each<[start: string, opens: () => Body, whose: Owns, told?: string]>([
   ['a report of a Member’s worker', () => report(LEA), 'Lea'],
   ['another bot’s request for the owner', () => request(OWNER), 'owner'],
   ['another bot’s request for a Member', () => request(LEA), 'Lea'],
+  [
+    'one an automation there sent, made for a Member',
+    () => requestOf({ askers: [ANA], askedBy: [OWNER], isFor: [askedBy(LEA)] }),
+    'Lea'
+  ],
+  [
+    'one an automation there sent, made by a Member’s helper',
+    () => requestFrom(automation({ isFor: LEA })),
+    'Lea'
+  ],
+  [
+    'the same, handed on by a second bot',
+    async () => requestFrom(await requestFrom(automation({ isFor: LEA }))),
+    'Lea'
+  ],
+  [
+    'one an automation there sent, made by several people’s helper',
+    () => requestFrom(automation({ isFor: { kind: 'unknown', notOwner: true } })),
+    'nobody known',
+    'first ask who'
+  ],
+  [
+    'one the owner sent from a Member’s chat there',
+    () => requestOf({ askers: [LEA], askedBy: [OWNER], isFor: [OWNER, LEA] }),
+    'owner'
+  ],
   ['mail from a Member’s computer', fromLeasComputer, 'Lea'],
   ['an answer to what was asked for the owner', () => answer(OWNER), 'owner'],
   ['an answer to what was asked for a Member', () => answer(LEA), 'Lea'],
   ['Orca going on for the owner', () => goesOn, 'owner'],
   ['Orca going on for a Member', () => goesOn, 'Lea']
 ])('knows whose turn it is: %s', async (_start, opens, whose, says) => {
-  const opening = opens()
+  const opening = await opens()
   const goingOn = opening === goesOn
   const turnOf = (body: Body, at: number) => [
     message(`u${at}`, body),
