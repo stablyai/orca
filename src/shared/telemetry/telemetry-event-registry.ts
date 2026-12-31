@@ -1,3 +1,4 @@
+import { chatMoveResultSchema } from '../native-chat/chat-move-reason'
 import { agentHookEventSchemas as agentHookLifecycleEventSchemas } from './schemas/telemetry-agent-hook-event-schemas'
 import { automaticAccountSwitchEventSchemas } from './schemas/telemetry-automatic-account-switch-event-schemas'
 import { agentShareFailedSchema } from './schemas/telemetry-agent-share-event-schemas'
@@ -151,6 +152,7 @@ import {
 import { agentHookEventSchemas as agentHookControlsEventSchemas } from './schemas/telemetry-agent-hook-controls-event-schemas'
 import { orchestrationOutcomeEventSchemas } from './schemas/telemetry-orchestration-outcome-event-schemas'
 import { pullRequestSidebarEventSchemas } from './schemas/telemetry-pull-request-sidebar-event-schemas'
+import { usageDailySchema } from './schemas/telemetry-usage-daily-event-schema'
 
 // Breaking payload changes require a new event name to keep historical rows distinguishable; optional additions are safe.
 export const eventSchemas = {
@@ -295,6 +297,7 @@ export const eventSchemas = {
 
   codex_legacy_history_import: codexLegacyHistoryImportSchema,
   legacy_journal_retirement: legacyJournalRetirementTelemetrySchema,
+  chat_move_result: chatMoveResultSchema,
   chat_history_cleanup_run: deletedChats.chatHistoryCleanupRunSchema,
   deleted_chats_discard: deletedChats.deletedChatsDiscardSchema,
 
@@ -311,5 +314,6 @@ export const eventSchemas = {
   ...browserExtensionsEventSchemas,
   ...agentHookLifecycleEventSchemas,
   ...orchestrationOutcomeEventSchemas,
+  usage_daily: usageDailySchema,
   ...pullRequestSidebarEventSchemas
 } as const

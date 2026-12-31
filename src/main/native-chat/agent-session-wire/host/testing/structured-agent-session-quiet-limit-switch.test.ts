@@ -25,7 +25,8 @@ const turn = { provider: 'orca' as const, clientMessageId: name }
 
 async function setupQuietSwitchRig(
   provider: 'claude' | 'antigravity' = 'claude',
-  settings: AutomaticSwitchPreferences = { automaticAccountSwitching: true }
+  settings: AutomaticSwitchPreferences = { automaticAccountSwitching: true },
+  now = () => NOW + 1000
 ) {
   let home = { variable: 'CLAUDE_CONFIG_DIR', path: '/A' }
   const selectOther = () => {
@@ -48,7 +49,7 @@ async function setupQuietSwitchRig(
     restartable: true,
     attach: { accountHome: home },
     acquiredAccountHome: () => home,
-    now: () => NOW + 1000,
+    now,
     usageLimitAutoContinue: {
       accountWitness: () => home.path,
       isAccountSwitchingEnabled: () => true,
@@ -221,6 +222,63 @@ it('follows the selected account when its old agent retires during attribution',
     await ctx.rig.dispose()
   }
 })
+
+it.each(['send', 'timeout', 'cancel'] as const)(
+  'rechecks a provider hold before reporting a move (%s)',
+  async (mode) => {
+    let now = NOW + 1000
+    const ctx = await setupQuietSwitchRig('claude', undefined, () => now)
+    const { rig } = ctx
+    try {
+      let held = true
+      let checks = 0
+      rig.host.deps.adapter.holdsDispatch = () => {
+        if (rig.host.deps.usageLimitAutoContinue?.accountWitness?.('claude') === '/B') {
+          checks++
+        }
+        return held
+      }
+      const turnId = await ctx.failWithUsageLimit()
+      const limit = rig.host.usageLimitContinue
+      const decision = limit.awaitLimitSwitch(SESSION, turnId)
+      await eventually(async () => {
+        await limit.tick()
+        expect(checks).toBeGreaterThan(1)
+      })
+      expect(rig.dispatch).not.toHaveBeenCalled()
+      if (mode !== 'send') {
+        for (let n = 0; n < 6; n++) {
+          now += 10_000
+          await rig.store.renewLeases([
+            {
+              sessionId: SESSION,
+              fence: ctx.fence,
+              now,
+              childProbe: { outcome: 'identity-matched', matchedOn: ['held-child'] }
+            }
+          ])
+        }
+        await limit.tick()
+        expect(await decision).toBe('held')
+        if (mode === 'cancel') {
+          await limit.cancel({ sessionId: SESSION, turnItemId: turnId, resetsAt: RESET })
+          expect(await limit.noticeAt(SESSION, turnId)).toBeUndefined()
+          return
+        }
+        expect(rig.dispatch).not.toHaveBeenCalled()
+      }
+      held = false
+      await limit.tick()
+      if (mode !== 'timeout') {
+        expect(await decision).toBe('moved')
+      }
+      await ctx.settleContinuations()
+      expect(rig.dispatch).toHaveBeenCalledTimes(1)
+    } finally {
+      await rig.dispose()
+    }
+  }
+)
 
 it('publishes the finish and reset time while a schedule defers the switch verdict', async () => {
   const ctx = await setupQuietSwitchRig('antigravity')
