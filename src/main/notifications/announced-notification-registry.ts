@@ -4,17 +4,17 @@ import {
   structuredPromptWasSettled,
   type StructuredAttentionOrigin,
   type StructuredAttentionState
-} from '../../shared/agent-session/view/agent-session-attention'
-import { agentSessionScopeKey } from '../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/view/agent-session-attention'
+import { agentSessionScopeKey } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   NotificationAttentionAcknowledgement,
   NotificationDispatchRequest,
   StructuredNotificationRead
-} from '../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import {
   NotificationAttentionReadFrontiers,
   notificationWasAcknowledged
-} from '../../shared/notifications/notification-attention-acknowledgement'
+} from '#shared/notifications/notification-attention-acknowledgement'
 const DEFAULT_MAX_SUBJECTS = 256
 const DEFAULT_MAX_IDS_PER_SUBJECT = 20
 
@@ -32,7 +32,7 @@ type AnnouncedDetails = Pick<
   'worktreeId' | 'executionHost' | 'workspaceExecutionHostId' | 'viewedPrompt'
 >
 
-export type AnnouncedNotificationRegistry = {
+type AnnouncedNotificationRegistry = {
   record: (
     paneKey: string,
     notificationId: string,

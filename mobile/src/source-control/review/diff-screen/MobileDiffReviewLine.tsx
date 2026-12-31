@@ -3,7 +3,7 @@ import { Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'rea
 import { MessageSquare } from 'lucide-react-native'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { MobileDiffLine } from '../diff-state/mobile-diff-lines'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
 import {
@@ -14,14 +14,15 @@ import {
   clipMobileCodeLineSegments,
   mobileCodeLinePrefixBudget
 } from '../../../files/session-documents/mobile-code-line-display'
-import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
+import {
+  DIFF_LINE_ID_PREFIX,
+  mobileDiffLineNumber,
+  mobileDiffLinePrefix
+} from '../diff-state/mobile-diff-format'
 import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
-
-// Each pickable line row carries this id, so a drag finds the row under the finger in the page itself.
-export const DIFF_LINE_ID_PREFIX = 'orca-review-diff-line-'
 
 type Props = {
   line: MobileHighlightedDiffLine<MobileDiffLine>
@@ -242,11 +243,9 @@ export const MobileDiffReviewLine = memo(function MobileDiffReviewLine({
 
 /** Renders one code line's worth of a known string, so the list can size its columns and scaled row height to the code font. */
 export function MobileDiffReviewCharWidthProbe({
-  onCharWidth,
-  onLineHeight
+  onMeasure
 }: {
-  onCharWidth: (width: number) => void
-  onLineHeight?: (height: number) => void
+  onMeasure: (measured: { charWidth: number; lineHeight: number }) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   return (
@@ -257,9 +256,9 @@ export function MobileDiffReviewCharWidthProbe({
       style={[styles.codeText, styles.probe]}
       onLayout={(event) => {
         const { width, height } = event.nativeEvent.layout
-        onCharWidth(width / PROBE_TEXT.length)
-        if (height > 0) {
-          onLineHeight?.(height)
+        // A list not laid out yet, e.g. under another screen, has nothing to measure.
+        if (width > 0 && height > 0) {
+          onMeasure({ charWidth: width / PROBE_TEXT.length, lineHeight: height })
         }
       }}
     >
@@ -292,7 +291,7 @@ export function mobileDiffReviewNumberWidth(digits: number, charWidth: number): 
   return Math.ceil(digits * charWidth + NUMBER_PADDING)
 }
 
-// The page lets long lines run and the file scroll sideways under pinned cells (Kelvin's choice over wrapping).
+// The page lets long lines run and the file scroll sideways under pinned cells, instead of wrapping lines.
 const webPinned: ViewStyle =
   Platform.OS === 'web'
     ? {
@@ -339,6 +338,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingRight: 6,
     textAlign: 'right',
     color: colors.diffLineNumber,
+    ...(Platform.OS === 'web' ? { whiteSpace: 'nowrap' as const } : {}),
     ...type.codeDense
   },
   addedNumber: {

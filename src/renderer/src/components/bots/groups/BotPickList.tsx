@@ -7,18 +7,20 @@ import { Input } from '@/components/ui/input'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { matchBotSearchText } from '#shared/bots/sidebar/bot-sidebar-search'
 
 // A filter appears once the list no longer fits at a glance.
 export const FILTER_FROM = 10
 
-/** Rows whose name has the filter text, ignoring case. */
+/** Rows whose name matches the filter text, as Search bots does: case and accents aside. */
 export function filterByName<T>(
   items: readonly T[],
   query: string,
   name: (item: T) => string
 ): T[] {
-  const needle = query.trim().toLowerCase()
-  return needle ? items.filter((item) => name(item).toLowerCase().includes(needle)) : [...items]
+  return query.trim()
+    ? items.filter((item) => matchBotSearchText(name(item), query) !== null)
+    : [...items]
 }
 
 export function BotPickFilter({
@@ -102,10 +104,10 @@ export function BotPickRows({
   )
 }
 
-export const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
+const BOT_PICK_POP_EASING = 'cubic-bezier(0.34, 1.56, 0.64, 1)'
 
 /** Pops `el` in, as New group's faces and checks do. */
-export function popIn(el: HTMLElement | null, duration = 320): void {
+function popIn(el: HTMLElement | null, duration = 320): void {
   if (el && !readPrefersReducedMotion()) {
     el.animate(
       [

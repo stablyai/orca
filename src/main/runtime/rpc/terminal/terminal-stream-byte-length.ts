@@ -1,6 +1,6 @@
-import { measureUtf8ByteLength } from '../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 
-export type TerminalStreamByteLengthMeasurement = {
+type TerminalStreamByteLengthMeasurement = {
   byteLength: number
   exceededLimit: boolean
 }
@@ -9,7 +9,7 @@ export type TerminalStreamByteLengthMeasurement = {
 const MAX_UTF8_BYTES_PER_CODE_UNIT = 3
 
 // Native counting costs ~14ns versus ~1.5ns per scan unit; the 8–12-unit crossover makes scanning faster for small keystroke echoes.
-export const MIN_NATIVE_BYTE_LENGTH_CODE_UNITS = 16
+const MIN_NATIVE_BYTE_LENGTH_CODE_UNITS = 16
 
 export function terminalStreamByteLength(data: string): number {
   if (data.length < MIN_NATIVE_BYTE_LENGTH_CODE_UNITS) {

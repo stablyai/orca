@@ -11,10 +11,10 @@ import {
 } from 'node:fs'
 import { createRequire } from 'node:module'
 import { dirname, join, relative, sep } from 'node:path'
-import { Worker } from 'node:worker_threads'
+import { bundleCommonJs } from './bundle-common-js.mjs'
 import { runProcess } from '@orca/process-host'
 import { build as esbuild } from 'esbuild'
-import { VARIANTS } from './xterm-bundles.mjs'
+import { isXtermBuildInput, SOURCE_DIRECTORIES, VARIANTS } from './xterm-bundles.mjs'
 
 const PACKAGE_DIR = dirname(import.meta.dirname)
 const PROCESS_TIMEOUT_MS = 120_000
@@ -46,14 +46,10 @@ async function run(program, args, options) {
 
 /** Copies the source without tests, so they are neither compiled nor type-checked. */
 function copySource(sourceRoot, target) {
-  for (const directory of ['src', 'typings', 'addons']) {
+  for (const directory of SOURCE_DIRECTORIES) {
     cpSync(join(sourceRoot, directory), join(target, directory), {
       recursive: true,
-      filter: (path) =>
-        !path.endsWith('.test.ts') &&
-        !relative(sourceRoot, path)
-          .split(sep)
-          .some((part) => ['node_modules', 'lib', 'out', 'test'].includes(part))
+      filter: (path) => isXtermBuildInput(relative(sourceRoot, path).split(sep).join('/'))
     })
   }
 }
@@ -156,23 +152,6 @@ async function compile(stage, { target, emit, keepComments = false }, index) {
     mkdirSync(dirname(join(stage, compiled)), { recursive: true })
     renameSync(join(stage, outDir, directory), join(stage, compiled))
   }
-}
-
-function bundleCommonJs(stage, bundle, define) {
-  return new Promise((resolveBundle, reject) => {
-    const worker = new Worker(new URL('./bundle-worker.mjs', import.meta.url), {
-      workerData: { stage, bundle, define }
-    })
-    worker.once('error', reject)
-    worker.once('message', ({ error }) => {
-      void worker.terminate()
-      if (error) {
-        reject(new Error(`xterm ${bundle.output}.js:\n${error}`))
-      } else {
-        resolveBundle()
-      }
-    })
-  })
 }
 
 /** Even unused code changes the names esbuild picks, so desktop and the addons see only what `fast/` exports. */

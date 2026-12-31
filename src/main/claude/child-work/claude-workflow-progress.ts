@@ -11,8 +11,9 @@ import {
   type AgentChildWorkWorkflowAgentState,
   type AgentChildWorkWorkflowCounts,
   type AgentChildWorkWorkflowPhase
-} from '../../../shared/agent-status/child-work/agent-status-child-work-workflow'
-import { normalizeChildWorkText } from '../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
+} from '#shared/agent-status/child-work/agent-status-child-work-workflow'
+import { normalizeChildWorkText } from '#shared/agent-status/child-work/agent-status-child-work-value-guards'
+import { isClaudeUsageLimitError } from '../structured/journal/claude-limit-line'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 
 function entryIndex(value: unknown): number | undefined {
@@ -152,4 +153,19 @@ export function claudeWorkflowProgress(value: unknown): AgentChildWorkWorkflow |
       .sort((a, b) => a.index - b.index),
     ...(unphased.total > 0 ? { unphased } : {})
   }
+}
+
+/** Agents a usage limit stopped. Undefined means this frame carried no snapshot, so the last count stands. */
+export function usageLimitedWorkflowAgents(value: unknown): number | undefined {
+  return Array.isArray(value)
+    ? value.filter((item) => {
+        const entry = claudeRecord(item)
+        return (
+          entry?.type === 'workflow_agent' &&
+          entry.state === 'error' &&
+          typeof entry.error === 'string' &&
+          isClaudeUsageLimitError(entry.error)
+        )
+      }).length
+    : undefined
 }

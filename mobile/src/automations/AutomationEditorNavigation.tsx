@@ -1,6 +1,5 @@
 import { useEffect, type RefObject } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { automationDraftChanged, type AutomationDraft } from './automation-draft'
 import type { PresentAutomationSheet } from './AutomationSheets'
 
 /** Runs `leave` at once, or once the user agrees to discard unsaved edits. */
@@ -17,14 +16,12 @@ export function leaveThrough(slot: AutomationLeaveSlot | undefined, leave: () =>
 
 /** Asks before a leave drops unsaved edits; fills `slot` while mounted so the host switch asks too. */
 export function useAutomationLeaveGuard(
-  draft: AutomationDraft,
-  original: RefObject<AutomationDraft>,
+  changed: boolean,
   slot: AutomationLeaveSlot | undefined,
-  onDiscard: () => void,
-  present: PresentAutomationSheet
-) {
+  present: PresentAutomationSheet,
+  onDiscard?: () => void
+): AutomationLeaveGuard {
   const t = useMobileTranslation()
-  const changed = automationDraftChanged(original.current, draft)
   const guard: AutomationLeaveGuard = (leave) => {
     if (!changed) {
       leave()
@@ -41,7 +38,7 @@ export function useAutomationLeaveGuard(
       cancelLabel: t('automations.mobile.keepEditing', 'Keep editing'),
       destructive: true,
       onConfirm: () => {
-        onDiscard()
+        onDiscard?.()
         leave()
       }
     })
@@ -55,5 +52,5 @@ export function useAutomationLeaveGuard(
       slot.current = null
     }
   })
-  return { guard, changed }
+  return guard
 }

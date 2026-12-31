@@ -11,12 +11,14 @@ import { crashCutResumeMarker } from '../../../../native-chat/agent-session-wire
 import { restartCutOfMarker } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-witnesses'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { StructuredAgentSessionRestartCut } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   reportSavedInterruption,
   type RestartWorkerChats,
   pairedChatWorker
 } from './interrupted-chat-worker'
+import { reportChatWorkerClosedByUser } from './chat-worker-provider-death'
+import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { observeWorker, reconsiderWorkerRest } from './worker-presence-report'
@@ -29,9 +31,10 @@ import {
   armPendingGoneReportRetry,
   isWorkerStartOrStopUndecided
 } from '../lifecycle/worker-exit-observation'
-import type { DispatchContextRow } from '../../db/orchestration-records'
+import type { DispatchContextRow, WorkerDispatchRow } from '../../db/orchestration-records'
 
 export type RestartWorkerStopReportDeps = {
+  runtimeId?: string
   db: OrchestrationDb
   reportDeps: WorkerTurnStopReportDeps
   /** A terminal worker's pane at rest, reported as its live stop would have been. */
@@ -54,7 +57,8 @@ export type RestartWorkerStopReportDeps = {
 const CUT_BY: Record<StructuredAgentSessionRestartCut['cause'], string> = {
   crash: 'Orca crashed during its turn',
   quit: 'Orca quit during its turn',
-  update: 'Orca restarted to update during its turn'
+  update: 'Orca restarted to update during its turn',
+  move: 'Orca stopped its turn to move the chat'
 }
 
 export function openDispatchIds(db: OrchestrationDb): string[] {
@@ -64,18 +68,29 @@ export function openDispatchIds(db: OrchestrationDb): string[] {
     .flatMap((row) => (typeof row.id === 'string' ? [row.id] : []))
 }
 
-/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
-async function reportCutChat(
-  deps: RestartWorkerStopReportDeps,
-  chats: NonNullable<RestartWorkerStopReportDeps['chats']>,
-  dispatchId: string,
-  sessionId: string,
-  root: string,
-  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>,
+type CutChatReport = {
+  deps: RestartWorkerStopReportDeps
+  chats: NonNullable<RestartWorkerStopReportDeps['chats']>
+  dispatchId: string
+  sessionId: string
+  root: string
+  offered: ReadonlyMap<string, StructuredAgentSessionRestartCut>
   /** The worker's generation before the offers were read. */
-  seen: number | undefined,
+  seen: number | undefined
   remote: boolean
-): Promise<void> {
+}
+
+/** A chat worker Orca did not continue: reported as the restart left it, never as an idle finish. */
+async function reportCutChat({
+  deps,
+  chats,
+  dispatchId,
+  sessionId,
+  root,
+  offered,
+  seen,
+  remote
+}: CutChatReport): Promise<void> {
   if (await chats.startRetryResult?.(sessionId)) {
     return
   }
@@ -137,10 +152,24 @@ export async function reportKeptWorkerExit(
     settledSince: Math.trunc(performance.timeOrigin),
     cut
   })
+  if (!marker || marker.exitUnproven || marker.activity?.state === 'done') {
+    return
+  }
+  const restartCut = restartCutOfMarker(marker)
+  let offered = false
+  if (restartCut.waitingOnPerson) {
+    const { goneCut } = await launch
+    await goneCut
+    offered = await host.restartResume.offeredCuts().then(
+      (cuts) => cuts.has(sessionId),
+      () => false
+    )
+  }
+  // A coordinator that knows of the prompt hears nothing while an offer is open; dismissing it reports.
+  const cancelledPrompts = new Set(
+    offered ? [] : cut.recovered.map(({ itemId }) => `prompt:${itemId}`)
+  )
   if (
-    !marker ||
-    marker.exitUnproven ||
-    marker.activity?.state === 'done' ||
     journal.isClosed ||
     !sameJournalCursor(journal.cursor(), cut.cursor) ||
     getStructuredAgentSessionHost() !== host ||
@@ -160,17 +189,18 @@ export async function reportKeptWorkerExit(
       continue
     }
     reportWorkerCut(
-      { db, reportDeps, onlyIfWorking: true },
+      { db, reportDeps, onlyIfWorkingOr: cancelledPrompts },
       worker,
       sessionId,
-      restartCutOfMarker(marker),
+      // Without the agent or an offer, nothing is left to answer.
+      offered ? restartCut : { ...restartCut, waitingOnPerson: undefined },
       host.readStatusSummary(sessionId)?.lastAssistantMessage
     )
   }
 }
 
 type CutReportDeps = Pick<RestartWorkerStopReportDeps, 'db' | 'reportDeps'> & {
-  onlyIfWorking?: true
+  onlyIfWorkingOr?: ReadonlySet<string>
 }
 
 function reportWorkerCut(
@@ -194,7 +224,7 @@ function reportWorkerCut(
         rest: { from: worker.from, reason: 'needs-input', lastOutput }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
     return
   }
@@ -232,7 +262,7 @@ function observeCutWorkerGone(
             : { ...gone, reason: 'exited', restartsOnMail: true }
       },
       deps.reportDeps,
-      deps.onlyIfWorking
+      deps.onlyIfWorkingOr
     )
   } finally {
     if (!sent) {
@@ -262,6 +292,22 @@ export function reportDismissedCutWorkers(
   }
 }
 
+/** Reads a running worker's missed close; none while its restart offer is unread or undecided. */
+function missedCloseFence(
+  chats: RestartWorkerChats | null,
+  dispatch: DispatchContextRow,
+  state: WorkerDispatchRow['state'] | undefined,
+  awaitingDecision: ReadonlySet<string> | null
+): RestartWorkerChats['closedFence'] {
+  const sessionId = dispatch.assignee_orca_session_id
+  return sessionId &&
+    state === 'ready' &&
+    awaitingDecision?.has(sessionId) === false &&
+    sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation) === sessionId
+    ? chats?.closedFence
+    : undefined
+}
+
 export async function reportWorkerStopsAcrossRestart(
   deps: RestartWorkerStopReportDeps
 ): Promise<void> {
@@ -284,14 +330,16 @@ export async function reportWorkerStopsAcrossRestart(
   }
   const extraChatChecks = new PrioritySemaphore(4)
   // Armed first, each on its own, so no later read failing here strands a held worker's reminder.
+  let initialDispatchIds: string[]
   try {
-    openDispatchIds(db).forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
+    initialDispatchIds = openDispatchIds(db)
+    initialDispatchIds.forEach((dispatchId) => deps.armUsageLimitStall?.(dispatchId))
   } catch (error) {
     deps.armUsageLimitStallsLater?.()
     throw error
   }
   // Fenced before the offers are read: a continuation that starts during the read supersedes its cut.
-  const seen = new Map(openDispatchIds(db).map((id) => [id, readWorkerPresence(db, id)] as const))
+  const seen = new Map(initialDispatchIds.map((id) => [id, readWorkerPresence(db, id)] as const))
   // A failed read here must not cost this server's own workers their reports: it is thrown after them.
   let paired: ReturnType<typeof readyRemoteWorkers> = []
   let pairedFailure: { error: unknown } | undefined
@@ -331,7 +379,16 @@ export async function reportWorkerStopsAcrossRestart(
         try {
           const chat = cut ?? (await chats.releasedChat?.(rootId))
           if (chat) {
-            await reportCutChat(deps, chats, id, chat, rootId, offered, generation, remote)
+            await reportCutChat({
+              deps,
+              chats,
+              dispatchId: id,
+              sessionId: chat,
+              root: rootId,
+              offered,
+              seen: generation,
+              remote
+            })
           }
         } finally {
           release?.()
@@ -370,6 +427,35 @@ export async function reportWorkerStopsAcrossRestart(
         visit(dispatchId, () => deps.reportRestingPane(paneKey))
       }
       continue
+    }
+    // A close can commit just before the runtime exits without delivering the tab-hidden event.
+    const closedFence = missedCloseFence(chats, dispatch, state, awaitingDecision)
+    if (closedFence && seen.has(dispatchId)) {
+      visit(dispatchId, async () => {
+        const { runtimeId } = deps
+        const fence = await closedFence(sessionId)
+        if (!runtimeId || fence === undefined) {
+          return
+        }
+        const current = db.dispatches.getDispatchContextById(dispatchId)
+        const presence = readWorkerPresence(db, dispatchId)
+        if (
+          !current ||
+          current.assignee_handle !== dispatch.assignee_handle ||
+          current.assignee_pane_key !== paneKey ||
+          current.process_incarnation !== dispatch.process_incarnation ||
+          current.assignee_orca_session_id !== sessionId ||
+          presence?.generation !== seen.get(dispatchId)?.generation ||
+          presence?.presence === 'prompt' ||
+          deps.resuming?.(dispatchId) ||
+          deps.reportDeps.chatWaitsOnBackground?.(sessionId) ||
+          deps.reportDeps.chatRunsInTurnBackgroundCommand?.(sessionId) ||
+          db.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'ready'
+        ) {
+          return
+        }
+        reportChatWorkerClosedByUser({ sessionId, fence, dispatchId }, runtimeId, deps.reportDeps)
+      })
     }
     visitChats(dispatchId, sessionId, false)
   }

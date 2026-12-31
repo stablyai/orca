@@ -3,8 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/core/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -107,6 +107,7 @@ describe('Lark quoted parent replies (real LarkHostService + FakeLarkServer)', (
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam captures start/send deliveries.
     const seam = {
       watch: () => () => {},
+      receipts: { known: () => false },
       linkedChat: (key: { externalId: string }) =>
         linked.has(key.externalId) ? { sessionId: `sess_${key.externalId}` } : null,
       start: async (

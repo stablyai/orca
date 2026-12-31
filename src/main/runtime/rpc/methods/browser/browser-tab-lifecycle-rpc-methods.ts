@@ -3,11 +3,11 @@ import { isHostOwnPhone } from '../../callers/host-own-phone'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { selectsInList } from '../../../../bots/team-share/teammate-rules'
-import { TabClose } from '../../../../../shared/rpc-contract/browser/browser-params'
+import { TabClose } from '#shared/rpc-contract/browser/browser-params'
 import {
   BrowserOpenUrlParams,
   BrowserTabCreateParams
-} from '../../../../../shared/rpc-contract/browser/browser-tab-create-params'
+} from '#shared/rpc-contract/browser/browser-tab-create-params'
 
 function directPhoneHomePage(context: RpcContext): string | undefined {
   const { caller, callerScope, pairedDeviceId } = context
@@ -18,11 +18,11 @@ function directPhoneHomePage(context: RpcContext): string | undefined {
     caller?.kind !== 'paired-device' ||
     caller.agent ||
     caller.deviceId !== pairedDeviceId ||
-    context.runtime.servesWithoutWindow()
+    context.runtime.parts.host.servesWithoutWindow()
   ) {
     return undefined
   }
-  return context.runtime.clientUi.readBrowserHomePage()
+  return context.runtime.parts.commands.clientUi.readBrowserHomePage()
 }
 
 export const BROWSER_TAB_LIFECYCLE_METHODS = [
@@ -67,7 +67,7 @@ export const BROWSER_TAB_LIFECYCLE_METHODS = [
       const closed = await runtime.browserTabClose(params)
       // A served page's close is applied through a tracked write; the reply waits for it.
 
-      await runtime.serveBrowserTabs.closesSettled()
+      await runtime.parts.browser.serveBrowserTabs.closesSettled()
 
       return closed
     }

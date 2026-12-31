@@ -3,7 +3,7 @@
 
 import { lstat, stat } from 'node:fs/promises'
 import { dirname, resolve } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { isWslBackedPath } from '../wsl/filesystem/wsl-mapped-drive-last-known'
 
 /** Drive paths on Windows, absolute paths elsewhere; WSL and network shares can report ENOENT for live folders. */
@@ -19,6 +19,13 @@ export function isPathMissing(path: string): Promise<boolean> {
   return lstat(path).then(
     () => false,
     (error: unknown) => errnoCodeOrUnknown(error) === 'ENOENT'
+  )
+}
+
+/** Missing from a folder that still exists; a missing parent can be an unmounted volume. */
+export async function isDeletedFromExistingFolder(path: string): Promise<boolean> {
+  return (
+    isProbeableLocalPath(path) && (await isPathMissing(path)) && (await isDirectory(dirname(path)))
   )
 }
 

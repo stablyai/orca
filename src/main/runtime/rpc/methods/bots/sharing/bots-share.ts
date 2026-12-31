@@ -1,22 +1,22 @@
 // Sharing a bot by link: build the candidate, publish it, move or stop the bot's one link.
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BotSharePartView,
   BotSharePublish,
   BotSharePrepare,
   BotShareStatusParams,
   BotShareStop
-} from '../../../../../../shared/rpc-contract/bots-share-params'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+} from '#shared/rpc-contract/bots-share-params'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 
-export const BOT_SHARE_UNKNOWN_CALLER = 'Share a bot from Orca or its `orca` CLI.'
+const BOT_SHARE_UNKNOWN_CALLER = 'Share a bot from Orca or its `orca` CLI.'
 
 /** Anyone who can reach the bot through Orca (a window, a paired device, or an agent's `orca` CLI,
  *  here or over a pairing) can already read and paste its files, so all of them may share; only a
  *  client with no proven identity is refused. */
 export function assertTrustedCaller(context: RpcContext): void {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (!context.caller) {
     throw new InvalidArgumentError(BOT_SHARE_UNKNOWN_CALLER)
   }
@@ -27,8 +27,8 @@ function authorizedBot(context: RpcContext, botId: string): Bot {
   return botOf(context.runtime, botId)
 }
 
-function botOf(runtime: OrcaRuntimeService, botId: string): Bot {
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+function botOf(runtime: { parts: { bots: Pick<RuntimeBotsPart, 'records'> } }, botId: string): Bot {
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw new InvalidArgumentError('No such bot.')
   }
@@ -46,13 +46,17 @@ export const BOT_SHARE_METHODS = [
       { botId, setupNote, last, localOnly, skillsSession, reuseSkills, ...selection },
       context
     ) =>
-      (await context.runtime.botShares()).prepare(authorizedBot(context, botId), selection, {
-        setupNote,
-        last,
-        localOnly,
-        session: skillsSession,
-        reuseSkills
-      })
+      (await context.runtime.parts.bots.botShares()).prepare(
+        authorizedBot(context, botId),
+        selection,
+        {
+          setupNote,
+          last,
+          localOnly,
+          session: skillsSession,
+          reuseSkills
+        }
+      )
   }),
   defineMethod({
     name: 'bots.share.publish',
@@ -62,7 +66,7 @@ export const BOT_SHARE_METHODS = [
     params: BotSharePublish,
     handler: async ({ botId, candidateId, setupNote = '', link }, context) => {
       const bot = authorizedBot(context, botId)
-      const shares = await context.runtime.botShares()
+      const shares = await context.runtime.parts.bots.botShares()
       return link
         ? shares.update(bot, candidateId, setupNote, link)
         : shares.publish(bot, candidateId, setupNote)
@@ -76,7 +80,7 @@ export const BOT_SHARE_METHODS = [
     params: BotSharePartView,
     handler: async ({ botId, candidateId, part }, context) => ({
       files: await (
-        await context.runtime.botShares()
+        await context.runtime.parts.bots.botShares()
       ).view(authorizedBot(context, botId), candidateId, part)
     })
   }),
@@ -88,7 +92,7 @@ export const BOT_SHARE_METHODS = [
     params: BotShareStop,
     handler: async ({ shareId, botId }, context) => {
       assertTrustedCaller(context)
-      return (await context.runtime.botShares()).stop(shareId, botId)
+      return (await context.runtime.parts.bots.botShares()).stop(shareId, botId)
     }
   }),
   defineMethod({
@@ -100,7 +104,10 @@ export const BOT_SHARE_METHODS = [
     // Every live bot link the owner has; botShareStatusOf reads one bot's from it.
     handler: async ({ botId }, context) => {
       assertTrustedCaller(context)
-      return (await context.runtime.botShares()).list(context.runtime.bots.list(), botId)
+      return (await context.runtime.parts.bots.botShares()).list(
+        context.runtime.parts.bots.records.list(),
+        botId
+      )
     }
   })
 ]

@@ -12,8 +12,8 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { hasErrorCode } from '../../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { readHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../../agent-hooks/installation/configuration/hooks-json-write'
 import { resolveLinkedWritePath } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
@@ -218,18 +218,19 @@ async function restoreConfigDir(
   terminalBase: string,
   publishedThemeFiles: Set<string>
 ): Promise<{ restored: boolean; replaced: string[] }> {
-  const dirState = removedProfile(recorded.owner, configDir)
-    ? 'gone'
-    : await stat(configDir).then(
-        () => 'present' as const,
-        (error: unknown) =>
-          isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const)
-      )
   const settingsPath = join(configDir, 'settings.json')
   return await withClaudeThemeOwnership(configDir, async ({ entry, save }) => {
     if (!entry || entry.owner !== recorded.owner) {
       return { restored: true, replaced: [] }
     }
+    // Under the lock: the account can be removed while this pass waits for it.
+    const dirState = removedProfile(recorded.owner, configDir)
+      ? 'gone'
+      : await stat(configDir).then(
+          () => 'present' as const,
+          (error: unknown) =>
+            isDefinitiveAbsence(error) ? ('gone' as const) : ('unreadable' as const)
+        )
     const reverted = revertSettings(settingsPath, entry, dirState)
     if (!reverted.restored) {
       return { restored: false, replaced: [] }
@@ -276,7 +277,7 @@ async function claudeConfigDirs(userDataPath: string): Promise<string[]> {
   ].filter((dir) => !removedProfile(userDataPath, dir))
 }
 
-export type ClaudeCodeThemeSyncResult = {
+type ClaudeCodeThemeSyncResult = {
   replaced: string[]
   /** A restore this profile owes could not finish yet. */
   restorePending: boolean

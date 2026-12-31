@@ -6,7 +6,7 @@ import {
 import {
   installProjectionInvalidations,
   projectionDirtyKeys,
-  trackProjectionKey
+  trackProjectionKeys
 } from './orchestration-projection-invalidations'
 import {
   projectionNeedsRebuild,
@@ -16,7 +16,10 @@ import {
 import { OrchestrationProjectionView } from './orchestration-projection-view'
 import { PresentationDispatchIndex } from './presentation-dispatch-index'
 import { withPresentationCompletionSource } from '../db/dispatch-context/presentation-completion-source'
-type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<string> }
+// One dependency owner per visible snapshot, separate from live dispatch IDs.
+const historicalOwner = Symbol('restored-session-lineage')
+type FactOwner = string | typeof historicalOwner
+type Fact = { value: unknown; dependencies: readonly string[]; owners: Set<FactOwner> }
 const sources = new WeakMap<OrchestrationDb, OrchestrationProjectionFacts>()
 
 /** The database, or a projection's view of it. */
@@ -28,14 +31,18 @@ export class OrchestrationProjectionFacts {
   readonly candidates: PresentationDispatchIndex
   private readonly facts = new Map<string, Fact>()
   private readonly dependencies = new Map<string, Set<string>>()
-  private readonly owned = new Map<string, Set<string>>()
-  private owner: string | undefined
+  private readonly owned = new Map<FactOwner, Set<string>>()
+  private owner: FactOwner | undefined
+  /** Keys a history reread will track together; one write per key costs more than the reads. */
+  private untracked: string[] | undefined
   private version: string | undefined
   private revision: number | undefined
   private cold = true
   private previousNow = -Infinity
   /** Counts refreshes that consumed a change, so a reader sees one another reader drained. */
   changes = 0
+  /** Counts refreshes that moved a fact the restored lineage was read from. */
+  historyChanges = 0
 
   constructor(
     private readonly orchestration: OrchestrationDb,
@@ -69,16 +76,23 @@ export class OrchestrationProjectionFacts {
         const previousSize = this.candidates.size
         const dirty = this.transient || cold ? [] : projectionDirtyKeys(this.orchestration)
         this.changes += cold || dirty.length > 0 ? 1 : 0
-        const affected = new Set<string>()
+        const affected = new Set<FactOwner>()
+        const stale = new Set<string>()
         for (const key of dirty) {
           for (const factKey of this.dependencies.get(key) ?? []) {
+            stale.add(factKey)
             for (const owner of this.facts.get(factKey)?.owners ?? []) {
               affected.add(owner)
             }
           }
         }
+        // One past worker's change must not reread every other open chat's history.
+        this.historyChanges += affected.delete(historicalOwner) || cold ? 1 : 0
         for (const owner of affected) {
           this.release(owner)
+        }
+        for (const factKey of stale) {
+          this.forget(factKey)
         }
         this.candidates.refresh(now, dirty, cold)
         if (
@@ -110,6 +124,34 @@ export class OrchestrationProjectionFacts {
   }
 
   withDispatch<T>(id: string, read: () => T): T {
+    return this.withOwner(id, read)
+  }
+
+  withHistoricalReads<T>(read: () => T): T {
+    return this.withOwner(historicalOwner, read)
+  }
+
+  /** Rereads all restored lineage, dropping facts only chats no longer restored had needed. */
+  rereadHistory<T>(read: () => T): T {
+    const previous = this.owned.get(historicalOwner)
+    this.owned.delete(historicalOwner)
+    this.untracked = []
+    try {
+      return this.withHistoricalReads(read)
+    } finally {
+      const untracked = this.untracked
+      this.untracked = undefined
+      this.track(untracked, true)
+      const current = this.owned.get(historicalOwner)
+      for (const key of previous ?? []) {
+        if (!current?.has(key)) {
+          this.disown(key, historicalOwner)
+        }
+      }
+    }
+  }
+
+  private withOwner<T>(id: FactOwner, read: () => T): T {
     const previous = this.owner
     this.owner = id
     try {
@@ -156,7 +198,7 @@ export class OrchestrationProjectionFacts {
     valueDependencies?: (value: T) => readonly string[]
   ): T {
     let fact = this.facts.get(key)
-    if (!this.owner || !this.candidates.has(this.owner)) {
+    if (!this.owner || (this.owner !== historicalOwner && !this.candidates.has(this.owner))) {
       return read()
     }
     if (!fact) {
@@ -166,8 +208,8 @@ export class OrchestrationProjectionFacts {
       this.facts.set(key, fact)
       for (const dependency of dependencies) {
         const keys = this.dependencies.get(dependency) ?? new Set()
-        if (keys.size === 0 && !this.transient) {
-          trackProjectionKey(this.orchestration, dependency, true)
+        if (keys.size === 0) {
+          this.track([dependency], true)
         }
         keys.add(key)
         this.dependencies.set(dependency, keys)
@@ -179,6 +221,18 @@ export class OrchestrationProjectionFacts {
     this.owned.set(this.owner, keys)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each concrete domain key is written by one typed read function.
     return fact.value as T
+  }
+
+  has(key: string): boolean {
+    return this.facts.has(key)
+  }
+
+  private track(keys: readonly string[], retained: boolean): void {
+    if (retained && this.untracked) {
+      this.untracked.push(...keys)
+    } else if (!this.transient && keys.length > 0) {
+      trackProjectionKeys(this.orchestration, keys, retained)
+    }
   }
 
   private forget(key: string): void {
@@ -194,23 +248,25 @@ export class OrchestrationProjectionFacts {
       keys?.delete(key)
       if (keys?.size === 0) {
         this.dependencies.delete(dependency)
-        if (!this.transient) {
-          trackProjectionKey(this.orchestration, dependency, false)
-        }
+        this.track([dependency], false)
       }
     }
     this.facts.delete(key)
   }
 
-  private release(id: string): void {
+  private release(id: FactOwner): void {
     for (const key of this.owned.get(id) ?? []) {
-      const fact = this.facts.get(key)
-      fact?.owners.delete(id)
-      if (fact?.owners.size === 0) {
-        this.forget(key)
-      }
+      this.disown(key, id)
     }
     this.owned.delete(id)
+  }
+
+  private disown(key: string, owner: FactOwner): void {
+    const fact = this.facts.get(key)
+    fact?.owners.delete(owner)
+    if (fact?.owners.size === 0) {
+      this.forget(key)
+    }
   }
 
   private reset(): void {

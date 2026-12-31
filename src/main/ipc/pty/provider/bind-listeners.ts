@@ -12,11 +12,14 @@ import {
 } from '../../../providers/pty/local-provider-listeners'
 import { localProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from './state-cleanup'
-import { providerSnapshotRequiredPtys, visibleRendererPtys } from '../delivery/visibility-state'
-import { markPtyEscapeBoundaryUnknown } from '../delivery/pty-escape-boundary'
+import {
+  providerSnapshotRequiredPtys,
+  visibleRendererPtys
+} from '../../../pty/delivery/visibility-state'
+import { markPtyEscapeBoundaryUnknown } from '../../../pty/delivery/pty-escape-boundary'
 import { discardPendingPtyDataAcrossGap } from '../delivery/accept'
 import { invalidateHiddenRendererPtyTail } from '../delivery/hidden-transition'
-import { releaseWithheldHiddenDropMarker } from '../delivery/pty-hidden-delivery-gate'
+import { releaseWithheldHiddenDropMarker } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import type { PtyIpcSession } from '../session'
 import { publishPtyEndpointLoss } from '../../../runtime/terminal/pty-endpoint-loss-signal'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
@@ -72,7 +75,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         session.sendModelRestoreNeededMarker(
           payload.id,
           'hidden-drop',
-          session.runtime?.getPtyOutputSequence(payload.id)
+          session.runtime?.parts.output.getPtyOutputSequence(payload.id)
         )
         return
       }
@@ -85,7 +88,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
     localProvider.onData((payload) => {
       const rawLength = payload.sequenceChars ?? payload.data.length
       const outputSeq = payload.runtimeFed
-        ? session.runtime?.getPtyOutputSequence(payload.id)
+        ? session.runtime?.parts.output.getPtyOutputSequence(payload.id)
         : session.runtime?.parts.ingestion.onPtyData(
             payload.id,
             payload.data,
@@ -105,7 +108,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       if (
         payload.hostLost &&
         !payload.incarnationId &&
-        session.runtime?.isPtyRegistrationPending(payload.id)
+        session.runtime?.parts.registry.isPtyRegistrationPending(payload.id)
       ) {
         return
       }
@@ -114,7 +117,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
-        ? session.runtime?.intentionalPtyStops?.mark(
+        ? session.runtime?.parts.records.intentionalPtyStops.mark(
             payload.id,
             'replaced',
             payload.incarnationId ?? null
@@ -130,9 +133,9 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
-            session.runtime?.markPtyStopRequested(payload.id)
+            session.runtime?.parts.ptyHost.markPtyStopRequested(payload.id)
           }
-          session.runtime?.onPtyExit(payload.id, payload.code, payload.incarnationId, {
+          session.runtime?.parts.exits.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,
             ...(viewShown ? { viewShown } : {}),
             ...(payload.cause ? { cause: payload.cause } : {}),
@@ -150,7 +153,8 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           ...(payload.incarnationId ? { incarnationId: payload.incarnationId } : {}),
           ...(payload.hostLost && !payload.hostStopping && !wasWslBridgePty
             ? { hostLost: true }
-            : {})
+            : {}),
+          ...(payload.hostStopping ? { hostStopping: true } : {})
         })
       } finally {
         settleRestartStop?.(true)

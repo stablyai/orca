@@ -2,16 +2,16 @@ import {
   SETUP_COMPLETE_MESSAGE,
   SETUP_FAILED_MESSAGE_PREFIX,
   SETUP_WAIT_TIMEOUT_MESSAGE
-} from '../../../../../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { stripAnsiEscapeSequences } from '../../../../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import type { TerminalOutputPart } from '../../../../../../terminal/output/terminal-output-part'
 import {
   waitWatchingForAgentExit,
   type LaunchedAgentReadinessRuntime
 } from '../../../../../../terminal/wait/launched-agent-composer-readiness'
 import type { WorkerReadinessWaitArgs } from './worker-start-background-readiness'
 
-export type SetupEnd = { at: number; failed: boolean }
+type SetupEnd = { at: number; failed: boolean }
 
 /** When a wait-for-setup pane's wrapper printed that Setup ended, watched from the agent's launch so
  *  later agent output can't push the line out of the pane's recent bytes. */
@@ -38,7 +38,7 @@ const AGENT_PAINT_CARRY = 4096
 const VISIBLE_CHARACTER_RE = /[^\s\u0000-\u001f\u007f-\u009f]/
 
 export function watchSetupEnd(
-  runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
+  output: Pick<TerminalOutputPart, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>,
   ptyId: string
 ): SetupEndWatch {
   let end: SetupEnd | null = null
@@ -88,8 +88,8 @@ export function watchSetupEnd(
       handOff()
     }
   }
-  unsubscribe = runtime.subscribeToTerminalData(ptyId, scan)
-  scan(runtime.readRecentTerminalOutput(ptyId) ?? '')
+  unsubscribe = output.subscribeToTerminalData(ptyId, scan)
+  scan(output.readRecentTerminalOutput(ptyId) ?? '')
   return {
     ended: () => end,
     onEnd: (next) => {
@@ -153,7 +153,7 @@ function holdUntilHandOff(
   signal.addEventListener('abort', () => resolve(false), { once: true, signal: stop.signal })
   // An exit is the readiness wait's to report. Why outlivesRenderer: a window closing or reloading
   // must not read as the wrapper handing over; a failed exit wait keeps the hold.
-  runtime
+  runtime.parts.input
     .waitForTerminal(terminalHandle, {
       condition: 'exit',
       signal: stop.signal,

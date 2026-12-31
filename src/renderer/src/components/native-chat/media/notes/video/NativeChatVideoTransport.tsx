@@ -12,8 +12,8 @@ import {
 import type { useNativeChatVideoNotes } from './use-native-chat-video-notes'
 
 /** Play/Pause, the time, a position slider with a tick at each noted frame, and speed. `canMove`
- *  refuses playing or seeking while a note on the shown frame isn't added yet; it says why. A seek
- *  that comes within a tick of a noted frame lands on it. */
+ *  refuses playing or seeking while a frame is captured or the notes are being added. A seek that
+ *  comes within a tick of a noted frame lands on it. */
 export function NativeChatVideoTransport({
   video
 }: {

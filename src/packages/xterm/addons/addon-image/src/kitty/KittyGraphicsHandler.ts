@@ -465,13 +465,15 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       this._sendResponse(id, 'ENOENT:image not found', cmd.quiet ?? 0, cmd.placementId);
       return true;
     }
-    const result = cmd.unicodePlaceholder === 1
-      ? this._placeVirtual(image, cmd)
-      : this._displayImage(image, cmd);
-    return result.then(success => {
+    const respond = (success: boolean): boolean => {
       this._sendResponse(id, success ? 'OK' : 'EINVAL:image rendering failed', cmd.quiet ?? 0, cmd.placementId);
       return true;
-    });
+    };
+    if (cmd.unicodePlaceholder === 1) return this._placeVirtual(image, cmd).then(respond);
+    // Orca: a TUI moves its images on every scroll step, so only the first move may wait for a decode.
+    return image.bitmap
+      ? respond(this._displayBitmap(image, image.bitmap, cmd))
+      : this._decodeAndDisplay(image, cmd, true).then(respond);
   }
 
   private _handleTransmit(cmd: IKittyCommand, bytes: Uint8Array, decodeError: boolean, retainVirtual = false): boolean {
@@ -512,7 +514,7 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
     if (image) {
       const result = virtual
         ? this._placeVirtual(image, cmd, true)
-        : this._displayImage(image, cmd);
+        : this._decodeAndDisplay(image, cmd);
       if (cmd.id !== undefined) {
         return result.then(success => {
           this._sendResponse(id, success ? 'OK' : 'EINVAL:image rendering failed', cmd.quiet ?? 0);
@@ -615,37 +617,30 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
 
   // Image display
 
-  private _displayImage(image: IKittyImageData, cmd: IKittyCommand): Promise<boolean> {
-    return this._decodeAndDisplay(image, cmd)
-      .then(() => true)
-      .catch(() => false);
+  private async _decodeAndDisplay(image: IKittyImageData, cmd: IKittyCommand, keepBitmap = false): Promise<boolean> {
+    const generation = this._generation;
+    let bitmap: ImageBitmap;
+    try {
+      bitmap = await this._createBitmap(image);
+    } catch {
+      return false;
+    }
+    if (generation !== this._generation) {
+      bitmap.close();
+      return false;
+    }
+    if (keepBitmap) this._kittyStorage.keepBitmap(image, bitmap);
+    return this._displayBitmap(image, bitmap, cmd);
   }
 
-  private async _decodeAndDisplay(image: IKittyImageData, cmd: IKittyCommand): Promise<void> {
-    const generation = this._generation;
-    let bitmap: ImageBitmap | undefined = await this._createBitmap(image);
-
+  // Takes ownership of `source` unless it is the bitmap kept for `image`.
+  private _displayBitmap(image: IKittyImageData, source: ImageBitmap, cmd: IKittyCommand): boolean {
+    let placed: ImageBitmap | undefined;
     try {
-      if (generation !== this._generation) throw new Error('image decode canceled');
-      const cropped = this._cropImage(bitmap, cmd);
-      bitmap = cropped instanceof Promise ? await cropped : cropped;
-
       const cw = this._renderer.dimensions?.css.cell.width || CELL_SIZE_DEFAULT.width;
       const ch = this._renderer.dimensions?.css.cell.height || CELL_SIZE_DEFAULT.height;
-      let { cols: imgCols, rows: imgRows } = this._placementGrid(bitmap, cmd, cw, ch);
-
-      let w = bitmap.width;
-      let h = bitmap.height;
-
-      // Scale bitmap to fit placement rectangle when c/r are specified
-      if (cmd.columns !== undefined || cmd.rows !== undefined) {
-        w = Math.round(imgCols * cw);
-        h = Math.round(imgRows * ch);
-      }
-
-      if (w * h > this._opts.pixelLimit) {
-        throw new Error('image exceeds pixel limit');
-      }
+      placed = this._renderPlacement(source, cmd, cw, ch, source === image.bitmap);
+      const imgCols = cmd.columns ?? Math.ceil(placed.width / cw);
 
       // Save cursor position before addImage modifies it
       const buffer = this._coreTerminal._core.buffer;
@@ -657,53 +652,9 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       // When z<0 we always use the bottom layer even without allowTransparency —
       // the image will simply be hidden behind the opaque text background, which
       // is the correct behavior (client asked for "behind text").
-      const wantsBottom = cmd.zIndex !== undefined && cmd.zIndex < 0;
-      const layer: ImageLayer = wantsBottom ? 'bottom' : 'top';
-
-      if (w !== bitmap.width || h !== bitmap.height) {
-        const scaled = await createImageBitmap(bitmap, { resizeWidth: w, resizeHeight: h });
-        bitmap.close();
-        bitmap = scaled;
-      }
-
-      // Per spec: X/Y are pixel offsets within the first cell, so clamp to cell dimensions
-      const xOffset = Math.min(Math.max(0, cmd.xOffset ?? 0), cw - 1);
-      const yOffset = Math.min(Math.max(0, cmd.yOffset ?? 0), ch - 1);
-      if (xOffset !== 0 || yOffset !== 0) {
-        // Per spec: X/Y is not added to c/r area. When c/r are explicit, the
-        // total placement area remains c*cw × r*ch pixels and the offset image
-        // is clipped to fit. When c/r are unset, the padded canvas determines
-        // the natural cell dimensions.
-        const canvasW = (cmd.columns !== undefined) ? Math.round(imgCols * cw) : bitmap.width + xOffset;
-        const canvasH = (cmd.rows !== undefined) ? Math.round(imgRows * ch) : bitmap.height + yOffset;
-        const offsetCanvas = ImageRenderer.createCanvas(window.document, canvasW, canvasH);
-        const offsetCtx = offsetCanvas.getContext('2d');
-        if (!offsetCtx) {
-          throw new Error('Failed to create offset canvas context');
-        }
-        offsetCtx.drawImage(bitmap, xOffset, yOffset);
-
-        const offsetBitmap = await createImageBitmap(offsetCanvas);
-        offsetCanvas.width = offsetCanvas.height = 0;
-        bitmap.close();
-        bitmap = offsetBitmap;
-        w = bitmap.width;
-        h = bitmap.height;
-        if (w * h > this._opts.pixelLimit) {
-          throw new Error('image exceeds pixel limit');
-        }
-        if (cmd.columns === undefined) {
-          imgCols = Math.ceil(bitmap.width / cw);
-        }
-        if (cmd.rows === undefined) {
-          imgRows = Math.ceil(bitmap.height / ch);
-        }
-      }
-
-      if (generation !== this._generation) throw new Error('image decode canceled');
       const zIndex = cmd.zIndex ?? 0;
-      this._kittyStorage.addImage(image.id, bitmap, layer, zIndex, cmd.placementId ?? 0);
-      bitmap = undefined;  // ownership transferred to storage
+      const layer: ImageLayer = zIndex < 0 ? 'bottom' : 'top';
+      this._kittyStorage.addImage(image.id, placed, layer, zIndex, cmd.placementId ?? 0);
 
       // Kitty cursor movement
       // Per spec: cursor placed at first column after last image column,
@@ -719,14 +670,74 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
         // addImage already positioned cursor on the last row via lineFeeds
         buffer.x = Math.min(savedX + imgCols, this._coreTerminal.cols);
       }
-    } catch (e) {
-      bitmap?.close();
-      throw e;
+      return true;
+    } catch {
+      placed?.close();
+      return false;
+    } finally {
+      if (source !== placed && source !== image.bitmap) source.close();
     }
+  }
+
+  // Crop, scale and offset in one synchronous draw. Returns `source` itself when nothing changes and it is not shared.
+  private _renderPlacement(source: ImageBitmap, cmd: IKittyCommand, cw: number, ch: number, shared: boolean): ImageBitmap {
+    const crop = this._sourceRect(source, cmd);
+    let w = crop.width;
+    let h = crop.height;
+
+    // Scale bitmap to fit placement rectangle when c/r are specified
+    if (cmd.columns !== undefined || cmd.rows !== undefined) {
+      const { cols, rows } = this._placementGrid(crop, cmd, cw, ch);
+      w = this._cellsToPixels(cols, cw);
+      h = this._cellsToPixels(rows, ch);
+    }
+
+    // Per spec: X/Y are pixel offsets within the first cell, so clamp to cell dimensions
+    const xOffset = Math.min(Math.max(0, cmd.xOffset ?? 0), cw - 1);
+    const yOffset = Math.min(Math.max(0, cmd.yOffset ?? 0), ch - 1);
+    // Per spec: X/Y is not added to c/r area. When c/r are explicit, the
+    // total placement area remains c*cw × r*ch pixels and the offset image
+    // is clipped to fit. When c/r are unset, the padded canvas determines
+    // the natural cell dimensions.
+    const canvasW = Math.floor(cmd.columns !== undefined ? w : w + xOffset);
+    const canvasH = Math.floor(cmd.rows !== undefined ? h : h + yOffset);
+    if (canvasW * canvasH > this._opts.pixelLimit) {
+      throw new Error('image exceeds pixel limit');
+    }
+
+    const unchanged = xOffset === 0 && yOffset === 0
+      && crop.width === source.width && crop.height === source.height && w === source.width && h === source.height;
+    if (unchanged && !shared) return source;
+
+    const canvas = new OffscreenCanvas(canvasW, canvasH);
+    // Orca: keep placed pixels out of GPU memory, where a GPU process restart would blank them for good.
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) {
+      throw new Error('Failed to create placement canvas context');
+    }
+    ctx.drawImage(source, crop.x, crop.y, crop.width, crop.height, xOffset, yOffset, w, h);
+    return canvas.transferToImageBitmap();
+  }
+
+  // Whole pixels that span exactly `cells` cells; rounding up would claim one cell too many.
+  private _cellsToPixels(cells: number, cellSize: number): number {
+    const pixels = Math.floor(cells * cellSize);
+    return Math.ceil(pixels / cellSize) > cells ? pixels - 1 : pixels;
   }
 
   // Keep the uncropped path synchronous to preserve its parser scheduling.
   private _cropImage(bitmap: ImageBitmap, cmd: IKittyCommand): ImageBitmap | Promise<ImageBitmap> {
+    const { x, y, width, height } = this._sourceRect(bitmap, cmd);
+    if (width !== bitmap.width || height !== bitmap.height) {
+      return createImageBitmap(bitmap, x, y, width, height).then(cropped => {
+        bitmap.close();
+        return cropped;
+      });
+    }
+    return bitmap;
+  }
+
+  private _sourceRect(bitmap: ImageBitmap, cmd: IKittyCommand): { x: number; y: number; width: number; height: number } {
     const cropX = Math.max(0, cmd.x ?? 0);
     const cropY = Math.max(0, cmd.y ?? 0);
     const cropW = cmd.sourceWidth || (bitmap.width - cropX);
@@ -741,17 +752,11 @@ export class KittyGraphicsHandler implements IApcHandler, IResetHandler, IDispos
       throw new Error('invalid source rectangle');
     }
 
-    if (cropX !== 0 || cropY !== 0 || finalCropW !== bitmap.width || finalCropH !== bitmap.height) {
-      return createImageBitmap(bitmap, cropX, cropY, finalCropW, finalCropH).then(cropped => {
-        bitmap.close();
-        return cropped;
-      });
-    }
-    return bitmap;
+    return { x: cropX, y: cropY, width: finalCropW, height: finalCropH };
   }
 
   // An omitted grid dimension follows the source aspect ratio.
-  private _placementGrid(bitmap: ImageBitmap, cmd: IKittyCommand, cw: number, ch: number): { cols: number; rows: number } {
+  private _placementGrid(bitmap: { width: number; height: number }, cmd: IKittyCommand, cw: number, ch: number): { cols: number; rows: number } {
     if (cmd.columns !== undefined && cmd.rows !== undefined) {
       return { cols: cmd.columns, rows: cmd.rows };
     }

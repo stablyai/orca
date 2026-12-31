@@ -1,7 +1,7 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveZcodePlanCredential } from '../full-cycle-start-state'
 import type { ZcodePlanConfigResolver, ZcodePlanResolvedConfig } from '../service-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { pendingOrDisabledSnapshot, type SiblingProviderHost } from './sibling-provider-host'
 import { UsageConfigGeneration } from './usage-config-generation'
 

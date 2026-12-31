@@ -21,7 +21,7 @@ import { recomputeOn } from '@/lib/recompute-on'
 import {
   isMarkdownCarouselLanguage,
   parseMarkdownImageCarousel
-} from '../../../../../../shared/markdown/markdown-carousel'
+} from '#shared/markdown/markdown-carousel'
 import {
   getRichMarkdownImageResolverContextVersion,
   readRichMarkdownImageResolverContext,
@@ -201,7 +201,7 @@ export function RichMarkdownCodeBlock({
           <Copy size={14} />
         )}
       </button>
-      <NodeViewContent<'pre'> as="pre" />
+      <NodeViewContent<'pre'> as="pre" spellCheck={false} />
       {/* Keep Mermaid and carousel source editable; the rendered view below is read-only output. */}
       {isMermaid && node.textContent.trim() && (
         <div contentEditable={false} className="mermaid-preview">

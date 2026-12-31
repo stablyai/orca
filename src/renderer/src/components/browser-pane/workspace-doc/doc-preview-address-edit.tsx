@@ -4,7 +4,7 @@ import BrowserAddressBar from '@/components/browser-pane/assemble-chrome/address
 import { resolveBrowserAddressBarSubmission } from '@/components/browser-pane/navigate/browser-address-bar-navigation'
 import { translate } from '@/i18n/i18n'
 import { convertBrowserPageToWorkspaceDoc } from '@/lib/browser/documents/file-preview-page-conversion'
-import { resolveWorkspaceDocAddressTarget } from '@/lib/browser/documents/workspace-doc-address-input'
+import { resolveTypedWorkspaceDocAddress } from '@/lib/browser/documents/workspace-doc-address-input'
 import { findWorkspaceShowingDoc } from '@/lib/browser/documents/workspace-doc-tab-lookup'
 import { useAppStore } from '@/store/index'
 import { isAbsoluteFilesystemPathInput } from '../../../../../shared/browser/navigation/browser-file-path-url'
@@ -14,6 +14,7 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForLocalPlatform
 } from '../../../../../shared/file-access/cross-platform-path'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import { DocPreviewDocumentChip } from './doc-preview-document-chip'
 import type { DocPreviewDocumentIdentity } from './doc-preview-document-identity'
 
@@ -81,7 +82,7 @@ export function DocPreviewAddressEdit({
       if (query === editableAddress || query === identity.absolutePath) {
         return true
       }
-      const trimmed = query.trim()
+      const trimmed = withoutPastedWindowsPathWrapping(query.trim())
       return isExplicitRelativeDocPath(trimmed) || isAbsoluteFilesystemPathInput(trimmed)
     },
     [editableAddress, identity.absolutePath]
@@ -117,9 +118,11 @@ export function DocPreviewAddressEdit({
         toast.error(
           translate(
             'auto.components.browser.pane.BrowserPane.fileUrlUnsupported',
-            'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
+            'This browser tab cannot open local files. Use "Open in Orca Browser" on the file instead.'
           )
         )
+        // A pick blurs the bar; refocus so a refused one keeps the typed address.
+        inputRef.current?.focus()
         return
       }
       const converted = useAppStore.getState().convertBrowserPage(previewId, { kind: 'web', url })
@@ -137,16 +140,9 @@ export function DocPreviewAddressEdit({
       onReload()
       return
     }
-    const trimmed = typed.trim()
-    const isExplicitRelative = isExplicitRelativeDocPath(trimmed)
-    // Normalize Windows' leading .\ to ./ while keeping interior separators for joinPath.
-    const normalizedDocInput = trimmed.startsWith('.\\') ? `./${trimmed.slice(2)}` : typed
+    const isExplicitRelative = isExplicitRelativeDocPath(typed.trim())
     // Workspace paths retarget the preview or activate the document’s existing tab.
-    const docTarget = resolveWorkspaceDocAddressTarget(
-      useAppStore.getState(),
-      worktreeId,
-      normalizedDocInput
-    )
+    const docTarget = resolveTypedWorkspaceDocAddress(useAppStore.getState(), worktreeId, typed)
     if (docTarget.status === 'workspace-doc') {
       if (isSameWorkspaceDocTarget(docTarget.docLocation, worktreeId, identity.absolutePath)) {
         exitEdit()

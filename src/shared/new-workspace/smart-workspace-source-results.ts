@@ -89,7 +89,8 @@ export function getBranchSearchRequest({
   selectedRepoId,
   query,
   limit,
-  excludedCount = 0
+  excludedCount = 0,
+  listsBranches = false
 }: {
   branchesEnabled?: boolean
   disabled: boolean
@@ -99,6 +100,8 @@ export function getBranchSearchRequest({
   query: string
   limit: number
   excludedCount?: number
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
 }): { repoId: string; query: string; limit: number } | null {
   if (
     branchesEnabled === false ||
@@ -110,8 +113,7 @@ export function getBranchSearchRequest({
     return null
   }
   const trimmedQuery = query.trim()
-  const shouldSearchBranches = mode === 'branches' || (mode === 'smart' && trimmedQuery.length > 0)
-  if (!shouldSearchBranches) {
+  if (mode !== 'branches' && (mode !== 'smart' || (!listsBranches && trimmedQuery === ''))) {
     return null
   }
   const fetchLimit = Math.min(limit + Math.max(0, excludedCount), REPO_SEARCH_REFS_MAX_LIMIT)
@@ -208,6 +210,7 @@ export function buildSmartWorkspaceSourceRows({
   linearAvailable,
   linearIssues,
   linearUrlIntentOwnsResults = false,
+  listsBranches = false,
   mode,
   resultLimit,
   value
@@ -225,6 +228,8 @@ export function buildSmartWorkspaceSourceRows({
   linearAvailable: boolean
   linearIssues: LinearIssueSourceInput
   linearUrlIntentOwnsResults?: boolean
+  /** Smart mode lists branches before anything is typed. */
+  listsBranches?: boolean
   mode: SmartNameMode
   resultLimit: number
   value: string
@@ -279,7 +284,8 @@ export function buildSmartWorkspaceSourceRows({
       }))
     )
   }
-  const shouldShowBranches = mode === 'branches' || (mode === 'smart' && trimmed.length > 0)
+  const shouldShowBranches =
+    mode === 'branches' || (mode === 'smart' && (listsBranches || trimmed.length > 0))
   if (shouldShowBranches) {
     const branchExactMatch =
       Boolean(excludedBranchNames?.has(trimmed)) ||
@@ -287,12 +293,11 @@ export function buildSmartWorkspaceSourceRows({
     if (trimmed && mode === 'branches' && !branchExactMatch) {
       nextRows.push({ kind: 'create-branch', value: 'create-branch', name: trimmed })
     }
-    const visibleBranches = excludedBranchNames?.size
-      ? branches.filter(
-          (b) =>
-            !(b.refName.startsWith('refs/heads/') && excludedBranchNames.has(b.localBranchName))
-        )
-      : branches
+    const visibleBranches = branches
+      .filter(
+        (b) => !(b.refName.startsWith('refs/heads/') && excludedBranchNames?.has(b.localBranchName))
+      )
+      .slice(0, resultLimit)
     const labels = branchRefLabels(visibleBranches.map((b) => b.refName))
     for (const b of visibleBranches) {
       const label = labels.get(b.refName)
@@ -318,5 +323,6 @@ export function buildSmartWorkspaceSourceRows({
   if (mode === 'jira') {
     nextRows.push(...jiraIssues.map(toJiraSourceRow))
   }
-  return nextRows.slice(0, resultLimit + 1)
+  // Each source is limited on its own: one shared limit let a full GitHub page hide every branch.
+  return nextRows
 }

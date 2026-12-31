@@ -1,10 +1,14 @@
 import { ASSIGNMENT_LIMITS } from '@orca-cloud/relay-contract'
 import type { RelayRegion } from '@orca-cloud/relay-contract/relay-regions'
 import type { RelayAssignment } from './assignment/assignment-types.js'
-import { lockedSelector, registerExistingOnlyCell, requireSelectorMatchesAdmission } from './cell/admission/cell-admission-selector.js'
+import {
+  lockedSelector,
+  registerExistingOnlyCell,
+  requireSelectorMatchesAdmission
+} from './cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from './database/database.js'
 import { isPostgresPoolAcquireFailure } from './database/postgres-pool-pressure.js'
-import type { EdgeAssignmentFailureCause } from './observability/relay-observability.js'
+import type { EdgeAssignmentFailureCause } from './observability/relay-runtime-observer.js'
 import {
   EDGE_ADMIN_LOCKED_TIMEOUT_MS,
   EdgeAdminUnavailableError,
@@ -21,6 +25,7 @@ import {
   EDGE_EXPORT_SKIP_AFTER_MS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   ExportedDeviceSchema,
   deviceRow,
   integer,
@@ -36,6 +41,7 @@ export {
   EDGE_MOVE_BUSY_RETRY_AFTER_SECONDS,
   EdgeMoveBusyError,
   EdgeMoveDeferredError,
+  EdgeOwnerConflictError,
   edgeCohortBucket,
   inEdgeCohort,
   mapEpochFloor,
@@ -121,7 +127,9 @@ export class EdgeAssignments {
       // lock serializes concurrent seeds, and the insert below tolerates a lost race anyway.
       const selector = await lockedSelector(transaction)
       const existing = (
-        await transaction.query(`SELECT cell_url FROM relay_cells WHERE cell_id = ?`, [EDGE_CELL_ID])
+        await transaction.query(`SELECT cell_url FROM relay_cells WHERE cell_id = ?`, [
+          EDGE_CELL_ID
+        ])
       )[0]
       if (!existing) {
         // Refuse to add to a selector that already drifted; the roll that owns it must settle first.
@@ -135,11 +143,10 @@ export class EdgeAssignments {
           [EDGE_CELL_ID, this.config.cellUrl, now, now]
         )
       } else if (text(existing, 'cell_url') !== this.config.cellUrl) {
-        await transaction.query(`UPDATE relay_cells SET cell_url = ?, updated_at = ? WHERE cell_id = ?`, [
-          this.config.cellUrl,
-          now,
-          EDGE_CELL_ID
-        ])
+        await transaction.query(
+          `UPDATE relay_cells SET cell_url = ?, updated_at = ? WHERE cell_id = ?`,
+          [this.config.cellUrl, now, EDGE_CELL_ID]
+        )
       }
       await registerExistingOnlyCell(transaction, EDGE_CELL_ID, now)
     })
@@ -150,7 +157,9 @@ export class EdgeAssignments {
   // anything. The director's liveness rule would otherwise read the edge row as "no answer" and
   // re-place the host on a cell it is not connected to.
   async edgeAssignment(identity: Identity): Promise<RelayAssignment | null> {
-    if (!this.seeded) { return null }
+    if (!this.seeded) {
+      return null
+    }
     const row = (
       await this.database.query(
         `SELECT cell_id, assignment_epoch, lease_expires_at FROM relay_assignments
@@ -158,13 +167,19 @@ export class EdgeAssignments {
         [identity.userId, identity.relayHostId]
       )
     )[0]
-    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) { return null }
+    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) {
+      return null
+    }
     return this.answer(identity, integer(row, 'assignment_epoch'), integer(row, 'lease_expires_at'))
   }
 
   // The host's own ask: moves its row to the edge, minting a strictly newer epoch only when the cell
   // changes (phones accept a move only with a newer epoch; re-asks must not flap the epoch).
-  async moveToEdge(identity: Identity, mapFloor: number, region?: RelayRegion): Promise<RelayAssignment> {
+  async moveToEdge(
+    identity: Identity,
+    mapFloor: number,
+    region?: RelayRegion
+  ): Promise<RelayAssignment> {
     const now = this.now()
     const leaseExpiresAt = now + ASSIGNMENT_LIMITS.activityLeaseMs
     return await this.database.transaction(async (transaction) => {
@@ -176,7 +191,9 @@ export class EdgeAssignments {
           { failIfUnavailable: true }
         )
       } catch (error) {
-        if (error instanceof Error && error.message === 'database_lock_unavailable') { throw new EdgeMoveBusyError('lock_held') }
+        if (error instanceof Error && error.message === 'database_lock_unavailable') {
+          throw new EdgeMoveBusyError('lock_held')
+        }
         throw error
       }
       const row = rows[0]
@@ -205,8 +222,14 @@ export class EdgeAssignments {
             [identity.userId, identity.relayHostId]
           )
         )[0]
-        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) { throw new EdgeMoveBusyError('insert_race') }
-        return this.answer(identity, integer(winner, 'assignment_epoch'), integer(winner, 'lease_expires_at'))
+        if (!winner || text(winner, 'cell_id') !== EDGE_CELL_ID) {
+          throw new EdgeMoveBusyError('insert_race')
+        }
+        return this.answer(
+          identity,
+          integer(winner, 'assignment_epoch'),
+          integer(winner, 'lease_expires_at')
+        )
       }
       if (text(row, 'cell_id') === EDGE_CELL_ID) {
         await transaction.query(
@@ -216,7 +239,9 @@ export class EdgeAssignments {
         )
         return this.answer(identity, integer(row, 'assignment_epoch'), leaseExpiresAt)
       }
-      if (requestUnits(row) > 0) { throw new EdgeMoveDeferredError('units_held') }
+      if (requestUnits(row) > 0) {
+        throw new EdgeMoveDeferredError('units_held')
+      }
       const epoch = Math.max(integer(row, 'assignment_epoch'), mapFloor) + 1
       await transaction.query(
         `UPDATE relay_assignments
@@ -239,14 +264,17 @@ export class EdgeAssignments {
 
   // Pushes the row just written (epoch `epoch`, still uncommitted) with the host's devices. An edge
   // that already holds a newer or different epoch (an earlier push whose move never committed)
-  // names it; the row is re-minted above it once. Any failure rolls the move back (503, retry).
+  // names it; the row is re-minted above it once. Any failure rolls the move back (503, retry), as
+  // does another account holding the host (403, final).
   private async pushOnto(
     transaction: RelayDatabase,
     identity: Identity,
     epoch: number,
     region: RelayRegion | undefined
   ): Promise<number> {
-    if (!this.admin) { return epoch }
+    if (!this.admin) {
+      return epoch
+    }
     const devices = (
       await transaction.query(
         `SELECT ${DEVICE_COLUMNS.join(', ')} FROM relay_devices
@@ -266,10 +294,17 @@ export class EdgeAssignments {
           locationHint: edgeLocationHint(region)
         })
       } catch (error) {
-        if (error instanceof EdgeAdminUnavailableError) { throw new EdgeMoveDeferredError('push_failed') }
+        if (error instanceof EdgeAdminUnavailableError) {
+          throw new EdgeMoveDeferredError('push_failed')
+        }
         throw error
       }
-      if (result.outcome === 'applied' || result.outcome === 'unchanged') { return assignmentEpoch }
+      if (result.outcome === 'applied' || result.outcome === 'unchanged') {
+        return assignmentEpoch
+      }
+      if (result.outcome === 'owner_conflict') {
+        throw new EdgeOwnerConflictError()
+      }
       assignmentEpoch = Math.max(assignmentEpoch, result.assignmentEpoch) + 1
       await transaction.query(
         `UPDATE relay_assignments SET assignment_epoch = ? WHERE user_id = ? AND relay_host_id = ?`,
@@ -282,8 +317,12 @@ export class EdgeAssignments {
   // A push made under the row lock. Past EDGE_LOCKED_CALLS_MAX in flight the move is deferred at
   // once rather than adding another row lock held on a slow edge.
   private async lockedAssign(body: EdgeAssignBody): Promise<EdgeAssignResult> {
-    if (!this.admin) { throw new Error('relay_edge_admin_missing') }
-    if (this.lockedCalls >= EDGE_LOCKED_CALLS_MAX) { throw new EdgeMoveDeferredError('edge_busy') }
+    if (!this.admin) {
+      throw new Error('relay_edge_admin_missing')
+    }
+    if (this.lockedCalls >= EDGE_LOCKED_CALLS_MAX) {
+      throw new EdgeMoveDeferredError('edge_busy')
+    }
     this.lockedCalls += 1
     try {
       return await this.admin.assign(body, { timeoutMs: EDGE_ADMIN_LOCKED_TIMEOUT_MS })
@@ -294,41 +333,65 @@ export class EdgeAssignments {
 
   // A host on the edge is about to be placed elsewhere (cohort off, rollback): first take its
   // devices back. The edge refuses while the desktop is connected and otherwise freezes the host
-  // (30 s), so nothing changes after the snapshot. Returns false when the host is not on the edge.
+  // (30 s), so nothing changes after the snapshot. Returns false when the edge
+  // does not hold the host for this account.
   async leaveEdge(identity: Identity): Promise<boolean> {
-    if (!this.seeded || !this.admin) { return false }
+    if (!this.seeded || !this.admin) {
+      return false
+    }
     const row = (
       await this.database.query(
         `SELECT cell_id FROM relay_assignments WHERE user_id = ? AND relay_host_id = ?`,
         [identity.userId, identity.relayHostId]
       )
     )[0]
-    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) { return false }
+    if (!row || text(row, 'cell_id') !== EDGE_CELL_ID) {
+      return false
+    }
     // The edge is known dead (director/edge.json): no export to wait for.
-    if (this.config.control?.().mode === 'down') { return await this.skipExport(identity, 'mode_down') }
+    if (this.config.control?.().mode === 'down') {
+      return await this.skipExport(identity, 'mode_down')
+    }
     let exported
     try {
-      exported = await this.admin.exportHost(identity.relayHostId)
+      exported = await this.admin.exportHost(identity)
     } catch (error) {
-      if (!(error instanceof EdgeAdminUnavailableError)) { throw error }
+      if (!(error instanceof EdgeAdminUnavailableError)) {
+        throw error
+      }
       const now = this.now()
       // Only continuous failures count: a gap longer than EDGE_EXPORT_FAILURE_GAP_MS (desktops retry
       // every 2 s) starts the clock again, so one old failure cannot skip an export on its own.
-      if (this.exportLastFailureAt === undefined || now - this.exportLastFailureAt > EDGE_EXPORT_FAILURE_GAP_MS) {
+      if (
+        this.exportLastFailureAt === undefined ||
+        now - this.exportLastFailureAt > EDGE_EXPORT_FAILURE_GAP_MS
+      ) {
         this.exportFailingSince = now
       }
       this.exportLastFailureAt = now
       const failingForMs = now - (this.exportFailingSince ?? now)
-      if (failingForMs < (this.config.exportSkipAfterMs ?? EDGE_EXPORT_SKIP_AFTER_MS)) { throw new EdgeMoveBusyError('export_unavailable') }
+      if (failingForMs < (this.config.exportSkipAfterMs ?? EDGE_EXPORT_SKIP_AFTER_MS)) {
+        throw new EdgeMoveBusyError('export_unavailable')
+      }
       // The edge has been unreachable too long: place the host anyway rather than refusing every
       // ask until the edge is back.
       return await this.skipExport(identity, error.message, failingForMs)
     }
     this.exportFailingSince = undefined
     this.exportLastFailureAt = undefined
-    if (exported.outcome === 'busy') { throw new EdgeMoveBusyError('export_busy') }
+    if (exported.outcome === 'busy') {
+      throw new EdgeMoveBusyError('export_busy')
+    }
+    // Another account took the host over, so the edge no longer has this one's devices. No fence: the
+    // edge does not claim the host for this account.
+    if (exported.outcome === 'mismatch') {
+      await this.skipExport(identity, 'owner_mismatch')
+      return false
+    }
     // An object with no assignment never held this host's data (or was erased): keep Postgres.
-    if (!exported.assignment) { return true }
+    if (!exported.assignment) {
+      return true
+    }
     const devices = exported.devices.map((device) => {
       const parsed = ExportedDeviceSchema.parse(device)
       if (parsed.user_id !== identity.userId || parsed.relay_host_id !== identity.relayHostId) {
@@ -357,7 +420,11 @@ export class EdgeAssignments {
   // The host leaves without the edge's copy of its devices. The edge was their source of truth and
   // revokes made there are unknown, so the Postgres rows are removed rather than resurrected: its
   // phones pair again. Logs a count only.
-  private async skipExport(identity: Identity, reason: string, failingForMs?: number): Promise<true> {
+  private async skipExport(
+    identity: Identity,
+    reason: string,
+    failingForMs?: number
+  ): Promise<true> {
     const removed = await this.database.query(
       `DELETE FROM relay_devices WHERE user_id = ? AND relay_host_id = ? RETURNING relay_device_id`,
       [identity.userId, identity.relayHostId]
@@ -377,15 +444,27 @@ export class EdgeAssignments {
   // rather than HOST_OFFLINE. Until it lands the edge's freeze does the same; one that does not land
   // is recorded for the evacuation sweep to retry (edge-relay-fence.ts).
   async fenceAway(identity: Identity, cellId: string, assignmentEpoch: number): Promise<boolean> {
-    if (!this.admin) { return true }
+    if (!this.admin) {
+      return true
+    }
     // An edge whose exports are failing (or that is marked down) gets one try, so a skipped export
     // is not slowed further.
     const down = this.exportFailingSince !== undefined || this.config.control?.().mode === 'down'
     const attempts = down ? 1 : 3
-    return await fenceEdge(this.database, this.admin, { ...identity, cellId, assignmentEpoch }, attempts, this.now())
+    return await fenceEdge(
+      this.database,
+      this.admin,
+      { ...identity, cellId, assignmentEpoch },
+      attempts,
+      this.now()
+    )
   }
 
-  private answer(identity: Identity, assignmentEpoch: number, leaseExpiresAt: number): RelayAssignment {
+  private answer(
+    identity: Identity,
+    assignmentEpoch: number,
+    leaseExpiresAt: number
+  ): RelayAssignment {
     return {
       ...identity,
       cellId: EDGE_CELL_ID,

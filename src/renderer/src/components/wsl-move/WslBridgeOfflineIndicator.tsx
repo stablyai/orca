@@ -12,6 +12,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openWslHostsSetting } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import type { WslBridgeOfflineProject } from './OfflineWslProject'
 import { useWslBridgeOfflineStep } from './use-wsl-bridge-offline-step'
+import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { useWslBridgeOfflineActions } from './wsl-bridge-offline-actions'
 import {
   refreshWslBridgeDistroRegistry,
@@ -34,7 +35,7 @@ export function wslBridgeOfflineTitle(
 
 /**
  * The offline project's menu around `children` as its trigger: the one step that brings it back
- * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart also names the way
+ * (see `WslBridgeOfflineNextStep`), and always Remove. Every step but Restart and a gone distro also names the way
  * back to Windows: WSL hosts off, then restart. It reads the WSL registry (never wsl.exe), so it
  * never starts the distro.
  */
@@ -50,6 +51,8 @@ export function WslBridgeOfflineMenu({
   const t = useTranslate()
   const { step, why, moveStatus } = useWslBridgeOfflineStep(project)
   const actions = useWslBridgeOfflineActions(step, project)
+  const wayBack = useWslBridgeWayBack()
+  const hasWayBack = step !== 'restart' && step !== 'notInstalled'
   useWslBridgeDistroRegistryWatch()
   return (
     <DropdownMenu onOpenChange={(open) => open && void refreshWslBridgeDistroRegistry()}>
@@ -72,23 +75,22 @@ export function WslBridgeOfflineMenu({
                 {moveStatus}
               </div>
             ) : null}
-            {step !== 'restart' ? (
-              <div className="text-xs font-normal text-muted-foreground">
-                {t(
-                  'wslMove.offline.wayBack',
-                  'To open WSL projects from Windows for now, turn off WSL hosts in Settings, then restart Orca.'
-                )}
-              </div>
+            {hasWayBack ? (
+              <div className="text-xs font-normal text-muted-foreground">{wayBack}</div>
             ) : null}
           </div>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         {actions.map((action) => (
-          <DropdownMenuItem key={action.id} onSelect={() => void action.run()}>
+          <DropdownMenuItem
+            key={action.id}
+            disabled={action.disabled}
+            onSelect={() => void action.run()}
+          >
             {action.label}
           </DropdownMenuItem>
         ))}
-        {step !== 'restart' ? (
+        {hasWayBack ? (
           <DropdownMenuItem onSelect={openWslHostsSetting}>
             {t('wslMove.offline.openSettings', 'Open WSL hosts settings')}
           </DropdownMenuItem>

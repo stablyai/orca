@@ -1,9 +1,9 @@
 import { access } from 'node:fs/promises'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { OrchestrationDb } from './orchestration-db'
 import { orchestrationDbFile } from './orchestration-db-file'
 
-export type OrchestrationDbClass = new (dbPath: (string & {}) | ':memory:') => OrchestrationDb
+type OrchestrationDbClass = new (dbPath: (string & {}) | ':memory:') => OrchestrationDb
 
 let loadedClass: OrchestrationDbClass | null = null
 let loading: Promise<OrchestrationDbClass> | null = null

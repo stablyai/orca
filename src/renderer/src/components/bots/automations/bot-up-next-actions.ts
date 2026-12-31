@@ -3,7 +3,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { callBotRpc } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** The host's refusal code, from a runtime error's message. */
 function refusalCode(error: unknown): string {
@@ -23,7 +23,7 @@ function lookNowRefusalText(code: string): string {
 /** Puts the suggestion's request in the bot's Home message box, unsent. */
 export async function startSuggestion(bot: Bot, suggestionId: string): Promise<void> {
   try {
-    const { ask } = await callBotRpc<{ ask: string }>(bot, 'bots.suggestions.start', {
+    const { ask } = await callBotRpc(bot, 'bots.suggestions.start', {
       botId: bot.id,
       suggestionId
     })

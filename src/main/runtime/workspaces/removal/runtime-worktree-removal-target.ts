@@ -9,10 +9,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
-import { isRuntimePathAbsolute } from '../../../../shared/file-access/cross-platform-path'
-import { differentCheckoutAtPathError } from '../../../../shared/worktree/removal/removal'
+} from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
 import {
   captureAcceptedCheckoutGuard,
@@ -29,6 +29,10 @@ import {
 } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import { readExplicitRemovalCandidates } from './explicit-worktree-removal-candidates'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
+import {
+  WORKSPACE_SELECTOR_NOT_FOUND,
+  isWorkspaceSelectorNotFound
+} from '../catalog/workspace-selector-candidates'
 
 export type ResolveWorktreeRemovalTargetOptions = {
   skipCheckoutGuard?: boolean
@@ -65,7 +69,7 @@ async function resolveSelectedWorktree(
       ? parseExactWorktreeIdSelector(selector)
       : null
   if (selector.startsWith('id:') && !exact) {
-    throw new Error('selector_not_found')
+    throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
   }
   let owner = exact ? readOwner(exact.repoId, requiredHostId) : undefined
   if (requiredHostId && owner?.kind === 'ambiguous') {
@@ -102,7 +106,7 @@ async function resolveSelectedWorktree(
       ...(worktree.pushTarget ? { pushTarget: worktree.pushTarget } : {})
     }
   } catch (error) {
-    if (!(error instanceof Error) || error.message !== 'selector_not_found') {
+    if (!isWorkspaceSelectorNotFound(error)) {
       throw error
     }
     const meta = exact && store ? removalTargetMeta(store, exact.id, requiredHostId) : undefined

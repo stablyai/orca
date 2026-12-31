@@ -2,13 +2,10 @@ import { shell } from 'electron'
 import { isClaudeLocalSignInLink } from '../../claude-accounts/sign-in/claude-sign-in-browser'
 import { isCodexLoginAuthUrl } from '../../codex-accounts/login/codex-login-auth-url'
 
-export type AccountSignInProvider = 'claude' | 'codex'
+type AccountSignInProvider = 'claude' | 'codex'
 
 /** Allow only the provider's own HTTPS sign-in page. */
-export function isOpenableAccountSignInLink(
-  provider: AccountSignInProvider,
-  signInLink: string
-): boolean {
+function isOpenableAccountSignInLink(provider: AccountSignInProvider, signInLink: string): boolean {
   let url: URL
   try {
     url = new URL(signInLink)

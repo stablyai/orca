@@ -2,8 +2,8 @@ import {
   canLaunchSourceControlSectionAgentInPlace,
   showSourceControlAgentStartedIn
 } from './section-agent-placement'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { SelectedSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { SelectedSourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import {
   AgentLaunchChoiceCancelled,
@@ -13,12 +13,12 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { settleAgentTabLaunch } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab-host-agents'
 
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import {
   ensureDetectedAgentsForWorktree,
@@ -27,21 +27,21 @@ import {
 import {
   pickSourceControlLaunchAgent,
   readSourceControlLaunchRecipeAgentId
-} from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+} from '#shared/source-control/ai/source-control-launch-agent-selection'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import {
   projectSelectedSourceControlActionLaunch,
   resolveSourceControlActionPreferredSurface
-} from '../../../../../../shared/source-control/ai/recipes/source-control-action-launch-preferences'
-import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { buildSourceControlRecoveryAgentCommandInput } from '../../../../../../shared/source-control/recovery/source-control-recovery-agent-command'
+} from '#shared/source-control/ai/recipes/source-control-action-launch-preferences'
+import type { SourceControlLaunchActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { buildSourceControlRecoveryAgentCommandInput } from '#shared/source-control/recovery/source-control-recovery-agent-command'
 import { translate } from '@/i18n/i18n'
 import { agentChoiceMayOpenAsChat } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 
 type SourceControlAiLaunchStoreSnapshot = Pick<AppState, 'settings'> & WorktreeAgentInventoryState
 
-export type SourceControlRecoveryLaunchCopy = {
+type SourceControlRecoveryLaunchCopy = {
   promptUnavailable: string
   emptyPrompt: string
   savedAgentUnavailable: string
@@ -132,7 +132,7 @@ export async function launchSourceControlRecoveryAgentWithDefault({
   const workspace = worktreeLaunchWorkspace(activeWorktreeId)
   const inventory = await Promise.all([
     acquireAgentLaunchChoices(workspace, () =>
-      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId)
+      ensureDetectedAgentsForWorktree(getStoreState(), activeWorktreeId, { wakeWslDistro: true })
     ),
     ensureAgentLaunchPreferences(useAppStore.getState(), workspace)
   ]).catch((error) => {

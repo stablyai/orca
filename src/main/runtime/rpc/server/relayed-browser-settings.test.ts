@@ -5,8 +5,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '../../../../shared/settings/host-owned-settings'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS } from '#shared/settings/host-owned-settings'
 import { ArtifactCloudService } from '../../../artifacts/artifact-cloud-service'
 import { SkillCloudService } from '../../../skills/cloud/skill-cloud-package-service'
 import { Store } from '../../../persistence/loading-store/store'
@@ -48,7 +48,23 @@ const written = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp']
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: []
+    }
+  ]
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */
@@ -78,7 +94,7 @@ it('refuses a relayed browser’s desktop-only settings on the host, and lets th
   const [browserChild, appChild] = host.upsertDelegatedMobileDevices(windows, entries)
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
-  runtime.artifacts.setService(new ArtifactCloudService(directory, () => true))
+  runtime.parts.commands.artifacts.setService(new ArtifactCloudService(directory, () => true))
   runtime.setSkillCloudService(new SkillCloudService(directory))
   const dispatcher = new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS })
   const update = (child: typeof browserChild, params: unknown) =>

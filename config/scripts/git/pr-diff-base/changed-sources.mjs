@@ -39,8 +39,8 @@ export function isRegularFile(file) {
   return lstatSync(file, { throwIfNoEntry: false })?.isFile() ?? false
 }
 
-/** Files the working tree changes: `file` is null when deleted, `basePath` when new; renames have both. */
-export function listChangedFiles(root, comparisonBase) {
+/** Renames have both paths. Deletions have no `file` and additions have no `basePath`. */
+export function listTrackedChanges(root, comparisonBase) {
   const entries = splitNullDelimited(
     runGit(root, ['diff', '--name-status', '--find-renames', '-z', comparisonBase, '--'])
   )
@@ -57,6 +57,11 @@ export function listChangedFiles(root, comparisonBase) {
       })
     }
   }
+  return changes
+}
+
+export function listChangedFiles(root, comparisonBase) {
+  const changes = listTrackedChanges(root, comparisonBase)
   const untracked = splitNullDelimited(
     runGit(root, ['ls-files', '--others', '--exclude-standard', '-z'])
   )
@@ -65,12 +70,16 @@ export function listChangedFiles(root, comparisonBase) {
 
 /**
  * Changed files with their text now (`source`) and at the base (`baseSource`), so a check can count something before and after.
- * `includePath` applies to each side. For a whole-tree count at the base, take the current sources,
- * drop every `file` and add every `basePath` with its `baseSource`.
+ * `includePath` applies to each side. For a whole-tree count at the base, use `sourcesAtBase`.
  */
-export function readChangedSources(root, comparisonBase, includePath) {
+export function readChangedSources(
+  root,
+  comparisonBase,
+  includePath,
+  changedFiles = listChangedFiles(root, comparisonBase)
+) {
   const included = (file) => (file && includePath(file) ? file : null)
-  const changes = listChangedFiles(root, comparisonBase)
+  const changes = changedFiles
     .map(({ file, basePath }) => ({ file: included(file), basePath: included(basePath) }))
     .filter(({ file, basePath }) => file || basePath)
   const sources = new Map(
@@ -89,6 +98,21 @@ export function readChangedSources(root, comparisonBase, includePath) {
       baseSource: sources.get(basePath) ?? null
     }
   })
+}
+
+/** `sources` (path to text, all accepted by `includePath`) as they were at the change's base. */
+export function sourcesAtBase(root, sources, includePath) {
+  const base = new Map(sources)
+  const changes = readChangedSources(root, resolveComparisonBase(root), includePath)
+  for (const { file } of changes) {
+    base.delete(file)
+  }
+  for (const { basePath, baseSource } of changes) {
+    if (basePath) {
+      base.set(basePath, baseSource)
+    }
+  }
+  return base
 }
 
 function readBaseSourceBatch(root, comparisonBase, files) {

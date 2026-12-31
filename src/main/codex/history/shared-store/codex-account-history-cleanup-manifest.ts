@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
 import { readFile, unlink, writeFile } from 'node:fs/promises'
 import { join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { withFileTransactionLock } from '../../../filesystem/file-transaction-lock'
 import { lstatIfPresent } from '../../../filesystem/merged-directory-link'
 import { MANIFEST_VERSION, isCurrentManifest } from './codex-account-history-cleanup-manifest-shape'
@@ -33,7 +33,7 @@ export const CODEX_DATABASE_FILE = /\.sqlite(?:-wal|-shm)?$/
 /** `path` is relative to its home with `/` separators. */
 export type FileFacts = { path: string; bytes: number; mtimeMs: number }
 
-export type ContentCheck = {
+type ContentCheck = {
   at: string
   /** Byte-equal once either form is decompressed. */
   sameContent: boolean
@@ -44,7 +44,7 @@ export type ContentCheck = {
   transientFailures?: number
 }
 
-export type LeftBehindRollout = FileFacts & {
+type LeftBehindRollout = FileFacts & {
   kind: 'set-aside-twin' | 'merge-conflict'
   /** The store file holding this content: the other form of a twin, else the same name. */
   storePath: string | null
@@ -72,7 +72,7 @@ function toManifestPath(root: string, path: string): string {
   return relative(root, path).split(/[\\/]/).join('/')
 }
 
-export function factsOf(root: string, path: string, stats: BigIntStats): FileFacts {
+function factsOf(root: string, path: string, stats: BigIntStats): FileFacts {
   return {
     path: toManifestPath(root, path),
     bytes: Number(stats.size),

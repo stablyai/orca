@@ -2,12 +2,12 @@ import {
   githubRepoContext,
   withGitHubRepoExecution
 } from '../github/repositories/github-repository-identity'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   cachedHostedReviewOutcome,
   type HostedReviewForBranchOutcome,
   type HostedReviewInfo
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { assertRemoteUrlReadable } from '../git/remotes/remote-url-probe'
 import { forgetGiteaPullRequestReads } from '../gitea/pull-request-read-forgetting'
 import type { ForgeProviderId } from './forge-provider'
@@ -147,6 +147,7 @@ export async function readHostedReviewForBranch(
             : {}),
           currentHeadOid: headOid,
           ...(input.userRefresh === true ? { userRefresh: true } : {}),
+          ...(input.active === true ? { active: true } : {}),
           ...reviewLinkForProvider(input, provider.id)
         })
       }

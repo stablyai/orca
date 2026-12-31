@@ -16,6 +16,7 @@ it('merges concurrent Jira labels without repeated membership scans', () => {
       labelsSource: before.join(', '),
       labelsDraft: ' tag-1, New, new, , New ',
       setTitleDraft: () => {},
+      sendTitle: async () => true,
       setLabelsSource: () => {},
       setLabelsDraft: () => {},
       mutateIssue: async (_, changes) => {

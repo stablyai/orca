@@ -1,7 +1,5 @@
 import { desktopChatCreationHistory } from '../../client/navigation/desktop-chat-creation-history'
 import { revokeRemoteFilePreviewGrants } from '../../../media/preview-grant-registry'
-import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
-import { retireBrowserRoutePartitionStorageForEnvironment } from '../../../browser/routing/partitions/browser-route-partition-storage-retirement'
 import {
   notifyRuntimeEnvironmentRemoved,
   runAfterRuntimeEnvironmentRemoval
@@ -12,11 +10,11 @@ import {
   forgetPairedPortForwards,
   pairedPortForwardEnvironmentIds
 } from '../../../ports/paired-forwards/paired-port-forwards'
-import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { closeRelayedWslHostConnection } from '../relayed-wsl/relayed-wsl-host-connection'
 import { forgetRelayedWslHostIdleMarks } from '../relayed-wsl/relayed-wsl-host-idle-marks'
 import { forgetRelayedWslHostRuntimeIds } from '../relayed-wsl/relayed-wsl-host-runtime-ids'
@@ -26,6 +24,12 @@ import {
   type RemoteLayoutSnapshotStore
 } from '../../../remote-layout-snapshot/remote-layout-snapshot-recorder'
 import type { HostRepoCatalogSnapshotStore } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
+
+type RetireStorage = (environmentId: string, retiring: Promise<void>) => void
+let retireStorage: RetireStorage | undefined
+export function setRemovedServerStorageRetirement(retire: RetireStorage): void {
+  retireStorage = retire
+}
 
 export type RemovedServerStore = {
   parts: {
@@ -73,22 +77,6 @@ export function retireRemovedRuntimeEnvironment(
   store.parts.hostRepoCatalogSnapshots.setHostRepoCatalogSnapshot(environmentId, null)
   clearRuntimeEnvironmentManualDisconnect(environmentId)
   const retiring = Promise.resolve(invalidateTransport(environmentId))
-  // Explicit removal retires browser storage after client hosts release their live partitions.
-  void retireBrowserRoutePartitionStorageForEnvironment({
-    environmentId,
-    whenClientHostClosed: retiring,
-    clearStorage: async (id) => {
-      // Route sessions live in the browser hub; load it so their storage is cleared, not skipped.
-      await loadBrowserHub()
-      const { clearBrowserRoutePartitionStorageForEnvironment } =
-        await import('../../../browser/routing/partitions/browser-route-partition-storage-runtime')
-      return clearBrowserRoutePartitionStorageForEnvironment(id)
-    },
-    onError: (error) => {
-      console.warn('[runtime-environments] browser partition storage clear failed:', error)
-    }
-  }).catch((error) => {
-    console.warn('[runtime-environments] browser partition storage clear failed:', error)
-  })
+  retireStorage?.(environmentId, retiring)
   return retiring
 }

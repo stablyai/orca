@@ -4,7 +4,7 @@ Render one renderer component in isolation and screenshot it headlessly in about
 
 ## Writing a fixture
 
-Put a `*.fixture.tsx` file next to the component. Each named export built with `defineFixture` is one fixture:
+Put a `*.fixture.tsx` file next to the component. Each `export const` built with `defineFixture` is one fixture (ids are read from that text, so don't export anything else as a `const`):
 
 ```tsx
 import { defineFixture } from '../../component-fixtures/component-fixture'
@@ -23,7 +23,7 @@ Optional fields:
 - `interact(frame)`: runs after first paint, for example clicking a trigger so an open popover is captured. Content portaled to `<body>` (popovers, menus, dialogs) is included in the screenshot.
 - `width`: frame width in CSS pixels. The height always fits the content.
 
-Fixture ids are the file path under `src/renderer/src/` with `components/` and `.fixture.tsx` removed, followed by the export name. For example, `sidebar/DeleteWorktreeDirtyChangeHint:dirty`.
+Fixture ids are the file path under `src/renderer/src/` with `components/` and `.fixture.tsx` removed, followed by the export name. For example, `bots/items/list/BotItemsList:waiting`.
 
 Every fixture renders inside `I18nProvider`, `TooltipProvider`, and the theme class. `window.api` is the web client's preload bridge (`installWebPreloadApi`) with no runtime paired. Calls that need a runtime reject, and namespaces without a web implementation return the web fallback defaults. The web-client flag is cleared, so components render their desktop branches.
 
@@ -32,8 +32,9 @@ Fixtures are dev-only. They load through `import.meta.glob` in the fixture explo
 ## Screenshots
 
 ```bash
-pnpm fixtures:shot sidebar/DeleteWorktreeDirtyChangeHint:dirty   # one fixture
-pnpm fixtures:shot sidebar/DeleteWorktreeDirtyChangeHint --theme both   # every fixture in a file, both themes
+pnpm fixtures:shot bots/items/list/BotItemsList:waiting   # one fixture
+pnpm fixtures:shot --once bots/items/list/BotItemsList:waiting --theme both   # one batch
+pnpm fixtures:shot bots/items/list/BotItemsList --theme both   # every fixture in a file, both themes
 pnpm fixtures:shot 'ui/*' --scale 2   # glob, at 2x
 pnpm fixtures:shot --list
 pnpm fixtures:shot --stop
@@ -41,13 +42,15 @@ pnpm fixtures:shot --stop
 
 PNGs go to `.cache/fixtures/` (override with `--out`), and the command prints their paths. Read them with your image viewer tool. Render errors and page console errors are printed for each fixture, and any failure makes the command exit non-zero.
 
-The first call starts a detached server: Vite (`config/vite.fixtures.config.ts`, which extends `config/vite.web.config.ts`) plus one headless Chromium. The first call takes 10–20 seconds. After that, each shot takes about 100 ms. The first shot after a source edit takes 1–2 seconds because the page reloads. The server restarts itself when the fixture scripts change and exits after 20 idle minutes.
+Use `--once` for a single batch. Pass several ids or globs together to share startup. If a compatible fixture server is running, the command uses it and leaves it running. Otherwise it starts a foreground browser and a bundled Vite server without file watching, then closes both before returning. Other callers in that checkout wait for the batch to finish. Cancel the foreground command to interrupt its batch. `--stop` applies to the shared server.
+
+For repeated captures while editing, the default command keeps Vite (`config/vite.fixtures.config.ts`, which extends `config/vite.web.config.ts`) and a headless Chromium running between calls. The first call takes 10–20 seconds. After that, each shot takes about 100 ms. The first shot after a source edit takes 1–2 seconds because the page reloads. The server restarts itself when the fixture scripts change and exits after 5 idle minutes. It holds about 1 GB with its browser, so run `--stop` when you are done. `--list` reads the source files and starts nothing.
 
 Chromium resolution order: `ORCA_FIXTURES_BROWSER` (an executable path), then the Playwright-managed `chromium-headless-shell`, then an installed Chrome or Edge. Every option runs headless, so screenshots never open a window or take focus.
 
 ## Browsing
 
-`pnpm dev:fixtures` serves the explorer for humans. Open `/fixtures` for the index, or `/fixtures?id=sidebar/DeleteWorktreeDirtyChangeHint:dirty&theme=light` for a single fixture.
+`pnpm dev:fixtures` serves the explorer for humans. Open `/fixtures` for the index, or `/fixtures?id=bots/items/list/BotItemsList:waiting&theme=light` for a single fixture.
 
 ## MCP
 

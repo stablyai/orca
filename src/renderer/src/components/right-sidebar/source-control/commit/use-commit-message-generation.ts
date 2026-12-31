@@ -4,8 +4,8 @@ import {
   sourceControlConnectionId,
   useSourceControlScope
 } from '../panel/worktree-scope'
-import { resolveSourceControlAiEnabled } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { resolveSourceControlAiEnabled } from '#shared/source-control/ai/source-control-ai-operation-policy'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   getRuntimeGitRepoDiscoveryHostKey,
   type RuntimeGenerateCommitMessageOverrides
@@ -22,14 +22,13 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   createRunningCommitMessageGenerationRecord,
-  getCommitMessageGenerationRecordKey,
   markCommitMessageGenerationHydrated,
   resolveCommitMessageGenerationCancel,
   resolveCommitMessageGenerationFailure,
   resolveCommitMessageGenerationSuccess,
   type CommitMessageGenerationRecord
 } from '@/store/slices/hosted-review/generation/commit-message-generation'
-import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import { hasConfiguredCommitMessageGenerationDefaults } from '../ai/text-generation-defaults'
 import type { SourceControlAi } from '../ai/use-ai'
 import type { SourceControlStoreActions } from '../listing/use-store-actions'
@@ -63,10 +62,9 @@ export function useSourceControlCommitMessageGeneration({
   worktreePath: string | null
 }) {
   const scope = useSourceControlScope()
-  const activeCommitMessageGenerationKey = getCommitMessageGenerationRecordKey(
-    activeWorktreeId,
-    worktreePath
-  )
+  const operationView = useSourceControlStoreView(operationStore)
+  // The draft's own key names the host too, so a same-id copy elsewhere never receives this message.
+  const activeCommitMessageGenerationKey = useStore(operationView, (s) => s.draftKey)
   // Select only this owner's record so another worktree's generation cannot re-render this panel.
   const activeCommitMessageGenerationRecord: CommitMessageGenerationRecord | null =
     useSourceControlState((s) =>
@@ -74,7 +72,6 @@ export function useSourceControlCommitMessageGeneration({
         ? (s.commitMessageGenerationRecords[activeCommitMessageGenerationKey] ?? null)
         : null
     )
-  const operationView = useSourceControlStoreView(operationStore)
   const generateInFlight = useStore(operationView, (s) => s.generateInFlight)
   const ownerGenerateError = useStore(operationView, (s) => s.generateError)
   const isGenerating = activeCommitMessageGenerationRecord?.status === 'running' || generateInFlight

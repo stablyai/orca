@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import type {
   ProviderRelayAckWantedEvent,
   ProviderRelayAttachResult,

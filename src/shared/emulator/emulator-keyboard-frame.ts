@@ -1,4 +1,4 @@
-export type ServeSimKeyboardType = 'down' | 'up'
+type ServeSimKeyboardType = 'down' | 'up'
 
 export type ServeSimKeyboardFrame = {
   type: ServeSimKeyboardType

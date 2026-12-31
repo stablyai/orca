@@ -9,7 +9,7 @@ import {
   MIN_NATIVE_CHAT_FONT_SIZE,
   resolveNativeChatAppearanceSettings,
   resolveNativeChatFontSizes
-} from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+} from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { Button } from '../../ui/button'
 import {
   DropdownMenu,
@@ -134,6 +134,7 @@ export function NativeChatSettingsButton(): React.JSX.Element {
               type="button"
               variant="pane-title"
               size="icon-xs"
+              data-chat-settings=""
               aria-label={label}
               onClick={(event) => event.stopPropagation()}
             >

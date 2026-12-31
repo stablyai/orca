@@ -1,9 +1,9 @@
-import type { PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TerminalStartupCwdMissingDirFallback } from '../../../../shared/shell/launch/terminal-startup-cwd'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalStartupCwdMissingDirFallback } from '#shared/shell/launch/terminal-startup-cwd'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
   GetSelectedCodexHomePath,
@@ -11,7 +11,7 @@ import type {
   PrepareCodexSessionResume
 } from '../../../pty/host-env/types'
 
-import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../ipc/spawn-types'
+import type { AdoptStablePaneArgs, AdoptStablePaneResult } from '../spawn/spawn-types'
 import type { finishPtyShutdown } from '../provider/liveness'
 import type { ResolvedPtyHost } from '../../../providers/pty/registry'
 import type { PtyStartAdmission } from '../../../pty/host-env/spawn-cwd'

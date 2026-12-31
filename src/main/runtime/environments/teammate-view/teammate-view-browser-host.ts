@@ -5,15 +5,15 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserClientHostPlacementPreference,
   BrowserPageCreationPlacement
-} from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { KnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { getPreferredPairedRuntimeConnection } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/browser/client-hosting/browser-client-host-placement'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   clearRemoteRuntimeOneLink,
   setRemoteRuntimeOneLink,
   type RemoteRuntimeOneLink
-} from '../../../../shared/remote-runtime/control/remote-runtime-one-link'
-import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remote-runtime-client-error'
+} from '#shared/remote-runtime/control/remote-runtime-one-link'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import {

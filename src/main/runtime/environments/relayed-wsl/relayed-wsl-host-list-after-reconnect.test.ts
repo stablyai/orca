@@ -1,21 +1,18 @@
 import { expect, it, vi } from 'vitest'
-import type { RemoteRuntimeSharedControlConnectionOptions } from '../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { RemoteRuntimeSharedControlConnectionOptions } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
 import { relayedWslHostConnection } from './relayed-wsl-host-connection'
 import { mayRelayedWslHostBeIdle, noteRelayedWslHostsListed } from './relayed-wsl-host-idle-marks'
 
 const socket = vi.hoisted((): { options: RemoteRuntimeSharedControlConnectionOptions } => ({
   options: {}
 }))
-vi.mock(
-  '../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection',
-  () => ({
-    RemoteRuntimeSharedControlConnection: class {
-      constructor(_connection: unknown, options: RemoteRuntimeSharedControlConnectionOptions) {
-        socket.options = options
-      }
+vi.mock('#shared/remote-runtime/control/remote-runtime-shared-control-connection', () => ({
+  RemoteRuntimeSharedControlConnection: class {
+    constructor(_connection: unknown, options: RemoteRuntimeSharedControlConnectionOptions) {
+      socket.options = options
     }
-  })
-)
+  }
+}))
 
 it('trusts no list from before the socket to its computer closed', () => {
   const host = { pairedEnvironmentId: 'windows', hostEnvironmentId: 'wsl:Ubuntu' }

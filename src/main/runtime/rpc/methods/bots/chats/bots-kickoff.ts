@@ -9,6 +9,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../co
 import { SHARE_BY_BOT } from '../../../../../../shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { callerHomeOf } from './caller-home'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 /** A kickoff retry reads each send's fingerprint first, and the chat from its start only once that
  *  shows Orca's kickoff (and, on Try again, the owner's sends to check none reached the agent).
@@ -22,6 +23,7 @@ function kickoffReads(runtime: RpcContext['runtime']) {
         await (
           await reads(id)
         ).operationWindow({
+          caller: 'bots-kickoff',
           afterSequence: 0,
           operationIds: sends,
           withoutToolOutput: true
@@ -34,7 +36,7 @@ export async function sendOfferKickoff(runtime: RpcContext['runtime'], bot: Bot)
   if (!bot.firstRun) {
     return
   }
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   if (bot.chatSessionId && (await kickoffReads(runtime).fingerprints(bot.chatSessionId)).length) {
     return
   }
@@ -54,14 +56,15 @@ export const BOT_KICKOFF_METHODS = [
     name: 'bots.chat.open',
     permission: 'workspace',
     share: SHARE_BY_BOT,
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotChat,
     handler: async (params, context) => {
       const { runtime } = context
-      runtime.bots.assertEnabled()
+      runtime.parts.bots.records.assertEnabled()
       const of = callerHomeOf(botShareScopeOf(context))
       const chats = runtimeBotChats(runtime)
-      const current = () => runtime.bots.list().find((entry) => entry.id === params.botId)
+      const current = () =>
+        runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
       // Under the Home's lock, a Home replaced before replaced Homes were renamed is renamed too.
       const sessionId = await chats.withChat(params.botId, of, async (id) => {
         const opened = current()
@@ -89,8 +92,8 @@ export const BOT_KICKOFF_METHODS = [
     params: BotChat,
     // A new bot's Try again: its first turn ended without a word.
     handler: async (params, { runtime }) => {
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+      runtime.parts.bots.records.assertEnabled()
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
       if (!bot) {
         throw new InvalidArgumentError('bot_not_found')
       }
