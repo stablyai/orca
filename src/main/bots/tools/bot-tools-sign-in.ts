@@ -31,7 +31,7 @@ const LoginStarted = lazyZodSchema(() => z.object({ authorizationUrl: z.string()
 const SIGN_IN_TIMEOUT_MS = 600_000
 const LINK_WAIT_MS = 30_000
 
-export type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
+type BotToolSignInStatus = 'pending' | 'done' | 'failed' | 'none'
 
 type SignIn = {
   /** Where it waits for the browser, so a pasted address goes only there. */

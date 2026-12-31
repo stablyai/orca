@@ -47,7 +47,10 @@ import {
   forwardSystemPowerSignalsToBackend
 } from '../ipc/runtime-client/backend-host-signals'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
-import { createBackendShutdownCheckpointService } from '../ipc/runtime-client/backend-shutdown-checkpoint'
+import {
+  createBackendShutdownCheckpointService,
+  flushBackendOnSessionEnd
+} from '../ipc/runtime-client/backend-shutdown-checkpoint'
 import { installBackendWindowGraphLifecycle } from '../ipc/runtime-client/backend-window-graph-lifecycle'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import {
@@ -202,6 +205,7 @@ export async function initializeBackendOwnedMainProcessReady(
         : Promise.reject(new Error('Runtime control handler is not registered.'))
   })
   state.backend = backend
+  powerMonitor.on('shutdown', () => flushBackendOnSessionEnd(backend))
   const disposeAwayStatus = installBackendAwayStatus(backend)
   setMainTelemetryForwarder((name, props) => {
     if (mainTrackDisposed || state.isQuitting) {
