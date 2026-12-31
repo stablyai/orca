@@ -10,17 +10,28 @@ type ListResult = PromiseSettledResult<{
   items: GitLabWorkItem[]
   error?: ClassifiedError
 }>
+
+export type GitLabPartialFailure = { failed: number; total: number; reason: string }
+
+export type GitLabTaskFailures = {
+  errors: ReadonlyMap<string, string>
+  /** Repos whose rows are missing for a known reason, worth saying even when others loaded. */
+  failed: ReadonlySet<string>
+}
+
 export function mergeGitLabTaskRows(
   selectedRepos: readonly Repo[],
   eligibleRepos: readonly Repo[],
   results: ListResult[],
   keptItems: readonly GitLabWorkItem[],
-  previousErrors?: ReadonlyMap<string, string>,
-  previousFailed?: ReadonlySet<string>
-): { merged: GitLabWorkItem[]; errors: Map<string, string>; failed: Set<string> } {
+  previousFailures?: GitLabTaskFailures
+): {
+  merged: GitLabWorkItem[]
+  failures: GitLabTaskFailures
+  partialFailure: GitLabPartialFailure | null
+} {
   const merged: GitLabWorkItem[] = []
   const errors = new Map<string, string>()
-  // Repos whose rows are missing for a known reason, worth saying even when others loaded.
   const failed = new Set<string>()
   const previous = new Map<string, GitLabWorkItem[]>()
   for (const item of keptItems) {
@@ -44,11 +55,11 @@ export function mergeGitLabTaskRows(
       merged.push(...(previous.get(key) ?? []))
     }
     if (!r) {
-      const prior = previousErrors?.get(key)
+      const prior = previousFailures?.errors.get(key)
       if (prior) {
         errors.set(key, prior)
       }
-      if (previousFailed?.has(key)) {
+      if (previousFailures?.failed.has(key)) {
         failed.add(key)
       }
       continue
@@ -81,5 +92,17 @@ export function mergeGitLabTaskRows(
     }
   }
   merged.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
-  return { merged, errors, failed }
+  const [firstFailed] = failed
+  return {
+    merged,
+    failures: { errors, failed },
+    partialFailure:
+      merged.length > 0 && firstFailed !== undefined
+        ? {
+            failed: failed.size,
+            total: selectedRepos.length,
+            reason: errors.get(firstFailed) ?? ''
+          }
+        : null
+  }
 }

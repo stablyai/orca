@@ -1,6 +1,6 @@
 import type { TaskPageGroups } from '../task-page-groups'
 import type { TaskPageGitLabFetch } from '../use-task-page-provider-state'
-import { mergeGitLabTaskRows } from './merge-gitlab-task-rows'
+import { mergeGitLabTaskRows, type GitLabTaskFailures } from './merge-gitlab-task-rows'
 import { useEffect, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { knownUnreachableRuntimeHostError } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -80,8 +80,7 @@ export function useTaskPageGitLabLoading(
   const lastItemsChangedRef = useRef(changeNonce)
   // An interrupted pass must retry every edit since the last committed list.
   const settledChange = useRef(changeNonce)
-  const priorErrors = useRef(new Map<string, string>())
-  const priorFailed = useRef(new Set<string>())
+  const priorFailures = useRef<GitLabTaskFailures | undefined>(undefined)
   const fullLoadPending = useRef(false)
   // Fetch issues and MRs separately so a failure stays scoped to its tab.
   useEffect(() => {
@@ -193,32 +192,21 @@ export function useTaskPageGitLabLoading(
         }
         fullLoadPending.current = false
         settledChange.current = changeNonce
-        const { merged, errors, failed } = mergeGitLabTaskRows(
+        const { merged, failures, partialFailure } = mergeGitLabTaskRows(
           selectedRepos,
           eligibleRepos,
           results,
           keptItems,
-          scoped ? priorErrors.current : undefined,
-          scoped ? priorFailed.current : undefined
+          scoped ? priorFailures.current : undefined
         )
-        priorErrors.current = errors
-        priorFailed.current = failed
+        priorFailures.current = failures
         setGitlabItems(merged)
         setGitlabListQueryKey(currentListQueryKey)
         // With no usable rows, show the error itself; otherwise say how many projects are missing.
         if (merged.length === 0) {
-          setGitlabError(errors.values().next().value ?? null)
+          setGitlabError(failures.errors.values().next().value ?? null)
         }
-        const [firstFailed] = failed
-        setGitlabPartialFailure(
-          merged.length > 0 && firstFailed !== undefined
-            ? {
-                failed: failed.size,
-                total: selectedRepos.length,
-                reason: errors.get(firstFailed) ?? ''
-              }
-            : null
-        )
+        setGitlabPartialFailure(partialFailure)
       })
       .finally(() => {
         if (!stale) {

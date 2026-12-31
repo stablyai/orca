@@ -12,6 +12,7 @@ import type {
   GitLabWorkItem,
   GitLabTodo
 } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabPartialFailure } from './gitlab/merge-gitlab-task-rows'
 import { getRepoBackedTaskEmptyState } from './task-page-empty-state'
 import { isGitLabIssueFilter, isGitLabMRFilter } from './task-page-source-context'
 import { useTaskSearchDebouncedApply } from './use-task-search-debounced-apply'
@@ -74,11 +75,9 @@ export function useTaskPageProviderState(
   const [gitlabListQueryKey, setGitlabListQueryKey] = useState<string | null>(null)
   const [gitlabLoading, setGitlabLoading] = useState(false)
   const [gitlabError, setGitlabError] = useState<string | null>(null)
-  const [gitlabPartialFailure, setGitlabPartialFailure] = useState<{
-    failed: number
-    total: number
-    reason: string
-  } | null>(null)
+  const [gitlabPartialFailure, setGitlabPartialFailure] = useState<GitLabPartialFailure | null>(
+    null
+  )
   // `user` counts the user's Refresh, which may start stopped WSL distros; `itemsChanged` never does.
   const [gitlabReloads, setGitlabReloads] = useState<{
     user: number
