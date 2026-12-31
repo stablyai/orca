@@ -7,7 +7,10 @@ import { useControllableState } from 'radix-ui/internal'
 
 import { cn } from '@/lib/class-names'
 import { handleOverlayCloseAutoFocus } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import { ignoreAgentInputWindowBlur } from './agent-input-overlay-dismissal'
+import {
+  ignoreAgentInputFocusOutside,
+  ignoreAgentInputWindowBlur
+} from './agent-input-overlay-dismissal'
 import { OverlayFocusScope, useOverlayFocusScope } from './use-overlay-focus-scope'
 import { handleImeOverlayEscape } from '@/lib/text-input/ime/ime-overlay-escape'
 import { keepItemFromStealingFocus } from './menu-item-focus-guard'
@@ -127,6 +130,9 @@ function DropdownMenuContent({
               onCloseAutoFocus={(event) =>
                 handleOverlayCloseAutoFocus(event, props.onCloseAutoFocus)
               }
+              onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
+              onPointerDownOutside={ignoreAgentInputFocusOutside(props.onPointerDownOutside)}
+              onInteractOutside={ignoreAgentInputFocusOutside(props.onInteractOutside)}
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}
@@ -309,8 +315,17 @@ function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'spa
   )
 }
 
-function DropdownMenuSub({ ...props }: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
-  return <DropdownMenuPrimitive.Sub data-slot="dropdown-menu-sub" {...props} />
+function DropdownMenuSub({
+  onOpenChange,
+  ...props
+}: React.ComponentProps<typeof DropdownMenuPrimitive.Sub>) {
+  return (
+    <DropdownMenuPrimitive.Sub
+      data-slot="dropdown-menu-sub"
+      {...props}
+      onOpenChange={onOpenChange ? ignoreAgentInputWindowBlur(onOpenChange) : undefined}
+    />
+  )
 }
 
 function DropdownMenuSubTrigger({
@@ -419,6 +434,9 @@ function DropdownMenuSubContent({
               // Disable native dragging where submenu content overlaps the titlebar.
               style={{ ...style, WebkitAppRegion: 'no-drag' } as React.CSSProperties}
               {...props}
+              onFocusOutside={ignoreAgentInputFocusOutside(props.onFocusOutside)}
+              onPointerDownOutside={ignoreAgentInputFocusOutside(props.onPointerDownOutside)}
+              onInteractOutside={ignoreAgentInputFocusOutside(props.onInteractOutside)}
               {...pointerHighlight}
               ref={focusScopeRef}
               onEscapeKeyDown={(event) => handleImeOverlayEscape(event, props.onEscapeKeyDown)}

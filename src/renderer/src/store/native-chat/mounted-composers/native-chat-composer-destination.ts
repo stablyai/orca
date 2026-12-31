@@ -133,6 +133,7 @@ export function nativeChatPrimaryComposerDestinationIn(
 
 const LAUNCH_CARD = '[data-agent-launch-card]'
 const START_PAGE = '[data-start-page]'
+const UNFOCUSED_SPLIT = '[data-unfocused-split-group]'
 // A bot item's comment box is none of these, and is never written to from outside.
 const CHAT_SURFACES = `[data-native-chat-root], ${START_PAGE}, ${LAUNCH_CARD}`
 
@@ -144,6 +145,17 @@ function isShown(surface: Element | null): boolean {
 function isLaunchOpen(selector: string): boolean {
   return [...document.querySelectorAll(selector)].some((surface) =>
     surface.checkVisibility({ visibilityProperty: true })
+  )
+}
+
+/** Whether a chat, start page, or launch card owns the front, even while its input cannot take text yet. */
+export function hasChatSurfaceInFront(): boolean {
+  return (
+    isLaunchOpen(LAUNCH_CARD) ||
+    isLaunchOpen(START_PAGE) ||
+    [...document.querySelectorAll('[data-native-chat-root]')].some(
+      (surface) => !surface.closest(UNFOCUSED_SPLIT) && isShown(surface)
+    )
   )
 }
 
@@ -159,17 +171,14 @@ export function nativeChatComposerInFront(): {
   const visible = [...mounted].filter(
     ({ primary, root, handle }) => primary && handle.current && isShown(root.closest(CHAT_SURFACES))
   )
-  // A launch card floats over the chats it was opened from, focused yet or not.
+  // A launch card or start page covers the workspace behind it, focused yet or not.
   const cardOpen = isLaunchOpen(LAUNCH_CARD)
-  const shown = cardOpen ? visible.filter(({ root }) => root.closest(LAUNCH_CARD)) : visible
-  // The start page's box loads later than the page; until then no other chat takes its text.
-  if (
-    !cardOpen &&
-    isLaunchOpen(START_PAGE) &&
-    !visible.some(({ root }) => root.closest(START_PAGE))
-  ) {
-    return null
-  }
+  const startOpen = !cardOpen && isLaunchOpen(START_PAGE)
+  const shown = cardOpen
+    ? visible.filter(({ root }) => root.closest(LAUNCH_CARD))
+    : startOpen
+      ? visible.filter(({ root }) => root.closest(START_PAGE))
+      : visible.filter(({ root }) => !root.closest(UNFOCUSED_SPLIT))
   const selected = selectDestination(shown)
   if (!selected || (shown.length > 1 && selected.entry.active === 0)) {
     return null

@@ -4,7 +4,10 @@ import {
   type PluginViewRequest
 } from '#shared/plugins/view/plugin-view-protocol'
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { nativeChatComposerInFront } from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
+import {
+  hasChatSurfaceInFront,
+  nativeChatComposerInFront
+} from '@/store/native-chat/mounted-composers/native-chat-composer-destination'
 
 /** A frame's `chat.insertInput`: adds to the draft of the chat in front, and never sends it. */
 export async function insertPluginChatInput(
@@ -26,8 +29,13 @@ export async function insertPluginChatInput(
   // Past it the plugin has been told the call failed, so nothing may go in any more.
   const inTime = (): boolean => Date.now() < request.answerBy
   const front = nativeChatComposerInFront()
-  if (!front || !inTime()) {
+  if (!inTime()) {
     return noChat()
+  }
+  if (!front) {
+    return hasChatSurfaceInFront()
+      ? fail('action_failed', 'The chat in front cannot take input right now.')
+      : noChat()
   }
   const { handle, element, scopeKey } = front
   if ('text' in request) {

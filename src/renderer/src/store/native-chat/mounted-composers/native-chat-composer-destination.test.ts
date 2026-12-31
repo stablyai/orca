@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from 'vitest'
 import {
+  hasChatSurfaceInFront,
   nativeChatComposerInFront,
   registerNativeChatComposerDestination
 } from './native-chat-composer-destination'
@@ -68,3 +69,28 @@ it.each(['data-agent-launch-card', 'data-start-page'])(
     expect(nativeChatComposerInFront()?.element).toBe(chat)
   }
 )
+
+it('prefers an unfocused StartPage over a used chat behind it and ignores unfocused split groups', () => {
+  const chat = mountBox('data-native-chat-root', { used: true })
+  const page = mountBox('data-start-page')
+  expect(nativeChatComposerInFront()?.element).toBe(page)
+
+  page.parentElement!.style.display = 'none'
+  expect(nativeChatComposerInFront()?.element).toBe(chat)
+  expect(hasChatSurfaceInFront()).toBe(true)
+
+  // Split view with a terminal focused beside an unfocused chat pane: no chat owns the front.
+  const splitWrapper = document.createElement('div')
+  splitWrapper.setAttribute('data-unfocused-split-group', '')
+  document.body.append(splitWrapper)
+  splitWrapper.append(chat.parentElement!)
+  expect(nativeChatComposerInFront()).toBeNull()
+  expect(hasChatSurfaceInFront()).toBe(false)
+
+  // A loading launch surface over that terminal still claims the front so plugins do not type behind it.
+  const loadingCard = document.createElement('div')
+  loadingCard.setAttribute('data-agent-launch-card', '')
+  document.body.append(loadingCard)
+  expect(nativeChatComposerInFront()).toBeNull()
+  expect(hasChatSurfaceInFront()).toBe(true)
+})

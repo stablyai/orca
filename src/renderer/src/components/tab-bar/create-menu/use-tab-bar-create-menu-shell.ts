@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { ignoreAgentInputWindowBlur } from '@/components/ui/agent-input-overlay-dismissal'
 import { isFocusInOverlayOwner } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '../../../store/index'
@@ -151,7 +152,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     if (!newTabMenuOpen) {
       return
     }
-    const dismiss = (): void => setNewTabMenuOpen(false)
+    const dismiss = (): void => ignoreAgentInputWindowBlur(setNewTabMenuOpen)(false)
     window.addEventListener('blur', dismiss)
     return () => window.removeEventListener('blur', dismiss)
   }, [newTabMenuOpen])
