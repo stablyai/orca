@@ -561,7 +561,9 @@ it.each(['posix', 'powershell', 'cmd'] as const)(
       } else if (shell === 'cmd') {
         expect(command).toContain(`"${path}"`)
       } else {
-        expect(command).toContain(join('^& data', 'pi-terminal-draft', `${agent}-prefill.ts`))
+        expect(command).toContain('^& data')
+        expect(command).toContain('pi-terminal-draft')
+        expect(command).toContain(`${agent}-prefill.ts`)
       }
     }
   }

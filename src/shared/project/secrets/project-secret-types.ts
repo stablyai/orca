@@ -134,6 +134,22 @@ export function copyProjectSecretReadinessResult(
   }
 }
 
+export function applyRequired(
+  result: ProjectSecretReadinessResult,
+  declarations: readonly { name: string; required?: boolean }[]
+): ProjectSecretReadinessResult {
+  const requiredByName = new Map(declarations.map((decl) => [decl.name, decl.required !== false]))
+  const entries = result.entries.map((entry) => ({
+    ...entry,
+    required: requiredByName.get(entry.name) ?? entry.required
+  }))
+  return {
+    ready: entries.every((entry) => entry.status === 'resolved' || !entry.required),
+    entries,
+    resolvedEnv: result.resolvedEnv
+  }
+}
+
 export function discardObsoleteInfisicalValues(
   result: ProjectSecretReadinessResult
 ): ProjectSecretReadinessResult {

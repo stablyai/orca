@@ -227,6 +227,7 @@ export class RuntimeWorkspaceArchive {
         settings: store.getSettings(),
         runtimeTarget: this.host.getLocalGitExecutionOptionArgs(repo)[0],
         shouldUseSetupRunner: false,
+        store,
         trust: this.host.readSetupTrust(),
         warning: includeCopyWarning
       })

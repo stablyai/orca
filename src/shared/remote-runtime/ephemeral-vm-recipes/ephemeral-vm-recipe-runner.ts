@@ -93,6 +93,8 @@ export type EphemeralVmRecipeCleanupResult = {
   skipped: boolean
   stdout: string
   stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
   exitCode: number | null
   signal: NodeJS.Signals | null
 } & Partial<EphemeralVmFailure>

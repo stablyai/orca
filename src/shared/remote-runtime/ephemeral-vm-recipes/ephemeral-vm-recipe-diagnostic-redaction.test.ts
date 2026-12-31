@@ -51,4 +51,16 @@ describe('redactEphemeralVmRecipeDiagnosticText', () => {
       redactEphemeralVmRecipeDiagnosticText('{"identityFile": "C:\\keys\\", "token": "tok-1"}')
     ).not.toContain('tok-1')
   })
+
+  it('keeps credential matches when a resolved secret is a fragment of those controls', () => {
+    expect(redactEphemeralVmRecipeDiagnosticText('{"token":"abc-xyz"}', ['t'])).not.toContain(
+      'abc-xyz'
+    )
+    expect(
+      redactEphemeralVmRecipeDiagnosticText('https://user:s3cret-pass@host', ['https'])
+    ).not.toContain('s3cret-pass')
+    expect(
+      redactEphemeralVmRecipeDiagnosticText('orca://pair?code=ABC123', ['pair'])
+    ).not.toContain('ABC123')
+  })
 })

@@ -56,6 +56,10 @@ export type ProvisionEphemeralVmRuntimeResult =
   | {
       ok: false
       start: EphemeralVmRecipeStartFailure
+      rollbackStdout?: string
+      rollbackStderr?: string
+      rollbackStdoutTruncated?: true
+      rollbackStderrTruncated?: true
     }
 
 export type CleanupEphemeralVmRuntimeArgs = {
@@ -124,9 +128,16 @@ export async function provisionEphemeralVmRuntime(
       onStderr: args.onStderr
     })
     if (!start.ok) {
-      await persistFailedEphemeralVmStart(args, writeAhead, start)
+      const rollback = await persistFailedEphemeralVmStart(args, writeAhead, start)
       endEphemeralVmProvisioning(args, writeAhead)
-      return { ok: false, start }
+      return {
+        ok: false,
+        start,
+        rollbackStdout: rollback.stdout,
+        rollbackStderr: rollback.stderr,
+        ...(rollback.stdoutTruncated ? { rollbackStdoutTruncated: true } : {}),
+        ...(rollback.stderrTruncated ? { rollbackStderrTruncated: true } : {})
+      }
     }
     const runtime = await persistProvisionedEphemeralVmRuntime(args, start, writeAhead)
     endEphemeralVmProvisioning(args, writeAhead)

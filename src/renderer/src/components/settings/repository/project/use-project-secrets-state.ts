@@ -169,6 +169,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
   useLayoutEffect(() => {
     readinessSeqRef.current += 1
+    setReadinessState((prev) => (prev.checking ? { ...prev, checking: false } : prev))
   }, [connectorsKey])
 
   const switchHost = (nextId: string): void => {
@@ -257,6 +258,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     const latestConfig = readCurrentConfig() ?? configOverride
     const infisical = input.kind === 'infisical'
     let writingBinding = false
+    let hostChanged = false
     try {
       // Sync only the selected host before saving an external reference there.
       if (
@@ -267,7 +269,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       ) {
         await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
       }
-      if (activeHostKey.current === hostKey) {
+      if (activeHostKey.current !== hostKey) {
+        hostChanged = true
+      } else {
         writingBinding = true
         await setProjectSecretBinding(input, activeHostId)
       }
@@ -301,6 +305,13 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         )
       }
       throw error
+    }
+    if (hostChanged) {
+      throw new Error(
+        t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
+          name: input.name
+        })
+      )
     }
     clearReadinessFor(input.name)
     await loadBindings()

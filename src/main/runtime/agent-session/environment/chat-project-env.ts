@@ -77,6 +77,14 @@ export async function resolveChatProjectEnv(
     return {}
   }
   const project = store.getProjects().find((row) => row.id === setup.projectId)
+  const refreshDeleteKeys = () => {
+    const current = store.getProjects().find((row) => row.id === setup.projectId)
+    for (const key of projectSecretEnvToDelete(current?.config?.secretConnectors)) {
+      if (!envToDelete.includes(key)) {
+        envToDelete.push(key)
+      }
+    }
+  }
   envToDelete.push(...projectSecretEnvToDelete(project?.config?.secretConnectors))
   if (
     // Hermes tools share one profile gateway across unrelated chats.
@@ -103,6 +111,7 @@ export async function resolveChatProjectEnv(
     return {}
   }
   if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
+    refreshDeleteKeys()
     return {}
   }
   const context = await resolveProjectRuntimeContext({
@@ -117,10 +126,18 @@ export async function resolveChatProjectEnv(
     stage: 'runtime',
     timeoutMs: 3500
   })
+  for (const key of context.envToDelete) {
+    if (!envToDelete.includes(key)) {
+      envToDelete.push(key)
+    }
+  }
+  refreshDeleteKeys()
   // Ownership may have changed while waiting for a provider.
   if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
+    refreshDeleteKeys()
     return {}
   }
+  refreshDeleteKeys()
   if (context.timedOutRequired) {
     throw new Error('Project secret lookup timed out. Check your secret manager and try again.')
   }

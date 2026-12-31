@@ -442,4 +442,136 @@ describe('ProjectSecretResolver', () => {
     expect((await fourth).resolvedEnv).toEqual({ TOKEN: 'v4' })
     expect(opBatchCalls).toBe(4)
   })
+
+  it('keeps an environment-backed lookup when a token-less pinned host resolves', async () => {
+    const pending = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    let fetches = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      infisicalBatchRunner: async (queries) => {
+        fetches += 1
+        if (fetches === 2) {
+          started.resolve()
+          await pending.promise
+        }
+        return {
+          resolved: new Map(queries.map((query) => [query.name, 'kept'])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding = (projectId: string): HostProjectSecretBinding => ({
+      projectId,
+      hostId: 'local',
+      name: 'DB',
+      value: { kind: 'infisical', secretKey: 'DB' },
+      updatedAt: 1
+    })
+    const resolveProject = (
+      projectId: string,
+      host: {
+        domain?: string
+        credentials: { INFISICAL_TOKEN?: string }
+        pinned?: boolean
+        environmentBacked?: boolean
+      },
+      fresh = false
+    ) =>
+      resolver.resolve({
+        projectId,
+        declarations: [{ name: 'DB' }],
+        bindings: [binding(projectId)],
+        infisical: {
+          infisicalProjectId: 'remote',
+          environment: 'dev',
+          path: '/',
+          auth: { mode: 'machine', host }
+        },
+        fresh
+      })
+    const envHost = {
+      domain: 'https://app.infisical.com',
+      credentials: { INFISICAL_TOKEN: 'env-token' },
+      environmentBacked: true
+    }
+    expect((await resolveProject('project-a', envHost)).resolvedEnv).toEqual({ DB: 'kept' })
+    const inflight = resolveProject('project-a', envHost, true)
+    await started.promise
+    await resolveProject('project-b', {
+      credentials: {},
+      pinned: true,
+      environmentBacked: false
+    })
+    pending.resolve()
+    expect((await inflight).resolvedEnv).toEqual({ DB: 'kept' })
+  })
+
+  it('fails a required cached lookup closed after invalidation discards the value', async () => {
+    const gate = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    let calls = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      infisicalBatchRunner: async (queries) => {
+        calls += 1
+        if (calls === 1) {
+          started.resolve()
+          await gate.promise
+        }
+        return {
+          resolved: new Map(queries.map((query) => [query.name, 'secret'])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj',
+      hostId: 'local',
+      name: 'DB',
+      value: { kind: 'infisical', secretKey: 'DB' },
+      updatedAt: 1
+    }
+    const infisical = {
+      infisicalProjectId: 'remote',
+      environment: 'dev',
+      path: '/',
+      auth: {
+        mode: 'machine' as const,
+        host: {
+          domain: 'https://app.infisical.com',
+          credentials: { INFISICAL_TOKEN: 'env-token' },
+          environmentBacked: true
+        }
+      }
+    }
+    const cold = resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: true }],
+      bindings: [binding],
+      infisical
+    })
+    await started.promise
+    resolver.invalidate('proj')
+    gate.resolve()
+    expect((await cold).ready).toBe(false)
+
+    await resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: false }],
+      bindings: [binding],
+      infisical
+    })
+    const cachedRequired = resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: true }],
+      bindings: [binding],
+      infisical
+    })
+    resolver.invalidate('proj')
+    const cachedResult = await cachedRequired
+    expect(cachedResult.resolvedEnv).toEqual({})
+    expect(cachedResult.ready).toBe(false)
+    expect(cachedResult.entries[0]?.required).toBe(true)
+  })
 })

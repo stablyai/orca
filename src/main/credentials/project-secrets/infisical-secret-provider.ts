@@ -26,10 +26,23 @@ export type InfisicalHostContext = {
   deadline?: number
   credentialRevision?: string
   pinned?: boolean
+  environmentBacked?: boolean
   credentials: {
     INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN?: string
     INFISICAL_TOKEN?: string
   }
+}
+
+export function infisicalHostCredentialsChanged(
+  previous: InfisicalHostContext | undefined,
+  host: InfisicalHostContext
+): boolean {
+  return (
+    previous?.domain !== host.domain ||
+    previous?.credentials.INFISICAL_TOKEN !== host.credentials.INFISICAL_TOKEN ||
+    previous?.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN !==
+      host.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+  )
 }
 
 export type InfisicalResolution = {

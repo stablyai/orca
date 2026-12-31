@@ -123,7 +123,8 @@ describe.each([
   it('keeps the project that a plain Add project found meanwhile', async () => {
     duringMetadata = addFromDesktop
     await expect(setUp('other')).rejects.toThrow('does not match the selected project')
-    expect(store.getRepos()).toMatchObject([{ path: folder }])
+    expect(store.getRepos()).toHaveLength(1)
+    expect(store.getRepos()[0]?.path.replaceAll('\\', '/')).toBe(folder.replaceAll('\\', '/'))
   })
 
   it('does not break a setup of the same folder that is still running', async () => {
@@ -136,7 +137,9 @@ describe.each([
     const linkedFolderProjectId = 'github:acme/app'
     duringMetadata = async () => store.updateRepo(store.getRepos()[0], { linkedFolderProjectId })
     await expect(setUp('other')).rejects.toThrow()
-    expect(store.getRepos()).toMatchObject([{ path: folder, linkedFolderProjectId }])
+    expect(store.getRepos()).toHaveLength(1)
+    expect(store.getRepos()[0]).toMatchObject({ linkedFolderProjectId })
+    expect(store.getRepos()[0]?.path.replaceAll('\\', '/')).toBe(folder.replaceAll('\\', '/'))
   })
 
   it('removes its own project, also after saving the link', async () => {

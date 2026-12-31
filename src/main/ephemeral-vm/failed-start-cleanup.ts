@@ -25,14 +25,23 @@ type FailedStart = {
   createdAt?: number
 }
 
+export type FailedStartCleanupResult = {
+  cleaned: boolean
+  stdout: string
+  stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
+}
+
 export async function cleanupFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   start: FailedStart
-): Promise<boolean> {
-  const cleanupError = await getCleanupError(args, start)
-  if (cleanupError === null) {
-    return true
+): Promise<FailedStartCleanupResult> {
+  const cleanup = await runFailedStartCleanup(args, start)
+  if (cleanup.cleaned) {
+    return cleanup
   }
+  const cleanupError = cleanup.error ?? ephemeralVmFailure('destroyFailed')
 
   const now = args.now ?? Date.now()
   const connection = getEphemeralVmRecipeResultConnection(start.recipeResult)
@@ -64,13 +73,13 @@ export async function cleanupFailedEphemeralVmStart(
     // Retain cleanup retry metadata even if the companion feature file is unreadable.
     upsertEphemeralVmRuntimeRollbackRecovery(args.userDataPath, recovery)
   }
-  return false
+  return { ...cleanup, cleaned: false }
 }
 
-async function getCleanupError(
+async function runFailedStartCleanup(
   args: ProvisionEphemeralVmRuntimeArgs,
   start: FailedStart
-): Promise<EphemeralVmFailure | null> {
+): Promise<FailedStartCleanupResult & { error: EphemeralVmFailure | null }> {
   try {
     const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath).runDestroy({
       context: start.context,
@@ -80,16 +89,32 @@ async function getCleanupError(
       onStdout: args.onStdout,
       onStderr: args.onStderr
     })
+    const output = {
+      cleaned: cleanup.ok,
+      stdout: cleanup.stdout,
+      stderr: cleanup.stderr,
+      ...(cleanup.stdoutTruncated ? { stdoutTruncated: true as const } : {}),
+      ...(cleanup.stderrTruncated ? { stderrTruncated: true as const } : {})
+    }
     if (cleanup.ok && !cleanup.skipped) {
-      return null
+      return { ...output, cleaned: true, error: null }
     }
     if (cleanup.ok) {
-      return ephemeralVmFailure('destroyDisabled')
+      return { ...output, cleaned: false, error: ephemeralVmFailure('destroyDisabled') }
     }
-    return cleanup.error
-      ? { error: cleanup.error, ...pickEphemeralVmFailureCode(cleanup) }
-      : ephemeralVmFailure('destroyFailed')
+    return {
+      ...output,
+      cleaned: false,
+      error: cleanup.error
+        ? { error: cleanup.error, ...pickEphemeralVmFailureCode(cleanup) }
+        : ephemeralVmFailure('destroyFailed')
+    }
   } catch (error) {
-    return ephemeralVmFailureFromError(error)
+    return {
+      cleaned: false,
+      stdout: '',
+      stderr: '',
+      error: ephemeralVmFailureFromError(error)
+    }
   }
 }

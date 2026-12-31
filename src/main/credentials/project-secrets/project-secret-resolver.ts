@@ -1,6 +1,7 @@
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
 import {
+  applyRequired,
   copyProjectSecretReadinessResult,
   discardObsoleteInfisicalValues,
   type HostProjectSecretBinding,
@@ -11,6 +12,7 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveInfisicalBatch,
   infisicalResolutionScope,
+  infisicalHostCredentialsChanged,
   type InfisicalResolution,
   type InfisicalHostContext,
   type InfisicalQuery
@@ -120,15 +122,13 @@ export class ProjectSecretResolver {
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
     const infisical = args.infisical
     const envToDelete = args.envToDelete ?? []
-    if (infisical?.auth.mode === 'machine' && !infisical.auth.host.credentialRevision) {
+    if (
+      infisical?.auth.mode === 'machine' &&
+      infisical.auth.host.environmentBacked !== false &&
+      !infisical.auth.host.credentialRevision
+    ) {
       const { host } = infisical.auth
-      const previous = this.infisicalHost
-      if (
-        previous?.domain !== host.domain ||
-        previous?.credentials.INFISICAL_TOKEN !== host.credentials.INFISICAL_TOKEN ||
-        previous?.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN !==
-          host.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
-      ) {
+      if (infisicalHostCredentialsChanged(this.infisicalHost, host)) {
         this.infisicalHost = host
         this.infisicalGeneration += 1
         for (const [projectId, scope] of this.infisicalScopes) {
@@ -249,7 +249,7 @@ export class ProjectSecretResolver {
     }
     const cached = this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
-      return copyProjectSecretReadinessResult(cached.result)
+      return applyRequired(copyProjectSecretReadinessResult(cached.result), activeDeclarations)
     }
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.

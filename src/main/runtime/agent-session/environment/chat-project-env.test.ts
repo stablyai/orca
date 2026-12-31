@@ -154,6 +154,63 @@ it('scrubs inherited Infisical credentials for the physical project workspace on
   expect(await resolve(folderWorkspaceKey(folder.id), 'folder')).toEqual(inherited)
 })
 
+it('scrubs Infisical credentials when the connector is enabled during chat env resolution', async () => {
+  const repo = { id: 'api', displayName: 'API', path: '/projects/api', badgeColor: '', addedAt: 1 }
+  const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
+  let enabled = false
+  const store = partialRuntimeStore({
+    getRepo: () => repo,
+    getRepos: () => [repo],
+    getProjectHostSetups: () => [...setups],
+    getProjects: () =>
+      projects.map((project) => ({
+        ...project,
+        config: {
+          envVars: { KEEP_PROJECT: 'value' },
+          secretConnectors: {
+            infisical: { enabled, infisicalProjectId: 'fixture', environment: 'dev', path: '/' }
+          }
+        }
+      }))
+  })
+  const record = agentSessionRecordFixture()
+  record.location.workspaceId = composeWorktreeId(repo.id, repo.path)
+  const db = new OrchestrationDb(':memory:')
+  onTestFinished(() => db.close())
+  const envToDelete: string[] = []
+  const sessionEnv = await resolveChatProjectEnv(
+    record,
+    store,
+    () => [],
+    {
+      read: () => {
+        enabled = true
+        return db
+      },
+      path: () => ':memory:'
+    },
+    envToDelete
+  )
+  expect(sessionEnv).toEqual({ KEEP_PROJECT: 'value' })
+  const { env } = await sealStructuredLaunchChildAsync({
+    agent: 'antigravity',
+    sessionId: 'fixture',
+    spawnToken: 'fixture',
+    env: {
+      INFISICAL_TOKEN: 'synthetic',
+      INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: 'synthetic',
+      KEEP: 'value'
+    },
+    explicitLaunchEnv: {},
+    inheritedEnvToDelete: [],
+    sessionEnv,
+    sessionEnvToDelete: envToDelete
+  })
+  expect(env.INFISICAL_TOKEN).toBeUndefined()
+  expect(env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN).toBeUndefined()
+  expect(env.KEEP).toBe('value')
+})
+
 it('keeps project defaults out of other users and workers in the same checkout', async () => {
   const { read, record, worktreeId, db } = projectFixture({ API_TOKEN: 'fixture' })
   expect(await read()).toEqual({ API_TOKEN: 'fixture' })

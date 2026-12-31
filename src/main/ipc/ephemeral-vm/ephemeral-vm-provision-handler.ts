@@ -19,7 +19,8 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cleanupEphemeralVmRuntime,
-  provisionEphemeralVmRuntime
+  provisionEphemeralVmRuntime,
+  type ProvisionEphemeralVmRuntimeResult
 } from '../../ephemeral-vm/runtime-service'
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
 import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-recipe-context'
@@ -102,6 +103,31 @@ function publishBufferedRecipeOutput(
   }
   if (stderr) {
     send('stderr', stderr)
+  }
+}
+
+function joinDiagnostics(primary: string, extra?: string): string {
+  return extra ? (primary ? `${primary}\n${extra}` : extra) : primary
+}
+
+function provisionDiagnostics(
+  result: ProvisionEphemeralVmRuntimeResult,
+  recipeDiagnostic: (output: string, truncated?: boolean) => string
+): { stdout: string; stderr: string } {
+  const rollback = result.ok ? undefined : result
+  return {
+    stdout: joinDiagnostics(
+      recipeDiagnostic(result.start.stdout, result.start.stdoutTruncated),
+      rollback
+        ? recipeDiagnostic(rollback.rollbackStdout ?? '', rollback.rollbackStdoutTruncated)
+        : undefined
+    ),
+    stderr: joinDiagnostics(
+      recipeDiagnostic(result.start.stderr, result.start.stderrTruncated),
+      rollback
+        ? recipeDiagnostic(rollback.rollbackStderr ?? '', rollback.rollbackStderrTruncated)
+        : undefined
+    )
   }
 }
 
@@ -224,8 +250,7 @@ export async function handleEphemeralVmProvision(
       onStderr: bufferRecipeOutput ? undefined : (chunk) => sendProvisionEvent('stderr', chunk)
     })
     // A clipped tail can start inside a value and defeat exact redaction.
-    const stdout = recipeDiagnostic(result.start.stdout, result.start.stdoutTruncated)
-    const stderr = recipeDiagnostic(result.start.stderr, result.start.stderrTruncated)
+    const { stdout, stderr } = provisionDiagnostics(result, recipeDiagnostic)
     if (bufferRecipeOutput) {
       publishBufferedRecipeOutput(sendProvisionEvent, stdout, stderr)
     }
