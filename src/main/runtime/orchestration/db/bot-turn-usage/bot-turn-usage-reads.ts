@@ -28,18 +28,23 @@ function parseUsage(value: unknown): AutomationRunUsage | null {
   }
 }
 
-/** When the chat's newest turn recorded before `before` ended; null when none is. A later turn may
- *  already be recorded, and its end is no cutoff for an earlier one. */
-export function readBotTurnLastEndedAt(
+export type LastBotTurn = { endedAt: number; providerSessionId: string | null }
+
+/** When the chat's newest turn recorded before `before` ended, and the provider session it ran on;
+ *  null when none is. A later turn may already be recorded, and its end is no cutoff for an earlier one. */
+export function readLastBotTurn(
   { db }: OrchestrationDbConnection,
   { sessionId, before }: { sessionId: string; before: number }
-): number | null {
+): LastBotTurn | null {
   const row: Row | undefined = db
     .prepare(
-      'SELECT MAX(ended_at) AS ended_at FROM bot_turn_usage WHERE session_id = ? AND ended_at < ?'
+      `SELECT ended_at, usage FROM bot_turn_usage
+        WHERE session_id = ? AND ended_at < ? ORDER BY ended_at DESC LIMIT 1`
     )
     .get(sessionId, before)
-  return typeof row?.ended_at === 'number' ? row.ended_at : null
+  return typeof row?.ended_at === 'number'
+    ? { endedAt: row.ended_at, providerSessionId: parseUsage(row.usage)?.providerSessionId ?? null }
+    : null
 }
 
 type Turn = { botId: string; resumed: boolean; usage: AutomationRunUsage }

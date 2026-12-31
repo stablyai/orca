@@ -38,6 +38,7 @@ import type {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
+import type { LastBotTurn } from '../bot-turn-usage/bot-turn-usage-reads'
 import type {
   WorkerDispatchAwaitingUsage,
   WorkerDispatchUsage
@@ -126,9 +127,9 @@ export type OrchestrationReads = {
     args: { dispatchId: string; until: number | null }
     value: boolean
   }
-  botTurnLastEndedAt: {
+  lastBotTurn: {
     args: { sessionId: string; before: number }
-    value: number | null
+    value: LastBotTurn | null
   }
   botTurnPromptCache: {
     args: { now: number }

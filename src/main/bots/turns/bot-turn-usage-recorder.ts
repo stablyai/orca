@@ -11,12 +11,13 @@ import { recordProviderSessionIds } from '../../usage/agent-window/agent-window-
 import { CHAT_RESPONSE_LEDGER_STARTED_AT } from '../../usage/agent-window/chat-response-usage-ledger'
 import { writeBotTurnUsage } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import type { LastBotTurn } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-reads'
 import { botOfSession } from '../chats/bot-session-tabs'
 
 // Where each chat's last counted turn ended, and the provider session link it ended on; a chat
 // dropped from here reads its end back from its rows.
 const MAX_CHATS = 4_096
-type LastTurn = { endedAt: number; linkId: string | null }
+type LastTurn = { endedAt: number; linkId: string | null; providerSessionId: string | null }
 const lastTurns = new Map<string, LastTurn>()
 
 function rememberTurn(sessionId: string, turn: LastTurn): void {
@@ -30,14 +31,14 @@ function rememberTurn(sessionId: string, turn: LastTurn): void {
   }
 }
 
-function readLastTurnEnd(
+function readLastTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
   before: number
-): Promise<number | null> {
+): Promise<LastBotTurn | null> {
   return orchestrationReader().read(
     runtime.parts.orchestration.getOrchestrationDb(),
-    'botTurnLastEndedAt',
+    'lastBotTurn',
     {
       sessionId,
       before
@@ -45,26 +46,19 @@ function readLastTurnEnd(
   )
 }
 
-/** The turn's window starts just after the chat's previous turn ended, so no response counts twice;
- *  the live meters start empty, so never before they did. A chat not in memory reads its rows, and
- *  null means that read failed twice: starting at the meters' start would count earlier turns again. */
-async function turnStart(
+/** The chat's previous turn from its rows, for one not in memory; undefined when that read failed twice. */
+async function readPreviousTurn(
   runtime: OrcaRuntimeService,
   sessionId: string,
-  remembered: number | undefined,
   endedAt: number
-): Promise<number | null> {
-  let previous = remembered ?? null
-  if (remembered === undefined) {
-    try {
-      previous = await readLastTurnEnd(runtime, sessionId, endedAt).catch(() =>
-        readLastTurnEnd(runtime, sessionId, endedAt)
-      )
-    } catch {
-      return null
-    }
+): Promise<LastBotTurn | null | undefined> {
+  try {
+    return await readLastTurn(runtime, sessionId, endedAt).catch(() =>
+      readLastTurn(runtime, sessionId, endedAt)
+    )
+  } catch {
+    return undefined
   }
-  return Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, (previous ?? -Infinity) + 1)
 }
 
 const WRITE_RETRY_MS = 5_000
@@ -178,9 +172,16 @@ async function recordTurn(
 ): Promise<void> {
   const session = record.providerHandleChain.at(-1)
   // Read before this turn's end replaces it, then set before awaiting, so the next turn starts here.
-  const previous = lastTurns.get(sessionId)
-  rememberTurn(sessionId, { endedAt, linkId: session?.linkId ?? null })
-  const start = await turnStart(runtime, sessionId, previous?.endedAt, endedAt)
+  const remembered = lastTurns.get(sessionId)
+  const providerSessionId = session?.handle.nativeId ?? null
+  rememberTurn(sessionId, { endedAt, linkId: session?.linkId ?? null, providerSessionId })
+  const previous = remembered ?? (await readPreviousTurn(runtime, sessionId, endedAt))
+  // The window starts just after the previous turn ended, so no response counts twice; the live meters
+  // start empty, so never before they did. Unknown when the previous turn could not be read.
+  const start =
+    previous === undefined
+      ? null
+      : Math.max(CHAT_RESPONSE_LEDGER_STARTED_AT, (previous?.endedAt ?? -Infinity) + 1)
   const from = start ?? CHAT_RESPONSE_LEDGER_STARTED_AT
   if (runOwnsChat(runtime, record, from)) {
     return
@@ -203,14 +204,20 @@ async function recordTurn(
           )
   // The provider session this turn ran on was known before the turn, so its prompt may be cached;
   // a session the provider made fresh in this turn (a new chat, or a replacement) is a first turn. A
-  // link keeps its id when its resume point moves, which also moves observedAt.
+  // link's observedAt moves with its resume point, so the session's own id decides first.
+  const resumed =
+    session !== undefined &&
+    (remembered?.linkId === session.linkId ||
+      previous?.providerSessionId === providerSessionId ||
+      (!remembered &&
+        record.providerHandleChain.some(
+          (link) => link.handle.nativeId === providerSessionId && link.observedAt < from
+        )))
   await writeTurn(runtime, {
     sessionId,
     turnId,
     botId: bot.id,
-    resumed:
-      session !== undefined &&
-      (previous ? previous.linkId === session.linkId : session.observedAt < from),
+    resumed,
     usage,
     endedAt
   })

@@ -73,8 +73,8 @@ const IN_PLACE: {
   remoteAttachmentSharesTerminal: () => {
     throw new Error('remoteAttachmentSharesTerminal needs an orchestration database file')
   },
-  botTurnLastEndedAt: () => {
-    throw new Error('botTurnLastEndedAt needs an orchestration database file')
+  lastBotTurn: () => {
+    throw new Error('lastBotTurn needs an orchestration database file')
   },
   botTurnPromptCache: () => {
     throw new Error('botTurnPromptCache needs an orchestration database file')

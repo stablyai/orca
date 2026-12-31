@@ -8,6 +8,9 @@ import { readAgentSessionRecordStore } from '../../runtime/orchestration/address
 import { readBotTurnPromptCache } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-reads'
 import { readThroughReaderEntry } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-test-fixture'
 import { recordChatResponseUsage } from '../../usage/agent-window/chat-response-usage-ledger'
+import { writeBotTurnUsage } from '../../runtime/orchestration/db/bot-turn-usage/bot-turn-usage-store'
+import { unavailableAgentUsage } from '../../usage/agent-window/agent-window-usage'
+import { botSessionHooks } from './bot-turn-ended'
 import { recordBotTurnUsage } from './bot-turn-usage-recorder'
 
 vi.mock(
@@ -174,5 +177,80 @@ describe('bot chat turn usage', () => {
     const [bot] = readBotTurnPromptCache(db, { now: start + 1_000 }).byBot
     expect(bot.summary.short).toMatchObject({ runs: 1, promptTokens: 100 })
     expect(bot.summary.unknownRuns).toBe(0)
+  })
+
+  /** A Claude chat of the bot whose session link was last observed at `observedAt`. */
+  function claudeChat(db: OrchestrationDb, sessionId: string, observedAt: number) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only getRecord.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        sessionId,
+        provider: 'claude',
+        createdAt: observedAt,
+        providerHandleChain: [
+          { linkId: `link-${sessionId}`, handle: { nativeId: `claude-${sessionId}` }, observedAt }
+        ]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the recorder reads only these.
+    return {
+      parts: {
+        commands: { automations: { listRuns: () => [] } },
+        bots: { records: { list: () => [] } },
+        orchestration: { getOrchestrationDb: () => db }
+      }
+    } as unknown as OrcaRuntimeService
+  }
+  const response = {
+    inputTokens: 5_000,
+    cacheReadInputTokens: 40_000,
+    cacheCreationInputTokens: 5_000,
+    outputTokens: 10
+  }
+
+  it('counts a turn as resumed after a restart, though its resume point moved during it', async () => {
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    const db = openDb()
+    // Only the row remembers the earlier turn; the link was restamped in this one.
+    const runtime = claudeChat(db, 'chat-4', start + 2_500)
+    writeBotTurnUsage(db, {
+      sessionId: 'chat-4',
+      turnId: 'turn-before',
+      botId: 'bot-1',
+      resumed: false,
+      usage: {
+        ...unavailableAgentUsage(start, 'claude', 'scan_failed', ''),
+        providerSessionId: 'claude-chat-4'
+      },
+      endedAt: start + 1_000
+    })
+    recordChatResponseUsage('claude-chat-4', start + 2_000, response)
+    vi.setSystemTime(start + 3_000)
+    await recordBotTurnUsage(runtime, 'chat-4', 'turn-after')
+
+    const [bot] = readBotTurnPromptCache(db, { now: start + 3_000 }).byBot
+    expect(bot.summary.first.runs).toBe(0)
+    expect(bot.summary.resumed).toMatchObject({ runs: 1, cacheReadTokens: 40_000 })
+  })
+
+  it('records a turn from its reply, once no waiting message can join it', async () => {
+    const start = Date.parse('2099-01-01T00:00:00Z')
+    vi.useFakeTimers({ now: start, toFake: ['Date'] })
+    const db = openDb()
+    const runtime = claudeChat(db, 'chat-5', start + 10)
+    const { promise: placed, resolve: place } = Promise.withResolvers<void>()
+    recordChatResponseUsage('claude-chat-5', start + 100, response)
+    vi.setSystemTime(start + 1_000)
+    // Its background work runs on, so a later turn may supersede it before `turnEnded` is told.
+    botSessionHooks(runtime).turnReplied('chat-5', 'turn-held', placed)
+    // The waiting message joined the turn, whose reply to it is this turn's too.
+    recordChatResponseUsage('claude-chat-5', start + 2_000, response)
+    vi.setSystemTime(start + 3_000)
+    place()
+    await vi.waitFor(() => {
+      const [bot] = readBotTurnPromptCache(db, { now: start + 3_000 }).byBot
+      expect(bot?.summary.first).toMatchObject({ runs: 1, cacheReadTokens: 80_000 })
+    })
   })
 })

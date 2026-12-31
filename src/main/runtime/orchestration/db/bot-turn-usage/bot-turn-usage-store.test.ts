@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { OrchestrationDb } from '../orchestration-db'
-import { readBotTurnLastEndedAt, readBotTurnPromptCache } from './bot-turn-usage-reads'
+import { readBotTurnPromptCache, readLastBotTurn } from './bot-turn-usage-reads'
 import { writeBotTurnUsage } from './bot-turn-usage-store'
 
 const DAY = 24 * 60 * 60_000
@@ -63,8 +63,8 @@ describe('bot chat turn usage', () => {
       .get()
     expect(count?.n).toBe(2)
     // A chat whose turn cutoff dropped from memory reads it back here, from turns before its own.
-    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-1', before: NOW + 1 })).toBe(NOW)
-    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-1', before: NOW })).toBe(NOW - 2_000)
-    expect(readBotTurnLastEndedAt(db, { sessionId: 'chat-2', before: NOW + 1 })).toBeNull()
+    expect(readLastBotTurn(db, { sessionId: 'chat-1', before: NOW + 1 })?.endedAt).toBe(NOW)
+    expect(readLastBotTurn(db, { sessionId: 'chat-1', before: NOW })?.endedAt).toBe(NOW - 2_000)
+    expect(readLastBotTurn(db, { sessionId: 'chat-2', before: NOW + 1 })).toBeNull()
   })
 })
