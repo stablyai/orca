@@ -49,7 +49,7 @@ export type AcpTimelineTranslatorOptions = {
 export class AcpTimelineTranslator {
   readonly providerSessionId: string
   readonly injectsPromptIdentity: boolean
-  private readonly dialect: AcpDialect
+  readonly dialect: AcpDialect
   private readonly prompts: AcpPromptTurns
   readonly backgroundTasks: AcpBackgroundTaskTimeline
   /** Drained by the lane in journal order. */

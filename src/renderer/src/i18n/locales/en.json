@@ -3890,19 +3890,6 @@
           "disk": "disk"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Keep local network access in terminals",
-        "description": "Stops terminals on this Mac from losing your local network after an Orca update or crash.",
-        "copy": "Without this, terminals on this Mac can lose your local network (“No route to host”) after Orca updates or its terminal service crashes. Turning it on or off applies after you restart the terminal service. That ends running sessions; quitting Orca isn’t enough.",
-        "restartBanner": "Restart the terminal service to apply the change. This ends running sessions.",
-        "restart": "Restart terminals",
-        "kw": {
-          "localNetwork": "local network",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Unified sidebar",
         "description": "Threads and workspaces share one sidebar list, and New opens a start page instead of the create dialog. Replaces the Threads section. Thread history stays on this computer.",
@@ -23822,6 +23809,7 @@
         "waitForWorkerTask": "Try again after that task ends.",
         "messagesUnsettled": "A message you sent earlier isn't confirmed yet.",
         "settleEarlierMessage": "Wait for your earlier message to go through, or retry it.",
+        "botPaused": "This bot is paused.",
         "queueTooLarge": "Too much text is waiting in the queue.",
         "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
         "messageTooLarge": "It is over the 256 KB limit for one message.",
@@ -26122,6 +26110,17 @@
       "movedProjectChat": {
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
+      },
+      "move": {
+        "continuesOn": "Continues on {{computer}}",
+        "connect": "Connect",
+        "tryAgain": "Try again",
+        "keepHere": "Keep it here",
+        "notThere": "The chat isn’t on {{computer}}.",
+        "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
+        "movingTo": "Moving to {{computer}}…",
+        "unpaired": "This chat is on {{computer}}, which is no longer paired.",
+        "deleted": "This chat was deleted on {{computer}}."
       },
       "loadingLatestMessages": "Loading latest messages…",
       "terminalInstall": {
@@ -29485,6 +29484,7 @@
       "alwaysTrustScope": "Always trust runs future <code>orca.yaml</code> changes in <repo/> without asking."
     },
     "archiveTrust": {
+      "changedKept": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script.",
       "deletedApproveTitle": "Approve archive script from {{repo}}?",
       "deletedApproveBody": "The workspace was deleted without running it. Approve to run it when future workspaces are removed. Only approve if you trust <repo/>.",
       "inspectionFailed": "Couldn't load orca.yaml for approval.",
@@ -31535,6 +31535,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -32427,12 +32428,14 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "handOffExpired": "That hand-off expired or was already used. Try again.",
         "tripExpired": "Slack didn’t finish. A newer sign-in may have replaced it. Start again.",
         "wrongAccount": "This sign-in was started from another Orca account. Sign in with Slack again from this one.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "howToAsk": "Mention <code>@{{name}}</code> in a channel, or send it a direct message.",
@@ -35570,12 +35573,6 @@
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
     },
-    "lookAroundEvery": {
-      "every4h": "Every 4 hours, 8 AM to 8 PM",
-      "every2h": "Every 2 hours, 8 AM to 8 PM",
-      "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "pr-review-checklist",
@@ -37779,6 +37776,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",
     "chatWith": "Chat with {{name}}",
     "messageContact": "Message {{name}}",

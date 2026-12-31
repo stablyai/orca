@@ -239,6 +239,11 @@ function buildReviewAndApproveAction(
   }
 }
 
+/** Whole-project trust covers later versions too, so there is nothing to compare. */
+export function approvedArchiveHashFor(approval: HookTrustApproval): string | undefined {
+  return approval.repoWideTrusted ? undefined : approval.approvedContentHash
+}
+
 export async function prepareWorktreeArchiveHookRemoval(
   get: () => AppState,
   repoId: string,
@@ -247,6 +252,7 @@ export async function prepareWorktreeArchiveHookRemoval(
   runtimeEnvironmentId?: string | null
 ): Promise<{
   skipArchive: boolean
+  approvedArchiveHash: string | undefined
   warn: (removalResult: ArchiveRemovalResult | undefined) => boolean
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
@@ -254,6 +260,7 @@ export async function prepareWorktreeArchiveHookRemoval(
     : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
   return {
     skipArchive: archiveApproval.decision === 'skip',
+    approvedArchiveHash: approvedArchiveHashFor(archiveApproval),
     warn: (removalResult) => {
       const repo = findHookRepo(get(), repoId, hostId)
       return warnIfArchiveHookDidNotRun({

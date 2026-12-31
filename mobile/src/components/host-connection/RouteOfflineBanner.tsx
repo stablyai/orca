@@ -22,8 +22,9 @@ type RouteOfflineProps = {
   live?: boolean
   resizesOnce?: boolean
   /** The view's own host: a relayed server can be out while the paired desktop it rides stays connected.
-   *  `down`: known to be out, for a server that has no client then. */
-  host?: { name: string; client: RpcClient | null; online: boolean; down?: boolean }
+   *  `online` says whether it answers where its client can't; `down`: known to be out, for a server
+   *  that has no client then. */
+  host?: { name: string; client: RpcClient | null; online?: boolean; down?: boolean }
 }
 
 /** The offline line over what a screen keeps while the computer its route is on is out. */
@@ -49,13 +50,16 @@ export function useRouteOffline({
   const link = useClientState(host?.client ?? null)
   // A screen has no client yet as it opens, which says nothing of the computer.
   const unknown = !host?.client && !host?.online && !host?.down
-  const connState = unknown
-    ? route.state
-    : host?.online
-      ? 'connected'
-      : link === 'connected'
-        ? 'disconnected'
-        : link
+  // A page under another keeps its last props, so `online` counts only where the client can't tell.
+  const online = host?.online ?? link === 'connected'
+  const connState =
+    unknown || host?.client === route.client
+      ? route.state
+      : online
+        ? 'connected'
+        : link === 'connected'
+          ? 'disconnected'
+          : link
   const verdict = classifyConnection({ state: connState, ...inputs }, t)
   const state = useHostOfflineBanner({
     // The phone only ever dials the paired computer, a server's rows included.
