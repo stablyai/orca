@@ -1,5 +1,6 @@
 import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { noteAgyVersion } from '../../antigravity/accounts/agy-account-selection'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { StructuredAgentResolutionOperation } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
@@ -61,6 +62,9 @@ export async function checkAcpLaunchVersion(
     read
   )
   noteAcpForkVersion(spec.agent, result.version)
+  if (spec.agent === 'antigravity') {
+    noteAgyVersion(result.version)
+  }
   return result
 }
 

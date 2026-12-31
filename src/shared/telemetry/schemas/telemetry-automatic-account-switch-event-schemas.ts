@@ -458,6 +458,12 @@ export const automaticAccountSwitchEventSchemas = {
     })
   ),
   account_sign_in_result: accountSignInResultSchema,
+  agy_login_way: lazyZodSchema(() =>
+    z.strictObject({
+      way: z.enum(['private', 'shared']),
+      agy_version: z.string().regex(/^\d{1,4}\.\d{1,4}\.\d{1,6}$/)
+    })
+  ),
   agy_account_result: lazyZodSchema(() =>
     z.strictObject({
       usage_day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),

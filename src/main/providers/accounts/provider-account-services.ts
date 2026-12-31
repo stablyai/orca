@@ -21,9 +21,13 @@ import { resolveCodexRateLimitHomeUnlessStopped } from '../../rate-limits/provid
 import { createAccountRuntimeTargetSettingsSync } from '../../rate-limits/service/account-runtime-target-sync'
 import { resolveInactiveCodexAccounts } from '../../rate-limits/inactive-codex-accounts'
 import { resolveInactiveClaudeAccounts } from '../../rate-limits/inactive-claude-accounts'
+import { hasExplicitTuiLaunchCommand } from '#shared/agent-launch/startup/tui-agent-launch-command-override'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  startAgyLoginWay
+} from '../../antigravity/accounts/agy-account-selection'
 import { onAntigravityChatAuthChanged } from '../../antigravity/chat/antigravity-chat-route'
 import { AntigravityChatAuthConfigSchema } from '../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { createAntigravityAccountUsageRecorder } from '../../rate-limits/providers/antigravity/antigravity-account-usage'
@@ -53,6 +57,7 @@ export function createProviderAccountServices(
     readingsFilePath?: string
   }
 ): ProviderAccountServices {
+  startAgyLoginWay(() => hasExplicitTuiLaunchCommand(store.getSettings(), 'antigravity'))
   const agentView = getClaudeAgentViewService()
   const reconcileAgentView = createAgentViewReconciler(store, agentView)
   reconcileAgentView(ensureAgentHookBirthProof(store))

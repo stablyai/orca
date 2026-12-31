@@ -2,6 +2,7 @@ import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
+import { noteStockAgyVersion } from '../../../antigravity/accounts/agy-account-selection'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
@@ -320,9 +321,12 @@ export async function prepareHostAntigravityRunner(
     }
     return sawModelTurn ? { ...result, sawModelTurn: true } : result
   }
-  const verifyVersion = () =>
-    verifyHostAntigravityVersion(program, runCommand, () =>
+  const verifyVersion = async () => {
+    const check = await verifyHostAntigravityVersion(program, runCommand, () =>
       runWithEnv(ANTIGRAVITY_VERSION_ARGS, ANTIGRAVITY_VERSION_TIMEOUT_MS, env)
     )
+    noteStockAgyVersion(check.version)
+    return check
+  }
   return { homePath: resolveAntigravityHostHome(env, platform), env, platform, run, verifyVersion }
 }
