@@ -648,7 +648,11 @@ it.each([true, false])(
     expect(
       chat.current.dispatch.mock.calls
         .slice(from)
-        .map(([call]) => (call.body.blocks[0] as { text: string }).text.split('\n').at(-1))
+        .flatMap(([call]) =>
+          call.body.blocks.flatMap((block) =>
+            block.type === 'text' ? [block.text.split('\n').at(-1)] : []
+          )
+        )
     ).toEqual(['ev1', 'ev2', 'ev3'])
     const finalJournal = (await host.conversation(SESSION)).journal
     expect(await finalJournal.queuedMessages.get(draft)).toMatchObject({ state: 'waiting' })

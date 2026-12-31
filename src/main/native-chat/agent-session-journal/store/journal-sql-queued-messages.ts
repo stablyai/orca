@@ -1,5 +1,7 @@
-import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
-import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
+import type {
+  JournalReopenFloor,
+  ReleasedLimit
+} from '../queued-messages/queued-message-pause-marks'
 import type {
   JournalSqlQueueFacts,
   JournalSqlQueueRead,

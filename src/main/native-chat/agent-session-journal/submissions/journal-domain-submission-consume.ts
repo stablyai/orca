@@ -1,5 +1,7 @@
-import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
-import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
+import type {
+  JournalReopenFloor,
+  ReleasedLimit
+} from '../queued-messages/queued-message-pause-marks'
 import { QUEUE_CARD_SENDER_KIND_SQL } from '../database/journal-submission-window-indexes'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type Database from '../../../sqlite/sync-database'

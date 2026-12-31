@@ -19,8 +19,10 @@ import type { QueuedMessageOwed } from '../queued-messages/queued-message-consum
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
 import type { JournalMailCustody } from '../writing/journal-writer-host-facts'
-import type { JournalReopenFloor } from '../queued-messages/queued-message-pause-marks'
-import type { ReleasedLimit } from '../queued-messages/queued-message-pause-marks'
+import type {
+  JournalReopenFloor,
+  ReleasedLimit
+} from '../queued-messages/queued-message-pause-marks'
 
 export type JournalDomainSubmissionTarget = { sessionId: string; epoch: string }
 

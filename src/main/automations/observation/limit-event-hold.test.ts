@@ -3,8 +3,11 @@ import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import type { Automation } from '#shared/automations/automation-definition'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
@@ -29,6 +32,7 @@ import {
   completeTurn,
   reading
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-relaunched-chat.test-fixture'
+import type { AgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-store'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import * as telemetryClient from '../../telemetry/client'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
@@ -134,24 +138,82 @@ async function limitedBotChat() {
   }
 }
 
+function botAutomation(bot: AutomationBotTarget): Automation {
+  return {
+    id: 'auto-ev',
+    name: 'Events',
+    prompt: '',
+    agentId: 'claude',
+    bot,
+    projectId: '',
+    executionTargetType: 'local',
+    executionTargetId: 'local',
+    schedulerOwner: 'local_host_service',
+    workspaceMode: 'existing',
+    workspaceId: null,
+    baseBranch: null,
+    timezone: 'UTC',
+    rrule: '',
+    dtstart: NOW,
+    enabled: true,
+    nextRunAt: NOW,
+    missedRunPolicy: 'run_once_within_grace',
+    missedRunGraceMinutes: 60,
+    createdAt: NOW,
+    updatedAt: NOW
+  }
+}
+
+function automationRun(fields: Pick<AutomationRun, 'id' | 'trigger'>): AutomationRun {
+  return {
+    automationId: 'auto-ev',
+    title: 'Events run',
+    scheduledFor: NOW,
+    status: 'dispatched',
+    workspaceId: null,
+    sessionKind: 'chat',
+    chatSessionId: SESSION,
+    terminalSessionId: null,
+    outputSnapshot: null,
+    usage: null,
+    error: null,
+    startedAt: NOW,
+    dispatchedAt: NOW,
+    createdAt: NOW,
+    ...fields
+  }
+}
+
+/** Queues a schedule slot's prompt in the chat; asks whether that slot still waits there. */
+async function queueSlot(journal: AgentSessionJournal, id: string) {
+  const slot = automationRun({ id, trigger: 'scheduled' })
+  await journal.queuedMessages.insert({
+    messageId: automationRunOperationId(slot, 'run-message'),
+    body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
+    unattended: true,
+    deliveryMode: 'queue'
+  })
+  return () =>
+    earlierRunWaitsInChat(
+      { listAutomationRuns: () => [slot] },
+      botAutomation({
+        botId: 'bot-1',
+        runsIn: 'chat',
+        resultsTo: 'none',
+        chat: { sessionId: SESSION }
+      }),
+      { ok: false, error: 'The slot names its own chat.' }
+    )
+}
+
 function watchEventRun(
   host: Awaited<ReturnType<typeof limitedBotChat>>['host'],
   runId: string,
   send: { sessionId: string; clientMessageId: string; fingerprint: string }
 ) {
   const bot = makeTestBot({ id: 'bot-1', name: 'Ada', agent: 'claude', chatSessionId: SESSION })
-  const automation = {
-    id: 'auto-ev',
-    name: 'Events',
-    dtstart: NOW,
-    bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'none' }
-  } as unknown as Automation
-  const run = {
-    id: runId,
-    trigger: 'event',
-    createdAt: NOW,
-    scheduledFor: NOW
-  } as unknown as AutomationRun
+  const automation = botAutomation({ botId: bot.id, runsIn: 'chat', resultsTo: 'none' })
+  const run = automationRun({ id: runId, trigger: 'event' })
   return watchAndDeliverBotRun({
     turns: watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }),
     send: { ...send },
@@ -182,8 +244,8 @@ function watchEventRun(
   })
 }
 
-const dispatchLabel = (call: [{ body: { blocks: readonly unknown[] } }]) =>
-  (call[0].body.blocks[0] as { text: string }).text.split('\n').at(-1)!
+const dispatchLabel = ([{ body }]: [{ body: AgentJournalMessageItem }]) =>
+  body.blocks.flatMap((block) => (block.type === 'text' ? block.text.split('\n') : [])).at(-1)!
 
 it('runs ten automation events once each in order across a mid-wait restart with real runs', async () => {
   const t = await limitedBotChat()
@@ -354,26 +416,8 @@ it('skips later chat-schedule slots while an earlier slot card is held only by a
   try {
     setStructuredAgentSessionHost(t.host)
     await t.complete(t.host, t.id, 'a', 'limit', NOW + 500)
-    const slot1 = {
-      id: 'run-slot-1',
-      trigger: 'scheduled' as const,
-      status: 'dispatched' as const,
-      createdAt: NOW + 600,
-      chatSessionId: SESSION
-    }
     const { journal } = await t.host.conversation(SESSION)
-    await journal.queuedMessages.insert({
-      messageId: automationRunOperationId(slot1, 'run-message'),
-      body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
-      unattended: true,
-      deliveryMode: 'queue'
-    })
-    const asks = () =>
-      earlierRunWaitsInChat(
-        { listAutomationRuns: () => [slot1] } as never,
-        { id: 'auto-1', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } } as never,
-        {} as never
-      )
+    const asks = await queueSlot(journal, 'run-slot-1')
     expect(await asks()).toBe(true)
 
     await journal.appendStopEvent({ reason: 'user-stop' }, t.fence())
@@ -505,29 +549,9 @@ it('does not skip later chat-schedule slots once the limited chat tab is closed'
   const { current, host, journal } = await manualPickChat({})
   setStructuredAgentSessionHost(host)
   try {
-    const slot1 = {
-      id: 'run-slot-closed',
-      trigger: 'scheduled' as const,
-      status: 'dispatched' as const,
-      createdAt: NOW + 600,
-      chatSessionId: SESSION
-    }
-    await (
-      await journal()
-    ).queuedMessages.insert({
-      messageId: automationRunOperationId(slot1, 'run-message'),
-      body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
-      unattended: true,
-      deliveryMode: 'queue'
-    })
+    const asks = await queueSlot(await journal(), 'run-slot-closed')
     await current.host.tabs.setSessionTabVisibility(SESSION, false)
-    expect(
-      await earlierRunWaitsInChat(
-        { listAutomationRuns: () => [slot1] } as never,
-        { id: 'auto-1', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } } as never,
-        {} as never
-      )
-    ).toBe(false)
+    expect(await asks()).toBe(false)
   } finally {
     setStructuredAgentSessionHost(null)
   }
@@ -547,27 +571,7 @@ it('does not skip later chat-schedule slots once the workspace sleeps after a sl
   const { host, journal, waits } = await manualPickChat({ continueOn: false })
   setStructuredAgentSessionHost(host)
   try {
-    const slot1 = {
-      id: 'run-slot-asleep',
-      trigger: 'scheduled' as const,
-      status: 'dispatched' as const,
-      createdAt: NOW + 600,
-      chatSessionId: SESSION
-    }
-    await (
-      await journal()
-    ).queuedMessages.insert({
-      messageId: automationRunOperationId(slot1, 'run-message'),
-      body: { ...hostTestMessage('slot 1'), origin: 'automation-run' },
-      unattended: true,
-      deliveryMode: 'queue'
-    })
-    const asks = () =>
-      earlierRunWaitsInChat(
-        { listAutomationRuns: () => [slot1] } as never,
-        { id: 'auto-1', bot: { runsIn: 'chat', chat: { sessionId: SESSION } } } as never,
-        {} as never
-      )
+    const asks = await queueSlot(await journal(), 'run-slot-asleep')
     expect(await asks()).toBe(true)
 
     waits.asleep = true
