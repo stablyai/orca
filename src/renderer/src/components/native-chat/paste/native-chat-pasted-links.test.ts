@@ -32,6 +32,25 @@ it('keeps nonbreaking spaces in the linked occurrence of a repeated label', () =
   ).toBe('☑ [API\u00a0docs](https://example.org/api)')
 })
 
+it('keeps every link when many nonbreaking labels are plain-spaced in a long text', () => {
+  const filler = ' word'.repeat(200)
+  const numbers = Array.from({ length: 100 }, (_, i) => i + 100)
+  const linkedText = (label: (n: number) => string) =>
+    `☑ ${numbers.map((n) => label(n) + filler).join('\n')}`
+  const html = `<input type="checkbox"> ${numbers
+    .map((n) => `<p><a href="https://example.org/${n}">API&nbsp;${n}</a>${filler}</p>`)
+    .join('')}`
+  const expected = linkedText((n) => `[API ${n}](https://example.org/${n})`)
+  expect(
+    withPastedLinks(
+      linkedText((n) => `API ${n}`),
+      html
+    )
+  ).toBe(expected)
+  // An unrelated no-break space in the text turns the exact lookup on.
+  expect(withPastedLinks(`${linkedText((n) => `API ${n}`)}\u00a0`, html)).toBe(`${expected}\u00a0`)
+})
+
 it('accounts for list markers and hidden text when locating repeated labels', () => {
   expect(
     withPastedLinks(

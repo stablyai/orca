@@ -174,6 +174,8 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
   let result = ''
   let cursor = 0
   const budget = { left: MAX_SEARCHED_CHARS }
+  // Failed exact lookups must not use up the ordinary search and drop later links.
+  const exactBudget = { left: /[\u00a0\u202f]/.test(text) ? MAX_SEARCHED_CHARS : 0 }
   for (const anchor of anchors) {
     if (budget.left <= 0) {
       break
@@ -187,7 +189,7 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
       // Without surrounding prose, prefer the exact label over a different occurrence.
       const literal = anchor.textContent?.trim() ?? ''
       if (literal.length === needle.length && /[\u00a0\u202f]/.test(literal)) {
-        at = findLabel(text, literal, cursor, budget)
+        at = findLabel(text, literal, cursor, exactBudget)
       }
       if (at < 0) {
         at = findLabel(text, needle, cursor, budget)
