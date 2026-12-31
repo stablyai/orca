@@ -1,9 +1,12 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { AuthMethod } from '../generated/acp-protocol.generated'
 import { isolateDeepSeekProbeArgs, normalizeAcpProbeAuthMethods } from './acp-registry-probe'
+
+const { createAcpAgentConnection } = vi.hoisted(() => ({ createAcpAgentConnection: vi.fn() }))
+vi.mock('../process/acp-agent-connection', () => ({ createAcpAgentConnection }))
 
 describe('normalizeAcpProbeAuthMethods', () => {
   it('normalizes agent, terminal, and env_var auth methods and rejects unsafe links', () => {
@@ -85,5 +88,31 @@ describe('isolateDeepSeekProbeArgs', () => {
     } finally {
       await rm(tempDir, { recursive: true, force: true })
     }
+  })
+})
+
+describe('probeCustomAcpAgent', () => {
+  it('identifies the client during initialize', async () => {
+    const initialize = vi.fn().mockResolvedValue({
+      protocolVersion: 1,
+      agentCapabilities: {},
+      authMethods: []
+    })
+    createAcpAgentConnection.mockReturnValue({
+      initialize,
+      subscribe: () => () => undefined,
+      close: vi.fn().mockResolvedValue(undefined)
+    })
+
+    const { probeCustomAcpAgent } = await import('./acp-registry-probe')
+    await probeCustomAcpAgent({ command: process.execPath, args: [] })
+
+    expect(createAcpAgentConnection).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        clientInfo: { name: 'orca', version: '1' }
+      })
+    )
+    expect(initialize).toHaveBeenCalledOnce()
   })
 })

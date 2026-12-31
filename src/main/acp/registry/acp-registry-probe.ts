@@ -16,6 +16,7 @@ import type { AuthMethod, SessionNotification } from '../generated/acp-protocol.
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { createAcpAgentConnection } from '../process/acp-agent-connection'
 import { AcpAuthRequiredError } from '../transport/acp-errors'
+import { ORCA_ACP_CLIENT_INFO } from '../launch/acp-client-info'
 
 const PROBE_TIMEOUT_MS = 20_000
 const MODEL_GRACE_MS = 2_500
@@ -204,6 +205,7 @@ export async function probeCustomAcpAgent(input: {
         env: spawnEnv
       },
       {
+        clientInfo: ORCA_ACP_CLIENT_INFO,
         clientCapabilities: { elicitation: { form: {}, url: {} } }
       }
     )
