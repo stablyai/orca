@@ -11,6 +11,7 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 
 import type { JournalItemAppendOptions } from '../journal-store-contracts'
+import type { JournalToolCompletion } from '../writing/journal-writer-changes'
 
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 
@@ -34,6 +35,7 @@ export type JournalDomainItemWrite = JournalDomainItemFields &
   )
 
 export type JournalDomainItemCommit = {
+  toolCompletions?: JournalToolCompletion[]
   cursor: AgentJournalCursor
   publicCursor?: AgentJournalCursor
   outcome:

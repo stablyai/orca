@@ -1,4 +1,5 @@
 import type { ApprovalCoordinator } from '../../../native-chat/agent-session-wire/observations/structured-agent-session-coordinator-approval-hold'
+import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { TargetAccount } from '../launch/structured-agent-account-route'
 import type { StructuredAgentLaunchSources } from '../launch/structured-agent-launch-composition'
 import type { SessionEnvResolver } from '../launch/structured-session-env-resolver'
@@ -30,6 +31,7 @@ import type { StructuredChatWorkspaceTrust } from '../../../agent-launch/trust/a
 import type { SidecarPromptSuggestionRunInput } from '../../../native-chat/prompt-suggestions/prompt-suggestion-sidecar-runner'
 
 export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportOverrides & {
+  onChatToolCompletions?: RuntimeEvents['onChatToolCompletions']
   /** Host state root. The record store and the journal database both hang off it. */
   stateDirectory: string
   owedItemAttachmentUploads?: (

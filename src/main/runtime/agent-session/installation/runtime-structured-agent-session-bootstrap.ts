@@ -93,6 +93,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   >
   codexSystemDefaultHomeSelected: NonNullable<StructuredHostDeps['codexSystemDefaultHomeSelected']>
   onStructuredRequestFailureForErrorMail: NonNullable<StructuredHostDeps['onRequestFailure']>
+  onChatToolCompletions?: StructuredHostDeps['onChatToolCompletions']
   chatLaunch: () => Promise<StructuredAgentSessionLaunchContinuation>
   onStructuredIdleProviderDeathForMail: NonNullable<StructuredHostDeps['onIdleProviderDeath']>
   onStructuredUserClosedProviderForMail: NonNullable<StructuredHostDeps['onUserClosedProvider']>
@@ -207,6 +208,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       prepareSelectedCodexHomeForChat: () => context.prepareSelectedCodexHomeForChat(),
       codexSystemDefaultHomeSelected: () => context.codexSystemDefaultHomeSelected(),
       onRequestFailure: (failure) => context.onStructuredRequestFailureForErrorMail(failure),
+      onChatToolCompletions: context.onChatToolCompletions,
       onKeptAgentGone: (id, fence, journal) => {
         void reportKeptWorkerExit(
           context.workerTurnStopReportDeps,

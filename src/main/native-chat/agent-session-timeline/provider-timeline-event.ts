@@ -55,6 +55,9 @@ type Joined = { join?: ProviderTimelineJoin }
  *  input stand, as does its output when the update has none. */
 type SavedCall = { keepsSavedCall?: true }
 
+/** Provider verdict details for live observers, independent of the transcript's display row. */
+export type ProviderToolResult = { unverifiable: boolean; exitCode?: number }
+
 export type ProviderTimelineEvent =
   /** Bind the send to an unclaimed open turn, otherwise the next; join.turn names its opener. */
   | {
@@ -94,7 +97,12 @@ export type ProviderTimelineEvent =
       Joined &
       SavedCall)
   /** Terminal snapshot replaces text streamed under the same item ID. */
-  | ({ type: 'item.close'; item: string; body: ProviderTimelineItemBody } & Produced &
+  | ({
+      type: 'item.close'
+      item: string
+      body: ProviderTimelineItemBody
+      toolResult?: ProviderToolResult
+    } & Produced &
       Joined &
       SavedCall)
   | ({

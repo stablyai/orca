@@ -1,4 +1,5 @@
 import type { JournalDomainItemWrite, JournalDomainItemCommit } from './journal-domain-item-write'
+import { noteJournalToolCompletion } from '../writing/journal-writer-changes'
 import { capturePRPendingAction } from '../../../github/pr-watch/pr-pending-actions'
 import { withUncappedToolOutput } from '../output/journal-tool-output-cap'
 import { PULL_REQUEST_EVENT_PRESENTATION } from '#shared/native-chat/transcript/notices/native-chat-pull-request-event'
@@ -250,6 +251,7 @@ export function applyJournalDomainItem(
     cards: [],
     inputChanged: false
   }
+  noteJournalToolCompletion(result, items[0]!, previous, scope, sequence)
   if (tombstone) {
     db.prepare(
       'DELETE FROM journal_item_tombstones WHERE session_id=? AND epoch=? AND item_id=?'

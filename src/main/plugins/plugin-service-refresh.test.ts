@@ -7,6 +7,19 @@ import type { PluginServiceOptions } from './plugin-service-options'
 import { installTestPlugin, type InstalledTestPlugin } from './plugin-service.test-fixture'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import type * as DeclarativeContentIntegrity from './artifacts/plugin-declarative-content-integrity'
+import {
+  messageFixture,
+  target
+} from '../native-chat/agent-session-journal/writing/journal-sql-message.test-fixture'
+import { codexJournalItem } from '../codex/structured/items/codex-structured-item-translation'
+import { PiRpcMessages } from '../pi/rpc/rpc-messages'
+import { PiRpcContextUsage } from '../pi/rpc/rpc-context-usage'
+import { createPluginToolForwarder } from './events/plugin-agent-tool-event'
+import { decideItem } from '../native-chat/agent-session-timeline/provider-timeline-item-decisions'
+import { ProviderTimelineRows } from '../native-chat/agent-session-timeline/provider-timeline-rows'
+import { ProviderTimelineState } from '../native-chat/agent-session-timeline/provider-timeline-state'
+import { createLegacyProviderTimelineIdentityScheme } from '../native-chat/agent-session-timeline/provider-timeline-identity'
+import type { JournalWriterStep } from '../native-chat/agent-session-journal/writing/journal-writer-step'
 
 type VerificationHold = { entered: () => void; release: Promise<void> }
 
@@ -134,6 +147,167 @@ afterEach(async () => {
 })
 
 describe('PluginService refresh approval continuity', () => {
+  it('delivers only live tool outcomes to approved agent readers without disclosing chat content', async () => {
+    const userDataPath = await createUserDataPath()
+    const alpha = await installPlugin(userDataPath, 'alpha')
+    const other = await installTestPlugin(
+      userDataPath,
+      { id: 'other', capabilities: [{ kind: 'workspace:read' }] },
+      {}
+    )
+    const consents: Record<string, string> = {
+      [alpha.pluginKey]: alpha.consentFingerprint,
+      [other.pluginKey]: other.consentFingerprint
+    }
+    const service = createService(userDataPath, { getPluginConsents: () => consents })
+    const { db, commitCommands, published } = messageFixture()
+    const forward = createPluginToolForwarder(service, { getWorktreeMeta: () => undefined })
+    try {
+      await service.initialize()
+      const chat = {
+        sessionId: 'chat',
+        workspaceId: 'folder:example',
+        agent: 'codex',
+        hostId: 'local',
+        providerHandle: null
+      } as const
+      const codex = (status: string, exitCode?: number): JournalWriterStep => ({
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: 'private-id' },
+        body: codexJournalItem({
+          type: 'commandExecution',
+          id: 'private-id',
+          command: 'private input',
+          cwd: '/private',
+          aggregatedOutput: 'private output',
+          status,
+          exitCode
+        }).body!,
+        options: { fence: 1, turnScope: { kind: 'thread' } },
+        reservedBytes: 4096
+      })
+      const pi = new PiRpcMessages('g', new PiRpcContextUsage())
+      const session = { agent: 'pi', sessionId: target.sessionId, generation: 'g' } as const
+      const rows = new ProviderTimelineRows({
+        scheme: createLegacyProviderTimelineIdentityScheme(session),
+        namespace: target.sessionId,
+        generation: 'g'
+      })
+      const state = new ProviderTimelineState()
+      const piEnd = (
+        id: string,
+        isError?: boolean,
+        exit_code?: number,
+        recovered?: true
+      ): JournalWriterStep => {
+        const end = pi.tool({
+          type: 'tool_execution_end',
+          toolName: 'bash',
+          toolCallId: id,
+          result: { structuredContent: { exit_code, output: 'private result' } },
+          isError
+        })[0]
+        if (end?.type !== 'item.close') {
+          throw new Error('Pi did not close the tool')
+        }
+        const decision = decideItem(
+          { context: { ...session, rows }, state, serial: state.serials().next },
+          end
+        )
+        const { resolution, reservedBytes, options } = decision.writes![0]
+        return {
+          kind: 'resolved-item',
+          resolution,
+          reservedBytes,
+          options: { ...options, fence: 1, recovered }
+        }
+      }
+      await commitCommands([
+        {
+          target,
+          operation: {
+            kind: 'steps',
+            steps: [codex('inProgress'), codex('completed', 7), codex('completed', 7)]
+          }
+        },
+        {
+          target,
+          operation: {
+            kind: 'steps',
+            steps: [
+              piEnd('pi', false, 0),
+              piEnd('restored', false, 0, true),
+              piEnd('missing'),
+              piEnd('error', true, 2)
+            ]
+          }
+        }
+      ])
+      const events: unknown[] = []
+      await service.panelBridge.open(
+        { id: 'observer', surface: 'panel', contributionId: 'example' },
+        alpha.pluginKey,
+        (push) => {
+          if (push.kind === 'event') {
+            events.push(push.payload)
+          }
+        }
+      )
+      await expect(
+        service.panelBridge.subscribe(other.pluginKey, 'other', 'agent.tool.completed')
+      ).rejects.toMatchObject({ code: 'capability_denied' })
+      const codexCalls = published[0].publication!.toolCompletions!
+      forward(chat, target.epoch, codexCalls)
+      await service.panelBridge.subscribe(alpha.pluginKey, 'observer', 'agent.tool.completed')
+      forward(chat, target.epoch, codexCalls)
+      forward(chat, target.epoch, codexCalls)
+      forward({ ...chat, sessionId: 'second' }, target.epoch, codexCalls)
+      forward(
+        { ...chat, agent: 'pi', workspaceId: 'repo::/private' },
+        target.epoch,
+        published[1].publication!.toolCompletions!
+      )
+      delete consents[alpha.pluginKey]
+      forward({ ...chat, sessionId: 'revoked' }, target.epoch, codexCalls)
+      const first = {
+        agent: 'codex',
+        chatId: 'chat',
+        workspaceId: 'folder:example',
+        callId: '5c05ebc886e14cc6caecfe11c48b24cbeed8596a35962f99eb0987b5d2024829',
+        cursor: { epoch: 'epoch', sequence: 12, index: 0 },
+        tool: 'shell',
+        outcome: 'failed',
+        exitCode: 7
+      }
+      const piCall = {
+        agent: 'pi',
+        chatId: 'chat',
+        callId: expect.stringMatching(/^[a-f0-9]{64}$/),
+        tool: 'bash'
+      }
+      expect(events).toEqual([
+        first,
+        { ...first, chatId: 'second', callId: expect.not.stringMatching(first.callId) },
+        {
+          ...piCall,
+          cursor: { epoch: 'epoch', sequence: 14, index: 0 },
+          outcome: 'completed',
+          exitCode: 0
+        },
+        { ...piCall, cursor: { epoch: 'epoch', sequence: 16, index: 0 }, outcome: 'unverifiable' },
+        {
+          ...piCall,
+          cursor: { epoch: 'epoch', sequence: 17, index: 0 },
+          outcome: 'failed',
+          exitCode: 2
+        }
+      ])
+    } finally {
+      db.close()
+      await service.dispose()
+    }
+  })
+
   it('holds newly discovered and updated plugins unapproved until reconciliation completes', async () => {
     const userDataPath = await createUserDataPath()
     const alpha = await installPlugin(userDataPath, 'alpha')

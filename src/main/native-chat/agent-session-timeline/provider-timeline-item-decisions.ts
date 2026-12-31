@@ -54,6 +54,9 @@ export function decideItem(
           body: event.body,
           change,
           ...(event.keepsSavedCall ? { keepsSavedCall: true as const } : {}),
+          ...(event.type === 'item.close' && event.toolResult
+            ? { toolResult: event.toolResult }
+            : {}),
           scopeItemIds: providerTimelineScopeItemIds(context, event.join)
         },
         onResolved: (outcome) => {

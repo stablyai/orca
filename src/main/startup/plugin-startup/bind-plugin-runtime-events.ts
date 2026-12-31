@@ -5,6 +5,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentToolHookTerminalResolver } from '../../agent-hooks/tool-events/agent-tool-call-reader'
 import { bindChatAppPlugins } from '../../plugins/chat-apps/chat-app-plugin-slot'
 import { projectPluginAgentStatusChangedPayload } from '../../plugins/events/plugin-agent-status-event'
+import { createPluginToolForwarder } from '../../plugins/events/plugin-agent-tool-event'
 import { setPluginHookRunner } from '../../plugins/hooks/plugin-hook-dispatch'
 import {
   bindPluginRuntime,
@@ -56,6 +57,10 @@ export function bindMainProcessPluginRuntimeAndEvents(input: BindPluginRuntimeIn
   input.bindHostViews(pluginService, runtime, registerRollback)
   // Filter hook/worktree events server-side by each plugin subscription.
   const forwardAgentStatus = createPluginAgentStatusForwarder(pluginDelegate, pluginService)
+  runtime.parts.events.onChatToolCompletions = createPluginToolForwarder(pluginService, store)
+  registerRollback(() => {
+    runtime.parts.events.onChatToolCompletions = undefined
+  })
   registerRollback(
     agentHookServer.subscribeEnrichedStatus((enriched) => {
       forwardAgentStatus(

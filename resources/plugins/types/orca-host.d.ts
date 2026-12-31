@@ -138,7 +138,7 @@ declare module 'orca/host' {
     }
     /** Delivers a workspace, agent or editor event to this panel as `orca.on(event)`; needs the event's read capability, when it has one. The frame APIs call it for you. Since host API 1.2. */
     "events.subscribe": {
-      params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "workspace.changed" | "editor.typography.changed" }
+      params: { event: "workspace.created" | "workspace.removed" | "agent.status.changed" | "agent.tool.completed" | "workspace.changed" | "editor.typography.changed" }
       result: { ok: true }
       surfaces: "panel" | "editor"
     }
@@ -312,6 +312,8 @@ declare module 'orca/host' {
     "workspace.removed": { workspaceId: string; workspaceListId?: string; kind: "worktree" | "folder"; path: string }
     /** An agent in a terminal pane changed status; `workspaceId` is null when Orca cannot tie the pane to a workspace, `workspaceListId` (host API 1.7) is the id `workspace.list` gives that workspace, `terminalId` names its terminal when Orca lists it, and `sessionId` (host API 1.8) is what `agent.resume` takes. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. */
     "agent.status.changed": { workspaceId: string | null; workspaceListId?: string; paneKey: string; terminalId?: string; title?: string; state: "working" | "blocked" | "waiting" | "done"; receivedAt: number; mainAgent?: { state: "working" | "blocked" | "waiting" | "done"; outcome?: "success" | "failure" | "cancellation" | "superseded" | "interruption" | "unconfirmed"; stateStartedAt: number }; sessionId?: string }
+    /** A tool finished in a live Codex or Pi chat. Delivery is best effort with no replay. Deduplicate by `callId`. Within each `chatId` and `cursor.epoch`, sort by `cursor.sequence` then `cursor.index`. Other writes share the sequence, so gaps cannot prove loss and a missing final event is undetectable. Never infer success from silence. `workspaceId` is omitted without a path-free id. Unlisted tools are `other`. `outcome` records the journal verdict, including refusals as failures. `exitCode` is present only when reported. */
+    "agent.tool.completed": { agent: "codex" | "pi"; chatId: string; workspaceId?: string; callId: string; tool: "shell" | "bash" | "read" | "search" | "list" | "web_search" | "edit" | "write" | "apply_patch" | "other"; outcome: "completed" | "failed" | "interrupted" | "unverifiable"; exitCode?: number; cursor: { epoch: string; sequence: number; index: number } }
     /** The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context. */
     "workspace.changed": { context: { workspaceId?: string; branch: string; displayName: string; terminals: { id: string; title?: string }[] } | null }
     /** What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability. */

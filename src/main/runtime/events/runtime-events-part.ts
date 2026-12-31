@@ -21,6 +21,7 @@ import type { RuntimeEvents, RuntimeEventsDeps } from './runtime-events-contract
 import { StructuredPromptSettlements } from './structured-prompt-settlements'
 
 export class RuntimeEventsPart implements RuntimeEvents {
+  onChatToolCompletions?: RuntimeEvents['onChatToolCompletions']
   /** First, because the fields below send on it. */
   readonly clientEvents = new RuntimeClientEventBus({
     makeTitleGateKey: (rawTitle, normalizedTitle) =>

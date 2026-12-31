@@ -26,6 +26,9 @@ const resultSchema = lazyZodSchema(() =>
     content: z.array(z.object({ type: z.string(), text: z.string().optional() }))
   })
 )
+const bashExitSchema = lazyZodSchema(() =>
+  z.object({ structuredContent: z.object({ exit_code: z.number().int() }) })
+)
 const fileInputSchema = lazyZodSchema(() =>
   z.object({ path: z.string().min(1), content: z.string().optional() })
 )
@@ -232,8 +235,12 @@ export class PiRpcMessages {
               .flatMap((block) => (block.text === undefined ? [] : [block.text]))
               .join('\n')
           : JSON.stringify(result)
-    const state =
-      event.type === 'tool_execution_end' ? (event.isError ? 'failed' : 'completed') : 'running'
+    const ended = event.type === 'tool_execution_end'
+    const exitCode =
+      ended && event.toolName === 'bash'
+        ? bashExitSchema.safeParse(event.result).data?.structuredContent.exit_code
+        : undefined
+    const state = ended ? (event.isError ? 'failed' : 'completed') : 'running'
     const input = event.args === undefined ? held?.input : event.args
     const body: AgentJournalToolCallItem = {
       kind: 'tool-call',
@@ -270,6 +277,10 @@ export class PiRpcMessages {
       {
         type: state === 'running' ? (previous ? 'item.update' : 'item.open') : 'item.close',
         item: `tool:${event.toolCallId}`,
+        // Pi may omit the verdict even when the transcript can still render a diff.
+        ...(ended && (event.isError === undefined || exitCode !== undefined)
+          ? { toolResult: { unverifiable: event.isError === undefined, exitCode } }
+          : {}),
         body: (state === 'completed' && fileChange(event.toolName, input, result)) || body
       }
     ]

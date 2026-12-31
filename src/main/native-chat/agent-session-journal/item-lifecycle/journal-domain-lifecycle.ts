@@ -4,7 +4,10 @@ import { isDeepStrictEqual } from 'node:util'
 import type Database from '../../../sqlite/sync-database'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalLifecycleBatchInput } from '../journal-store-contracts'
-import type { JournalWriterPublication } from '../writing/journal-writer-changes'
+import {
+  noteJournalToolCompletion,
+  type JournalWriterPublication
+} from '../writing/journal-writer-changes'
 import type { JournalWriterCoordinate } from '../journal-writer-effects'
 import type { JournalStopSettleFact } from '../writing/journal-writer-host-facts'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
@@ -200,6 +203,14 @@ export function applyJournalDomainLifecycle(
           savedAt,
           stopSettle
         })
+        noteJournalToolCompletion(
+          result,
+          commit.items[0]!,
+          previous?.item,
+          mutation.turnScope,
+          sequence,
+          oversized ? 0 : index
+        )
         const revived = commit.items[0]!.itemId
         removedItemIds.splice(
           0,

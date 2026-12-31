@@ -6,6 +6,7 @@ import type { JournalGoalAttachmentSnapshot } from './journal-goal-attachment-in
 import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type {
   AgentJournalRenderItem,
+  AgentJournalPosition,
   AgentJournalAcceptanceReceipt
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
@@ -20,6 +21,7 @@ export type JournalPromptDispatch = {
 }
 
 export type JournalWriterPublication = {
+  toolCompletions?: JournalToolCompletion[]
   resetPrompts?: true
   promptDispatches?: JournalPromptDispatch[]
   /** Whole in the writer; the copy posted to main is bounded (history catch-up messages are `journalPreviewSkeleton`s), so read bodies from the journal. */
@@ -34,6 +36,62 @@ export type JournalWriterPublication = {
   acceptedInputs?: JournalSqlAcceptedInputs
   editDeadline?: number | null
   referencedUploads?: string[]
+}
+
+export type JournalToolCompletion = AgentJournalPosition & {
+  itemId: string
+  turnItemId?: string
+  attempt?: number
+  name: string
+  outcome: 'completed' | 'failed' | 'interrupted' | 'unverifiable'
+  exitCode?: number
+}
+
+/** Revisions keep their original placement. Capture the first terminal write before steps coalesce. */
+export function noteJournalToolCompletion(
+  result: Pick<JournalWriterPublication, 'toolCompletions'>,
+  item: AgentJournalRenderItem,
+  previous: AgentJournalRenderItem | undefined,
+  scope: AgentJournalRenderItem['turnScope'],
+  sequence: number,
+  index = 0
+): void {
+  const { body, itemId, attempt } = item
+  if (item.recovered || (body.kind !== 'tool-call' && body.kind !== 'diff')) {
+    return
+  }
+  const turnItemId = scope?.kind === 'turn' ? scope.turnItemId : undefined
+  const helperTurn = body.kind === 'tool-call' ? body.codexHelperTurnId : undefined
+  const running =
+    previous?.body.kind === 'tool-call' && previous.body.state === 'running'
+      ? previous.body
+      : undefined
+  // Providers may reuse a tool id on a later turn. The stored row keeps the original turn.
+  const newTurn =
+    helperTurn && previous?.body.kind === 'tool-call'
+      ? helperTurn !== previous.body.codexHelperTurnId
+      : turnItemId &&
+        previous?.turnScope?.kind === 'turn' &&
+        turnItemId !== previous.turnScope.turnItemId
+  if (previous && !running && !newTurn && previous.attempt === attempt) {
+    return
+  }
+  const tool = body.kind === 'tool-call' ? body : running
+  const outcome = body.kind === 'diff' ? 'completed' : (body.endedAs ?? body.state)
+  if (!tool || outcome === 'running') {
+    return
+  }
+  result.toolCompletions ??= []
+  result.toolCompletions.push({
+    itemId,
+    turnItemId: helperTurn ?? turnItemId,
+    attempt,
+    sequence,
+    index,
+    name: tool.name,
+    outcome,
+    ...(body.kind === 'tool-call' && body.exitCode !== undefined ? { exitCode: body.exitCode } : {})
+  })
 }
 
 export function journalPlanWrite(

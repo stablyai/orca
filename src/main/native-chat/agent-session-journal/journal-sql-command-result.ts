@@ -93,6 +93,7 @@ export function finishJournalSqlCommand(
       : agentJournalItemForWire(item).item
   })
   const publication: JournalWriterPublication = {
+    ...(result.toolCompletions ? { toolCompletions: result.toolCompletions } : {}),
     ...(result.resetPrompts || command.operation.kind === 'epoch-replace'
       ? { resetPrompts: true as const }
       : {}),

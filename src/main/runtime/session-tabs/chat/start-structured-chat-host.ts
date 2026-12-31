@@ -94,6 +94,7 @@ function sessionEventDeps(
     refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
       chats().refreshStructuredConversationTabTitle(workspaceId, sessionId),
     onStructuredRequestFailureForErrorMail: (failure) => chatWorkerEvents.requestFailed(failure),
+    onChatToolCompletions: (...args) => events.onChatToolCompletions?.(...args),
     chatLaunch: () => chats().structuredAgentSessionLaunchContinuation.continued,
     onStructuredIdleProviderDeathForMail: (death) => chatWorkerEvents.providerDiedIdle(death),
     onStructuredUserClosedProviderForMail: (closed) => chatWorkerEvents.closedByUser(closed),

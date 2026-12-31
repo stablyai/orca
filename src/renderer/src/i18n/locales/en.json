@@ -15574,7 +15574,7 @@
             "storage": "Store its own data",
             "secrets": "Store its own encrypted secrets",
             "settingsOwn": "Read and change its own settings",
-            "agentsRead": "Get notified when agent status changes",
+            "agentsRead": "Read agent status, chat tool outcomes and exit codes",
             "terminalRun": "Run commands in your terminals, including SSH",
             "terminalRead": "Read the output of your terminals, including SSH",
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",
@@ -23440,6 +23440,11 @@
     }
   },
   "components": {
+    "plugins": {
+      "events": {
+        "agentToolCompleted": "When a chat tool finishes"
+      }
+    },
     "onboarding": {
       "wslHost": {
         "title": "Working in WSL?",

@@ -20,6 +20,7 @@ export type JournalResolvedItem = {
   turnScope?: AgentJournalTurnScope
 }
 import type { JournalTimelineView } from './journal-timeline-view'
+import type { ProviderToolResult } from '../../agent-session-timeline/provider-timeline-event'
 import { requiresTerminalSettlement } from '../item-lifecycle/journal-terminal-settlement'
 import { relightsProviderTimelineBackgroundTask } from '../../agent-session-timeline/provider-timeline-background-tasks'
 import * as timeline from '../../agent-session-timeline/provider-timeline-writer-resolution'
@@ -55,6 +56,7 @@ type TimelineItemResolution =
       body: AgentJournalItemBody
       change: 'open' | 'update' | 'close'
       keepsSavedCall?: true
+      toolResult?: ProviderToolResult
     }
   | helperTool.CodexHelperToolWrite
   | replay.KeptSnapshotItem
