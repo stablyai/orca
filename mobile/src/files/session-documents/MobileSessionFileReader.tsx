@@ -1,4 +1,4 @@
-import { MobileFileMediaPreview } from '../media/MobileFileMediaPreview'
+import { MobileFileMediaPreview, type MobilePreviewImage } from '../media/MobileFileMediaPreview'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { FlatList, View, Text, Pressable, Platform, type ListRenderItem } from 'react-native'
@@ -40,6 +40,7 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { LoadedContent } from '../../components/motion/LoadedContent'
 
 type FileReaderProps = {
+  onPreviewImage?: (preview: MobilePreviewImage | null) => void
   doc: FileDocState | undefined
   client?: MobileFilePreviewRpcSender | null
   worktreeId?: string
@@ -62,6 +63,7 @@ export function FileReader(props: FileReaderProps) {
 
 function FileReaderDocument({
   doc,
+  onPreviewImage,
   client = null,
   worktreeId,
   title,
@@ -327,7 +329,14 @@ function FileReaderDocument({
   }
 
   if (doc.kind === 'media') {
-    return <MobileFileMediaPreview media={doc.media} client={client} title={title} />
+    return (
+      <MobileFileMediaPreview
+        media={doc.media}
+        client={client}
+        title={title}
+        onPreviewImage={onPreviewImage}
+      />
+    )
   }
   if (doc.kind === 'image') {
     return (

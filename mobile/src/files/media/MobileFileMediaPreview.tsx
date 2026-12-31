@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react'
 import { Text, View } from 'react-native'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
@@ -20,7 +21,10 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { MobileMediaDownloadProgress } from './MobileMediaDownloadProgress'
 import { isSettledMediaState, useMobileFileMediaDownload } from './use-mobile-file-media-download'
 
+export type MobilePreviewImage = { media: MobileFileMedia; image: Blob }
+
 type Props = {
+  onPreviewImage?: (preview: MobilePreviewImage | null) => void
   media: MobileFileMedia
   client: MobileFilePreviewRpcSender | null
   connected?: boolean
@@ -51,6 +55,7 @@ function MediaDownload({
   client,
   connected = client !== null,
   title,
+  onPreviewImage,
   refreshTerminalArtifactSource
 }: Props) {
   const styles = useThemedStyles(filePreviewStylesSheet)
@@ -64,6 +69,14 @@ function MediaDownload({
     refreshTerminalArtifactSource
   })
   const { mediaKey, state, attempt, setAttempt } = download
+  const image = 'uri' in state ? state.image : undefined
+  useLayoutEffect(() => {
+    if (image && onPreviewImage) {
+      onPreviewImage({ media, image })
+      return () => onPreviewImage(null)
+    }
+    return undefined
+  }, [media, image, onPreviewImage])
   if (!isSettledMediaState(state) && (!client || (!connected && !('error' in state)))) {
     return (
       <View style={styles.state}>

@@ -167,7 +167,11 @@ function readyFileDocsMatch(current: ReadyFileDocState, next: FileDocState): boo
         current.truncated === next.truncated
       )
     case 'image':
-      return next.kind === 'image' && current.dataUri === next.dataUri
+      return (
+        next.kind === 'image' &&
+        current.sharePath === next.sharePath &&
+        current.dataUri === next.dataUri
+      )
     case 'media':
       return next.kind === 'media' && sameMedia(current.media, next.media)
     case 'diff':

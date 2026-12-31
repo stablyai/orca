@@ -1,4 +1,5 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
+import type { MobilePreviewImage } from '../files/media/MobileFileMediaPreview'
 import { DEFAULT_TERMINAL_FONT_STYLE } from '../terminal/preferences/terminal-font-style'
 import type { ToastContent } from '../components/feedback/toast-content'
 import { useState, useRef, useMemo } from 'react'
@@ -59,6 +60,7 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
   const [markdownDocs, setMarkdownDocs] = useState<Map<string, MarkdownDocState>>(new Map())
   const markdownDocsRef = useRef<Map<string, MarkdownDocState>>(new Map())
   const [fileDocs, setFileDocs] = useState<Map<string, FileDocState>>(new Map())
+  const [previewImage, setPreviewImage] = useState<MobilePreviewImage | null>(null)
   const [diffComments, setDiffComments] = useState<DiffComment[]>([])
   const diffCommentsRef = useRef<DiffComment[]>([])
   const [diffCommentBusy, setDiffCommentBusy] = useState(false)
@@ -181,6 +183,8 @@ export function useMobileSessionScreenState(scope: Pick<MobileSessionGroups, 'ro
       markdownDocsRef,
       fileDocs,
       setFileDocs,
+      previewImage,
+      setPreviewImage,
       discardMarkdownTarget,
       setDiscardMarkdownTarget,
       leaveDrafts,

@@ -207,6 +207,7 @@ export function MobileSessionActiveContent(props: {
           client={client}
           worktreeId={worktreeId}
           doc={controller.documents.fileDocs.get(activeFileTab.id)}
+          onPreviewImage={controller.documents.setPreviewImage}
           title={activeFileTab.title || t('session.activeContent.fileTitle', 'File')}
           relativePath={activeFileTab.relativePath}
           language={activeFileTab.language}

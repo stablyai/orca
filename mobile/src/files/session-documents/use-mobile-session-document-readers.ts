@@ -204,7 +204,7 @@ export function useMobileSessionDocumentReaders(
               sessionTabsRef.current.some((open) => open.id === tab.id)
           })
         )
-        publish(doc)
+        publish(doc.kind === 'image' && !tab.diffSource ? { ...doc, sharePath: relativePath } : doc)
       } catch (err) {
         const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
