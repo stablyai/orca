@@ -27031,6 +27031,7 @@
         "removed": "Аккаунт удалён",
         "sendWith": "Отправить через {{account}}",
         "signInOnHost": "Войдите в {{account}} на {{host}}.",
+        "signedOutOnHost": "На {{host}} выполнен выход из {{account}}.",
         "continueWith": "Продолжить через {{account}}"
       }
     },

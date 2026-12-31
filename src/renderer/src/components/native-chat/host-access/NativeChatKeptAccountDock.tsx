@@ -28,11 +28,11 @@ function NamedText({ text, names, place }: Words) {
       <bdi
         key={part}
         className={cn(
-          'min-w-[8ch]',
           // The title bar sizes the line by its shortest form, so this one may break anywhere.
           place === 'chat'
             ? 'shrink-[999] truncate'
-            : 'line-clamp-1 shrink-[99999] break-all whitespace-normal'
+            : 'line-clamp-1 shrink-[99999] break-all whitespace-normal',
+          names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]'
         )}
         title={names[part]}
       >
@@ -113,7 +113,7 @@ const buttonSize = (place: KeptAccountWordsProps['place']) =>
 
 function Removed({ account, place, busy, onUse }: KeptAccountWordsProps): React.JSX.Element {
   const t = useTranslate()
-  const name = account.label ?? t('accounts.claude.systemDefault', 'System default')
+  const name = account.label ?? t('accounts.managedData.system', 'System default')
   return (
     <>
       <p
@@ -174,10 +174,20 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
       })
-    : t('components.native-chat.keptAccount.signInOnHost', 'Sign in to {{account}} on {{host}}.', {
-        account: ACCOUNT,
-        host: HOST
-      })
+    : remote?.prompt
+      ? t(
+          'components.native-chat.keptAccount.signInOnHost',
+          'Sign in to {{account}} on {{host}}.',
+          {
+            account: ACCOUNT,
+            host: HOST
+          }
+        )
+      : t(
+          'components.native-chat.keptAccount.signedOutOnHost',
+          '{{account}} is signed out on {{host}}.',
+          { account: ACCOUNT, host: HOST }
+        )
   return (
     <>
       <p

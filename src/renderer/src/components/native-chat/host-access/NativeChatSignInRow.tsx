@@ -5,6 +5,7 @@ import { MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY } from '#shared/remote-r
 import { useStructuredAgentSessionHostPlace } from '../pane/ownership/use-structured-agent-session-host-label'
 import { useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
+import { isClaudeAccountCancellation } from '@/lib/provider-accounts/provider-account-action-errors'
 import { HostAccountSignInPrompt } from '@/components/settings/accounts/sign-in/HostAccountSignInPrompt'
 import {
   hasHostAccountSignIn,
@@ -230,6 +231,12 @@ export function NativeChatTranscriptSignInNotice({
   )
 }
 
+function showSignInFailure(error: unknown): void {
+  if (!isClaudeAccountCancellation(error)) {
+    toast.error(errorMessage(error))
+  }
+}
+
 function RemoteKeptSignIn({
   owner,
   row,
@@ -254,10 +261,7 @@ function RemoteKeptSignIn({
   }
   const agent = 'Claude'
   const signIn = () => {
-    void signInKeptChat(owner, kept).then(
-      () => setSignedIn(true),
-      (error: unknown) => toast.error(errorMessage(error))
-    )
+    void signInKeptChat(owner, kept).then(() => setSignedIn(true), showSignInFailure)
   }
   const setup = { host: owner, hostLabel, install: null, signIn: { signingIn, signedIn, signIn } }
   const view = nativeChatSignInNoticeView({ kind: 'notSignedIn', agent, setup }, t)
@@ -295,9 +299,7 @@ export function useSavedHostSignIn(
     return null
   }
   const signIn = () => {
-    void signInClaudeAccountOnHost(owner, accountId).catch((error: unknown) =>
-      toast.error(errorMessage(error))
-    )
+    void signInClaudeAccountOnHost(owner, accountId).catch(showSignInFailure)
   }
   const prompt = signingIn ? (
     <HostAccountSignInPrompt owner={owner} provider="claude" hostLabel={hostLabel} />
