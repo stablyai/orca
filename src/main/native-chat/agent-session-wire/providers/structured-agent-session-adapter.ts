@@ -189,6 +189,12 @@ export type StructuredAgentSessionMcpApps = {
 
 export type StructuredAgentSessionAdapter = AdapterControls & {
   readAccountUsage?(record: AgentSessionRecord, signal: AbortSignal): Promise<CodexAccountUsageRead>
+  recapCompaction?(
+    record: AgentSessionRecord,
+    locale: string,
+    signal: AbortSignal,
+    checkSource: () => Promise<void>
+  ): Promise<string>
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(
     record: AgentSessionRecord,

@@ -68,6 +68,7 @@ import {
   SleepWorkspaceParams,
   UnsubscribeParams
 } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { COMPACTION_RECAP_METHOD } from './conversation/structured-agent-session-compaction-recap'
 import { sendStructuredAgentSessionForClient } from './conversation/structured-agent-session-send-compatibility'
 import { runConversationCommandForClient } from './conversation/structured-agent-session-conversation-command'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -112,6 +113,7 @@ export const STRUCTURED_AGENT_SESSION_METHODS = [
       )
     }
   }),
+  COMPACTION_RECAP_METHOD,
   defineMethod({
     name: 'agentSession.conversationCommand',
     permission: 'workspace',

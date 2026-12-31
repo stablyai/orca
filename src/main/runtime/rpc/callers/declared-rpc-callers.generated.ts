@@ -218,6 +218,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'agentSession.cancelUsageLimitContinue': CALLERS_9,
   'agentSession.close': CALLERS_9,
   'agentSession.commands': CALLERS_10,
+  'agentSession.compactionRecap': CALLERS_1,
   'agentSession.continuationContext': CALLERS_11,
   'agentSession.continueInterrupted': CALLERS_10,
   'agentSession.conversationCommand': CALLERS_10,
