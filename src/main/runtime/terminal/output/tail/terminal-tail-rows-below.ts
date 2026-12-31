@@ -12,10 +12,8 @@ const MAYBE_WIDE_RE = /[\u2e80-\uffff]/
 export function wrapsAt(text: string, columns: number | undefined): boolean {
   return (
     columns !== undefined &&
-    (text.length > columns ||
-      (text.length * 2 > columns &&
-        MAYBE_WIDE_RE.test(text) &&
-        terminalDisplayWidth(text) > columns))
+    (text.length > columns || (text.length * 2 > columns && MAYBE_WIDE_RE.test(text))) &&
+    terminalDisplayWidth(text) > columns
   )
 }
 

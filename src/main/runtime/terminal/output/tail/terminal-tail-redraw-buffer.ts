@@ -118,7 +118,8 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   }
   // Rows from here down fit the terminal, except the cursor row, which is checked when left.
   let fittingFrom = cursorRow
-  const rowWraps = (row: number): boolean => wrapsAt(retainedRowSnapshot(rows[row]!), columns)
+  // Untrimmed: blanks past the edge wrap too.
+  const rowWraps = (row: number): boolean => wrapsAt(rows[row]!.text, columns)
   // A wrapped row takes up several screen rows, so which row lies below it is unknown.
   const leaveRowDownward = (): void => {
     if (rowWraps(cursorRow)) {

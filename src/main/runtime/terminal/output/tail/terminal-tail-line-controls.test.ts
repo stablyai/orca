@@ -4,7 +4,7 @@ import { createTerminalLineRing } from './terminal-line-ring'
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { hasRowsBelowCursor } from './terminal-tail-rows-below'
 
-function tailAfter(chunks: string[]): { rows: string[]; completed: string[] } {
+function tailAfter(chunks: string[], columns?: number): { rows: string[]; completed: string[] } {
   const completed: string[] = []
   let pendingAnsi = ''
   let tail: Pick<
@@ -25,7 +25,9 @@ function tailAfter(chunks: string[]): { rows: string[]; completed: string[] } {
       tail.partialLine,
       normalized.text,
       tail.redrawCursor,
-      normalized.hasVerticalControl
+      normalized.hasVerticalControl,
+      undefined,
+      columns
     )
     completed.push(...tail.newlyCompletedLines)
   }
@@ -55,5 +57,13 @@ describe('appendNormalizedToTailBuffer', () => {
         'done'
       ])
     }
+  })
+
+  it('drops the rows below only when the row above them really wraps', () => {
+    const rowsAfter = (text: string): string[] =>
+      tailAfter([`a\r\nold\r\n\x1b[2A\r${text}\x1b[2B\r`], 5).rows
+
+    expect(rowsAfter('e\u0301'.repeat(5))).toEqual(['e\u0301'.repeat(5), 'old', ''])
+    expect(rowsAfter(' '.repeat(6))).not.toContain('old')
   })
 })
