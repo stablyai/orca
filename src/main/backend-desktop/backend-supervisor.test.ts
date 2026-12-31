@@ -441,7 +441,7 @@ describe('BackendSupervisor runtime role state machine', () => {
           if (data.method) {
             requests.push(data.method)
             if (data.method === 'read') {
-              readParams.push(data.params)
+              readParams.push(structuredClone(data.params))
             }
             if (index === 2 && data.method === 'read') {
               port.postMessage({
@@ -478,7 +478,9 @@ describe('BackendSupervisor runtime role state machine', () => {
     expect(requests).toEqual(['read', 'change', 'lost', 'read', 'lost', 'read', 'lost'])
     // Only the click itself may start a stopped WSL distro.
     const repeat = { args: [{ repoPath: '/repo', wakeWslDistro: false }] }
-    expect(readParams).toEqual([click, repeat, repeat])
+    const asked = { args: [{ repoPath: '/repo', wakeWslDistro: true }] }
+    expect(readParams).toEqual([asked, repeat, repeat])
+    expect(click).toEqual(asked)
 
     state.children[2].emit('exit', 1)
     const failed = supervisor.readRuntimeControl('read', {}, signal).catch((error: unknown) => ({
