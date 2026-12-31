@@ -254,6 +254,8 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         rows: serialized?.rows ?? size?.rows ?? 24,
         requestId,
         displayMode,
+        // An image pushed meanwhile ended the wait for this one; it must not pass for the answer to a later request.
+        reason: !isAnswer && stream.readsCoveredOutput ? 'ack-pending-overflow' : undefined,
         seq: serialized?.seq,
         cwd: serialized?.cwd,
         source: serialized?.source,
