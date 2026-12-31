@@ -125,6 +125,7 @@ export function computeRenderedSidebarRows(
   visibleWorktrees: readonly Worktree[],
   projectWindowScope?: ProjectWindowScope,
   visibility?: {
+    readonly activityMatches?: ReadonlySet<string>
     readonly hasFilters: boolean
     readonly hideWorkspacesFromOtherDevices: boolean
     readonly botListedWorktreeIdentities?: ReadonlySet<string>
@@ -265,6 +266,7 @@ export function computeRenderedSidebarRows(
   // Build the host registry only when sections may affect order; zero/one-host cases still safely no-op.
   const hostScoped = visibleHostIdSet !== null
   const plan = planSidebarRows({
+    activityMatches: visibility?.activityMatches,
     groupBy,
     sortBy,
     worktrees: rankingRows([...visibleWorktrees]),

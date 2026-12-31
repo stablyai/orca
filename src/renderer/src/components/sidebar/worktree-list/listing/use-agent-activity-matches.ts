@@ -9,7 +9,10 @@ import { useShallow } from '@/store/shallow'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { getSharedWorktreeAgentRowsSelector } from '../../workspace-card/activity/worktree-agent-rows-projection'
 import { selectAgentRowsUnread } from '../../workspace-card/activity/worktree-card-agent-ack-inputs'
-import { agentRowFields } from '../../workspace-card/activity/worktree-agent-host-ownership'
+import {
+  agentRowFields,
+  type AgentRowState
+} from '../../workspace-card/activity/worktree-agent-host-ownership'
 import type { AgentRowUnreadState } from '@/store/slices/agent-status/projection/dashboard-row-bucket'
 import type { ActivityChoice } from '../controls/agent-activity-filter'
 
@@ -40,38 +43,64 @@ function matches(
   }
 }
 
-// Read the card projection before grouping. A collapsed project has no mounted cards.
+type ChildrenByParent = ReadonlyMap<string, readonly Worktree[]>
+
+// Keep the path to a match. A hidden project's workspaces can only appear below their
+// folder parent, including when no cards are mounted to publish shortcut targets.
+export function createActivityMatcher(
+  choices: readonly ActivityChoice[],
+  worktrees: readonly Worktree[],
+  folders: readonly FolderWorkspace[],
+  children: ChildrenByParent,
+  sendTarget?: string | null
+) {
+  const parents = new Map<string, string>()
+  const candidates = [...worktrees, ...folders.map((folder) => getFolderWorkspaceWorktree(folder))]
+  for (const [parent, rows] of children) {
+    for (const row of rows) {
+      parents.set(getWorktreeHostIdentity(row), parent)
+    }
+  }
+  return (state: AgentRowState & AgentRowUnreadState) => {
+    const matching = new Set<string>()
+    for (const worktree of candidates) {
+      if (worktree.id !== sendTarget) {
+        if (!state.agentStatusByPaneKey.projection.keys(worktree.id).length) {
+          continue
+        }
+        const rows = getSharedWorktreeAgentRowsSelector(worktree.id, worktree.hostId)(state)
+        if (!rows.some((row) => matches(state, row, choices))) {
+          continue
+        }
+      }
+      let identity: string | undefined = getWorktreeHostIdentity(worktree)
+      while (identity && !matching.has(identity)) {
+        matching.add(identity)
+        identity = parents.get(identity)
+      }
+    }
+    return matching
+  }
+}
+
 export function useAgentActivityMatches(
   choices: readonly ActivityChoice[],
   worktrees: readonly Worktree[],
   folders: readonly FolderWorkspace[],
-  sendTarget: string | null
+  sendTarget: string | null,
+  children: ChildrenByParent
 ) {
-  const enabled = choices.length > 0
-  const candidates = useMemo(
+  const select = useMemo(
     () =>
-      enabled ? [...worktrees, ...folders.map((folder) => getFolderWorkspaceWorktree(folder))] : [],
-    [enabled, worktrees, folders]
+      choices.length
+        ? createActivityMatcher(choices, worktrees, folders, children, sendTarget)
+        : () => undefined,
+    [choices, worktrees, folders, children, sendTarget]
   )
   return useAppStoreFieldsWhen(
-    enabled,
+    choices.length > 0,
     [...agentRowFields, 'agentStatusEpoch', 'acknowledgedAgentsByPaneKey'],
-    useShallow((state) => {
-      const matching = new Set<string>()
-      for (const worktree of candidates) {
-        if (
-          worktree.id === sendTarget ||
-          (state.agentStatusByPaneKey.projection.keys(worktree.id).length > 0 &&
-            getSharedWorktreeAgentRowsSelector(
-              worktree.id,
-              worktree.hostId
-            )(state).some((row) => matches(state, row, choices)))
-        ) {
-          matching.add(getWorktreeHostIdentity(worktree))
-        }
-      }
-      return matching
-    }),
+    useShallow(select),
     undefined
   )
 }

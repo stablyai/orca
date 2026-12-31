@@ -150,7 +150,8 @@ const WorktreeList = React.memo(function WorktreeList({
     projectWindowScope?.kind === 'tab' ? [] : choices,
     allWorktrees,
     folderWorkspaces,
-    agentSendTargetWorktreeId
+    agentSendTargetWorktreeId,
+    childrenByParentIdentity
   )
   const { filterState, hasFilters, clearFilters, revealWorkspaceFilters } =
     useSidebarWorktreeFilters(activityMatches)

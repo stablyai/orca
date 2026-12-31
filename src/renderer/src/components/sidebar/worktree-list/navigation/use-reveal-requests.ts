@@ -194,7 +194,7 @@ export function useSidebarRevealRequests(args: {
             latest.visibleFolderWorkspaces
           )
         ) {
-          revealWorkspaceFilters(activeWorktree)
+          latest.revealWorkspaceFilters(activeWorktree)
         }
       }
       revealWorktreeInSidebar(currentSidebarWorktreeId, {
@@ -216,8 +216,7 @@ export function useSidebarRevealRequests(args: {
       visibleFolderWorkspaces,
       revealWorktreeInSidebar,
       worktreeMap,
-      worktrees,
-      revealWorkspaceFilters
+      worktrees
     ]
   )
 

@@ -10,7 +10,13 @@ import {
   sortWorktreesSmart
 } from '../../../../../../shared/sidebar-list/sorting/smart-sort'
 import { buildVisibleWorktreeOptionsFromState } from '@/lib/workspace/sidebar-visibility/visible-worktree-options-from-state'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import { createActivityMatcher } from './use-agent-activity-matches'
+import { useAgentActivityFilter } from '../controls/agent-activity-filter'
+import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useAppStore } from '@/store'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
@@ -171,12 +177,24 @@ function computeUnmountedWorkspaceRows(
     ? undefined
     : readBotHiddenWorktreeIdentities(state, statuses)
   const filters = getWindowSidebarFilters(selectSidebarFilterState(state), projectScope)
+  const choices = useAgentActivityFilter.getState()
+  const activityMatches =
+    !isTab && choices.length > 0
+      ? createActivityMatcher(
+          choices,
+          getIndexedAllWorktrees(selectWorktreesByRepo(state)),
+          selectFolderWorkspaces(state),
+          selectSidebarChildrenByParentIdentity(state, statuses)
+        )(state)
+      : undefined
   const hasFilters =
-    !projectScope && sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain })
+    !projectScope &&
+    (!!activityMatches || sidebarHasActiveFilters(filters, { ignorePoppedOut: !actsAsMain }))
   const options = {
     ...buildVisibleWorktreeOptionsFromState(state, statuses, repoMap),
     ...filters,
     hasFilters,
+    activityMatches,
     windowOwnership: ownership,
     thisWindowKey,
     sleepingSweepExemptWorktreeIds:
@@ -226,7 +244,11 @@ function computeUnmountedWorkspaceRows(
     state,
     statuses,
     rows,
-    homes,
+    activityMatches
+      ? homes.filter((home) =>
+          activityMatches.has(getWorktreeHostIdentity(getFolderWorkspaceWorktree(home)))
+        )
+      : homes,
     collapsedGroups ?? state.collapsedGroups
   )
 }
