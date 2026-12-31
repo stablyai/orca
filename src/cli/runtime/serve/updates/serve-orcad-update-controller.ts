@@ -227,6 +227,10 @@ export function createSupervisedOrcadUpdate(
             ? { version: boot.slot.version, startedAt: Date.now() }
             : null
         code = await options.serve(slot, watch, appImageRelaunchTarget)
+        // A refused start has no child; without its code it would count as a Bun crash.
+        if (exit.pid === null) {
+          exit.code = code
+        }
       }
     } catch (error) {
       // A server ended by a signal may still have left a request that must be refused on the record.

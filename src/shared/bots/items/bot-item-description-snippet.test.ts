@@ -29,6 +29,13 @@ describe('botItemDescriptionSnippet', () => {
     )
   })
 
+  it('leaves out the marker of an alert and keeps a marker that is text', () => {
+    const description = ['> [!WARNING]', '> Do not deploy', '', '> [!TIP] Try the flag'].join(
+      '\r\n'
+    )
+    expect(botItemDescriptionSnippet(description)).toBe('Do not deploy [!TIP] Try the flag')
+  })
+
   it('keeps the underscores of a dunder name while stripping `__` bold', () => {
     const description = [
       'Add __init__.py to the package and move snapshots out of __tests__/',
