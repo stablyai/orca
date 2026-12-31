@@ -96,7 +96,7 @@ function scanSlackPeople(
   }
 }
 
-// The last scan of each chat, keyed by its first message: a chat's arrays keep that object.
+// The last scan of each chat, keyed by its first loaded message: a chat's arrays keep that object.
 const lastScans = new WeakMap<AskedMessage, SlackPeopleScan>()
 
 /** `scanSlackPeople` against this chat's last scan: the same map back while no one new appears.
@@ -108,7 +108,8 @@ export function slackPeopleOf(
 ): ChatPeople | null {
   const rows = askers.length > 0 ? [...askers, ...messages] : messages
   const unnamed = inBotChat ? UNNAMED_CHAT_PEOPLE : null
-  const first = rows[0]
+  // By message: loading older ones changes it, so their askers are read too.
+  const first = messages[0] ?? rows[0]
   if (!first) {
     return unnamed
   }

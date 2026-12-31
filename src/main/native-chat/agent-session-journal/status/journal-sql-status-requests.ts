@@ -262,7 +262,8 @@ export function readJournalSqlRequestStatus(
     botSession && hasSlackMentionMarkup(words)
       ? slackMentionsPlainText(
           words,
-          slackPeopleOf([...askers().take(MOST_ASKERS)].map((asker) => ({ asker })))?.slack
+          slackPeopleOf([...askers().take(MOST_ASKERS)].toReversed().map((asker) => ({ asker })))
+            ?.slack
         )
       : words,
     AGENT_STATUS_MAX_FIELD_LENGTH
