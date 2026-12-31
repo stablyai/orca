@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   _resetKnownHostsCache,
-  getGlabHostSubfolder,
+  getGlabHostWebLocation,
   parseGlabAuthStatusHosts,
-  rememberGlabHostSubfolders
+  rememberGlabHostWebLocations
 } from './gitlab-known-host-probe'
 
 describe('parseGlabAuthStatusHosts', () => {
@@ -23,7 +23,7 @@ describe('parseGlabAuthStatusHosts', () => {
   })
 })
 
-describe('glab host subfolders', () => {
+describe('glab host web locations', () => {
   afterEach(() => {
     _resetKnownHostsCache()
   })
@@ -41,27 +41,14 @@ describe('glab host subfolders', () => {
       ''
     ].join('\r\n')
 
-    rememberGlabHostSubfolders(output)
+    rememberGlabHostWebLocations(output)
 
-    expect(getGlabHostSubfolder('mounted.example:8443')).toBe('tools/gitlab')
-    expect(getGlabHostSubfolder('gitlab.com')).toBeUndefined()
-  })
-
-  it('falls back to the REST endpoint path and keeps execution contexts apart', () => {
-    rememberGlabHostSubfolders(
-      ['legacy.example', '  \u2713 REST API Endpoint: https://legacy.example/gitlab/api/v4/'].join(
-        '\n'
-      ),
-      'ssh-1'
-    )
-
-    expect(getGlabHostSubfolder('legacy.example', 'ssh-1')).toBe('gitlab')
-    expect(getGlabHostSubfolder('legacy.example')).toBeUndefined()
-    expect(getGlabHostSubfolder('legacy.example', null, { wslDistro: 'Ubuntu' })).toBeUndefined()
+    expect(getGlabHostWebLocation('mounted.example:8443')?.subfolder).toBe('tools/gitlab')
+    expect(getGlabHostWebLocation('gitlab.com')?.subfolder).toBeUndefined()
   })
 
   it('does not credit an unrecognized host header to the host above it', () => {
-    rememberGlabHostSubfolders(
+    rememberGlabHostWebLocations(
       [
         'root.example',
         '  \u2713 Logged in to root.example as alice (keyring)',
@@ -71,23 +58,24 @@ describe('glab host subfolders', () => {
       ].join('\n')
     )
 
-    expect(getGlabHostSubfolder('root.example')).toBeUndefined()
+    expect(getGlabHostWebLocation('root.example')?.subfolder).toBeUndefined()
   })
 
-  it('forgets a subfolder once the host block reports none', () => {
-    rememberGlabHostSubfolders(
+  it('reads the web origin from the endpoint unless api_host is another machine', () => {
+    rememberGlabHostWebLocations(
       [
-        'moved.example',
-        '  \u2713 Subfolder: gitlab',
-        'kept.example',
-        '  \u2713 Subfolder: git'
+        'plain.example',
+        '  \u2713 REST API Endpoint: http://plain.example:8080/tools/gitlab/api/v4/',
+        'web.example',
+        '  \u2713 REST API Endpoint: http://api.example/api/v4/',
+        ''
       ].join('\n')
     )
-    rememberGlabHostSubfolders(
-      ['moved.example', '  \u2713 Logged in to moved.example as alice (keyring)'].join('\n')
-    )
 
-    expect(getGlabHostSubfolder('moved.example')).toBeUndefined()
-    expect(getGlabHostSubfolder('kept.example')).toBe('git')
+    expect(getGlabHostWebLocation('plain.example')).toEqual({
+      origin: 'http://plain.example:8080',
+      subfolder: 'tools/gitlab'
+    })
+    expect(getGlabHostWebLocation('web.example')?.origin).toBeUndefined()
   })
 })

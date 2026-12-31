@@ -122,9 +122,11 @@ export async function acquireAgentLaunchChoices(
     rejectCancelled(failure)
   }
   const check = (): void => {
-    const next = resolveChatProgramContext(getState(), workspace)
+    // An injected getState may copy the whole store, and this runs on every store write.
+    const state = getState()
+    const next = resolveChatProgramContext(state, workspace)
     const nextTarget = workspace.worktreeId
-      ? getDetectionTargetIdentityForWorktree(getState(), workspace.worktreeId)
+      ? getDetectionTargetIdentityForWorktree(state, workspace.worktreeId)
       : null
     if (
       (bound.executionHostId && next.executionHostId !== bound.executionHostId) ||

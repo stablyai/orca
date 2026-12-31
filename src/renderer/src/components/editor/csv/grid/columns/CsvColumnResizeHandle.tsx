@@ -1,6 +1,9 @@
 import { useEffect, useRef } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { CSV_MIN_COLUMN_WIDTH, CSV_MAX_COLUMN_WIDTH } from './csv-column-width-limits'
+import {
+  CSV_MIN_COLUMN_WIDTH,
+  CSV_MAX_COLUMN_WIDTH
+} from '@/lib/editor/csv/csv-column-width-limits'
 
 export function CsvColumnResizeHandle({
   index,

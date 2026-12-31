@@ -1,7 +1,10 @@
 import type React from 'react'
 import type { Editor } from '@tiptap/react'
-import type { SlashCommand, SlashMenuState } from './rich-markdown-slash-command-primitives'
-import './rich-markdown-slash-command-catalog'
+import {
+  isRichMarkdownBlockInsertDisabled,
+  type SlashCommand,
+  type SlashMenuState
+} from './rich-markdown-slash-command-primitives'
 
 // A slash query has no spaces and block names are short, so longer text cannot be one.
 const MAX_SLASH_QUERY_LENGTH = 64
@@ -13,6 +16,9 @@ export function runSlashCommand(
   onImageCommand?: () => void,
   onEmojiCommand?: () => void
 ): void {
+  if (isRichMarkdownBlockInsertDisabled(editor, command.id)) {
+    return
+  }
   editor.chain().focus().deleteRange({ from: slashMenu.from, to: slashMenu.to }).run()
   // Route image commands to the editor’s picker because Electron does not support window.prompt.
   if (command.id === 'image' && onImageCommand) {

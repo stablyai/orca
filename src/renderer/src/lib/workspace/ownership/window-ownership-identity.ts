@@ -1,7 +1,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined
@@ -32,16 +32,6 @@ export function isBotWindow(): boolean {
   return currentWindowKind() === 'bot'
 }
 
-export function isWorkspaceWindow(): boolean {
-  return currentWindowKind() === 'workspace'
-}
-
-/** Project and bot windows hold a set of workspaces with a scoped sidebar. */
-export function isSetWindow(): boolean {
-  const kind = currentWindowKind()
-  return kind === 'project' || kind === 'bot'
-}
-
 export function isTabWindow(): boolean {
   return currentWindowKind() === 'tab'
 }
@@ -52,10 +42,26 @@ export function isSingleWorkspaceWindow(): boolean {
   return kind === 'workspace' || kind === 'tab'
 }
 
+/** Popped-out sidebar windows (bot, workspace, or mixed) share one claim-driven shell. */
+export function isSecondarySidebarWindow(): boolean {
+  const kind = currentWindowKind()
+  return kind === 'bot' || kind === 'workspace'
+}
+
 /** True for any popped-out full window (project, bot, workspace, or tab). */
 export function isSecondaryAppWindow(): boolean {
   const kind = currentWindowKind()
   return kind === 'project' || kind === 'bot' || kind === 'workspace' || kind === 'tab'
+}
+
+/** False in Orca Web: a browser tab has no other windows, and the server refuses window moves from it. */
+export function canMoveBetweenWindows(): boolean {
+  return (
+    !isPairedWebClientWindow() &&
+    typeof window !== 'undefined' &&
+    Boolean(window.api?.ownership) &&
+    typeof window.api?.runtime?.call === 'function'
+  )
 }
 
 /** Whether "Hide popped-out" applies for the effective view: main desktop window, never scoped or paired web. */

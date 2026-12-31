@@ -7,6 +7,7 @@ import {
   SERVE_SUPERVISOR_APP_ROOT_ENV,
   type SupervisorRelocationDeps
 } from '../supervision/serve-supervisor-relocation'
+import { errorMessage } from '#shared/errors/error-message'
 
 function fileIdentity(path: string): string | null {
   try {
@@ -33,13 +34,13 @@ export function noteServeSupervisorStart(): void {
   startedFrom = fileIdentity(process.execPath)
 }
 
-export type ReplacedAppRestartDeps = Pick<
+type ReplacedAppRestartDeps = Pick<
   SupervisorRelocationDeps,
   'env' | 'execPath' | 'argv' | 'appRoot' | 'pid' | 'execve' | 'log'
 > & { execArgv: string[]; startedFrom: string | null }
 
 /** Returns only when it did not restart. */
-export function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): void {
+function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): void {
   const installed = fileIdentity(deps.execPath)
   // Re-exec resets the identity to the installed app, preventing a loop.
   if (!deps.startedFrom || !installed || installed === deps.startedFrom) {
@@ -66,7 +67,7 @@ export function restartServeSupervisorIfReplaced(deps: ReplacedAppRestartDeps): 
     )
   } catch (error) {
     deps.log(
-      `[serve] Keeping the old executable; could not restart from the installed app: ${error instanceof Error ? error.message : String(error)}`
+      `[serve] Keeping the old executable; could not restart from the installed app: ${errorMessage(error)}`
     )
   }
 }

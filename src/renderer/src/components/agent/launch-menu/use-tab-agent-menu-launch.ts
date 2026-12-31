@@ -1,6 +1,5 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -8,20 +7,27 @@ import {
   type AgentPickerDraft,
   type AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
-import { captureNativeChatComposerFocusIntent } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
+import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
   newAgentPromptOutcome
 } from '@/lib/agent-session/launch/prompt/new-agent-prompt-outcome'
 import { activeAgentNotesSendFailureMessage } from '@/lib/agent-session/messaging/terminal/active-agent-note-send-result'
-import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
+import { getAgentCatalog, getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
-import { readAgentMenuTerminalPending } from './agent-menu-launch-facts'
+import { readAgentMenuTerminalPending } from '@/lib/agent-session/launch/routing/agent-menu-launch-facts'
+import {
+  startsMemberSideChat,
+  botChatDefaults,
+  botOfHome
+} from '../../terminal/keyboard-shortcuts/agent-tab-shortcut-launch'
 
 export type QuickLaunchAgentMenuItemsProps = {
   worktreeId: string
@@ -34,6 +40,7 @@ export type QuickLaunchAgentMenuItemsProps = {
   promptDelivery?: 'auto-submit' | 'draft' | 'submit-after-ready'
   /** Default launch telemetry to tab_bar_quick_launch. */
   launchSource?: LaunchSource
+  sendingReviewNotes?: boolean
   canSendPrompt?: () => boolean
   /** Called after a prompt is queued into the agent, or immediately for argv prompt launches. */
   onPromptDelivered?: () => void
@@ -44,8 +51,13 @@ export type QuickLaunchAgentMenuItemsProps = {
   disabled?: boolean
 }
 
-export function getCatalogEntry(agent: TuiAgent): { id: TuiAgent; label: string } | null {
-  return getAgentCatalog().find((a) => a.id === agent) ?? null
+export function getCatalogEntry(agent: string): { id: string; label: string } | null {
+  const builtIn = getAgentCatalog().find((a) => a.id === agent)
+  if (builtIn) {
+    return builtIn
+  }
+  const label = getAgentLabel(agent)
+  return { id: agent, label }
 }
 
 export function useTabAgentMenuLaunch({
@@ -55,6 +67,7 @@ export function useTabAgentMenuLaunch({
   prompt,
   promptDelivery,
   launchSource,
+  sendingReviewNotes,
   canSendPrompt,
   onPromptDelivered,
   onPromptDeliveryUnconfirmed,
@@ -82,30 +95,59 @@ export function useTabAgentMenuLaunch({
       if (canSendPrompt && !canSendPrompt()) {
         return false
       }
+      if (sendingReviewNotes && row.kind === 'terminal' && row.custom) {
+        toast.error(
+          translate('auto.store.slices.ui.53883b7bc3', "Couldn't send to {{value0}}", {
+            value0: row.displayName || row.agent
+          }),
+          {
+            id: 'custom-cli-review-notes',
+            description: translate(
+              'components.agentNotes.customCliUnavailable',
+              'Your notes are still editable. Choose a built-in agent if available.'
+            )
+          }
+        )
+        return false
+      }
       const { agent } = row
+      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
+        return true
+      }
       const entry = getCatalogEntry(agent)
       const label = entry?.label ?? agent
+      const chosen =
+        draft &&
+        agentPickerFreshLaunchInputs(
+          pickerEntry ? withShownTerminalEffort(pickerEntry, draft) : draft,
+          {
+            surface: row.kind === 'chat' ? 'chat' : 'terminal',
+            executionHostId: row.executionHostId
+          },
+          pickerEntry
+        )
+      const requestId = createNonSecureContextUuid()
+      const chatTarget =
+        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
+      if (chosen && chatTarget && !botOfHome(worktreeId)) {
+        // Saved before the chat opens, so a model picked inside it is always the later write.
+        const options = chosen.chatSessionOptions ?? chosen.sessionOptions
+        rememberChosenModel(chatTarget, agent, options, requestId)
+      }
       const result = launchAgentInNewTabWithOutcome({
-        requestId: createNonSecureContextUuid(),
+        requestId,
         focusIntent: captureNativeChatComposerFocusIntent(),
-        ...(onFocusHostTerminal ? { autoFocus: false } : {}),
-        ...(row.kind === 'chat' || row.kind === 'cli'
+        ...(row.kind === 'chat' || row.kind === 'cli' || (row.kind === 'terminal' && row.custom)
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),
               selectedExecutionHostId: row.executionHostId
             }
           : {}),
         agent,
-        ...(draft
-          ? agentPickerFreshLaunchInputs(
-              draft,
-              {
-                surface: row.kind === 'chat' ? 'chat' : 'terminal',
-                executionHostId: row.executionHostId
-              },
-              pickerEntry
-            )
-          : {}),
+        ...(chosen
+          ? chosen
+          : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.
+            { chatSessionOptions: botChatDefaults(worktreeId, agent) }),
         worktreeId,
         groupId,
         // A caller's prompt (notes) owns the launch; otherwise the picker panel's typed one.
@@ -144,13 +186,6 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
-        if (onFocusHostTerminal && result.terminalCompletion) {
-          const settle = claimMenuTerminalCreate(worktreeId)
-          void result.terminalCompletion.then(
-            ({ outcome, tabId }) => settle?.(outcome.status === 'created' ? (tabId ?? null) : null),
-            () => settle?.(null)
-          )
-        }
       } else {
         onFocusTerminal(result.surface.tabId)
       }
@@ -164,6 +199,7 @@ export function useTabAgentMenuLaunch({
       prompt,
       promptDelivery,
       launchSource,
+      sendingReviewNotes,
       canSendPrompt,
       onPromptDelivered,
       onPromptDeliveryUnconfirmed,

@@ -1,9 +1,9 @@
 /** Exhaustive state dispositions for local WSL project moves. Typed stores are compile-checked; tests census localStorage/SQLite. Sibling tables cover UI, storage and out-of-store state.
- * Item numbers refer to docs/design/wsl-via-orcad-lossless-mover.md §2. */
+ * Item numbers come from the original move design. */
 import type { PersistedState } from '../orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 
-export type WslMoveDisposition =
+type WslMoveDisposition =
   /** Carried in the migration manifest; the path stage rewrites UNC to Linux. */
   | 'move'
   /** Desktop-side state rewritten in place after commit; the desktop stays its owner. */
@@ -24,7 +24,7 @@ export type WslMoveFieldDisposition = {
   item: number
   /** The desktop also keeps and rewrites its own copy (worktree ids, owner host). */
   rewriteDesktopCopy?: true
-  /** Not in today's SSH manifest; D1b adds a capability-gated section for it. */
+  /** Not in today's SSH manifest; it needs its own capability-gated section. */
   newManifestSection?: true
   note?: string
 }
@@ -108,6 +108,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
     "A bot's hidden project group is never offered for a move; the bot stays with its host."
   ),
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
+  botsOverLimits: notApplicableDisposition(62, 'Bots with long lists; same as bots.'),
   botsUnreadable: notApplicableDisposition(62, 'Unreadable bot records stay with their host.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),
@@ -165,8 +166,6 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   terminalLayoutsByTabId: moveDisposition(23),
   localOnlyScrollbackByTabId: moveDisposition(25, { newManifestSection: true }),
   remoteSessionIdsByTabId: { disposition: 'drop-pty-binding', item: 36 },
-  desktopRelayOwnerByTabId: { disposition: 'drop-pty-binding', item: 36 },
-  desktopRelayAdoptionVersion: { disposition: 'drop-pty-binding', item: 36 },
   browserPagesByWorkspace: moveDisposition(29),
   markdownFrontmatterVisible: moveDisposition(28, {
     rewriteDesktopCopy: true,
@@ -187,5 +186,5 @@ export const WORKSPACE_SESSION_DISPOSITIONS = {
   closedTerminalPanesByPaneKey: { disposition: 'drop-pty-binding', item: 36 }
 } as const satisfies Record<keyof WorkspaceSessionState, WslMoveFieldDisposition>
 
-/** Nested PTY bindings dropped wherever they appear in moved session rows (item 36). */
+/** Nested PTY bindings dropped wherever they appear in moved session rows. */
 export const WSL_MOVE_DROPPED_PTY_BINDING_KEYS = ['ptyId', 'ptyIdsByLeafId'] as const

@@ -4,8 +4,12 @@ import type { NativeChatAlignEdge } from './use-native-chat-viewport-align'
 
 /** What the transcript's virtual window gives its rows, scroll owner and Find. */
 export type NativeChatTranscriptWindow = {
+  newKeys: readonly string[] | null
   virtualItems: VirtualItem[]
+  visibleRange: { startIndex: number; endIndex: number } | null
   totalSize: number
+  /** Heights of the rows last committed by index; after a swap's render, still the outgoing chat's. */
+  committedRowSizes: () => { height: number; gap: number; sizes: ReadonlyMap<number, number> }
   scrollMargin: number
   sizerRef: (node: HTMLDivElement | null) => void
   measureRow: React.RefCallback<HTMLDivElement>

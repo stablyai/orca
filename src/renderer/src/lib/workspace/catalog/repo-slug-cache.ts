@@ -1,11 +1,11 @@
 // Keep synchronous slug cache separate from repo-slug-index so store callers avoid its @/store import cycle.
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeTargetForRepoOwner } from '../ownership/repo-runtime-owner'
 import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 
 /** Lowercased `owner/repo` → Repo[]. */
 export type SlugIndex = Map<string, Repo[]>
@@ -66,6 +66,13 @@ export function rememberRepoSlug(cacheKey: string, value: string | null, now = D
   }
 }
 
+/** A refused read (a stopped WSL distro) caches no slug but still schedules the index's retry. */
+export function noteRepoSlugReadRefused(cacheKey: string, now = Date.now()): void {
+  if (!slugByRepoId.has(cacheKey)) {
+    slugFailureExpiresAtByRepoId.set(cacheKey, now + REPO_SLUG_FAILURE_TTL_MS)
+  }
+}
+
 export function deleteRepoSlugCacheKey(cacheKey: string): void {
   const previous = slugByRepoId.get(cacheKey)
   slugByRepoId.delete(cacheKey)
@@ -75,22 +82,13 @@ export function deleteRepoSlugCacheKey(cacheKey: string): void {
   }
 }
 
-export function clearRepoSlugCacheValues(): void {
-  const hadValues = slugByRepoId.size > 0
-  slugByRepoId.clear()
-  slugFailureExpiresAtByRepoId.clear()
-  if (hadValues) {
-    notifyRepoSlugCacheChanged(null)
-  }
-}
-
 export function nextRepoSlugFailureRetryDelay(
   cacheKeys: ReadonlySet<string>,
   now = Date.now()
 ): number | null {
   let earliestExpiry = Number.POSITIVE_INFINITY
   for (const cacheKey of cacheKeys) {
-    if (slugByRepoId.get(cacheKey) !== null) {
+    if ((slugByRepoId.get(cacheKey) ?? null) !== null) {
       continue
     }
     const expiresAt = slugFailureExpiresAtByRepoId.get(cacheKey)

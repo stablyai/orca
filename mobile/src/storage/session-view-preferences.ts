@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { persistMirrored } from './mirrored-storage-keys'
-import type { AgentLaunchSurface } from '../../../src/shared/agent-launch/contracts/agent-launch-surface'
-import { isNativeChatSupportedAgent } from '../../../src/shared/native-chat/native-chat-agent-support'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
+import { isNativeChatSupportedAgent } from '#shared/native-chat/native-chat-agent-support'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 
 export type MobileSessionView = 'terminal' | 'chat'
@@ -16,7 +16,7 @@ export const DEFAULT_SESSION_VIEW: MobileSessionView = 'terminal'
 let defaultViewWriteBarrier = Promise.resolve()
 const overrideUpdateBarriers = new Map<string, Promise<void>>()
 
-function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
+export function sessionViewOverridesKey(hostId: string, worktreeId: string): string {
   return `${NATIVE_CHAT_TABS_PREFIX}${encodeURIComponent(hostId)}:${encodeURIComponent(worktreeId)}`
 }
 
@@ -26,7 +26,7 @@ function enqueueDefaultViewWrite(save: () => Promise<void>): Promise<void> {
   return write
 }
 
-export type DefaultSessionViewPreference = {
+type DefaultSessionViewPreference = {
   readonly value: MobileSessionView | null
   readonly loaded: boolean
   readonly hasStoredValue: boolean
@@ -66,12 +66,16 @@ export function saveDefaultSessionView(view: MobileSessionView): Promise<void> {
 
 export const NEW_AGENT_SURFACE_KEY = 'orca:newAgentSurface'
 
-/** An unset launch pick inherits the host's defaults. */
+/** An unset launch pick inherits the host's defaults, unless setup's choice was the terminal. */
 export async function loadNewAgentSurface(): Promise<AgentLaunchSurface | null> {
   await defaultViewWriteBarrier
   try {
     const raw = await AsyncStorage.getItem(NEW_AGENT_SURFACE_KEY)
-    return raw === 'chat' || raw === 'terminal' ? raw : null
+    if (raw === 'chat' || raw === 'terminal') {
+      return raw
+    }
+    const view = await AsyncStorage.getItem(DEFAULT_SESSION_VIEW_KEY)
+    return view === 'terminal' ? view : null
   } catch {
     return null
   }
@@ -81,8 +85,14 @@ export function saveNewAgentSurface(surface: AgentLaunchSurface | null): Promise
   return enqueueDefaultViewWrite(() => persistMirrored(NEW_AGENT_SURFACE_KEY, surface))
 }
 
+/** What Settings shows and the launcher starts; a CLI pick in the New Tab sheet alone doesn't undo Chat UI. */
+export async function loadPhoneAgentSurface(): Promise<AgentLaunchSurface | null> {
+  const picked = await loadNewAgentSurface()
+  return (await loadDefaultSessionView()) === 'chat' ? 'chat' : picked
+}
+
 export async function loadSettingsDefaultSessionView(): Promise<MobileSessionView> {
-  return (await loadNewAgentSurface()) ?? loadDefaultSessionView()
+  return (await loadPhoneAgentSurface()) ?? DEFAULT_SESSION_VIEW
 }
 
 export function saveSettingsDefaultSessionView(view: MobileSessionView): Promise<void> {
@@ -106,33 +116,35 @@ async function readSessionViewOverridesStorage(
   } catch {
     return { overrides: new Map(), loaded: false }
   }
+  return { overrides: parseSessionViewOverrides(raw), loaded: true }
+}
+
+export function parseSessionViewOverrides(
+  raw: string | null | undefined
+): Map<string, MobileSessionView> {
   if (!raw) {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(raw) as unknown
   } catch {
-    return { overrides: new Map(), loaded: true }
+    return new Map()
   }
   if (Array.isArray(parsed)) {
-    return {
-      overrides: new Map(
-        parsed
-          .filter((id): id is string => typeof id === 'string')
-          .map((id) => [id, 'chat' as const])
-      ),
-      loaded: true
-    }
+    return new Map(
+      parsed.filter((id): id is string => typeof id === 'string').map((id) => [id, 'chat' as const])
+    )
   }
   if (parsed && typeof parsed === 'object') {
-    const entries = Object.entries(parsed as Record<string, unknown>).filter(
-      (entry): entry is [string, MobileSessionView] =>
-        entry[1] === 'terminal' || entry[1] === 'chat'
+    return new Map(
+      Object.entries(parsed as Record<string, unknown>).filter(
+        (entry): entry is [string, MobileSessionView] =>
+          entry[1] === 'terminal' || entry[1] === 'chat'
+      )
     )
-    return { overrides: new Map(entries), loaded: true }
   }
-  return { overrides: new Map(), loaded: true }
+  return new Map()
 }
 
 // Closed tabs never clear their entries, so the oldest choices go first to stay under the page-storage cap.
@@ -159,14 +171,6 @@ function boundedSessionViewOverrides(
     value = JSON.stringify(Object.fromEntries(overrides))
   }
   return value
-}
-
-// Scope overrides by host/worktree so colliding tab ids cannot activate another host’s transcript watcher.
-export async function loadSessionViewOverrides(
-  hostId: string,
-  worktreeId: string
-): Promise<Map<string, MobileSessionView>> {
-  return (await readSessionViewOverridesPreference(hostId, worktreeId)).overrides
 }
 
 // Distinguish empty preferences from unavailable storage.

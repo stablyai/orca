@@ -1,5 +1,6 @@
+import { CopyActionButton } from '@/components/clipboard/CopyActionButton'
 import { useSubmitAttempt, useFieldError } from '@/components/ui/field-error'
-import React, { useState } from 'react'
+import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -21,19 +22,17 @@ import {
 } from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  WEBHOOK_ADAPTERS,
-  type WebhookAdapterId
-} from '../../../../../shared/connector-webhook-contract'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { WEBHOOK_ADAPTERS, type WebhookAdapterId } from '#shared/connector-webhook-contract'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import { notifyWebhooksChanged } from './use-webhook-data'
 import { webhookErrorMessage } from './webhook-copy'
 import {
   webhookAdapterGeneratesSecret,
   webhookAdapterName,
   webhookAdapterTakesPastedSecret
-} from '../../../../../shared/bots/webhook-card-view'
+} from '#shared/bots/connectors/webhook-card-view'
 import { callWebhookHost, newWebhookOperationId, webhookErrorCode } from './webhook-host-client'
 import { copyWebhookSecret } from './webhook-secret-copy'
 
@@ -51,9 +50,13 @@ export function WebhookSecretDialog({
   open: boolean
   onOpenChange: (open: boolean) => void
 }): React.JSX.Element {
+  const [unsaved, setUnsaved] = useState(false)
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className="sm:max-w-md"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => unsaved)}
+      >
         {/* Mounted per opening, so a pasted secret never outlives the dialog. */}
         {open ? (
           <SecretForm
@@ -61,6 +64,7 @@ export function WebhookSecretDialog({
             summary={summary}
             botName={botName}
             onDone={() => onOpenChange(false)}
+            onUnsavedChange={setUnsaved}
           />
         ) : null}
       </DialogContent>
@@ -72,12 +76,15 @@ function SecretForm({
   target,
   summary,
   botName,
-  onDone
+  onDone,
+  onUnsavedChange
 }: {
   target: RuntimeClientTarget
   summary: WebhookSummary
   botName: string
   onDone: () => void
+  /** Whether closing now loses a secret. */
+  onUnsavedChange: (unsaved: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [adapter, setAdapter] = useState<WebhookAdapterId>(summary.adapter ?? 'standard')
@@ -86,10 +93,17 @@ function SecretForm({
   const [saving, setSaving] = useState(false)
   // A generated secret is copied, never shown, then kept only until the dialog closes.
   const [generated, setGenerated] = useState<string | null>(null)
+  const [copied, setCopied] = useState(false)
   const choosesMode =
     webhookAdapterGeneratesSecret(adapter) && webhookAdapterTakesPastedSecret(adapter)
   const generates = webhookAdapterGeneratesSecret(adapter) && (!choosesMode || mode === 'generate')
   const sender = webhookAdapterName(adapter)
+
+  const unsaved = generated === null ? saving || secret.trim() !== '' : !copied
+  useEffect(() => {
+    onUnsavedChange(unsaved)
+    return () => onUnsavedChange(false)
+  }, [unsaved, onUnsavedChange])
 
   const save = async (): Promise<void> => {
     setSaving(true)
@@ -135,13 +149,21 @@ function SecretForm({
           <Button variant="ghost" onClick={onDone}>
             {t('bots.webhooks.secret.done', 'Done')}
           </Button>
-          <Button
-            onClick={() =>
-              void copyWebhookSecret(generated, t('bots.webhooks.secret.copied', 'Secret copied'))
-            }
+          <CopyActionButton
+            copy={async () => {
+              const done = await copyWebhookSecret(
+                generated,
+                t('bots.webhooks.secret.copied', 'Secret copied'),
+                { quiet: true }
+              )
+              if (done) {
+                setCopied(true)
+              }
+              return done
+            }}
           >
             {t('bots.webhooks.secret.copy', 'Copy secret')}
-          </Button>
+          </CopyActionButton>
         </DialogFooter>
       </>
     )

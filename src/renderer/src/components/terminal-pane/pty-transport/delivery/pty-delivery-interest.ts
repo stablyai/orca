@@ -1,4 +1,4 @@
-/** Ref-count raw-byte consumers so main sees only first-acquire/last-release interest; model-recoverable eager buffers do not hold hidden delivery open. */
+/** Ref-count raw-byte consumers so main sees only first-acquire/last-release interest. */
 const ptyDeliveryInterestRefCounts = new Map<string, number>()
 
 function sendPtyDeliveryInterest(ptyId: string, interested: boolean): void {

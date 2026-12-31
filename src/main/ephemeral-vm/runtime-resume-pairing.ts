@@ -1,16 +1,16 @@
-import { refreshEnvironmentFromResumePairingCode } from '../../shared/remote-runtime/host-store/runtime-environment-resume-pairing'
+import { refreshEnvironmentFromResumePairingCode } from '#shared/remote-runtime/host-store/runtime-environment-resume-pairing'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
-} from '../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairing/paired-runtime-connection'
-import { sendRemoteRuntimeRequestOnSocket } from '../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { RemoteRuntimeClientError } from '../../shared/remote-runtime/remote-runtime-client-error'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 
 const SAVED_PAIRING_PROBE_TIMEOUT_MS = 10_000
 
-export type ResumedRuntimePairingOutcome = {
+type ResumedRuntimePairingOutcome = {
   environment: KnownRuntimeEnvironment
   reusedPairing: boolean
   endpointChanged: boolean

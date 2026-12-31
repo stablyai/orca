@@ -1,9 +1,6 @@
 import type { BrowserExtensionMainWorldBridge } from '../api/browser-extension-main-world'
 
-/** Main-only namespace carrying page storage writes to the worker; never installed on `chrome`. */
-export const PRELOAD_STORAGE_RELAY_NAMESPACE = 'orcaStorageRelay'
-
-export type BrowserExtensionStorageContext = 'page' | 'worker'
+type BrowserExtensionStorageContext = 'page' | 'worker'
 
 type ApiObject = Record<string, unknown>
 type ExtensionCallable = (...args: unknown[]) => unknown

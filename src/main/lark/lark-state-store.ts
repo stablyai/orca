@@ -1,19 +1,19 @@
 // Local async JSON state for Feishu/Lark: active threads, seen people, and 7-day message_id dedup.
+import { ConnectorStateFile } from '../local-connectors/connector-state-file'
 import {
   capForApp,
   clonePendingStatusCard,
   deleteForApp,
   listForApp,
   pairKey,
-  readSnapshotFile,
+  parseSnapshot,
   serializeSnapshot,
-  writeSnapshotFile,
   type LarkPendingStatusCard,
   type LarkSeenPerson,
   type LarkThreadRecord
 } from './lark-state-codec'
 
-export type { LarkPendingStatusCard, LarkSeenPerson, LarkThreadRecord }
+export type { LarkPendingStatusCard, LarkThreadRecord }
 
 export const LARK_SEEN_MESSAGE_TTL_MS = 7 * 24 * 60 * 60 * 1_000
 const PRUNE_EVERY_INSERTS = 100
@@ -23,59 +23,56 @@ const MAX_SEEN_MESSAGES = 50_000
 const MAX_PENDING_CARDS_PER_APP = 500
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
+type LarkSeenMessage = { appId: string; messageId: string; seenAt: number }
+
 export class LarkStateStore {
-  private readonly filePath: string
+  /** Null in memory only. */
+  private readonly file: ConnectorStateFile | null
   private readonly threads = new Map<string, LarkThreadRecord>()
   private readonly seenPeople = new Map<string, LarkSeenPerson>()
-  private readonly seenMessages = new Map<
-    string,
-    { appId: string; messageId: string; seenAt: number }
-  >()
+  private readonly seenMessages = new Map<string, LarkSeenMessage>()
   private readonly pendingStatusCards = new Map<string, LarkPendingStatusCard>()
   private insertsSincePrune = 0
-  private dirty = false
-  private closed = false
-  // Nothing is written until a load succeeds, so an unreadable file is never overwritten.
-  private loaded = false
-  private persistTimer: ReturnType<typeof setTimeout> | null = null
-  private flushChain: Promise<void> = Promise.resolve()
-  private lastWriteError: unknown = null
-  private readonly persistDebounceMs: number
 
-  constructor(filePath: string = ':memory:', options?: { persistDebounceMs?: number }) {
-    this.filePath = filePath
-    this.persistDebounceMs = options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS
-  }
-
-  get path(): string {
-    return this.filePath
+  constructor(
+    readonly path: string = ':memory:',
+    options?: { persistDebounceMs?: number }
+  ) {
+    this.file =
+      path === ':memory:'
+        ? null
+        : new ConnectorStateFile({
+            path,
+            tag: 'lark',
+            debounceMs: options?.persistDebounceMs ?? DEFAULT_PERSIST_DEBOUNCE_MS,
+            read: (raw) => this.readSnapshot(raw),
+            serialize: () =>
+              serializeSnapshot({
+                threads: this.threads.values(),
+                seenPeople: this.seenPeople.values(),
+                seenMessages: this.seenMessages.values(),
+                pendingStatusCards: [...this.pendingStatusCards.values()]
+              })
+          })
   }
 
   async load(): Promise<void> {
-    if (this.filePath === ':memory:') {
-      return
-    }
-    await this.readSnapshot()
-    if (this.loaded && this.dirty) {
-      this.schedulePersist()
-    }
+    await this.file?.load()
   }
 
-  private async readSnapshot(): Promise<void> {
-    const res = await readSnapshotFile(this.filePath)
-    if (res.status === 'error') {
-      return
+  private readSnapshot(raw: string): 'ok' | 'corrupt' | 'newer' {
+    const snapshot = parseSnapshot(raw)
+    if (typeof snapshot === 'string') {
+      return snapshot
     }
-    if (res.status === 'ok') {
-      const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = res.snapshot
-      threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
-      seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
-      seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
-      pendingStatusCards.forEach((c) =>
-        this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
-      )
-    }
-    this.loaded = true
+    const { threads, seenPeople, seenMessages, pendingStatusCards = [] } = snapshot
+    threads.forEach((t) => this.threads.set(pairKey(t.appId, t.threadId), t))
+    seenPeople.forEach((p) => this.seenPeople.set(pairKey(p.appId, p.openId), p))
+    seenMessages.forEach((m) => this.seenMessages.set(pairKey(m.appId, m.messageId), m))
+    pendingStatusCards.forEach((c) =>
+      this.pendingStatusCards.set(pairKey(c.appId, c.messageId), clonePendingStatusCard(c))
+    )
+    return 'ok'
   }
 
   /** Returns true on first sight of `(appId, messageId)`, false on duplicate within 7-day TTL. */
@@ -125,31 +122,34 @@ export class LarkStateStore {
     return removed
   }
 
-  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now()): void {
+  recordSeenPerson(appId: string, openId: string, name = '', now = Date.now(), dm?: string): void {
     const key = pairKey(appId, openId)
     const existing = this.seenPeople.get(key)
+    const dmChatId = dm ?? existing?.dmChatId
     this.seenPeople.set(key, {
       appId,
       openId,
       name: name !== '' ? name : (existing?.name ?? ''),
-      lastSeenAt: now
+      lastSeenAt: now,
+      ...(dmChatId ? { dmChatId } : {})
     })
     capForApp(this.seenPeople, appId, MAX_SEEN_PEOPLE_PER_APP, (person) => person.lastSeenAt)
     this.schedulePersist()
+  }
+
+  findSeenPersonName(appId: string, openId: string): string | undefined {
+    return this.seenPeople.get(pairKey(appId, openId))?.name
   }
 
   listSeenPeople(appId: string): LarkSeenPerson[] {
     return listForApp(this.seenPeople.values(), appId, (entry) => entry.lastSeenAt)
   }
 
-  upsertThread(input: {
-    appId: string
-    threadId: string
-    rootMessageId: string
-    chatId: string
-    botId: string
-    now?: number
-  }): void {
+  upsertThread(
+    input: Omit<LarkThreadRecord, 'createdAt' | 'updatedAt' | 'lastHandledCreateTime'> & {
+      now?: number
+    }
+  ): void {
     const { now = Date.now(), ...fields } = input
     const key = pairKey(fields.appId, fields.threadId)
     const existing = this.threads.get(key)
@@ -259,70 +259,15 @@ export class LarkStateStore {
   }
 
   async flush(options?: { throwOnError?: boolean }): Promise<void> {
-    if (this.persistTimer) {
-      clearTimeout(this.persistTimer)
-      this.persistTimer = null
-    }
-    if (options?.throwOnError && this.filePath !== ':memory:' && !this.loaded) {
-      throw new Error('Lark state store is not loaded')
-    }
-    if (this.dirty && this.loaded) {
-      this.enqueuePersist()
-    }
-    await this.flushChain
-    if (options?.throwOnError && this.lastWriteError !== null) {
-      throw this.lastWriteError
-    }
+    await this.file?.flush(options)
   }
 
   /** Writes what the debounce still holds, then stops persisting. */
   close(): void {
-    void this.flush()
-    this.closed = true
+    this.file?.close()
   }
 
-  // Debounced: a busy tenant delivers every group message, and each one would rewrite the file.
   private schedulePersist(): void {
-    if (this.filePath === ':memory:' || this.closed) {
-      return
-    }
-    this.dirty = true
-    if (this.persistTimer || !this.loaded) {
-      return
-    }
-    this.persistTimer = setTimeout(() => {
-      this.persistTimer = null
-      this.enqueuePersist()
-    }, this.persistDebounceMs)
-    this.persistTimer.unref?.()
-  }
-
-  private enqueuePersist(): void {
-    this.flushChain = this.flushChain
-      .then(async () => {
-        if (!this.dirty) {
-          return
-        }
-        this.dirty = false
-        await this.writeSnapshot()
-        this.lastWriteError = null
-      })
-      .catch((error) => {
-        this.dirty = true
-        this.lastWriteError = error
-        console.warn('[lark] Failed to persist state file:', error)
-      })
-  }
-
-  private async writeSnapshot(): Promise<void> {
-    await writeSnapshotFile(
-      this.filePath,
-      serializeSnapshot({
-        threads: this.threads.values(),
-        seenPeople: this.seenPeople.values(),
-        seenMessages: this.seenMessages.values(),
-        pendingStatusCards: [...this.pendingStatusCards.values()]
-      })
-    )
+    this.file?.changed()
   }
 }

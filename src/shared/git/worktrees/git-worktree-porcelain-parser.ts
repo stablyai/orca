@@ -1,4 +1,4 @@
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import type { GitWorktreeInfo } from '../../worktree/types'
 
 const utf8Encoder = new TextEncoder()
@@ -46,7 +46,9 @@ export function parseWorktreeList(
       } else if (line.startsWith('HEAD ')) {
         head = detachPorcelainString(line.slice('HEAD '.length))
       } else if (line.startsWith('branch ')) {
-        branch = detachPorcelainString(line.slice('branch '.length))
+        // Only local branches count; a HEAD on any other ref is treated as detached.
+        const ref = line.slice('branch '.length)
+        branch = ref.startsWith('refs/heads/') ? detachPorcelainString(ref) : ''
       } else if (line === 'bare') {
         isBare = true
       } else if (line === 'sparse') {
@@ -88,10 +90,7 @@ export function parseWorktreeList(
 }
 
 function splitLineWorktreeList(output: string): string[][] {
-  return output
-    .trim()
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.trim().split(/\r?\n/))
+  return output.split(/\r?\n\r?\n/).map((block) => block.split(/\r?\n/))
 }
 
 function splitNulWorktreeList(output: string): string[][] {

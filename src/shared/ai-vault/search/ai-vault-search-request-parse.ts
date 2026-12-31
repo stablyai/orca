@@ -1,7 +1,7 @@
 import {
-  AI_VAULT_AGENTS,
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SEARCH_SORTS,
+  isAiVaultAgent,
   type AiVaultAgent,
   type AiVaultSearchSort
 } from '../contracts/ai-vault-types'
@@ -13,8 +13,8 @@ import {
   AI_VAULT_TITLE_FIT,
   type AiVaultSearchNamedSession
 } from './ai-vault-search-title-match'
+import { isPlainRecord } from '../../validation/plain-record'
 
-const VALID_AGENTS: ReadonlySet<string> = new Set<string>(AI_VAULT_AGENTS)
 const VALID_SORTS: ReadonlySet<string> = new Set<string>(AI_VAULT_SEARCH_SORTS)
 const TITLE_FITS = Object.values(AI_VAULT_TITLE_FIT)
 const ISO_DATETIME_WITH_OFFSET_RE =
@@ -66,10 +66,6 @@ function sinceAsStoredInstant(since: string): string {
   return new Date(cutoffMs).toISOString()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function copyCheckedStrings(
   value: unknown,
   check: (item: string) => boolean,
@@ -94,15 +90,15 @@ function copyCheckedStrings(
 }
 
 function parseFilters(raw: unknown): NonNullable<AiVaultSearchRequest['filters']> {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     throw new Error('Invalid search filters.')
   }
   const filters: NonNullable<AiVaultSearchRequest['filters']> = {}
   if (raw.agents !== undefined) {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: VALID_AGENTS checks membership in AI_VAULT_AGENTS.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isAiVaultAgent validates every element as an AiVaultAgent.
     filters.agents = copyCheckedStrings(
       raw.agents,
-      (agent) => VALID_AGENTS.has(agent),
+      (agent) => isAiVaultAgent(agent),
       'Invalid search agents filter.'
     ) as AiVaultAgent[]
   }
@@ -136,7 +132,7 @@ function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
   }
   return raw.map((entry: unknown) => {
     if (
-      !isRecord(entry) ||
+      !isPlainRecord(entry) ||
       typeof entry.agent !== 'string' ||
       entry.agent.length < 1 ||
       entry.agent.length > 64 ||
@@ -158,7 +154,7 @@ function parseNamedSessions(raw: unknown): AiVaultSearchNamedSession[] {
 }
 
 function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(raw)) {
     throw new Error('Invalid search scope identity.')
   }
   if (
@@ -185,7 +181,7 @@ function parseWithin(raw: unknown): AiVaultSearchScopeIdentity {
  * it never loads Zod (~12 MB RSS) during startup, scanning, or background indexing.
  */
 export function parseAiVaultSearchRequest(raw: unknown): AiVaultSearchRequest {
-  if (!isRecord(raw) || typeof raw.query !== 'string') {
+  if (!isPlainRecord(raw) || typeof raw.query !== 'string') {
     throw new Error('Invalid search request.')
   }
   const result: AiVaultSearchRequest = { query: raw.query }
@@ -232,6 +228,12 @@ export function parseAiVaultSearchRequest(raw: unknown): AiVaultSearchRequest {
       throw new Error('Invalid supportsJcodeHistory flag.')
     }
     result.supportsJcodeHistory = raw.supportsJcodeHistory
+  }
+  if (raw.supportsCustomAcpHistory !== undefined) {
+    if (typeof raw.supportsCustomAcpHistory !== 'boolean') {
+      throw new Error('Invalid supportsCustomAcpHistory flag.')
+    }
+    result.supportsCustomAcpHistory = raw.supportsCustomAcpHistory
   }
   if (raw.within !== undefined) {
     result.within = parseWithin(raw.within)

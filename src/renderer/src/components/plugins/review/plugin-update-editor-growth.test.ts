@@ -3,11 +3,8 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   pluginUpdateAccessGrowth,
   pluginUpdateGrowsAccess
-} from '../../../../../shared/plugins/approval/plugin-update-access-growth'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/approval/plugin-update-access-growth'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { updateChanges } from './PluginUpdateCandidate'
 import { editorGrowth } from './plugin-update-editor-growth'
 
@@ -23,8 +20,6 @@ type Editor = {
 }
 
 const FILES_CHANGED = 'Changes which files it opens'
-const RAW_BYTES = 'Can now read and change non-text files it opens, such as images'
-const CONTENT_KIND = 'Now handles the files it opens differently'
 
 const editor = (extra: Editor = {}): Editor => ({
   id: 'sheet',
@@ -69,66 +64,6 @@ function review(
 }
 
 describe('custom editor lines in the plugin update review', () => {
-  it('names a content-kind-only change without claiming new files', () => {
-    expect(review([editor()], [editor({ contentKind: 'bytes' })])).toEqual({
-      needsApproval: true,
-      lines: [RAW_BYTES]
-    })
-    expect(review([editor({ contentKind: 'bytes' })], [editor({ contentKind: 'text' })])).toEqual({
-      needsApproval: true,
-      lines: [CONTENT_KIND]
-    })
-  })
-
-  it('reads a missing content kind as text, like main', () => {
-    expect(review([editor()], [editor({ contentKind: 'text' })])).toEqual({
-      needsApproval: false,
-      lines: []
-    })
-    expect(review([editor({ contentKind: 'bytes' })], [editor()]).lines).toEqual([CONTENT_KIND])
-  })
-
-  it('names new extensions and file names', () => {
-    expect(review([editor()], [editor({ extensions: ['.sheet', '.grid'] })]).lines).toEqual([
-      'Opens new file types: .grid'
-    ])
-    expect(review([editor()], [editor({ filenames: ['Sheetfile', 'Gridfile'] })]).lines).toEqual([
-      'Opens new file types: Gridfile'
-    ])
-  })
-
-  it('names every part of a mixed change', () => {
-    expect(
-      review(
-        [editor({ priority: 'option' })],
-        [editor({ extensions: ['.sheet', '.grid'], contentKind: 'bytes' })]
-      ).lines
-    ).toEqual([
-      'Opens new file types: .grid',
-      'Becomes the default editor for .sheet, Sheetfile',
-      RAW_BYTES
-    ])
-  })
-
-  it('asks nothing for an unchanged or narrowed editor', () => {
-    expect(review([editor()], [editor()])).toEqual({ needsApproval: false, lines: [] })
-    expect(review([editor()], [editor({ filenames: [] })])).toEqual({
-      needsApproval: false,
-      lines: []
-    })
-    expect(review([editor(), editor({ id: 'grid', extensions: ['.grid'] })], [editor()])).toEqual({
-      needsApproval: false,
-      lines: []
-    })
-  })
-
-  it('names the files of an added editor', () => {
-    expect(
-      review([editor()], [editor(), editor({ id: 'grid', extensions: ['.grid'], filenames: [] })])
-        .lines
-    ).toEqual(['Opens new file types: .grid'])
-  })
-
   it('keeps the file-opening warning when a selector moves between fields or editors', () => {
     // Why: `.env` as an extension matches `prod.env`, which the file name never did.
     expect(

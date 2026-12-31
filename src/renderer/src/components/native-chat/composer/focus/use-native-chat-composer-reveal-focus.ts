@@ -1,16 +1,18 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
-import { focusNativeChatPromptCard } from '../../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
-import { scheduleNextFrame } from '@/components/terminal-pane/input/ime/terminal-ime-input-context-refresh'
+import { scheduleNextFrame } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import type { NativeChatComposerHandle } from '../native-chat-composer-types'
-import { registerNativeChatPane } from './native-chat-composer-mount'
+import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
+import { registerNativeChatPane } from '@/store/native-chat/mounted-composers/native-chat-composer-mount'
 import {
   type ComposerFocusText,
+  endItemChatReveal,
   getNativeChatComposerFocusRequestGeneration,
+  isItemChatReveal,
   registerNativeChatComposerReclaim
-} from './native-chat-composer-focus-intent'
+} from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 
 /** Focus attempts per reveal, including recovery from delayed programmatic restoration. */
 const REVEAL_FOCUS_FRAMES = 6
@@ -28,7 +30,7 @@ export type NativeChatComposerRevealFocusArgs = {
   composerReady: boolean
   /** A mounted prompt, install card, or final error can receive the handoff without an editor. */
   surfaceReady?: boolean
-  scheduleFrame?: typeof scheduleNextFrame
+  scheduleFrame?: (callback: () => void) => void
 }
 
 /** Retained panes do not remount; claim focus on reveal edges instead. */
@@ -102,11 +104,10 @@ export function useNativeChatComposerRevealFocus({
         if (
           root &&
           (!onlyIfFocusUnclaimed || active === root.ownerDocument.body) &&
-          !shouldPreserveEditableFocus(active)
+          !shouldPreserveEditableFocus(active) &&
+          !focusNativeChatPromptCard(root, null)
         ) {
-          if (!focusNativeChatPromptCard(root, null)) {
-            root.focus({ preventScroll: true })
-          }
+          root.focus({ preventScroll: true })
         }
         return
       }
@@ -153,7 +154,6 @@ export function useNativeChatComposerRevealFocus({
     if (claimedRef.current) {
       return
     }
-    let cancelFrame: (() => void) | undefined
     let cancelled = false
     let userInteracted = false
     let attempts = 0
@@ -176,6 +176,7 @@ export function useNativeChatComposerRevealFocus({
       explicitRef.current = false
       sourceOverlaysRef.current = []
       stopWatchingUserIntent()
+      endItemChatReveal(tabId)
     }
     ownerDocument?.addEventListener('pointerdown', cancelForPointer, true)
     ownerDocument?.addEventListener('keydown', cancelForFocusNavigation, true)
@@ -201,6 +202,15 @@ export function useNativeChatComposerRevealFocus({
         finish()
         return
       }
+      // The chat an item open brought forward leaves the item's keys (quick replies) where they are.
+      if (
+        !explicitRef.current &&
+        active?.closest('[data-bot-item-pane]') &&
+        isItemChatReveal(tabId)
+      ) {
+        finish()
+        return
+      }
       // Preserve live text edits such as the next workspace name or find query behind the revealed pane.
       const editingSiblingComposer =
         explicitRef.current &&
@@ -215,19 +225,15 @@ export function useNativeChatComposerRevealFocus({
       composerRef.current?.focus()
       attempts += 1
       if (attempts < REVEAL_FOCUS_FRAMES) {
-        cancelFrame?.()
-        if (!cancelled) {
-          cancelFrame = scheduleFrame(claim)
-        }
+        scheduleFrame(claim)
         return
       }
       finish()
     }
     // Claim on a frame after Radix’s setTimeout(0) trigger restoration, which beats same-tick focus.
-    cancelFrame = scheduleFrame(claim)
+    scheduleFrame(claim)
     return () => {
       cancelled = true
-      cancelFrame?.()
       stopWatchingUserIntent()
     }
   }, [composerReady, composerRef, reclaimCount, revealed, rootRef, scheduleFrame, tabId])

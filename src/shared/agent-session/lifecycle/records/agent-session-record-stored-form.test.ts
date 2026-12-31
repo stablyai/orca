@@ -268,7 +268,7 @@ describe('a chat whose saved conversation could not be restored', () => {
 it('preserves the saved turn and unknown JSON through a record transition', () => {
   const stored = {
     ...encodeAgentSessionRecord(agentSessionRecordFixture()),
-    lastTurn: { state: 'settled', outcome: 'success', at: 10 },
+    lastTurn: { state: 'settled', outcome: 'success', at: 10, attentionTurnAt: 5 },
     laterField: 'keep'
   }
   const record = decodePersistedAgentSessionRecord(stored).record
@@ -365,7 +365,8 @@ it('round-trips botContextKeys, preserves old rows without it, and drops malform
     memory: 'memory-hash',
     recentChats: 'recent-hash',
     idleItems: '[[7,"e10"]]',
-    personTurns: '4'
+    personTurns: '4',
+    readThrough: 'epoch:12'
   }
   const withKeys = { ...agentSessionRecordFixture(), botContextKeys: keys }
   const stored = encodeAgentSessionRecord(withKeys)

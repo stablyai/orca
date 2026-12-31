@@ -4,18 +4,22 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'luci
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
+import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { isRowActivationKey } from '@/lib/list-interaction/list-row-interaction'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import {
+  getAutomationRunOccurrenceAt,
+  type AutomationRun
+} from '../../../../../shared/automations/history/automation-run'
 import { automationRunEventSourceKey } from '../../../../../shared/automations/automation-run-row-words'
 import { sayAutomationRun } from '../../native-chat/automation-run/automation-run-wording'
 import { automationAgentLabel } from '../authoring/automation-bot-runs-in-chat'
 import { getAutomationRunContent } from './automation-run-content'
 import { automationRunErrorText } from './automation-run-error-copy'
 import { useFullAutomationRun } from './use-full-automation-run'
-import { pendingAutomationSetupReview } from '../authoring/automation-setup-review'
+import { automationRunSetupReview } from '../authoring/automation-setup-review'
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { SelectedAutomationRunHistoryOutcome } from './use-selected-automation-run-history'
 import {
@@ -105,14 +109,13 @@ export function AutomationRunDetailsPage({
       : savedError
   // Why: a failed run's reason has its own banner; Output shows only what the agent printed.
   const content = getAutomationRunContent(failed ? { ...run, error: null } : run, t)
-  // Without the automation, the run can't be checked against its approval.
   const setupReview = automation
-    ? pendingAutomationSetupReview(automation, {
+    ? automationRunSetupReview(automation, {
         skipped: run.setupSkippedReason === 'setup-changed',
         content: run.setupSkippedContent
       })
-    : { content: null }
-  const reviewContent = setupReview?.content
+    : null
+  const reviewContent = setupReview === 'approved' ? null : setupReview?.content
   const { newer, older } = getAutomationRunNeighbors(runs, listedRun.id)
   const needsCredentials = run.status === 'skipped_needs_interactive_auth'
 
@@ -137,9 +140,8 @@ export function AutomationRunDetailsPage({
   }, [])
 
   const usage = run.usage?.status === 'known' ? run.usage : null
-  const cost = usage?.estimatedCostUsd
   const tokens = usage?.totalTokens
-  const hasCost = cost != null
+  const hasCost = usage?.estimatedCostUsd != null
   const hasTokens = tokens != null
   const triggerLabel =
     run.trigger === 'manual'
@@ -155,7 +157,7 @@ export function AutomationRunDetailsPage({
   }
 
   return (
-    <AutomationsPageFrame nav={nav}>
+    <AutomationsPageFrame nav={nav} scrollTopKey={listedRun.id}>
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
@@ -218,7 +220,14 @@ export function AutomationRunDetailsPage({
               </>
             ) : (
               <span>
-                {formatAutomationDateTimeWithRelative(run.scheduledFor, relativeNow, t, intlLocale)}
+                {formatAutomationDateTimeWithRelative(
+                  run.status.startsWith('skipped')
+                    ? getAutomationRunOccurrenceAt(run)
+                    : run.scheduledFor,
+                  relativeNow,
+                  t,
+                  intlLocale
+                )}
                 {dot}
               </span>
             )}
@@ -287,10 +296,14 @@ export function AutomationRunDetailsPage({
             </span>
             {hasCost ? (
               <>
-                <span className="whitespace-nowrap">
-                  {t('auto.components.automations.usage.spent', '{{spend}} spent', {
-                    spend: formatAutomationCost(cost, t)
-                  })}
+                <span className={cn(!usage?.hasUnpricedModels && 'whitespace-nowrap')}>
+                  {unpricedCostLabel(
+                    t('auto.components.automations.usage.spent', '{{spend}} spent', {
+                      spend: formatAutomationCost(usage, t)
+                    }),
+                    usage,
+                    t
+                  )}
                 </span>
                 {hasTokens ? dot : null}
               </>
@@ -352,7 +365,7 @@ export function AutomationRunDetailsPage({
         <section className="min-w-0 rounded-lg border border-border/60">
           <h3
             className={cn(
-              'border-b border-border/60 px-4 py-2.5 text-muted-foreground',
+              'border-b border-border/60 px-4 py-2.5',
               AUTOMATION_EDITOR_SECTION_LABEL_CLASS
             )}
           >

@@ -1,5 +1,5 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
-import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { drainSerializedPromiseQueue } from '#shared/concurrency/keyed-serialized-operations'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'
@@ -26,7 +26,7 @@ import {
   agentSessionReplacedRuntimes,
   type AgentSessionReplacedRuntime
 } from '../ownership/agent-session-replaced-runtime'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import type { AgentSessionStoreMutation } from './agent-session-store-mutation'
 import type {
   AgentSessionRecordCommand,

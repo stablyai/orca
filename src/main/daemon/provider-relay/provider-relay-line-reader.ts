@@ -1,15 +1,16 @@
-import { readFile, truncate, unlink, writeFile } from 'node:fs/promises'
+import { truncate, unlink, writeFile } from 'node:fs/promises'
 import { waitAtMost } from './provider-relay-bounded-wait'
 import type { ProviderRelayFailure } from '../protocol/daemon-provider-relay-protocol'
 import { ProviderRelayLineHead } from './provider-relay-line-head'
+import { readProviderRelaySpill } from './provider-relay-read-spill'
 
 const NEWLINE = 0x0a
 /** Past this, an unfinished line moves to disk; real JSONL lines stay far below it. */
-export const RELAY_LINE_SPILL_BYTES = 4 * 1024 * 1024
+const RELAY_LINE_SPILL_BYTES = 4 * 1024 * 1024
 /** A rebuilt line this large costs that much daemon memory at once, so it is logged. */
 const LARGE_LINE_WARN_BYTES = 64 * 1024 * 1024
 /** One stdout line may not pass this, so no line can exhaust the daemon. */
-export const RELAY_LINE_MAX_BYTES = 256 * 1024 * 1024
+const RELAY_LINE_MAX_BYTES = 256 * 1024 * 1024
 
 type LineReaderOptions = {
   /** Private scratch file for one unfinished line; removed once the line completes. */
@@ -30,9 +31,8 @@ type LineReaderOptions = {
   onFailed: (reason: ProviderRelayLineFailure) => void
 }
 
-export type ProviderRelayLineFailure = Exclude<ProviderRelayFailure, 'spool-unreadable'>
+type ProviderRelayLineFailure = Exclude<ProviderRelayFailure, 'spool-unreadable'>
 
-const SPILL_READ_ATTEMPTS = 3
 /** A stray spill file left by a disk that never answers is swept by a later daemon. */
 const DISPOSE_WAIT_MS = 2000
 
@@ -324,10 +324,16 @@ export class ProviderRelayLineReader {
       this.head.reset()
       return
     }
-    // Nothing whole reached the file (the first append failed): the line is entirely in memory.
-    const head = this.spilledBytes === 0 ? Buffer.alloc(0) : await this.readSpill()
-    await unlink(this.options.spillPath).catch(() => {})
+    const { spillPath } = this.options
     const spilledBytes = this.spilledBytes
+    // Keep large tails and failed writes out of the allocation until disk I/O finishes.
+    const suffix =
+      spilledBytes > 0 && !this.spillBroken && tail && tail.length <= 512 * 1024 ? tail : null
+    const head =
+      spilledBytes === 0
+        ? Buffer.alloc(0)
+        : await readProviderRelaySpill(spillPath, spilledBytes, suffix)
+    await unlink(spillPath).catch(() => {})
     this.spilledBytes = 0
     const held = this.partial
     this.partial = []
@@ -342,7 +348,9 @@ export class ProviderRelayLineReader {
     }
     let whole: Buffer
     try {
-      whole = Buffer.concat([head.subarray(0, spilledBytes), ...held, ...(tail ? [tail] : [])])
+      whole = suffix
+        ? head
+        : Buffer.concat([head.subarray(0, spilledBytes), ...held, ...(tail ? [tail] : [])])
     } catch {
       this.fail('line-undeliverable')
       return
@@ -351,14 +359,5 @@ export class ProviderRelayLineReader {
       this.options.onLargeLine?.(whole.length)
     }
     this.deliver(whole)
-  }
-
-  private async readSpill(): Promise<Buffer | null> {
-    for (let attempt = 0; attempt < SPILL_READ_ATTEMPTS; attempt++) {
-      try {
-        return await readFile(this.options.spillPath)
-      } catch {}
-    }
-    return null
   }
 }

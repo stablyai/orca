@@ -46,19 +46,20 @@ export function hasCustomCodexHomeOverrideForLaunch(
   if (!home) {
     return false
   }
+  const configHome = getLaunchEnvValue(launchEnv, 'XDG_CONFIG_HOME', platform)
   // Windows panes may use either PowerShell edition or Git Bash.
   const shellCodexHomes =
     platform === 'win32'
       ? [
           ...readPowerShellProfileEnvValues('CODEX_HOME', home),
-          readBashStartupEnvVar('CODEX_HOME', home)
+          readBashStartupEnvVar('CODEX_HOME', home, configHome)
         ]
       : [
           readShellStartupEnvVar(
             'CODEX_HOME',
             home,
             getLaunchEnvValue(launchEnv, 'SHELL', platform),
-            getLaunchEnvValue(launchEnv, 'XDG_CONFIG_HOME', platform)
+            configHome
           )
         ]
   return shellCodexHomes.some(
@@ -100,7 +101,7 @@ function readOwnEnvValue(
   return matchedKey === undefined ? undefined : env[matchedKey]
 }
 
-function getLaunchEnvValue(
+export function getLaunchEnvValue(
   launchEnv: NodeJS.ProcessEnv | undefined,
   key: LaunchEnvKey,
   platform: NodeJS.Platform

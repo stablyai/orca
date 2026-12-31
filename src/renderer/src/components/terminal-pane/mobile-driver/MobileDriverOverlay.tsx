@@ -1,4 +1,4 @@
-import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react'
 import { Minimize2, Smartphone } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -21,7 +21,7 @@ type Props = {
   rootClassName?: string
 }
 
-// Driving preserves streamed output and permits a collapsed chip; held-fit has no live output and stays prominent until Restore (docs/mobile-presence-lock.md).
+// Driving preserves streamed output and permits a collapsed chip; held-fit has no live output and stays prominent until Restore.
 async function runOverlayAction(
   action: () => Promise<void> | void,
   setPending: (pending: boolean) => void,

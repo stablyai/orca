@@ -3,6 +3,7 @@ import type {
   HookDefinition
 } from '../../agent-hooks/installation/configuration/hook-config-schema'
 import {
+  claudeHasPermissionGuardSkip,
   claudeKnowsHookEvent,
   claudeKnowsStatusLine,
   claudeRunsAsyncPromptHook,
@@ -10,7 +11,7 @@ import {
   parseClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
 
-export const CLAUDE_EVENTS = [
+const CLAUDE_EVENTS = [
   // SessionStart creates sidebar rows for resumed or idle sessions before the first prompt.
   {
     eventName: 'SessionStart',
@@ -91,14 +92,21 @@ const CLAUDE_POST_TOOL_BATCH_EVENT = {
   definition: { hooks: [{ type: 'command', command: '' }] }
 } as const
 
+// The only report that tells a person's model choice from Claude's own fallback.
+const CLAUDE_POST_MODEL_SWITCH_EVENT = {
+  eventName: 'PostModelSwitch',
+  definition: { hooks: [{ type: 'command', command: '' }] }
+} as const
+
 export const CLAUDE_MANAGED_EVENTS = [
   ...CLAUDE_EVENTS,
   ...CLAUDE_ELICITATION_EVENTS,
   CLAUDE_SESSION_END_EVENT,
-  CLAUDE_POST_TOOL_BATCH_EVENT
+  CLAUDE_POST_TOOL_BATCH_EVENT,
+  CLAUDE_POST_MODEL_SWITCH_EVENT
 ] as const
 
-export type ManagedHookEvent = {
+type ManagedHookEvent = {
   eventName: string
   definition: Omit<HookDefinition, 'hooks'>
 }
@@ -114,24 +122,36 @@ export type ClaudeManagedHookPlan = {
 }
 
 export function getClaudeManagedHookPlan(
-  claudeVersion: string | null | undefined
+  claudeVersion: string | null | undefined,
+  /** The POSIX script asks for async in its reply; settings.json omits `async`, which Grok reports as an error. */
+  promptAsyncByReply = false,
+  /** This host uses the variable that any PermissionRequest hook disables. */
+  skipsPermissionGuard = false
 ): ClaudeManagedHookPlan {
+  const dropsApprovalHook = skipsPermissionGuard && claudeHasPermissionGuardSkip(claudeVersion)
   const install = CLAUDE_MANAGED_EVENTS.filter(
     (event) =>
+      !(dropsApprovalHook && event.eventName === 'PermissionRequest') &&
       claudeKnowsHookEvent(claudeVersion, event.eventName) &&
       (!('installFrom' in event) || claudeVersionReaches(claudeVersion, event.installFrom))
   )
+  const versionKnown = parseClaudeCliVersion(claudeVersion) !== null
   // A failed version probe must not retire entries installed using a known version.
-  const retire =
-    parseClaudeCliVersion(claudeVersion) === null
-      ? []
-      : CLAUDE_MANAGED_EVENTS.filter((event) => !install.includes(event))
+  const retire = versionKnown
+    ? CLAUDE_MANAGED_EVENTS.filter((event) => !install.includes(event))
+    : []
   return {
     install,
     retire,
     statusLine: claudeKnowsStatusLine(claudeVersion) ? 'install' : 'retire',
-    // Claude holds the model request for a blocking prompt hook; the listener orders a prompt event that lands late.
-    asyncByEvent: { UserPromptSubmit: claudeRunsAsyncPromptHook(claudeVersion) }
+    // Claude holds the model request for a blocking prompt hook; an unknown version keeps any installed async choice.
+    ...(versionKnown || promptAsyncByReply
+      ? {
+          asyncByEvent: {
+            UserPromptSubmit: !promptAsyncByReply && claudeRunsAsyncPromptHook(claudeVersion)
+          }
+        }
+      : {})
   }
 }
 

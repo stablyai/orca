@@ -1,20 +1,24 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { makeTestBot } from '../bots/bot.test-fixture'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
-import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { LarkBridge } from './lark-bridge'
+import { refused } from '../external-conversations/external-conversation-types'
+import {
+  APP_SCOUT,
+  cleanupTopicHarness,
+  createTopicHarness,
+  type TopicHarnessTracker
+} from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
-import { sendLarkFiles } from './lark-outbound-files'
+import { LarkQuotaPause } from './lark-quota-pause'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
-import { LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
-import { acquireStatusCardUpdate, deletePendingStatusCard } from './lark-status-card-patch'
+import { acquireStatusCardUpdate } from './lark-status-card-patch'
+import { bindStatusCardDrainerCallbacks, createLarkTurnUi } from './lark-status-cards'
 
 const HOUR_MS = 60 * 60 * 1_000
 
@@ -247,424 +251,289 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
-  it('keeps other 429 rate limits (99991400) on short retry backoff without entering the 1h quota pause', async () => {
+  it('reports a call that works again at once, also when sleep held the timer back', async () => {
     vi.useFakeTimers()
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    warnSpy.mockClear()
-    const appId = 'cli_rl_app_0001'
-    let attempts = 0
-    const sleeps: number[] = []
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      let clock = 0
+      const reported: boolean[] = []
+      const pause = new LarkQuotaPause(
+        'cli_sleep_app',
+        () => clock,
+        () => reported.push(pause.delayMs() !== null)
+      )
+      const refuse = () =>
+        pause.run(() => Promise.reject(Object.assign(new Error('quota'), { code: 99991403 })))
+      await expect(refuse()).rejects.toThrow('quota')
+      clock = 2 * HOUR_MS
+      await expect(refuse()).rejects.toThrow('quota')
+      expect(reported).toEqual([true, true])
 
-    const client = new LarkRestClient({
-      appId,
-      appSecret: 'sec_rl_test',
-      region: 'feishu',
-      fetchImpl: async (input) => {
-        const url = new URL(String(input))
-        if (url.pathname.includes('/tenant_access_token/')) {
-          return jsonResp({ code: 0, tenant_access_token: 'tok_rl', expire: 7200 })
-        }
-        attempts += 1
-        if (attempts <= 4) {
-          return jsonResp({ code: 99991400, msg: 'too many requests' }, 429)
-        }
-        return jsonResp({ code: 0, data: { message_id: 'om_rl_ok' } })
-      },
-      sleep: async (ms) => {
-        sleeps.push(ms)
-      }
-    })
+      clock = 5 * HOUR_MS
+      await pause.run(async () => 'sent')
+      expect(reported).toEqual([true, true, false])
+      await pause.run(async () => 'sent')
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
+      expect(reported).toEqual([true, true, false])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 
-    const owed: JournalConnectorReplyRow[] = [
-      {
+  it('sends every answer a three-day pause held back exactly once, also after a restart', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.UTC(2026, 11, 18))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
+    let overQuota = true
+    const posted: string[] = []
+    const patched: string[] = []
+    const deleted: string[] = []
+    const clientOf = (appId: string) =>
+      new LarkRestClient({
+        appId,
+        appSecret: 'sec_held',
+        region: 'feishu',
+        fetchImpl: async (input, init) => {
+          if (String(input).includes('/tenant_access_token/')) {
+            return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
+          }
+          const method = init?.method
+          if (overQuota && appId === app && method !== 'PATCH') {
+            return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
+          }
+          if (method === 'DELETE') {
+            deleted.push(String(input))
+          } else if (method === 'POST') {
+            posted.push(String(init?.body))
+          } else if (method === 'PATCH') {
+            patched.push(String(init?.body))
+          }
+          return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
+        }
+      })
+    let rows: JournalConnectorReplyRow[] = []
+    const owe = (id: string, prose: string, container: string, ageHours = 0, appId = app) =>
+      rows.push({
         account: larkReplyAccount(appId),
-        deliveryId: 'd_rl1',
-        conversation: { source: 'lark', externalId: `${appId}:oc_rl_chat` },
-        sessionId: 's_rl',
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: `${appId}:${container}` },
+        sessionId: `s_${id}`,
         epoch: 'e1',
-        messageId: 'd_rl1',
+        messageId: id,
         queued: false,
         fill: {
           outcome: 'answered',
-          prose: 'Rate-limited reply',
-          answerDeliveryId: 'd_rl1',
-          filledAt: 1
+          prose,
+          answerDeliveryId: id,
+          filledAt: Date.now() - ageHours * HOUR_MS
         }
-      }
-    ]
-    const sent = new Set<string>()
+      })
     const journal: ConnectorReplyJournal = {
-      read: async () => [],
+      read: async () => rows,
       readOwed: async (account, after, limit) =>
-        owed
-          .filter((r) => r.account === account && !sent.has(r.deliveryId))
-          .filter((r) => after === null || r.deliveryId > after)
+        rows
+          .filter((r) => r.account === account && (after === null || r.deliveryId > after))
           .slice(0, limit),
       fillOutcomes: async () => true,
       sent: async (keys) => {
-        keys.forEach((k) => sent.add(k.deliveryId))
+        const ids = new Set(keys.map((k) => k.deliveryId))
+        rows = rows.filter((r) => !ids.has(r.deliveryId))
       }
     }
-
-    const store = new LarkStateStore(':memory:')
-    const drainer = new LarkReplyDrainer({
-      stateStore: store,
-      getClient: () => client,
-      listConnectedAppIds: () => [appId],
-      getBotNameForApp: () => 'Scout',
-      replyJournal: () => journal,
-      replyInThreadDisabled: new Set(),
-      recallStatusCard: async () => {},
-      retryBaseMs: 500
-    })
-
-    try {
-      await drainer.drain(appId)
-      expect(attempts).toBe(4)
-      expect(sleeps).toEqual([1_000, 2_000, 4_000])
-      expect(client.quotaPause()).toBeNull()
-      expect(sent.size).toBe(0)
-
-      await vi.advanceTimersByTimeAsync(500)
-      expect(attempts).toBe(5)
-      expect(sent.has('d_rl1')).toBe(true)
-    } finally {
-      warnSpy.mockRestore()
-      drainer.stop()
-      store.close()
-      vi.useRealTimers()
-    }
-  })
-
-  it('blocks status-card PATCHes, deletes, and file uploads through the client without doubling image uploads or forgetting Thinking cards', async () => {
-    vi.useFakeTimers()
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    warnSpy.mockClear()
-    const dir = mkdtempSync(join(tmpdir(), 'lark-quota-files-'))
-    const imgPath = join(dir, 'shot.png')
-    const docPath = join(dir, 'notes.txt')
-    writeFileSync(imgPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
-    writeFileSync(docPath, 'hello')
-
-    const appId = 'cli_quota_bridge_01'
-    const externalId = `${appId}:oc_dm_quota`
-    const httpCalls: string[] = []
-    let allowFirstTurnOpen = false
-
-    const makeClient = (id: string, log: string[]) =>
-      new LarkRestClient({
-        appId: id,
-        appSecret: 'sec_test',
-        region: 'feishu',
-        fetchImpl: async (input, init) => {
-          const url = new URL(String(input))
-          const method = init?.method ?? 'GET'
-          if (url.pathname.includes('/tenant_access_token/')) {
-            return jsonResp({ code: 0, tenant_access_token: 'tok_bridge', expire: 7200 })
-          }
-          log.push(`${method} ${url.pathname}`)
-          if (
-            allowFirstTurnOpen &&
-            method === 'POST' &&
-            (url.pathname.endsWith('/reactions') || url.pathname === '/open-apis/im/v1/messages')
-          ) {
-            return jsonResp({
-              code: 0,
-              data: url.pathname.endsWith('/reactions')
-                ? { reaction_id: 'rx_1' }
-                : { message_id: 'om_live_card' }
-            })
-          }
-          return jsonResp({ code: 99991403, msg: 'monthly quota exceeded' }, 429)
-        }
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-held-'))
+    const statePath = join(dir, 'lark-state.json')
+    let store = new LarkStateStore(statePath)
+    await store.load()
+    const startDrainer = () => {
+      const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
+      const turnUi = createLarkTurnUi({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        replyInThreadDisabled: new Set(),
+        now: Date.now,
+        patchThrottleMs: 0
       })
-
-    const store = new LarkStateStore(':memory:')
-    const router = new LarkRouter({
-      stateStore: store,
-      getApp: () => null,
-      getBot: () => null,
-      onAuthorizedMessage: async () => {},
-      sendNotice: async () => true,
-      sendNote: async () => {},
-      onOwnerPaired: async () => {},
-      onPromptAnswer: async () => false,
-      onStopRequested: async () => false
-    })
-    let seamHandler: ConversationWatchListener | undefined
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch, start, send, linkedChat and receipts
-    const seam = {
-      watch: (_host: unknown, cb: ConversationWatchListener) => {
-        seamHandler = cb
-        return () => {}
-      },
-      start: async () => ({ initial: { outcome: 'accepted', inTurn: false } }),
-      send: async () => ({ outcome: 'accepted', inTurn: false }),
-      linkedChat: () => null,
-      receipts: { known: () => false }
-    } as unknown as ExternalConversationSeam
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test never reads the host
-    const emptyHost = () => ({}) as never
-
-    const deleteCalls: string[] = []
-    const deleteClient = makeClient(appId, deleteCalls)
-    const fileCalls: string[] = []
-    const fileClient = makeClient(appId, fileCalls)
-    const liveClient = makeClient(appId, httpCalls)
-    const bridge = new LarkBridge({
-      seam: () => seam,
-      host: emptyHost,
-      stateStore: store,
-      getClient: (id) => (id === appId ? liveClient : null),
-      listConnectedAppIds: () => [appId],
-      getBotNameForApp: () => 'Scout',
-      getRouter: () => router,
-      patchThrottleMs: 100
-    })
-
+      return new LarkReplyDrainer({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        listConnectedAppIds: () => [app, secondApp],
+        getBotNameForApp: () => 'Scout',
+        replyJournal: () => journal,
+        replyInThreadDisabled: new Set(),
+        ...bindStatusCardDrainerCallbacks(turnUi, store),
+        isBusy: (externalId) => externalId === busyChat
+      })
+    }
+    let busyChat: string | undefined
+    let drainer = startDrainer()
     try {
-      // 1. Refused DELETE pauses the client and preserves the Thinking card in stateStore.
+      // More than one page of group answers; the first one's card says Done before the limit refuses it.
+      const group = Array.from({ length: 51 }, (_, i) => `a${String(i).padStart(2, '0')}`)
+      for (const id of group) {
+        store.upsertThread({
+          appId: app,
+          threadId: `omt_${id}`,
+          rootMessageId: `om_${id}`,
+          chatId: 'oc_group',
+          botId: 'bot_scout'
+        })
+        owe(id, `Group answer ${id}`, `omt_${id}`)
+      }
       store.upsertPendingStatusCard({
-        appId,
-        externalId,
-        messageId: 'om_thinking_1',
-        deliveryIds: ['d_t1'],
+        appId: app,
+        externalId: `${app}:omt_a00`,
+        messageId: 'om_done_card',
+        deliveryIds: ['a00'],
         createdAt: Date.now()
       })
-      store.upsertPendingStatusCard({
-        appId,
-        externalId,
-        messageId: 'om_thinking_2',
-        deliveryIds: ['d_t2'],
-        createdAt: Date.now() + 1
-      })
-      await deletePendingStatusCard(deleteClient, store, appId, 'om_thinking_1')
-      await deletePendingStatusCard(deleteClient, store, appId, 'om_thinking_2')
-      expect(deleteCalls).toEqual(['DELETE /open-apis/im/v1/messages/om_thinking_1'])
-      expect(store.hasPendingStatusCard(appId, 'om_thinking_1')).toBe(true)
-      expect(store.hasPendingStatusCard(appId, 'om_thinking_2')).toBe(true)
+      owe('b1', 'Nightly report', 'open_id:ou_owner')
+      owe('b2', 'Late only because Orca was closed', 'oc_other', 72, secondApp)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
+      expect(posted).toEqual([expect.stringContaining('Late only because Orca was closed')])
+      expect(patched).toEqual([expect.stringContaining('Done')])
 
-      // 2. Direct sendLarkFiles hitting 99991403 on an image returns unreachable with 1 upload (no file fallback).
-      const directRes = await sendLarkFiles({
-        stateStore: store,
-        getClient: () => fileClient,
-        getBotNameForApp: () => 'Scout',
-        replyInThreadDisabled: new Set(),
-        drainReplies: async () => {},
-        externalId,
-        replyId: 'r_img_1',
-        files: [
-          { path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' },
-          { path: docPath, name: 'notes.txt', isImage: false }
-        ]
-      })
-      expect(directRes).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(fileCalls).toEqual(['POST /open-apis/im/v1/images'])
+      vi.setSystemTime(Date.now() + 72 * HOUR_MS)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
 
-      // Second sendLarkFiles while paused hits Feishu 0 times.
-      const secondRes = await sendLarkFiles({
-        stateStore: store,
-        getClient: () => fileClient,
-        getBotNameForApp: () => 'Scout',
-        replyInThreadDisabled: new Set(),
-        drainReplies: async () => {},
-        externalId,
-        replyId: 'r_img_2',
-        files: [{ path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }]
-      })
-      expect(secondRes).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(fileCalls).toEqual(['POST /open-apis/im/v1/images'])
-
-      // 3. Live status-card PATCH hitting 99991403 through LarkBridge pauses the client so
-      // subsequent activity PATCHes and file uploads hit Feishu 0 times during the pause.
-      const liveExternalId = `${appId}:oc_dm_live`
-      allowFirstTurnOpen = true
-      await bridge.dispatchInbound({
-        app: {
-          appId,
-          appSecret: 'sec_test',
-          region: 'feishu',
-          botId: 'bot_1',
-          installationId: 'inst_1',
-          botOpenId: 'ou_bot',
-          updatedAt: new Date(Date.now()).toISOString()
-        },
-        bot: makeTestBot({ id: 'bot_1', name: 'Scout', agent: 'claude' }),
-        event: {
-          appId,
-          messageId: 'om_in_1',
-          chatId: 'oc_dm_live',
-          chatType: 'p2p',
-          msgType: 'text',
-          content: JSON.stringify({ text: 'hi' }),
-          senderOpenId: 'ou_user_1',
-          senderType: 'user',
-          mentions: []
-        },
-        text: 'hi',
-        role: 'owner',
-        isGroup: false,
-        mentionedBot: false,
-        teammateContext: []
-      })
-      allowFirstTurnOpen = false
-      await vi.advanceTimersByTimeAsync(200)
-      const callsBeforePatch = httpCalls.length
-
-      seamHandler?.({
-        kind: 'activity',
-        conversation: { source: 'lark', externalId: liveExternalId },
-        worktreeId: 'ws-1',
-        paneKey: 'pane:1',
-        text: 'Step 1',
-        turnId: 1
-      })
-      await vi.waitFor(() => expect(httpCalls).toHaveLength(callsBeforePatch + 1))
-      expect(httpCalls.at(-1)).toBe('PATCH /open-apis/im/v1/messages/om_live_card')
-
-      await vi.advanceTimersByTimeAsync(200)
-      seamHandler?.({
-        kind: 'activity',
-        conversation: { source: 'lark', externalId: liveExternalId },
-        worktreeId: 'ws-1',
-        paneKey: 'pane:1',
-        text: 'Step 2',
-        turnId: 1
-      })
-      await vi.advanceTimersByTimeAsync(500)
-      seamHandler?.({
-        kind: 'activity',
-        conversation: { source: 'lark', externalId: liveExternalId },
-        worktreeId: 'ws-1',
-        paneKey: 'pane:1',
-        text: 'Step 3',
-        turnId: 1
-      })
-      await vi.advanceTimersByTimeAsync(500)
-      expect(httpCalls).toHaveLength(callsBeforePatch + 1)
-
-      expect(
-        await bridge.sendFiles(liveExternalId, 'r_after_patch_pause', [
-          { path: imgPath, name: 'shot.png', isImage: true, imageMimeType: 'image/png' }
-        ])
-      ).toEqual({ sent: 0, failed: 'unreachable' })
-      expect(httpCalls).toHaveLength(callsBeforePatch + 1)
+      drainer.stop()
+      await store.flush()
+      store = new LarkStateStore(statePath)
+      await store.load()
+      drainer = startDrainer()
+      overQuota = false
+      // A chat whose card is being picked up again when the pause ends is passed over at first.
+      busyChat = `${app}:omt_a01`
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['a01'])
+      busyChat = undefined
+      await drainer.drain()
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(53)
+      for (const prose of [...group.map((id) => `Group answer ${id}`), 'Nightly report']) {
+        expect(posted.filter((body) => body.includes(prose))).toHaveLength(1)
+      }
+      // The Done card now has its answer, so it stays as it is.
+      expect(patched).toHaveLength(1)
+      expect(deleted).toEqual([])
     } finally {
-      warnSpy.mockRestore()
-      bridge.stopWatching()
-      store.close()
+      drainer.stop()
+      await store.flush()
       rmSync(dir, { recursive: true, force: true })
+      vi.restoreAllMocks()
       vi.useRealTimers()
     }
   })
 
-  it('replays a prompt that arrived during a quota pause once the pause expires', async () => {
-    vi.useFakeTimers()
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
-    warnSpy.mockClear()
-    const appId = 'cli_quota_prompt_01'
-    const externalId = `${appId}:oc_dm_prompt`
-    let mode: 'quota' | 'ok' = 'quota'
-    const sentCards: string[] = []
-    let watchCalls = 0
-    let activeListener: ConversationWatchListener | undefined
-    const pendingPrompt = {
-      promptId: 'pr_quota_1',
-      kind: 'approval' as const,
-      tool: 'Bash',
-      summary: 'Run tests',
-      options: [{ id: 'approve', label: 'Approve' }]
+  it('starts on a group message that arrives over quota and answers it in the same chat after the pause', async () => {
+    const slot = Symbol.for('orca.host.secretStore')
+    const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)
+    const unused = () => {
+      throw new Error('unused')
     }
-
-    const client = new LarkRestClient({
-      appId,
-      appSecret: 'sec_prompt',
-      region: 'feishu',
-      fetchImpl: async (input, init) => {
-        const url = new URL(String(input))
-        if (url.pathname.includes('/tenant_access_token/')) {
-          return jsonResp({ code: 0, tenant_access_token: 'tok_prompt', expire: 7200 })
-        }
-        if (mode === 'quota') {
-          return jsonResp({ code: 99991403, msg: 'monthly quota exceeded' }, 429)
-        }
-        sentCards.push(String(init?.body ?? ''))
-        return jsonResp({ code: 0, data: { message_id: `om_prompt_${sentCards.length}` } })
-      }
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: unused,
+      decryptString: unused
     })
-    const store = new LarkStateStore(':memory:')
-    const router = new LarkRouter({
-      stateStore: store,
-      getApp: () => null,
-      getBot: () => null,
-      onAuthorizedMessage: async () => {},
-      sendNotice: async () => true,
-      sendNote: async () => {},
-      onOwnerPaired: async () => {},
-      onPromptAnswer: async () => false,
-      onStopRequested: async () => false
-    })
-    const emptyJournal: ConnectorReplyJournal = {
-      read: async () => [],
-      readOwed: async () => [],
-      fillOutcomes: async () => true,
-      sent: async () => {}
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double; LarkBridge only calls watch here
-    const seam = {
-      watch: (_host: unknown, cb: ConversationWatchListener) => {
-        watchCalls += 1
-        activeListener = cb
-        if (watchCalls > 1) {
-          cb({
-            kind: 'prompt',
-            conversation: { source: 'lark', externalId },
-            worktreeId: 'ws-1',
-            paneKey: 'pane:1',
-            prompt: pendingPrompt
-          })
-        }
-        return () => {}
-      }
-    } as unknown as ExternalConversationSeam
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test never reads the host
-    const emptyHost = () => ({}) as never
-    const bridge = new LarkBridge({
-      seam: () => seam,
-      host: emptyHost,
-      stateStore: store,
-      getClient: (id) => (id === appId ? client : null),
-      listConnectedAppIds: () => [appId],
-      getBotNameForApp: () => 'Scout',
-      getRouter: () => router,
-      replyJournal: () => emptyJournal
-    })
-
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
     try {
-      bridge.startWatching()
-      activeListener?.({
-        kind: 'prompt',
-        conversation: { source: 'lark', externalId },
-        worktreeId: 'ws-1',
-        paneKey: 'pane:1',
-        prompt: pendingPrompt
+      const { server, service, fake, outbox, push } = await createTopicHarness(tracker, {
+        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] },
+        messagesById: {
+          om_over: [{ message_id: 'om_over', sender: { id: 'ou_owner_ada', sender_type: 'user' } }]
+        }
       })
-      await vi.advanceTimersByTimeAsync(0)
-      expect(client.quotaPause()).toBe(HOUR_MS)
-      expect(sentCards).toEqual([])
-      expect(watchCalls).toBe(1)
+      await expect(
+        service.getRestClient(APP_SCOUT)?.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_other',
+          msgType: 'text',
+          content: '{"text":"hi"}'
+        })
+      ).rejects.toThrow()
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+      await push(APP_SCOUT, {
+        id: 'om_over',
+        rootId: 'om_quoted',
+        text: '@_user_1 summarize the launch'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+      expect(fake.turns[0]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_over',
+        prompt: expect.stringContaining('summarize the launch')
+      })
 
-      // Once quota recovers and the 1h pause expires, rewatch replays and posts the pending prompt.
-      mode = 'ok'
-      await vi.advanceTimersByTimeAsync(HOUR_MS)
-      expect(sentCards).toHaveLength(1)
-      expect(watchCalls).toBe(2)
-      expect(sentCards[0]).toContain('Approve Bash')
+      // Refused by the chat: nothing of it may show up in the group later.
+      vi.spyOn(fake.seam, 'start').mockImplementationOnce(async (_host, conversation) => ({
+        conversation,
+        initial: refused('chat_gone')
+      }))
+      await push(APP_SCOUT, { id: 'om_refused', text: '@_user_1 and the logo?' })
+      await vi.waitFor(() => expect(fake.seam.start).toHaveBeenCalledTimes(1))
+
+      // The pause ends soon enough that Lark would still accept the cards' own requests.
+      vi.setSystemTime(Date.now() + 50 * 60_000 + 1)
+      await outbox.journal.enqueueFilled?.({
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_over',
+        conversation: { source: 'lark', externalId: `${APP_SCOUT}:om_over` },
+        sessionId: 's_over',
+        prose: 'Launch is on track.',
+        filledAt: Date.now()
+      })
+      service.repliesFilled()
+      await vi.waitFor(() => expect(outbox.rows).toEqual([]))
+      await service.bridge.drainReplies()
+      expect(server.ops).toEqual([
+        expect.objectContaining({
+          kind: 'reply',
+          targetId: 'om_over',
+          content: expect.stringContaining('Launch is on track.')
+        })
+      ])
+
+      // People quoting the question in the main chat are not talking to the assistant.
+      await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_aside',
+          root_id: 'om_over',
+          parent_id: 'om_over',
+          chat_id: 'oc_topic_grp',
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text: 'nice, thanks everyone' })
+        }
+      })
+
+      await push(APP_SCOUT, {
+        id: 'om_next',
+        threadId: 'omt_minted',
+        rootId: 'om_over',
+        text: '@_user_1 and the budget?'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+      expect(fake.turns[1]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_next'
+      })
     } finally {
-      warnSpy.mockRestore()
-      bridge.stopWatching()
-      store.close()
       vi.useRealTimers()
+      vi.restoreAllMocks()
+      await cleanupTopicHarness(tracker)
+      Object.defineProperty(
+        globalThis,
+        slot,
+        previousStore ?? { value: undefined, writable: true, configurable: true }
+      )
     }
   })
 })

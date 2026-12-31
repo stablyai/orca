@@ -5,9 +5,11 @@ import { Check, LoaderCircle, Pencil, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
-import { formatRelativeTime } from '@/components/github/work-item-state-presentation'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { RelativeTimeLabel } from '@/components/relative-time-label'
+import { WorkItemDescriptionUnavailable } from '@/components/github-item-dialog/load-item-details/work-item-details-error-pane'
+import { useTranslate } from '@/i18n/use-translate'
 import type { MentionOption } from '../page-types'
 import { MentionTextarea } from '../mentions/textarea'
 import { DescriptionBodyLoading } from './conversation-loading'
@@ -23,6 +25,8 @@ export function ConversationDescription({
   bodySaving,
   bodyChanged,
   body,
+  bodyUnavailable,
+  onRetryBody,
   bodyImageUrls,
   resolvedBodyDraft,
   bodyTextareaRef,
@@ -43,6 +47,8 @@ export function ConversationDescription({
   bodySaving: boolean
   bodyChanged: boolean
   body: string
+  bodyUnavailable: boolean
+  onRetryBody: () => void
   bodyImageUrls?: Record<string, string>
   resolvedBodyDraft: string
   bodyTextareaRef: React.RefObject<HTMLTextAreaElement | null>
@@ -54,7 +60,6 @@ export function ConversationDescription({
   onDraftChange: (value: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const images = useGitHubImagePending()
   const save = () => {
     if (!images.pendingRef.current) {
@@ -66,11 +71,13 @@ export function ConversationDescription({
       <div className="flex items-center gap-2 border-b border-border/50 px-3 py-2 text-[12px] text-muted-foreground">
         <span className="font-medium text-foreground">{authorLabel}</span>
         <span>
-          {t('auto.components.PullRequestPage.updatedRelativeTime', 'updated {{time}}', {
-            time: formatRelativeTime(updatedAt, intlLocale)
-          })}
+          <RelativeTimeLabel at={updatedAt}>
+            {(time) =>
+              t('auto.components.PullRequestPage.updatedRelativeTime', 'updated {{time}}', { time })
+            }
+          </RelativeTimeLabel>
         </span>
-        {canEditBody && !loading && detailsLoaded ? (
+        {canEditBody && !loading && detailsLoaded && !bodyUnavailable ? (
           bodyEditing ? (
             <div className="ml-auto flex items-center gap-1">
               <Button
@@ -126,6 +133,8 @@ export function ConversationDescription({
       <div className="px-4 py-4 text-[14px] leading-relaxed text-foreground">
         {loading && !detailsLoaded ? (
           <DescriptionBodyLoading />
+        ) : bodyUnavailable ? (
+          <WorkItemDescriptionUnavailable onRetry={onRetryBody} />
         ) : bodyEditing ? (
           <MentionTextarea
             imageUpload={{
@@ -167,6 +176,7 @@ export function ConversationDescription({
             bodyImageUrls={bodyImageUrls}
             variant="document"
             githubRepo={markdownGitHubRepo}
+            extension={gitHubEmojiMarkdown}
             className="min-w-0 max-w-full overflow-hidden break-words text-[14px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
           />
         ) : (

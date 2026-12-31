@@ -1,4 +1,4 @@
-export type TerminalJisYenInputEvent = {
+type TerminalJisYenInputEvent = {
   type: string
   key: string
   code?: string
@@ -9,12 +9,12 @@ export type TerminalJisYenInputEvent = {
   shiftKey: boolean
 }
 
-export type TerminalJisYenInputOptions = {
+type TerminalJisYenInputOptions = {
   enabled: boolean
   isMac: boolean
 }
 
-export type TerminalJisYenInputAction = { type: 'input'; data: string } | { type: 'suppress' }
+type TerminalJisYenInputAction = { type: 'input'; data: string } | { type: 'suppress' }
 
 function isPlainPhysicalJisYenKey(event: TerminalJisYenInputEvent): boolean {
   // Scope ¥ rewrite to physical IntlYen; other layouts may emit ¥, and keyCode 229 means the IME owns the commit.

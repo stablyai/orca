@@ -1,9 +1,15 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import type { LinearClient } from '../requests/linear-sdk'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { mergeDescriptionEdit } from '../../github/work-items/description-merge'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import {
+  getClients,
+  isAuthError,
+  type LinearClientForWorkspace
+} from '../accounts/linear-account-client'
 import {
   ISSUE_BY_UUID_QUERY,
   type LinearIssueByUuidResponse,
@@ -77,10 +83,9 @@ export async function createIssue(
     }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, error: message }
   } finally {
     release()
@@ -165,6 +170,41 @@ async function getCreatedIssueRecord(
   return mapRawIssueWriteRecord(record)
 }
 
+function linearLabelChange({
+  labelIds,
+  addedLabelIds,
+  removedLabelIds
+}: LinearIssueUpdate): Pick<LinearIssueUpdate, 'labelIds' | 'addedLabelIds' | 'removedLabelIds'> {
+  // labelIds replaces the full set and Linear refuses it beside added/removed ids, which keep concurrent edits.
+  return addedLabelIds?.length || removedLabelIds?.length
+    ? { addedLabelIds, removedLabelIds }
+    : { labelIds }
+}
+
+// One read-merge-write per issue at a time, so a save cannot overwrite the one before it.
+const descriptionSaves = new Map<string, Promise<void>>()
+
+/** The text to save for an edit that started from `baseBody`, with what others wrote since. */
+async function mergeIntoCurrentDescription(
+  { client }: LinearClient,
+  id: string,
+  edit: { body: string; baseBody: string; unconfirmedBodies?: string[] }
+): Promise<string> {
+  const { data } = await client.rawRequest<LinearIssueByUuidResponse, LinearRawVariables>(
+    ISSUE_BY_UUID_QUERY,
+    { id }
+  )
+  const current = data?.issue?.description ?? ''
+  const { body, baseBody } = edit
+  // Text too different to merge is saved as typed; a refused save would drop the edit.
+  return (
+    (await mergeDescriptionEdit(edit, current)) ??
+    // Unsure whether an earlier save landed: a repeated line is better than losing what others wrote.
+    (await mergeDescriptionEdit({ body, baseBody }, current)) ??
+    body
+  )
+}
+
 export async function updateIssue(
   id: string,
   updates: LinearIssueUpdate,
@@ -174,12 +214,19 @@ export async function updateIssue(
   if (!entry) {
     return taskProviderFailure('linear.notConnected', 'Not connected to Linear')
   }
+  const save = () => saveIssueUpdate(entry, id, updates)
+  return updates.description === undefined
+    ? save()
+    : runKeyedSerializedOperation(descriptionSaves, `${entry.workspace.id}:${id}`, save)
+}
 
+async function saveIssueUpdate(
+  entry: LinearClientForWorkspace,
+  id: string,
+  updates: LinearIssueUpdate
+): Promise<{ ok: true } | { ok: false; error: string }> {
   await acquire()
   try {
-    // labelIds replaces the full set; concurrent label edits between caller read and write can be lost.
-    const resolvedLabelIds = updates.labelIds
-
     const payload: Record<string, unknown> = {}
     if (updates.stateId !== undefined) {
       payload.stateId = updates.stateId
@@ -187,8 +234,20 @@ export async function updateIssue(
     if (updates.title !== undefined) {
       payload.title = updates.title
     }
-    if (updates.description !== undefined) {
-      payload.description = updates.description
+    const {
+      description: body,
+      baseDescription: baseBody,
+      unconfirmedDescriptions: unconfirmedBodies
+    } = updates
+    if (body !== undefined) {
+      payload.description =
+        baseBody === undefined
+          ? body
+          : await mergeIntoCurrentDescription(entry.client, id, {
+              body,
+              baseBody,
+              unconfirmedBodies
+            })
     }
     if (updates.assigneeId !== undefined) {
       payload.assigneeId = updates.assigneeId
@@ -202,9 +261,7 @@ export async function updateIssue(
     if (updates.dueDate !== undefined) {
       payload.dueDate = updates.dueDate
     }
-    if (resolvedLabelIds !== undefined) {
-      payload.labelIds = resolvedLabelIds
-    }
+    Object.assign(payload, linearLabelChange(updates))
     if (updates.projectId !== undefined) {
       payload.projectId = updates.projectId
     }
@@ -219,10 +276,9 @@ export async function updateIssue(
     return { ok: true }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     return { ok: false, error: message }
   } finally {
     release()
@@ -266,9 +322,7 @@ export async function updateIssueForAgent(
       if (updates.dueDate !== undefined) {
         payload.dueDate = updates.dueDate
       }
-      if (updates.labelIds !== undefined) {
-        payload.labelIds = updates.labelIds
-      }
+      Object.assign(payload, linearLabelChange(updates))
       if (updates.projectId !== undefined) {
         payload.projectId = updates.projectId
       }

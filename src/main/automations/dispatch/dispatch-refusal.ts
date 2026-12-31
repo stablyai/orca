@@ -1,7 +1,8 @@
 // Skip coalescing requires a fixed, byte-identical sentence for each refusal reason.
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   resolveAutomationRunTarget,
   type AutomationRunTargetResult
@@ -9,19 +10,16 @@ import {
 import type { AutomationRunWriter } from '../run-history/run-writer'
 import { wslMoveRepoBackoff } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
 import { isOrcadFencedAutomation } from '../ownership/orcad-fenced-automation'
-import type { AutomationRunEvent } from '../../../shared/automation-event-triggers'
+import type { AutomationRunEvent } from '#shared/automation-event-triggers'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { getLocalProjectWorktreeGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
+import { wslBridgeOfflineSubjectOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
+import { automationRunPlaces, runsOnThisComputer } from './automation-run-place'
 import {
-  AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 
-export const NO_DISPATCH_HOST = AUTOMATION_RUN_FAILURE_COPY.noDispatchHost
-export const WSL_MOVE_IN_PROGRESS = AUTOMATION_RUN_FAILURE_COPY.wslMoveInProgress
-export const WSL_MOVE_OWNED_BY_HOST = AUTOMATION_RUN_FAILURE_COPY.wslMoveOwnedByHost
-export const MISSED_RUN = AUTOMATION_RUN_FAILURE_COPY.missedGraceWindow
+const MISSED_RUN = automationRunFailure('missedGraceWindow')
 
 function targetFailure({
   ok: _ok,
@@ -54,37 +52,70 @@ export function describeScheduledRefusal(input: {
 }
 
 /**
- * E9: a scheduled run never starts a stopped (or unverifiable) WSL distro; Run now is the user's
+ * A scheduled run never starts a stopped (or unverifiable) WSL distro; Run now is the user's
  * act. A host-path project whose Git runs in WSL names its distro through the project runtime.
  */
-export async function describeStoppedWslDistroRefusal(
+async function describeStoppedWslDistroRefusal(
   store: Store,
+  automation: Automation,
   target: Extract<AutomationRunTargetResult, { ok: true }>
 ): Promise<AutomationRunFailure | null> {
-  let wslDistro: string | undefined
-  try {
-    // A bot target has no project runtime; its folder path alone names a UNC distro.
-    wslDistro =
-      'repo' in target ? getLocalProjectWorktreeGitOptions(store, target.repo).wslDistro : undefined
-  } catch {
-    // A runtime needing repair fails its own dispatch; the path alone still names a UNC distro.
+  for (const { path, wslDistro } of automationRunPlaces(store, automation, target)) {
+    const blocked = await blockedWslDistroForPath(path, wslDistro)
+    if (blocked) {
+      return blocked.state === 'offline'
+        ? wslBridgeOfflineFailure(blocked)
+        : automationRunFailure('wslDistroStopped', { distro: blocked.distro })
+    }
   }
-  const blocked = await blockedWslDistroForPath(target.cwd, wslDistro)
-  if (blocked?.state === 'offline') {
-    // An offline bridge project (slice 10): no start lifts it, so the copy names Move or Remove.
-    return automationRunFailure('wslBridgeOffline', { distro: blocked.distro })
-  }
-  return blocked ? automationRunFailure('wslDistroStopped', { distro: blocked.distro }) : null
+  return null
 }
 
-/** A tick's refusal: the synchronous reasons, then a stopped WSL distro (an async read). */
-export async function describeScheduledTickRefusal(
+/** No start lifts an offline bridge project, so the copy names Move or Remove. */
+function wslBridgeOfflineFailure(at: {
+  distro: string
+  drive?: boolean
+  driveProject?: boolean
+}): AutomationRunFailure {
+  const { distro, drive, driveProject } = at
+  if (drive) {
+    return automationRunFailure('wslBridgeOfflineDrive', { distro })
+  }
+  return driveProject
+    ? automationRunFailure('wslBridgeOfflineDriveWorkspace', { distro })
+    : automationRunFailure('wslBridgeOffline', { distro, command: wslSetVersion2Command(distro) })
+}
+
+/** Run now and events may start a stopped distro, but nothing opens an offline bridge project. */
+function describeOfflineWslRefusal(
+  target: Extract<AutomationRunTargetResult, { ok: true }>
+): AutomationRunFailure | null {
+  const offline = runsOnThisComputer(target) ? wslBridgeOfflineSubjectOfPath(target.cwd) : null
+  return offline ? wslBridgeOfflineFailure(offline) : null
+}
+
+/** Only a scheduled run waits for a stopped distro: it comes round again, but a skipped event is lost. */
+export async function describeWslRefusal(
   store: Store,
+  automation: Automation,
+  trigger: AutomationRun['trigger'],
+  target: Extract<AutomationRunTargetResult, { ok: true }>
+): Promise<AutomationRunFailure | null> {
+  return trigger === 'scheduled'
+    ? await describeStoppedWslDistroRefusal(store, automation, target)
+    : describeOfflineWslRefusal(target)
+}
+
+/** Before a run is created: the synchronous reasons, then its distro (an async read). */
+export async function describeAdmissionRefusal(
+  store: Store,
+  automation: Automation,
+  trigger: AutomationRun['trigger'],
   input: Parameters<typeof describeScheduledRefusal>[0]
 ): Promise<AutomationRunFailure | null> {
   return (
     describeScheduledRefusal(input) ??
-    (input.target.ok ? await describeStoppedWslDistroRefusal(store, input.target) : null)
+    (input.target.ok ? await describeWslRefusal(store, automation, trigger, input.target) : null)
   )
 }
 
@@ -115,17 +146,18 @@ export async function recordRefusedAutomationRun(input: {
 export async function recordUnevaluableAutomation(input: {
   runs: AutomationRunWriter
   automation: Automation
+  scheduledFor: number
   error: unknown
 }): Promise<void> {
-  const { automation } = input
+  const { automation, scheduledFor } = input
   const failure = automationRunFailure('unevaluableSchedule')
   try {
     // Keep nextRunAt for automatic retry after repair; fold repeated failures to avoid row churn.
-    if (await input.runs.repeatSkip(automation.id, failure.error, automation.nextRunAt)) {
+    if (await input.runs.repeatSkip(automation.id, failure.error, scheduledFor)) {
       return
     }
     console.error('[automations] failed to evaluate automation:', automation.id, input.error)
-    const run = await input.runs.createRun(automation, automation.nextRunAt)
+    const run = await input.runs.createRun(automation, scheduledFor)
     if (run.status !== 'pending') {
       return
     }
@@ -145,8 +177,10 @@ export async function recordUnevaluableAutomation(input: {
   }
 }
 
-/** How late past grace a run may start: one 60 s tick to reach it and one for jitter. */
-const LATE_START_TOLERANCE_MS = 2 * 60 * 1000
+export const SCHEDULER_TICK_MS = 60 * 1000
+
+/** How late past grace a run may start: one tick to reach it and one for jitter. */
+const LATE_START_TOLERANCE_MS = 2 * SCHEDULER_TICK_MS
 
 /** Whether a run starting now is past grace plus tolerance; the wake gate's own wait never counts. */
 export function missedBeyondGrace(input: {
@@ -168,10 +202,11 @@ export async function recordMissedRun(input: {
   automation: Automation
   scheduledFor: number
   event?: AutomationRunEvent
+  failure?: AutomationRunFailure
 }): Promise<AutomationRun> {
-  const { runs, automation, scheduledFor, event } = input
+  const { runs, automation, scheduledFor, event, failure = MISSED_RUN } = input
   const repeated = event
-    ? await runs.repeatSkip(automation.id, MISSED_RUN, scheduledFor, event)
+    ? await runs.repeatSkip(automation.id, failure.error, scheduledFor, event)
     : null
   if (repeated) {
     return repeated
@@ -189,6 +224,6 @@ export async function recordMissedRun(input: {
     runId: missed.id,
     status: 'skipped_missed',
     workspaceId: automation.workspaceId,
-    ...automationRunFailure('missedGraceWindow')
+    ...failure
   })
 }

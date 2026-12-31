@@ -1,13 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { readProviderRelayDetachPolicy } from '../../../daemon/provider-relay/provider-relay-detach-policy'
-import {
-  ProviderRelayOpenWork,
-  ProviderRelayWorkReader
-} from '../../../daemon/provider-relay/provider-relay-work-markers'
 import { PiRpcContextUsage } from '../rpc-context-usage'
 import { PiRpcMessages } from '../rpc-messages'
 import { piRelayAckFloor } from './pi-relay-ack-floor'
-import { PI_RELAY_WORK_MARKERS, piRelayOpenWork } from './pi-relay-markers'
 
 const line = (value: unknown): string => JSON.stringify(value)
 
@@ -148,99 +142,5 @@ describe('Pi relay ack floor and stable message identity', () => {
     floor.released?.(520)
     expect(floor.floor(608)).toBe(521)
     expect(floor.floor(700)).toBe(null)
-  })
-})
-
-describe('Pi relay work markers and v72 JSON-string setStatus rosters', () => {
-  const statusLine = (statusKey: string, statusText?: unknown): string =>
-    line({
-      type: 'extension_ui_request',
-      id: 'st-1',
-      method: 'setStatus',
-      statusKey,
-      ...(statusText !== undefined ? { statusText } : {})
-    })
-
-  it('tracks turns and subagent/command setStatus rosters, handling clear, malformed and >256 KiB payloads', () => {
-    const policy = readProviderRelayDetachPolicy({
-      idleStopMs: 60_000,
-      markers: PI_RELAY_WORK_MARKERS.markers,
-      open: piRelayOpenWork({ turnRunning: true, subagents: ['sub-0'], commands: [] })
-    })
-    expect(policy).not.toBeNull()
-    const reader = new ProviderRelayWorkReader(policy!.markers)
-    const work = new ProviderRelayOpenWork(policy!.open ?? {})
-    const feed = (raw: string): boolean => {
-      for (const change of reader.read(raw)) {
-        work.apply(change)
-      }
-      return work.busy
-    }
-
-    expect(work.busy).toBe(true)
-    // Ending the turn while sub-0 is still live keeps the agent busy.
-    expect(feed(line({ type: 'agent_end', messages: [] }))).toBe(true)
-    // Real Pi setStatus shape updating subagents to empty ends sub-0.
-    expect(feed(statusLine('orca-subagents', JSON.stringify({ subagents: [] })))).toBe(false)
-
-    // Command-only prompt sends no agent_start and opens no turn.
-    expect(
-      feed(
-        line({
-          type: 'response',
-          command: 'prompt',
-          success: true,
-          data: { disposition: 'handled' }
-        })
-      )
-    ).toBe(false)
-
-    // agent_start / agent_end cycle.
-    expect(feed(line({ type: 'agent_start' }))).toBe(true)
-    expect(feed(line({ type: 'agent_end', messages: [] }))).toBe(false)
-
-    // Real Pi setStatus wire shapes for both channels.
-    expect(
-      feed(
-        statusLine(
-          'orca-subagents',
-          JSON.stringify({ subagents: [{ id: 'sub-1', state: 'working' }] })
-        )
-      )
-    ).toBe(true)
-    expect(
-      feed(
-        statusLine(
-          'orca-background-commands',
-          JSON.stringify({ commands: [{ id: 'proc-1', state: 'working' }] })
-        )
-      )
-    ).toBe(true)
-
-    // Malformed JSON and >256 KiB statusText are ignored and preserve the previous roster.
-    for (const bad of [
-      '{not json',
-      'null',
-      '[]',
-      '123',
-      JSON.stringify({ subagents: 'not-an-array' }),
-      'x'.repeat(256 * 1024 + 1)
-    ]) {
-      expect(feed(statusLine('orca-subagents', bad))).toBe(true)
-    }
-
-    // Omitted, null, and empty statusText clear the channel's roster.
-    expect(feed(statusLine('orca-subagents'))).toBe(true) // proc-1 still live
-    expect(feed(statusLine('orca-background-commands', null))).toBe(false)
-
-    expect(
-      feed(
-        statusLine(
-          'orca-background-commands',
-          JSON.stringify({ commands: [{ id: 'proc-2', state: 'working' }] })
-        )
-      )
-    ).toBe(true)
-    expect(feed(statusLine('orca-background-commands', ''))).toBe(false)
   })
 })

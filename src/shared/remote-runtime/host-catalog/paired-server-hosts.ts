@@ -1,6 +1,10 @@
 import { parseExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
-import type { ExecutionHostHealth } from '../../execution-host/execution-host-health'
+import type {
+  EphemeralVmHostLifecycle,
+  ExecutionHostHealth,
+  ExecutionHostVmState
+} from '../../execution-host/execution-host-health'
 import {
   pickerExecutionHosts,
   type ManagedOrcadDeploymentSummary
@@ -15,7 +19,7 @@ import {
 import type { SshConnectionState } from '../ssh/ssh-types'
 import { getPairedDeviceIdsByEnvironment } from '../../workspace-view/workspace-creator-visibility'
 
-export type PairedServerHostInputs = {
+type PairedServerHostInputs = {
   environments: readonly {
     id: string
     name?: string | null
@@ -28,14 +32,16 @@ export type PairedServerHostInputs = {
   sshTargetLabels: ReadonlyMap<string, string>
   sshConnectionStates: ReadonlyMap<string, SshConnectionState>
   hostLabelOverrides: ReadonlyMap<ExecutionHostId, string>
+  ephemeralVmHosts?: readonly EphemeralVmHostLifecycle[]
 }
 
 /** A configured server's header facts: health and compatibility from the desktop's own status. */
-export type PairedServerHost = {
+type PairedServerHost = {
   hostId: `runtime:${string}`
   environmentId: string
   label: string
   health: ExecutionHostHealth
+  vmState?: ExecutionHostVmState
   compatibility: RuntimeCompatVerdict['kind'] | null
   /** The desktop's own device id on that server, which "Hide other devices" compares against. */
   pairedDeviceId: string | null
@@ -61,7 +67,8 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
       sshConnectionStates: inputs.sshConnectionStates,
       runtimeEnvironments: inputs.environments,
       runtimeStatusByEnvironmentId: inputs.statusByEnvironmentId,
-      hostLabelOverrides: inputs.hostLabelOverrides
+      hostLabelOverrides: inputs.hostLabelOverrides,
+      ...(inputs.ephemeralVmHosts ? { ephemeralVmHosts: inputs.ephemeralVmHosts } : {})
     })
   ).flatMap((entry) => {
     const parsed = parseExecutionHostId(entry.id)
@@ -76,6 +83,7 @@ export function describePairedServerHosts(inputs: PairedServerHostInputs): Paire
         environmentId: parsed.environmentId,
         label: entry.label,
         health: entry.health,
+        ...(entry.vmState ? { vmState: entry.vmState } : {}),
         compatibility: entry.compatibility?.kind ?? null,
         pairedDeviceId: deviceIds.get(parsed.environmentId) ?? null,
         installationId: verifiedInstallationId(

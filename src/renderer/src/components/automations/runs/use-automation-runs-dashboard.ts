@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '../../../../../shared/automations/ownership/automation-owner-key'
+import { useTranslate } from '@/i18n/use-translate'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey
@@ -51,7 +52,8 @@ export function useAutomationRunsDashboard({
   context,
   legacyTarget,
   authorityForRow,
-  reloadToken
+  reloadToken,
+  setRelativeNow
 }: {
   enabled: boolean
   rows: readonly AutomationListRow[]
@@ -59,7 +61,9 @@ export function useAutomationRunsDashboard({
   legacyTarget: (row: AutomationListRow) => AutomationHostTarget | null
   authorityForRow: (row: AutomationListRow) => AutomationAuthorityRef
   reloadToken: number
+  setRelativeNow: (now: number) => void
 }): DashboardState {
+  const t = useTranslate()
   const inputRef = useRef({ rows, context, legacyTarget, authorityForRow })
   useEffect(() => {
     inputRef.current = { rows, context, legacyTarget, authorityForRow }
@@ -80,7 +84,7 @@ export function useAutomationRunsDashboard({
         .join('|'),
     [authorityForRow, context.capturedOwners, legacyTarget, rows]
   )
-  const [state, setState] = useState<DashboardState>(EMPTY_STATE)
+  const [state, setState] = useState<DashboardState>({ ...EMPTY_STATE, loading: true })
   const stateRef = useRef(state)
   useEffect(() => {
     stateRef.current = state
@@ -97,6 +101,8 @@ export function useAutomationRunsDashboard({
   useEffect(() => {
     if (!enabled) {
       generationRef.current = null
+      // Why: re-entry shows these entries until its reload starts; they must not count as loaded.
+      setState((current) => (current.loading ? current : { ...current, loading: true }))
       return
     }
     const input = inputRef.current
@@ -121,9 +127,9 @@ export function useAutomationRunsDashboard({
     setState((current) =>
       loadingMore ? { ...current, loading: true } : { ...EMPTY_STATE, loading: true, loadMore }
     )
-    const failures: AutomationRunsDashboardFailure[] = loadingMore
-      ? [...stateRef.current.failures]
-      : []
+    const failures = new Map(
+      (loadingMore ? stateRef.current.failures : []).map((failure) => [failure.row.key, failure])
+    )
     let nextIndex = 0
     const fetchNext = async (): Promise<void> => {
       while (!cancelled && nextIndex < input.rows.length) {
@@ -135,7 +141,7 @@ export function useAutomationRunsDashboard({
         const result = await dispatchAutomationRunHistoryPage(
           input.context,
           { rowKey: row.key, automationId: row.automation.id },
-          { limit: RUNS_PAGE_SIZE, ...(cursor ? { cursor } : {}) },
+          { limit: RUNS_PAGE_SIZE, omitOutput: true, ...(cursor ? { cursor } : {}) },
           async () => ({
             runs: await listAutomationRunsForTarget(
               input.legacyTarget(row) ?? { kind: 'local' },
@@ -146,6 +152,7 @@ export function useAutomationRunsDashboard({
           input.authorityForRow(row)
         )
         if (result.ok) {
+          failures.delete(row.key)
           const current = runsByRowKey.get(row.key) ?? []
           const seen = new Set(current.map((run) => run.id))
           runsByRowKey.set(row.key, [
@@ -162,7 +169,7 @@ export function useAutomationRunsDashboard({
           if (cursor) {
             nextCursors.set(row.key, cursor)
           }
-          failures.push({ row, scope: getAutomationRunsScope(row), notice: result.notice })
+          failures.set(row.key, { row, scope: getAutomationRunsScope(row), notice: result.notice })
         }
       }
     }
@@ -170,9 +177,11 @@ export function useAutomationRunsDashboard({
       Array.from({ length: Math.min(FETCH_CONCURRENCY, input.rows.length) }, fetchNext)
     ).then(() => {
       if (!cancelled) {
+        // The page clock ticks once a minute; summary counts would skip runs newer than its last tick.
+        setRelativeNow(Date.now())
         setState({
           entries: buildAutomationRunsDashboardEntries(input.rows, runsByRowKey),
-          failures,
+          failures: [...failures.values()],
           loading: false,
           nextCursors,
           hasMore: nextCursors.size > 0,
@@ -183,7 +192,7 @@ export function useAutomationRunsDashboard({
     return () => {
       cancelled = true
     }
-  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken])
+  }, [enabled, loadMore, loadMoreToken, queryKey, reloadToken, setRelativeNow])
 
   const currentEntries = useMemo(() => {
     const runsByRowKey = new Map<string, AutomationRunsDashboardRun[]>()
@@ -192,8 +201,8 @@ export function useAutomationRunsDashboard({
       runs.push(entry.run)
       runsByRowKey.set(entry.row.key, runs)
     }
-    return buildAutomationRunsDashboardEntries(rows, runsByRowKey)
-  }, [rows, state.entries])
+    return buildAutomationRunsDashboardEntries(rows, runsByRowKey, t)
+  }, [rows, state.entries, t])
   const currentFailures = useMemo(() => {
     const rowsByKey = new Map(rows.map((row) => [row.key, row]))
     return state.failures.map((failure) => ({

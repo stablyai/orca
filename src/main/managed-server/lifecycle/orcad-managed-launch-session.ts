@@ -1,4 +1,4 @@
-import type { OrcadManagedRestartResult } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedRestartResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   orcadLaunchSshSessionProbeCommand,
   parseOrcadLaunchSshSession,
@@ -22,7 +22,7 @@ import { execOrcadRemote } from '../install/orcad-remote-runtime-control'
 import { collectManagedTerminalCensus } from './orcad-terminal-census-client'
 import { updateTerminalCounts } from '../activation/orcad-fenced-stop'
 import { stopIdleOrcadForRestart } from './orcad-idle-restart-stop'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 export async function readManagedOrcadLaunchSshSession(

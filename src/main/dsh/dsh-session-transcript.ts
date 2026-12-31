@@ -1,9 +1,13 @@
-import type { NativeChatBlock, NativeChatMessage } from '../../shared/native-chat/native-chat-types'
-import { DSH_MAX_SUPPORTED_SESSION_FORMAT_VERSION } from '../../shared/dsh-session-log'
-import { extractString } from '../../shared/text/trimmed-string'
+import type { NativeChatBlock, NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { DSH_MAX_SUPPORTED_SESSION_FORMAT_VERSION } from '#shared/dsh-session-log'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import { numberValue } from '../ai-vault/parsing/session-scanner-token-values'
+import {
+  blockText,
+  toolResultOutput
+} from '../native-chat/transcript-decoding/transcript-record-blocks'
 
 export type DshSessionHeader = {
   version: number
@@ -110,10 +114,6 @@ function extractTextPartsFromDshContent(content: unknown, allowInputText: boolea
   return parts
 }
 
-function extractTextFromDshContent(content: unknown): string {
-  return extractTextPartsFromDshContent(content, true).join('\n').trim()
-}
-
 function extractAssistantBlocks(content: unknown): { blocks: NativeChatBlock[]; text: string } {
   const parts = extractTextPartsFromDshContent(content, false)
   const blocks: NativeChatBlock[] = parts.map((text) => ({ type: 'text', text }))
@@ -171,6 +171,14 @@ function dshRecordId(
   return seq !== null ? `dsh-seq-${seq}` : fallback
 }
 
+// DSH pairs tool IDs within an assistant step. Another step can reuse an unanswered ID.
+function stepCallId(data: Record<string, unknown>, id: string): string {
+  if (typeof data.turn === 'number' && typeof data.step === 'number') {
+    return `dsh:${data.turn}:${data.step}:${id}`
+  }
+  return id.startsWith('dsh:') ? `dsh:raw:${id}` : id
+}
+
 export function decodeDshTranscriptEvent(
   line: string,
   fallbackId: string
@@ -209,7 +217,7 @@ export function decodeDshTranscriptEvent(
     if (sourceKind !== null && sourceKind !== 'user') {
       return null
     }
-    const text = extractTextFromDshContent(data.content)
+    const text = blockText(extractTextPartsFromDshContent(data.content, true).join('\n'))
     if (!text) {
       return null
     }
@@ -264,7 +272,7 @@ export function decodeDshTranscriptEvent(
       input,
       timestamp,
       message: makeTranscriptMessage(recordId, 'assistant', timestamp, [
-        { type: 'tool-call', callId, name, input }
+        { type: 'tool-call', callId: stepCallId(data, callId), name, input }
       ])
     }
   }
@@ -275,7 +283,7 @@ export function decodeDshTranscriptEvent(
     if (!msg || !callId) {
       return null
     }
-    const output = extractTextFromDshContent(msg.content)
+    const output = toolResultOutput(msg.content)
     const isError = msg.isError === true
     const recordId = dshRecordId(record, data, `dsh-result-${callId}`)
     return {
@@ -286,7 +294,7 @@ export function decodeDshTranscriptEvent(
       isError,
       timestamp,
       message: makeTranscriptMessage(recordId, 'tool', timestamp, [
-        { type: 'tool-result', callId, output, isError }
+        { type: 'tool-result', callId: stepCallId(data, callId), output, isError }
       ])
     }
   }

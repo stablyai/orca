@@ -1,7 +1,5 @@
-import {
-  buildContextualLocaleLowercaseIndex,
-  type LocaleLowercaseIndex
-} from '../../locale-lowercase-index'
+import { foldBotSearchText } from '../../bots/sidebar/bot-sidebar-search'
+import { buildContextualLocaleLowercaseIndex } from '../../locale-lowercase-index'
 
 /** A matched run in a name or detail, as UTF-16 offsets into the original text. */
 export type NativeChatMentionHit = { start: number; length: number }
@@ -20,7 +18,7 @@ export type NativeChatRoomMemberMatch = {
 }
 
 /** `recentKey` keys recency so a renamed bot keeps its place; the name stands in when absent. */
-type RankableMember = {
+export type RankableMember = {
   name: string
   key?: string
   recentKey?: string
@@ -28,13 +26,39 @@ type RankableMember = {
   unavailable?: string
 }
 
-type Word = LocaleLowercaseIndex & { start: number }
+type Folded = { text: string; starts: readonly number[] | null; ends: readonly number[] | null }
+type Fold = (text: string) => Folded
+type Word = Folded & { start: number }
+type FoldedDetail = { text: string; words: readonly string[] }
+type FoldedName = { folded: Folded; words: Word[]; parts: string[]; compact: string }
+/** A name or query, folded with its accents and without them. */
+type PreparedName = {
+  name: string
+  accented: FoldedName
+  unaccented: FoldedName
+  sortKey: string
+}
+
+/** Leading path prefixes suppress bot discovery while keeping mid-word `/` like `@UI/UX` mixed. */
+export const EXPLICIT_MENTION_FILE_PATH_PREFIX = /^(?:\.\.?\/|\/|\\)/
+export const isExplicitMentionFilePathQuery = (q: string): boolean =>
+  EXPLICIT_MENTION_FILE_PATH_PREFIX.test(q)
 
 /** Lowercase for matching. Final and medial sigma compare equal, so `@ΟΣ` (folded to `ος`) still
  *  starts `ΟΣΚΑΡ` (`οσκαρ`); both are one UTF-16 unit, so hit offsets are unchanged. */
-function fold(text: string): LocaleLowercaseIndex {
+function foldCase(text: string): Folded {
   const index = buildContextualLocaleLowercaseIndex(text)
-  return index.text.includes('ς') ? { ...index, text: index.text.replaceAll('ς', 'σ') } : index
+  return {
+    text: index.text.replaceAll('ς', 'σ'),
+    starts: index.originalStartByNormalizedOffset,
+    ends: index.originalEndByNormalizedOffset
+  }
+}
+
+/** Case and accents aside, as Search bots matches: `@zoe` finds "Zoë". Dotless \u0131 is an i too. */
+function foldAccents(text: string): Folded {
+  const { folded, starts, ends } = foldBotSearchText(text.replaceAll('\u0131', 'i'))
+  return { text: folded, starts, ends }
 }
 
 /** Space, `-`, `_`, `.`, `/` and any other punctuation split words. */
@@ -45,7 +69,7 @@ const RECENT_SECTION = 3
 // Joining a longer query to name words is never a real name, and bounds the backtracking.
 const MAX_JOINED = 64
 
-function wordsOf(text: string): Word[] {
+function wordsOf(text: string, fold: Fold): Word[] {
   return Array.from(text.matchAll(WORD), (match) => ({
     ...fold(match[0]),
     start: match.index
@@ -53,30 +77,73 @@ function wordsOf(text: string): Word[] {
 }
 
 function originalHit(
-  text: LocaleLowercaseIndex,
+  text: Folded,
   start: number,
   length: number,
   offset = 0
 ): NativeChatMentionHit {
-  const originalStart = text.originalStartByNormalizedOffset?.[start] ?? start
-  const end = text.originalEndByNormalizedOffset?.[start + length - 1] ?? start + length
+  const originalStart = text.starts?.[start] ?? start
+  const end = text.ends?.[start + length - 1] ?? start + length
   return { start: offset + originalStart, length: end - originalStart }
 }
 
-function matchUnspaced(text: string, raw: string): NativeChatMentionHit | null {
+function foldName(text: string, fold: Fold): FoldedName {
+  // A word of marks alone (an emoji's U+FE0F) folds to nothing without accents.
+  const words = wordsOf(text, fold).filter((word) => word.text.length > 0)
+  const parts = words.map((word) => word.text)
+  return { folded: fold(text), words, parts, compact: parts.join('') }
+}
+
+function prepareName(name: string): PreparedName {
+  const accented = foldName(name, foldCase)
+  return {
+    name,
+    accented,
+    unaccented: foldName(name, foldAccents),
+    sortKey: accented.parts.join(' ')
+  }
+}
+
+const preparedMembers = new WeakMap<RankableMember, PreparedName>()
+
+function prepareMember(member: RankableMember): PreparedName {
+  const cached = preparedMembers.get(member)
+  if (cached?.name === member.name) {
+    return cached
+  }
+  const prepared = prepareName(member.name)
+  preparedMembers.set(member, prepared)
+  return prepared
+}
+
+function foldDetail(detail: string, fold: Fold): FoldedDetail {
+  const { text } = fold(detail)
+  return { text, words: text.match(WORD) ?? [] }
+}
+
+const unaccentedDetails = new WeakMap<RankableMember, { detail: string; folded: FoldedDetail }>()
+
+function unaccentedDetail(member: RankableMember, detail: string): FoldedDetail {
+  const cached = unaccentedDetails.get(member)
+  if (cached?.detail === detail) {
+    return cached.folded
+  }
+  const folded = foldDetail(detail, foldAccents)
+  unaccentedDetails.set(member, { detail, folded })
+  return folded
+}
+
+/** Dropping a query word would match more than was typed, so such a query keeps its accents. */
+function losesWordWithoutAccents({ accented, unaccented }: PreparedName): boolean {
+  return unaccented.parts.length < accented.parts.length
+}
+
+function matchUnspaced(text: Folded, raw: string): NativeChatMentionHit | null {
   if (!UNSPACED_SCRIPT.test(raw)) {
     return null
   }
-  const normalized = fold(text)
-  const index = normalized.text.indexOf(raw)
-  return index === -1 ? null : originalHit(normalized, index, raw.length)
-}
-
-/** A–Z with punctuation folded to single spaces, so `Eng-Bot-Builder` sorts among `Eng - …`. */
-function sortKey(name: string): string {
-  return wordsOf(name)
-    .map((word) => word.text)
-    .join(' ')
+  const index = text.text.indexOf(raw)
+  return index === -1 ? null : originalHit(text, index, raw.length)
 }
 
 /** Each query word starts a name word, in order. */
@@ -145,50 +212,64 @@ function matchJoined(
   return null
 }
 
-function matchName(
-  name: string,
-  query: readonly string[],
-  compact: string,
-  raw: string
-): { tier: 1 | 2 | 3; hits: NativeChatMentionHit[] } | null {
-  const words = wordsOf(name)
-  const exact = words.map((word) => word.text).join('') === compact
-  const at = matchWordStarts(words, query)
+type NameMatch = { tier: 1 | 2 | 3; hits: NativeChatMentionHit[] }
+
+function matchFoldedName(
+  { folded, words, compact }: FoldedName,
+  query: FoldedName,
+  nameLength: number
+): NameMatch | null {
+  const exact = compact === query.compact
+  const at = matchWordStarts(words, query.parts)
   if (at) {
     return {
       tier: exact ? 1 : at[0] === 0 ? 2 : 3,
       hits: at.map((index, position) =>
-        originalHit(words[index], 0, query[position].length, words[index].start)
+        originalHit(words[index], 0, query.parts[position].length, words[index].start)
       )
     }
   }
   // Only a single query word may run together; typed boundaries (`eng ne il`) stay boundaries.
-  const joined = query.length === 1 ? matchJoined(words, compact) : null
+  const joined = query.parts.length === 1 ? matchJoined(words, query.compact) : null
   if (joined) {
     return { tier: exact ? 1 : joined.first === 0 ? 2 : 3, hits: joined.hits }
   }
-  const hit = matchUnspaced(name, raw)
+  const hit = matchUnspaced(folded, query.folded.text)
   return hit
-    ? { tier: hit.start === 0 ? (name.length === hit.length ? 1 : 2) : 3, hits: [hit] }
+    ? { tier: hit.start === 0 ? (nameLength === hit.length ? 1 : 2) : 3, hits: [hit] }
     : null
+}
+
+/** Accents as typed first, so ignoring them only adds names and never moves one. */
+function matchName(
+  prepared: PreparedName,
+  query: PreparedName
+): (NameMatch & { accentsAsTyped: boolean }) | null {
+  const { length } = prepared.name
+  const typed = matchFoldedName(prepared.accented, query.accented, length)
+  if (typed) {
+    return { ...typed, accentsAsTyped: true }
+  }
+  const loose = losesWordWithoutAccents(query)
+    ? null
+    : matchFoldedName(prepared.unaccented, query.unaccented, length)
+  return loose && { ...loose, accentsAsTyped: false }
 }
 
 /** Every query word starts a distinct detail word, in any order; a 1–2 letter query must be a whole
  *  word, so `@pr` finds "(PR)" but not "product". */
 function matchDetail(
-  detail: string,
-  query: readonly string[],
-  whole: boolean,
-  raw: string
+  { text, words }: FoldedDetail,
+  { parts, folded }: FoldedName,
+  whole: boolean
 ): boolean {
-  const words = wordsOf(detail)
-  const fits = (part: string, word: Word): boolean =>
-    whole ? word.text === part : word.text.startsWith(part)
+  const fits = (part: string, word: string): boolean =>
+    whole ? word === part : word.startsWith(part)
   // Bipartite matching (augmenting paths), so `rev reviewing` finds "reviewing review" whatever the order.
   const partOfWord = new Map<number, number>()
   const assign = (part: number, seen: Set<number>): boolean => {
     for (let index = 0; index < words.length; index++) {
-      if (seen.has(index) || !fits(query[part], words[index])) {
+      if (seen.has(index) || !fits(parts[part], words[index])) {
         continue
       }
       seen.add(index)
@@ -201,8 +282,8 @@ function matchDetail(
     return false
   }
   return (
-    (query.length > 0 && query.every((_, part) => assign(part, new Set()))) ||
-    matchUnspaced(detail, raw) !== null
+    (parts.length > 0 && parts.every((_, part) => assign(part, new Set()))) ||
+    (UNSPACED_SCRIPT.test(folded.text) && text.includes(folded.text))
   )
 }
 
@@ -211,19 +292,21 @@ export function nativeChatRoomNameMatches(
   members: readonly RankableMember[],
   query: string
 ): boolean {
-  const words = wordsOf(query).map((word) => word.text)
-  const compact = words.join('')
-  const raw = fold(query.trim()).text
+  const typed = prepareName(query.trim())
   // A finished name plus a space is message text; an unfinished one (`@eng `) still needs the list.
   if (
     /\s$/.test(query) &&
-    members.some((member) => !member.unavailable && fold(member.name).text === raw)
+    members.some(
+      (member) =>
+        !member.unavailable &&
+        prepareMember(member).accented.folded.text === typed.accented.folded.text
+    )
   ) {
     return false
   }
   return (
-    compact.length > 0 &&
-    members.some((member) => !member.unavailable && matchName(member.name, words, compact, raw))
+    typed.accented.compact.length > 0 &&
+    members.some((member) => !member.unavailable && matchName(prepareMember(member), typed))
   )
 }
 
@@ -239,31 +322,32 @@ export function rankNativeChatRoomMembers(
   query: string,
   recent: readonly string[] = []
 ): { matches: NativeChatRoomMemberMatch[]; recentCount: number } {
-  const recencyOf = new Map(
-    members.map((member) => {
-      const index = recent.indexOf(member.recentKey ?? member.name)
-      return [member.key ?? member.name, index === -1 ? recent.length : index]
+  const byValue = new Map<string, { p: PreparedName; r: number }>()
+  for (const member of members) {
+    const index = recent.indexOf(member.recentKey ?? member.name)
+    byValue.set(member.key ?? member.name, {
+      p: prepareMember(member),
+      r: index === -1 ? recent.length : index
     })
-  )
-  const recency = (name: string): number => recencyOf.get(name) ?? recent.length
-  const keys = new Map(members.map((member) => [member.name, sortKey(member.name)]))
+  }
   const byName = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
-    (keys.get(a.name) ?? '').localeCompare(keys.get(b.name) ?? '')
-  const words = wordsOf(query).map((word) => word.text)
-  const compact = words.join('')
-  const raw = fold(query.trim()).text
+    (byValue.get(a.value)?.p.sortKey ?? '').localeCompare(byValue.get(b.value)?.p.sortKey ?? '')
+  const typed = prepareName(query.trim())
+  const { compact } = typed.accented
+  const raw = typed.accented.folded.text
   // The name exactly as typed, punctuation included, leads names equal only once it is ignored.
   const literal = (match: NativeChatRoomMemberMatch): boolean =>
-    match.tier === 1 && fold(match.name).text === raw
+    match.tier === 1 && byValue.get(match.value)?.p.accented.folded.text === raw
+  // Names with the accents as typed lead those found only without them.
+  const accentsAsTyped = new Set<string>()
   const order = (a: NativeChatRoomMemberMatch, b: NativeChatRoomMemberMatch): number =>
     Number(a.unavailable) - Number(b.unavailable) ||
+    Number(accentsAsTyped.has(b.value)) - Number(accentsAsTyped.has(a.value)) ||
     a.tier - b.tier ||
     Number(literal(b)) - Number(literal(a)) ||
-    recency(a.value) - recency(b.value) ||
+    (byValue.get(a.value)?.r ?? recent.length) - (byValue.get(b.value)?.r ?? recent.length) ||
     byName(a, b)
-  // Counted as typed: case folding can lengthen a letter (`İ`), which must not lift `@İn` past
-  // the whole-word rule for 1–2 letter purpose queries.
-  const wholeDetailWords = (query.match(WORD) ?? []).join('').length < 3
+  const wholeDetailWords = compact.length < 3
   const entry = (
     member: RankableMember,
     tier: NativeChatMentionTier,
@@ -297,25 +381,31 @@ export function rankNativeChatRoomMembers(
   }
 
   const named: NativeChatRoomMemberMatch[] = []
+  const namedValues = new Set<string>()
   for (const member of members) {
-    const match = matchName(member.name, words, compact, raw)
+    const value = member.key ?? member.name
+    const match = matchName(byValue.get(value)!.p, typed)
     if (match) {
       named.push(entry(member, match.tier, match.hits))
+      namedValues.add(value)
+      if (match.accentsAsTyped) {
+        accentsAsTyped.add(value)
+      }
     }
   }
   // A paused name match can't be picked, so it doesn't hide what pickable members are for.
   if (named.some((match) => !match.unavailable)) {
     return { matches: named.sort(order), recentCount: 0 }
   }
-  const described: NativeChatRoomMemberMatch[] = []
-  for (const member of members) {
-    if (
-      member.detail &&
-      !named.some((match) => match.value === (member.key ?? member.name)) &&
-      matchDetail(member.detail, words, wholeDetailWords, raw)
-    ) {
-      described.push(entry(member, 4))
-    }
-  }
+  const keepsAccents = losesWordWithoutAccents(typed)
+  const describes = (member: RankableMember, detail: string): boolean =>
+    keepsAccents
+      ? matchDetail(foldDetail(detail, foldCase), typed.accented, wholeDetailWords)
+      : matchDetail(unaccentedDetail(member, detail), typed.unaccented, wholeDetailWords)
+  const described = members.flatMap((member) =>
+    member.detail && !namedValues.has(member.key ?? member.name) && describes(member, member.detail)
+      ? [entry(member, 4)]
+      : []
+  )
   return { matches: [...named, ...described].sort(order), recentCount: 0 }
 }

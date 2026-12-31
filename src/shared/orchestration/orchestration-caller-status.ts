@@ -1,12 +1,12 @@
 /** Host-resolved Orca session identity comes from the injected environment, never flags. Terminal agents lack it;
  * orca status --json publishes it as caller. */
-export type OrchestrationCallerSession = {
+type OrchestrationCallerSession = {
   orcaSessionId: string
   live: boolean
 }
 
 /** The host refused the session this process names, so it cannot act as it right now. */
-export type OrchestrationCallerRefusal = {
+type OrchestrationCallerRefusal = {
   live: false
   refusal: { code: string; message: string }
 }
@@ -23,6 +23,10 @@ export type OrchestrationCallerShowResult = {
 
 /** `orchestration.sessionAddress`: a session's Orca session ID, its `/clear` root's. */
 export type OrchestrationSessionAddressResult = { orcaSessionId: string }
+
+/** `orchestration.sessionActiveRuns`: the Runs with open work a chat coordinates, newest first, and
+ *  what chats on its host call the CLI (`orca-ide` on Linux desktops). */
+export type OrchestrationSessionActiveRunsResult = { runIds: string[]; cliCommand: string }
 
 /** Where a party is now: a chat at its `/clear` lineage's live session, or a terminal. */
 export type OrchestrationPartyLocation =

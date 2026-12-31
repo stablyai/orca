@@ -1,6 +1,8 @@
+import { isAgentSessionClaimedSpawnResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { PtyAttachScreen } from '../../../providers/pty/events'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { DaemonCreateOrAttachResult as CreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
-import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { withSnapshotCoverage } from './daemon-pty-provider-sequence'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
@@ -48,5 +50,26 @@ export function daemonReattachSnapshotFields(
     ...(reattachSnapshot.pendingEscapeTailAnsi
       ? { pendingEscapeTailAnsi: reattachSnapshot.pendingEscapeTailAnsi }
       : {})
+  }
+}
+
+export function daemonAttachScreen(
+  id: string,
+  { isNew, snapshot, agentSessionEnsure: claim }: CreateOrAttachResult,
+  connection: number | undefined,
+  claimRequested: boolean
+): PtyAttachScreen | undefined {
+  const claimedHere = isAgentSessionClaimedSpawnResult(claim) && claim.owner.ptyId === id
+  if (isNew || !snapshot || ((claimRequested || claim) && !claimedHere)) {
+    return
+  }
+  return {
+    data: snapshot.scrollbackAnsi + snapshot.rehydrateSequences + snapshot.snapshotAnsi,
+    cols: snapshot.cols,
+    rows: snapshot.rows,
+    connection,
+    pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
+    kittyKeyboardFlags: parseTerminalKittyKeyboardFlags(snapshot.modes.kittyKeyboardFlags),
+    terminalOwner: snapshot.terminalOwner
   }
 }

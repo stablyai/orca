@@ -1,7 +1,5 @@
 import { useCallback, useRef, type ReactNode, type Ref } from 'react'
 import {
-  Pressable,
-  StyleSheet,
   Text,
   TextInput,
   View,
@@ -12,7 +10,9 @@ import {
 } from 'react-native'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { composerInputStylesSheet as stylesSheet } from './composer-input-styles'
+import { InputFocusBackdrop } from './InputFocusBackdrop'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCaretAfterOpeningText } from '../../platform/text-input/text-input-caret'
 
 type TextFieldProps = Omit<TextInputProps, 'style' | 'placeholderTextColor' | 'selectionColor'> & {
   inputRef?: Ref<TextInputInstance>
@@ -40,6 +40,7 @@ export function TextField({
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
   const ownInputRef = useRef<TextInputInstance>(null)
+  useCaretAfterOpeningText(ownInputRef, inputProps.autoFocus)
   const bindInputRef = useCallback(
     (node: TextInputInstance | null) => {
       ownInputRef.current = node
@@ -62,15 +63,7 @@ export function TextField({
         style
       ]}
     >
-      {editable ? (
-        <Pressable
-          accessible={false}
-          focusable={false}
-          tabIndex={-1}
-          onPress={() => ownInputRef.current?.focus()}
-          style={StyleSheet.absoluteFill}
-        />
-      ) : null}
+      {editable ? <InputFocusBackdrop inputRef={ownInputRef} /> : null}
       {leading != null ? <View pointerEvents="none">{leading}</View> : null}
       {label ? (
         <View pointerEvents="none">

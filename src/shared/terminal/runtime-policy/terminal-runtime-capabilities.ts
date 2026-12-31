@@ -33,6 +33,12 @@ export const TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY = 'terminal.split-retry.v1'
 // Why: an older host's send guard lets a mid-turn agent whose hooks hide approvals take Enter, so clients refuse those sends there.
 export const TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY =
   'terminal.send-approval-guard.v1' as const
+// Why: an older host strips terminal.agentStatus's `retryForegroundWrappers` and can take 6.5 s to answer.
+export const TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY =
+  'terminal.agent-status-no-retry.v1' as const
+// Why: an older host strips terminal.send's `clearInput` and `precedingWrites` and types only the last write.
+export const TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY =
+  'terminal.send-preceding-writes.v1' as const
 
 export const TERMINAL_RUNTIME_CAPABILITIES = [
   TERMINAL_ORDERED_INPUT_CAPABILITY,
@@ -49,5 +55,7 @@ export const TERMINAL_RUNTIME_CAPABILITIES = [
   TERMINAL_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY,
   TERMINAL_CREATE_SHELL_SELECTION_RUNTIME_CAPABILITY,
   TERMINAL_SPLIT_RETRY_RUNTIME_CAPABILITY,
-  TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY
+  TERMINAL_SEND_APPROVAL_GUARD_RUNTIME_CAPABILITY,
+  TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY,
+  TERMINAL_SEND_PRECEDING_WRITES_RUNTIME_CAPABILITY
 ] as const

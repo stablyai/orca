@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { getIssueTaskQueryPresets } from '@/components/task-page/task-page-localized-options'
 import { cn } from '@/lib/class-names'
 import PRFilterDropdowns, {
@@ -8,16 +9,16 @@ import PRFilterDropdowns, {
 import { filterStateLabel } from '@/components/github/PRFilterSections'
 import { RailPagePrimaryButton, RailPageRefreshButton } from '@/components/rail-page/RailPageHeader'
 import { RailPageSearch } from '@/components/rail-page/RailPageSearch'
-import { TaskPageListBands } from '../../ListBands'
+import { TaskPageListBands, type TaskPageListBandsGroups } from '../../ListBands'
 import { TaskPageRepositoryScope } from '../../RepositoryScope'
 import { TaskPageGitHubViews } from './ModeControls'
 import {
   getDefaultPresetForGitHubTaskKind,
   getGitHubTaskKind,
   normalizeGitHubTaskPreset
-} from '../../../../../../shared/work-items/task-github-search'
-import { getTaskPresetQuery } from '../../../../../../shared/work-items/task-preset-query'
-import { parseTaskQuery } from '../../../../../../shared/work-items/task-query'
+} from '#shared/work-items/task-github-search'
+import { getTaskPresetQuery } from '#shared/work-items/task-preset-query'
+import { parseTaskQuery } from '#shared/work-items/task-query'
 import { Search, X, Plus } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
@@ -73,53 +74,71 @@ function PresetChip({
   )
 }
 export function TaskPageGitHubListChrome({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    | 'taskPage'
+    | 'repoScope'
+    | 'githubModeState'
+    | 'githubSearch'
+    | 'githubLoad'
+    | 'githubSources'
+    | 'newGitHubIssue'
+    | 'githubMutations'
+    | 'githubListing'
+    | 'githubPaging'
+    | 'githubSearchActions'
+    | 'githubActivity'
+  > &
+    TaskPageListBandsGroups
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { selectedRepos } = groups.repoScope
   const {
-    setTaskResumeState,
-    setIssueSourcePreference,
-    selectedRepos,
     taskSearchInput,
     setTaskSearchInput,
     appliedTaskSearch,
     setAppliedTaskSearch,
     taskSearchInputRef,
-    setActiveTaskPreset,
-    setTaskRefreshNonce,
-    perRepoSourceState,
-    githubSourceDisplayState,
-    handleRefreshGithubTasks,
+    setActiveTaskPreset
+  } = groups.githubSearch
+  const { setTaskRefreshNonce } = groups.githubLoad
+  const { perRepoSourceState, githubSourceDisplayState, handleRefreshGithubTasks } =
+    groups.githubSources
+  const {
     setNewIssueOpen,
     setNewIssueTitle,
     setNewIssueBody,
     setNewIssueLabels,
     setNewIssueAssignees,
     setNewIssueRepoId,
-    newIssueTargetRepo,
-    activeGithubTaskKind,
-    appliedTaskQuery,
-    loadedGitHubAuthorLogins,
-    primaryGithubFilterSlug,
+    newIssueTargetRepo
+  } = groups.newGitHubIssue
+  const { activeGithubTaskKind, appliedTaskQuery } = groups.githubMutations
+  const { loadedGitHubAuthorLogins, primaryGithubFilterSlug } = groups.githubListing
+  const {
     applyPRFilterChange,
     handleTaskSearchChange,
     handleSetDefaultTaskPreset,
     handleResetGithubTaskSearch,
-    handleTaskSearchKeyDown,
-    githubTasksBusy
-  } = model
+    handleTaskSearchKeyDown
+  } = groups.githubSearchActions
+  const { filteredDraftResumeRef } = groups.githubPaging
+  const { githubTasksBusy } = groups.githubActivity
+  const { setTaskResumeState, setIssueSourcePreference } = appStoreActions
   const searchPlaceholder =
     activeGithubTaskKind === 'prs'
       ? t('auto.components.TaskPage.eee4df4c66', 'Search GitHub PRs...')
       : t('auto.components.TaskPage.b15ceb409d', 'Search GitHub issues...')
-  const savedPreset = normalizeGitHubTaskPreset(model.settings?.defaultTaskViewPreset)
+  const savedPreset = normalizeGitHubTaskPreset(groups.taskPage.settings?.defaultTaskViewPreset)
   const savedQuery = getTaskPresetQuery(savedPreset)
+  const clearedQuery = getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(activeGithubTaskKind))
+  const canClearSearch =
+    Boolean(taskSearchInput || appliedTaskSearch) &&
+    (taskSearchInput !== clearedQuery || appliedTaskSearch !== clearedQuery)
   const defaultQuery =
-    getGitHubTaskKind(savedPreset, savedQuery) === activeGithubTaskKind
-      ? savedQuery
-      : getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(activeGithubTaskKind))
+    getGitHubTaskKind(savedPreset, savedQuery) === activeGithubTaskKind ? savedQuery : clearedQuery
   const defaultFilters = parseTaskQuery(defaultQuery)
   const pills = getPRFilterPills(appliedTaskQuery, defaultFilters, t)
   const highlightedPreset = deriveGitHubTaskPreset(activeGithubTaskKind, appliedTaskQuery)
@@ -136,10 +155,10 @@ export function TaskPageGitHubListChrome({
       getGitHubRepoRoutingTarget(s, primaryGithubFilterRepoId, null, primaryGithubFilterHostId)
     )
   )
-  const views = <TaskPageGitHubViews model={model} />
-  const scope = <TaskPageRepositoryScope model={model} />
-  if (model.githubMode !== 'items') {
-    return <TaskPageListBands model={model} scope={scope} views={views} />
+  const views = <TaskPageGitHubViews groups={groups} />
+  const scope = <TaskPageRepositoryScope groups={groups} />
+  if (groups.githubModeState.githubMode !== 'items') {
+    return <TaskPageListBands groups={groups} scope={scope} views={views} />
   }
   const stateLabel = t('auto.components.TaskPage.issueFilterState', 'State')
   const presetLabel = t('auto.components.TaskPage.issueFilterPreset', 'Preset')
@@ -174,7 +193,7 @@ export function TaskPageGitHubListChrome({
                 label={label}
                 active={highlightedPreset === id}
                 onSelect={() => {
-                  model.filteredDraftResumeRef.current = null
+                  filteredDraftResumeRef.current = null
                   setTaskSearchInput(query)
                   setAppliedTaskSearch(query)
                   setActiveTaskPreset(id)
@@ -255,7 +274,7 @@ export function TaskPageGitHubListChrome({
   })()
   return (
     <TaskPageListBands
-      model={model}
+      groups={groups}
       scope={scope}
       views={views}
       actions={
@@ -314,10 +333,7 @@ export function TaskPageGitHubListChrome({
             activeCount={pills.length}
             presets={presets}
           />
-          <RailPageSearch
-            inputRef={taskSearchInputRef}
-            hasValue={taskSearchInput !== defaultQuery && Boolean(taskSearchInput)}
-          >
+          <RailPageSearch inputRef={taskSearchInputRef} hasValue={canClearSearch}>
             <div className="relative w-full min-w-0">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -331,17 +347,17 @@ export function TaskPageGitHubListChrome({
                 density="compact"
                 surface="background"
                 inset="leadingIcon"
-                adornment={taskSearchInput === defaultQuery ? 'shortcutAndClear' : 'trailing'}
+                adornment={canClearSearch ? 'trailing' : 'shortcut'}
               />
-              {taskSearchInput || appliedTaskSearch ? (
+              {canClearSearch ? (
                 <button
                   type="button"
                   aria-label={t('auto.components.TaskPage.b797bdd7c3', 'Clear search')}
-                  onClick={handleResetGithubTaskSearch}
-                  className={cn(
-                    'absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground',
-                    taskSearchInput === defaultQuery && 'right-11 @max-[40rem]/rail-page:right-2'
-                  )}
+                  onClick={() => {
+                    taskSearchInputRef.current?.focus({ preventScroll: true })
+                    handleResetGithubTaskSearch()
+                  }}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground transition hover:text-foreground"
                 >
                   <X className="size-4" />
                 </button>

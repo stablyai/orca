@@ -1,7 +1,7 @@
 import { MobileNativeChatLiveSheetProvider } from './input/live-rail/mobile-native-chat-live-sheet-context'
 import { MobileNativeChatLaunchedTasksProvider } from './transcript/tool-results/mobile-native-chat-launched-tasks'
 import type { ChatAccountSignIn } from '../../accounts/sign-in/use-chat-account-sign-in'
-import { slackPeopleOf } from '../../../../src/shared/connectors/slack-mention-tokens'
+import { chatPeopleSeed, slackPeopleOf } from '#shared/connectors/slack-mention-tokens'
 import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobile-queued-message-composer-context'
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
@@ -36,6 +36,7 @@ import { useMobileChatAccountSheets } from './transcript/notices/MobileChatProvi
 import type { MobileNativeChatImageSource } from './visual/mobile-native-chat-image-preview'
 import type { MobileNativeChatHostOutage } from './status/mobile-native-chat-host-outage'
 import { MobileMarkdownLinksContext } from '../../components/markdown/links/mobile-markdown-links-context'
+import type { MobileAgentInstall } from './install/use-mobile-agent-install'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 
@@ -50,7 +51,8 @@ export type MobileNativeChatOverlayProps = {
   connState: ConnectionState
   activeSessionTabId?: string | null
   /** `cwd` is the folder the chat runs in when its host pinned a workspace sub-folder. */
-  onOpenFile: (pathText: string, cwd?: string) => void
+  /** Absent where this chat can't open files, so nothing offers to. */
+  onOpenFile?: (pathText: string, cwd?: string) => void
   images: MobileNativeChatImageAttachments
   structuredComposer?: MobileNativeChatStructuredComposer | null
   onMicPress: (() => void) | undefined
@@ -81,6 +83,7 @@ export type MobileNativeChatOverlayProps = {
   /** Opens a host terminal tab in this chat's workspace running `command`. */
   onRunInTerminal: (command: string) => void
   hostOutage?: MobileNativeChatHostOutage | null
+  agentInstall?: MobileAgentInstall | null
 }
 
 export function MobileNativeChatOverlayContent({
@@ -114,6 +117,7 @@ export function MobileNativeChatOverlayContent({
   linkOpenMode,
   onRunInTerminal,
   hostOutage = null,
+  agentInstall = null,
   onOpenAccounts,
   accountSignIn,
   onToast
@@ -124,7 +128,8 @@ export function MobileNativeChatOverlayContent({
     session.messages,
     controller.nativeChatItemSource
   )
-  const slackPeople = useMemo(() => slackPeopleOf(session.messages), [session.messages])
+  const seed = useMemo(() => chatPeopleSeed(session.askers), [session.askers])
+  const slackPeople = useMemo(() => slackPeopleOf(session.messages, seed), [session.messages, seed])
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
     agent,
@@ -161,6 +166,7 @@ export function MobileNativeChatOverlayContent({
     () => ({
       agent,
       structured: structuredComposer ?? null,
+      phoneAttachments: images.phoneAttachments,
       interactionModeSupported: controller.nativeChatSessionOptions?.controller.snapshot.some(
         (entry) => entry.id === 'interactionMode'
       ),
@@ -179,6 +185,7 @@ export function MobileNativeChatOverlayContent({
     [
       agent,
       structuredComposer,
+      images.phoneAttachments,
       controller.nativeChatSessionOptions,
       controller.nativeChatSkills,
       controller.loadNativeChatSkills,
@@ -205,9 +212,17 @@ export function MobileNativeChatOverlayContent({
   const host = { hostId, client: imageSource?.client ?? null, connState }
   const accounts = useMobileChatAccountSheets(agent, host, usageLimit, onOpenAccounts, onToast)
   const cliUpdate = useMobileChatCliUpdate({ client: imageSource?.client ?? null, connState })
+  const backgroundWork = controller.nativeChatBackgroundTasks?.view.holdsWork === true
+  const { client = null, worktreeId } = imageSource ?? {}
+  const connected = connState === 'connected'
+  const modelCli = useMemo(
+    () => (hostId && worktreeId ? { client, hostId, worktreeId, connected } : null),
+    [client, hostId, worktreeId, connected]
+  )
   const noticeView = useMemo(
     () => ({
       hostName,
+      view: 'chat' as const,
       ...(agent ? { agentName: tuiAgentDisplayName(agent) ?? agent } : {}),
       onRunInTerminal: runInTerminal,
       usageLimit,
@@ -216,6 +231,8 @@ export function MobileNativeChatOverlayContent({
       ...(onToast ? { toast: onToast } : {}),
       ...(accountSignIn ? { accountSignIn } : {}),
       ...(cliUpdate ? { cliUpdate } : {}),
+      backgroundWork,
+      modelCli,
       ...(continuation
         ? {
             continuation: {
@@ -240,7 +257,9 @@ export function MobileNativeChatOverlayContent({
       accounts.links,
       onToast,
       accountSignIn,
-      cliUpdate
+      cliUpdate,
+      backgroundWork,
+      modelCli
     ]
   )
   const continueFailed = sendErrorMessage === null && continuation?.failed === true
@@ -252,6 +271,7 @@ export function MobileNativeChatOverlayContent({
       linkOpenMode={linkOpenMode}
       rewind={controller.nativeChatRewind}
       rewindUnavailable={controller.nativeChatRewindUnavailable}
+      editDraft={controller.chatDraftKey ? controller.setChatComposerText : undefined}
     >
       <MobileMarkdownLinksContext.Provider value={markdownLinks}>
         <MobileQueuedMessageComposerContext.Provider value={queuedComposerContext}>
@@ -267,6 +287,7 @@ export function MobileNativeChatOverlayContent({
                       status={session.status}
                       error={session.error}
                       readFailedFinally={session.readFailedFinally === true}
+                      onRetryRead={session.retryRead}
                       clearing={session.clearing === true}
                       agent={controller.nativeChatAgent}
                       sessionLive={controller.nativeChatSessionLive}
@@ -279,7 +300,9 @@ export function MobileNativeChatOverlayContent({
                       workingStartedAt={controller.nativeChatWorkingStartedAt}
                       settledTurns={controller.nativeChatSettledTurns}
                       turnJournal={controller.nativeChatTurnJournal}
+                      showsTurnDiffs={controller.nativeChatShowsTurnDiffs}
                       transcriptLoading={session.transcriptLoading}
+                      attentionRead={controller.nativeChatAttentionRead}
                       receipts={controller.nativeChatReceipts}
                       actionablePromptIds={controller.nativeChatActionablePromptIds}
                       streaming={streaming}
@@ -288,6 +311,7 @@ export function MobileNativeChatOverlayContent({
                       askPending={controller.nativeChatAskPending}
                       askSendSource={controller.nativeChatAskSendSource}
                       askKey={controller.nativeChatAskKey}
+                      askWait={controller.nativeChatAskWait}
                       promptKey={controller.nativeChatPromptKey}
                       onDismissAsk={controller.dismissNativeChatAsk}
                       onAnswerAsk={controller.handleNativeChatAnswerAsk}
@@ -323,6 +347,7 @@ export function MobileNativeChatOverlayContent({
                       getSendCompletionGeneration={getSendCompletionGeneration}
                       getComposerEditGeneration={controller.getChatComposerEditGeneration}
                       pending={controller.chatPending}
+                      onWithdrawPending={controller.withdrawChatSend}
                       imagePreviewsByMessageId={controller.chatImagePreviewsByMessageId}
                       composerScopeKey={controller.chatComposerScopeKey}
                       draftKey={controller.chatDraftKey}
@@ -349,6 +374,7 @@ export function MobileNativeChatOverlayContent({
                       onMicPressOut={onMicPressOut}
                       inputLockReason={inputLockReason}
                       hostOutage={hostOutage}
+                      agentInstall={agentInstall}
                       sendErrorMessage={
                         continueFailed
                           ? t(

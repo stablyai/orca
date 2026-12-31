@@ -1,7 +1,7 @@
-import type { ClaudeBackgroundFailedExit } from '../../../shared/text-generation/launch/claude-background-run-isolation'
+import type { ClaudeBackgroundFailedExit } from '#shared/text-generation/launch/claude-background-run-isolation'
 import type { ProviderProcessSpawner } from '../../provider-process/provider-process-spawn'
 import { StringDecoder } from 'node:string_decoder'
-import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import { spawnManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -11,8 +11,10 @@ import { PROVIDER_SUPERVISOR_MAX_STOP_MS } from '../../provider-process/provider
 import { providerLaunchFailed } from '../../provider-process/provider-executable-missing'
 import { withLostProviderOutcome } from '../../provider-process/provider-process-exit-status'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+import { isAbandonedWorkerChildError } from '../../worker-thread-child-process/worker-thread-child-process'
+import { modelCatalogWorkerSpawner } from './agent-model-catalog-worker-spawn'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { recoverHiddenProbeCwd } from '../../lib/hidden-probe-cwd'
 
 // Allow cold network-backed listings; timed-out pickers retain their existing catalog.
@@ -96,12 +98,13 @@ async function runAgentModelCatalogListingOnce(
   const timeoutMs =
     options.timeoutMs === undefined ? AGENT_MODEL_CATALOG_PROBE_TIMEOUT_MS : options.timeoutMs
   throwIfStopped(options.signal, launch.command)
+  const spawnImpl = options.spawnImpl ?? modelCatalogWorkerSpawner(options.platform)
   const managed = spawnManagedProviderProcess(launch, {
     site: options.site,
     // Request EOF completes input without requesting process shutdown.
     lifetime: 'one-shot',
     policy: probeClosePolicy,
-    ...(options.spawnImpl ? { spawnImpl: options.spawnImpl } : {}),
+    ...(spawnImpl ? { spawnImpl } : {}),
     ...(options.platform ? { platform: options.platform } : {}),
     ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {})
   })
@@ -185,6 +188,8 @@ async function runAgentModelCatalogListingOnce(
         if (child.pid === undefined || providerLaunchFailed(error)) {
           spawnError ??= error
           fail(`${launch.command} could not start: ${error.message}`, 'spawn')
+        } else if (isAbandonedWorkerChildError(error)) {
+          fail(`${launch.command} listing lost its process worker: ${error.message}`, 'exit')
         }
       })
       // close follows stdout drainage; exit may arrive before the final bytes.

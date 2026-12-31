@@ -1,10 +1,10 @@
 import { realpath, stat } from 'node:fs/promises'
 import { basename, delimiter, isAbsolute, resolve } from 'node:path'
-import { isRunnableCommandAsync } from '../../../shared/shell/command-resolution/cli-fs-reads'
+import { isRunnableCommandAsync } from '#shared/shell/command-resolution/cli-fs-reads'
 import {
   getExecutableNames,
   normalizePathEntry
-} from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { agentModelCatalogScriptEntry } from './agent-model-catalog-script-entry'
 
 export type FileIdentity = {

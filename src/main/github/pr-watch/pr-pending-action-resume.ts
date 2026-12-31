@@ -4,9 +4,10 @@ import * as PR from './pr-pending-action-types'
 // ones fixed at capture; a restart resumes the same row and never renews them. Each obligation is
 // saved as decided on its own, so a sibling still resolving never holds back or loses it.
 
-import type { GitHubPRRefreshCandidate } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRRefreshCandidate } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import { pushedPullRequestHead, type PushRemote } from './pr-chat-action-recorder'
+import { pushRemoteForHead } from './pr-push-remote-resolution'
 import { PRPendingActionDrain } from './pr-pending-action-drain'
 import {
   openPRPendingObligations,
@@ -15,6 +16,7 @@ import {
   type PRPendingObligation
 } from './pr-pending-actions'
 import * as watch from './pr-watch-types'
+import { isPRWatchWorkspaceWslStopped } from './pr-watch-workspace-wsl-gate'
 
 const timing = PR.pendingActionTiming
 
@@ -71,7 +73,7 @@ export class PRPendingActionResume {
       if (workspace === 'not-git' || workspace?.connectionId) {
         return await this.settle(row, openPRPendingObligations(row), [])
       }
-      if (!workspace) {
+      if (!workspace || (await isPRWatchWorkspaceWslStopped(workspace))) {
         return await this.retryOrExpire(row)
       }
       const results = await Promise.all(
@@ -139,7 +141,7 @@ export class PRPendingActionResume {
       const verified = await verifyOpenedPRAction(this.deps, row, obligation.target, workspace)
       return this.settle(row, [index], verified)
     }
-    const remote = await this.deps.resolvePushRemote(workspace, obligation.evidence)
+    const remote = await this.deps.resolvePushRemote(workspace, obligation.evidence, row)
     if (this.stopped) {
       return
     }
@@ -224,13 +226,27 @@ export class PRPendingActionResume {
     const key = prKey ? watch.parsePRKey(prKey) : null
     const direct: Promise<void>[] = []
     for (const push of this.pushes) {
+      // A linked PR uses a separate queue. Cached fallback numbers still share the branch read.
+      const ssh = push.remote?.ssh
+      if (
+        ssh &&
+        candidate.linkedPRNumber != null &&
+        (ssh.alias !== push.remote?.host || ssh.port !== 22 || ssh.configPort !== 22)
+      ) {
+        continue
+      }
       const head =
         key &&
         !push.resolving &&
         !push.finishing &&
         this.deps.now() < push.deadline &&
-        push.candidate.repoPath === candidate.repoPath
-          ? pushedPullRequestHead(push.update, push.remote, pr)
+        push.candidate.repoPath === candidate.repoPath &&
+        push.update.branch === pr.headRefName
+          ? pushedPullRequestHead(
+              push.update,
+              pushRemoteForHead(push.remote, push.update.newSha, pr),
+              pr
+            )
           : null
       if (key && head) {
         const settling = this.settleVerified(push, key, pr, head, observedAt)

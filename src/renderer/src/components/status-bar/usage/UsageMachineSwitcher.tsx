@@ -3,15 +3,15 @@ import { Check, ChevronDown, Laptop, LocateFixed, Search, Server } from 'lucide-
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { normalizeUsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+import { normalizeUsageMachine } from '#shared/agent-usage/display/usage-machine'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { OPTIONS_MENU_ATTR, useTriggerMenuItem } from './UsageOptionsMenu'
 import { useUsageMachineOptions, type UsageMachineView } from './use-usage-host-options'
@@ -24,12 +24,15 @@ const OPTION_CLS =
 /** Borderless header host switcher: Follow active workspace, then real machine names with subtle badges. */
 export function UsageMachineSwitcher({
   machine,
-  iconOnly = false
+  iconOnly = false,
+  onBeforeChange
 }: {
   machine: UsageMachineView
   /** The Resources tab row's icon button, named in its tooltip; otherwise the usage dropdown's menu item. */
   iconOnly?: boolean
-}): React.JSX.Element | null {
+  /** Runs before a different pick is saved, while the old machine's rows are still drawn. */
+  onBeforeChange?: () => void
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const [tooltipOpen, setTooltipOpen] = useState(false)
@@ -46,11 +49,13 @@ export function UsageMachineSwitcher({
     }
   }
   const triggerItem = useTriggerMenuItem(handleOpenChange)
-  if (!shownHostId || !shownLabel) {
-    return null
-  }
   const isLocal = shownHostId === LOCAL_EXECUTION_HOST_ID
-  const HostIcon = isLocal ? Laptop : Server
+  // Why not hide it: an unresolved followed machine would drop keyboard focus out of the open popover.
+  const resolvedLabel = shownHostId ? shownLabel : null
+  const HostIcon = !resolvedLabel ? LocateFixed : isLocal ? Laptop : Server
+  const triggerLabel =
+    resolvedLabel ||
+    t('settings.general.defaultWorktreeHost.automaticDetail', 'Follow active workspace')
   const machineAriaLabel = t('auto.components.status.bar.UsageOptionsMenu.machine', 'Machine')
   const trigger = (
     <PopoverTrigger asChild>
@@ -58,8 +63,8 @@ export function UsageMachineSwitcher({
         type="button"
         data-usage-machine-trigger=""
         aria-haspopup="listbox"
-        aria-label={`${machineAriaLabel}: ${shownLabel}`}
-        title={iconOnly ? undefined : shownLabel}
+        aria-label={`${machineAriaLabel}: ${triggerLabel}`}
+        title={iconOnly ? undefined : triggerLabel}
         className={cn(
           'inline-flex h-[22px] min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-[5px] px-1.5 text-[11.5px] font-medium transition-colors',
           'hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:outline-none',
@@ -69,7 +74,7 @@ export function UsageMachineSwitcher({
         )}
       >
         <HostIcon className="size-3.5 shrink-0" aria-hidden />
-        {iconOnly ? null : <span className="min-w-0 truncate">{shownLabel}</span>}
+        {iconOnly ? null : <span className="min-w-0 truncate">{triggerLabel}</span>}
         <ChevronDown className="size-3 shrink-0 opacity-70" aria-hidden />
       </button>
     </PopoverTrigger>
@@ -82,7 +87,7 @@ export function UsageMachineSwitcher({
         <Tooltip open={tooltipOpen && !open} onOpenChange={setTooltipOpen}>
           <TooltipTrigger asChild>{trigger}</TooltipTrigger>
           <TooltipContent side="top" sideOffset={6}>
-            {shownLabel}
+            {triggerLabel}
           </TooltipContent>
         </Tooltip>
       ) : (
@@ -102,6 +107,7 @@ export function UsageMachineSwitcher({
           }}
           onFocusIndex={setFocusedIndex}
           onClose={() => setOpen(false)}
+          onBeforeChange={onBeforeChange}
         />
       ) : null}
     </Popover>
@@ -115,7 +121,8 @@ function UsageMachinePickerContent({
   focusedIndex,
   onQueryChange,
   onFocusIndex,
-  onClose
+  onClose,
+  onBeforeChange
 }: {
   machine: UsageMachineView
   align: 'start' | 'end'
@@ -124,6 +131,7 @@ function UsageMachinePickerContent({
   onQueryChange: (value: string) => void
   onFocusIndex: (index: number) => void
   onClose: () => void
+  onBeforeChange?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const listboxId = useId()
@@ -144,7 +152,11 @@ function UsageMachinePickerContent({
   const activeDescendantId = clampedIndex >= 0 ? `${listboxId}-opt-${clampedIndex}` : undefined
 
   const handleSelect = (hostId: ExecutionHostId | null): void => {
-    appStoreActions.setUsageMachine(hostId === null ? null : normalizeUsageMachine(hostId))
+    const next = normalizeUsageMachine(hostId)
+    if (next !== machine.pickedHostId) {
+      onBeforeChange?.()
+    }
+    appStoreActions.setUsageMachine(next)
     onClose()
   }
 

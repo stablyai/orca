@@ -4,14 +4,14 @@ import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../../../../../orchestration/workers/archives/worker-output-archive'
-import type { WorkerTerminalReleaseRuntime } from '../../../../../orchestration/terminal-authority/release/worker-terminal-release-runtime'
+import type { AgentWorkersPart } from '../../../../../orchestration/workers/agent-workers-part'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { orchestrationTimestampToMs } from '../output/worker-output'
 import { captureWorkerResumeSession } from '../follow-up/worker-resume-session-capture'
 
 /** Record where a worker's output lives before stop closes its terminal; release would otherwise find nothing to point at. */
 export function archiveWorkerOutputBeforeStop(args: {
-  runtime: WorkerTerminalReleaseRuntime
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   db: OrchestrationDb
   dispatchId: string
   terminalHandle: string
@@ -25,21 +25,21 @@ export function archiveWorkerOutputBeforeStop(args: {
   const { db, dispatchId } = args
   // Stopping matters more than the reference; on failure, release reports the output unavailable.
   try {
-    const resource = db.getWorkerTerminalResourceByOwner(dispatchId)
+    const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
     const attachedAtMs = orchestrationTimestampToMs(args.attachedAt)
     if (resource) {
-      captureWorkerResumeSession(args.runtime, db, resource, attachedAtMs)
+      captureWorkerResumeSession(args.workers, db, resource, attachedAtMs)
     }
     if (
       !resource ||
       resource.ownership_state !== 'owned' ||
-      db.hasWorkerTerminalArchive(dispatchId)
+      db.terminalArchives.hasWorkerTerminalArchive(dispatchId)
     ) {
       return
     }
     const structuredWorker = resolveStructuredWorkerForDispatch(db, dispatchId)
     let captured = captureWorkerOutputReference({
-      runtime: args.runtime,
+      workers: args.workers,
       terminalHandle: args.terminalHandle,
       attachedAtMs,
       structuredWorker
@@ -47,14 +47,14 @@ export function archiveWorkerOutputBeforeStop(args: {
     if (captured.status === 'unavailable' && args.exitProven) {
       // Read the session the capture above may just have saved.
       const saved = deriveWorkerOutputReferenceFromSavedState({
-        resource: db.getWorkerTerminalResource(resource.id) ?? resource,
+        resource: db.workerTerminals.getWorkerTerminalResource(resource.id) ?? resource,
         structuredWorker
       })
       if (saved.status === 'captured') {
         captured = saved
       }
     }
-    db.storeWorkerTerminalArchiveBeforeStop({
+    db.terminalArchives.storeWorkerTerminalArchiveBeforeStop({
       dispatchId,
       resourceId: resource.id,
       ...releaseCommitFieldsForCapturedArchive(captured)

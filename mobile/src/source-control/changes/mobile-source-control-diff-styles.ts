@@ -25,7 +25,7 @@ export const diffStylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.md,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: {
@@ -58,7 +58,7 @@ export const diffStylesSheet = themedStyleSheet((colors) => ({
   diffCloseButton: {
     width: 34,
     height: 34,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center'
   },

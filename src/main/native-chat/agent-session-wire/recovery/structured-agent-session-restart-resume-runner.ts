@@ -1,9 +1,10 @@
 // Manual/automatic Resume share admission and send a continuation, never replaying the original prompt.
 
-import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionAnyRefusalDetails } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionAnyRefusalDetails } from '#shared/agent-session/failures/agent-session-refusal-details'
 import { availableParallelism } from 'node:os'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import { errorMessage } from '#shared/errors/error-message'
 import type { StructuredAgentSessionResumeCandidate } from './structured-agent-session-restart-resume-set'
 
 /** Bound CPU-heavy startup; wider launch bursts time out the process-table reads behind provider ownership. */
@@ -12,8 +13,7 @@ export const STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY = Math.max(
   Math.min(6, availableParallelism())
 )
 
-export const STRUCTURED_AGENT_SESSION_RESUME_IN_PROGRESS =
-  'agent_session_resume_already_in_progress'
+const STRUCTURED_AGENT_SESSION_RESUME_IN_PROGRESS = 'agent_session_resume_already_in_progress'
 
 export const STRUCTURED_AGENT_SESSION_RESUME_NOT_ELIGIBLE = 'agent_session_resume_not_eligible'
 
@@ -27,7 +27,7 @@ export type StructuredAgentSessionResumeOutcome = {
   owner?: string
 }
 
-export class StructuredAgentSessionResumeInProgressError extends Error {
+class StructuredAgentSessionResumeInProgressError extends Error {
   constructor(readonly owner: string) {
     super(STRUCTURED_AGENT_SESSION_RESUME_IN_PROGRESS)
     this.name = 'StructuredAgentSessionResumeInProgressError'
@@ -80,7 +80,7 @@ export class StructuredAgentSessionResumeAdmission {
   }
 }
 
-export type StructuredAgentSessionResumeRunnerDeps = {
+type StructuredAgentSessionResumeRunnerDeps = {
   admission: StructuredAgentSessionResumeAdmission
   onPhase?: (sessionId: string, phase: 'queued' | 'starting') => void
   onRefused?: (sessionId: string) => void
@@ -140,7 +140,7 @@ async function resumeOne(
       leadFinished
     )
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error)
+    const reason = errorMessage(error)
     const owner = resumeAdmissionOwner(error)
     const details = isAgentSessionRefusalError(error) ? error.refusal.details : undefined
     return {

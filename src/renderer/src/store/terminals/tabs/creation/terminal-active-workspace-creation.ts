@@ -1,45 +1,53 @@
+import { pendingCreatedTab } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import type { TabSplitTarget } from '../../../slices/tabs/tabs-slice-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { workspaceEditorFiles } from '../../../slices/editor/tabs/workspace-editor-files'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import type { TerminalSlice } from '../../terminal-state'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createActiveWorkspaceTerminalActions(
-  _set: TerminalStoreSet,
-  get: TerminalStoreGet
+  _set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'openNewTerminalTabInActiveWorkspace'> {
   return {
-    openNewTerminalTabInActiveWorkspace: async (groupId, options) => {
+    openNewTerminalTabInActiveWorkspace: async (groupId) => {
       const worktreeId = get().activeWorktreeId
       if (worktreeId) {
-        await openNewTerminalTabInWorkspace(get, worktreeId, groupId, options)
+        await openNewTerminalTabInWorkspace(get, worktreeId, groupId)
       }
     }
   }
 }
 
 export async function openNewTerminalTabInWorkspace(
-  get: TerminalStoreGet,
+  get: AppStoreGet,
   worktreeId: string,
   groupId?: string,
-  options: { split?: TabSplitTarget; shell?: string; autoFocus?: boolean } = {}
+  options: {
+    split?: TabSplitTarget
+    shell?: string
+    command?: string
+    /** Told once a terminal opened, so a refused one leaves the caller its command. */
+    onOpened?: () => void
+  } = {}
 ): Promise<void> {
-  const { split, shell, autoFocus } = options
+  const { split, shell, command, onOpened } = options
   const state = get()
+  if (workspaceMemberReason(state, worktreeId)) {
+    return
+  }
   const workspaceScope = parseWorkspaceKey(worktreeId)
   const worktreeRoute =
     worktreeId === FLOATING_TERMINAL_WORKTREE_ID || workspaceScope?.type === 'folder'
       ? null
       : resolveWorktreeOperationRouteResult(state, worktreeId)
   if (worktreeRoute && worktreeRoute.kind !== 'resolved') {
-    if (autoFocus === false) {
-      claimMenuTerminalCreate(worktreeId)?.(null)
-    }
     return
   }
   const runtimeEnvironmentId =
@@ -60,26 +68,24 @@ export async function openNewTerminalTabInWorkspace(
         get().closeEmptyGroup(worktreeId, splitGroupId)
       }
     }
-    const settleMenuFocus = autoFocus === false ? claimMenuTerminalCreate(worktreeId) : undefined
     try {
       const { createWebRuntimeSessionTerminal } =
         await import('@/runtime/hosted-terminals/creation/web-runtime-terminal-creation')
-      await createWebRuntimeSessionTerminal(
+      const outcome = await createWebRuntimeSessionTerminal(
         {
           worktreeId,
           environmentId: runtimeEnvironmentId,
           targetGroupId: splitGroupId ?? groupId,
           shell,
-          autoFocus,
-          settleMenuFocus,
+          ...(command ? { command } : {}),
           activate: true,
           selectWorktree: !split
         },
         { userAct: true }
       )
-    } catch (error) {
-      settleMenuFocus?.(null)
-      throw error
+      if (outcome.status === 'created') {
+        onOpened?.()
+      }
     } finally {
       // Host acceptance can settle before its tab is mirrored; keep only a populated split.
       closeEmptySplit()
@@ -93,12 +99,24 @@ export async function openNewTerminalTabInWorkspace(
     worktreeId,
     groupId,
     shell,
-    split || autoFocus === false ? { split, autoFocus } : undefined
+    split || command
+      ? { ...(split ? { split } : {}), ...(command ? { pendingStartup: { command } } : {}) }
+      : undefined
   )
   // Main-first creation selects and focuses once main's frame draws the tab.
   if (!(get().tabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === terminal.id)) {
+    const pending = pendingCreatedTab(terminal.id)
+    if (
+      onOpened &&
+      pending &&
+      (await pending.settled) !== 'dropped' &&
+      get().tabsByWorktree[worktreeId]?.some((tab) => tab.id === terminal.id)
+    ) {
+      onOpened()
+    }
     return
   }
+  onOpened?.()
   get().setActiveTab(terminal.id)
   get().setActiveTabType('terminal', worktreeId)
   const latest = get()
@@ -123,7 +141,5 @@ export async function openNewTerminalTabInWorkspace(
   }
   // Why: Cmd+J shares the titlebar-button creation path, so append the new terminal after mixed editor/browser tabs, not first.
   get().setTabBarOrder(worktreeId, [...base.filter((id) => id !== terminal.id), terminal.id])
-  if (autoFocus !== false) {
-    focusTerminalTabSurface(terminal.id)
-  }
+  focusTerminalTabSurface(terminal.id)
 }

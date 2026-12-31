@@ -1,14 +1,14 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { WorkerStructuredJournalArchive } from './structured-worker-journal-archive'
 import { canReadWorkerTranscript } from '../transcripts/worker-transcript-capability'
 import {
   ORCHESTRATION_WORKER_READ_FALLBACK_REASONS,
   type ExactWorkerProviderSession,
   type OrchestrationWorkerReadFallbackReason
-} from '../../../../../shared/orchestration/workers/orchestration-worker-output'
-import { isWslHookRelayConnectionId } from '../../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import type { WorkerTerminalReleaseRuntime } from '../../terminal-authority/release/worker-terminal-release-runtime'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { AgentWorkersPart } from '../agent-workers-part'
 import type {
   WorkerTerminalArchiveKind,
   WorkerTerminalArchiveRow,
@@ -21,8 +21,8 @@ import {
 } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import type { StructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { readWorkerResumeSession } from '../../db/dispatch-context/worker-follow-up-lineage'
-import { parseWorkerTerminalHostScope } from '../../../../../shared/orchestration/workers/worker-terminal-host-scope'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { needsWslHostResolution } from '../../../../native-chat/transcript-discovery/host-readable-transcript-path'
 
 /** Where a released worker's output still lives; readers open the original, never a saved copy. */
@@ -32,6 +32,8 @@ export type WorkerOutputReference = {
   processIncarnation?: string
   /** The provider transcript a terminal worker's reader opens. */
   sessionId?: string
+  /** Only a session observed at release can resume a live transcript cursor. */
+  providerSessionKey?: ExactWorkerProviderSession['providerSession']['key']
   transcriptPath?: string
   wslDistro?: string
   /** Why a terminal worker left no transcript to read. */
@@ -67,10 +69,7 @@ export function isWorkerOutputReference(
   return archive.content.startsWith('{"version":3,') || archive.content === '{"version":3}'
 }
 
-export type WorkerOutputArchiveStatus = Extract<
-  WorkerTerminalArchiveStatus,
-  'captured' | 'unavailable'
->
+type WorkerOutputArchiveStatus = Extract<WorkerTerminalArchiveStatus, 'captured' | 'unavailable'>
 
 export type WorkerOutputArchiveCapture = {
   kind: WorkerTerminalArchiveKind
@@ -80,7 +79,7 @@ export type WorkerOutputArchiveCapture = {
 
 /** Record where a worker's output lives before its terminal or session closes. */
 export function captureWorkerOutputReference(args: {
-  runtime: Pick<WorkerTerminalReleaseRuntime, 'getExactWorkerProviderSession'>
+  workers: Pick<AgentWorkersPart, 'getExactWorkerProviderSession'>
   terminalHandle: string
   attachedAtMs: number
   /** Present when the worker IS a structured session; its chat history is its output. */
@@ -99,7 +98,7 @@ export function captureWorkerOutputReference(args: {
       }
     }
   }
-  const session = args.runtime.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
+  const session = args.workers.getExactWorkerProviderSession(args.terminalHandle, args.attachedAtMs)
   const unreachable = transcriptUnreachableReason(session)
   if (!session || unreachable) {
     return {
@@ -117,6 +116,7 @@ export function captureWorkerOutputReference(args: {
       agent: session.agent,
       processIncarnation: session.processIncarnation,
       sessionId: session.providerSession.id,
+      providerSessionKey: session.providerSession.key,
       ...(transcriptPath ? { transcriptPath } : {}),
       ...(session.wslDistro ? { wslDistro: session.wslDistro } : {})
     }
@@ -198,6 +198,10 @@ function transcriptUnreachableReason(
   if ((isWslSession && !session.wslDistro) || (session.connectionId && !isWslSession)) {
     return 'remote_capability_unavailable'
   }
+  // Muse has no WSL ID lookup, and attested WSL sessions never fall back to host roots.
+  if (isWslSession && session.agent === 'muse' && !session.providerSession.transcriptPath) {
+    return 'remote_capability_unavailable'
+  }
   // The released read uses the same reader, so record only what it can open.
   return canReadWorkerTranscript(session.agent) ? null : 'provider_unsupported'
 }
@@ -234,6 +238,10 @@ export function readWorkerOutputReference(
     if (value) {
       reference[name] = value
     }
+  }
+  const key = fields.get('providerSessionKey')
+  if (key === 'session_id' || key === 'conversation_id') {
+    reference.providerSessionKey = key
   }
   return fallbackReason ? { ...reference, fallbackReason } : reference
 }

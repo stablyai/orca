@@ -10,17 +10,14 @@ import {
   ConnectLoginSchema,
   type ConnectLogin
 } from '../../../../cloud/packages/connector-contract/src/connect-login-seal'
-import {
-  ensureOrcaDir,
-  ensureWorkspaceTokenDir,
-  getWorkspaceLoginPath
-} from './linear-credential-paths'
+import { ensureWorkspaceTokenDir, getWorkspaceLoginPath } from './linear-credential-paths'
 import {
   getWorkspaceFile,
   inWorkspaceRegistryOrder,
   workspaceLoginFileCache
 } from './linear-workspace-registry'
 import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'
 
 export type LinearLogin = ConnectLogin
 
@@ -49,7 +46,7 @@ export async function saveWorkspaceLogin(
     ) {
       return
     }
-    await ensureOrcaDir()
+    await ensureOrcaUserDir()
     await ensureWorkspaceTokenDir()
     await writeEncryptedCredential(
       'Linear',
@@ -63,14 +60,27 @@ export async function saveWorkspaceLogin(
 /** The saved login, or null when there is none or it can't be read. */
 export async function readWorkspaceLogin(workspaceId: string): Promise<LinearLogin | null> {
   const raw = await workspaceLoginFileCache.read(workspaceId)
-  if (raw === null) {
-    return null
-  }
+  return raw === null ? null : parseLogin(raw)
+}
+
+function parseLogin(raw: string): LinearLogin | null {
   try {
     return ConnectLoginSchema.safeParse(JSON.parse(raw)).data ?? null
   } catch {
     return null
   }
+}
+
+export async function setWorkspaceLoginError(
+  workspaceId: string,
+  accessToken: string,
+  error: string | undefined
+): Promise<void> {
+  await workspaceLoginFileCache.setError(
+    workspaceId,
+    (raw) => parseLogin(raw)?.accessToken === accessToken,
+    error
+  )
 }
 
 export async function hasWorkspaceLogin(workspaceId: string): Promise<boolean> {
@@ -108,11 +118,10 @@ export async function keepConnectedLinearLogin(
   }
   await inWorkspaceRegistryOrder(async (upsert) => {
     await saveWorkspaceLogin(workspace.id, login)
-    if ((await getWorkspaceFile()).workspaces.some((entry) => entry.id === workspace.id)) {
-      return
-    }
+    const saved = (await getWorkspaceFile()).workspaces.find((entry) => entry.id === workspace.id)
+    // An entry already there still gets a new revision, so open Linear lists read again.
     await upsert(
-      {
+      saved ?? {
         id: workspace.id,
         organizationId: workspace.id,
         organizationName: workspace.name,

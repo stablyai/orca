@@ -1,35 +1,37 @@
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
 import { scheduleMailRecheck, type MailDatabaseOwner } from './structured-mail-recheck'
 import type { StructuredMailSendRow } from '../../db/messages/structured-mail-send-store'
 import type { StructuredMailboxPointerHost } from '../structured-pointer/structured-mailbox-pointer-host-contract'
-import { restoredMailNeedsRunningAgent } from '../structured-pointer/restored-mail-admission'
+import {
+  restoredMailHeld,
+  restoredMailNeedsRunningAgent
+} from '../structured-pointer/restored-mail-admission'
+import { StructuredMailAgentCameUp } from './structured-mail-agent-came-up'
 
-/** Bounded exponential backoff for transient start/transport rejections (0 steady-idle wakeups once settled or capped). */
+/** Initial backoff for transient start and transport failures. */
 export const DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS: readonly number[] = [
   10_000, 30_000, 90_000, 270_000, 600_000
 ]
-
-/** How long a running agent seen before its final hold is recorded may still release it. */
-const READY_MARK_MS = 60_000
+const RUN_MAIL_PROBE_DELAYS_MS = [30, 60, 120, 240].map((minutes) => minutes * 60_000)
 
 type MailboxRetryState = {
   sessionId: string
-  /** Total retry backoffs scheduled for this mailbox since last acceptance/forget (shared across refused and rejected). */
+  /** Retries scheduled since last acceptance, shared across refusals and rejections. */
   attempts: number
   deadline: number | null
   /** `rejected` and `final` hold the owner's mail: a retry budget still pending, or a start that cannot succeed. */
-  mode: 'rejected' | 'refused' | 'final' | null
+  mode: 'rejected' | 'refused' | 'probe' | 'final' | null
   /** The operations of the final failures that hold it. */
   finals?: readonly string[]
   /** Final failures a later running agent released: probed again like transient ones. */
   released?: Set<string>
 }
 
-/** Schedules bounded retries when a chat transiently fails to start or admit structured mail. */
+/** Retries mail when a chat transiently fails to start or admit it. */
 export class StructuredMailStartRetry {
   private readonly states = new Map<string, MailboxRetryState>()
   private readonly timers = new Map<string, () => void>()
-  /** Sessions whose agent came up with no final hold yet to release: the next one recorded is released once. */
-  private readonly readySessions = new Map<string, number>()
+  private readonly agentCameUp = new StructuredMailAgentCameUp()
   /** Mailboxes each session held as final, so a status edge visits only its own. */
   private readonly finalMailboxes = new Map<string, Set<string>>()
   private readonly delays: readonly number[]
@@ -37,7 +39,10 @@ export class StructuredMailStartRetry {
   constructor(
     private readonly recheck: (mailboxHandle: string) => void,
     delaysMs: readonly number[] = DEFAULT_STRUCTURED_MAIL_START_RETRY_DELAYS_MS,
-    private readonly host?: Pick<StructuredMailboxPointerHost, 'mailHeld' | 'agentReady'>,
+    private readonly host?: Pick<
+      StructuredMailboxPointerHost,
+      'mailHeld' | 'agentReady' | 'agentStartedFor' | 'takesRestoredMail'
+    >,
     private readonly getDb?: MailDatabaseOwner
   ) {
     this.delays = delaysMs
@@ -54,14 +59,7 @@ export class StructuredMailStartRetry {
       this.armTimer(row.mailbox_handle, state.deadline, now)
       return false
     }
-    // A spent budget holds nothing: new mail goes, as a natural probe, and its acceptance recovers the rest.
-    if (state.attempts >= this.delays.length) {
-      return false
-    }
-    state.deadline = now + this.delays[state.attempts]!
-    state.attempts += 1
-    state.mode = 'rejected'
-    this.armTimer(row.mailbox_handle, state.deadline, now)
+    this.scheduleRetry(row.mailbox_handle, state, 'rejected', now)
     return false
   }
 
@@ -78,6 +76,7 @@ export class StructuredMailStartRetry {
     if (rows.length === 0) {
       if (
         state.mode === 'rejected' ||
+        state.mode === 'probe' ||
         (state.mode === 'refused' && state.deadline !== null && now >= state.deadline)
       ) {
         this.clearDeadline(mailboxHandle)
@@ -91,7 +90,7 @@ export class StructuredMailStartRetry {
     }
   }
 
-  /** Schedule a bounded retry for a transient pre-admission refusal (e.g. unattached or refused while waking).
+  /** Schedule a retry for a transient pre-admission refusal (e.g. unattached or refused while waking).
    *  A `final` refusal waits for the chat's next edge, not a timer. */
   scheduleRefused(
     mailboxHandle: string,
@@ -101,7 +100,8 @@ export class StructuredMailStartRetry {
   ): boolean {
     if (final) {
       // An earlier transient refusal's timer would only replay it.
-      if (this.states.get(mailboxHandle)?.mode === 'refused') {
+      const mode = this.states.get(mailboxHandle)?.mode
+      if (mode === 'refused' || mode === 'probe') {
         this.clearDeadline(mailboxHandle)
       }
       return false
@@ -111,15 +111,33 @@ export class StructuredMailStartRetry {
       this.armTimer(mailboxHandle, state.deadline, now)
       return true
     }
-    if (state.attempts >= this.delays.length) {
-      state.deadline = null
-      state.mode = null
-      this.clearTimer(mailboxHandle)
-      return false
+    return this.scheduleRetry(mailboxHandle, state, 'refused', now)
+  }
+
+  private scheduleRetry(
+    mailboxHandle: string,
+    state: MailboxRetryState,
+    mode: 'rejected' | 'refused',
+    now: number
+  ): boolean {
+    let delay = this.delays[state.attempts]
+    if (delay !== undefined) {
+      state.mode = mode
+    } else {
+      if (!mailboxHandle.startsWith('run:') || restoredMailNeedsRunningAgent(mailboxHandle)) {
+        this.clearDeadline(mailboxHandle)
+        return false
+      }
+      // A coordinator may recover without another arrival. New mail can still go ahead of this probe.
+      const probe = Math.min(
+        state.attempts - this.delays.length,
+        RUN_MAIL_PROBE_DELAYS_MS.length - 1
+      )
+      delay = RUN_MAIL_PROBE_DELAYS_MS[probe]!
+      state.mode = mode === 'rejected' ? 'probe' : 'refused'
     }
-    state.deadline = now + this.delays[state.attempts]!
     state.attempts += 1
-    state.mode = 'refused'
+    state.deadline = now + delay
     this.armTimer(mailboxHandle, state.deadline, now)
     return true
   }
@@ -145,7 +163,7 @@ export class StructuredMailStartRetry {
     if (!state) {
       return
     }
-    if (state.deadline === null) {
+    if (state.deadline === null || state.mode === 'probe') {
       this.forget(mailboxHandle)
       return
     }
@@ -179,8 +197,8 @@ export class StructuredMailStartRetry {
     }
     const held = this.stateFor(mailboxHandle, live[0]!.session_id)
     // A running agent seen before this hold was recorded (a race, or a relaunch) releases it once.
-    // This pass still holds, so newer mail waits; the fresh settle probes the oldest released card first.
-    if (owner && this.takeReady(owner)) {
+    // This pass still holds, so newer mail waits; the fresh settle probes the first released card.
+    if (owner && this.agentCameUp.take(owner)) {
       held.released = new Set([...(held.released ?? []), ...live.map((row) => row.operation_id)])
       this.recheck(mailboxHandle)
     }
@@ -193,13 +211,14 @@ export class StructuredMailStartRetry {
     return true
   }
 
-  /** A changed status: an agent running again releases its final holds, or the next one recorded; else that mark ends. */
-  statusEdge(sessionId: string, changed: boolean): void {
+  /** A changed status: a new agent running, not one mail started, releases its final holds, or the
+   *  next one recorded; no agent running ends that mark. */
+  statusEdge(sessionId: string, changed: boolean, fence: number | null): void {
     if (!changed) {
       return
     }
-    if (!this.host?.agentReady?.(sessionId)) {
-      this.readySessions.delete(sessionId)
+    const running = this.host?.agentReady?.(sessionId) === true
+    if (!this.agentCameUp.edge(sessionId, running, fence) || this.startedForMail(sessionId)) {
       return
     }
     let released = false
@@ -213,20 +232,20 @@ export class StructuredMailStartRetry {
     }
     this.finalMailboxes.delete(sessionId)
     if (!released) {
-      this.markReady(sessionId, Date.now())
+      this.agentCameUp.mark(sessionId, Date.now())
     }
   }
 
-  /** A ready mark lasts only the short race it covers, so marks of chats that never fail drop off. */
-  private markReady(sessionId: string, now: number): void {
-    this.readySessions.delete(sessionId)
-    this.readySessions.set(sessionId, now + READY_MARK_MS)
-    for (const [oldest, expires] of this.readySessions) {
-      if (expires > now) {
-        break
-      }
-      this.readySessions.delete(oldest)
-    }
+  /** Mail's own resend can replace the agent, so only that agent accepting it is news, not its start. */
+  private startedForMail(sessionId: string): boolean {
+    const startedFor = this.host?.agentStartedFor?.(sessionId)
+    return (
+      startedFor !== undefined &&
+      this.getDb?.()?.structuredMailSends.holdsStructuredMailSendOperation(
+        sessionId,
+        startedFor
+      ) === true
+    )
   }
 
   private unindexFinal(mailboxHandle: string, sessionId: string): void {
@@ -237,15 +256,9 @@ export class StructuredMailStartRetry {
     }
   }
 
-  private takeReady(sessionId: string, now = Date.now()): boolean {
-    const expires = this.readySessions.get(sessionId)
-    this.readySessions.delete(sessionId)
-    return expires !== undefined && expires > now
-  }
-
   /** Settlement hooks bound to one mailbox pass; returns undefined for restored mailboxes that must not auto-start. */
   forMailbox(mailboxHandle: string, owner: string | null) {
-    if (restoredMailNeedsRunningAgent(mailboxHandle)) {
+    if (restoredMailHeld(this.host, owner, mailboxHandle)) {
       return undefined
     }
     const mailHeld = this.host?.mailHeld
@@ -285,7 +298,7 @@ export class StructuredMailStartRetry {
   }
 
   forgetSession(sessionId: string): void {
-    this.readySessions.delete(sessionId)
+    this.agentCameUp.forget(sessionId)
     this.finalMailboxes.delete(sessionId)
     for (const [mailboxHandle, state] of this.states) {
       if (state.sessionId === sessionId) {
@@ -316,7 +329,7 @@ export class StructuredMailStartRetry {
   private armTimer(mailboxHandle: string, deadline: number, now = Date.now()): void {
     this.clearTimer(mailboxHandle)
     const cancel = scheduleMailRecheck(
-      Math.max(0, deadline - now),
+      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, deadline - now)),
       () => {
         this.timers.delete(mailboxHandle)
         this.recheck(mailboxHandle)

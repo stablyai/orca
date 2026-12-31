@@ -7,6 +7,7 @@ import {
   type ForeignSqliteReaderRequest,
   type ForeignSqliteReaderResponse
 } from './foreign-sqlite-reader-protocol'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Allow margin beyond observed 4–6s WAL-index rebuilds.
@@ -24,7 +25,8 @@ export const READ_TIMEOUT_MS: Record<ForeignSqliteReaderKind, number> = {
   // Browser History DBs can be large; allow extra time for WAL snapshot + query.
   browserHistory: 20_000,
   // Detects every browser profile and snapshots each cookie database.
-  browserSiteCookieSource: 20_000
+  browserSiteCookieSource: 20_000,
+  hermesSubagents: 5_000
 }
 // Keep workers alive across nearby reads without pinning an idle isolate permanently.
 export const DEFAULT_IDLE_TEARDOWN_MS = 30_000
@@ -115,8 +117,12 @@ export class ForeignSqliteReaderLane<T> {
       describeCrashLoop: (lastError) =>
         `Foreign SQLite reader ${kind} crashed repeatedly (${lastError})`,
       onUnavailable: (err) =>
-        settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorText(err)}`)
+        settings.log(`Foreign SQLite reader ${kind} worker unavailable: ${errorMessage(err)}`)
     })
+  }
+
+  pendingRead(key: string): Promise<T> | undefined {
+    return this.inFlight.get(key)?.then((result) => result.value)
   }
 
   /** Concurrent reads share a key, so it must encode every input that can change the result. */
@@ -185,14 +191,10 @@ export class ForeignSqliteReaderLane<T> {
       return { ok: true, value }
     } catch (err) {
       // A failed worker read must never fall back to blocking the main thread.
-      settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorText(err)}`)
+      settings.log(`Foreign SQLite reader ${kind} did not answer: ${errorMessage(err)}`)
       return { ok: false, value: this.failure() }
     } finally {
       clearTimeout(timer)
     }
   }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }

@@ -1,6 +1,6 @@
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
 
-export type CodexHistoryDiskUsageReader = {
+type CodexHistoryDiskUsageReader = {
   /**
    * `measure` runs only when no reusable or running walk exists; its signal stops the walk. A read
    * with a `consumer` joins the walk under that name; one without keeps the walk to its end.

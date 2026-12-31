@@ -1,6 +1,6 @@
 import React, { Suspense, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectOnboardingSettled } from '@/store/onboarding/onboarding-settled-gate'

@@ -1,6 +1,6 @@
 /** Carry confirmed (worktreeId, executionHostId) through cleanup; IDs repeat across hosts. Refuse ambiguous/hostless/missing refreshed owners rather than risk deleting another host’s uncommitted work (STA-4343). */
 import type { AppState } from '../../types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   canQueueWorkspaceCleanupCandidate,
   needsWorkspaceCleanupRemovalApproval,
@@ -8,17 +8,17 @@ import {
   type WorkspaceCleanupCandidate,
   type WorkspaceCleanupScanError,
   type WorkspaceCleanupUnverifiedRemovalConsent
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+} from '#shared/workspace-cleanup/workspace-cleanup'
 import {
   getWorkspaceCleanupCandidateIdentity,
   getWorkspaceCleanupHostIdentity,
   resolveWorkspaceCleanupRemovalHostId
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorktreeOperationOwnerHostIds } from '@/lib/workspace/ownership/worktree-operation-route'
 import { translate } from '@/i18n/i18n'
 import type { WorkspaceCleanupFailure } from './workspace-cleanup-removal'
 import {
-  getWorkspaceCleanupBlockerReasonCode,
+  getWorkspaceCleanupBlockedFailure,
   getWorkspaceCleanupGitUnavailableFailure,
   getWorkspaceCleanupMissingFailure,
   getWorkspaceCleanupPreflightFailure,
@@ -26,7 +26,7 @@ import {
   hasValidWorkspaceCleanupUnverifiedConsent,
   hasWorkspaceCleanupRiskEscalated
 } from './workspace-cleanup-preflight-failures'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { scanWorkspaceCleanupHosts } from './workspace-cleanup-host-scan'
 
 /** Distinct from every ExecutionHostId, so a hostless row cannot alias one. */
@@ -41,16 +41,16 @@ export type WorkspaceCleanupRemovalTarget = {
   approvedCandidate?: WorkspaceCleanupCandidate
 }
 
-export type WorkspaceCleanupUnresolvedTarget = {
+type WorkspaceCleanupUnresolvedTarget = {
   kind: 'unresolved'
   failure: WorkspaceCleanupFailure
 }
 
-export type WorkspaceCleanupRemovalTargetResolution =
+type WorkspaceCleanupRemovalTargetResolution =
   | WorkspaceCleanupRemovalTarget
   | WorkspaceCleanupUnresolvedTarget
 
-export type WorkspaceCleanupPreflightResult =
+type WorkspaceCleanupPreflightResult =
   | {
       ok: true
       target: WorkspaceCleanupRemovalTarget
@@ -61,7 +61,7 @@ export type WorkspaceCleanupPreflightResult =
 
 type WorkspaceCleanupRemovalTargetState = Pick<
   AppState,
-  'worktreesByRepo' | 'detectedWorktreesByRepo'
+  'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'
 >
 
 function ambiguousHostFailure(
@@ -160,6 +160,7 @@ export async function preflightWorkspaceCleanupCandidates(
     state: AppState
   ) => Promise<WorkspaceCleanupCandidate[]>,
   options: {
+    approvalExpired?: boolean
     unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
     getConsentAttemptId?: (identity: string) => string | undefined
   } = {}
@@ -169,10 +170,12 @@ export async function preflightWorkspaceCleanupCandidates(
   const identitiesByWorktreeId = new Map<string, Set<string>>()
   const scanErrors: WorkspaceCleanupScanError[] = []
   const worktreeIds = targets.map((target) => target.worktreeId)
+  const catalogPassId =
+    worktreeIds.length >= WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT ? createBrowserUuid() : undefined
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const chunk = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     const scan = await scanWorkspaceCleanupHosts(
-      { worktreeIds: [...chunk], scanId: createBrowserUuid(), refreshActivity: true },
+      { worktreeIds: chunk, scanId: createBrowserUuid(), catalogPassId, refreshActivity: true },
       getState()
     )
     const enriched = await enrich(scan.candidates, getState())
@@ -229,6 +232,7 @@ export function evaluateWorkspaceCleanupPreflight(
   identitiesByWorktreeId: ReadonlyMap<string, ReadonlySet<string>>,
   scanErrors: readonly WorkspaceCleanupScanError[] = [],
   options: {
+    approvalExpired?: boolean
     unverifiedRemovalConsent?: WorkspaceCleanupUnverifiedRemovalConsent
     getConsentAttemptId?: (identity: string) => string | undefined
   } = {}
@@ -264,12 +268,7 @@ export function evaluateWorkspaceCleanupPreflight(
     failure: getWorkspaceCleanupPreflightFailure(target, candidate, message, reasonCode)
   })
   if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-    return failure(
-      candidate.blockers.length
-        ? candidate.blockers.join(', ')
-        : 'Workspace needs another look before removal.',
-      getWorkspaceCleanupBlockerReasonCode(candidate.blockers)
-    )
+    return { ok: false, failure: getWorkspaceCleanupBlockedFailure(target, candidate) }
   }
   const candidateIdentity = getWorkspaceCleanupCandidateIdentity(candidate)
   if (
@@ -284,7 +283,8 @@ export function evaluateWorkspaceCleanupPreflight(
       failure: getWorkspaceCleanupGitUnavailableFailure(target, candidate)
     }
   }
-  if (!target.approvedCandidate && needsWorkspaceCleanupRemovalApproval(candidate)) {
+  const hasStandingApproval = target.approvedCandidate && !options.approvalExpired
+  if (!hasStandingApproval && needsWorkspaceCleanupRemovalApproval(candidate)) {
     return failure(
       translate(
         'auto.store.slices.workspace.cleanup.forceNeedsApproval',
@@ -294,16 +294,14 @@ export function evaluateWorkspaceCleanupPreflight(
     )
   }
   const approvedCandidate = target.approvedCandidate
-  if (approvedCandidate) {
-    if (hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
-      return failure(
-        translate(
-          'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
-          'Workspace changed after confirmation. Refresh to review it before removing.'
-        ),
-        'changed-since-confirmation'
-      )
-    }
+  if (approvedCandidate && hasWorkspaceCleanupRiskEscalated(candidate, approvedCandidate)) {
+    return failure(
+      translate(
+        'auto.store.slices.workspace.cleanup.changedSinceConfirmation',
+        'Workspace changed after confirmation. Refresh to review it before removing.'
+      ),
+      'changed-since-confirmation'
+    )
   }
   const sameIdSurvivingHostId = [...(identitiesByWorktreeId.get(target.worktreeId) ?? [])]
     .filter((identity) => identity !== candidateIdentity)

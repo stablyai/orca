@@ -1,7 +1,13 @@
 import { handlePaletteButtonKeyDown } from '@/components/cmd-j/palette-button-keydown'
-import React, { useCallback, useImperativeHandle, useMemo, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { ChevronRight, ListFilter, X } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Command, CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -28,8 +34,13 @@ function CategoryRoot({
   groups: readonly PaletteFilterGroup[]
   onOpenField: (field: PaletteFilterField) => void
 }): React.JSX.Element {
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    listRef.current?.focus()
+  }, [])
+
   return (
-    <CommandList className="scrollbar-sleek max-h-[280px] py-1">
+    <CommandList ref={listRef} variant="menu">
       <CommandGroup>
         {groups.map((group) => {
           const selectedCount = group.selected.length
@@ -121,23 +132,19 @@ export default function PaletteFilterMenu({
   const selectionCount = getPaletteFilterSelectionCount(filter)
   const active = isPaletteFilterActive(filter)
 
-  const resetMenuState = useCallback(() => {
-    setActiveField(null)
-    setOptionQuery('')
-  }, [])
-
   const handleOpenChange = useCallback(
     (nextOpen: boolean) => {
       setOpen(nextOpen)
       if (!nextOpen) {
-        resetMenuState()
+        // Close autofocus waits for the exit animation; keys typed before then belong to the palette.
+        onRequestInputFocus()
         return
       }
-      if (groups.length === 1) {
-        setActiveField(groups[0].field)
-      }
+      // Reset here, not on close: a page swapped in during the exit animation would take focus.
+      setActiveField(groups.length === 1 ? groups[0].field : null)
+      setOptionQuery('')
     },
-    [groups, resetMenuState]
+    [groups, onRequestInputFocus]
   )
 
   useImperativeHandle(
@@ -159,16 +166,24 @@ export default function PaletteFilterMenu({
     setOptionQuery('')
   }, [])
 
-  // Keep keys from ancestor cmdk; Escape returns from options to categories when both axes exist.
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      event.stopPropagation()
-      if (event.key === 'Escape' && activeGroup != null && groups.length > 1) {
+  // Escape returns from options to categories when both axes exist.
+  const handleEscapeKeyDown = useCallback(
+    (event: KeyboardEvent) => {
+      if (activeGroup != null && groups.length > 1) {
         event.preventDefault()
         goBackToRoot()
       }
     },
     [activeGroup, goBackToRoot, groups.length]
+  )
+
+  const handleCloseAutoFocus = useCallback(
+    (event: Event) => {
+      // Why: Radix would return focus to the trigger button, leaving typing dead.
+      event.preventDefault()
+      onRequestInputFocus()
+    },
+    [onRequestInputFocus]
   )
 
   if (!hasPaletteFilterChoices(model)) {
@@ -237,9 +252,10 @@ export default function PaletteFilterMenu({
         sideOffset={6}
         portalContainer={portalContainer}
         collisionBoundary={portalContainer ?? undefined}
-        onKeyDown={handleKeyDown}
-        // Keep typing in the palette after the filter closes.
-        onCloseAutoFocus={(event) => restoreFocusOnClose(event, onRequestInputFocus)}
+        // Keep keys from ancestor cmdk.
+        onKeyDown={(event) => event.stopPropagation()}
+        onEscapeKeyDown={handleEscapeKeyDown}
+        onCloseAutoFocus={handleCloseAutoFocus}
         className="popover-wheel-scroll w-[290px] p-0"
       >
         <Command shouldFilter={false} className="bg-transparent">

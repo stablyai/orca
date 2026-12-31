@@ -48,7 +48,7 @@ const QUERY_REPLY_PREFIX_RES = [
 ] as const
 /* oxlint-enable no-control-regex */
 
-function terminalQueryReplyEnd(data: string, start: number): number {
+export function terminalQueryReplyEnd(data: string, start: number): number {
   if (start >= data.length || data[start] !== ESC) {
     return -1
   }

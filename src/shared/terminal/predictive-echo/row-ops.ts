@@ -1,7 +1,7 @@
 import type { MutableGridCell, TerminalBufferKind, TerminalGridSnapshot } from './contracts'
 import { MAX_MIDLINE_SHIFT_COLS, isBoxDrawingOrBorderChar } from './policy'
 
-export type PredictionOpKind = 'insert' | 'backspace' | 'cursor-left' | 'cursor-right'
+type PredictionOpKind = 'insert' | 'backspace' | 'cursor-left' | 'cursor-right'
 
 export type PredictionOp = {
   readonly epoch: number
@@ -12,7 +12,7 @@ export type PredictionOp = {
   ackedAt: number | null
 }
 
-export type AnchorMeta = {
+type AnchorMeta = {
   readonly bufferType: TerminalBufferKind
   readonly cols: number
   readonly rows: number
@@ -56,7 +56,7 @@ export function sameGridShape(grid: TerminalGridSnapshot, anchor: AnchorMeta): b
   )
 }
 
-export function normalizeCellChar(raw: string): string {
+function normalizeCellChar(raw: string): string {
   return raw.length === 0 ? ' ' : raw
 }
 
@@ -200,10 +200,8 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
     if (col < segStart || col >= cols - 1 || widths[col] !== 1 || segLimit <= col + 1) {
       return false
     }
-    if (state.segLastText >= col) {
-      if (!trimTrailingBlanksTo(state, col)) {
-        return false
-      }
+    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
+      return false
     }
     if (state.segLastText >= col) {
       const maxShiftedCol = segLimit === cols ? cols - 2 : segLimit - 1
@@ -242,10 +240,8 @@ export function applyRowOp(state: RowSimState, op: PredictionOp, cols: number): 
     if (target < segStart || col >= segLimit || widths[target] !== 1) {
       return false
     }
-    if (state.segLastText >= col) {
-      if (!trimTrailingBlanksTo(state, col)) {
-        return false
-      }
+    if (state.segLastText >= col && !trimTrailingBlanksTo(state, col)) {
+      return false
     }
     if (state.segLastText >= col) {
       if (segRightmostWide >= col || state.segLastText - col > MAX_MIDLINE_SHIFT_COLS) {

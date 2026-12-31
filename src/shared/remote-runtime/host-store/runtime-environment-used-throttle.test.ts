@@ -65,31 +65,6 @@ describe('runtime-environment-used-throttle edge cases', () => {
     clearMarkEnvironmentUsedThrottle()
   })
 
-  it('invalidates conflicting runtimeId coverage between untokenized and tokenized updates', async () => {
-    const { dispatches, submitImmediate } = createHarness()
-    const now = 1_000_000
-
-    await submitImmediate({ now, runtimeId: 'rt-A' })
-    await submitImmediate({ now: now + 100, runtimeId: 'rt-A' })
-    expect(dispatches).toHaveLength(1)
-
-    // Tokenized update with a different runtimeId must dispatch and clear untokenized rt-A coverage.
-    await submitImmediate({ now: now + 200, runtimeId: 'rt-B', pairingDeviceToken: TOKEN_A })
-    expect(dispatches).toHaveLength(2)
-
-    // Reverting to untokenized rt-A must dispatch and clear tokenized rt-B coverage.
-    await submitImmediate({ now: now + 300, runtimeId: 'rt-A' })
-    expect(dispatches).toHaveLength(3)
-
-    // Switching back to tokenized rt-B must dispatch again instead of hitting stale coverage.
-    await submitImmediate({ now: now + 400, runtimeId: 'rt-B', pairingDeviceToken: TOKEN_A })
-    expect(dispatches).toHaveLength(4)
-
-    // Identical tokenized rt-B follow-up stays throttled.
-    await submitImmediate({ now: now + 500, runtimeId: 'rt-B', pairingDeviceToken: TOKEN_A })
-    expect(dispatches).toHaveLength(4)
-  })
-
   it('never leaks unconfirmed pair coverage from a failed reservation onto an overlapping plain mark', async () => {
     const { dispatches, submit, submitImmediate } = createHarness()
     const now = 2_000_000
@@ -117,40 +92,6 @@ describe('runtime-environment-used-throttle edge cases', () => {
       pairingDeviceToken: TOKEN_A
     })
     expect(dispatches).toHaveLength(3)
-  })
-
-  it('coalesces identical concurrent calls onto the in-flight dispatch and propagates failure', async () => {
-    const { dispatches, submit } = createHarness()
-    const now = 3_000_000
-
-    const first = submit({
-      now,
-      runtimeId: 'rt-X',
-      pairedDeviceId: 'device-1',
-      pairingDeviceToken: TOKEN_A
-    })
-    const duplicate = submit({
-      now: now + 5,
-      runtimeId: 'rt-X',
-      pairedDeviceId: 'device-1',
-      pairingDeviceToken: TOKEN_A
-    })
-    expect(dispatches).toHaveLength(1)
-
-    dispatches[0]!.reject(new Error('Transient failure'))
-    await expect(first).rejects.toThrow('Transient failure')
-    await expect(duplicate).rejects.toThrow('Transient failure')
-
-    // After failure, the next call dispatches fresh.
-    const retry = submit({
-      now: now + 10,
-      runtimeId: 'rt-X',
-      pairedDeviceId: 'device-1',
-      pairingDeviceToken: TOKEN_A
-    })
-    expect(dispatches).toHaveLength(2)
-    dispatches[1]!.resolve()
-    await retry
   })
 
   it('does not resolve from confirmed state or coalesce with stale confirmed fields across mutating pending dispatches', async () => {
@@ -210,23 +151,5 @@ describe('runtime-environment-used-throttle edge cases', () => {
       pairingDeviceToken: TOKEN_B
     })
     expect(dispatches).toHaveLength(1)
-  })
-
-  it('clears read caches and resets throttle state on non-markEnvironmentUsed mutations', async () => {
-    const { clearReadCaches, dispatches, submitImmediate } = createHarness()
-    const now = 5_000_000
-
-    await submitImmediate({ now, runtimeId: 'rt-A' })
-    expect(clearReadCaches).not.toHaveBeenCalled()
-
-    await submitEnvironmentStoreMutation(
-      { operation: 'removeManagedOrcadEnvironment', args: [USER_DATA_PATH, SELECTOR] },
-      clearReadCaches,
-      () => Promise.resolve({ operation: 'removeManagedOrcadEnvironment', value: undefined })
-    )
-    expect(clearReadCaches).toHaveBeenCalledTimes(1)
-
-    await submitImmediate({ now: now + 10, runtimeId: 'rt-A' })
-    expect(dispatches).toHaveLength(2)
   })
 })

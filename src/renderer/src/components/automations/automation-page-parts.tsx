@@ -1,13 +1,14 @@
 import React from 'react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { PendingAutomationSetupReview } from './authoring/automation-setup-review'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowRelativeTime } from '@/i18n/relative-time-format'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
-import { automationRunVisibleProviderDetail } from '../../../../shared/automations/history/automation-run-content'
+import { automationRunVisibleProviderDetail } from '#shared/automations/history/automation-run-content'
+import type { AutomationPrecheckSkipDetail } from '#shared/automations/launch/automation-precheck'
 import { NativeChatDetailsDisclosure } from '../native-chat/messages/diagnostics/NativeChatProviderDetails'
 
 // Reuse one formatter across run cells; per-cell construction dominates large-history rendering.
@@ -121,8 +122,21 @@ export function getAutomationRunStatusLabel(
   }
 }
 
+export function formatAutomationPrecheckSkipDetail(
+  detail: AutomationPrecheckSkipDetail,
+  t: Translate = translate
+): string {
+  return detail.exitCode === null
+    ? detail.stderrLine
+    : t('automations.runFailures.precheckExitLine', 'Exit {{exitCode}} · {{line}}', {
+        exitCode: detail.exitCode,
+        line: detail.stderrLine
+      })
+}
+
+// Matches Label's `dialog-field`; a field under another keeps Field's own smaller, muted label.
 export const AUTOMATION_EDITOR_SECTION_LABEL_CLASS =
-  'text-[11px] font-semibold uppercase tracking-[0.05em]'
+  'text-[13px] leading-none font-medium text-foreground'
 
 export function Field({
   label,
@@ -205,19 +219,18 @@ export function AutomationRunProviderDetails({
   )
 }
 
-/** The run's new workspace skipped setup because its branch's setup differs from the approved one. */
+/** The host skipped setup for this run. Only a matching pin proves later approval. */
 export function AutomationRunSetupSkippedNotice({
   review,
   onReview,
   className
 }: {
-  /** Null once the automation approved setup again. */
-  review: PendingAutomationSetupReview | null
+  review: PendingAutomationSetupReview | 'approved' | null
   onReview?: () => void
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const canReview = Boolean(review?.content && onReview)
+  const canReview = Boolean(review !== 'approved' && review?.content && onReview)
   return (
     <div
       role="status"
@@ -228,19 +241,21 @@ export function AutomationRunSetupSkippedNotice({
     >
       <span className="min-w-0 flex-1">
         {!review
-          ? t(
-              'automations.setupTrust.skippedSinceApproved',
-              "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
-            )
-          : canReview
+          ? t('automations.setupTrust.listSkipped', 'Setup skipped')
+          : review === 'approved'
             ? t(
-                'automations.setupTrust.skippedReview',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                'automations.setupTrust.skippedSinceApproved',
+                "Setup didn't run for this run because its branch's orca.yaml setup commands changed. They've since been approved, so later runs run them."
               )
-            : t(
-                'auto.components.automations.AutomationsPage.setupSkippedChanged',
-                "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
-              )}
+            : canReview
+              ? t(
+                  'automations.setupTrust.skippedReview',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved for this automation. Review them to run setup in later runs."
+                )
+              : t(
+                  'auto.components.automations.AutomationsPage.setupSkippedChanged',
+                  "Setup didn't run: this run's branch has different orca.yaml setup commands than the ones approved when the automation was saved. Save the automation again to review the current commands."
+                )}
       </span>
       {canReview ? (
         <Button type="button" variant="outline" size="xs" onClick={onReview}>

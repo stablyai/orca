@@ -14,7 +14,7 @@ export function supersededReplyWarning(
 ): SendRecipientWarning | undefined {
   const toWorkerMailbox = original.to_handle.startsWith('dispatch:')
   const workerDispatchId =
-    toWorkerMailbox || db.getBotRequest(original.id)
+    toWorkerMailbox || db.botRequests.getBotRequest(original.id)
       ? null
       : (readMessageSenderDispatch(db, original.id)?.dispatchId ?? null)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects these columns.

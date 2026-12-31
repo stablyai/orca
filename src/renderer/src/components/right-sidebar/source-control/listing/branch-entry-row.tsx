@@ -1,11 +1,11 @@
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinGitFilePath } from '@/lib/path'
+import { getGitPathDisplay, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import { DiffLineCounts } from './diff-line-counts'
 import { reviewNoteCountTitle } from './review-note-count-title'
 import { SourceControlEntryContextMenu } from './entry-context-menu'
@@ -16,7 +16,7 @@ import {
   SOURCE_CONTROL_TREE_INDENT_PX
 } from './row-layout'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { useTranslate } from '@/i18n/use-translate'
 
 export const BranchEntryRow = React.memo(function BranchEntryRow({
@@ -26,7 +26,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   depth = 0,
   isOpenFile = false,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   commentCount,
   showPathHint = true,
@@ -38,7 +37,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   depth?: number
   isOpenFile?: boolean
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
   onOpen: (entry: GitBranchChangeEntry, event?: SourceControlRowOpenEvent) => void
   commentCount: number
   showPathHint?: boolean
@@ -46,9 +44,7 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
   workingFileAbsent?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  const fileName = basename(entry.path)
-  const parentDir = dirname(entry.path)
-  const dirPath = parentDir === '.' ? '' : parentDir
+  const { fileName, dirPath } = getGitPathDisplay(entry.path)
 
   return (
     <SourceControlEntryContextMenu
@@ -56,7 +52,6 @@ export const BranchEntryRow = React.memo(function BranchEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
-      connectionId={connectionId}
       onView={() => onOpen(entry)}
       onRevealInExplorer={onRevealInExplorer}
     >

@@ -2,13 +2,18 @@ import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import type { AppState } from '@/store/types'
-import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
+import { isUpdateCardVisible } from '@/components/maintenance/update-card/update-card-visibility'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 
 export type PillState = Pick<
   AppState,
-  'updateStatus' | 'dismissedUpdateVersion' | 'updateUserInitiatedCycle'
+  | 'updateStatus'
+  | 'dismissedUpdateVersion'
+  | 'updateUserInitiatedCycle'
+  | 'updateSettingsRun'
+  | 'updateCardCollapsed'
 >
-type PillOpts = { isWeb?: boolean; t?: Translate; localCliBusy?: boolean }
+type PillOpts = { isWeb?: boolean; t?: Translate }
 
 const appVerOf = (s: UpdateStatus): string | null =>
   s.state === 'error' && s.recovery?.kind === 'linux-package-install'
@@ -17,13 +22,27 @@ const appVerOf = (s: UpdateStatus): string | null =>
       ? s.version
       : null
 
-/** Allocation-free desktop status classifier; ignores download `percent` ticks. */
-export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean, isWeb: boolean) {
+/** Desktop status classifier; ignores download `percent` ticks. */
+export function classifyAppKind(st: PillState, isWeb: boolean) {
+  const { updateStatus: s, dismissedUpdateVersion: dv, updateUserInitiatedCycle: cyc } = st
   if (isWeb) {
     return null
   }
-  const req = Boolean(s.requiredByTeam || s.requiredByOrca)
   const ver = appVerOf(s)
+  // The corner card already shows this update.
+  if (
+    isUpdateCardVisible({
+      status: s,
+      dismissedVersion: dv,
+      cachedVersion: ver,
+      updateUserInitiatedCycle: cyc,
+      collapsed: st.updateCardCollapsed
+    })
+  ) {
+    return null
+  }
+  const fromSettings = st.updateSettingsRun !== null
+  const req = Boolean(s.requiredByTeam || s.requiredByOrca)
   const hide = !req && ver !== null && dv === ver && !cyc
   if (s.state === 'downloading') {
     return s.automaticDownload ? null : ('dl' as const)
@@ -36,13 +55,7 @@ export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean
         : ('avail' as const)
   }
   if (s.state === 'downloaded') {
-    return s.installing
-      ? s.automaticDownload
-        ? null
-        : ('prep' as const)
-      : hide
-        ? null
-        : ('ready' as const)
+    return s.installing && !s.automaticDownload ? ('prep' as const) : null
   }
   if (s.state !== 'error' || s.messageCode === 'releaseNotReady') {
     return null
@@ -54,13 +67,14 @@ export function classifyAppKind(s: UpdateStatus, dv: string | null, cyc: boolean
     return hide ? null : ('ready-man' as const)
   }
   const quiet = (s.automaticDownload && s.retryAction !== 'install') || (!cyc && !s.version)
-  return hide || (!req && !s.userInitiated && quiet) ? null : ('fail' as const)
+  // Settings already shows failures of runs started there inline.
+  return hide || (!req && (fromSettings || (!s.userInitiated && quiet))) ? null : ('fail' as const)
 }
 
 export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   const { updateStatus: s } = st
-  const { isWeb = isPairedWebClientWindow(), t = translate, localCliBusy = false } = o
-  const appKind = classifyAppKind(s, st.dismissedUpdateVersion, st.updateUserInitiatedCycle, isWeb)
+  const { isWeb = isPairedWebClientWindow(), t = translate } = o
+  const appKind = classifyAppKind(st, isWeb)
   if (!appKind) {
     return null
   }
@@ -71,7 +85,7 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   let phase: 'updating' | 'failed' | 'offer'
   let label = ''
   let title: string | undefined
-  let ak: 'update' | 'restart' | 'retry' | null = null
+  let ak: 'update' | 'retry' | null = null
 
   if (appUp) {
     phase = 'updating'
@@ -82,14 +96,17 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
         : t('sidebarPill.prep', 'Preparing…')
   } else if (appKind === 'fail') {
     phase = 'failed'
-    label = t('sidebarPill.orcaFail', 'Orca failed')
-    ak = 'retry'
+    if (s.state === 'error' && s.messageCode === 'teamUpdatePolicy') {
+      label = t('settings.about.status.installBlocked', 'Install blocked')
+    } else {
+      label = t('sidebarPill.orcaFail', 'Orca failed')
+      ak = 'retry'
+    }
   } else {
     phase = 'offer'
-    if (appKind === 'ready' || appKind === 'ready-man') {
+    if (appKind === 'ready-man') {
       label = t('sidebarPill.ready', 'Orca ready')
       title = appVer ? t('sidebarPill.readyTitle', 'Orca v{{v}} ready', { v: appVer }) : undefined
-      ak = appKind === 'ready' ? 'restart' : null
     } else {
       label =
         appKind === 'wait'
@@ -100,14 +117,8 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
   }
 
   const actLabel =
-    ak === 'update'
-      ? t('agentCliUpdate.update', 'Update')
-      : ak === 'restart'
-        ? t('sidebarPill.restart', 'Restart')
-        : t('common.retry', 'Retry')
-  const action = ak
-    ? { kind: ak, label: actLabel, disabled: ak === 'restart' && localCliBusy }
-    : null
+    ak === 'update' ? t('agentCliUpdate.update', 'Update') : t('common.retry', 'Retry')
+  const action = ak ? { kind: ak, label: actLabel } : null
   const canDismiss = (phase === 'offer' || phase === 'failed') && Boolean(dismissAppVer)
   return {
     phase,
@@ -116,7 +127,6 @@ export function deriveSidebarUpdatePillView(st: PillState, o: PillOpts = {}) {
     action,
     appKind,
     appVer,
-    localCliBusy,
     dismissAppVer,
     canDismiss
   }

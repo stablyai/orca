@@ -2,9 +2,9 @@ import React from 'react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { RepoIcon } from '../../../../../shared/repository/appearance/repo-icon'
-import { explicitRepoMarkColor } from '../../../../../shared/repository/appearance/repo-mark-appearance'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { explicitRepoMarkColor } from '#shared/repository/appearance/repo-mark-appearance'
 import { RepositoryIconColorSection } from '../../settings/repository/identity/RepositoryIconColorSection'
 import {
   useRepositoryIconActions,
@@ -102,7 +102,11 @@ export function ProjectAppearanceEditor({
           }
         }}
       >
-        <TabsList size="segmented" className="w-full">
+        <TabsList
+          size="segmented"
+          aria-label={t('auto.components.settings.RepositoryIconPicker.43bf3709dd', 'Project icon')}
+          className="w-full"
+        >
           <TabsTrigger value="letters">
             {t('auto.components.repo.ProjectPeek.styleLetters', 'Letters')}
           </TabsTrigger>

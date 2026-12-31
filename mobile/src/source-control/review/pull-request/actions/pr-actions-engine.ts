@@ -1,7 +1,4 @@
-import type {
-  GitHubPRMergeMethod,
-  PRState
-} from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRMergeMethod, PRState } from '#shared/github/pull-requests/pull-request-types'
 import { classifyPrSidebarFailure } from '../mobile-pr-sidebar-state'
 import { createOptimisticField, type OptimisticField } from './optimistic-write-sequence'
 import type { GitHubPrMutationOutcome } from '../../github-operations/github-pr-mutation-outcome'
@@ -14,7 +11,7 @@ import {
 import { translate } from '../../../../i18n/mobile-i18n'
 import * as haptics from '../../../../platform/haptics/haptics'
 
-export { busyKeyEquals, type PrActionBusyKey, type PrActionsEngineConfig }
+export type { PrActionBusyKey }
 
 const mergeFailureMessage = (): string =>
   translate('session.prActionsEngine.mergeFailed', 'Failed to merge pull request.')
@@ -159,15 +156,26 @@ export class PrActionsEngine {
     this.setError(outcome.error)
   }
 
-  /** `expectedHeadSha`: the PR head the user saw when choosing to merge; GitHub refuses if it moved. */
-  async merge(method?: GitHubPRMergeMethod, expectedHeadSha?: string | null): Promise<boolean> {
+  /** `expectedHeadSha`: the PR head the user saw; the host refuses if it moved; a GitLab rebase checks just before.
+   *  `onDone` runs as the host says yes, to the merge or to a queued one; the promise also waits for the reread. */
+  async merge(
+    method?: GitHubPRMergeMethod,
+    expectedHeadSha?: string | null,
+    onDone?: (queued: boolean) => void
+  ): Promise<boolean> {
     const { cfg, identity } = this
     const { prNumber, prRepo } = cfg
     this.begin({ kind: 'merge' })
     try {
       const outcome = await cfg.mutations.mergePR({ prNumber, method, prRepo, expectedHeadSha })
       // Landing a PR is one of the few outcomes that buzzes success.
-      this.settle(identity, outcome, { onSuccess: haptics.triggerSuccess, onRevert: () => {} })
+      this.settle(identity, outcome, {
+        onSuccess: () => {
+          haptics.triggerSuccess()
+          onDone?.(outcome.ok && outcome.queued === true)
+        },
+        onRevert: () => {}
+      })
       return outcome.ok
     } catch (err) {
       if (this.identity === identity) {

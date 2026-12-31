@@ -3,6 +3,7 @@
 import { useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
 import { Text, View } from 'react-native'
 import { FileText, History, Pencil, Plus, Trash2 } from 'lucide-react-native'
+import { botMemoryFactLine } from '#shared/bot-memory-fact-line'
 import {
   BOT_MEMORY_INDEX_LINE_CAP,
   type BotMemoryFact,
@@ -10,8 +11,9 @@ import {
   countBotMemoryLines,
   findBotMemoryFact,
   parseBotMemoryFacts
-} from '../../../../src/shared/bot-memory-lines'
-import { botMemoryFactHasWords } from '../../../../src/shared/bot-memory-quick-add'
+} from '#shared/bot-memory-lines'
+import { botMemoryFactHasWords } from '#shared/bot-memory-quick-add'
+import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import {
@@ -29,7 +31,7 @@ import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryEdit, botMemoryForget, interpretBotMemoryEdit } from './bot-memory-operations'
 import { MobileBotMemoryHistory } from './MobileBotMemoryHistory'
 import type { BotMemoryTopic, BotMemoryTopics } from './use-bot-home-files'
@@ -87,6 +89,8 @@ function factMeta(
 export function MobileBotMemoryEditPage(props: {
   botId: string
   fact: BotMemoryFact
+  draft: string
+  onChange: (text: string) => void
   /** MEMORY.md as last read, to find the fact if the bot moved it meanwhile. */
   text: string
   disabled: boolean
@@ -95,8 +99,7 @@ export function MobileBotMemoryEditPage(props: {
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { actions, botId, fact } = props
-  const [draft, setDraft] = useState(fact.text)
+  const { actions, botId, fact, draft } = props
   const save = async () => {
     // A fact the bot removed meanwhile is saved as a new one, as on the desktop.
     const now = findBotMemoryFact(props.text, fact)
@@ -113,19 +116,23 @@ export function MobileBotMemoryEditPage(props: {
     <>
       <SheetHeader
         title={t('bots.memory.title', 'Memory')}
-        leading={{ label: t('bots.memory.cancel', 'Cancel'), onPress: props.onClose }}
+        leading={{
+          label: t('bots.memory.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose
+        }}
         trailing={{
           label: t('bots.memory.save', 'Save'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: props.disabled || draft.trim() === '',
           busy: actions.busy
         }}
       />
-      <TextField
+      <MessageBox
         accessibilityLabel={t('bots.memory.fact', 'Memory')}
         value={draft}
-        onChangeText={setDraft}
-        multiline
+        onChangeText={props.onChange}
         autoFocus
         editable={!actions.busy}
         style={styles.field}
@@ -222,7 +229,7 @@ function Facts(
       botMemoryForget.interpret(
         await botMemoryForget.request(
           client,
-          { botId, fact: fact.text },
+          { botId, fact: botMemoryFactLine(props.text, fact) },
           { failWhenDisconnected: true }
         )
       )
@@ -244,7 +251,6 @@ function Facts(
         placeholder={t('bots.memory.addPlaceholder', 'Remember something new…')}
         value={quickAdd}
         onChangeText={setQuickAdd}
-        editable={!props.disabled}
         returnKeyType="done"
         onSubmitEditing={() => void add()}
         style={styles.quickAdd}
@@ -375,7 +381,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   tabs: { marginTop: spacing.sm },
   count: { color: colors.textSecondary, fontWeight: '500' },
   quickAdd: { marginTop: spacing.md },
-  field: { marginTop: spacing.sm, minHeight: 96 },
+  field: { marginTop: spacing.sm },
   gauge: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   gaugeText: { fontSize: 13, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   gaugeTrack: {

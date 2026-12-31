@@ -15,21 +15,21 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import {
   BROWSER_EXTENSION_SIDE_PANEL_MIN_WIDTH,
   type BrowserExtensionSidePanel
-} from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
+} from '#shared/browser/extensions/browser-extension-side-panel-types'
 import {
   getBrowserOverlaySlotViewport,
   subscribeBrowserOverlaySlotViewport
-} from '../host-guest/viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import {
   getBrowserPageChromeInsetHeight,
   subscribeBrowserPageChromeInsets
-} from '../host-guest/viewport/browser-page-chrome-inset-heights'
-import { acquireWebviewsDragPassthrough } from '../host-guest/drag/webview-drag-passthrough'
+} from '@/lib/browser/guest/browser-page-chrome-inset-heights'
+import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
 import { getBrowserPagesForWorkspace } from '../assemble-chrome/browser-pane-page-selection'
 import {
   resolveVisibleBrowserExtensionSidePanel,

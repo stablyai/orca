@@ -24,6 +24,7 @@ type HeldJob = {
   exited: Promise<void>
   /** Positive pre-assignment ownership: root joined suspended, or catch-up verified every child. */
   owned: boolean
+  catchingUp?: Promise<void>
   /** Captured once registered so shutdown still knows a relay's state after `relays.clear()`. */
   relay: RelayView | undefined
 }
@@ -88,7 +89,7 @@ export class ProviderRelayWindowsJobs {
   /**
    * Holds a spawned agent's job until the root exits. A root the job couldn't take stays the
    * chat's one agent (ending it first could leave a survivor beside the app's own launch), but this
-   * daemon relays no more Windows launches, which then start as today.
+   * daemon relays no more Windows launches.
    */
   adopt(
     relayId: string,
@@ -133,12 +134,19 @@ export class ProviderRelayWindowsJobs {
       })
     }
     if (!held.owned && rootIdentity) {
-      void this.catchUp(relayId, job, rootIdentity.pid, rootIdentity.born, log)
+      held.catchingUp = this.catchUp(relayId, job, rootIdentity.pid, rootIdentity.born, log)
     }
     // Preserve descendants as soon as the root exits naturally, so a later daemon crash or stop
     // cannot end them; an explicit close still terminates the whole job.
     void managed.exitPromise.then(() => this.settleExitedJob(relayId, held))
     return adopted
+  }
+
+  /** True off Windows, or once this relay's Windows job holds its spawned tree. */
+  async owns(relayId: string): Promise<boolean> {
+    const held = this.held.get(relayId)
+    await held?.catchingUp
+    return this.platform !== 'win32' || held?.owned === true
   }
 
   /** Job controls for a relay's forced close: check membership, check prior end, and end once verified. */
