@@ -72,6 +72,7 @@ let focusEditorTab: (request: { tabId: string; worktreeId: string; userInitiated
 
 beforeEach(() => {
   m.requestNativeChatComposerFocus.mockClear()
+  m.activateTab.mockClear()
   m.state.unifiedTabsByWorktree = { [WT]: [CHAT_TAB] }
   m.state.activeWorktreeId = WT
   m.state.focusGroup = m.focusGroup
