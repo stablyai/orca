@@ -13,6 +13,7 @@ import type {
 } from '#shared/browser/element-grab/browser-grab-types'
 import {
   mapGuestRectToContainer,
+  type BrowserOverlayViewport,
   type OverlayRectSource
 } from '../../describe-page/browser-annotation-geometry'
 import type {
@@ -20,6 +21,7 @@ import type {
   ShowGrabToast
 } from '../../describe-page/browser-page-types'
 import { screenshottedGrabToastMessage } from './grab-toast-messages'
+import { grabToastMovedAway } from './grab-toast-scroll'
 import type { GrabModeHook } from './useGrabMode'
 
 /** Places the grab toast beside the target element without covering it, falling back to container center. */
@@ -54,7 +56,9 @@ export function useGrabToastState({
   grabRef,
   grabIntentRef,
   pendingAnnotationPayloadRef,
-  claimGrabToast
+  claimGrabToast,
+  scroller,
+  overlayViewport
 }: {
   mountedRef: MutableRefObject<boolean>
   containerRef: RefObject<OverlayRectSource | null>
@@ -63,9 +67,18 @@ export function useGrabToastState({
   grabIntentRef: MutableRefObject<GrabIntent>
   pendingAnnotationPayloadRef: MutableRefObject<BrowserGrabPayload | null>
   claimGrabToast: () => void
+  scroller?: HTMLDivElement | null
+  overlayViewport?: BrowserOverlayViewport
 }) {
   const grabToastTimerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const toastShownViewportRef = useRef<BrowserOverlayViewport | undefined>(undefined)
+  const overlayViewportRef = useRef(overlayViewport)
   const [grabToast, setGrabToast] = useState<BrowserPageGrabToastState | null>(null)
+
+  // Kept current without making showGrabToast change identity: callers re-run copy effects on a new callback.
+  useEffect(() => {
+    overlayViewportRef.current = overlayViewport
+  })
 
   useEffect(() => () => clearTimeout(grabToastTimerRef.current), [])
 
@@ -85,6 +98,30 @@ export function useGrabToastState({
     }
   }, [clearGrabToast, grabIntentRef, grabRef, pendingAnnotationPayloadRef])
 
+  // The pane scroller moves the guest surface itself (preset sizes), so the toast's target moves in the container too.
+  useEffect(() => {
+    if (!grabToast || !scroller) {
+      return
+    }
+    const handleScroll = (): void => dismissGrabToast()
+    scroller.addEventListener('scroll', handleScroll, { passive: true })
+    return () => scroller.removeEventListener('scroll', handleScroll)
+  }, [dismissGrabToast, grabToast, scroller])
+
+  // The guest bridge reports its scroll events and the target's live rect; a moved target retires the toast at once.
+  // Only reports that arrive after the toast was placed count: an older report may still carry a scroll flag.
+  useEffect(() => {
+    if (
+      !grabToast?.payload ||
+      !overlayViewport ||
+      overlayViewport === toastShownViewportRef.current ||
+      !grabToastMovedAway(grabToast.payload, overlayViewport.guest)
+    ) {
+      return
+    }
+    dismissGrabToast()
+  }, [dismissGrabToast, grabToast, overlayViewport])
+
   const showGrabToast = useCallback<ShowGrabToast>(
     (message, type, payload, copied = false) => {
       if (!mountedRef.current) {
@@ -97,6 +134,7 @@ export function useGrabToastState({
       )
       claimGrabToast()
       clearTimeout(grabToastTimerRef.current)
+      toastShownViewportRef.current = overlayViewportRef.current
       setGrabToast({ message, type, x, y, below, payload: payload ?? null, copied })
       grabToastTimerRef.current = setTimeout(() => dismissGrabToast(), 2000)
     },

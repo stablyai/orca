@@ -118,11 +118,16 @@ export function useBrowserGuestAnnotateTools({
     trackingScroller,
     guestSurfaceRef,
     setBrowserOverlayViewport,
-    browserAnnotationsLength: annotationSend.browserAnnotations.length
+    browserAnnotationsLength: annotationSend.browserAnnotations.length,
+    overlayViewport: browserOverlayViewport
   })
   const { browserAnnotations } = annotationSend
-  const { pendingAnnotationPayload, selectedPayloads, cancelPendingBrowserCapture } =
-    grabAnnotations
+  const {
+    pendingAnnotationPayload,
+    selectedPayloads,
+    cancelPendingBrowserCapture,
+    grabToast
+  } = grabAnnotations
   const markerIds = useAppStoreEntry('browserAnnotationMarkerIdsByPageId', browserPageId)
 
   const [token] = useState(createViewportBridgeToken)
@@ -132,18 +137,21 @@ export function useBrowserGuestAnnotateTools({
   const selectedPayloadsRef = useRef(selectedPayloads)
   const currentDocumentUrlRef = useRef(currentDocumentUrl)
   const cancelPendingBrowserCaptureRef = useRef(cancelPendingBrowserCapture)
+  const grabToastPayloadRef = useRef(grabToast?.payload ?? null)
   useLayoutEffect(() => {
     isActiveRef.current = isActive
     pendingAnnotationPayloadRef.current = pendingAnnotationPayload
     selectedPayloadsRef.current = selectedPayloads
     currentDocumentUrlRef.current = currentDocumentUrl
     cancelPendingBrowserCaptureRef.current = cancelPendingBrowserCapture
+    grabToastPayloadRef.current = grabToast?.payload ?? null
   }, [
     cancelPendingBrowserCapture,
     currentDocumentUrl,
     isActive,
     pendingAnnotationPayload,
-    selectedPayloads
+    selectedPayloads,
+    grabToast
   ])
 
   // Stable identity: the local pane reattaches its guest when this changes.
@@ -161,6 +169,7 @@ export function useBrowserGuestAnnotateTools({
         url: documentUrl
       },
       pendingPayload: pendingAnnotationPayloadRef.current,
+      toastPayload: grabToastPayloadRef.current,
       selectedPayloads: selectedPayloadsRef.current,
       surfaceActive: isActiveRef.current,
       token: tokenRef.current,
@@ -226,6 +235,7 @@ export function useBrowserGuestAnnotateTools({
     isActive,
     pendingAnnotationPayload,
     selectedPayloads,
+    grabToast,
     sync
   ])
 
