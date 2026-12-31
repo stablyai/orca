@@ -38,7 +38,9 @@ export function DiffSectionHeader({
   trailingContent?: ReactNode
 }): ReactElement {
   const t = useTranslate()
-  const { copyText, status } = useClipboardTextCopyFeedback(path, { writeText: copyPathText })
+  const { copyText, status, feedbackId } = useClipboardTextCopyFeedback(path, {
+    writeText: copyPathText
+  })
   const copied = status === 'copied'
   const displayPath = splitPathForDisplay(path, 'posix')
   const hasLineCounts = added > 0 || removed > 0
@@ -85,7 +87,11 @@ export function DiffSectionHeader({
         </span>
         {copied && <Check className="ml-1 size-3 shrink-0 text-status-success" aria-hidden />}
         <span role="status" className="sr-only">
-          {copied && t('auto.components.editor.editorHeader.filePathCopied', 'File path copied')}
+          {copied && (
+            <span key={feedbackId}>
+              {t('auto.components.editor.editorHeader.filePathCopied', 'File path copied')}
+            </span>
+          )}
         </span>
         <span className="ml-auto flex shrink-0 items-center">
           {dirty && <span className="font-medium ml-1">M</span>}
