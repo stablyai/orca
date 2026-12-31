@@ -9,9 +9,10 @@ export function markUserCurrentTabs(
   picks: readonly (PickReader | undefined)[],
   shownPageIds: ReadonlySet<string>
 ): BrowserTabInfo[] {
+  const open = new Set(tabs.map((tab) => tab.browserPageId))
   return tabs.map((tab) => {
-    const pick = latestPick(picks, tab.worktreeId)
-    // Before any selection this run, the tab open in the tab bar is the user's.
+    const pick = latestPick(picks, open, tab.worktreeId)
+    // With nothing selected this run, or that tab closed, the tab open in the tab bar is the user's.
     const current = pick ? pick.pageId === tab.browserPageId : shownPageIds.has(tab.browserPageId)
     return current ? { ...tab, userCurrent: true } : tab
   })
@@ -19,6 +20,7 @@ export function markUserCurrentTabs(
 
 function latestPick(
   picks: readonly (PickReader | undefined)[],
+  open: ReadonlySet<string>,
   worktreeId: string | null | undefined
 ): PersonPick | undefined {
   if (!worktreeId) {
@@ -26,5 +28,6 @@ function latestPick(
   }
   return picks
     .flatMap((read) => read?.(worktreeId) ?? [])
+    .filter((pick) => open.has(pick.pageId))
     .toSorted((left, right) => right.at - left.at)[0]
 }

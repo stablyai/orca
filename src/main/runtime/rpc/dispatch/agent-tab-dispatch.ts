@@ -20,26 +20,25 @@ export function dispatchInAgentTab(
   }
   const { agentOwnTabs, browserRpcRouting } = runtime.parts.browser
   const evidence = request.orchestrationCompatibilityEvidence
-  const read = async (
-    method: 'browser.tabShow' | 'browser.tabCurrent',
-    target: { page?: string; worktree?: string },
-    here: () => Promise<{ tab: Record<string, unknown> }>
-  ): Promise<Record<string, unknown>> => {
-    const bridged = await browserRpcRouting.routeToDesktopBridge(method, target, {
+  const bridge = (method: string, target: unknown) =>
+    browserRpcRouting.routeToDesktopBridge(method, target, {
       ...context,
       ...(evidence ? { orchestrationCompatibilityEvidence: evidence } : {})
     })
-    const result = bridged.handled ? bridged.result : await here()
-    return isTabReply(result) ? result.tab : {}
-  }
   return runInAgentTab(agentOwnTabs, {
     method: request.method,
     params,
     agent: agentKey(context, evidence),
     invoke,
-    showTab: (target) => read('browser.tabShow', target, () => runtime.browserTabShow(target)),
-    currentTab: (target) =>
-      read('browser.tabCurrent', target, () => runtime.browserTabCurrent(target)),
+    showTab: async (target) => {
+      const bridged = await bridge('browser.tabShow', target)
+      const shown = bridged.handled ? bridged.result : await runtime.browserTabShow(target)
+      return isTabReply(shown) ? shown.tab : {}
+    },
+    listTabs: async (target) => {
+      const bridged = await bridge('browser.tabList', target)
+      return bridged.handled ? bridged.result : runtime.browserTabList(target)
+    },
     workspaceIdOf: (selector) => browserRpcRouting.workspaceIdOf(selector)
   })
 }

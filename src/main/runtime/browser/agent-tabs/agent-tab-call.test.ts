@@ -4,52 +4,95 @@ import { BrowserError } from '../../../browser/browser-error'
 import { AgentOwnTabs } from './agent-own-tabs'
 import { runInAgentTab } from './agent-tab-call'
 
-/** One workspace's open tabs, and which one a command without a page reaches. */
-function workspace(open: string[], userTab: string) {
+/** Open tabs by workspace, and the one in each that a command without a page reaches. */
+function browser(open: Record<string, string>, userTabs: Record<string, string>) {
   const tabs = new AgentOwnTabs()
-  const state = { open, userTab }
+  const state = { open, userTabs, failWith: noError }
   const show = async ({ page }: { page: string }) => {
-    if (!state.open.includes(page)) {
+    if (!state.open[page]) {
       throw new BrowserError('browser_tab_not_found', `Browser page ${page} was not found`)
     }
-    return { browserPageId: page }
+    return { browserPageId: page, worktreeId: state.open[page] }
   }
-  const send = (agent: string, method: string, params: Record<string, unknown> = {}) =>
+  const send = (agent: string, method: string, params: Record<string, unknown>) =>
     runInAgentTab(tabs, {
       method,
       agent,
-      params: { worktree: 'id:w', ...params },
+      params,
       invoke: async (sent) => {
-        const page =
-          isPlainRecord(sent) && typeof sent.page === 'string' ? sent.page : state.userTab
-        return method === 'browser.tabCreate' ? { browserPageId: params.url } : show({ page })
+        const target = isPlainRecord(sent) ? sent : {}
+        const userTab = state.userTabs[String(target.worktree)]
+        const page = method === 'browser.tabCreate' ? target.url : (target.page ?? userTab)
+        const { browserPageId } = await show({ page: String(page) })
+        if (state.failWith) {
+          throw state.failWith
+        }
+        return method === 'browser.snapshot' ? { browserPageId, snapshot: '' } : { browserPageId }
       },
       showTab: show,
-      currentTab: () => show({ page: state.userTab }),
-      workspaceIdOf: async () => 'w'
+      // Another agent's tab is the workspace's active one.
+      listTabs: async ({ worktree }) => ({
+        tabs: Object.keys(state.open).map((page) => ({
+          browserPageId: page,
+          active: page === 'own',
+          ...(page === state.userTabs[worktree] ? { userCurrent: true } : {})
+        }))
+      }),
+      workspaceIdOf: async (selector) => selector
     })
   return { state, send }
 }
 
+const noError: Error | null = null
+const on = (browserPageId: string) => ({ browserPageId })
+
 // An agent that drifts here types, posts or navigates in the user's own signed-in page.
 describe('an agent stays off tabs the user opens', () => {
   it('keeps each agent on the tab it opened or first used', async () => {
-    const { state, send } = workspace(['own', 'user-1', 'user-2'], 'user-1')
-    await send('a', 'browser.tabCreate', { url: 'own' })
-    expect(await send('b', 'browser.type')).toEqual({ browserPageId: 'user-1' })
-    state.userTab = 'user-2'
-    await send('a', 'browser.snapshot', { page: 'user-2' })
-    expect(await send('a', 'browser.type')).toEqual({ browserPageId: 'own' })
-    expect(await send('b', 'browser.type')).toEqual({ browserPageId: 'user-1' })
+    const { state, send } = browser({ own: 'w', 'user-1': 'w', 'user-2': 'w' }, { w: 'user-1' })
+    await send('a', 'browser.tabCreate', { url: 'own', worktree: 'w' })
+    // The first command fails after acting: the agent has still worked there.
+    state.failWith = new Error('browser_file_chooser_opened')
+    await expect(send('b', 'browser.click', { worktree: 'w' })).rejects.toThrow('file_chooser')
+    state.failWith = null
+    state.userTabs.w = 'user-2'
+    await send('a', 'browser.eval', { page: 'user-2' })
+    expect(await send('a', 'browser.type', { worktree: 'w' })).toEqual(on('own'))
+    expect(await send('b', 'browser.type', { worktree: 'w' })).toEqual(on('user-1'))
+  })
+
+  it('keeps a tab in every workspace the agent works in', async () => {
+    const { send } = browser(
+      { own: 'w1', second: 'w2', third: 'w3', 'user-2': 'w2', 'user-3': 'w3' },
+      { w2: 'user-2', w3: 'user-3' }
+    )
+    await send('a', 'browser.tabSwitch', { page: 'second' })
+    await send('a', 'browser.tabCreate', { url: 'own', worktree: 'w1' })
+    await send('a', 'browser.eval', { page: 'third' })
+    expect(await send('a', 'browser.type', { worktree: 'w1' })).toEqual(on('own'))
+    expect(await send('a', 'browser.type', { worktree: 'w2' })).toEqual(on('second'))
+    expect(await send('a', 'browser.type', { worktree: 'w3' })).toEqual(on('third'))
   })
 
   it('refuses commands after its tab closes until it picks another', async () => {
-    const { state, send } = workspace(['own', 'user-1'], 'user-1')
-    await send('a', 'browser.tabCreate', { url: 'own' })
-    state.open = ['user-1']
-    await expect(send('a', 'browser.type')).rejects.toThrow('page own) was closed')
-    await expect(send('a', 'browser.tabClose')).rejects.toThrow('page own) was closed')
+    const { state, send } = browser({ own: 'w', 'user-1': 'w' }, { w: 'user-1' })
+    await send('a', 'browser.tabCreate', { url: 'own', worktree: 'w' })
+    state.open = { 'user-1': 'w' }
+    await expect(send('a', 'browser.type', { worktree: 'w' })).rejects.toThrow('own) was closed')
+    await expect(send('a', 'browser.tabClose', { worktree: 'w' })).rejects.toThrow('was closed')
+    await send('a', 'browser.tabSwitch', { page: 'user-1' })
+    expect(await send('a', 'browser.type', { worktree: 'w' })).toEqual(on('user-1'))
+  })
+
+  it('refuses element refs from another tab on the tab Orca fills in', async () => {
+    const { send } = browser({ own: 'w', 'user-1': 'w' }, { w: 'user-1' })
+    await send('a', 'browser.tabCreate', { url: 'own', worktree: 'w' })
     await send('a', 'browser.snapshot', { page: 'user-1' })
-    expect(await send('a', 'browser.type')).toEqual({ browserPageId: 'user-1' })
+    const click = { element: '@e1', worktree: 'w' }
+    await expect(send('a', 'browser.click', click)).rejects.toThrow('page user-1, not your own tab')
+    const raw = { command: 'click e1', worktree: 'w' }
+    await expect(send('a', 'browser.exec', raw)).rejects.toThrow('page user-1, not your own tab')
+    await send('a', 'browser.snapshot', { worktree: 'w' })
+    expect(await send('a', 'browser.click', click)).toEqual(on('own'))
   })
 })

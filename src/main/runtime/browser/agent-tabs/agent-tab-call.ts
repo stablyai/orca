@@ -1,8 +1,8 @@
 import { BrowserError } from '../../../browser/browser-error'
-import { runWithImpliedPage } from '../../../browser/agent-browser/session-routing/implied-page'
 import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AgentOwnTabs, AgentTab } from './agent-own-tabs'
+import { assertRefsFromPage, handsOutRefs } from './agent-ref-page'
 
 type TabTarget = { page?: string; worktree?: string }
 type TabRow = Record<string, unknown>
@@ -14,19 +14,20 @@ type AgentTabCall = {
   agent: string | null
   invoke(params: unknown): Promise<unknown>
   showTab(params: { page: string; worktree?: string }): Promise<TabRow>
-  currentTab(params: { worktree: string }): Promise<TabRow>
+  listTabs(params: { worktree: string }): Promise<unknown>
   workspaceIdOf(selector: string): Promise<string>
 }
 
 const TAB_METHODS_ON_ONE_PAGE: ReadonlySet<string> = new Set([
+  'browser.tabAnnotations',
   'browser.tabClose',
-  'browser.tabSetProfile',
+  'browser.tabProfileClone',
   'browser.tabProfileShow',
-  'browser.tabProfileClone'
+  'browser.tabSetProfile'
 ])
 const OPENS_TAB: ReadonlySet<string> = new Set(['browser.tabCreate', 'browser.tabProfileClone'])
-// A command that names no workspace; kept apart from the workspaces' own tabs.
-const NO_WORKSPACE = ''
+// Reading a user's notes on a tab, or closing it, is not working in it.
+const NOT_WORK_IN_TAB: ReadonlySet<string> = new Set(['browser.tabAnnotations', 'browser.tabClose'])
 
 /** Runs an agent's browser command on the tab that agent works in, whatever the user has opened since. */
 export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Promise<unknown> {
@@ -36,7 +37,7 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
   if (agent === null) {
     const result = await call.invoke(call.params)
     noteOpened(tabs, method, result, null)
-    return method === 'browser.tabList' ? markRows(tabs, result, null, undefined) : result
+    return method === 'browser.tabList' ? markRows(tabs, result, null, null) : result
   }
   let workspace: string | null
   try {
@@ -49,7 +50,7 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
 
   if (method === 'browser.tabList') {
     const result = await call.invoke(call.params)
-    return markRows(tabs, result, agent, own.listed(result))
+    return markRows(tabs, result, agent, tabs.tabIn(agent, workspace))
   }
   if (method === 'browser.tabCurrent') {
     const tab = await own.find()
@@ -57,64 +58,52 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
   }
   const onOnePage =
     TAB_METHODS_ON_ONE_PAGE.has(method) || BrowserClientAutomationMethod.safeParse(method).success
-  const pageless = onOnePage && target.page === undefined && params.index === undefined
-  const result = pageless ? await own.run(params) : await call.invoke(call.params)
-  noteOpened(tabs, method, result, agent)
-  if (OPENS_TAB.has(method) || method === 'browser.tabSwitch') {
-    const page = isPlainRecord(result) ? text(result.browserPageId) : undefined
-    if (page) {
-      tabs.choose(agent, workspace, await own.describe(page))
-    }
-  } else if (onOnePage && target.page !== undefined && method !== 'browser.tabClose') {
-    tabs.use(agent, workspace, await own.describe(target.page))
+  if (onOnePage && target.page === undefined && params.index === undefined) {
+    const result = await own.run(params)
+    await own.noteOpenedTab(result)
+    return result
+  }
+  const result = await call.invoke(call.params)
+  await own.noteOpenedTab(result)
+  if (onOnePage && target.page !== undefined && !NOT_WORK_IN_TAB.has(method)) {
+    const tab = await own.named(target.page)
+    tabs.use(agent, tab)
+    own.noteRefs(result, tab)
   }
   return result
 }
 
 /** One agent's tab for one command. */
 class OwnTab {
-  private readonly key: string
-
   constructor(
     private readonly tabs: AgentOwnTabs,
     private readonly call: AgentTabCall,
     private readonly agent: string,
-    workspace: string | null,
+    private readonly workspace: string | null,
     private readonly worktree: string | undefined
-  ) {
-    this.key = workspace ?? NO_WORKSPACE
-  }
+  ) {}
 
-  async find(): Promise<AgentTab | undefined> {
-    const unplaced = this.tabs.unplacedTab(this.agent)
-    if (unplaced && !(await this.isElsewhere(unplaced))) {
-      this.tabs.choose(this.agent, this.key, unplaced)
-    }
-    const tab = this.tabs.tabIn(this.agent, this.key)
+  async find(): Promise<AgentTab | null> {
+    const tab = this.tabs.tabIn(this.agent, this.workspace)
     // A closed popup hands the agent back to the tab that opened it.
-    if (tab?.opener && !(await this.exists({ page: tab.page }))) {
-      this.tabs.choose(this.agent, this.key, { page: tab.opener })
-      return this.tabs.tabIn(this.agent, this.key)
+    if (tab?.opener && !(await this.isOpen(tab.page))) {
+      const opener: AgentTab = { page: tab.opener, workspace: tab.workspace }
+      this.tabs.choose(this.agent, opener)
+      return opener
     }
     return tab
   }
 
   async run(params: Record<string, unknown>): Promise<unknown> {
-    const tab = await this.find()
-    if (tab) {
-      return this.reportingClose(tab, () => this.invokeOn(tab, params))
-    }
-    // Unscoped commands keep the engine's own refusal to guess between workspaces.
-    const current = this.worktree
-      ? await this.call.currentTab({ worktree: this.worktree }).catch(() => null)
-      : null
-    const page = current && text(current.browserPageId)
-    if (!current || !page) {
+    const tab = (await this.find()) ?? (await this.adoptCurrent())
+    if (!tab) {
       return this.call.invoke(this.call.params)
     }
-    const adopted = agentTab(page, current)
-    const result = await this.invokeOn(adopted, params)
-    this.tabs.choose(this.agent, this.key, adopted)
+    assertRefsFromPage(params, this.tabs.of(this.agent).refsPage, tab.page)
+    const result = await this.reportingClose(tab, () =>
+      this.call.invoke({ ...params, page: tab.page })
+    )
+    this.noteRefs(result, tab)
     return result
   }
 
@@ -123,24 +112,62 @@ class OwnTab {
     return { ...row, active: true, ...openedBy(this.tabs, tab.page, this.agent) }
   }
 
-  /** Only a popup has an opener to return to, so only a popup is looked up. */
-  async describe(page: string): Promise<AgentTab> {
-    if (!page.startsWith('popup-')) {
-      return { page }
+  /** The tab a page id, or the copied id of the tab showing it, stands for. */
+  async named(page: string): Promise<AgentTab> {
+    const { named } = this.tabs.of(this.agent)
+    const known = named.get(page)
+    if (known) {
+      return { ...known }
     }
-    return agentTab(page, await this.call.showTab({ page }).catch(() => ({})))
+    const row = await this.call.showTab({ page }).catch(() => null)
+    if (!row) {
+      return { page, workspace: this.workspace }
+    }
+    const tab = agentTab(text(row.browserPageId) ?? page, row, this.workspace)
+    named.set(page, { ...tab })
+    return tab
   }
 
-  /** The agent's tab as `tab list` shows it: not yet placed ones count only where they are listed. */
-  listed(result: unknown): AgentTab | undefined {
-    const unplaced = this.tabs.unplacedTab(this.agent)
-    return unplaced && rowsOf(result).some((row) => names(row, unplaced.page))
-      ? unplaced
-      : this.tabs.tabIn(this.agent, this.key)
+  /** A tab this command opened or switched to is where the agent works next. */
+  async noteOpenedTab(result: unknown): Promise<void> {
+    const { method } = this.call
+    noteOpened(this.tabs, method, result, this.agent)
+    if (OPENS_TAB.has(method) || method === 'browser.tabSwitch') {
+      const page = isPlainRecord(result) ? text(result.browserPageId) : undefined
+      if (page) {
+        const tab = await this.named(page)
+        this.tabs.choose(this.agent, { ...tab, workspace: this.workspace ?? tab.workspace })
+      }
+    }
   }
 
-  private invokeOn(tab: AgentTab, params: Record<string, unknown>): Promise<unknown> {
-    return runWithImpliedPage(() => this.call.invoke({ ...params, page: tab.page }))
+  noteRefs(result: unknown, tab: AgentTab): void {
+    if (handsOutRefs(result)) {
+      this.tabs.of(this.agent).refsPage = tab.page
+    }
+  }
+
+  /** Taken before the command runs: one that fails halfway has still acted there. */
+  private async adoptCurrent(): Promise<AgentTab | null> {
+    // Unscoped commands keep the engine's own refusal to guess between workspaces.
+    if (this.worktree === undefined) {
+      return null
+    }
+    const rows = rowsOf(await this.call.listTabs({ worktree: this.worktree }).catch(() => null))
+    // The workspace's active tab may be another agent's, so the user's own comes first.
+    const row = rows.find((tab) => tab.userCurrent === true) ?? rows.find((tab) => tab.active)
+    const page = row && text(row.browserPageId)
+    if (!row || !page) {
+      return null
+    }
+    const chosenMeanwhile = this.tabs.tabIn(this.agent, this.workspace)
+    if (chosenMeanwhile) {
+      return chosenMeanwhile
+    }
+    // Filed where this command looked, or the next one would not find it.
+    const tab = { ...agentTab(page, row, this.workspace), workspace: this.workspace }
+    this.tabs.use(this.agent, tab)
+    return tab
   }
 
   private async reportingClose<T>(tab: AgentTab, work: () => Promise<T>): Promise<T> {
@@ -160,17 +187,9 @@ class OwnTab {
     }
   }
 
-  private async isElsewhere(tab: AgentTab): Promise<boolean> {
-    return (
-      this.worktree !== undefined &&
-      !(await this.exists({ page: tab.page, worktree: this.worktree })) &&
-      (await this.exists({ page: tab.page }))
-    )
-  }
-
-  private async exists(target: { page: string; worktree?: string }): Promise<boolean> {
+  private async isOpen(page: string): Promise<boolean> {
     try {
-      await this.call.showTab(target)
+      await this.call.showTab({ page })
       return true
     } catch (error) {
       // Any other failure is the command's own to report.
@@ -179,9 +198,13 @@ class OwnTab {
   }
 }
 
-function agentTab(page: string, row: TabRow): AgentTab {
+function agentTab(page: string, row: TabRow, fallbackWorkspace: string | null): AgentTab {
   const opener = text(row.openerBrowserPageId)
-  return opener ? { page, opener } : { page }
+  return {
+    page,
+    workspace: text(row.worktreeId) ?? fallbackWorkspace,
+    ...(opener ? { opener } : {})
+  }
 }
 
 function noteOpened(
@@ -200,7 +223,7 @@ function markRows(
   tabs: AgentOwnTabs,
   result: unknown,
   agent: string | null,
-  own: AgentTab | undefined
+  own: AgentTab | null
 ): unknown {
   if (!isPlainRecord(result) || !Array.isArray(result.tabs)) {
     return result
@@ -210,7 +233,7 @@ function markRows(
     tabs: rowsOf(result).map((row) => ({
       ...row,
       ...openedBy(tabs, text(row.browserPageId), agent),
-      ...(own ? { active: names(row, own.page) } : {})
+      ...(own ? { active: row.browserPageId === own.page } : {})
     }))
   }
 }
@@ -224,11 +247,6 @@ function rowsOf(result: unknown): TabRow[] {
   return isPlainRecord(result) && Array.isArray(result.tabs)
     ? result.tabs.filter(isPlainRecord)
     : []
-}
-
-/** A page is also named by the copied id of the tab showing it. */
-function names(row: TabRow, page: string): boolean {
-  return row.browserPageId === page || row.unifiedTabId === page
 }
 
 function isTabGone(error: unknown): boolean {

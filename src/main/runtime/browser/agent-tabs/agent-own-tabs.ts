@@ -6,6 +6,8 @@ const MAX_OPENED_PAGES = 2048
 
 export type AgentTab = {
   page: string
+  /** Null when the page belongs to no workspace Orca can name. */
+  workspace: string | null
   /** Set on a popup: the tab the agent returns to when it closes. */
   opener?: string
   closed?: true
@@ -13,8 +15,12 @@ export type AgentTab = {
 
 type AgentTabs = {
   byWorkspace: Map<string, AgentTab>
-  /** Picked by page alone; its workspace is learned by the next command that names one. */
-  unplaced: AgentTab | null
+  /** For commands that name no workspace. */
+  latest: AgentTab | null
+  /** The page whose snapshot the agent's element refs came from. */
+  refsPage: string | null
+  /** Pages the agent named, looked up once each. */
+  named: BoundedMap<string, AgentTab>
 }
 
 /** The tab each agent works in, per workspace, so a tab the user opens or selects never becomes it. */
@@ -25,35 +31,45 @@ export class AgentOwnTabs {
     maxEntries: MAX_OPENED_PAGES
   })
 
-  tabIn(agent: string, workspace: string): AgentTab | undefined {
-    return this.agents.get(agent)?.byWorkspace.get(workspace)
+  of(agent: string): AgentTabs {
+    let tabs = this.agents.get(agent)
+    if (!tabs) {
+      tabs = {
+        byWorkspace: new Map(),
+        latest: null,
+        refsPage: null,
+        named: new BoundedMap({ maxEntries: 64 })
+      }
+      this.agents.set(agent, tabs)
+    }
+    return tabs
   }
 
-  unplacedTab(agent: string): AgentTab | null {
-    return this.agents.get(agent)?.unplaced ?? null
+  tabIn(agent: string, workspace: string | null): AgentTab | null {
+    const tabs = this.of(agent)
+    return workspace === null ? tabs.latest : (tabs.byWorkspace.get(workspace) ?? null)
   }
 
   /** The agent opened or switched to this tab. */
-  choose(agent: string, workspace: string | null, tab: AgentTab): void {
-    const tabs = this.tabsOf(agent)
-    if (workspace === null) {
-      tabs.unplaced = tab
-      return
+  choose(agent: string, tab: AgentTab): void {
+    const tabs = this.of(agent)
+    tabs.latest = tab
+    if (tab.workspace !== null) {
+      tabs.byWorkspace.set(tab.workspace, tab)
     }
-    tabs.byWorkspace.set(workspace, tab)
-    // Older than this choice, so it must not replace it later.
-    tabs.unplaced = null
   }
 
-  /** The agent named this tab in a command: its own tab stays, or a look elsewhere would move it. */
-  use(agent: string, workspace: string | null, tab: AgentTab): void {
-    const tabs = this.tabsOf(agent)
-    const own =
-      workspace === null
-        ? [tabs.unplaced, ...tabs.byWorkspace.values()].filter((entry) => entry !== null)
-        : [tabs.unplaced ?? tabs.byWorkspace.get(workspace)].filter((entry) => entry !== undefined)
-    if (own.length === 0 || own.some((entry) => entry.closed)) {
-      this.choose(agent, workspace, tab)
+  /** The agent named this tab in a command: a tab it already has stays, or a look elsewhere would move it. */
+  use(agent: string, tab: AgentTab): void {
+    const tabs = this.of(agent)
+    if (!tabs.latest || tabs.latest.closed) {
+      tabs.latest = tab
+    }
+    if (tab.workspace !== null) {
+      const own = tabs.byWorkspace.get(tab.workspace)
+      if (!own || own.closed) {
+        tabs.byWorkspace.set(tab.workspace, tab)
+      }
     }
   }
 
@@ -66,14 +82,5 @@ export class AgentOwnTabs {
       return undefined
     }
     return agent !== null && this.openers.peek(browserPageId) === agent ? 'you' : 'agent'
-  }
-
-  private tabsOf(agent: string): AgentTabs {
-    let tabs = this.agents.get(agent)
-    if (!tabs) {
-      tabs = { byWorkspace: new Map(), unplaced: null }
-      this.agents.set(agent, tabs)
-    }
-    return tabs
   }
 }
