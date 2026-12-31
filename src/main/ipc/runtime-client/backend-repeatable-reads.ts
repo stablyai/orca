@@ -2,6 +2,11 @@ import type { BackendCoreIpcInvokeChannel } from '#shared/backend/backend-runtim
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 const repeatableReads = new Set<BackendCoreIpcInvokeChannel>([
+  'ephemeralVm:listRecipes',
+  'ephemeralVm:listRecipeCatalog',
+  'ephemeralVm:listRuntimes',
+  'ephemeralVm:listPendingCheckouts',
+  'ephemeralVm:listCredentialEnvNames',
   'app:holdsStructuredAgentSessions',
   'app:getFloatingTerminalCwd',
   'app:getFloatingMarkdownDirectory',
