@@ -2,7 +2,11 @@ import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import type { MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerSelection } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import { removeMobileDiffComments, saveNewMobileDiffComment } from './mobile-diff-comments'
+import {
+  newMobileDiffCommentId,
+  removeMobileDiffComments,
+  saveNewMobileDiffComment
+} from './mobile-diff-comments'
 import { updateMobileDiffComment } from './mobile-diff-comment-edit'
 import { useMobileDiffReviewSave } from './use-mobile-diff-review-save'
 import {
@@ -82,7 +86,10 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
 
   const openComposer = useCallback(
     (lineNumber: number) =>
-      openNewNoteSheet({ kind: 'composer', composer: { mode: 'create', lineNumber } }),
+      openNewNoteSheet({
+        kind: 'composer',
+        composer: { mode: 'create', lineNumber, noteId: newMobileDiffCommentId() }
+      }),
     [openNewNoteSheet]
   )
 
@@ -117,6 +124,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     const saved = await saveNewMobileDiffComment(
       screenState.comments,
       {
+        id: composer.noteId,
         worktreeId,
         filePath: currentItem.filePath,
         oldPath: currentItem.oldPath,
@@ -188,11 +196,11 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         nextReviewState = completeMobileDiffReviewState(nextReviewState, now)
       }
       try {
-        const hostReviewState = await saveReview(screenState.comments, {
+        const held = await saveReview(screenState.comments, {
           key: descriptor.key,
           state: nextReviewState
         })
-        return { saved: true, hostReviewState }
+        return { saved: true, hostReviewState: held?.reviewState }
       } catch {
         // The failed save already rolled back and showed its error.
         return { saved: false }

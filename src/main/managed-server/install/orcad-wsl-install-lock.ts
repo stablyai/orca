@@ -8,7 +8,7 @@ import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/s
 import { RELAY_INSTALL_LOCK_NAME } from '#shared/remote-runtime/relay/relay-install-lock-name'
 
 /** WSL: back the lock with a guest kernel lock so a contender can prove this install gone, and
- * fence every install command on it. Null keeps today's unbacked lock. */
+ * fence every install command on it. Null: neither, only the plain lock. */
 export async function holdInstallLock(
   options: {
     conn: OrcadHostTransport
