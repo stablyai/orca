@@ -128,7 +128,7 @@ export function outboundFileRefusal(
   const none = posted.length === 0 && textState === 'none'
   const tail =
     posted.length > 0
-      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : `; send only the rest${named}.`}`
+      ? `${textState === 'queued' ? ' Queued: the text.' : ''} Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : `; send only the rest${named}.`}`
       : textState === 'queued'
         ? ` Queued: the text; send only the rest${named}.`
         : reason === 'unreachable' || reason === 'unknown_outcome'
@@ -337,7 +337,7 @@ export async function sendLocalFiles(input: {
       throw wordsRefusal(app, rest, failed, failedDetail)
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
-    const isQueued = sent === 0 && (isWaiting || words) && !textArrived
+    const isQueued = !textArrived && (words !== undefined || (sent === 0 && isWaiting))
     const textState = !text || withText ? 'none' : isQueued ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
     throw outboundFileRefusal(

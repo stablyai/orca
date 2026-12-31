@@ -623,7 +623,7 @@ describe('Telegram connector offline E2E', () => {
     await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5000 })
     says(2, 'Thanks')
     await vi.waitFor(() => expect(told).toHaveLength(2), { timeout: 5000 })
-    expect(told).toEqual([['Does Friday work?', 'Our route.', 'Sent route.txt'], []])
+    expect(told).toEqual([['Does Friday work?', 'Our route.\n\nSent route.txt'], []])
   })
 
   it('sends only the working status without a sound: a silent answer would be missed', async () => {

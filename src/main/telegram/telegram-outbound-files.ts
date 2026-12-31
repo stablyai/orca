@@ -173,7 +173,12 @@ export async function sendTelegramFiles(
         .catch(() => undefined)
     }
     if ('failed' in sent) {
-      return { sent: index, ...sent, ...(withText && !isRefused ? { withText } : {}) }
+      return {
+        sent: index,
+        ...sent,
+        ...(withText && !isRefused ? { withText } : {}),
+        ...(caption && index > 0 ? { textArrived: true } : {})
+      }
     }
     place = sent.place
     // As with answers: the new chat numbers its messages itself.
