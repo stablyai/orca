@@ -174,12 +174,23 @@ export function rawText(node: Node, walk: SelectionWalk): string {
   if (node instanceof Text) {
     return selectedText(node, walk)
   }
-  if (node instanceof Element && node.matches(HIDDEN_SELECTOR)) {
-    return ''
+  if (node instanceof Element) {
+    if (node.matches(HIDDEN_SELECTOR)) {
+      return ''
+    }
+    if (node.tagName === 'BR') {
+      return '\n'
+    }
+    // Highlighted code has an element per token; reading a style for each stalls on a long block.
+    if (
+      !node.contains(walk.range.startContainer) &&
+      !node.contains(walk.range.endContainer) &&
+      !node.querySelector(`${HIDDEN_SELECTOR}, br`)
+    ) {
+      return node.textContent
+    }
   }
-  return node instanceof Element && node.tagName === 'BR'
-    ? '\n'
-    : selectedChildren(node, walk)
-        .map((child) => rawText(child, walk))
-        .join('')
+  return selectedChildren(node, walk)
+    .map((child) => rawText(child, walk))
+    .join('')
 }

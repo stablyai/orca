@@ -23,10 +23,10 @@ import {
   imageNodes,
   linkNodes,
   markNodes,
-  selectionMarkdownSource,
   toFlow,
   toPhrasing,
-  trimLines
+  trimLines,
+  type FlowContent
 } from './native-chat-selection-markdown-tree'
 
 const HEADING_DEPTHS: Record<string, Heading['depth']> = {
@@ -41,8 +41,8 @@ const MARKDOWN_SELECTOR = '.native-chat-markdown'
 /** Shown with the messages but not part of them: "Worked for 7s", the made-up footnotes title. */
 const CHROME_SELECTOR = '[data-native-chat-turn-status], section[data-footnotes] > h2'
 
-/** The part of `sourceRange` inside `root` as Markdown source; null when it holds no chat Markdown. */
-export function nativeChatRangeMarkdown(sourceRange: Range, root: Element): string | null {
+/** The part of `sourceRange` inside `root` as Markdown blocks; null when it holds no chat Markdown. */
+export function nativeChatRangeMarkdown(sourceRange: Range, root: Element): FlowContent[] | null {
   const range = visibleRange(sourceRange, root)
   if (!range) {
     return null
@@ -51,7 +51,7 @@ export function nativeChatRangeMarkdown(sourceRange: Range, root: Element): stri
   // Before the hidden check: KaTeX marks the half of a formula that shows as aria-hidden.
   const formula = common?.closest('[data-math-source]')
   if (formula && root.contains(formula)) {
-    return formula.getAttribute('data-math-source')
+    return toFlow([{ type: 'inlineMath', value: formula.getAttribute('data-math-source') ?? '' }])
   }
   // From the block for a diagram, whose labels are selectable though its svg is not prose.
   const visible = common?.closest('[data-mermaid-source]') ?? common
@@ -70,7 +70,8 @@ export function nativeChatRangeMarkdown(sourceRange: Range, root: Element): stri
   const nodes = scope.whole
     ? convertNode(scope.element, walk)
     : convertChildren(scope.element, walk)
-  return selectionMarkdownSource(toFlow(nodes)) || null
+  const blocks = toFlow(nodes)
+  return blocks.length ? blocks : null
 }
 
 function convertChildren(parent: Node, walk: Walk): Nodes[] {

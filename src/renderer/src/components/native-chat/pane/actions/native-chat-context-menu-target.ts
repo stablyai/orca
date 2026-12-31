@@ -4,14 +4,15 @@ import type { NativeChatFileLinkContext } from '../../links/actions/native-chat-
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
 import { readNativeChatQuotableSelection } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import { readNativeChatTranscriptSelectionMarkdown } from '../../selection-quotes/native-chat-transcript-selection'
+import type { FlowContent } from '../../selection-quotes/native-chat-selection-markdown-tree'
 import type { NativeChatMessageListHandle } from '../../messages/actions/use-native-chat-reveal-latest'
 import type { NativeChatReplySource } from '@/store/native-chat/replies/native-chat-reply-target'
 
 export type NativeChatContextMenuTarget = {
   /** The selection the "Add to chat" offer would quote. */
   quoteText: string | null
-  /** The selection as Markdown source, when it holds chat Markdown. */
-  selectionMarkdown: string | null
+  /** The selection as Markdown blocks, when it holds chat Markdown. */
+  selectionMarkdown: FlowContent[] | null
   link: FileLinkActions | null
   codeText: string | null
   messageText: string | null

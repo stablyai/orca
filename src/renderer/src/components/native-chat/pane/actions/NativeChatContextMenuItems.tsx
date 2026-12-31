@@ -21,11 +21,15 @@ import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatKeybindingList } from '#shared/keybindings/formatting'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
+import { beginAsyncClipboardCopy, copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import {
   toCodeClipboardText,
   withoutRenderedCodeNewline
 } from '@/lib/clipboard/clipboard-line-endings'
+import {
+  selectionMarkdownSource,
+  type FlowContent
+} from '../../selection-quotes/native-chat-selection-markdown-tree'
 import type { NativeChatContextMenuTarget } from './native-chat-context-menu-target'
 import type { NativeChatRewindSurface } from '../../messages/actions/use-native-chat-rewind-host'
 
@@ -41,6 +45,14 @@ export function NativeChatSelectionCopyMenuItem({ text }: { text: string }): Rea
       </DropdownMenuShortcut>
     </DropdownMenuItem>
   )
+}
+
+async function copySelectionMarkdown(blocks: FlowContent[], failureMessage: string): Promise<void> {
+  const isCurrent = beginAsyncClipboardCopy()
+  const text = await selectionMarkdownSource(blocks)
+  if (isCurrent()) {
+    await copyClipboardText({ text, failureMessage })
+  }
 }
 
 function copyText(text: string): void {
@@ -76,13 +88,10 @@ export function NativeChatContextMenuTargetItems({
       {selectionMarkdown ? (
         <DropdownMenuItem
           onSelect={() =>
-            void copyClipboardText({
-              text: selectionMarkdown,
-              failureMessage: t(
-                'components.native-chat.composerWorkspace.copyFailed',
-                'Failed to copy'
-              )
-            })
+            void copySelectionMarkdown(
+              selectionMarkdown,
+              t('components.native-chat.composerWorkspace.copyFailed', 'Failed to copy')
+            )
           }
         >
           <Copy />

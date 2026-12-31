@@ -12,6 +12,7 @@ import type {
 } from 'mdast'
 import { gfmToMarkdown } from 'mdast-util-gfm'
 import { defaultHandlers, toMarkdown, type Options } from 'mdast-util-to-markdown'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { formatFileLinkLocation } from '#shared/file-links/file-link-location'
 import {
   NATIVE_CHAT_FILE_HREF_PREFIX,
@@ -42,7 +43,7 @@ const FLOW_TYPES = new Set([
   'footnoteDefinition'
 ])
 
-type FlowContent = BlockContent | DefinitionContent
+export type FlowContent = BlockContent | DefinitionContent
 
 const FOOTNOTE_HREF = /^#user-content-fn(?:ref)?-/
 export const FOOTNOTE_BACK_SELECTOR = 'a[href^="#user-content-fnref-"]'
@@ -101,8 +102,23 @@ const MARKDOWN_OPTIONS: Options = {
   }
 }
 
-export function selectionMarkdownSource(children: FlowContent[]): string {
-  return toMarkdown({ type: 'root', children }, MARKDOWN_OPTIONS).trimEnd()
+/** Writes one block per task, so a very long selection does not hold up the window. */
+export async function selectionMarkdownSource(children: readonly FlowContent[]): Promise<string> {
+  const blocks: string[] = []
+  let pending: FlowContent[] = []
+  for (const [index, child] of children.entries()) {
+    pending.push(child)
+    // Adjacent lists are written together: their markers alternate to keep them apart.
+    if (child.type === 'list' && children[index + 1]?.type === 'list') {
+      continue
+    }
+    blocks.push(
+      toMarkdown({ type: 'root', children: pending }, MARKDOWN_OPTIONS).replace(/\n$/, '')
+    )
+    pending = []
+    await yieldToEventLoop()
+  }
+  return blocks.join('\n\n').trimEnd()
 }
 
 /** A chat link's authored form; links the chat made itself (a detected path) go back to their words. */
