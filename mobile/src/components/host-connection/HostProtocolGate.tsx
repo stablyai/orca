@@ -1,9 +1,10 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { ActivityIndicator, StyleSheet, View } from 'react-native'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
-import { isRemoteExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import { isRemoteExecutionHostId } from '#shared/execution-host/execution-host'
+import { SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { firstParam } from '../../navigation/route-param-reader'
+import { ScreenSideArea } from '../../layout/screen-side-area'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostStatusGates } from '../../transport/connection/host-status-gates'
@@ -84,14 +85,20 @@ export function HostProtocolGate({
           color={colors.textSecondary}
           accessibilityLabel={t(
             'components.hostProtocolGate.checkingCompatibility',
-            'Checking host compatibility'
+            'Checking computer'
           )}
         />
       </View>
     )
   }
   if (blocked) {
-    return blockedView ?? <ProtocolBlockScreen verdict={compatVerdict} />
+    return (
+      blockedView ?? (
+        <ScreenSideArea>
+          <ProtocolBlockScreen verdict={compatVerdict} />
+        </ScreenSideArea>
+      )
+    )
   }
   const settingsEventsSupported = gates.hostCapabilities.includes(
     SETTINGS_CHANGED_EVENT_RUNTIME_CAPABILITY
@@ -122,7 +129,7 @@ export function HostProtocolGate({
               color={colors.textSecondary}
               accessibilityLabel={t(
                 'components.hostProtocolGate.checkingCompatibility',
-                'Checking host compatibility'
+                'Checking computer'
               )}
             />
           </View>

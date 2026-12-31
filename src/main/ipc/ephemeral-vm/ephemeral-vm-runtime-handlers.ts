@@ -1,21 +1,22 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { broadcastToAllWindows } from '../../host/full-window-broadcast-port'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
-import { listCredentialLikeEnvNames } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
+import { listCredentialLikeEnvNames } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-env'
 import {
   listEphemeralVmRuntimes,
   updateEphemeralVmRuntimeStatus
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL,
   onEphemeralVmRuntimesChanged
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
-import { listEphemeralVmRuntimesAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-events'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import type {
   EphemeralVmCleanupOwner,
   EphemeralVmRuntimeRecord,
   EphemeralVmWorkspaceDeletion
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { cleanupOwnedEphemeralVmRuntime } from '../../ephemeral-vm/owned-runtime-cleanup'
 import { findVmKeptAfterDeletion } from '../../ephemeral-vm/remaining-vm-workspaces'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
@@ -24,16 +25,16 @@ import { stopEphemeralVmRuntimeCleanup } from '../../ephemeral-vm/runtime-cleanu
 import {
   buildEphemeralVmRecipeCleanupCommand,
   buildEphemeralVmRecipeCleanupPayload
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-lifecycle-payload'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-lifecycle-payload'
 import { getRuntimeRecipeContext } from './ephemeral-vm-recipe-context'
-import { ephemeralVmFailure } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { ephemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 import { attachEphemeralVmRuntimeToWorkspace } from '../../ephemeral-vm/runtime-attachment'
 import { forgetInterruptedEphemeralVmProvision } from '../../ephemeral-vm/runtime-provisioning-persistence'
 import { pendingVmCheckouts } from '../../ephemeral-vm/pending-vm-checkouts'
 import {
   parsePendingVmCheckouts,
   PENDING_VM_CHECKOUTS_CHANGED_CHANNEL
-} from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+} from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 let stopRuntimesChangedBroadcast: (() => void) | null = null
 let runtimesChangedBroadcastQueued = false
@@ -46,20 +47,11 @@ function broadcastEphemeralVmRuntimesChanged(): void {
   runtimesChangedBroadcastQueued = true
   setImmediate(() => {
     runtimesChangedBroadcastQueued = false
-    for (const window of BrowserWindow.getAllWindows()) {
-      if (window.isDestroyed()) {
-        continue
-      }
-      try {
-        window.webContents.send(EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL)
-      } catch {
-        // A renderer can disappear between isDestroyed() and send().
-      }
-    }
+    broadcastToAllWindows(EPHEMERAL_VM_RUNTIMES_CHANGED_CHANNEL)
   })
 }
 
-export type EphemeralVmCleanupCommandResult = {
+type EphemeralVmCleanupCommandResult = {
   runtimeId: string
   command: string | null
   payloadJson: string
@@ -68,69 +60,53 @@ export type EphemeralVmCleanupCommandResult = {
 }
 
 let detachPendingCheckoutBroadcast: (() => void) | null = null
-const pendingCheckoutOwners = new Set<number>()
+type PendingCheckoutSender = Parameters<IpcHandleListener>[0]['sender']
+
+const pendingCheckoutSenders = new Map<number, PendingCheckoutSender>()
 
 function broadcastPendingVmCheckouts(): void {
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window.isDestroyed()) {
-      continue
-    }
+  for (const [id, sender] of pendingCheckoutSenders) {
     try {
-      window.webContents.send(
-        PENDING_VM_CHECKOUTS_CHANGED_CHANNEL,
-        pendingVmCheckouts.listExcept(window.webContents.id)
-      )
+      sender.send(PENDING_VM_CHECKOUTS_CHANGED_CHANNEL, pendingVmCheckouts.listExcept(id))
     } catch {
-      // A renderer can disappear between isDestroyed() and send().
+      // A renderer can disappear before send().
     }
   }
+}
+
+function trackPendingCheckoutSender(sender: PendingCheckoutSender): void {
+  const id = sender.id
+  if (pendingCheckoutSenders.has(id)) {
+    return
+  }
+  pendingCheckoutSenders.set(id, sender)
+  // A closed or crashed window's hides go with it. A reloaded window publishes an empty set.
+  const drop = (): void => {
+    pendingCheckoutSenders.delete(id)
+    sender.removeListener('destroyed', drop)
+    sender.removeListener('render-process-gone', drop)
+    pendingVmCheckouts.publish(id, [])
+  }
+  sender.once('destroyed', drop)
+  sender.once('render-process-gone', drop)
 }
 
 /** Windows publish the VM checkouts their creates have not adopted yet; every window reads the union. */
 function registerPendingVmCheckoutHandlers(ipc: IpcHandleRegistrar): void {
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('ephemeralVm:publishPendingCheckouts')
-    ipcMain.removeHandler('ephemeralVm:listPendingCheckouts')
-  }
   detachPendingCheckoutBroadcast?.()
   detachPendingCheckoutBroadcast = pendingVmCheckouts.onChanged(broadcastPendingVmCheckouts)
   ipc.handle('ephemeralVm:publishPendingCheckouts', (event, value: unknown): void => {
-    const sender = event.sender
-    const ownerId = sender.id
-    if (!pendingCheckoutOwners.has(ownerId)) {
-      pendingCheckoutOwners.add(ownerId)
-      // A closed or crashed window's creates cannot finish; its hides go with it. A reloaded
-      // window publishes its empty set when it starts.
-      const drop = (): void => {
-        pendingCheckoutOwners.delete(ownerId)
-        sender.removeListener('destroyed', drop)
-        sender.removeListener('render-process-gone', drop)
-        pendingVmCheckouts.publish(ownerId, [])
-      }
-      sender.once('destroyed', drop)
-      sender.once('render-process-gone', drop)
-    }
-    pendingVmCheckouts.publish(ownerId, parsePendingVmCheckouts(value))
+    trackPendingCheckoutSender(event.sender)
+    pendingVmCheckouts.publish(event.sender.id, parsePendingVmCheckouts(value))
   })
-  ipc.handle('ephemeralVm:listPendingCheckouts', (event) =>
-    pendingVmCheckouts.listExcept(event.sender.id)
-  )
+  ipc.handle('ephemeralVm:listPendingCheckouts', (event) => {
+    trackPendingCheckoutSender(event.sender)
+    return pendingVmCheckouts.listExcept(event.sender.id)
+  })
 }
 
-export function registerEphemeralVmRuntimeHandlers(
-  store: Store,
-  ipc: IpcHandleRegistrar = ipcMain
-): void {
+export function registerEphemeralVmRuntimeHandlers(store: Store, ipc: IpcHandleRegistrar): void {
   registerPendingVmCheckoutHandlers(ipc)
-  if (ipc === ipcMain) {
-    ipcMain.removeHandler('ephemeralVm:attachWorkspace')
-    ipcMain.removeHandler('ephemeralVm:listRuntimes')
-    ipcMain.removeHandler('ephemeralVm:cleanup')
-    ipcMain.removeHandler('ephemeralVm:stopCleanup')
-    ipcMain.removeHandler('ephemeralVm:forgetRuntime')
-    ipcMain.removeHandler('ephemeralVm:getCleanupCommand')
-    ipcMain.removeHandler('ephemeralVm:listCredentialEnvNames')
-  }
   stopRuntimesChangedBroadcast?.()
   stopRuntimesChangedBroadcast = onEphemeralVmRuntimesChanged(broadcastEphemeralVmRuntimesChanged)
 
@@ -138,14 +114,14 @@ export function registerEphemeralVmRuntimeHandlers(
   ipc.handle('ephemeralVm:listCredentialEnvNames', () => listCredentialLikeEnvNames(process.env))
 
   ipc.handle('ephemeralVm:listRuntimes', (_event, workspaceId?: string) =>
-    listEphemeralVmRuntimesAsync(app.getPath('userData'), workspaceId)
+    listEphemeralVmRuntimesAsync(getAppEnvironment().getPath('userData'), workspaceId)
   )
 
   ipc.handle(
     'ephemeralVm:attachWorkspace',
     (_event, args: { runtimeId: string; workspaceId: string }): EphemeralVmRuntimeRecord => {
       return attachEphemeralVmRuntimeToWorkspace({
-        userDataPath: app.getPath('userData'),
+        userDataPath: getAppEnvironment().getPath('userData'),
         runtimeId: args.runtimeId,
         workspaceId: args.workspaceId
       })
@@ -163,7 +139,7 @@ export function registerEphemeralVmRuntimeHandlers(
       }
     ): Promise<EphemeralVmRuntimeRecord> => {
       const { runtimeId, owner, deletion } = args
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       const kept =
         deletion &&
         (await findVmKeptAfterDeletion(
@@ -174,7 +150,7 @@ export function registerEphemeralVmRuntimeHandlers(
           (environmentId, method, params) =>
             callRuntimeEnvironment(
               getRuntimeEnvironmentRegistryRoot(),
-              `id:${environmentId}`,
+              environmentId,
               method,
               params,
               undefined,
@@ -193,7 +169,7 @@ export function registerEphemeralVmRuntimeHandlers(
   ipc.handle(
     'ephemeralVm:stopCleanup',
     async (_event, args: { runtimeId: string }): Promise<EphemeralVmRuntimeRecord> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       const stopping = stopEphemeralVmRuntimeCleanup({
         userDataPath,
         runtimeId: args.runtimeId
@@ -220,13 +196,13 @@ export function registerEphemeralVmRuntimeHandlers(
   )
 
   ipc.handle('ephemeralVm:forgetRuntime', (_event, args: { runtimeId: string }): void => {
-    forgetInterruptedEphemeralVmProvision(app.getPath('userData'), args.runtimeId)
+    forgetInterruptedEphemeralVmProvision(getAppEnvironment().getPath('userData'), args.runtimeId)
   })
 
   ipc.handle(
     'ephemeralVm:getCleanupCommand',
     async (_event, args: { runtimeId: string }): Promise<EphemeralVmCleanupCommandResult> => {
-      const userDataPath = app.getPath('userData')
+      const userDataPath = getAppEnvironment().getPath('userData')
       const resolved = await getRuntimeRecipeContext(store, userDataPath, args.runtimeId)
       const payload = buildEphemeralVmRecipeCleanupPayload({
         recipe: resolved.recipe,

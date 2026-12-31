@@ -12,7 +12,7 @@ import { isTestCodePath } from './test-code-path'
 export const GIT_BRANCH_LINE_TOTAL_TIMEOUT_MS = 15_000
 
 // Do not hold file/staging status behind the hard process timeout; publish without totals after this budget and backfill later.
-export const GIT_BRANCH_LINE_TOTAL_SOFT_DEADLINE_MS = 500
+const GIT_BRANCH_LINE_TOTAL_SOFT_DEADLINE_MS = 500
 
 const BRANCH_LINE_TOTAL_PENDING = Symbol('branch-line-total-pending')
 
@@ -49,7 +49,7 @@ export async function settleGitBranchLineTotalWithinSoftDeadline(input: {
 
 /** git diff <base> collapses committed/staged/unstaged changes without double-counting lines touched in multiple areas.
  * -M matches CHANGES numstat without -C’s wide-diff cost; trailing -- disambiguates OIDs from paths. */
-export function buildGitBranchLineTotalDiffArgs(mergeBase: string): string[] {
+function buildGitBranchLineTotalDiffArgs(mergeBase: string): string[] {
   return [
     '-c',
     'core.quotePath=false',
@@ -65,7 +65,7 @@ export function buildGitBranchLineTotalDiffArgs(mergeBase: string): string[] {
 }
 
 /** Pinned bases are untrusted RPC input; accept only object-name shapes so argv cannot acquire flags. */
-export function isGitBranchLineTotalMergeBase(value: unknown): value is string {
+function isGitBranchLineTotalMergeBase(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{7,64}$/.test(value)
 }
 
@@ -74,7 +74,7 @@ export function readGitBranchLineTotalMergeBaseParam(value: unknown): string | u
   return isGitBranchLineTotalMergeBase(value) ? value : undefined
 }
 
-export function sumGitBranchLineTotal(input: {
+function sumGitBranchLineTotal(input: {
   mergeBase: string
   tracked: ReadonlyMap<string, GitLineStats>
   untracked: ReadonlyMap<string, GitLineStats>

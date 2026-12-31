@@ -1,3 +1,4 @@
+import { LAUNCH_PICTURE_TARGETS_KEY } from '../bridge/app-page/launch-picture-targets-key'
 /**
  * Which of the app's stored keys the page may read and write, and how much of each.
  *
@@ -87,6 +88,41 @@ export const PAGE_STORAGE_EXACT_KEYS = [
   'orca:botGroupItemsEverywhere'
 ] as const
 
+/** What the app's own pages (Home) keep. Only a page opened on an app route is sent or may write these. */
+const APP_PAGE_STORAGE_KEYS = [
+  LAUNCH_PICTURE_TARGETS_KEY,
+  'orca:homeTabOrder:v1',
+  'orca:homeBotPins:v1',
+  'orca:feedPreviewLayout:v1',
+  'orca:homeTabHost:usage',
+  'orca:homeTabHost:automations',
+  'orca:homeWorkspaceView',
+  'orca:agentListView',
+  'orca:activityItemClears:v1',
+  'orca.bots.chatFolds',
+  ...TERMINAL_SETTINGS_STORAGE_KEYS
+] as const
+
+const APP_PAGE_PATHNAMES: ReadonlySet<string> = new Set([
+  '/',
+  '/settings',
+  '/appearance-settings',
+  '/browser-settings',
+  '/native-chat-settings',
+  '/terminal-settings',
+  '/host-settings',
+  '/terminal-font-settings',
+  '/terminal-keys',
+  '/notifications',
+  '/voice-settings',
+  '/about'
+])
+
+/** The app screens a page draws; they name no computer. */
+export function isAppPagePathname(pathname: string): boolean {
+  return APP_PAGE_PATHNAMES.has(pathname)
+}
+
 /**
  * Keys added after pages stopped sharing one allowlist with every host. An older page's `init`
  * reader refines each key against its own list and refuses the whole frame on one it lacks, so
@@ -152,6 +188,7 @@ export function isPageStorageKey(key: string): boolean {
   }
   return (
     PAGE_STORAGE_EXACT_KEYS.some((allowed) => allowed === key) ||
+    APP_PAGE_STORAGE_KEYS.some((allowed) => allowed === key) ||
     PAGE_STORAGE_KEY_PREFIXES.some((prefix) => key.startsWith(prefix) && key.length > prefix.length)
   )
 }
@@ -214,6 +251,9 @@ export function isHostWorkspaceStorageKey(key: string, hostId: string): boolean 
 
 // Filter generated keys through the page’s schema bounds: an overlong workspace id must not reject the whole init frame.
 export function pageStorageKeysForRoute(hostId: string, routePathname: string): string[] {
+  if (isAppPagePathname(routePathname)) {
+    return [...APP_PAGE_STORAGE_KEYS]
+  }
   const workspace = pageRouteWorkspace(routePathname)
   const group = pageRouteScope(routePathname, 'group')
   const scoped = [

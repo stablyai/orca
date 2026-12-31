@@ -6,7 +6,7 @@ import {
   type RuntimeGraphStatus,
   type RuntimeSyncWindowGraph,
   type RuntimeSyncWindowGraphResult
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { WindowGridSizes } from '../view-facts/window-grid-sizes'
 import { WorkspaceViewReports } from '../view-facts/workspace-view-reports'

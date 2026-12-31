@@ -14,7 +14,7 @@ import {
 } from './tab-group-panel-split-target'
 
 /** Marks a tab strip's horizontal scroller, whose box is the only part of the strip a user can see. */
-export const TAB_STRIP_SCROLLER_ATTRIBUTE = 'data-tab-strip-scroller'
+const TAB_STRIP_SCROLLER_ATTRIBUTE = 'data-tab-strip-scroller'
 
 function intersectRects(a: ClientRect, b: ClientRect): ClientRect | null {
   const left = Math.max(a.left, b.left)
@@ -63,6 +63,10 @@ export function resolveTabDragCollisions(
   const pointer = args.pointerCoordinates
   const panel =
     pointer && geometry ? findTabGroupPanelUnderPointer(worktreeId, pointer, { geometry }) : null
+  // Dropping outside every panel cancels instead of snapping to the nearest tab.
+  if (pointer && geometry && geometry.entries.length > 0 && !panel) {
+    return []
+  }
   const scrollerRects = new Map<Element, ClientRect>()
   const droppableContainers: DroppableContainer[] = []
   const droppableRects = new Map<UniqueIdentifier, ClientRect>()

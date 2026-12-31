@@ -1,7 +1,9 @@
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
 import type {
   CodexRepliesRead,
   readCodexReplies
 } from './provider-history/journal-domain-codex-replies'
+import type { ContinuationTranscript } from '../conversation-context/agent-session-continuation-transcript'
 import type { AgentSessionLaunchedAccount } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexHistoryJournalView } from '../../codex/history/journal-views/codex-history-journal-view'
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
@@ -57,6 +59,9 @@ import type {
 import type { JournalSqlFindReads } from './find/journal-find-reads'
 
 export type JournalSqlReads = AgentSessionJournalReads & {
+  handoffCarrier(
+    clientMessageId: string
+  ): Promise<{ retained: boolean; submission?: AgentJournalSubmission }>
   mailObservation(attempt: JournalMailAttempt): Promise<JournalMailObservation>
   itemDetail(itemId: string): Promise<AgentJournalRenderItem | null>
   /** The account the item's turn launched under; undefined when the item has no turn or it was not recorded. */
@@ -67,6 +72,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
     compareSubmissions: boolean
   ): Promise<JournalForkBoundary>
   savedContent(): Promise<JournalSavedContent>
+  continuationTranscript(input: ContinuationTranscript): Promise<AgentSessionContinuationContext>
   conversationOutline(budgetBytes: number): Promise<AgentSessionConversationOutline>
   requestFailure(kind: JournalRequestMark['kind'], id: string): Promise<AgentJournalSnapshot>
   runningRequest(
@@ -76,6 +82,7 @@ export type JournalSqlReads = AgentSessionJournalReads & {
   rewindTarget(itemId: string): Promise<JournalRewindTarget>
   rewindCut(target: JournalRewindSelection): Promise<JournalRewindCut | null>
   namingPrompt(hostStartedAt?: number): Promise<string>
+  turnContinuation(turnItemIds: readonly string[]): Promise<AgentJournalSubmission | null>
   automationRun(messageId: string, inputIds: readonly string[]): Promise<AgentJournalSnapshot>
   /** Where a bot chat's person messages after `after` came from (all when null), never the rows. */
   botMemorySources(after: BotMemoryAfter): Promise<BotMemorySources>

@@ -1,4 +1,4 @@
-import type { OrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import type { OrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { OrchestrationStore } from '../orchestration-store'
 import type { RunRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'

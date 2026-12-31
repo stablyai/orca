@@ -13,13 +13,13 @@ import { ListRow } from '../components/list/ListGroup'
 import { useHostProfile } from '../host-catalog/use-host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { canUpdateOrcaFromPhone } from '../host-descriptors/host-orca-update-support'
-import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
-import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
+import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { WorkspaceServerContext } from '../worktree/execution-hosts/workspace-server-context'
 
-export type HostUpdateNoticeTarget = {
+type HostUpdateNoticeTarget = {
   /** "Update Orca on <name>": the computer, or the server a workspace runs on. */
   name: string
   /** Opens the update sheet, or Edit computer's steps; null for a server the computer updates. */

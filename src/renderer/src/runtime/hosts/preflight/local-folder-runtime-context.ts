@@ -1,10 +1,10 @@
 import type { AppState } from '@/store/types'
-import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '../../../../../shared/execution-host/project-runtime-legacy-migration'
+import { deriveGlobalWindowsRuntimeDefaultFromLegacySettings } from '#shared/execution-host/project-runtime-legacy-migration'
 import {
   resolveProjectExecutionRuntime,
   type ProjectExecutionRuntimeResolution
-} from '../../../../../shared/execution-host/project-execution-runtime'
-import { localMultiRepoFolderRuntimePreference } from '../../../../../shared/folder-workspaces/folder-workspace-runtime-preference'
+} from '#shared/execution-host/project-execution-runtime'
+import { localMultiRepoFolderRuntimePreference } from '#shared/folder-workspaces/folder-workspace-runtime-preference'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getProjectRuntimeFolder } from '../wsl/local-project-runtime-workspace'
 import type { LocalProjectRuntimeWslContext } from './local-preflight-context-cache'

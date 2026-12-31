@@ -10,7 +10,7 @@ import {
 } from './claude-relay-continuation'
 
 /** Recorded with each Claude relay; this build reattaches it. */
-export const CLAUDE_RELAY_AGENT = 'claude-code'
+const CLAUDE_RELAY_AGENT = 'claude-code'
 registerReattachableProviderRelayAgent(CLAUDE_RELAY_AGENT, { provider: 'claude' })
 
 const SESSION = [['session_id']]
@@ -18,11 +18,7 @@ const TASK = [['task_id']]
 const subtype = (is: string) => ({ path: ['subtype'], is })
 const state = (is: string) => ({ path: ['state'], is })
 
-/**
- * What the open app's idle stop counts for Claude: the running turn (from Claude's own session
- * state, closed by its result too) and every background task the agent reports, from its start
- * until its end, also after the turn. Keys: `turn` [session_id], `task` [task_id].
- */
+/** Count turns by session_id and background tasks by task_id, even after their turn ends. */
 export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
   agent: CLAUDE_RELAY_AGENT,
   ackFloor: claudeRelayAckFloor,
@@ -44,6 +40,15 @@ export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
       when: [subtype('session_state_changed'), state('idle')],
       key: [SESSION]
     },
+    // Queued turns can skip the running state, and older CLIs emit only the per-turn init.
+    {
+      group: 'turn',
+      name: 'command_lifecycle',
+      effect: 'start',
+      when: [state('started')],
+      key: [SESSION]
+    },
+    { group: 'turn', name: 'system', effect: 'start', when: [subtype('init')], key: [SESSION] },
     { group: 'turn', name: 'result', effect: 'end', key: [SESSION] },
     {
       group: 'task',
@@ -80,9 +85,12 @@ export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
 /** Background tasks open when the last app let go, and those that ended since, from an attach. */
 export function claudeRelayAttachTaskIds(
   attach: Pick<ProviderRelayAttachResult, 'openWork' | 'endedWork'> | null
-): string[] {
-  const work = [...(attach?.openWork?.task ?? []), ...(attach?.endedWork?.task ?? [])]
-  return [...new Set(work.flatMap(([id]) => id ?? []))]
+): { taskIds: string[]; endedTaskIds: string[] } {
+  const open = (attach?.openWork?.task ?? []).flatMap(([id]) => id ?? [])
+  // A list can name a task again after leaving it out, and the daemon keeps both.
+  const ended = (attach?.endedWork?.task ?? []).flatMap(([id]) => id ?? [])
+  const endedTaskIds = ended.filter((id) => !open.includes(id))
+  return { taskIds: [...new Set([...open, ...endedTaskIds])], endedTaskIds }
 }
 
 /** The chat's open work for a detached idle stop, keyed as `CLAUDE_RELAY_WORK_MARKERS` key it. */

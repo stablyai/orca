@@ -1,14 +1,14 @@
 import { TerminalEventStreamIds } from '../frames/terminal-event-stream-ids'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   recordE2eRemoteStreamFrame,
   recordE2eRemoteTransportSubscribe,
@@ -25,6 +25,7 @@ import {
   refreshRuntimeEnvironmentsAfterPairingChange,
   runtimeEnvironmentPairingChangedError
 } from '../../../rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { serverTooOldError } from '@/runtime/rpc/compatibility/too-old-servers'
 import { translate } from '@/i18n/i18n'
 
 const remoteConnectionClosed = (): string =>
@@ -45,7 +46,7 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
   protected nextSnapshotRequestId = 1
 
   constructor(
-    protected readonly environmentId: string,
+    readonly environmentId: string,
     private readonly releaseIfCurrent: (
       environmentId: string,
       multiplexer: RemoteRuntimeTerminalMultiplexerBase
@@ -71,6 +72,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
 
   closeForEnvironmentReplacement(): void {
     this.handleClose('Runtime environment pairing changed.')
+  }
+
+  /** Recoverable: the panes stay and attach again once the updated server answers. */
+  closeForRefusedServer(): void {
+    // Why first: a pane still attaching parks on this error, but gives up on the translated close message.
+    const refusal = serverTooOldError(this.environmentId)
+    if (refusal) {
+      this.readyRejecter?.(refusal)
+    }
+    this.handleClose()
   }
 
   closeForEnvironmentRetirement(): void {
@@ -110,6 +121,10 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     ) {
       return Promise.reject(runtimeEnvironmentPairingChangedError())
     }
+    const refusal = serverTooOldError(this.environmentId)
+    if (refusal) {
+      return Promise.reject(refusal)
+    }
     if (this.ready && this.subscription) {
       return Promise.resolve()
     }
@@ -119,13 +134,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     const connectPromise = new Promise<void>((resolve, reject) => {
       this.readyResolver = resolve
       this.readyRejecter = reject
+      const previewTerminal = window.api.runtimeEnvironments.previewOnly
+        ? this.streams.values().next().value?.terminal
+        : undefined
       recordE2eRemoteTransportSubscribe()
       void window.api.runtimeEnvironments
         .subscribe(
           {
             selector: this.environmentId,
             method: 'terminal.multiplex',
-            params: {},
+            params: previewTerminal ? { previewTerminal } : {},
             timeoutMs: 15_000,
             expectedEnvironmentPairingRevision: this.environmentRevision
           },

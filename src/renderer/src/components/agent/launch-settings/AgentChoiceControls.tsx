@@ -48,7 +48,7 @@ function translatedCatalogLabel(
     : english
 }
 
-export type AgentChoiceControlsProps = {
+type AgentChoiceControlsProps = {
   agent: TuiAgent | null | undefined
   value: AgentDedicatedChoices | undefined
   disabled?: boolean

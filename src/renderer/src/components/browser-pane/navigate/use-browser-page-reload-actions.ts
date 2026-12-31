@@ -1,8 +1,8 @@
-import type { BrowserPageInitializationAction } from '../../../../../shared/browser/client-hosting/browser-page-initialization-action'
+import type { BrowserPageInitializationAction } from '#shared/browser/client-hosting/browser-page-initialization-action'
 import { useCallback, useMemo, useState, type MutableRefObject } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useBrowserReloadControlLabels } from './use-browser-reload-control-labels'
-import type { BrowserPage as BrowserPageState } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage as BrowserPageState } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   type BrowserReloadTrigger,
   reloadBrowserPageWebview,

@@ -76,7 +76,12 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
   botPaused: '{{bot}} is paused, so Orca skipped this run.',
   earlierRunQueued:
     'An earlier scheduled run was still waiting to start, so Orca skipped this one.',
+  mailSenderNotConfirmed:
+    "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
+  chatMoveInProgress: 'This chat is being moved. No message was sent.',
   sessionBusy: 'Session busy',
+  gitIndexLocked:
+    "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
   precheckDidNotExit: 'Precheck did not exit within {{seconds}} s.',
   newWorkspaceDidNotStart: 'The new workspace and its agent did not start within {{seconds}} s.',
   chatDidNotTakeRun: "The agent's chat did not take this run within {{seconds}} s.",

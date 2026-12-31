@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
+import { text } from 'node:stream/consumers'
 import { afterEach, expect, it, vi } from 'vitest'
 import {
   completeAntigravityChatSignIn,
@@ -68,3 +69,36 @@ it('delivers the Google verification URL only to the client that started the sig
   })
   expect(otherClient?.verificationUrl).toBeUndefined()
 })
+
+it.each([
+  ['  1. Personal', '1', '1\n'],
+  ['  1. Personal\n  2. Team', '2', ''],
+  ['  1. Personal\n  2. Team', '1', '']
+])(
+  'answers only a sole matching plan in a split prompt (%s, 1-%s)',
+  async (menu, count, answer) => {
+    const proc = fakeAgy()
+    agy.queue = [proc]
+    const owner = 'plan-owner'
+    const { flowId } = startAntigravityChatSignIn(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: () => {} },
+      owner
+    )
+    await vi.waitFor(() => expect(agy.queue).toHaveLength(0))
+    proc.stdout.write(`${LINK}\n`)
+    await completeAntigravityChatSignIn(owner, flowId, 'cd-one')
+    proc.stdout.write(`Select a plan for test@example.invalid:\n${menu}\nEnter plan number (1-`)
+    proc.stdout.write(count)
+    const early = proc.stdin.writableEnded
+    proc.stdout.write(', or q to cancel): ')
+    proc.emit('close', answer ? 0 : 1, null)
+    await vi.waitFor(() =>
+      expect(readAntigravityChatSignInStatus(owner).flow?.phase).toBe(
+        answer ? 'signedIn' : 'failed'
+      )
+    )
+    expect(early).toBe(false)
+    expect(proc.stdin.writableEnded).toBe(true)
+    expect(await text(proc.stdin)).toBe(`cd-one\n${answer}`)
+  }
+)

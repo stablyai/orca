@@ -6,6 +6,7 @@
 
 import type { BotAgent } from '../../../shared/bot-types'
 import {
+  BOT_RULES_IN_OPENING,
   formatBotRulesText,
   formatBotRulesUpdate
 } from '../../../shared/bots/turns/bot-rules-update-text'
@@ -191,7 +192,9 @@ export async function withBotRulesUpdate(
   plan: StructuredAgentSessionTurnContextPlan | null,
   keep: (rules: BotTurnRules, sent?: boolean) => void,
   copies: BotRulesCopies = NO_BOT_RULES_COPIES,
-  sessionId = ''
+  sessionId = '',
+  /** The key of the rules a compaction just brought back with the opening instructions. */
+  broughtBack?: string
 ): Promise<StructuredAgentSessionTurnContextPlan | null> {
   const moved = held !== undefined && held !== known.recorded
   const rules = moved ? { ...known, held, recorded: held } : known
@@ -203,10 +206,23 @@ export async function withBotRulesUpdate(
   if (!send && rules.recorded === key) {
     return plan
   }
-  const update = send ? await rulesUpdateText(rules, copies, sessionId) : null
+  const codex = rules.agent === 'codex'
+  const inOpening = codex && rules.held === null && broughtBack === key
+  const update = send
+    ? inOpening
+      ? BOT_RULES_IN_OPENING
+      : await rulesUpdateText(rules, copies, sessionId)
+    : null
+  const withRules = (text?: string) => [update, text].filter(Boolean).join('\n\n')
+  // Codex keeps every message through a compaction, but only the last standing instructions.
+  const standing =
+    codex && update
+      ? { rest: plan?.text ?? '', ...plan?.standing, rules: update }
+      : plan?.standing && { ...plan.standing, rest: withRules(plan.standing.rest) }
   return {
     ...plan,
-    text: [...(update ? [update] : []), ...(plan?.text ? [plan.text] : [])].join('\n\n'),
+    text: withRules(plan?.text),
+    ...(standing ? { standing } : {}),
     instructionsKey: key,
     given: (receipt) => {
       plan?.given(receipt)
@@ -229,7 +245,7 @@ export function botOrcaRulesTurn(
 ) {
   return (
     sessionId: string,
-    entry: { botId: string; orcaRules: BotTurnRules },
+    entry: { botId: string; orcaRules: BotTurnRules; recovery?: { rules?: string } | null },
     held: string | null | undefined,
     plan: StructuredAgentSessionTurnContextPlan | null,
     id?: string
@@ -250,6 +266,7 @@ export function botOrcaRulesTurn(
         }
       },
       copies,
-      sessionId
+      sessionId,
+      entry.recovery?.rules
     )
 }

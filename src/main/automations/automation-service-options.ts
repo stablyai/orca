@@ -1,6 +1,6 @@
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { PublishAutomationsChanged } from '../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { PublishAutomationsChanged } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { BotPrecheckHomeOf, BotPrecheckRefusal } from './dispatch/bot-automation-precheck-env'
 import type * as Launch from './launch/automation-launch'
 import type { AutomationRunTerminalObserver } from './observation/run-completion-watcher'
@@ -23,6 +23,7 @@ export type AutomationServiceOptions = {
   chatDispatcher?: Launch.AutomationLauncher
   terminalObserver?: AutomationRunTerminalObserver
   isHostQuitting?: () => boolean
+  pendingQuitResume?: () => Promise<void> | undefined
   onAutomationsChanged?: PublishAutomationsChanged
   runTerminalRetention?: (service: AutomationService) => RunTerminalRetention
 }

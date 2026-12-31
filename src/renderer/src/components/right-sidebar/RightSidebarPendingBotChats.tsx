@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 const BotChatsTab = lazyWithRetry(
   () => import('../bots/chats/BotChatsPanel').then((module) => ({ default: module.BotChatsTab })),

@@ -1,22 +1,19 @@
 import { translate } from '@/i18n/i18n'
-import type {
-  WindowClaim,
-  WindowOwnershipSnapshot
-} from '../../../../../shared/window-ownership/window-claims'
+import type { WindowClaim, WindowOwnershipSnapshot } from '#shared/window-ownership/window-claims'
 import {
   indexWindowClaims,
   type WindowClaimIndex
-} from '../../../../../shared/window-ownership/window-claim-conflicts'
+} from '#shared/window-ownership/window-claim-conflicts'
 import {
   isUnsupportedMoveItem,
   planWindowMoveDestinations,
   type WindowMovePlanInput
-} from '../../../../../shared/window-ownership/window-move-planner'
+} from '#shared/window-ownership/window-move-planner'
 import type {
   ClaimResult,
   WindowMoveDestination,
   WindowMoveDestinationsResult
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { formatRendererWindowClaimsOverflow } from './describe-window-claim'
 import { formatWindowLabelFromSnapshot } from './window-label-format'
 import { canMoveBetweenWindows } from './window-ownership-identity'

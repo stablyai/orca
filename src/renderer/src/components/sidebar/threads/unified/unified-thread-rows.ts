@@ -69,6 +69,12 @@ const MAX_THREADS = 6
 export const workspaceRowKey = (worktree: Worktree) =>
   `workspace:${getWorktreeHostIdentity(worktree)}`
 
+/** Whether the heading stands for another copy of the workspace's project, such as one on C:. */
+export const isUnderAnotherCopy = (
+  heading: Pick<ThreadListHeading, 'repo'> | undefined,
+  { repoId }: Worktree
+): boolean => heading?.repo !== undefined && heading.repo.id !== repoId
+
 /** The first six, and past them any thread with something to say and the one in front. */
 function capThreads(
   threads: readonly SidebarThread[],
@@ -133,6 +139,8 @@ export function buildThreadListRows(
     frontKey: string | undefined
     /** Of the workspaces without a thread, those that get a row of their own. */
     shownWorkspaces: ReadonlySet<Worktree>
+    /** Offline WSL workspaces that get a row where another copy of their project has the heading. */
+    offlineCopies: readonly Worktree[]
     present?: (row: SidebarThread) => SidebarThread
     live: ReadonlyMap<string, SidebarThread>
     arranged: ReturnType<typeof arrangeThreadListProjects> | null
@@ -160,9 +168,12 @@ export function buildThreadListRows(
       addLine({ kind: 'pending', key: `pending:${creation.creationId}`, ...creation })
     }
   }
-  const addWorkspaces = (workspaces: readonly Worktree[]): void => {
+  const addWorkspaces = (workspaces: readonly Worktree[], heading?: ThreadListHeading): void => {
     for (const worktree of workspaces) {
-      if (args.shownWorkspaces.has(worktree)) {
+      if (
+        args.shownWorkspaces.has(worktree) ||
+        (isUnderAnotherCopy(heading, worktree) && args.offlineCopies.includes(worktree))
+      ) {
         addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
       }
     }
@@ -200,7 +211,7 @@ export function buildThreadListRows(
     }
     addPending(pending)
     addCappedThreads(ordered, `${heading.key}:more`)
-    addWorkspaces(workspaces)
+    addWorkspaces(workspaces, heading)
     return true
   }
 

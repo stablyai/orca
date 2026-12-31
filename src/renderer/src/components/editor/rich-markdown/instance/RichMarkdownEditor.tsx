@@ -13,6 +13,10 @@ import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
 import { RichMarkdownEditorSurface } from './RichMarkdownEditorSurface'
+import {
+  RichMarkdownPageStarters,
+  useRichMarkdownPageStartersVisible
+} from './RichMarkdownPageStarters'
 import { useRichMarkdownEditorInstance } from './useRichMarkdownEditorInstance'
 import { useRichMarkdownMenuController } from '../commands/useRichMarkdownMenuController'
 import { useRichMarkdownProgrammaticSync } from './useRichMarkdownProgrammaticSync'
@@ -43,12 +47,15 @@ export default function RichMarkdownEditor({
   viewStateId,
   content,
   filePath,
+  relativePath,
   worktreeId,
   externalSshTargetId,
   runtimeEnvironmentId,
   operationProvenance,
   scrollCacheKey,
+  isEmptyUntitledPageCandidate = false,
   onContentChange,
+  onApplyRawMarkdownDocument,
   onDirtyStateHint,
   onSave,
   onOpenDocLink,
@@ -90,6 +97,8 @@ export default function RichMarkdownEditor({
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const menu = useRichMarkdownMenuController({ markdownDocuments })
   const isMac = navigator.userAgent.includes('Mac')
+  // Admit empty-page mode once on mount so the view keeps its page canvas across its own rename.
+  const [pageTitleMode] = useState(() => isEmptyUntitledPageCandidate && content === '')
   const lastCommittedMarkdownRef = useRef(content)
   // Keep raw source and canonical baselines for three-way reconciliation that preserves untouched formatting.
   const originalSourceRef = useRef(content)
@@ -140,14 +149,17 @@ export default function RichMarkdownEditor({
     scrollContainerRef
   )
 
-  const reconcileRoundTripRef = useRichMarkdownReconcileRoundTrip({
-    codec,
-    htmlSuperscriptLinkContext,
+  const fileOwner = {
     filePath,
     externalSshTargetId,
     runtimeEnvironmentId,
     worktreeId,
     worktreeRoot
+  }
+  const reconcileRoundTripRef = useRichMarkdownReconcileRoundTrip({
+    codec,
+    htmlSuperscriptLinkContext,
+    ...fileOwner
   })
 
   const {
@@ -178,6 +190,7 @@ export default function RichMarkdownEditor({
     runtimeEnvironmentId,
     isMac,
     richMarkdownSpellcheckEnabled,
+    pageTitleMode,
     runtimeTarget,
     activateMarkdownLink,
     rootRef,
@@ -254,6 +267,7 @@ export default function RichMarkdownEditor({
     selector: (snapshot) =>
       getSelectedHtmlSuperscriptLinkStatus(snapshot.editor, htmlSuperscriptLinkContext)
   })
+  const pageStartersVisible = useRichMarkdownPageStartersVisible(editor, pageTitleMode)
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
@@ -341,6 +355,7 @@ export default function RichMarkdownEditor({
 
   return (
     <RichMarkdownEditorSurface
+      scrollCacheKey={scrollCacheKey}
       commentOwner={commentOwner}
       editor={editor}
       editorFontZoomLevel={editorFontZoomLevel}
@@ -350,6 +365,19 @@ export default function RichMarkdownEditor({
       scrollContainerRef={scrollContainerRef}
       scrollContainerCallbackRef={bindContainer}
       headerSlot={headerSlot}
+      hasPageStarters={pageStartersVisible}
+      pageStartersSlot={
+        pageTitleMode ? (
+          <RichMarkdownPageStarters
+            editor={editor}
+            codec={codec}
+            visible={pageStartersVisible}
+            owner={{ ...fileOwner, fileId, relativePath, operationProvenance }}
+            flushPendingSerialization={flushPendingSerialization}
+            onApplyRawMarkdownDocument={onApplyRawMarkdownDocument}
+          />
+        ) : null
+      }
       reviewRailExpanded={review.reviewRailExpanded}
       reviewRailVisible={review.reviewRailVisible}
       notePositions={review.notePositions}

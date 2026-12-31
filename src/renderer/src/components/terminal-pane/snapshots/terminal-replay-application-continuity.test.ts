@@ -4,7 +4,7 @@ import {
   buildParityMainBufferSnapshot,
   createRendererParityTerminal,
   writeToTerminal
-} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+} from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { isTerminalOnAlternateScreen } from '@/lib/pane-manager/terminal-output/terminal-output-screen'
 import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { buildMainModelSnapshotReplayWrites } from './terminal-snapshot-replay-paint'
