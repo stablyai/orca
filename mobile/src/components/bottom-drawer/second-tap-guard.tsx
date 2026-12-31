@@ -1,5 +1,14 @@
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { View, type StyleProp, type ViewStyle } from 'react-native'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
+import { View } from 'react-native'
+import { pressLandedAt } from '../../platform/repeat-tap'
 import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
 
@@ -25,8 +34,52 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
- *  `covered` still counts everything up to where it stood. */
+/** Rests a bar's buttons for as long as a double tap takes. A finger that came down before then was meant for
+ *  what they did before, however late it lifts. */
+export function useTapRest() {
+  const until = useRef(0)
+  const rest = useCallback(() => {
+    until.current = performance.now() + SECOND_TAP_MS
+  }, [])
+  const isResting = useCallback(() => pressLandedAt() < until.current, [])
+  return { rest, isResting }
+}
+
+/** For what can take another's place, such as an approval, or change its words: whether this press, or key,
+ *  began with what it `shows` up long enough to be read. */
+export function useReadBeforePress(shows = '', ms = SECOND_TAP_MS): () => boolean {
+  const shownAt = useRef(Infinity)
+  useLayoutEffect(() => {
+    shownAt.current = Infinity
+    // The frame that draws it, which on a slow phone is late.
+    const frame = requestAnimationFrame(() => (shownAt.current = performance.now()))
+    return () => cancelAnimationFrame(frame)
+  }, [shows])
+  return useCallback(() => pressLandedAt() - shownAt.current >= ms, [ms])
+}
+
+/** For a message box that a question's card stands in for: whether it was back as this press began. Its Send
+ *  comes back where the card's own was and looks the same, which a finger on its way there is slow to notice. */
+export const useBoxWasBack = (hidden: boolean): (() => boolean) =>
+  useReadBeforePress(String(hidden), 700)
+
+/** For buttons that change what they do in place, such as Save into Overwrite: a tap right after a press, or
+ *  right after `action` changed, was meant for what they did before. */
+export function usePressOnce(action: string | undefined) {
+  const { rest, isResting } = useTapRest()
+  useLayoutEffect(() => rest, [action, rest])
+  return (press: () => void) => () => {
+    const ignored = isResting()
+    // An ignored tap counts too, so a hand that keeps tapping presses nothing.
+    rest()
+    if (!ignored) {
+      press()
+    }
+  }
+}
+
+/** A tap can beat a rising sheet to its place, or come down on its top row just as it shrinks: `covered`
+ *  counts all it will take up, and for a moment all it did. */
 export function useShrinkingSheet() {
   const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
   return useMemo(() => {
@@ -43,10 +96,9 @@ export function useShrinkingSheet() {
         current.height = height
       },
       covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
-        isRecent() &&
         Math.abs(fromCenter) <= last.current.width / 2 &&
         overFoot >= 0 &&
-        overFoot <= last.current.stood
+        overFoot <= (isRecent() ? last.current.stood : last.current.height)
     }
   }, [])
 }
@@ -78,24 +130,4 @@ export function SecondTapCover({
       }}
     />
   ) : null
-}
-
-/** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */
-export function RisenSheetRows({
-  style,
-  children
-}: {
-  style?: StyleProp<ViewStyle>
-  children: ReactNode
-}) {
-  const [risen, setRisen] = useState(false)
-  useEffect(() => {
-    const timer = setTimeout(() => setRisen(true), SECOND_TAP_MS)
-    return () => clearTimeout(timer)
-  }, [])
-  return (
-    <View style={style} pointerEvents={risen ? undefined : 'none'}>
-      {children}
-    </View>
-  )
 }

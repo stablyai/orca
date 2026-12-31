@@ -39,11 +39,11 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   bash: ['.sh', '.bash', '']
 }
 
-const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
-  '.mjs': ['.mjs', '.mts', '.d.mts'],
-  '.cjs': ['.cjs', '.cts', '.d.cts'],
-  '.js': ['.js', '.ts', '.tsx', '.d.ts'],
-  '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
+const ES_SUFFIX_SUBSTITUTIONS: Record<string, { sources: string[]; fallback: string[] }> = {
+  '.mjs': { sources: ['.mts'], fallback: ['.d.mts'] },
+  '.cjs': { sources: ['.cts'], fallback: ['.d.cts'] },
+  '.js': { sources: ['.ts', '.tsx'], fallback: ['.d.ts'] },
+  '.jsx': { sources: ['.tsx'], fallback: ['.ts', '.d.ts'] }
 }
 
 export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
@@ -161,20 +161,31 @@ export function buildEcmascriptIndexCandidates(directory: string): string[] {
 }
 
 /** Expands a normalized worktree-relative base path into ordered TS/JS candidate file paths. */
-export function buildEcmascriptCandidatesForBase(resolvedBase: string): string[] {
+export function buildEcmascriptCandidatesForBase(
+  resolvedBase: string,
+  importerPath = ''
+): string[] {
   const suffixMatch = /\.(mjs|cjs|jsx|js)$/i.exec(resolvedBase)
   if (suffixMatch) {
     const ext = suffixMatch[0].toLowerCase()
     const stem = resolvedBase.slice(0, -ext.length)
-    const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
-    const result = [resolvedBase]
-    for (const sub of substitutions) {
-      const candidate = `${stem}${sub}`
-      if (!result.includes(candidate)) {
-        result.push(candidate)
+    const { sources, fallback } = ES_SUFFIX_SUBSTITUTIONS[ext]
+    const preferSource = /\.(?:tsx?|[mc]ts)$/i.test(importerPath)
+    const preferred: string[] = []
+    const remaining = suffixMatch[0] === ext ? [resolvedBase] : [resolvedBase, stem + ext]
+    for (const suffix of sources) {
+      const candidate = stem + suffix
+      // For entry.d.js, entry.d.ts is a declaration for entry.js but entry.d.tsx can be its source.
+      if (preferSource && !/\.d\.[mc]?ts$/i.test(candidate)) {
+        preferred.push(candidate)
+      } else {
+        remaining.push(candidate)
       }
     }
-    return result
+    return preferred.concat(
+      remaining,
+      fallback.map((suffix) => stem + suffix)
+    )
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -212,12 +223,16 @@ export function buildRelativeImportCandidates(
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
       : resolvePosixRelativeSpecifier(currentDirParts, specifier)
 
+  // A dots-only Python import may name the workspace package itself.
+  if (family === 'python' && resolvedBase === '') {
+    return passive ? ['__init__.py'] : ['__init__.py', '__init__.pyi']
+  }
   if (!resolvedBase) {
     return []
   }
 
   if (family === 'ecmascript') {
-    return buildEcmascriptCandidatesForBase(resolvedBase)
+    return buildEcmascriptCandidatesForBase(resolvedBase, normalizedCurrent)
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
@@ -273,7 +288,7 @@ function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: strin
       }
     }
   }
-  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : null
+  return stack.length > 0 ? normalizePosixUnderRoot(stack.join('/')) : ''
 }
 
 /** Joins a worktree root (POSIX or Windows) with a worktree-relative POSIX path. */

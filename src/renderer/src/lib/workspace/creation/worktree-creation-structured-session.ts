@@ -32,6 +32,7 @@ import {
   capturePendingCreationQueuedChatMessages
 } from '@/lib/workspace/creation/worktree-creation-queued-chat-messages'
 import { nativeChatComposerHasUserContent } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 export type WorktreeCreationStructuredSessionResult = {
   accepted: boolean
@@ -273,7 +274,8 @@ export async function launchStructuredWorktreeSession(
       !reached &&
       plan.prompt &&
       layoutRefused &&
-      !needsChat()
+      !needsChat() &&
+      isTuiAgent(agent)
     ) {
       if (abandoned.signal.aborted || isCancelled()) {
         launch.cancel()

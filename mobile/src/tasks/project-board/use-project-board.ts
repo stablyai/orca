@@ -59,6 +59,7 @@ export function useProjectBoard(
     clearActiveGitHubProject,
     loadGitHubProjects,
     loadGitHubProjectTable,
+    retryGitHubProjectPick,
     selectGitHubProject
   } = loading
   const pending = state.pendingGitHubProjectViewSelection
@@ -86,8 +87,11 @@ export function useProjectBoard(
 
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
-    return Promise.all([refreshTasks(), loadActiveGitHubProject()])
-  }, [loadActiveGitHubProject, refreshTasks])
+    return Promise.all([
+      refreshTasks(),
+      activeGitHubProject ? loadActiveGitHubProject() : retryGitHubProjectPick()
+    ])
+  }, [activeGitHubProject, loadActiveGitHubProject, refreshTasks, retryGitHubProjectPick])
   const [pullingBoard, pullBoard] = useAskedRefresh(refreshGitHubProject)
 
   useEffect(() => {
@@ -150,6 +154,7 @@ type NotForSheets =
   | 'collapsedGitHubProjectGroups'
   | 'loadGitHubProjectTable'
   | 'loadGitHubProjectViews'
+  | 'retryGitHubProjectPick'
   | 'setGithubProjectHiddenFieldIdsByView'
   | 'setGithubProjectPartialFailures'
   | 'setGithubProjectPasteBusy'

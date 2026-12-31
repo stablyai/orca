@@ -135,13 +135,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
         surface="security"
         className="max-w-md sm:max-w-md"
         showCloseButton={false}
-        // It can open while someone types, so no key may land on an answer.
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          if (event.currentTarget instanceof HTMLElement) {
-            event.currentTarget.focus()
-          }
-        }}
+        initialFocus="dialog"
         onCloseAutoFocus={() => returnFocusFromBody(composerField)}
       >
         <DialogHeader>

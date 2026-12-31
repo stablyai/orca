@@ -24,6 +24,7 @@ export function NewWorkspaceComposerDialog({
     <Dialog open onOpenChange={(open) => !open && onDismiss()}>
       <DialogContent
         ref={dialogRef}
+        data-unsaved-draft={hasUnsavedDraft || undefined}
         className="flex max-h-[min(85vh,720px)] flex-col overflow-hidden sm:max-w-lg"
         onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onEscapeKeyDown={(event) => {

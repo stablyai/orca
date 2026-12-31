@@ -116,6 +116,15 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
   }
+  // Keep the launcher's Windows job dependencies off unrelated workers' startup paths.
+  if (
+    normalizedId.endsWith('/windows-job-suspended-child.ts') ||
+    normalizedId.endsWith('/windows-kill-on-close-job.ts') ||
+    normalizedId.endsWith('/provider-child.ts') ||
+    normalizedId.endsWith('/runtime-listener-delivery.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-job`
+  }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
@@ -189,6 +198,14 @@ export function classifyMainBuildModule(
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+  }
+  // Pure history-depth/seam helpers shared by packed-backend and node-daemon-emulation:
+  // place above TERMINAL_EMULATION_CHUNK (55.5) so packed-backend never pulls @xterm/headless at boot.
+  if (
+    normalizedId.endsWith('/src/main/daemon/history/restoration/terminal-history-depth.ts') ||
+    normalizedId.endsWith('/src/main/daemon/history/restoration/normal-buffer-seam.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
   }
   if (
     sets.terminalEmulationIds.has(id) &&

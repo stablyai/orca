@@ -25,6 +25,8 @@ export type NativeChatTranscriptSlotsInput = {
   turnKeys: readonly (string | undefined)[]
   /** The turn with only its tail loaded, so its rows cannot prove it quiet. */
   partialTurnKey?: string
+  /** An ended turn whose start is not loaded: folded, with no bar until its record loads. */
+  cutTurnKey?: string
   /** The current turn owns the running clock and live rows; undefined before a turn opens. */
   liveTurnKey: string | undefined
   receipts: ReadonlyMap<string, NativeChatResolvedPrompt>

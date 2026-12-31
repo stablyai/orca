@@ -1,4 +1,7 @@
-import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
+import {
+  recoverConfirmedMacPrimaries,
+  withoutEndedKeptMacPrimaries
+} from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import * as localProviderListeners from '../../../providers/pty/local-provider-listeners'
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
@@ -26,7 +29,7 @@ export const restartDaemon = (
   restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
 
 async function runRestartDaemon(
-  options: restartState.RestartOptions
+  requested: restartState.RestartOptions
 ): Promise<restartState.RestartDaemonResult> {
   const startLifecycleEpoch = daemonState.getDaemonLifecycleEpoch()
   const startShutdownSeq = daemonState.getFullDaemonShutdownSeq()
@@ -38,6 +41,11 @@ async function runRestartDaemon(
     if (isRestartCanceled()) {
       throw new Error('Daemon restart canceled during shutdown')
     }
+  }
+  const options = {
+    ...requested,
+    confirmedRetired:
+      requested.confirmedRetired && (await withoutEndedKeptMacPrimaries(requested.confirmedRetired))
   }
   if (options.relayOnly) {
     return deferred.retryRelayRestart(
@@ -65,6 +73,7 @@ async function runRestartDaemon(
     return preparation
   }
   const { started, deferredKills, retired } = preparation
+  let { preserved } = preparation
   const currentSpawner = daemonState.getDaemonSpawner()
   const currentAdapter = daemonState.getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
@@ -137,7 +146,7 @@ async function runRestartDaemon(
   if (started && !adopted) {
     const { failure } = await cleanupRelay()
     assertActive()
-    return { status: failure ?? 'restarted', killedCount: deferredKills }
+    return { status: failure ?? 'restarted', killedCount: deferredKills, preserved }
   }
   const sharedPrimary = adopted || handle?.inheritedSessions
   const recoveryNonce =
@@ -163,6 +172,7 @@ async function runRestartDaemon(
   const recovery = confirmed
     ? await recoverConfirmedMacPrimaries(runtimeDir, confirmed, isRestartCanceled, expectedOwner)
     : undefined
+  preserved ??= recovery?.preserved
   assertActive()
   // Check for a concurrent fresh owner before resetting throttle state.
   await restartState.assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
@@ -296,7 +306,8 @@ async function runRestartDaemon(
         killedCount +
         fallbackKilledCount +
         (primaryCleanup.killedRelayCount ?? 0) +
-        relayCleanup.killedCount
+        relayCleanup.killedCount,
+      preserved
     }
   } finally {
     if (!committed) {

@@ -106,6 +106,13 @@ async function launchCustomChatInWorkspace(
   return 'reported-failure'
 }
 
+function notifyCreatedTerminalTab(
+  options: MobileSessionTerminalCreateOptions | undefined,
+  tab: MobileSessionTab
+): void {
+  options?.onTerminalTab?.(tab.id, tab.type === 'terminal' ? tab.terminal : undefined)
+}
+
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const { worktreeId } = scope.route
   const { client, hostCapabilities } = scope.connection
@@ -279,6 +286,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (forkMessage) {
         reportFork(forkMessage)
       }
+      notifyCreatedTerminalTab(options, created)
       if (sourceFork || options?.terminalView) {
         scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
@@ -357,8 +365,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         return sourceOutcome('created')
       }
       if (made[0]) {
-        if (made.length === 1 && tabSwitchSeqRef.current === switchSeq) {
-          scope.selection.switchSessionTabRef.current?.(made[0])
+        if (!isCurrent()) {
+          return sourceOutcome('accepted')
+        }
+        if (made.length === 1) {
+          notifyCreatedTerminalTab(options, made[0])
+          if (tabSwitchSeqRef.current === switchSeq) {
+            scope.selection.switchSessionTabRef.current?.(made[0])
+          }
         }
         return sourceOutcome('created')
       }

@@ -33,6 +33,7 @@ const BLOCK = 64 * 1024
 
 export type MovedChatSource = {
   movedFrom: NonNullable<AgentSessionRecord['movedFrom']>
+  localCopy?: true
   file: ChatMoveFile
   path: string
   assets: IncomingAssets

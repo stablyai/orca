@@ -10,7 +10,8 @@ import {
   whoAsked,
   OWNER_ACTS_FOR,
   type AutomationTriggeredBy,
-  type BotRequestAsker
+  type BotRequestAsker,
+  type DispatchAsker
 } from '#shared/bots/access/bot-acts-for'
 import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 import { isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
@@ -24,6 +25,7 @@ import { ownerTypedActsFor, requestTurnAskedBy } from '../access/bot-request-ask
 import { originOf, requestsOriginPlace } from '../requests/bot-request-origin-place'
 import { requestTextOf } from '../requests/bot-request-text'
 import { carriedAskersOf, stampedPerson } from '../access/bot-stamped-askers'
+import { isRewordedMessage } from '../../native-chat/agent-session-wire/delivery/reworded-deliveries'
 import {
   botMessageTypist,
   typedAtHostAsStamped,
@@ -225,7 +227,7 @@ function teammatesCard(
 export function turnWriters(
   window: readonly AgentJournalRenderItem[],
   lookups: BotActingTurnLookups
-): readonly BotRequestAsker[] {
+): readonly DispatchAsker[] {
   const nobodyKnown: readonly BotRequestAsker[] = [{ kind: 'unknown' }]
   const writers = (item: AgentJournalRenderItem): readonly BotRequestAsker[] => {
     const { body } = item
@@ -252,7 +254,12 @@ export function turnWriters(
     }
   }
   return window.flatMap((item) => [
-    ...writers(item),
+    // Whoever reworded another's request is not the only one behind it.
+    ...writers(item).map((by) =>
+      item.body.kind === 'message' && isRewordedMessage(item.body)
+        ? { ...by, withOthers: true as const }
+        : by
+    ),
     ...carriedAskersOf(item.body, lookups.conversationWorkspaceId)
   ])
 }
