@@ -381,9 +381,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         rowMain
       )}
       {childDisclosure && archive && modelChip ? (
-        // Beside a model chip the button shares the time's place with the chevron, so hovering moves and covers nothing.
-        <span className="relative flex shrink-0 items-center gap-1">
-          <span className="flex can-hover:absolute can-hover:end-3 can-hover:z-10 can-hover:[&_button]:w-4">
+        // Beside a model chip the button keeps its own place before the time, so hovering moves and covers nothing.
+        <span className="isolate flex shrink-0 items-center">
+          {/* Its edge reaches over the time's empty side, which would take the click. */}
+          <span className="z-10 flex">
             <RowDoneButton running={archiveRunning} onArchive={archive} />
           </span>
           {childDisclosure}
