@@ -93,6 +93,8 @@ export type MountedBottomDrawerProps = {
   scrollResetKey?: string | null
   /** The content runs to the sheet's edges and under its grabber, e.g. a picture across the top. */
   edgeToEdge?: boolean
+  /** The whole width on a tablet too, for content that wants the room, e.g. a chart. */
+  fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
@@ -118,6 +120,7 @@ export function MountedBottomDrawer({
   scrollResetKey = null,
   dimsBackground = true,
   edgeToEdge = false,
+  fullWidth = false,
   footer,
   position
 }: MountedBottomDrawerProps) {
@@ -502,7 +505,7 @@ export function MountedBottomDrawer({
                   fillAvailable ? styles.drawerFill : null,
                   {
                     width: '100%',
-                    maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                    maxWidth: isWideLayout && !fullWidth ? modalMaxWidth : undefined,
                     maxHeight: sheetMaxHeight,
                     // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
                     height: fillHeight,
