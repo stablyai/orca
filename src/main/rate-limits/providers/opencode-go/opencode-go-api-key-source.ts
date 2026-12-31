@@ -7,6 +7,7 @@ import {
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import type { OpenCodeConsoleLogin } from '../../../foreign-sqlite-readers/opencode-go-credential-result'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
 import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import {
@@ -45,11 +46,9 @@ export type OpenCodeGoApiKeyResolution =
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
 
-export type OpenCodeConsoleLogin = { key: string; orgId?: string }
-
 export type OpenCodeCredentialDatabaseGoKeyRead =
-  | { status: 'found'; key: string }
   /** consoleLogin: the first OpenCode Console sign-in seen; callers try it after every Go key tier. */
+  | { status: 'found'; key: string; consoleLogin?: OpenCodeConsoleLogin }
   | { status: 'missing' | 'unreadable'; consoleLogin?: OpenCodeConsoleLogin }
 
 export function getOpenCodeAuthFilePath(
@@ -152,7 +151,8 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     const read = await readOpenCodeGoCredential(path)
     if (read.status === 'found') {
       if (read.integration === 'opencode-go') {
-        return { status: 'found', key: read.key }
+        consoleLogin ??= read.consoleLogin
+        return { status: 'found', key: read.key, ...(consoleLogin && { consoleLogin }) }
       }
       consoleLogin ??= { key: read.key, ...(read.orgId && { orgId: read.orgId }) }
     }
@@ -199,7 +199,7 @@ export async function resolveOpenCodeGoApiKey(input: {
   if (backend === 'v2') {
     const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
     if (fromDatabase.status === 'found') {
-      return { status: 'found', key: fromDatabase.key, tier: 'opencode-credential-database' }
+      return { ...fromDatabase, tier: 'opencode-credential-database' }
     }
     databaseUnreadable = fromDatabase.status === 'unreadable'
     consoleLogin = fromDatabase.consoleLogin

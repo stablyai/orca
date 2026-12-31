@@ -6,10 +6,10 @@ import type {
 } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   resolveOpenCodeGoApiKey,
-  type OpenCodeConsoleLogin,
   type OpenCodeGoApiKeyResolution
 } from './opencode-go-api-key-source'
 import { makeOpenCodeGoZenBalance, type OpenCodeGoUsageWindows } from './opencode-go-status-parsing'
+import type { OpenCodeConsoleLogin } from '../../../foreign-sqlite-readers/opencode-go-credential-result'
 import type { OpenCodeCredentialBackend } from '../../../opencode/accounts/opencode-credential-backend'
 import {
   fetchOpenCodeGoUsageWithApiKey,
@@ -230,7 +230,7 @@ export async function fetchOpenCodeGoUsage(
     return usageResult(outcome.windows, tier)
   }
   if (!hasCookie) {
-    // OpenCode 2 stops updating the key it imported from auth.json, so its own sign-in can be the live one.
+    // The Go key can be one OpenCode 2 imported long ago, while its own sign-in is the live one.
     const refused = outcome.kind === 'unauthorized' || outcome.kind === 'no-subscription'
     const consoleResult =
       refused && consoleLogin ? await fetchProvenConsoleUsage(input, consoleLogin) : null

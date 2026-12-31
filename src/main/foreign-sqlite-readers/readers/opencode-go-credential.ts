@@ -75,7 +75,7 @@ function consoleCredential(value: Record<string, unknown>): OpenCodeGoStoredCred
   })
 }
 
-/** Open only in a worker. A /connect Go key wins; otherwise the active OpenCode Console sign-in. */
+/** Open only in a worker. A /connect Go key comes first, with the active OpenCode Console sign-in. */
 export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStoredCredential {
   return readOpenCodeDatabase({
     dbPath,
@@ -83,6 +83,15 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
       if (!tableExists(db, 'credential')) {
         return MISSING
       }
+      // OpenCode's active connection is the first row in its order; legacy rows have no active flag.
+      const login = credentialValue(
+        db
+          .prepare(
+            `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 1`
+          )
+          .get(CONSOLE_INTEGRATION_ID)
+      )
+      const consoleLogin = login && consoleCredential(login)
       const goRows: unknown[] = db
         .prepare(
           `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 8`
@@ -95,22 +104,15 @@ export function readOpenCodeGoStoredCredential(dbPath: string): OpenCodeGoStored
             ? parseOpenCodeGoStoredCredential({
                 status: 'found',
                 integration: GO_INTEGRATION_ID,
-                key: trimmed(value.key)
+                key: trimmed(value.key),
+                consoleLogin
               })
             : null
         if (found) {
           return found
         }
       }
-      // OpenCode's active connection is the first row in its order; legacy rows have no active flag.
-      const login = credentialValue(
-        db
-          .prepare(
-            `SELECT value FROM credential WHERE integration_id = ? ${CREDENTIAL_ORDER} LIMIT 1`
-          )
-          .get(CONSOLE_INTEGRATION_ID)
-      )
-      return (login && consoleCredential(login)) ?? MISSING
+      return consoleLogin ?? MISSING
     }
   })
 }
