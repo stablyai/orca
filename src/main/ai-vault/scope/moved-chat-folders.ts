@@ -10,6 +10,7 @@ import {
   type MovedFolders
 } from '#shared/wsl-move/moved-folder-path'
 import { readActiveProfile } from '../../orca-profiles/profile-index-store'
+import { parseCanonicalCodexRollout } from '../scanners/codex/codex-session-root-dedup'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import {
   listDistroWorktreeMoves,
@@ -74,7 +75,7 @@ export async function withMovedChatFolders<T extends ChatRow>(
     checks.set(path, check)
     return check
   }
-  const began = moves.length === 0 ? null : codexThreadStarts(rows)
+  const began = moves.length === 0 ? null : codexThreadStarts(rows, filePathOf)
   return Promise.all(
     rows.map(async (row) => {
       const movedTo = newFolderOf(row, filePathOf(row), moves, began)
@@ -93,7 +94,7 @@ export function withUncheckedChatFolders(
   if (moves.length === 0) {
     return sessions
   }
-  const began = codexThreadStarts(sessions)
+  const began = codexThreadStarts(sessions, ({ filePath }) => filePath)
   return sessions.map((session) =>
     newFolderOf(session, session.filePath, moves, began) === undefined
       ? session
@@ -101,14 +102,24 @@ export function withUncheckedChatFolders(
   )
 }
 
-/** Codex pages one thread into several rows, and each says only when its page began. */
-function codexThreadStarts(rows: readonly ChatRow[]): Map<string, number> {
+/**
+ * Codex pages one thread into several rows, and each says only when its page began. NaN where the
+ * thread's first page isn't among the rows.
+ */
+function codexThreadStarts<T extends ChatRow>(
+  rows: readonly T[],
+  filePathOf: (row: T) => string | undefined
+): Map<string, number> {
   const starts = new Map<string, number>()
-  for (const { agent, sessionId, createdAt } of rows) {
-    const began = Date.parse(createdAt ?? '')
-    if (agent === 'codex' && sessionId && began < (starts.get(sessionId) ?? Infinity)) {
-      starts.set(sessionId, began)
+  for (const row of rows) {
+    if (row.agent !== 'codex' || !row.sessionId) {
+      continue
     }
+    const filePath = filePathOf(row)
+    const isLaterPage = filePath && parseCanonicalCodexRollout(filePath)?.isRoot === false
+    const began = isLaterPage ? Number.NaN : Date.parse(row.createdAt ?? '')
+    const known = starts.get(row.sessionId) ?? Number.NaN
+    starts.set(row.sessionId, Number.isNaN(known) || began < known ? began : known)
   }
   return starts
 }
@@ -144,7 +155,7 @@ function newFolderOf(
     if (!(lastActive < movedAt) && !isInNewFolder(row.latestCwd, folders)) {
       return null
     }
-    const resumeCommand = commandInFolder(row.resumeCommand, row.cwd, toInDistro)
+    const resumeCommand = commandInFolder(row, row.cwd, toInDistro)
     return { cwd: to, cwdInDistro: toInDistro, ...(resumeCommand ? { resumeCommand } : {}) }
   }
   return undefined
@@ -155,9 +166,21 @@ const isInNewFolder = (cwd: string | undefined, folders: MovedFolders): boolean 
     ({ toInDistro }) => cwd === toInDistro || cwd?.startsWith(`${toInDistro}/`) === true
   )
 
-function commandInFolder(command: string | undefined, from: string, to: string): string | null {
+function commandInFolder(row: ChatRow, from: string, to: string): string | null {
   const start = `cd ${quoteStartupArg(from, 'posix')} && `
-  return command?.startsWith(start)
-    ? `cd ${quoteStartupArg(to, 'posix')} && ${command.slice(start.length)}`
-    : null
+  if (!row.resumeCommand?.startsWith(start)) {
+    return null
+  }
+  const command = row.resumeCommand.slice(start.length)
+  const resume = row.agent === 'codex' ? codexResumeInCurrentFolder(command) : command
+  return resume && `cd ${quoteStartupArg(to, 'posix')} && ${resume}`
+}
+
+/** Codex would else ask whether to go back to the folder it saved. */
+function codexResumeInCurrentFolder(command: string): string | null {
+  const resumed = command.replace(
+    /(^| )codex resume (?=\S+$)/,
+    '$1codex resume -c tui.resume_cwd=current '
+  )
+  return resumed === command ? null : resumed
 }

@@ -65,6 +65,16 @@ it('names the new folder of a chat that ended before its folder moved', async ()
   })
 })
 
+it('tells Codex to stay in the new folder, not to ask for the saved one', async () => {
+  const resumeCommand = "cd '/home/ada/app' && CODEX_HOME='/home/ada/.codex-a' codex resume 'chat'"
+  await expect(movedTo(chat('/home/ada/app', { agent: 'codex', resumeCommand }))).resolves.toEqual({
+    cwd: 'D:\\work\\app',
+    cwdInDistro: '/mnt/d/work/app',
+    resumeCommand:
+      "cd '/mnt/d/work/app' && CODEX_HOME='/home/ada/.codex-a' codex resume -c tui.resume_cwd=current 'chat'"
+  })
+})
+
 it('never sends a chat to the new folder when it went on in the old one or the new one is gone', async () => {
   await expect(movedTo(chat('/home/ada/app', { updatedAt: AFTER }))).resolves.toBeNull()
   await expect(movedTo(chat('/home/ada/app'), false)).resolves.toBeNull()
@@ -102,6 +112,14 @@ it('asks about a Codex thread whose newest page began in the old folder after th
     )[1].movedTo
   await expect(pages(page('/home/ada/app/src', AFTER))).resolves.toBeNull()
   await expect(pages(page('/mnt/d/work/app', AFTER))).resolves.toBeUndefined()
+
+  const laterPage =
+    'rollout-2026-12-03T00-00-00-019a0000-0000-7000-8000-000000000001_019a0000-0000-7000-8000-000000000002.jsonl'
+  const alone = {
+    ...page('/home/ada/app', AFTER),
+    filePath: `\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex\\sessions\\${laterPage}`
+  }
+  await expect(movedTo(alone)).resolves.toBeNull()
 })
 
 it('never has more than one file call hanging on a drive that does not answer', async () => {

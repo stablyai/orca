@@ -64,8 +64,10 @@ function withAiVaultHistoryPreviews(
       ? {
           ...withAiVaultSessionCwdAliases(hitSession, row),
           subagentSource: row.subagentSource ?? hitSession.subagentSource,
-          // The index knows neither when the chat began nor where it last ran.
-          ...(hitSession.movedTo !== undefined && hitSession.updatedAt === row.updatedAt
+          // The index doesn't know where the chat last ran. Any other null is a newer folder check.
+          ...(hitSession.movedTo === null &&
+          hitSession.updatedAt === row.updatedAt &&
+          wentOnInNewFolder(row)
             ? { movedTo: row.movedTo }
             : {}),
           ...(row.antigravityArtifactPath
@@ -84,6 +86,13 @@ function withAiVaultHistoryPreviews(
         }
       : hydrated
   })
+}
+
+function wentOnInNewFolder({ latestCwd, movedTo }: AiVaultSession): boolean {
+  return Boolean(
+    movedTo &&
+    (latestCwd === movedTo.cwdInDistro || latestCwd?.startsWith(`${movedTo.cwdInDistro}/`))
+  )
 }
 
 function previewIdentity(
