@@ -22,7 +22,7 @@ type Line = {
   confirmed: number
   /** The last key while it is unconfirmed and was sent once: only then does "unknown" prove it unwritten. */
   last?: { seq: number; text: string }
-  /** The backend refused a key; nothing follows it until the journal sends from there again. */
+  /** The backend refused a key; nothing follows it while the journal's resend is due. */
   held: boolean
   endsLine: boolean
   /** Text waited through a lost connection, until it is confirmed or dropped. */
@@ -40,10 +40,12 @@ export class PtyInputJournals {
   /** The shell of each terminal whose service numbers input. */
   private readonly shells = new Map<string, string>()
   private readonly lines = new Map<string, Line>()
-  private open = false
   private outcome = { restarted: false, delivered: 0, dropped: 0 }
 
-  constructor(private readonly onLost: (id: string, endsLine: boolean) => void) {}
+  constructor(
+    private readonly isOpen: () => boolean,
+    private readonly onLost: (id: string, endsLine: boolean) => void
+  ) {}
 
   has(id: string): boolean {
     return this.shells.has(id)
@@ -65,7 +67,7 @@ export class PtyInputJournals {
   /** Text that must reach the terminal before anything newer. */
   isWaiting(id: string): boolean {
     const line = this.lines.get(id)
-    return !!line && (!this.open || line.held) && line.journal.hasUnacknowledgedInput()
+    return !!line && (!this.isOpen() || line.held) && line.journal.hasUnacknowledgedInput()
   }
 
   private start(id: string, shell: string): Line {
@@ -74,7 +76,7 @@ export class PtyInputJournals {
       journal: createRemoteRuntimeInputJournal({
         currentStream: () => {
           line.held = false
-          return this.open ? line.target : null
+          return this.isOpen() ? line.target : null
         },
         onOverBudget: () => this.lose(id, line)
       }),
@@ -97,7 +99,7 @@ export class PtyInputJournals {
     }
     const line = this.lines.get(id) ?? this.start(id, shell)
     line.endsLine = endsLine(data)
-    line.interrupted ||= !this.open
+    line.interrupted ||= !this.isOpen()
     line.journal.send(
       line.target.stream,
       line.target.endpoint,
@@ -117,7 +119,7 @@ export class PtyInputJournals {
     const line = this.lines.get(id)
     while (
       line &&
-      this.open &&
+      this.isOpen() &&
       this.lines.get(id) === line &&
       line.journal.unacknowledgedCodeUnits() > PASTE_WINDOW_CODE_UNITS
     ) {
@@ -132,8 +134,8 @@ export class PtyInputJournals {
       return
     }
     if (ack.reason === 'paused') {
-      // A phone has control. As with any key it refuses, nothing is announced.
-      this.forget(id)
+      // A phone has control. A key it refuses is not announced; text from a lost connection is.
+      this.drop(id, line, line.interrupted)
       return
     }
     if (ack.reason && ack.reason !== 'gap' && ack.reason !== 'not-ready') {
@@ -151,6 +153,8 @@ export class PtyInputJournals {
       line.confirmed = ack.applied
       clearTimeout(line.expiry)
       line.expiry = undefined
+      // Progress cancels the journal's resend.
+      line.held = false
     }
     line.journal.acknowledge(ack.applied, 'applied')
     if (!line.journal.hasUnacknowledgedInput()) {
@@ -159,6 +163,8 @@ export class PtyInputJournals {
     } else if (refused) {
       line.held = true
       line.journal.acknowledge(ack.applied, 'resend')
+    } else if (progressed) {
+      line.journal.resume(line.target.stream, line.target.endpoint)
     }
     this.armExpiry(id, line)
     if (progressed) {
@@ -167,7 +173,6 @@ export class PtyInputJournals {
   }
 
   connectionLost(): void {
-    this.open = false
     for (const line of this.lines.values()) {
       line.interrupted ||= line.journal.hasUnacknowledgedInput()
       this.wake(line)
@@ -175,7 +180,6 @@ export class PtyInputJournals {
   }
 
   connectionOpened(restarted: boolean): void {
-    this.open = true
     this.outcome.restarted ||= restarted
     for (const [id, line] of this.lines) {
       line.held = false
@@ -204,14 +208,20 @@ export class PtyInputJournals {
   }
 
   /** The terminal changed hands: only text already with the service still belongs to it. */
-  forgetWaiting(id: string, announce: boolean): void {
+  forgetWaiting(id: string, announce?: boolean): Pick<Line, 'endsLine'> | undefined {
     const line = this.lines.get(id)
-    if (line && this.isWaiting(id)) {
-      if (announce) {
-        this.lose(id, line)
-      } else {
-        this.forget(id)
-      }
+    if (!line || !this.isWaiting(id)) {
+      return undefined
+    }
+    this.drop(id, line, announce ?? line.interrupted)
+    return line
+  }
+
+  private drop(id: string, line: Line, announce: boolean): void {
+    if (announce) {
+      this.lose(id, line)
+    } else {
+      this.forget(id)
     }
   }
 
@@ -241,7 +251,7 @@ export class PtyInputJournals {
         inputLedgerId: () => lineOf().shell,
         sendInput: (data, seq = 0) => {
           const line = lineOf()
-          if (!this.open || line.held || this.lines.get(id) !== line) {
+          if (!this.isOpen() || line.held || this.lines.get(id) !== line) {
             return false
           }
           const { shell, journal, sentThrough } = line
@@ -314,7 +324,7 @@ export class PtyInputJournals {
   /** One event per backend restart, once no text is left waiting. */
   private report(): void {
     const { restarted, delivered, dropped } = this.outcome
-    if (!this.open || [...this.lines.values()].some((line) => line.interrupted)) {
+    if (!this.isOpen() || [...this.lines.values()].some((line) => line.interrupted)) {
       return
     }
     this.outcome = { restarted: false, delivered: 0, dropped: 0 }

@@ -34,7 +34,7 @@ const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
 // Terminals whose service numbers input. All others keep the counts and line guard below.
-const journals = new PtyInputJournals(loseInput)
+const journals = new PtyInputJournals(() => portOpen, loseInput)
 
 function interruptLine(id: string, ended: boolean): boolean {
   const line = interrupted.get(id)
@@ -124,6 +124,15 @@ function hasPtyId(payload: unknown): payload is { id: string } {
   )
 }
 
+function isRefused(outcome: unknown): boolean {
+  return (
+    !!outcome &&
+    typeof outcome === 'object' &&
+    'outcome' in outcome &&
+    outcome.outcome === 'refused'
+  )
+}
+
 function forgetInput(payload: unknown): void {
   if (hasPtyId(payload)) {
     progress.delete(payload.id)
@@ -170,7 +179,7 @@ function startPtyDelivery(): void {
   })
   ipcRenderer.on('runtime:terminalDriverChanged', (_event, change: TerminalDriverChange) => {
     if (change.driver.kind === 'mobile') {
-      journals.forgetWaiting(change.ptyId, false)
+      journals.forgetWaiting(change.ptyId)
     }
   })
   globalThis.addEventListener?.('pagehide', () => journals.rememberAtReload())
@@ -315,12 +324,16 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
   }
-  if (channel === 'pty:kill' && hasPtyId(payload)) {
-    // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
-    journals.forgetWaiting(payload.id, false)
+  const fenced = channel === 'pty:killFenced'
+  const id = (fenced || channel === 'pty:kill') && hasPtyId(payload) ? payload.id : undefined
+  // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
+  const dropped = id && journals.forgetWaiting(id, false)
+  const reply = invokeDirect(channel, payload)
+  if (id && dropped && fenced) {
+    void reply.then(isRefused, () => true).then((alive) => alive && loseInput(id, dropped.endsLine))
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
-  return invokeDirect(channel, payload) as Promise<T>
+  return reply as Promise<T>
 }
 
 export function subscribeToPty<T>(channel: string, callback: (payload: T) => void): () => void {

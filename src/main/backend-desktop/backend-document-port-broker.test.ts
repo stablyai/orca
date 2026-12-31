@@ -462,8 +462,20 @@ it('delivers typing once and in order through two lost connections, or none of w
     third.splice(0).forEach((frame) => apply(frame, (ack) => settle(last, ack)))
     await flush()
     expect(shell).toBe('bc\rde')
+    // A confirmation overtakes the resend of a late refusal; the next key must not wait for either.
     ptyApi.write('t', 'f', 'driving')
     ptyApi.write('t', 'g', 'driving')
+    await flush()
+    settle(last, { stream, shell: 'shell-1', applied: 5, reason: 'gap' })
+    await flush()
+    settle(last, { stream, shell: 'shell-1', applied: 7 })
+    await flush()
+    ptyApi.write('t', 'h', 'driving')
+    await flush()
+    third.splice(0).forEach((frame) => apply(frame, () => {}))
+    expect(shell).toBe('bc\rdefgh')
+    ptyApi.write('t', 'i', 'driving')
+    ptyApi.write('t', 'j', 'driving')
     await flush()
     third.splice(0)
     settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'unknown' })
@@ -472,8 +484,8 @@ it('delivers typing once and in order through two lost connections, or none of w
     ptyApi.write('t', '\r', 'driving')
     await vi.advanceTimersByTimeAsync(10_000)
     expect(third).toEqual([])
-    // Another shell answers for the terminal while "h" waits for the old one.
-    ptyApi.write('t', 'h', 'driving')
+    // Another shell answers for the terminal while "k" waits for the old one.
+    ptyApi.write('t', 'k', 'driving')
     await flush()
     const waiting = third.splice(0)[0].p
     settle(last, { ...waiting, applied: 0, reason: 'not-ready' })
