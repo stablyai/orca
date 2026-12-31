@@ -1,6 +1,4 @@
-import { isAbsolute } from 'node:path'
-import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
-import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
+import { customCliNamesCodexHome } from '../../../pty/host-env/custom-cli-hook-env'
 import { pinManagedDataAccount } from '../../../managed-data-accounts/launch-environment'
 import {
   managedDataProviderOf,
@@ -81,23 +79,13 @@ async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHo
   return { baseEnv, dataAccountId }
 }
 
-/** The chosen profile owns this folder. Never treat an inherited home as a profile choice. */
-function customCliNamesCodexHome(args: PtySpawnHostEnvArgs): boolean {
-  if (
-    args.isRemote ||
-    args.codexSelectionTarget.runtime !== 'host' ||
-    args.launchAgent ||
-    args.resumeProviderSession
-  ) {
-    return false
-  }
-  const id = args.env?.[CUSTOM_CLI_AGENT_ID_ENV]
-  const home = args.env?.CODEX_HOME
-  return Boolean(
-    id &&
-    home &&
-    getCustomCliAgentConfig(id)?.env?.CODEX_HOME === home &&
-    isAbsolute(expandHomePrefix(home))
+function launchesCustomCodexProfile(args: PtySpawnHostEnvArgs): boolean {
+  return (
+    !args.isRemote &&
+    args.codexSelectionTarget.runtime === 'host' &&
+    !args.launchAgent &&
+    !args.resumeProviderSession &&
+    customCliNamesCodexHome(args.env)
   )
 }
 
@@ -140,7 +128,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
   const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
-  const useCodexAccount = !args.preAdopted && !customCliNamesCodexHome(args)
+  const useCodexAccount = !args.preAdopted && !launchesCustomCodexProfile(args)
   let selectedCodexHomePath = useCodexAccount
     ? getCompatibleSelectedCodexHomePath(
         target,

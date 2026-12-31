@@ -5,10 +5,7 @@ import { useAgentMenuLaunchFacts } from '@/lib/agent-session/launch/routing/agen
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import { getRemoteRuntimePtyEnvironmentId } from '@/runtime/hosted-terminals/identity/remote-runtime-pty-owner'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
-import {
-  CustomCliIcon,
-  useCustomCliLaunchIdentity
-} from '@/components/agent/icons/custom-cli-launch-icon'
+import { CustomCliIcon, useCustomCliLaunchIdentity } from '@/components/agent/icons/CustomCliIcon'
 import { useTabAgentIdentity } from '@/lib/agent-session/tab-identity/use-tab-agent'
 import SortableTab from './SortableTab'
 import type { SortableTabProps } from './sortable-tab-props'

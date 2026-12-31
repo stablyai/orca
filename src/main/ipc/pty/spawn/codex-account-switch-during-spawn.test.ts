@@ -149,6 +149,13 @@ it.each(['window', 'runtime'])(
     }
     syncCustomCliProcessConfigs([profile])
     const plan = buildCustomCliStartupPlan(profile, { platform: process.platform })
+    const home = from === 'window' ? `${join(dir, 'home')}/.codex-work` : profile.env.CODEX_HOME
+    // A nested launch can inherit the very same path as Orca's own override.
+    if (from === 'window') {
+      plan.env.ORCA_CODEX_HOME = home
+    } else {
+      vi.stubEnv('ORCA_CODEX_HOME', home)
+    }
     const args = {
       cols: 80,
       rows: 24,
@@ -162,9 +169,7 @@ it.each(['window', 'runtime'])(
         ? await startFromWindow(undefined, args)
         : await runtime.parts.ptyHost.ptyController!.spawn!(args)
 
-    expect(givenHome).toBe(
-      from === 'window' ? `${join(dir, 'home')}/.codex-work` : profile.env.CODEX_HOME
-    )
+    expect(givenHome).toBe(home)
     expect(wrapperHome).toBeUndefined()
     expect(await readCodexPaneAccount(id)).toBeUndefined()
   }

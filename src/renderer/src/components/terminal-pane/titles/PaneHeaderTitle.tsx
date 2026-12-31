@@ -1,9 +1,6 @@
 import { memo } from 'react'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
-import {
-  CustomCliIcon,
-  useCustomCliLaunchIdentity
-} from '@/components/agent/icons/custom-cli-launch-icon'
+import { CustomCliIcon, useCustomCliLaunchIdentity } from '@/components/agent/icons/CustomCliIcon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ShellIcon } from '@/components/terminal/shells/ShellIcon'

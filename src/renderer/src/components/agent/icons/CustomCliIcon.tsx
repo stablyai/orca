@@ -4,7 +4,7 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { AgentIcon } from './AgentIcon'
 import { AgentLetterIcon } from './agent-icon-glyphs'
 
-/** Several profiles can run the same executable. Only this pane's launch knows which one. */
+/** Several profiles can run the same executable. The pane's launch identifies the selected one. */
 export function useCustomCliLaunchIdentity(
   paneKey: string | null,
   agent: string | null | undefined
