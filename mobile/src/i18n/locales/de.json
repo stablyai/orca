@@ -5186,7 +5186,6 @@
     },
     "workerAutoClose": {
       "changeFailed": "Automatisches Schließen konnte nicht geändert werden. Versuche es erneut.",
-      "keepOpenUnconfirmed": "Orca konnte nicht bestätigen, dass der Worker offen bleibt.",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",

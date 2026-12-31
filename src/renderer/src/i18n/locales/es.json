@@ -26564,7 +26564,6 @@
     "orchestration": {
       "workerAutoClose": {
         "changeFailed": "No se pudo cambiar el cierre automático. Inténtalo de nuevo.",
-        "keepOpenUnconfirmed": "Orca no pudo confirmar que el worker vaya a quedar abierto.",
         "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
         "badge": "Worker",

@@ -27348,7 +27348,6 @@
     "orchestration": {
       "workerAutoClose": {
         "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
-        "keepOpenUnconfirmed": "Orca n’a pas pu confirmer que le worker restera ouvert.",
         "badgeTooltip": "Worker d’orchestration",
         "keepOpen": "Garder ouvert",
         "badge": "Worker",

@@ -27427,7 +27427,6 @@
     "orchestration": {
       "workerAutoClose": {
         "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
-        "keepOpenUnconfirmed": "Orca, çalışanın açık kalacağını doğrulayamadı.",
         "badgeTooltip": "Orkestrasyon çalışanı",
         "keepOpen": "Açık tut",
         "badge": "Çalışan",

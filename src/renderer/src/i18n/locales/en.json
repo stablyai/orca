@@ -27460,7 +27460,6 @@
     "orchestration": {
       "workerAutoClose": {
         "changeFailed": "Couldn't change auto-close. Try again.",
-        "keepOpenUnconfirmed": "Orca couldn’t confirm that the worker will stay open.",
         "badgeTooltip": "Orchestration worker",
         "keepOpen": "Keep open",
         "badge": "Worker",
