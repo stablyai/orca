@@ -6,7 +6,7 @@ import { RuntimeClient } from '../runtime/client'
 import { resolveEnvironment } from '../runtime/pairing/environments'
 
 // Just past the desktop's own 10 s wait for its window, so a stalled step still leaves the server to ask.
-const REVEAL_STEP_TIMEOUT_MS = 12_000
+export const REVEAL_STEP_TIMEOUT_MS = 12_000
 
 /** Show a paired server's workspace in this machine's desktop app; false when it was not shown here. */
 export async function revealPairedWorktreeOnLocalDesktop(

@@ -5,7 +5,12 @@ import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { refuseFolderWorkspaceActivation } from './folder-workspace-mutations'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { WorktreeActivateResult } from '#shared/rpc-contract/workspaces/worktree-rpc-results'
-import { revealPairedWorktreeOnLocalDesktop } from '../terminals/paired-terminal-desktop-reveal'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeClient } from '../runtime/client'
+import {
+  REVEAL_STEP_TIMEOUT_MS,
+  revealPairedWorktreeOnLocalDesktop
+} from '../terminals/paired-terminal-desktop-reveal'
 import { refuseRelayedWslWindowCommand } from '../hosts/relayed-wsl-refusal'
 
 function formatWorktreeActivate(
@@ -29,6 +34,28 @@ function formatWorktreeActivate(
     : `Asked ${computer} to open ${worktreeId}.`
 }
 
+async function resolvePairedWorktree(
+  client: RuntimeClient,
+  worktree: string
+): Promise<RuntimeRpcSuccess<WorktreeActivateResult>> {
+  try {
+    // Activating as the caller would clear the unread mark before anything is shown.
+    const found = await client.call(
+      'worktree.show',
+      { worktree },
+      { timeoutMs: REVEAL_STEP_TIMEOUT_MS }
+    )
+    const { id: worktreeId, repoId } = found.result.worktree
+    return {
+      ...found,
+      result: { repoId, worktreeId, activated: true, sleepingAgentWake: 'not-applicable' }
+    }
+  } catch {
+    // Only worktree.activate wakes a sleeping recipe VM.
+    return client.call('worktree.activate', { worktree, navigation: 'caller' })
+  }
+}
+
 export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
   // Opening a workspace is the request that wakes a sleeping recipe VM behind it (#36923).
   'worktree activate': async ({ flags, client, cwd, json }) => {
@@ -39,8 +66,7 @@ export const WORKTREE_ACTIVATE_HANDLERS: Record<string, CommandHandler> = {
       refuseFolderWorkspaceActivation(folderId, followUpServerFlag(flags))
     }
     if (client.environmentSelector) {
-      // Resolves the id and wakes a sleeping VM without moving the server's window.
-      const opened = await client.call('worktree.activate', { worktree, navigation: 'caller' })
+      const opened = await resolvePairedWorktree(client, worktree)
       if (await revealPairedWorktreeOnLocalDesktop(client, opened.result.worktreeId)) {
         const shown = { ...opened, result: { ...opened.result, hostWindow: 'requested' as const } }
         printResult(shown, json, (value) => formatWorktreeActivate(value, false, null))

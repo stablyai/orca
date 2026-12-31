@@ -7,7 +7,7 @@ import type { RendererRelayWindow, RendererReplySource } from './renderer-reply-
 
 const TERMINAL_PANE_REVEAL_TIMEOUT_MS = 10_000
 
-/** Shows a pane in the window, then raises the window; resolves false when the pane did not appear. */
+/** Shows a pane or workspace in the window, raising it for a named pane only; false when it did not appear. */
 export async function revealTerminalPaneInWindow(
   mainWindow: RendererRelayWindow,
   target: TerminalRevealTarget,
@@ -23,7 +23,7 @@ export async function revealTerminalPaneInWindow(
     timeoutError: 'terminal_reveal_timeout'
   })
   const revealed = reply.revealed === true
-  if (revealed) {
+  if (revealed && target.tabId) {
     raiseWindow()
   }
   return revealed
