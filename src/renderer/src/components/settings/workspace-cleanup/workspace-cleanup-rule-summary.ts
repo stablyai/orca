@@ -2,7 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   WORKSPACE_ARCHIVE_SUPPORTED,
   type WorkspaceCleanupRules
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 
 /** The rules that are on, in a few words each, for a one-line description. */
 export function formatWorkspaceCleanupRuleSummary(
@@ -10,6 +10,11 @@ export function formatWorkspaceCleanupRuleSummary(
   t: Translate
 ): string {
   const parts: string[] = []
+  if (rules.botWorkspaces.enabled) {
+    parts.push(
+      t('components.settings.workspaceCleanup.summary.botWorkspaces', 'Finished bot workspaces')
+    )
+  }
   if (rules.merged.enabled) {
     parts.push(t('components.settings.workspaceCleanup.summary.merged', 'Delete merged'))
   }

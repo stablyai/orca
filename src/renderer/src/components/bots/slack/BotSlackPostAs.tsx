@@ -1,9 +1,8 @@
-// "When you reply to a Slack thread from Orca, it posts as <Name> ⌄": who a message typed at the bot's computer
-// posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Right after
-// install the pick applies at once; later, a change waits on whoever set the bot's Slack up approving
-// it in Slack, and the line keeps the old choice until then.
+// "Your replies post as … <Name> ⌄": who a message typed at the bot's computer posts as in its Slack
+// threads. The picker shows each choice as the Slack post it makes. Right after install the pick applies
+// at once; later, a change waits on whoever set the bot's Slack up approving it in Slack, and the row
+// keeps the old choice until then.
 import React, { useState } from 'react'
-import { Trans } from 'react-i18next'
 import { Check, ChevronDown, Laptop } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -12,16 +11,18 @@ import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { botSlackCalls } from '@/lib/bot-connector-host-calls'
-import { openBotHostPageOrSay } from '@/lib/bot-host-page'
+import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
 import { refreshBotSlack } from '@/lib/bot-slack-state'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorBotSlackState,
+  SlackErrorSource,
   SlackPostAs
-} from '../../../../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import { ConnectorAvatar } from '@/components/ConnectorAvatar'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { botSlackErrorMessage } from './bot-slack-copy'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
 
@@ -45,7 +46,7 @@ export function BotSlackPostAs({
   slack: Installed
   /** The after-install pick's install link state: its pick applies at once. */
   setupState?: string
-  /** E.g. the card's inset, to line up under its Who can ask rows. */
+  /** E.g. its inset in a box of rows. */
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -92,23 +93,19 @@ export function BotSlackPostAs({
     )
   }
   const posters: Record<SlackPostAs, Poster> = { person, computer }
+  const caption = t('bots.slack.postAs.replyAs', 'Your replies post as')
 
-  const failed = (error: string): void => {
-    toast.error(botSlackErrorMessage(error, hostLabel))
+  const failed = (result: SlackErrorSource): void => {
+    toast.error(botSlackErrorMessage(result, hostLabel))
   }
 
-  const requestApproval = async (choice: SlackPostAs): Promise<void> => {
-    setBusy(true)
+  const requestApproval = async (choice: SlackPostAs): Promise<string | null> => {
     const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice })
-    setBusy(false)
     if (!result.ok) {
-      failed(result.error)
-      return
+      failed(result)
+      return null
     }
-    if (result.value && 'authorizeUrl' in result.value) {
-      openBotHostPageOrSay(bot.hostId, result.value.authorizeUrl, { bot, local: 'system' })
-    }
-    await refreshBotSlack(bot)
+    return result.value && 'authorizeUrl' in result.value ? result.value.authorizeUrl : null
   }
 
   const pick = async (choice: SlackPostAs): Promise<void> => {
@@ -121,7 +118,7 @@ export function BotSlackPostAs({
       const result = await calls.setPostAs({ botId: bot.id, teamId, postAs: choice, setupState })
       if (!result.ok) {
         setApplying(null)
-        failed(result.error)
+        failed(result)
         return
       }
       // The install link is no longer the newest: this pick, too, waits on approval.
@@ -146,7 +143,7 @@ export function BotSlackPostAs({
     if (slack.postAsPending) {
       const result = await calls.setPostAs({ botId: bot.id, teamId, cancel: true })
       if (!result.ok) {
-        failed(result.error)
+        failed(result)
       }
       await refreshBotSlack(bot)
     }
@@ -155,15 +152,16 @@ export function BotSlackPostAs({
   return (
     <div className={cn('text-xs leading-5 text-muted-foreground', className)}>
       <Popover open={open} onOpenChange={setOpen}>
-        <Trans
-          i18n={i18n}
-          i18nKey="bots.slack.postAs.line"
-          defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
-          values={{ name: posters[current].name }}
-          shouldUnescape
-          components={{ picker: <PickerName /> }}
-        />
-        <PopoverContent align="start" className="w-72">
+        <div className="flex items-center gap-3">
+          <span className="min-w-0 text-[13px] text-foreground [overflow-wrap:anywhere]">
+            {caption}
+          </span>
+          {/* Only the room the caption leaves: a long name is cut before the caption wraps. */}
+          <span className="flex min-w-20 flex-1 justify-end">
+            <PickerName caption={caption} name={posters[current].name} />
+          </span>
+        </div>
+        <PopoverContent align="end" className="w-72">
           <div
             role="radiogroup"
             aria-label={t('bots.slack.postAs.caption', 'In this bot’s Slack threads')}
@@ -193,14 +191,21 @@ export function BotSlackPostAs({
                   name: posters[waiting].name
                 })}
           </p>
-          <Button
+          <ConnectorPageBrowserPicker
+            key={`${teamId}:${waiting}`}
+            bot={bot}
+            getUrl={() => requestApproval(waiting)}
+            service="Slack"
+            label={t('bots.slack.postAs.approve', 'Approve in Slack')}
+            choices={connectorBrowserChoices('cloud', { hostId: bot.hostId })}
             size="xs"
-            variant="outline"
-            disabled={busy}
-            onClick={() => void requestApproval(waiting)}
-          >
-            {t('bots.slack.postAs.approve', 'Approve in Slack')}
-          </Button>
+            className="w-auto"
+            onBeforeOpen={(_destination, opening) => {
+              setBusy(true)
+              const finish = () => refreshBotSlack(bot).finally(() => setBusy(false))
+              void opening.then(finish, finish)
+            }}
+          />
           <Button size="xs" variant="ghost" disabled={busy} onClick={() => void cancel()}>
             {t('bots.slack.postAs.cancel', 'Cancel')}
           </Button>
@@ -210,16 +215,17 @@ export function BotSlackPostAs({
   )
 }
 
-/** The name in the line, as the picker's trigger: plain text, dotted underline, a small chevron. */
-function PickerName({ children }: { children?: React.ReactNode }): React.JSX.Element {
+/** The name at the row's end, as the picker's trigger: plain text and a small chevron. */
+function PickerName({ caption, name }: { caption: string; name: string }): React.JSX.Element {
   return (
     <PopoverTrigger asChild>
       <button
         type="button"
-        className="inline-flex items-baseline gap-1 rounded-sm text-foreground underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        aria-label={`${caption} ${name}`}
+        className="inline-flex min-w-0 items-center gap-1 rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {children}
-        <ChevronDown className="size-3 self-center text-muted-foreground" />
+        <span className="truncate">{name}</span>
+        <ChevronDown className="size-3 shrink-0" />
       </button>
     </PopoverTrigger>
   )

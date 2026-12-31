@@ -1,8 +1,5 @@
 import { structuredLaunchSlotIds } from '@/lib/agent-session/launch/structured-agent-session-launch-persistence'
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pickNextActiveTab,
   pushRecentTabId,
@@ -10,14 +7,14 @@ import {
 } from '../../../store/slices/tabs/tab-selection-history'
 
 /** A snapshot tab the client has not placed yet, plus the group it should join. */
-export type ClientOwnedAdoptedTab = {
+type ClientOwnedAdoptedTab = {
   tabId: string
   groupId: string
   /** The tab before it in the host's own order; a first adoption lands after it when it's here. */
   afterTabId?: string
 }
 
-export type ClientOwnedPlacementInput = {
+type ClientOwnedPlacementInput = {
   currentGroups: readonly TabGroup[]
   worktreeId: string
   /** Every unified tab id that exists after this snapshot (retained + mirrored). */
@@ -37,15 +34,13 @@ export type ClientOwnedPlacementInput = {
   isGroupReserved(groupId: string): boolean
 }
 
-export type ClientOwnedPlacementResult = {
+type ClientOwnedPlacementResult = {
   groups: TabGroup[] | null
   activeGroupId: string | null
   layout: TabGroupLayoutNode | null
 }
 
-export function collectClientLayoutGroupIds(
-  layout: TabGroupLayoutNode | null | undefined
-): Set<string> {
+function collectClientLayoutGroupIds(layout: TabGroupLayoutNode | null | undefined): Set<string> {
   const result = new Set<string>()
   const visit = (node: TabGroupLayoutNode | null | undefined): void => {
     if (!node) {
@@ -62,7 +57,7 @@ export function collectClientLayoutGroupIds(
   return result
 }
 
-export function pruneClientTabGroupLayout(
+function pruneClientTabGroupLayout(
   layout: TabGroupLayoutNode | null | undefined,
   validGroupIds: ReadonlySet<string>
 ): TabGroupLayoutNode | null {
@@ -80,6 +75,23 @@ export function pruneClientTabGroupLayout(
   return first ?? second
 }
 
+/** The same group after its tabs took new ids, keeping order, active tab and history. */
+export function rekeyTabGroup(
+  group: TabGroup,
+  rekeyedTabIds: ReadonlyMap<string, string>
+): TabGroup {
+  if (rekeyedTabIds.size === 0) {
+    return group
+  }
+  const rekeyTabId = (tabId: string): string => rekeyedTabIds.get(tabId) ?? tabId
+  return {
+    ...group,
+    tabOrder: [...new Set(group.tabOrder.map(rekeyTabId))],
+    activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
+    recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
+  }
+}
+
 type WorkingGroup = {
   group: TabGroup
   tabOrder: string[]
@@ -90,19 +102,10 @@ export function reconcileClientOwnedTabPlacement(
   input: ClientOwnedPlacementInput
 ): ClientOwnedPlacementResult {
   const layoutGroupIds = collectClientLayoutGroupIds(input.currentLayout)
-  const rekeyTabId = (tabId: string): string => input.rekeyedTabIds.get(tabId) ?? tabId
   const working = new Map<string, WorkingGroup>()
   const groupOrder: string[] = []
   for (const group of input.currentGroups) {
-    const rekeyed =
-      input.rekeyedTabIds.size === 0
-        ? group
-        : {
-            ...group,
-            tabOrder: group.tabOrder.map(rekeyTabId),
-            activeTabId: group.activeTabId ? rekeyTabId(group.activeTabId) : group.activeTabId,
-            recentTabIds: (group.recentTabIds ?? []).map(rekeyTabId)
-          }
+    const rekeyed = rekeyTabGroup(group, input.rekeyedTabIds)
     const slots = structuredLaunchSlotIds(input.worktreeId, group.id)
     working.set(group.id, {
       group: rekeyed,

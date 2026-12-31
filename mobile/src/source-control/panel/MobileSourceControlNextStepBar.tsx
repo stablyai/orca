@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { ActivityIndicator, Pressable, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { ActivityIndicator, Keyboard, Pressable, Text, View, type HostInstance } from 'react-native'
 import {
   ArrowDown,
   ArrowDownUp,
@@ -10,7 +10,7 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import { feedback, radii, spacing, typography } from '../../theme/mobile-theme'
+import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -21,6 +21,11 @@ import type { MobileSourceControlState } from '../use-mobile-source-control-stat
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
+import {
+  SheetPrimaryButton,
+  sheetPrimaryButtonStylesSheet
+} from '../../components/sheets/SheetPrimaryButton'
+import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import type { MobileMergeConfirm } from './use-mobile-source-control-next-step'
 import type { MobileAgentLaunchAvailability } from '../../session/agent-launch/mobile-agent-launch-availability'
 import type { PrAiTriageLaunchNotice } from '../review/agent-launch/use-mobile-pr-ai-triage'
@@ -30,7 +35,12 @@ import type {
   MobileNextStepTone
 } from './mobile-source-control-next-step'
 import { stylesSheet } from '../mobile-source-control-styles'
+import { MotionView } from '../../components/motion/css-transition'
+import { useKeyboardFollow } from '../../components/motion/keyboard-follow'
+import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
+import { NextStepBarBodySwap, nextStepBarFrameStylesSheet } from './next-step-bar-frame'
 
 const ICONS: Record<MobileNextStepIcon, LucideIcon> = {
   push: ArrowUp,
@@ -66,6 +76,8 @@ type Props = {
   agentNotice: (PrAiTriageLaunchNotice & { availability: MobileAgentLaunchAvailability }) | null
   /** Set while Merge waits for the user to confirm. */
   mergeConfirm: MobileMergeConfirm | null
+  /** Over a grouped page (the PR tab), so the bar takes the page's grey instead of a white band. */
+  onGroupedPage?: boolean
   onHeightChange: (height: number) => void
 }
 
@@ -79,34 +91,50 @@ export function MobileSourceControlNextStepBar({
   notice,
   agentNotice,
   mergeConfirm,
+  onGroupedPage = false,
   onHeightChange
 }: Props) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
+  const frameStyles = useThemedStyles(nextStepBarFrameStylesSheet)
   const t = useMobileTranslation()
-  const [composerFocused, setComposerFocused] = useState(false)
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
   // The bar rides the keyboard only for its own commit box; for any other field it steps aside.
-  const lift = composerFocused && view.kind === 'composer' ? keyboardLift : 0
+  const bodyRef = useRef<HostInstance>(null)
+  const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)
+  const lift = ownKeyboard > 0 ? ownKeyboard + KEYBOARD_COMMIT_BAR_CLEARANCE - bottomInset : 0
+  const follow = useKeyboardFollow(lift)
   const hidden = (view.kind === 'hidden' && !notice) || (keyboardLift > 0 && lift === 0)
   const [barHeight, setBarHeight] = useState(0)
   // A dictation pill floats above this bar instead of over its buttons.
   useMobileDictationClearance(hidden ? 0 : barHeight + lift)
+  // Once the bar has hidden (a commit's refresh, the first load), its next body rises in.
+  const [hiddenBefore, setHiddenBefore] = useState(hidden)
+  if (hidden && !hiddenBefore) {
+    setHiddenBefore(true)
+  }
+  // A hidden bar has no layout to report, so the list would keep padding for it.
+  useEffect(() => {
+    if (hidden) {
+      onHeightChange(0)
+    }
+  }, [hidden, onHeightChange])
   if (hidden) {
     return null
   }
   const reason = view.kind === 'button' ? view.reason : null
   return (
-    <View
+    <MotionView
+      ref={keepsKeyboard}
       onLayout={(event) => {
         setBarHeight(event.nativeEvent.layout.height)
         onHeightChange(event.nativeEvent.layout.height)
       }}
       style={[
-        styles.bar,
-        {
-          bottom: lift > 0 ? lift + KEYBOARD_COMMIT_BAR_CLEARANCE : 0,
-          paddingBottom: lift > 0 ? spacing.md : spacing.md + bottomInset
-        }
+        frameStyles.bar,
+        onGroupedPage && frameStyles.barOnGroupedPage,
+        { bottom: 0, paddingBottom: spacing.md + bottomInset },
+        follow
       ]}
     >
       {agentNotice ? <AgentLaunchNotice {...agentNotice} errorStyle={styles.reasonError} /> : null}
@@ -115,60 +143,66 @@ export function MobileSourceControlNextStepBar({
           {notice}
         </Text>
       ) : null}
-      {reason ? (
-        <Text style={styles.reason} numberOfLines={2}>
-          {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
-          {reason.text}
-        </Text>
-      ) : null}
-      {view.kind === 'composer' ? (
-        <CommitComposer
-          composer={composer}
-          primaryAction={primaryAction}
-          onFocusChange={setComposerFocused}
-        />
-      ) : view.kind === 'button' ? (
-        <BarButton
-          label={view.label}
-          Icon={ICONS[view.icon]}
-          tone={view.tone}
-          disabled={view.disabled}
-          loading={view.loading}
-          accessibilityHint={view.accessibilityHint ?? reason?.text}
-          onPress={view.onPress}
-        />
-      ) : view.kind === 'auto_merge_on' ? (
-        <View style={styles.row}>
-          <View style={[styles.button, styles.buttonOff, styles.grow]}>
-            <GitMerge size={17} color={colors.mergeGreen} strokeWidth={2.2} />
-            <Text style={[styles.label, styles.labelSecondary]} numberOfLines={1}>
-              {t('sourceControl.nextStep.willMergeWhenReady', 'Will merge when ready')}
-            </Text>
+      {/* Outside the swap, which for a moment draws the old body too. */}
+      <View ref={bodyRef}>
+        <NextStepBarBodySwap
+          animateIn={hiddenBefore}
+          swapKey={view.kind === 'button' ? `button:${view.icon}` : view.kind}
+        >
+          <View style={styles.body}>
+            {reason ? (
+              <Text style={styles.reason} numberOfLines={2}>
+                {reason.lead ? <Text style={styles.reasonLead}>{reason.lead} </Text> : null}
+                {reason.text}
+              </Text>
+            ) : null}
+            {view.kind === 'composer' ? (
+              <CommitComposer composer={composer} primaryAction={primaryAction} />
+            ) : view.kind === 'button' ? (
+              <BarButton
+                label={view.label}
+                Icon={ICONS[view.icon]}
+                tone={view.tone}
+                disabled={view.disabled}
+                loading={view.loading}
+                accessibilityHint={view.accessibilityHint ?? reason?.text}
+                onPress={view.onPress}
+              />
+            ) : view.kind === 'auto_merge_on' ? (
+              <View style={styles.row}>
+                <View style={[styles.status, styles.grow]}>
+                  <GitMerge size={17} color={colors.mergeGreen} strokeWidth={2.2} />
+                  <Text style={styles.labelSecondary} numberOfLines={1}>
+                    {t('sourceControl.nextStep.willMergeWhenReady', 'Will merge when ready')}
+                  </Text>
+                </View>
+                <BarButton
+                  label={t('sourceControl.nextStep.cancelAutoMerge', 'Cancel')}
+                  tone="secondary"
+                  disabled={view.loading || view.disabled}
+                  loading={view.loading}
+                  accessibilityLabel={t(
+                    'sourceControl.nextStep.cancelAutoMergeLabel',
+                    'Cancel auto-merge'
+                  )}
+                  onPress={view.onCancel}
+                />
+              </View>
+            ) : view.kind === 'merged' ? (
+              <View style={styles.merged}>
+                <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
+                <Text style={styles.mergedText} numberOfLines={1}>
+                  {view.baseRef
+                    ? t('sourceControl.nextStep.mergedInto', 'Merged into {{base}}', {
+                        base: view.baseRef
+                      })
+                    : t('sourceControl.nextStep.merged', 'Merged')}
+                </Text>
+              </View>
+            ) : null}
           </View>
-          <BarButton
-            label={t('sourceControl.nextStep.cancelAutoMerge', 'Cancel')}
-            tone="secondary"
-            disabled={view.loading || view.disabled}
-            loading={view.loading}
-            accessibilityLabel={t(
-              'sourceControl.nextStep.cancelAutoMergeLabel',
-              'Cancel auto-merge'
-            )}
-            onPress={view.onCancel}
-          />
-        </View>
-      ) : view.kind === 'merged' ? (
-        <View style={styles.merged}>
-          <GitMerge size={16} color={colors.statusPurple} strokeWidth={2.2} />
-          <Text style={styles.mergedText} numberOfLines={1}>
-            {view.baseRef
-              ? t('sourceControl.nextStep.mergedInto', 'Merged into {{base}}', {
-                  base: view.baseRef
-                })
-              : t('sourceControl.nextStep.merged', 'Merged')}
-          </Text>
-        </View>
-      ) : null}
+        </NextStepBarBodySwap>
+      </View>
       <ConfirmModal
         visible={mergeConfirm !== null}
         title={mergeConfirm?.title ?? ''}
@@ -177,10 +211,11 @@ export function MobileSourceControlNextStepBar({
         onConfirm={() => mergeConfirm?.onConfirm()}
         onCancel={() => mergeConfirm?.onCancel()}
       />
-    </View>
+    </MotionView>
   )
 }
 
+// The sheets' bottom button, so the bar's action matches every other screen's commit.
 function BarButton({
   label,
   Icon,
@@ -202,52 +237,40 @@ function BarButton({
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesThemedSheet)
-  const off = disabled && !loading
-  const fg = off
-    ? colors.textMuted
-    : tone === 'merge'
-      ? colors.onMergeGreen
-      : tone === 'secondary'
-        ? colors.textPrimary
-        : colors.bgBase
-  return (
-    <Pressable
-      style={({ pressed }) => [
-        styles.button,
-        tone === 'secondary' && styles.buttonSecondary,
-        tone === 'merge' && styles.buttonMerge,
-        off && styles.buttonOff,
-        tone === 'secondary' && Icon === undefined && styles.buttonCompact,
-        Icon !== undefined && styles.grow,
-        pressed && styles.pressed
-      ]}
-      disabled={disabled || loading}
+  const sheetButtonStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
+  return tone === 'secondary' ? (
+    <MobilePendingButton
+      label={label}
+      icon={Icon ? <Icon size={17} color={colors.textPrimary} strokeWidth={2.2} /> : undefined}
+      style={[sheetButtonStyles.button, styles.buttonSecondary]}
+      labelStyle={styles.labelSecondary}
+      spinnerColor={colors.textPrimary}
+      pending={loading}
+      disabled={disabled}
       onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel ?? label}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
-    >
-      {loading ? (
-        <ActivityIndicator size="small" color={fg} />
-      ) : Icon ? (
-        <Icon size={17} color={fg} strokeWidth={2.2} />
-      ) : null}
-      <Text style={[styles.label, { color: fg }]} numberOfLines={1}>
-        {label}
-      </Text>
-    </Pressable>
+    />
+  ) : (
+    <SheetPrimaryButton
+      label={label}
+      icon={Icon}
+      tone={tone === 'merge' ? 'merge' : 'default'}
+      busy={loading}
+      disabled={disabled}
+      onPress={onPress}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
+    />
   )
 }
 
 function CommitComposer({
   composer,
-  primaryAction,
-  onFocusChange
+  primaryAction
 }: {
   composer: ComposerState
   primaryAction: MobileSourceControlPrimaryAction
-  onFocusChange: (focused: boolean) => void
 }) {
   const sourceControlStyles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -264,8 +287,6 @@ function CommitComposer({
     cancelGenerateCommitMessage
   } = composer
   const ioBusy = busyAction !== null
-  // Unmounting a focused field sends no blur, so let go of focus on the way out.
-  useEffect(() => () => onFocusChange(false), [onFocusChange])
   // As desktop, Generate follows the Source Control AI switch; a running generation stays cancelable.
   const shouldShowGenerateButton = (commitMessageAiEnabled && stagedCount > 0) || generatingMessage
   // Typed text blocks regeneration; the same button cancels active generation.
@@ -275,8 +296,6 @@ function CommitComposer({
     <MessageBox
       value={stagedCount === 0 ? '' : commitMessage}
       onChangeText={setCommitMessage}
-      onFocus={() => onFocusChange(true)}
-      onBlur={() => onFocusChange(false)}
       placeholder={t('sourceControl.content.commitMessagePlaceholder', 'Commit message')}
       editable={stagedCount > 0 && !ioBusy}
       accessibilityLabel={
@@ -296,6 +315,7 @@ function CommitComposer({
               pressed && composerInputStyles.pressed
             ]}
             disabled={generateDisabled}
+            accessibilityRole="button"
             accessibilityState={{ disabled: generateDisabled }}
             accessibilityHint={
               generateBlockedByMessage
@@ -326,8 +346,13 @@ function CommitComposer({
             primaryAction.disabled && sourceControlStyles.commitButtonDisabled,
             pressed && composerInputStyles.pressed
           ]}
-          onPress={primaryAction.onPress}
+          onPress={() => {
+            // The message is done, so the keyboard leaves with the tap.
+            Keyboard.dismiss()
+            primaryAction.onPress()
+          }}
           disabled={primaryAction.disabled}
+          accessibilityRole="button"
           accessibilityLabel={primaryAction.accessibilityLabel}
           accessibilityHint={primaryAction.accessibilityHint}
         >
@@ -353,15 +378,6 @@ function CommitComposer({
 }
 
 const stylesThemedSheet = themedStyleSheet((colors) => ({
-  bar: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    gap: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    backgroundColor: colors.bgBase
-  },
   reason: {
     color: colors.textSecondary,
     fontSize: typography.metaSize,
@@ -369,12 +385,14 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
   },
   reasonLead: { color: colors.textPrimary, fontWeight: '600' },
   reasonError: { color: colors.statusRed, fontSize: typography.metaSize, textAlign: 'center' },
+  body: { gap: spacing.sm },
   row: { flexDirection: 'row', gap: spacing.sm },
   grow: { flex: 1 },
-  button: {
+  // "Will merge when ready": a status in the button's frame, not a control.
+  status: {
     minHeight: 48,
     borderRadius: radii.control,
-    backgroundColor: colors.surfaceBright,
+    backgroundColor: colors.bgRaised,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -382,12 +400,7 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg
   },
   buttonSecondary: { backgroundColor: colors.bgRaised },
-  buttonMerge: { backgroundColor: colors.mergeGreen },
-  buttonOff: { backgroundColor: colors.bgRaised },
-  buttonCompact: { flexGrow: 0 },
-  pressed: { opacity: feedback.pressedOpacity },
-  label: { fontSize: typography.bodySize, fontWeight: '600' },
-  labelSecondary: { color: colors.textPrimary },
+  labelSecondary: { ...type.button, color: colors.textPrimary },
   merged: {
     minHeight: 48,
     flexDirection: 'row',
@@ -395,5 +408,5 @@ const stylesThemedSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     gap: spacing.sm
   },
-  mergedText: { color: colors.textSecondary, fontSize: typography.bodySize }
+  mergedText: { ...type.button, fontWeight: '400', color: colors.textSecondary }
 }))

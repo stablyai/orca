@@ -3,7 +3,7 @@ import { File, RotateCw, X } from 'lucide-react-native'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { downloadedMegabytesCaption } from '../../mobile-web-shell/presentation/DownloadProgressBar'
-import { spacing } from '../../theme/mobile-theme'
+import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { fileExplorerStylesSheet } from './mobile-file-explorer-styles'
@@ -65,6 +65,7 @@ export function MobileFileExplorerUploadRow({
                 })
               : t('files.fileExplorerUpload.waiting', 'Waiting')
   const fraction = upload.byteLength > 0 ? sent / upload.byteLength : 0
+  const destination = item.showDestination ? upload.parent : null
 
   const problem = failed || unconfirmed
   return (
@@ -75,9 +76,10 @@ export function MobileFileExplorerUploadRow({
         onPress={() => (failed ? retryUpload(upload.id) : setClashPromptClosed([upload.id], false))}
         accessibilityRole="button"
         accessibilityState={{ disabled: !actionable }}
-        accessibilityLabel={`${upload.name}, ${detail}`}
+        accessibilityLabel={
+          destination ? `${upload.name}, ${destination}, ${detail}` : `${upload.name}, ${detail}`
+        }
       >
-        <View style={styles.chevronSpacer} />
         <View style={styles.iconSlot}>
           {failed ? (
             <RotateCw size={18} color={colors.textSecondary} />
@@ -89,6 +91,11 @@ export function MobileFileExplorerUploadRow({
           <Text style={styles.rowTitle} numberOfLines={1}>
             {upload.name}
           </Text>
+          {destination ? (
+            <Text style={own.detail} numberOfLines={1} ellipsizeMode="middle">
+              {destination}
+            </Text>
+          ) : null}
           <View style={own.detailLine}>
             {upload.status === 'uploading' ? (
               <View
@@ -114,7 +121,6 @@ export function MobileFileExplorerUploadRow({
       {dismissable ? (
         <Pressable
           style={({ pressed }) => [own.dismiss, pressed && styles.rowPressed]}
-          hitSlop={spacing.sm}
           onPress={() => dismissUpload(upload.id)}
           accessibilityRole="button"
           accessibilityLabel={t('files.fileExplorerUpload.dismiss', "Don't upload {{name}}", {
@@ -130,7 +136,8 @@ export function MobileFileExplorerUploadRow({
 
 // The download bar's colours, thinned to sit under a name.
 const uploadStylesSheet = themedStyleSheet((colors) => ({
-  row: { minHeight: 50 },
+  // Match ListRow's two-line height and let longer error rows grow.
+  row: { minHeight: 60 },
   // The row's own padding and gap stay on the outer row; this fills it up to the ×.
   main: {
     flex: 1,
@@ -143,8 +150,7 @@ const uploadStylesSheet = themedStyleSheet((colors) => ({
   detailLine: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
-    marginTop: 3
+    gap: spacing.sm
   },
   track: {
     flex: 1,
@@ -158,16 +164,18 @@ const uploadStylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.textSecondary
   },
   detail: {
+    ...type.rowSubtitle,
     flexShrink: 0,
     maxWidth: '100%',
-    color: colors.textSecondary,
-    fontSize: 13
+    color: colors.textSecondary
   },
   detailError: { color: colors.statusRed, flexShrink: 1 },
+  // A real 44 pt target (pages ignore hitSlop), centred on the disclosure slot's edge.
   dismiss: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 44,
+    height: 44,
+    marginRight: -(44 - 16) / 2,
+    borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center'
   }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStore } from '@/store'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 
 /** Bound absent restored pages beyond the first create ceiling; later four-page recovery batches may outlast it, so placement must revoke the notice. */
 export const RESTORED_CLIENT_HOSTED_RECOVERY_WINDOW_MS = 45_000
@@ -18,8 +18,10 @@ export function useRestoredClientHostedRecoveryWindow({
   ownedInitialization?: boolean
 }): boolean {
   // The snapshot supplying placement also clears the restored marker.
-  const restoredFromSession = useAppStore(
-    (s) => s.remoteBrowserPageHandlesByPageId[browserPageId]?.restoredFromSession === true
+  const restoredFromSession = useAppStoreEntry(
+    'remoteBrowserPageHandlesByPageId',
+    browserPageId,
+    (entry) => entry?.restoredFromSession === true
   )
   const environmentReachable = useRuntimeHostStatusSelector(
     environmentId,

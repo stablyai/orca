@@ -38,7 +38,7 @@ export type LinearProjectSummary = {
   completedIssueCount?: number
 }
 
-export type LinearProjectStatusSummary = {
+type LinearProjectStatusSummary = {
   id: string
   name: string
   type?: string
@@ -51,7 +51,7 @@ export type LinearProjectMemberSummary = {
   avatarUrl?: string
 }
 
-export type LinearProjectMilestoneSummary = {
+type LinearProjectMilestoneSummary = {
   id: string
   name: string
   status?: string
@@ -59,14 +59,14 @@ export type LinearProjectMilestoneSummary = {
   progress?: number | null
 }
 
-export type LinearProjectResourceSummary = {
+type LinearProjectResourceSummary = {
   id: string
   title: string
   url: string
   type?: string
 }
 
-export type LinearProjectUpdateSummary = {
+type LinearProjectUpdateSummary = {
   id: string
   body?: string
   health?: string | null
@@ -86,6 +86,7 @@ export type LinearCustomViewModel = 'issue' | 'project'
 
 export type LinearCustomViewSummary = {
   id: string
+  slugId?: string
   workspaceId?: string
   workspaceName?: string
   name: string

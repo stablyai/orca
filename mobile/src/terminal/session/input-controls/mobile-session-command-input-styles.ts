@@ -1,6 +1,6 @@
 import { StyleSheet } from 'react-native'
 
-import { spacing, typography } from '../../../theme/mobile-theme'
+import { spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet } from '../../../theme/themed-styles'
 
 export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) => ({
@@ -14,6 +14,16 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm
   },
+  // The update notice in the banner's place: its row, then the same dismiss.
+  createWarningNotice: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.bgPanel,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.borderSubtle,
+    paddingRight: spacing.md
+  },
+  createWarningNoticeRow: { flex: 1, minWidth: 0 },
   createWarningText: {
     flex: 1,
     color: colors.textPrimary,
@@ -26,28 +36,6 @@ export const mobileSessionCommandInputStylesSheet = themedStyleSheet((colors) =>
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: -4
-  },
-  emptyState: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: spacing.xl
-  },
-  emptyText: {
-    color: colors.textSecondary,
-    fontSize: typography.bodySize,
-    marginBottom: spacing.lg
-  },
-  createError: {
-    color: colors.statusRed,
-    fontSize: 13,
-    marginBottom: spacing.sm
-  },
-  emptyActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: spacing.sm
   },
   keyboardDismissGlyph: {
     alignItems: 'center',

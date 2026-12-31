@@ -4,16 +4,16 @@
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { useAppStore } from '@/store'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookKey, WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookKey, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import { callWebhookHost, webhookErrorCode } from './webhook-host-client'
 import { webhookErrorMessage } from './webhook-copy'
 import { copyWebhookSecret } from './webhook-secret-copy'
 
-export type WebhookKeyCopy = 'url' | 'key'
+type WebhookKeyCopy = 'url' | 'key'
 
-export type WebhookKeyControls = {
+type WebhookKeyControls = {
   revealed: WebhookKey | null
   busy: boolean
   reveal: () => void
@@ -24,9 +24,9 @@ export type WebhookKeyControls = {
 
 /** Everything a shown key belongs to; the key fields remount, dropping it, when this changes. */
 export function useWebhookKeyScope(target: RuntimeClientTarget, summary: WebhookSummary): string {
-  const account = useAppStore((s) =>
-    s.orcaProfileAuthStatus
-      ? `${s.orcaProfileAuthStatus.activeProfileId}:${s.orcaProfileAuthStatus.state}`
+  const account = useAppStoreKey('orcaProfileAuthStatus', (orcaProfileAuthStatus) =>
+    orcaProfileAuthStatus
+      ? `${orcaProfileAuthStatus.activeProfileId}:${orcaProfileAuthStatus.state}`
       : 'signed-out'
   )
   const host = target.kind === 'local' ? 'local' : `env:${target.environmentId}`
@@ -34,7 +34,7 @@ export function useWebhookKeyScope(target: RuntimeClientTarget, summary: Webhook
 }
 
 /** The hook a copy reads its key from: its execution host, and the bot named in errors. */
-export type WebhookKeySource = { target: RuntimeClientTarget; hookId: string; botName: string }
+type WebhookKeySource = { target: RuntimeClientTarget; hookId: string; botName: string }
 
 /** The hook's key and key-bearing URL from its host; a failure toasts unless `wanted` says it's stale. */
 async function revealWebhookKey(

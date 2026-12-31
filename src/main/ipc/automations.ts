@@ -1,6 +1,5 @@
-import { parseExecutionHostId } from '../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../shared/worktree/host-qualified-identity'
-import { ipcMain } from 'electron'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationService } from '../automations/automation-service'
 import { createScopedExternalAutomations } from '../automations/external-managers/scoped-external-automations'
@@ -9,12 +8,12 @@ import {
   type ExternalAutomationManagerCacheEntry
 } from '../automations/external-managers/external-automation-manager-cache'
 import { ExternalAutomationProbeScheduler } from '../automations/external-managers/external-automation-probe-scheduler'
-import { ownerKey } from '../../shared/automations/ownership/automation-owner-key'
-import type { AutomationOwnerRef } from '../../shared/automations/ownership/automation-owner-ref'
+import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
+import type { AutomationOwnerRef } from '#shared/automations/ownership/automation-owner-ref'
 import type {
   ScopedExternalManagerActionRequest,
   ScopedExternalManagerListRequest
-} from '../../shared/automations/external/external-automation-scope'
+} from '#shared/automations/external/external-automation-scope'
 import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 
 /** Refuse uncaptured owners instead of using the active host; malformed input remains a plain Error, not an ownership conflict. */
@@ -48,8 +47,8 @@ function underOrcaPriority<T>(scheduler: ExternalAutomationProbeScheduler, run: 
 
 export function registerAutomationHandlers(
   store: Store,
-  service: AutomationService,
-  ipc: IpcHandleRegistrar = ipcMain
+  service: Pick<AutomationService, 'externalProbePriority'>,
+  ipc: IpcHandleRegistrar
 ): void {
   // Cache TTL and probe concurrency need registration-long state, not per-request instances.
   const probeScheduler = new ExternalAutomationProbeScheduler()
@@ -89,7 +88,7 @@ export function registerAutomationHandlers(
       const host = parseExecutionHostId(args.hostId)
       // No host, no label: a bare id would also relabel a same-id twin's runs.
       return host
-        ? store.snapshotAutomationRunWorkspaceDisplayName(
+        ? store.parts.automations.snapshotAutomationRunWorkspaceDisplayName(
             hostWorktreeTarget({ id: args.workspaceId, hostId: host.id }),
             args.displayName
           )

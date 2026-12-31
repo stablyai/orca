@@ -1,18 +1,19 @@
-import type { RuntimeTerminalDriverState } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const driverByBrowserPageId = new Map<string, RuntimeTerminalDriverState>()
 
 // Why: a shared instance keeps getDriverForBrowserPage referentially stable for useSyncExternalStore snapshots.
 export const IDLE_BROWSER_DRIVER: RuntimeTerminalDriverState = { kind: 'idle' }
 
-type BrowserDriverChangeEvent = {
+export type BrowserDriverChangeEvent = {
   browserPageId: string
   driver: RuntimeTerminalDriverState
 }
 
 type BrowserDriverChangeListener = (event: BrowserDriverChangeEvent) => void
 const changeListeners = new Set<BrowserDriverChangeListener>()
-const snapshotListeners = new Set<() => void>()
+const snapshotListeners = createListenerSet()
 let version = 0
 
 export function onBrowserDriverChange(listener: BrowserDriverChangeListener): () => void {
@@ -20,12 +21,7 @@ export function onBrowserDriverChange(listener: BrowserDriverChangeListener): ()
   return () => changeListeners.delete(listener)
 }
 
-export function subscribeBrowserDriverSnapshot(listener: () => void): () => void {
-  snapshotListeners.add(listener)
-  return () => {
-    snapshotListeners.delete(listener)
-  }
-}
+export const subscribeBrowserDriverSnapshot = snapshotListeners.subscribe
 
 export function getBrowserDriverSnapshot(): number {
   return version
@@ -36,9 +32,7 @@ function notifyChange(event: BrowserDriverChangeEvent): void {
   for (const listener of changeListeners) {
     listener(event)
   }
-  for (const listener of snapshotListeners) {
-    listener()
-  }
+  snapshotListeners.notify()
 }
 
 export function setDriverForBrowserPage(
@@ -85,9 +79,7 @@ export function getBrowserMobileDrivenPageIds(
   return mobileDrivenPageIds
 }
 
-export function hydrateBrowserDrivers(
-  drivers: { browserPageId: string; driver: RuntimeTerminalDriverState }[]
-): void {
+export function hydrateBrowserDrivers(drivers: BrowserDriverChangeEvent[]): void {
   const affectedPageIds = new Set(driverByBrowserPageId.keys())
   driverByBrowserPageId.clear()
 
@@ -99,7 +91,15 @@ export function hydrateBrowserDrivers(
   }
 
   // Notify every known page after late hydration so mounted panes cannot retain stale desktop input ownership.
-  for (const browserPageId of affectedPageIds) {
-    notifyChange({ browserPageId, driver: getDriverForBrowserPage(browserPageId) })
+  if (affectedPageIds.size === 0) {
+    return
   }
+  version += 1
+  for (const browserPageId of affectedPageIds) {
+    const event = { browserPageId, driver: getDriverForBrowserPage(browserPageId) }
+    for (const listener of changeListeners) {
+      listener(event)
+    }
+  }
+  snapshotListeners.notify()
 }

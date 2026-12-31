@@ -6,6 +6,7 @@ import Svg, { Defs, G, LinearGradient, Path, Stop } from 'react-native-svg'
 import { radii } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { MOBILE_AGENT_ICON_ASSETS } from './mobile-agent-icon-assets'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from './AgentIcons'
 
@@ -125,7 +126,7 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   }
 
   // Use bundled favicon instead of Google service for offline/regional availability (#8451).
-  const iconAgentId = agentId === 'dsb' ? 'dsh' : agentId
+  const iconAgentId = agentId === 'dsb' || agentId === 'deepseek' ? 'dsh' : agentId
   const bundledIcon = iconAssets[iconAgentId]
   if (bundledIcon) {
     return <BundledIcon source={bundledIcon} size={size} />
@@ -134,7 +135,7 @@ export function MobileAgentIcon({ agentId, size = 16 }: { agentId: string; size?
   if (agent?.faviconDomain) {
     return <FaviconIcon domain={agent.faviconDomain} size={size} />
   }
-  const label = agent?.label ?? agentId
+  const label = agent?.label ?? formatAgentTypeLabel(agentId)
   return <AgentLetterIcon letter={label.charAt(0).toUpperCase()} size={size} />
 }
 

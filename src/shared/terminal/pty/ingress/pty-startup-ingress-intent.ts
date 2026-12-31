@@ -15,11 +15,12 @@ export type PtyStartupIngressIntent = {
   launcherColors?: TerminalOscColorQueryReplyColors
   /** That client's palette and cursor for OSC 4/12; absent from older clients, which leaves those queries silent. */
   launcherAttributes?: TerminalViewAttributes
+  /** That client's device id: replies follow its current theme, and the host's once it leaves. Older owners drop it. */
+  launcherKey?: string
   kittyKeyboardProtocol?: boolean
+  suppressColorQueryReplies?: boolean
   deadlineMs: number
 }
-
-export const PTY_STARTUP_INGRESS_VERSION = 2
 
 export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressIntent | undefined {
   if (!value || typeof value !== 'object') {
@@ -27,7 +28,9 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
   }
   const kittyKeyboardProtocol =
     'kittyKeyboardProtocol' in value && value.kittyKeyboardProtocol === true
-  const colors = 'colors' in value ? value.colors : undefined
+  const suppressColorQueryReplies =
+    'suppressColorQueryReplies' in value && value.suppressColorQueryReplies === true
+  const colors = !suppressColorQueryReplies && 'colors' in value ? value.colors : undefined
   const normalizedColors = {
     ...(colors &&
     typeof colors === 'object' &&
@@ -42,17 +45,24 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
       ? { background: colors.background }
       : {})
   }
-  const launcherColors = normalizeColorQueryReplyColors(
-    'launcherColors' in value ? value.launcherColors : undefined
-  )
+  const launcherColors = suppressColorQueryReplies
+    ? null
+    : normalizeColorQueryReplyColors('launcherColors' in value ? value.launcherColors : undefined)
   const launcherAttributes = launcherColors
     ? validateTerminalViewAttributes(
         'launcherAttributes' in value ? value.launcherAttributes : undefined
       )
     : null
+  const launcherKey =
+    !suppressColorQueryReplies &&
+    'launcherKey' in value &&
+    typeof value.launcherKey === 'string' &&
+    value.launcherKey
   const deadlineMs = 'deadlineMs' in value ? value.deadlineMs : undefined
   if (
-    (!kittyKeyboardProtocol && !terminalOscColorQueryReplies(normalizedColors, [10, 11])) ||
+    (!kittyKeyboardProtocol &&
+      !suppressColorQueryReplies &&
+      !terminalOscColorQueryReplies(normalizedColors, [10, 11])) ||
     typeof deadlineMs !== 'number' ||
     !Number.isFinite(deadlineMs) ||
     deadlineMs < 0 ||
@@ -64,7 +74,9 @@ export function parsePtyStartupIngressIntent(value: unknown): PtyStartupIngressI
     colors: normalizedColors,
     ...(launcherColors ? { launcherColors } : {}),
     ...(launcherAttributes ? { launcherAttributes } : {}),
+    ...(launcherKey ? { launcherKey } : {}),
     ...(kittyKeyboardProtocol ? { kittyKeyboardProtocol: true } : {}),
+    ...(suppressColorQueryReplies ? { suppressColorQueryReplies: true } : {}),
     deadlineMs
   }
 }

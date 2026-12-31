@@ -4,20 +4,20 @@
 import { readFile, stat } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   AGENT_SESSION_ATTACHMENT_MAX_BYTES,
   sanitizeAgentSessionAttachmentName,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
-} from '../../../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '../../../../../../shared/bots/bot-items'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { parseBotAddress } from '../../../../../../shared/bot-roster'
+} from '#shared/agent-session/agent-session-attachments'
+import { BOT_ITEM_COMMENT_FILE_MAX_COUNT } from '#shared/bots/items/bot-items'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { parseBotAddress } from '#shared/bot-roster'
 import { uploadBufferWith } from '../../../../../ipc/agent-attachments/agent-session-attachment-upload'
 import type { OrchestrationWorkerServer } from '../../../../orchestration/federation/environment-transport'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 
 const CALL_TIMEOUT_MS = 30_000
 const MB = 1024 * 1024
@@ -33,7 +33,9 @@ function refused(message: string): OrchestrationError {
 
 /** The paired Orca's store paths for `files`, in order; undefined when there are none. */
 export async function uploadPeerMailFiles(
-  runtime: Pick<OrcaRuntimeService, 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: { orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'> }
+  },
   server: OrchestrationWorkerServer,
   params: { to?: string; item?: string; files?: string[] }
 ): Promise<string[] | undefined> {
@@ -42,7 +44,9 @@ export async function uploadPeerMailFiles(
     return undefined
   }
   if (params.item === undefined || !params.to || parseBotAddress(params.to) === null) {
-    throw refused("--file goes with --to bot:<name> --item <n>: the files go to that item's chat.")
+    throw refused(
+      "--file goes with --to bot:<name> --item <n>: the files go to that item's chat, or the Home Chat once that chat is closed."
+    )
   }
   // The limits a local `send --item --file` has, checked before anything is uploaded.
   // The paired Orca classifies by the name it stores, so classify by that name too.
@@ -75,7 +79,7 @@ export async function uploadPeerMailFiles(
     )
   }
   const call = (method: string, params: unknown) =>
-    runtime.callOrchestrationWorkerServer(
+    runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       method,
       params,

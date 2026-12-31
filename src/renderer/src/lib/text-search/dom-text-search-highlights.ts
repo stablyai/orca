@@ -1,4 +1,8 @@
-import { findTextMatchRanges, isTextSearchQueryTooLarge } from './text-match-ranges'
+import {
+  findTextMatchRanges,
+  isTextSearchQueryTooLarge,
+  type TextMatchOptions
+} from '#shared/text-search/text-match-ranges'
 
 // Paint CSS Highlight Ranges without splitting React-owned text nodes, which would leave stale child pointers and cause commit-time NotFoundError.
 
@@ -37,15 +41,27 @@ export type DomTextSearchInstance = {
   readonly [domTextSearchInstanceBrand]?: never
 }
 
-export type DomTextSearchHighlightNames = {
+type DomTextSearchHighlightNames = {
   readonly match: string
   readonly active: string
 }
 
-export type DomTextSearchHighlights = {
+type DomTextSearchHighlights = {
   setMatches: (instance: DomTextSearchInstance, ranges: readonly Range[]) => void
   setActive: (instance: DomTextSearchInstance, range: Range | undefined) => void
-  clear: (instance: DomTextSearchInstance) => void
+  /** Discard this surface's ranges, including any unpainted matches. */
+  clear: (instance: DomTextSearchInstance, allMatches?: readonly Range[]) => void
+}
+
+export function releaseDomTextSearchRanges(ranges: readonly Range[] | undefined): void {
+  if (!ranges?.length) {
+    return
+  }
+  // Blink visits live ranges on unrelated DOM removals until GC. Move discarded hits off the document.
+  const detached = new Document()
+  for (const range of ranges) {
+    range.setStart(detached, 0)
+  }
 }
 
 // Avoid variadic range collection too; large-document unions can exceed 100k arguments.
@@ -99,7 +115,7 @@ export function createDomTextSearchHighlights(
         paintActive(api)
       }
     },
-    clear: (instance) => {
+    clear: (instance, allMatches = matchesByInstance.get(instance)) => {
       matchesByInstance.delete(instance)
       activeByInstance.delete(instance)
       const api = getHighlightApi()
@@ -107,6 +123,7 @@ export function createDomTextSearchHighlights(
         paintMatches(api)
         paintActive(api)
       }
+      releaseDomTextSearchRanges(allMatches)
     }
   }
 }
@@ -116,6 +133,7 @@ export type DomTextSearchScope = {
   rejectElement?: (element: HTMLElement) => boolean
   /** Selector for elements whose text matches as one string (e.g. highlighted code split into spans). */
   joinedTextSelector?: string
+  matchOptions?: TextMatchOptions
   /** Move previous ranges rather than allocating: live Ranges slow DOM writes until collection, which per-frame search outpaces. */
   reuse?: Range[]
 }
@@ -124,7 +142,7 @@ function appendTextSearchRanges(
   nodes: Text[],
   query: string,
   ranges: Range[],
-  reuse: Range[] | undefined
+  { matchOptions, reuse }: DomTextSearchScope
 ): void {
   const text = nodes.map((node) => node.data).join('')
   if (!text.trim()) {
@@ -132,7 +150,7 @@ function appendTextSearchRanges(
   }
   let nodeIndex = 0
   let offset = 0
-  for (const { start, end } of findTextMatchRanges(text, query)) {
+  for (const { start, end } of findTextMatchRanges(text, query, matchOptions)) {
     while (nodeIndex < nodes.length - 1 && offset + nodes[nodeIndex].length <= start) {
       offset += nodes[nodeIndex++].length
     }
@@ -155,7 +173,7 @@ export function findDomTextSearchRanges(
   if (!query || isTextSearchQueryTooLarge(query)) {
     return ranges
   }
-  const { rejectElement, joinedTextSelector, reuse } = scope
+  const { rejectElement, joinedTextSelector } = scope
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
       const parent = node.parentElement
@@ -192,7 +210,7 @@ export function findDomTextSearchRanges(
       nodes.push(next)
       next = walker.nextNode()
     }
-    appendTextSearchRanges(nodes, query, ranges, reuse)
+    appendTextSearchRanges(nodes, query, ranges, scope)
     currentNode = next
   }
   return ranges

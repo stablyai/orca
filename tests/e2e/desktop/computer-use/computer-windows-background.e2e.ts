@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
-import type { ComputerActionResult } from '../../../../src/shared/computer/computer-use-runtime-types'
+import type { ComputerActionResult } from '#shared/computer/computer-use-runtime-types'
 import './computer-driver'
 import { ensureOrcaRuntimeLaunched, runOrcaCli, stopOrcaRuntime } from './computer-cli-driver'
 import { elementIndex, runPatternAction } from './windows-fixture-actions'
@@ -65,7 +65,7 @@ describe.skipIf(!isWindows || !e2eOptIn || process.env.CI !== 'true')(
           '--action',
           'ScrollToVisible'
         ],
-        (state) => state.listOffset <= 150 && 150 < state.listOffset + state.listViewport,
+        (state) => state.listOffset <= 150 && state.listOffset + state.listViewport > 150,
         'item 150 in the list viewport'
       )
       expect(activated).toBe(false)
@@ -245,6 +245,30 @@ describe.skipIf(!isWindows || !e2eOptIn || process.env.CI !== 'true')(
       const after = await readState()
       expect(after.activations).toBe(before.activations)
       expect(after.notes).toBe(before.notes)
+    })
+
+    test('keys go to a modal dialog the window owns', async () => {
+      const { app, waitForState } = requireFormsFixture()
+      await waitForState((state) => !state.active, 'fixture window inactive')
+      const confirm = await formsIndex(/^\s*(\d+)\s+button Semantic confirm/m)
+      const press = (key: string, ...flags: string[]): Promise<unknown> =>
+        runOrcaCli(['computer', 'press-key', '--app', app, '--key', key, ...flags, '--json'])
+      await runOrcaCli([
+        'computer',
+        'click',
+        '--app',
+        app,
+        '--element-index',
+        confirm,
+        '--no-screenshot',
+        '--json'
+      ])
+      await waitForState((state) => state.dialog === 'behind', 'dialog behind the holder window')
+      // Home does nothing in a message box; --restore-window has to raise the dialog, since its owner is disabled.
+      await press('Home', '--restore-window', '--no-screenshot')
+      await press('Return', '--no-screenshot')
+      const after = await waitForState((state) => state.dialog === 'closed', 'dialog answered')
+      expect(after.confirms, after.events.join('\n')).toBe(1)
     })
   }
 )

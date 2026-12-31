@@ -4,11 +4,13 @@ import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agen
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
+import { useComposerAgentPreferences } from '@/components/new-workspace/composer/use-composer-agent-preferences'
 import {
   agentPickerFreshLaunchInputs,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
@@ -36,11 +38,12 @@ import {
   hasFullAgentSessionContext,
   type AgentSessionContinuationContextMode,
   type AgentSessionContinuationRequest
-} from '../../../../shared/agent-session/conversation-context/agent-session-continuation'
+} from '#shared/agent-session/conversation-context/agent-session-continuation'
 import { launchAgentSessionContinuation } from '@/lib/agent-session/launch/continuation/launch-agent-session-continuation'
 import { useAppStore } from '@/store'
-import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   chooseInitialContinuationAgent,
   isContinuationAgentAllowed
@@ -67,7 +70,7 @@ export function AgentSessionContinuationDialog({
   const abortRef = useRef<AbortController | null>(null)
   const agentFieldRef = useRef<HTMLDivElement>(null)
   const contextLabelId = useId()
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const [pick, setPick] = useState<{
     request: AgentSessionContinuationRequest | null
     agent: TuiAgent
@@ -98,14 +101,14 @@ export function AgentSessionContinuationDialog({
   const contextMode = contextPick?.request === request ? contextPick.mode : 'focused'
   const starting = open && startingFor?.request === request
   const [showStarting, setShowStarting] = useState(false)
-  const disabledAgents = settings?.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
 
   const observation = useAgentMenuObservation(
     workspace ? { workspace, launchCwd: request?.initialCwd } : null,
     open && Boolean(request),
-    detectionTarget,
-    { wakeOnOpen: true }
+    detectionTarget
   )
+  const agentPreferences = useComposerAgentPreferences(observation, settings)
+  const disabledAgents = agentPreferences.disabledTuiAgents ?? EMPTY_DISABLED_AGENTS
   const { detectedIds, detectionFailed } = observation.detection
   const detecting =
     detectedIds === null && !detectionFailed && !observation.detection.needsServerUpdate
@@ -138,12 +141,15 @@ export function AgentSessionContinuationDialog({
   // Why: the explanation must read the same host rows the picker shows, before the family filter.
   const openableRows =
     observation.model.state === 'settled'
-      ? observation.model.rows.filter((row) => row.kind !== 'chat-unavailable')
+      ? observation.model.rows.filter(
+          (row) => row.kind !== 'chat-unavailable' && isTuiAgent(row.agent)
+        )
       : []
   const onlySourceFamilyOffered =
     openableRows.length > 0 &&
     openableRows.every(
       (row) =>
+        isTuiAgent(row.agent) &&
         !isContinuationAgentAllowed(
           row.agent,
           request?.source.sourceAgent,
@@ -175,7 +181,7 @@ export function AgentSessionContinuationDialog({
       availableAgents: pickable,
       automaticAgents: pickable.filter((agent) => detectedIds?.includes(agent)),
       sourceAgent: request?.avoidSourceAgent ? null : (request?.source.sourceAgent ?? null),
-      defaultAgent: settings?.defaultTuiAgent
+      defaultAgent: agentPreferences.defaultTuiAgent
     })
   const selection = observation.selectionFor(selectedAgent, currentPick?.surface)
 
@@ -226,6 +232,10 @@ export function AgentSessionContinuationDialog({
           )
         : {}),
       launchSource: request.launchSource,
+      ...(request.replacedSessionId ? { replacedSessionId: request.replacedSessionId } : {}),
+      ...(request.cancelUsageLimitContinue
+        ? { cancelUsageLimitContinue: request.cancelUsageLimitContinue }
+        : {}),
       signal
     })
     setStartingFor((current) => (current === start ? null : current))
@@ -315,6 +325,8 @@ export function AgentSessionContinuationDialog({
             agent={selectedAgent}
             cli={selection.cli}
             value={currentPick?.draft}
+            defaultAgent={agentPreferences.defaultTuiAgent ?? null}
+            onSetDefault={agentPreferences.onSetDefaultAgent}
             onPick={(agent, draft, entry) =>
               setPick({ request, agent, surface: draft?.surface, draft, entry })
             }

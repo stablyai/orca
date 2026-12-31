@@ -1,14 +1,17 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { translate } from '../../i18n/mobile-i18n'
-import { triggerError, triggerSuccess } from '../../platform/haptics/haptics'
+import { isOfflineRefusal } from '../../query/offline-refusal'
+import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import { UnconfirmedCommitError } from './unconfirmed-commit'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
 } from './mobile-commit-failure-recovery'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 type RunGitWorkflow = (
   actionId: string,
   runner: () => Promise<void>,
@@ -19,14 +22,16 @@ type RunGitWorkflow = (
 type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
-  sendGitRequest: SendGitRequest
-  sendCommitRequest: (message: string) => Promise<unknown>
+  sendGitRequest: SendMobileGitRequest
+  sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
   cancelGenerateCommitMessage: () => void
-  runGitSyncSteps: () => Promise<void>
+  runGitSyncSteps: (pushTarget?: GitPushTarget) => Promise<void>
   runGitWorkflow: RunGitWorkflow
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   mountedRef: MutableRefObject<boolean>
   busyActionRef: MutableRefObject<string | null>
+  /** Waits for files just staged; false when Git refused one. */
+  stagingSettled: () => Promise<boolean>
   setBusyAction: (next: string | null) => void
   setActionError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
@@ -45,6 +50,7 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -70,14 +76,17 @@ export function useMobileSourceControlCommitRunners(params: Params) {
         try {
           await sendCommitRequest(message)
         } catch (err) {
-          recordCommitFailure({
-            error:
-              err instanceof Error
-                ? err.message
-                : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
-            commitMessage: message,
-            stagedEntries
-          })
+          // A refusal never reached Git, so there is no failed commit to fix.
+          if (!(err instanceof UnconfirmedCommitError) && !isOfflineRefusal(err)) {
+            recordCommitFailure({
+              error:
+                err instanceof Error
+                  ? err.message
+                  : translate('sourceControl.commitRunners.commitFailed', 'Commit failed'),
+              commitMessage: message,
+              stagedEntries
+            })
+          }
           throw err
         }
       },
@@ -98,17 +107,23 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setBusyAction(actionId)
       setActionError(null)
       recordCommitFailure(null)
+      triggerSelection()
       let didCommit = false
       try {
-        await sendCommitRequest(message)
+        if (!(await stagingSettled())) {
+          return false
+        }
+        const { recovered } = await sendCommitRequest(message)
         didCommit = true
         // The commit landed: a kill during the push must not bring its message back, and text typed since stays.
         setCommitMessage((current) => (current.trim() === message ? '' : current))
-        await afterCommit()
+        // Minutes later another branch may be checked out, so a push or sync waits for a new tap.
+        if (!recovered) {
+          await afterCommit()
+        }
         if (!mountedRef.current) {
           return false
         }
-        triggerSuccess()
         await loadStatus({ force: true })
         return true
       } catch (err) {
@@ -120,10 +135,11 @@ export function useMobileSourceControlCommitRunners(params: Params) {
           err instanceof Error
             ? err.message
             : translate('sourceControl.commitRunners.actionFailed', 'Source control action failed')
-        if (!didCommit) {
+        const mayHaveCommitted = didCommit || err instanceof UnconfirmedCommitError
+        if (!mayHaveCommitted && !isOfflineRefusal(err)) {
           recordCommitFailure({ error: errorMessage, commitMessage: message, stagedEntries })
         }
-        if (didCommit) {
+        if (mayHaveCommitted) {
           await loadStatus({
             clearActionErrorOnSuccess: false,
             force: true
@@ -150,7 +166,8 @@ export function useMobileSourceControlCommitRunners(params: Params) {
       setActionError,
       setBusyAction,
       setCommitMessage,
-      stagedEntries
+      stagedEntries,
+      stagingSettled
     ]
   )
 
@@ -158,16 +175,19 @@ export function useMobileSourceControlCommitRunners(params: Params) {
     async (actionId: string, afterCommit: GitStep[]) => {
       return await runCommitFollowUps(actionId, async () => {
         for (const step of afterCommit) {
-          await sendGitRequest<unknown>(step.method, step.params)
+          await sendGitRequest(step.method, step.params)
         }
       })
     },
     [runCommitFollowUps, sendGitRequest]
   )
 
-  const runCommitSyncSequence = useCallback(async () => {
-    return await runCommitFollowUps('commit-sync', runGitSyncSteps)
-  }, [runCommitFollowUps, runGitSyncSteps])
+  const runCommitSyncSequence = useCallback(
+    async (pushTarget?: GitPushTarget) => {
+      return await runCommitFollowUps('commit-sync', () => runGitSyncSteps(pushTarget))
+    },
+    [runCommitFollowUps, runGitSyncSteps]
+  )
 
   return { commit, runCommitSequence, runCommitSyncSequence }
 }

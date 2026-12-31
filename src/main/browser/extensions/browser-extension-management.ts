@@ -5,15 +5,14 @@ import type {
   BrowserExtensionActionResult,
   BrowserExtensionListResult,
   InstalledBrowserExtension
-} from '../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
 import { reloadBrowserExtensionWhereEnabled } from './profile-sessions/browser-extension-profile-reload'
-import {
-  readBrowserExtensionIconDataUrl,
-  readBrowserExtensionManifest
-} from './installation/browser-extension-manifest'
+import { readBrowserExtensionIconDataUrl } from './installation/browser-extension-manifest'
+import { readBrowserExtensionManifestViaWorker } from './installation/browser-extension-manifest-client'
 import {
   getBrowserExtensionSessionForProfile,
   listBrowserExtensionSessions,
@@ -41,6 +40,7 @@ import { reviewHeldBrowserExtensionUpdate } from './web-store/browser-extension-
 import { withBrowserExtensionLock } from './installation/browser-extension-mutation-lock'
 import {
   BROWSER_EXTENSION_SUPPORT_DISABLED_ERROR,
+  ensureBrowserExtensionSupportInitialized,
   isBrowserExtensionSupportEnabled
 } from './browser-extension-support'
 import {
@@ -69,11 +69,12 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
       failure: { reason: 'support-disabled' }
     }
   }
+  await ensureBrowserExtensionSupportInitialized()
   try {
     await action()
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 
@@ -126,7 +127,7 @@ export function setBrowserExtensionEnabled(
       return
     }
     await withBrowserExtensionLock(extensionId, async () => {
-      const installed = getBrowserExtensionInstallStore().get(extensionId)
+      const installed = getBrowserExtensionInstallStore().getForWrite(extensionId)
       if (!installed) {
         throw new Error('Extension is not installed')
       }
@@ -157,6 +158,9 @@ export function removeBrowserExtension(extensionId: string): Promise<BrowserExte
   // Why the lock: an update committing mid-removal would reinstall the extension.
   return settle(() =>
     withBrowserExtensionLock(extensionId, async () => {
+      const store = getBrowserExtensionInstallStore()
+      // Why first: refuse before clearing storage or unloading if installed.json cannot be read.
+      store.getForWrite(extensionId)
       // Why first: chrome.storage can only be cleared through the still-loaded extension.
       await clearBrowserExtensionDataEverywhere(extensionId)
       // Why awaited: a load still in flight would write state the lines below forget.
@@ -174,7 +178,7 @@ export function removeBrowserExtension(extensionId: string): Promise<BrowserExte
       forgetBrowserExtensionLoadFailures({ extensionId })
       forgetHeldBrowserExtensionUpdate(extensionId)
       dropBrowserExtensionIdleState({ extensionId })
-      const removed = await getBrowserExtensionInstallStore().remove(extensionId)
+      const removed = await store.remove(extensionId)
       if (removed) {
         forgetPreparedBrowserExtensionDirectory(removed.path)
       }
@@ -200,11 +204,11 @@ export function reloadUnpackedBrowserExtension(
   return settle(() =>
     withBrowserExtensionLock(extensionId, async () => {
       const store = getBrowserExtensionInstallStore()
-      const installed = store.get(extensionId)
+      const installed = store.getForWrite(extensionId)
       if (installed?.source !== 'unpacked') {
         throw new Error('Only unpacked extensions can be reloaded')
       }
-      const summary = await readBrowserExtensionManifest(installed.path)
+      const summary = await readBrowserExtensionManifestViaWorker(installed.path, 'reload')
       const record: InstalledBrowserExtension = {
         ...installed,
         name: summary.name,
@@ -231,13 +235,13 @@ export function addUnpackedBrowserExtension(
     if (!isAbsolute(directory)) {
       throw new Error('Choose an extension folder')
     }
-    const summary = await readBrowserExtensionManifest(directory)
+    const summary = await readBrowserExtensionManifestViaWorker(directory)
     const extensionId = await browserExtensionIdForUnpackedFolder(directory)
     // Why the lock: a removal finishing mid-load would be undone by the save below.
     await withBrowserExtensionLock(extensionId, async () => {
       const store = getBrowserExtensionInstallStore()
       // Why before loading: a refused folder must leave no loaded copy and no rewritten profile records.
-      const existing = store.get(extensionId)
+      const existing = store.getForWrite(extensionId)
       if (existing?.source === 'webstore') {
         throw new Error(`${existing.name} is already installed from the Chrome Web Store`)
       }

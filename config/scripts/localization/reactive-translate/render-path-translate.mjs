@@ -1,5 +1,10 @@
 import path from 'node:path'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 // Shared by the reactive-translate codemod, helper analysis and ratchet so all three agree on
 // which translate()/getIntlLocale() calls run during a component or hook render.
@@ -42,6 +47,7 @@ export function isScannedRendererPath(rel) {
 }
 
 export function parseSource(fileName, text) {
+  ensureTypeScript()
   return ts.createSourceFile(
     fileName,
     text,
@@ -66,6 +72,7 @@ export function isI18nModuleSpecifier(fileName, specifier) {
 
 /** Local names bound to the renderer i18n exports, plus their import declarations. */
 export function findI18nImports(sf) {
+  ensureTypeScript()
   const locals = new Map()
   const declarations = []
   for (const statement of sf.statements) {
@@ -92,6 +99,7 @@ export function findI18nImports(sf) {
 }
 
 export function isFunctionLike(node) {
+  ensureTypeScript()
   return (
     ts.isFunctionDeclaration(node) ||
     ts.isFunctionExpression(node) ||
@@ -119,6 +127,7 @@ function unwrapExpressionParent(node) {
 
 /** `foo`, `React.foo` or `x.foo` callee name. */
 export function calleeName(call) {
+  ensureTypeScript()
   const callee = call.expression
   if (ts.isIdentifier(callee)) {
     return callee.text
@@ -131,6 +140,7 @@ export function calleeName(call) {
 
 /** The hook call a function is passed to directly, e.g. useMemo(() => ...). */
 export function enclosingHookCall(fn) {
+  ensureTypeScript()
   const outer = unwrapExpressionParent(fn)
   const parent = outer.parent
   if (parent && ts.isCallExpression(parent) && parent.arguments.includes(outer)) {
@@ -141,6 +151,7 @@ export function enclosingHookCall(fn) {
 
 /** Declared name of a function, following `const X = memo(function ...)` style wrappers. */
 export function functionName(fn) {
+  ensureTypeScript()
   if ((ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn)) && fn.name) {
     return fn.name.text
   }
@@ -198,6 +209,7 @@ const REACT_RETURN_TYPE = /\b(?:JSX\.Element|ReactNode|ReactElement|ReactPortal)
 
 /** 'component' | 'hook' | null for a function node. */
 export function reactFunctionKind(fn) {
+  ensureTypeScript()
   if (
     !(ts.isFunctionDeclaration(fn) || ts.isFunctionExpression(fn) || ts.isArrowFunction(fn)) ||
     !fn.body
@@ -251,7 +263,8 @@ function statementDeclares(statement, name) {
 }
 
 /** Whether `scope` (a block-like node, function, catch or for statement) binds `name`. */
-function scopeDeclares(scope, name) {
+export function scopeDeclares(scope, name) {
+  ensureTypeScript()
   if (isFunctionLike(scope)) {
     if (ts.isFunctionExpression(scope) && scope.name?.text === name) {
       return true
@@ -283,6 +296,7 @@ function scopeDeclares(scope, name) {
 
 /** True when a local binding between `node` and the module scope shadows `name`. */
 export function isShadowed(node, name) {
+  ensureTypeScript()
   for (let scope = node.parent; scope && !ts.isSourceFile(scope); scope = scope.parent) {
     if (scopeDeclares(scope, name)) {
       return true
@@ -332,6 +346,7 @@ function isIdentifierReference(node) {
 
 /** Every identifier reference or binding spelled `name` under `node`. */
 export function identifierUses(node, name) {
+  ensureTypeScript()
   const uses = []
   const visit = (child) => {
     if (ts.isIdentifier(child) && child.text === name && isIdentifierReference(child)) {
@@ -345,6 +360,7 @@ export function identifierUses(node, name) {
 
 /** Nearest enclosing component or hook function, or null for module-level code. */
 export function owningReactFunction(node) {
+  ensureTypeScript()
   for (let current = node.parent; current; current = current.parent) {
     if (isFunctionLike(current) && reactFunctionKind(current)) {
       return current
@@ -362,6 +378,7 @@ export function owningReactFunction(node) {
  * (effect/callback/initializer).
  */
 export function classifyRenderContext(node, owner) {
+  ensureTypeScript()
   let context = 'render'
   let memoCall = null
   for (let current = node.parent; current && current !== owner; current = current.parent) {
@@ -452,6 +469,7 @@ function closureRunsDuringRender(fn, owner, depth) {
 
 /** Whether `node` runs in `fn`'s body while it runs: only IIFEs and synchronous callbacks in between. */
 export function runsSynchronouslyWithin(node, fn) {
+  ensureTypeScript()
   for (let current = node.parent; current && current !== fn; current = current.parent) {
     // A parameter default cannot read a parameter declared after it.
     if (current.parent === fn && ts.isParameter(current)) {
@@ -485,6 +503,7 @@ function runsDuringRender(node, owner, depth) {
 
 /** Whether a use inside `owner` is evaluated while it renders (see closureRunsDuringRender). */
 export function evaluatesDuringRender(node, owner) {
+  ensureTypeScript()
   return (
     classifyRenderContext(node, owner).context !== 'deferred' && runsDuringRender(node, owner, 0)
   )
@@ -492,6 +511,7 @@ export function evaluatesDuringRender(node, owner) {
 
 /** translate()/getIntlLocale() calls of a file, each with its owner and render context. */
 export function collectI18nCalls(sf) {
+  ensureTypeScript()
   const { locals } = findI18nImports(sf)
   const calls = []
   if (locals.size === 0) {

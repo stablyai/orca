@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
-export function formatTerminalSessionCount(count: number | null, t: Translate = translate): string {
+function formatTerminalSessionCount(count: number | null, t: Translate = translate): string {
   if (count === null) {
     return t('resourceManager.countUnavailable', 'terminal count unavailable')
   }
@@ -9,14 +9,6 @@ export function formatTerminalSessionCount(count: number | null, t: Translate = 
     'auto.components.status.bar.resource.manager.terminal.copy.terminalSessionCount',
     '{{count}} terminal sessions',
     { count, defaultValue_one: '{{count}} terminal session' }
-  )
-}
-
-function appMemoryText(memory: string, t: Translate): string {
-  return t(
-    'auto.components.status.bar.resource.manager.terminal.copy.appMemory',
-    'Orca app memory: {{memory}}',
-    { memory }
   )
 }
 
@@ -28,8 +20,8 @@ function spaceScanReadyLabel(t: Translate = translate): string {
 }
 
 /** Use stable role IDs for React keys and emphasis flags instead of locale-dependent text matching. */
-export type ResourceManagerTooltipLine = {
-  id: 'summary' | 'app-memory' | 'space-scan' | 'sessions-hint'
+type ResourceManagerTooltipLine = {
+  id: 'summary' | 'space-scan' | 'sessions-hint'
   text: string
   emphasized: boolean
 }
@@ -38,11 +30,10 @@ export function getResourceManagerTooltipLines(
   args: {
     sessionCount: number | null
     spaceScanReady: boolean
-    appMemoryLabel: string | null
   },
   t: Translate = translate
 ): ResourceManagerTooltipLine[] {
-  // Why: only Orca's own app memory shows while closed; the full per-owner sweep runs only when open.
+  // Why: no memory values while closed; sampling is paused, so any figure here would be stale.
   const lines: ResourceManagerTooltipLine[] = [
     {
       id: 'summary',
@@ -54,10 +45,6 @@ export function getResourceManagerTooltipLines(
       emphasized: false
     }
   ]
-
-  if (args.appMemoryLabel !== null) {
-    lines.push({ id: 'app-memory', text: appMemoryText(args.appMemoryLabel, t), emphasized: false })
-  }
 
   if (args.spaceScanReady) {
     lines.push({ id: 'space-scan', text: spaceScanReadyLabel(t), emphasized: true })
@@ -87,21 +74,10 @@ export function getResourceManagerAriaLabel(
   args: {
     sessionCount: number | null
     spaceScanReady: boolean
-    appMemoryLabel: string | null
   },
   t: Translate = translate
 ): string {
-  const sessions =
-    args.appMemoryLabel === null
-      ? formatTerminalSessionCount(args.sessionCount, t)
-      : t(
-          'auto.components.status.bar.resource.manager.terminal.copy.appMemoryAndSessions',
-          'Orca app memory {{memory}} (Orca’s own processes, not terminals or agent CLIs), {{sessions}}',
-          {
-            memory: args.appMemoryLabel,
-            sessions: formatTerminalSessionCount(args.sessionCount, t)
-          }
-        )
+  const sessions = formatTerminalSessionCount(args.sessionCount, t)
 
   if (args.spaceScanReady) {
     return t(

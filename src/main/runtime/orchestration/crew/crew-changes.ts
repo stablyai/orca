@@ -1,5 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { CrewReadDependencies } from './crew-read-dependencies'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 /** `assignments`: scoped Dispatches' own rows changed (stage, liveness), not who a crew shows. */
 /** `identity`: the runtime's terminal records changed somewhere; a crew rebuilds only if what its
@@ -12,6 +13,8 @@ export type CrewFacet =
   | 'names'
   | 'traffic'
   | 'identity'
+  /** A hook row's clock moved with no row change: noted for the next status read, never a wake. */
+  | 'freshness'
 export type CrewInvalidation = ReadonlySet<CrewFacet> & {
   readonly recordIds?: readonly string[]
   readonly trafficAddresses?: ReadonlySet<string>
@@ -38,7 +41,7 @@ export function crewChatStatusChange(sessionId: string): CrewInvalidation {
 }
 
 /** A hook status row added, changed or removed: a status and name change about its pane alone. */
-export function crewStatusRowChange(mutation: {
+function crewStatusRowChange(mutation: {
   before: { paneKey: string } | null
   after: { paneKey: string } | null
 }): CrewInvalidation {
@@ -49,6 +52,30 @@ export function crewStatusRowChange(mutation: {
     }
   }
   return scopedCrewChange(['status', 'names'], { paneKeys })
+}
+
+/** A hook store's rows for crews: a row change names its pane, so a crew that shows neither pane
+ *  reads nothing for it; a clock that moved with no row change (a repeated wait) is only noted. */
+export function watchHookRowsForCrews(
+  store: {
+    subscribeStatusRowMutations: (
+      listener: (mutation: Parameters<typeof crewStatusRowChange>[0]) => void
+    ) => () => void
+    subscribeStatusFreshness: (listener: (status: { paneKey: string }) => void) => () => void
+  },
+  changes: Pick<CrewChanges, 'notify'>,
+  freshness: Pick<CrewChanges, 'notify'>
+): () => void {
+  const detachRows = store.subscribeStatusRowMutations((mutation) =>
+    changes.notify(crewStatusRowChange(mutation))
+  )
+  const detachClocks = store.subscribeStatusFreshness(({ paneKey }) =>
+    freshness.notify(scopedCrewChange(['freshness'], { paneKeys: new Set([paneKey]) }))
+  )
+  return () => {
+    detachRows()
+    detachClocks()
+  }
 }
 
 /** What the mounted crews' rows read: wakes about anything else cannot change a row. */
@@ -209,7 +236,7 @@ export class CrewRelevance {
 export const TERMINAL_IDENTITY_CHANGE: CrewInvalidation = new Set(['identity'])
 
 /** Only bindings a row can show: an unrelated pane's row appearing or leaving rebuilds nothing. */
-export function crewShownBindings(
+function crewShownBindings(
   rows: CrewReadDependencies['statuses'],
   relevance: CrewRelevance | undefined
 ): Map<string, CrewReadDependencies['statuses'][number]['binding']> {
@@ -227,6 +254,19 @@ export function crewShownBindings(
     }
   }
   return shown
+}
+
+/** Whether the shown panes keep their bindings, given the evidence read again before and after
+ *  (every other pane's is the same object). */
+export function sameShownBindings(
+  before: CrewReadDependencies['statuses'],
+  after: CrewReadDependencies['statuses'],
+  relevance: CrewRelevance | undefined
+): boolean {
+  return isDeepStrictEqual(
+    crewShownBindings(before, relevance),
+    crewShownBindings(after, relevance)
+  )
 }
 
 /** What a crew's panes and handles resolve to now; equal before and after a write that moved none. */
@@ -292,8 +332,15 @@ export class CrewChanges {
   hasActiveListeners = (): boolean => [...this.listeners.values()].some((idle) => !idle())
 
   notify = (facets: CrewInvalidation = new Set(['topology'])): void => {
-    for (const listener of this.listeners.keys()) {
-      listener(facets)
+    for (const listener of Array.from(this.listeners.keys())) {
+      if (!this.listeners.has(listener)) {
+        continue
+      }
+      try {
+        listener(facets)
+      } catch (error) {
+        console.warn('[orchestration] a crew change listener threw', error)
+      }
     }
   }
 }

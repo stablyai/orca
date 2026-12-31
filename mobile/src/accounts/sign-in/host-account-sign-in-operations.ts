@@ -1,13 +1,12 @@
 // The phone's reach to the paired computer's accounts.hostSignIn* methods, for the shared run.
 import * as z from 'zod'
-import {
-  HOST_ACCOUNT_SIGN_IN_FAILURE_COPY as FAILURE_EN,
-  type HostAccountSignInFailureCode,
-  type HostAccountSignInProvider
-} from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
+import { hostAccountSignInFailureCopy } from '#shared/agent-accounts/host-account-sign-in-failure-copy'
+import type { HostAccountSignInProvider } from '../../../../src/shared/agent-accounts/host-account-sign-in-types'
 import type { HostAccountSignInTransport } from '../../../../src/shared/agent-accounts/host-account-sign-in-run'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../src/shared/agent-accounts/codex/codex-auth-errors'
+import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { translate } from '../../i18n/mobile-i18n'
+import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -34,7 +33,8 @@ const StatusSchema = z.looseObject({
     })
     .optional(),
   error: z.string().optional(),
-  errorCode: z.string().optional(),
+  errorCode: z.string().optional().catch(undefined),
+  errorParams: z.record(z.string(), z.string()).optional().catch(undefined),
   claude: AccountListSchema.optional(),
   codex: AccountListSchema.optional()
 })
@@ -73,28 +73,18 @@ async function answered<T>(
   interpret: (reply: RpcResponse) => T
 ): Promise<T> {
   const reply = await sent.catch((error: unknown) => {
-    throw new LostAnswer(error instanceof Error ? error.message : String(error))
+    throw new LostAnswer(errorMessage(error))
   })
   return interpret(reply)
 }
 
-const FAILURE_COPY: Record<HostAccountSignInFailureCode, () => string> = {
-  ownerSilent: () => translate('accounts.hostSignIn.errors.ownerSilent', FAILURE_EN.ownerSilent),
-  superseded: () => translate('accounts.hostSignIn.errors.superseded', FAILURE_EN.superseded),
-  noPrompt: () => translate('accounts.hostSignIn.errors.noPrompt', FAILURE_EN.noPrompt)
-}
-
-function isFailureCode(code: unknown): code is HostAccountSignInFailureCode {
-  return typeof code === 'string' && Object.hasOwn(FAILURE_COPY, code)
-}
-
-/** The host's failure in the phone's language; the login's own (uncoded) errors stay verbatim. */
-function failureText(status: { error?: string; errorCode?: string }): string {
-  if (isFailureCode(status.errorCode)) {
-    return FAILURE_COPY[status.errorCode]()
-  }
-  return (
-    status.error ?? translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
+function failureText(
+  status: Pick<PhoneHostAccountSignInStatus, 'error' | 'errorCode' | 'errorParams'>
+): string {
+  return hostAccountSignInFailureCopy(
+    status,
+    translate,
+    hostCopyCodeText(status.errorCode, translate, status.errorParams)
   )
 }
 

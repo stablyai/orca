@@ -1,5 +1,5 @@
 import { FileUp, FolderOpen, Loader2 } from 'lucide-react'
-import type { WarpThemeImportPreviewTheme } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+import type { WarpThemeImportPreviewTheme } from '#shared/terminal-themes/terminal-custom-themes'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -14,6 +14,10 @@ import { SettingsBadge } from '../../form-controls/SettingsFormControls'
 import type { UseWarpThemeImportReturn } from './useWarpThemeImport'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import { visibleWithOverflow } from '#shared/list-overflow'
+
+const SKIPPED_FILES_SHOWN = 8
 
 type WarpThemeImportModalProps = Pick<
   UseWarpThemeImportReturn,
@@ -74,10 +78,18 @@ export function WarpThemeImportModal({
   const allSelected = themes.length > 0 && themes.every((theme) => selectedThemeIds.has(theme.id))
   const selectedCount = selectedThemeIds.size
   const skippedCount = preview?.skippedFiles.length ?? 0
+  const skippedListed = visibleWithOverflow(preview?.skippedFiles ?? [], SKIPPED_FILES_SHOWN)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => preview?.found === true && selectedThemeIds.size !== themes.length
+  )
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-2xl sm:max-w-2xl">
+      <DialogContent
+        className="max-w-2xl sm:max-w-2xl"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {mode === 'yaml'
@@ -262,18 +274,18 @@ export function WarpThemeImportModal({
                 {t('auto.components.settings.WarpThemeImportModal.skipped_files', 'Skipped files')}
               </p>
               <ul className="scrollbar-sleek max-h-24 space-y-1 overflow-auto text-xs text-muted-foreground">
-                {preview.skippedFiles.slice(0, 8).map((file) => (
+                {skippedListed.visible.map((file) => (
                   <li key={`${file.label}:${file.reason}`} className="flex gap-2">
                     <span className="shrink-0 font-medium text-foreground/80">{file.label}</span>
                     <span>{file.reason}</span>
                   </li>
                 ))}
-                {preview.skippedFiles.length > 8 ? (
+                {skippedListed.hiddenCount > 0 ? (
                   <li>
                     {t(
                       'auto.components.settings.WarpThemeImportModal.more_skipped_files',
                       '{{value0}} more skipped files.',
-                      { value0: preview.skippedFiles.length - 8 }
+                      { value0: skippedListed.hiddenCount }
                     )}
                   </li>
                 ) : null}

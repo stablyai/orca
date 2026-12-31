@@ -1,3 +1,4 @@
+import type { PaneLinkTooltip } from './terminal-links/pane-link-tooltip'
 import type { IDisposable, Terminal, ITerminalOptions } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import type { ImageAddon } from '@xterm/addon-image'
@@ -7,9 +8,9 @@ import type { Unicode11Addon } from '@xterm/addon-unicode11'
 import type { WebLinksAddon } from '@xterm/addon-web-links'
 import type { WebglAddon } from '@xterm/addon-webgl'
 import type { SerializeAddon } from '@xterm/addon-serialize'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { ScrollState } from './terminal-scroll/pane-scroll-snapshot'
 import type { TerminalWebglAutoDecision } from './terminal-rendering/terminal-webgl-auto-policy'
 
@@ -24,7 +25,14 @@ export type PaneSpawnHints = {
   placement?: TerminalPanePlacement
 }
 
+export type PaneCloseOptions = {
+  /** The user's own close can start at a button elsewhere, yet moves the keyboard on. */
+  closedByUser?: boolean
+  equalize?: boolean
+}
+
 export type PaneSplitOptions = Omit<PaneSpawnHints, 'placement'> & {
+  equalize?: boolean
   ratio?: number
   leafId?: string
   /** False for a split the user did not ask for: the active pane and keyboard focus stay put. */
@@ -40,19 +48,24 @@ export type ClosedPaneInfo = {
 export type PaneExternalDropTarget = {
   id: string
   rect: DOMRect
-  overlayKind?: 'area' | 'insertion'
+  /** 'elsewhere' is outlined by whoever resolved it. */
+  overlayKind?: 'area' | 'insertion' | 'elsewhere'
+  drop: () => void
 }
 
-export type PaneExternalDropResolver = (args: {
-  sourcePaneId: number
-  clientX: number
-  clientY: number
-}) => PaneExternalDropTarget | null
+export type PaneExternalDrag = {
+  resolve: (clientX: number, clientY: number) => PaneExternalDropTarget | null
+  /** Every move, so another window can outline where the pane would land. */
+  followOutside?: (event: PointerEvent) => void
+  /** True when the release belonged to another window or the desktop. */
+  dropOutside?: (event: PointerEvent) => boolean
+  end: () => void
+}
 
-export type PaneExternalDropHandler = (
+export type BeginExternalPaneDrag = (
   sourcePaneId: number,
-  target: PaneExternalDropTarget
-) => boolean
+  refresh: () => void
+) => PaneExternalDrag | null
 
 export type PaneDropTaker = (
   drop: { sourcePaneId: number; targetPaneId: number; zone: DropZone },
@@ -73,29 +86,26 @@ export type PaneManagerOptions = {
   ) => void
   withHoverFocus?: (focus: () => void) => void
   onLayoutChanged?: () => void
+  /** Refresh overlays after a host reorder without persisting the layout back to the host. */
+  onHostPaneReorder?: () => void
+  /** Wraps a pane's removal from the split tree, before the remaining panes are fitted. */
+  restructureWhileUnzoomed?: (restructure: () => void) => void
   // Temporarily bypass Electron webview pointers during pane drags or webviews steal the stream.
   onPaneDragActiveChange?: (active: boolean) => void
-  resolveExternalPaneDropTarget?: PaneExternalDropResolver
-  onExternalPaneDrop?: PaneExternalDropHandler
+  beginExternalPaneDrag?: BeginExternalPaneDrag
   /** A user's divider drag or reset ended; runs after `onLayoutChanged`. */
   onDividerRatiosCommitted?: () => void
   /** Takes an in-tab pane drop instead of moving it now: true means `move` runs later or never. */
   takePaneDrop?: PaneDropTaker
   terminalOptions?: (paneId: number) => Partial<ITerminalOptions>
+  equalizeOnPaneClose?: () => boolean
+  animatePaneChanges?: () => boolean
   terminalLigaturesEnabled?: () => boolean
   terminalInlineImagesEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
   onLinkClick?: (paneId: number, event: MouseEvent | undefined, url: string) => void
-  // Resolve hints per hover so settings stay current; require wiring at compile time, scoped to the hovered pane’s host routes.
-  // Why: required so dropping the wiring is a compile error — an optional hint with a
-  // default would silently serve stale copy that no test can distinguish.
-  // Why: paneId-scoped because the hovered pane's host decides where its links can go.
-  linkOpenHint: (paneId: number) => string
-  formatLinkTooltip?: (
-    paneId: number,
-    url: string,
-    openLinkHint: string
-  ) => string | null | undefined | Promise<string | null | undefined>
+  /** A clearer name for the hovered URL, such as a labeled localhost address. */
+  formatLinkTooltip?: (paneId: number, url: string) => Promise<string | null>
   initialRenderingSuspended?: boolean
   retainHiddenWebgl?: boolean
   terminalGpuAcceleration?: GlobalSettings['terminalGpuAcceleration']
@@ -109,7 +119,7 @@ export type PaneStyleOptions = {
   activePaneOpacity?: number
   opacityTransitionMs?: number
   dividerThicknessPx?: number
-  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it (focus-follows-mouse-design.md).
+  // Use the existing runtime-settings bag for this behavior flag; split behavior/style types when another flag warrants it.
   focusFollowsMouse?: boolean
   paddingX?: number
   paddingY?: number
@@ -124,9 +134,13 @@ export type ManagedPane = {
   stablePaneId: TerminalLeafId
   terminal: Terminal
   container: HTMLElement
-  linkTooltip: HTMLElement
-  fitAddon: FitAddon
+  linkTooltip: PaneLinkTooltip
+  fitAddon: FitAddon & {
+    recordFit?: (source?: 'geometry-report') => void
+    adoptPrewarmGrid?: (pane: ManagedPane, cols: number, rows: number) => void
+  }
   searchAddon: SearchAddon
+  getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
 }
 
@@ -145,7 +159,7 @@ export type PaneRenderingDiagnostics = {
 
 export type ManagedPaneInternal = {
   xtermContainer: HTMLElement
-  linkTooltip: HTMLElement
+  linkTooltip: PaneLinkTooltip
   terminalTuiScrollSensitivity?: () => number | undefined
   terminalGpuAcceleration: GlobalSettings['terminalGpuAcceleration']
   gpuRenderingEnabled: boolean
@@ -157,6 +171,10 @@ export type ManagedPaneInternal = {
   webglRebuildDeferred?: boolean
   // Latch attach failure per pane so one failure cannot strand all panes on DOM; absent means never failed.
   webglAttachFailedSinceRecovery?: boolean
+  // Suppress eager fit-driven WebGL reattach while a reparent frame owns the single reattach.
+  webglReparentReattachPending?: boolean
+  // Reparent frame owns scroll restore for this fit; avoid reading reparent-reset scrollTop=0 as user pin.
+  pendingReparentScrollRestore?: boolean
   // Complex-output diagnostics must not select renderers; automatic fallback is for platform/WebGL failures.
   hasComplexScriptOutput: boolean
   webglAddon: WebglAddon | null
@@ -169,11 +187,15 @@ export type ManagedPaneInternal = {
   fitResizeObserver: ResizeObserver | null
   // Last successful fit’s host pixels distinguish real hidden-time resizes from cell-metric wobble.
   lastFitClientSize?: { width: number; height: number }
+  // A hidden pane predicts its renderer only until the first measurable fit.
+  lastFitUsedWebgl?: boolean
   // Stored so disposePane() can cancel the first post-open fit if a pane closes before paint.
   pendingInitialFitRafId?: number | null
   pendingWebglRefreshRafId?: number | null
   pendingObservedFitRafId: number | null
   serializeAddon: SerializeAddon
+  /** Disposes lazily-created search/serialize addons without instantiating them on teardown. */
+  disposeLazyAddons?: () => void
   unicode11Addon: Unicode11Addon
   webLinksAddon: WebLinksAddon
   panePointerDownHandler?: ((event: PointerEvent) => void) | null

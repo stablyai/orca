@@ -8,8 +8,9 @@ export const mobileTasksListStylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md
   },
+  // A translucent wash reads on the grouped page's grey and on white.
   taskRowPressed: {
-    backgroundColor: colors.bgRaised
+    backgroundColor: colors.translucentFill
   },
   taskIcon: {
     width: 20,

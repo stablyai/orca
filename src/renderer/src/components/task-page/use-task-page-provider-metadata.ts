@@ -1,40 +1,66 @@
-import type { TaskPageResumeRestorationModel } from './use-task-page-resume-restoration'
-import { useState, useEffect } from 'react'
-import type { LinearTeam } from '../../../../shared/linear/workspace-types'
-import type { JiraProject } from '../../../../shared/jira/jira-types'
+import type { TaskPageGroups } from './task-page-groups'
+import { appStoreActions } from '@/store/actions'
+import { useState, useEffect, useCallback } from 'react'
+import type { LinearTeam } from '#shared/linear/workspace-types'
+import type { JiraProject } from '#shared/jira/jira-types'
 import { jiraListProjects } from '@/runtime/jira/runtime-jira-client'
 import { defaultScopeSource } from '@/runtime/hosts/selection/default-creation-host'
-export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationModel) {
-  const {
-    settings,
-    getCachedLinearTeams,
-    listLinearTeams,
-    linearConnected,
-    jiraConnected,
-    selectedLinearWorkspaceId,
-    selectedJiraSiteId,
-    taskSource,
-    linearTaskSourceContext,
-    jiraTaskSourceContext,
-    taskResumeApplied
-  } = model
+import { useAppStore } from '@/store'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { linearTeamsCacheKey } from '@/store/slices/linear/linear-cache'
+import { scopedLinearCacheKey } from '@/store/slices/linear/linear-slice-scope'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
+
+const NO_TEAMS: LinearTeam[] = []
+
+export function useTaskPageProviderMetadata(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'accountScope' | 'sourceState' | 'sourceHosts' | 'resumeState'
+  >
+) {
+  const { providerRuntimeContextKey, linearConnected, jiraConnected } = groups.providerStatus
+  const { selectedLinearWorkspaceId, selectedJiraSiteId } = groups.accountScope
+  const { taskSource } = groups.sourceState
+  const { linearTaskSourceContext, jiraTaskSourceContext } = groups.sourceHosts
+  const { taskResumeApplied } = groups.resumeState
+  const { listLinearTeams } = appStoreActions
   // Fetch all teams; the current issue window may contain only a subset.
-  const [availableTeams, setAvailableTeams] = useState<LinearTeam[]>([])
+  const [loadedTeams, setLoadedTeams] = useState<{ cacheKey: string; teams: LinearTeam[] } | null>(
+    null
+  )
+  const linearTeamCacheKey = scopedLinearCacheKey(
+    {
+      cachePrefix: linearTaskSourceContext ? getTaskSourceCacheScope(linearTaskSourceContext) : null
+    },
+    linearTeamsCacheKey(selectedLinearWorkspaceId)
+  )
+  const setAvailableTeams = useCallback(
+    (teams: LinearTeam[]) => setLoadedTeams({ cacheKey: linearTeamCacheKey, teams }),
+    [linearTeamCacheKey]
+  )
+  const showsLinearTeams = taskSource === 'linear' && linearConnected
+  const cachedTeams = useAppStoreKeyWhen(
+    showsLinearTeams,
+    'linearTeamCache',
+    (cache) => cache[linearTeamCacheKey]?.data ?? null,
+    null
+  )
+  // Derived in render, so the first list read of a workspace already names its teams.
+  const availableTeams =
+    (showsLinearTeams && loadedTeams?.cacheKey === linearTeamCacheKey
+      ? loadedTeams.teams
+      : cachedTeams) ?? NO_TEAMS
   const [linearTeamRefreshNonce, setLinearTeamRefreshNonce] = useState(0)
   useEffect(() => {
     if (!taskResumeApplied) {
       return
     }
-    if (taskSource !== 'linear' || !linearConnected) {
-      setAvailableTeams([])
+    if (!showsLinearTeams) {
+      setLoadedTeams(null)
       return
     }
     let cancelled = false
-    const cachedTeams = getCachedLinearTeams(selectedLinearWorkspaceId, {
-      sourceContext: linearTaskSourceContext
-    })
-    // On workspace switch, replace prior teams with that workspace’s cache while fetching.
-    setAvailableTeams(cachedTeams ?? [])
     void listLinearTeams(selectedLinearWorkspaceId, {
       sourceContext: linearTaskSourceContext
     })
@@ -52,12 +78,11 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
       cancelled = true
     }
   }, [
-    taskSource,
-    linearConnected,
+    showsLinearTeams,
     selectedLinearWorkspaceId,
     linearTeamRefreshNonce,
     taskResumeApplied,
-    getCachedLinearTeams,
+    setAvailableTeams,
     listLinearTeams,
     linearTaskSourceContext
   ])
@@ -75,7 +100,12 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
     let cancelled = false
     setAvailableJiraProjects([])
     setJiraProjectsLoading(true)
-    void jiraListProjects(jiraTaskSourceContext ?? defaultScopeSource(settings), selectedJiraSiteId)
+    // Why: key on the default host, not on every setting. An unrelated setting change emptied this
+    // list and reset an open new issue form.
+    void jiraListProjects(
+      jiraTaskSourceContext ?? defaultScopeSource(useAppStore.getState().settings),
+      selectedJiraSiteId
+    )
       .then((projects) => {
         if (!cancelled) {
           setAvailableJiraProjects(projects)
@@ -95,7 +125,7 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
       cancelled = true
     }
   }, [
-    settings,
+    providerRuntimeContextKey,
     taskSource,
     jiraConnected,
     selectedJiraSiteId,
@@ -103,25 +133,8 @@ export function useTaskPageProviderMetadata(model: TaskPageResumeRestorationMode
     jiraTaskSourceContext
   ])
 
-  // Why: fetch GitLab Issues and MRs separately so errors stay isolated per tab (mirrors GitHub's split endpoints).
-  const nextModel = model as typeof model & {
-    availableTeams: typeof availableTeams
-    setAvailableTeams: typeof setAvailableTeams
-    linearTeamRefreshNonce: typeof linearTeamRefreshNonce
-    setLinearTeamRefreshNonce: typeof setLinearTeamRefreshNonce
-    availableJiraProjects: typeof availableJiraProjects
-    setAvailableJiraProjects: typeof setAvailableJiraProjects
-    jiraProjectsLoading: typeof jiraProjectsLoading
-    setJiraProjectsLoading: typeof setJiraProjectsLoading
+  return {
+    linearTeams: { availableTeams, setAvailableTeams, setLinearTeamRefreshNonce },
+    jiraProjectList: { availableJiraProjects, jiraProjectsLoading }
   }
-  nextModel.availableTeams = availableTeams
-  nextModel.setAvailableTeams = setAvailableTeams
-  nextModel.linearTeamRefreshNonce = linearTeamRefreshNonce
-  nextModel.setLinearTeamRefreshNonce = setLinearTeamRefreshNonce
-  nextModel.availableJiraProjects = availableJiraProjects
-  nextModel.setAvailableJiraProjects = setAvailableJiraProjects
-  nextModel.jiraProjectsLoading = jiraProjectsLoading
-  nextModel.setJiraProjectsLoading = setJiraProjectsLoading
-  return nextModel
 }
-export type TaskPageProviderMetadataModel = ReturnType<typeof useTaskPageProviderMetadata>

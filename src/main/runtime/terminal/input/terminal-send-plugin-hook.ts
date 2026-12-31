@@ -11,9 +11,14 @@ type TerminalSendAction = { text?: string; enter?: boolean; interrupt?: boolean 
  */
 export function terminalSendHookApplies(
   action: TerminalSendAction,
-  options: { inputKind: TerminalInputKind; inputSource?: TerminalInputSource }
+  options: {
+    inputKind: TerminalInputKind
+    inputSource?: TerminalInputSource
+    bypassPluginHooks?: true
+  }
 ): boolean {
   return (
+    !options.bypassPluginHooks &&
     options.inputKind !== 'query-reply' &&
     (options.inputSource === undefined || options.inputSource === 'programmatic') &&
     typeof action.text === 'string' &&
@@ -48,7 +53,7 @@ export async function runTerminalSendPluginHook(
 /** How a write joins its terminal's hook order: `hooked` waits for earlier decisions and holds
  *  later writes while its own runs; `ordered` waits but holds nothing; `bypass` (a person's
  *  input, an interrupt) never waits. */
-export type TerminalHookOrderKind = 'hooked' | 'ordered' | 'bypass'
+type TerminalHookOrderKind = 'hooked' | 'ordered' | 'bypass'
 
 export function terminalHookOrderKind(
   hooked: boolean,

@@ -1,4 +1,4 @@
-import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
+import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { RelayHostReachability } from '../relay/relay-host-reachability'
 import type { MobileConnectionPath } from './stable-logical-rpc-client'
@@ -19,6 +19,12 @@ export function isEarlyConnectRetry(
 }
 
 // Relay verdicts describe the desktop directly; Tailscale advice would misdiagnose offline/signed-out hosts.
+// A link-local endpoint (169.254/16, fe80::/10, or 169.254/16 mapped into IPv6) is never dialed, so only re-pairing refreshes its
+// Relay access. A literal-prefix check: the full shared parser costs the web bundle's size budget.
+export function isUndialableLinkLocal(endpoint: string | null | undefined): boolean {
+  return /\/\/(169\.254\.|\[(fe[89ab]|::ffff:(169\.254\.|a9fe:)))/i.test(endpoint ?? '')
+}
+
 function relayHostCopy(
   t: Translate
 ): Record<
@@ -46,14 +52,24 @@ function relayHostCopy(
         "Check it's awake, Orca is running, and you're signed in"
       )
     },
-    // Re-pairing repairs refused credentials even when direct rotation is unavailable.
+    // The computer is on, so this is a problem and not a computer that is only off.
+    'host-unresponsive': {
+      kind: 'unreachable',
+      label: () => t('connection.connectionHealth.connectFailed', "Can't connect"),
+      detail: t(
+        'worktree.hostWorkspaceListStates.checkHost',
+        'Check that your computer is awake and Orca is running'
+      )
+    },
+    // Relay refuses missing, expired and revoked credentials alike; one direct connection refreshes the first two.
     'credential-refused': {
       kind: 'unreachable',
       label: (host) =>
         t('connection.connectionHealth.relayAccessRefused', 'Relay refused access for {{host}}', {
           host
         }),
-      detail: t('connection.connectionHealth.rePairDetail', 'Re-pair with your desktop')
+      // Placeholder: refusedCredentialDetail fills in the host-specific advice for this verdict only.
+      detail: ''
     },
     // Cell reachability failure says nothing about desktop health, so keep it amber.
     unreachable: {
@@ -62,6 +78,21 @@ function relayHostCopy(
       detail: t('connection.connectionHealth.checkConnection', 'Check your connection')
     }
   }
+}
+
+// Only a refused verdict pays for the endpoint check and the interpolated advice.
+function refusedCredentialDetail(
+  host: string,
+  endpoint: string | null | undefined,
+  t: Translate
+): string {
+  return isUndialableLinkLocal(endpoint)
+    ? t('connection.connectionHealth.rePairDetail', 'Re-pair with your desktop')
+    : t(
+        'connection.connectionHealth.relayAccessRefreshDetail',
+        'Connect once on {{host}}’s network to refresh Relay access, or re-pair',
+        { host }
+      )
 }
 
 /** The Relay evidence a verdict came from, so callers can tell a desktop that is off from one Relay cannot vouch for. */
@@ -97,6 +128,8 @@ export function classifyConnection(
     // Include host identity because header labels can appear without a row title.
     hostName?: string
     nowMs?: number
+    // Callers that read only the verdict's kind (Home's unreachable projection) skip formatting refusal advice.
+    omitAdvice?: boolean
   },
   t: Translate
 ): ConnectionVerdict {
@@ -136,7 +169,10 @@ export function classifyConnection(
           kind: 'unreachable',
           label: copy.label(host),
           reason: staleReason,
-          detail: copy.detail,
+          detail:
+            reachability === 'credential-refused' && !args.omitAdvice
+              ? refusedCredentialDetail(host, args.endpoint, t)
+              : copy.detail,
           relay: reachability
         }
   }
@@ -220,6 +256,18 @@ export function isConnectionOutage(
 
 export function isConnectionDialing(verdict: ConnectionVerdict): boolean {
   return verdict.kind === 'normal' && verdict.dialing === true
+}
+
+/** The computer is only off, which is no problem to colour or explain in passing. */
+export function isComputerOff(verdict: ConnectionVerdict | undefined): boolean {
+  return verdict?.kind === 'unreachable' && verdict.relay === 'host-offline'
+}
+
+/** The label where the computer's name is already beside it. */
+export function verdictLabelBesideName(verdict: ConnectionVerdict, t: Translate): string {
+  return isComputerOff(verdict)
+    ? t('agents.sections.offline', 'Offline')
+    : verdictDisplayLabel(verdict, t)
 }
 
 export function verdictDisplayLabel(verdict: ConnectionVerdict, t: Translate): string {

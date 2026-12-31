@@ -4,8 +4,8 @@ import type {
   WslMoveBlocker,
   WslMovePreview,
   WslMoveResult
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 
@@ -60,18 +60,39 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     autoMovesBridgeProjects: () => true,
     prepareHost: vi.fn(async () => 'ready' as const),
     isHostReady: vi.fn(() => true),
+    // Orca's own moves wait for the user to step away; these tests take them as away.
+    presence: vi.fn(() => 'away' as const),
     hostRemovalPending: vi.fn(() => false),
     hasHost: vi.fn(() => true),
+    mayHaveWork: vi.fn(async () => true),
+    leavesProjects: (_distro, result) => 'later' in result && Boolean(result.later?.length),
     isDistroInUse: vi.fn(() => true),
+    hasUnmovedProject: vi.fn(() => true),
     preview: vi.fn(async (distro: string) => ready(distro)),
-    start: vi.fn(async () => moved),
+    start: vi.fn(
+      async (
+        _distro: string,
+        _stillWanted: () => boolean,
+        _fromPreview: unknown,
+        _initiator: unknown,
+        prepare?: () => Promise<void>
+      ) => {
+        await prepare?.()
+        return moved
+      }
+    ),
     finishedMove: () => null,
+    unsettledMove: vi.fn(() => null),
+    settleMove: vi.fn(async () => null),
     checkMovedDistro: vi.fn(async () => 'present' as const),
-    releaseFinishedMove: vi.fn(async () => ({
-      released: true as const,
-      distro: 'Ubuntu',
-      repoIds: ['r1'],
-      folderWorkspaceIds: []
+    movedDistros: () => [],
+    turnOnRetakeAutomations: vi.fn(async () => {}),
+    releaseForNewHost: vi.fn(async () => ({
+      kind: 'released' as const,
+      distroGuid: 'new-guid',
+      remaining: null,
+      left: [],
+      automations: []
     })),
     load: () => ({ kind: 'missing' }),
     listKnownDistros: async () => [],

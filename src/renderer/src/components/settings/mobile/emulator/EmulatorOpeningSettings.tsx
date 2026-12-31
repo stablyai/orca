@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { getEmulatorOpeningMode } from '../../../../../../shared/emulator/emulator-opening-preferences'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
@@ -15,6 +16,8 @@ type Props = {
 }
 export function EmulatorOpeningSettings({ settings, devices, enabled, updateSettings }: Props) {
   const t = useTranslate()
+  const modeLabelId = useId()
+  const deviceLabelId = useId()
   const mode = getEmulatorOpeningMode(settings)
   const fixed = settings.mobileEmulatorDefaultDeviceUdid ?? ''
   const selected = devices.find((device) => device.udid === fixed)
@@ -24,10 +27,11 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
       <SettingsRow
         id={MOBILE_EMULATOR_SETTING_ANCHORS.opening}
         alignTop
+        labelId={modeLabelId}
         label={t('emulator.opening.when', 'When opening')}
         description={t(
           'emulator.opening.description',
-          'Applies to new emulator tabs on this computer. Existing workspace sessions stay connected.'
+          'Only new emulator tabs on this computer use this setting.'
         )}
         control={
           <Select
@@ -39,7 +43,11 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
               }
             }}
           >
-            <SelectTrigger size="sm" className="w-56 max-w-full">
+            <SelectTrigger
+              size="sm"
+              aria-labelledby={modeLabelId}
+              className="min-w-[min(100%,14rem)] max-w-full"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent position="popper" align="end">
@@ -57,10 +65,11 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
       {mode === 'specific' && (
         <SettingsRow
           alignTop
+          labelId={deviceLabelId}
           label={t('emulator.opening.fixed', 'Default device')}
           description={t(
             'emulator.opening.fixedDescription',
-            'Choose an existing device. A missing or unavailable device prompts for another selection instead of starting a different platform.'
+            'Choose a device. If it’s unavailable, Orca asks you to pick another.'
           )}
           control={
             <Select
@@ -70,7 +79,11 @@ export function EmulatorOpeningSettings({ settings, devices, enabled, updateSett
                 void updateSettings({ mobileEmulatorDefaultDeviceUdid: value })
               }
             >
-              <SelectTrigger size="sm" className="w-56 max-w-full">
+              <SelectTrigger
+                size="sm"
+                aria-labelledby={deviceLabelId}
+                className="min-w-[min(100%,14rem)] max-w-full h-auto! text-left whitespace-normal wrap-anywhere"
+              >
                 <SelectValue placeholder={t('emulator.opening.choose', 'Choose device')}>
                   {selected
                     ? [selected.name, simulatorRuntimeLabel(selected.runtime)]

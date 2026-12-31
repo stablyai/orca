@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { extensionHasPermission } from '../api-runtime/browser-extension-namespace-registry'
 import { hasBrowserExtensionHostPermission } from './browser-extension-permission-grants'
 import { browserExtensionHostPatternsInSession } from './browser-extension-session-permissions'
@@ -11,6 +11,10 @@ export function canExtensionSeeTabUrl(
   url: string,
   tabId?: number
 ): boolean {
+  // Extensions run with allowFileAccess: false and must not read local file:// tab URLs or titles.
+  if (/^file:/i.test(url)) {
+    return false
+  }
   return (
     url.startsWith(`${getChromeExtensionOrigin(extension.id)}/`) ||
     extensionHasPermission(extension, 'tabs', sess) ||

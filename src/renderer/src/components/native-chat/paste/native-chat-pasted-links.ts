@@ -1,4 +1,4 @@
-import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard/clipboard-link-html'
+import { clipboardHtmlMayHaveLinks } from '#shared/clipboard/clipboard-link-html'
 
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 // A page dump with more links than this pastes as plain text rather than paying a long scan.
@@ -13,12 +13,24 @@ function linkUrl(href: string): URL | null {
   }
 }
 
+// URL parsing trims only leading and trailing C0 controls and ASCII space. A leading Unicode space
+// or control would make the URL fail to parse, so it is padding; a trailing one is encoded into the link.
+const LEADING_URL_PADDING = /^[\s\p{Cc}]+/u
+
+function trimUrlPadding(href: string): string {
+  let end = href.length
+  while (end > 0 && href.charCodeAt(end - 1) <= 0x20) {
+    end--
+  }
+  return href.slice(0, end).replace(LEADING_URL_PADDING, '')
+}
+
 function markdownLink(label: string, href: string): string {
   const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
-  const destination = href.replace(
-    /[\s()]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0')}`
-  )
+  const destination = href
+    .replace(/\s/g, encodeURIComponent)
+    .replaceAll('(', '%28')
+    .replaceAll(')', '%29')
   return `[${escapedLabel}](${destination})`
 }
 
@@ -48,15 +60,114 @@ function findLabel(text: string, label: string, from: number, budget: { left: nu
   return -1
 }
 
+// Nodes and characters the alignment may read before it falls back to findLabel.
+const MAX_ALIGNED_WALK_NODES = 10_000
+const MAX_ALIGNED_WALK_CHARS = 64 * 1024
+
+// Prune the clipboard copy before reading textContent so both matching paths see the same labels.
+function visibleAnchors(doc: Document): Element[] {
+  const anchors = doc.querySelectorAll('a[href]')
+  if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
+    return []
+  }
+  const hidden = '[hidden], script, style, template'
+  // CSS escapes can spell display without its literal name. Skip ordinary color-only styles.
+  const candidates = doc.querySelectorAll(`${hidden}, [style*="display" i], [style*="\\\\"]`)
+  if (candidates.length > MAX_ALIGNED_WALK_NODES) {
+    return []
+  }
+  for (const node of candidates) {
+    const display =
+      node instanceof HTMLElement || node instanceof SVGElement ? node.style.display : ''
+    // An inline display overrides the hidden attribute.
+    if (display === 'none' || (!display && node.matches(hidden))) {
+      node.remove()
+    }
+  }
+  return Array.from(anchors).filter((anchor) => anchor.isConnected)
+}
+
+function anchorLabel(anchor: Node): string {
+  return (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
+}
+
+// Match the intervening prose too: an earlier copy of the label may be plain text.
+function alignedAnchorOffsets(
+  doc: Document,
+  anchors: readonly Element[],
+  text: string
+): Map<Node, number> | null {
+  const anchorSet = new Set<Node>(anchors)
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT)
+  const offsets = new Map<Node, number>()
+  const listMarker = /(?:\d{1,10}[.)]|[-•*])[ \t\u00a0]+/y
+  const whitespace = /\s*/y
+  const nonWhitespace = /\S*/y
+  function skipWhitespace(value: string, from: number): number {
+    whitespace.lastIndex = from
+    whitespace.test(value)
+    return whitespace.lastIndex
+  }
+  let at = 0
+  let nodesLeft = MAX_ALIGNED_WALK_NODES
+  let charsLeft = MAX_ALIGNED_WALK_CHARS
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (--nodesLeft < 0) {
+      return null
+    }
+    if (node.nodeName === 'LI') {
+      at = skipWhitespace(text, at)
+      listMarker.lastIndex = at
+      if (listMarker.test(text)) {
+        at = listMarker.lastIndex
+      }
+    }
+    if (anchorSet.has(node)) {
+      at = skipWhitespace(text, at)
+      // Markers the plain text adds (roman numerals, image alt text, checkboxes) shift the label.
+      if (!text.startsWith(anchorLabel(node), at)) {
+        return null
+      }
+      offsets.set(node, at)
+      if (offsets.size === anchorSet.size) {
+        return offsets
+      }
+    }
+    if (node.nodeType !== node.TEXT_NODE) {
+      continue
+    }
+    const value = node.nodeValue ?? ''
+    charsLeft -= value.length
+    if (charsLeft < 0) {
+      return null
+    }
+    for (let i = skipWhitespace(value, 0); i < value.length; i = skipWhitespace(value, i)) {
+      at = skipWhitespace(text, at)
+      nonWhitespace.lastIndex = i
+      nonWhitespace.test(value)
+      const wordEnd = nonWhitespace.lastIndex
+      for (; i < wordEnd; i++, at++) {
+        if (value.charCodeAt(i) !== text.charCodeAt(at)) {
+          return null
+        }
+      }
+    }
+  }
+  at = skipWhitespace(text, at)
+  return at === text.length ? offsets : null
+}
+
 /** Rich-text copies keep their links as Markdown; the plain text otherwise stays as the source wrote it. */
 export function withPastedLinks(text: string, html: string | null | undefined): string {
   if (!text || !html || !clipboardHtmlMayHaveLinks(html)) {
     return text
   }
-  const anchors = new DOMParser().parseFromString(html, 'text/html').querySelectorAll('a[href]')
-  if (anchors.length > MAX_PASTED_LINKS) {
+  const doc = new DOMParser().parseFromString(html, 'text/html')
+  const anchors = visibleAnchors(doc)
+  if (anchors.length === 0) {
     return text
   }
+  const offsets = alignedAnchorOffsets(doc, anchors, text)
   let result = ''
   let cursor = 0
   const budget = { left: MAX_SEARCHED_CHARS }
@@ -64,17 +175,22 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     if (budget.left <= 0) {
       break
     }
-    const label = (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
-    const at = label ? findLabel(text, label, cursor, budget) : -1
-    if (at === -1) {
+    const label = anchorLabel(anchor)
+    let at = -1
+    if (label) {
+      at = offsets ? (offsets.get(anchor) ?? -1) : findLabel(text, label, cursor, budget)
+    }
+    if (at < cursor) {
       continue
     }
     const end = at + label.length
-    const href = anchor.getAttribute('href')?.trim() ?? ''
+    const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
     const url = linkUrl(href)
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =
       url &&
+      // Copied code must stay as written.
+      !anchor.closest('pre') &&
       label !== href &&
       label !== url.href &&
       `mailto:${label}` !== href &&

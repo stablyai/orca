@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { MemorySnapshot } from '../../../shared/diagnostics/process-stats-types'
 import type { PreloadApi } from '../../api-types'
 import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-signals'
@@ -6,9 +7,8 @@ import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 
 export const memoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot> =>
+  getSnapshot: (admission?: ResourceViewAdmission): Promise<MemorySnapshot | null> =>
     ipcRenderer.invoke('memory:getSnapshot', admission),
-  getAppMemoryTotal: (): Promise<number> => ipcRenderer.invoke('memory:getAppMemoryTotal'),
   readPerfNoticeSignals: (): Promise<PerfNoticeSignals> =>
     ipcRenderer.invoke('memory:readPerfNoticeSignals'),
   countHiddenBrowserPages: (hiddenForMs: number): Promise<number> =>
@@ -17,7 +17,6 @@ export const memoryApi = {
   onResourceWindowVisibility: (callback: (visible: boolean) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, visible: boolean): void =>
       callback(visible)
-    ipcRenderer.on('memory:resourceWindowVisibility', listener)
-    return () => ipcRenderer.removeListener('memory:resourceWindowVisibility', listener)
+    return subscribeToIpc('memory:resourceWindowVisibility', listener)
   }
 } satisfies PreloadApi['memory']

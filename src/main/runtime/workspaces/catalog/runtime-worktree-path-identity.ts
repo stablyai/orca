@@ -1,12 +1,13 @@
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WorktreeLineage } from '../../../../shared/worktree/lineage-types'
-import type { GitWorktreeInfo, Worktree } from '../../../../shared/worktree/types'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { GitWorktreeInfo, Worktree } from '#shared/worktree/types'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { splitWorktreeId, worktreeIdentityKey } from '../../../../shared/worktree/id'
+} from '#shared/file-access/cross-platform-path'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { splitWorktreeId, worktreeIdentityKey } from '#shared/worktree/id'
 import { normalizeLocalBranchName } from './runtime-worktree-selection'
 
 export type ResolvedWorktree = Worktree & {
@@ -58,10 +59,7 @@ type TerminalSessionIdentityIndex = {
   // null marks an identity two differently spelled keys share.
   idByIdentity: Map<string, string | null>
 }
-const terminalSessionIdentityIndexes = new WeakMap<
-  WorkspaceSessionState,
-  TerminalSessionIdentityIndex
->()
+const terminalSessionIdentityIndexes = new WeakMap<object, TerminalSessionIdentityIndex>()
 
 function terminalSessionKeyedMaps(session: WorkspaceSessionState): TerminalSessionKeyedMaps {
   return [
@@ -78,7 +76,8 @@ function getTerminalSessionIdentityIndex(
   session: WorkspaceSessionState
 ): Map<string, string | null> {
   const maps = terminalSessionKeyedMaps(session)
-  const cached = terminalSessionIdentityIndexes.get(session)
+  const cacheKey: object = session.tabsByWorktree ?? session
+  const cached = terminalSessionIdentityIndexes.get(cacheKey)
   if (cached && cached.maps.every((map, index) => map === maps[index])) {
     return cached.idByIdentity
   }
@@ -99,7 +98,7 @@ function getTerminalSessionIdentityIndex(
       }
     }
   }
-  terminalSessionIdentityIndexes.set(session, { maps, idByIdentity })
+  terminalSessionIdentityIndexes.set(cacheKey, { maps, idByIdentity })
   return idByIdentity
 }
 
@@ -112,7 +111,19 @@ export function resolveTerminalSessionWorktreeId(
 }
 
 export function inferWorktreeIdFromPtyId(ptyId: string): string | null {
-  return parsePtySessionId(ptyId).worktreeId
+  return workspaceOfPtyId(ptyId)
+}
+
+/** The workspace a terminal is filed under: the teammate's own workspace its id was minted for, when
+ *  it runs in `worktreeId` (that workspace's Home); else `worktreeId`, or with none the id's own. */
+export function filedWorkspaceOf(sessionId: string, worktreeId?: string): string | null {
+  const minted = inferWorktreeIdFromPtyId(sessionId)
+  if (worktreeId === undefined) {
+    return minted
+  }
+  return minted && minted !== worktreeId && physicalWorkspaceOf(minted) === worktreeId
+    ? minted
+    : worktreeId
 }
 
 export function parseRuntimeWorktreeId(

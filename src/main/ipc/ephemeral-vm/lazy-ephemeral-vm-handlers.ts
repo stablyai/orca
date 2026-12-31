@@ -1,9 +1,9 @@
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
-import { app } from 'electron'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginService } from '../../plugins/plugin-service'
-import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
+import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../lazy-ipc-group'
 
 const EPHEMERAL_VM_STORE_FILES = [
   'orca-ephemeral-vm-runtimes.json',
@@ -39,7 +39,25 @@ async function hasPersistedEphemeralVmState(userDataPath: string): Promise<boole
   return checks.some(Boolean)
 }
 
-export function registerLazyEphemeralVmHandlers(store: Store, pluginService?: PluginService): void {
+export function registerLazyEphemeralVmHandlers(
+  store: Store,
+  registrar: IpcHandleRegistrar,
+  plugins: {
+    getPluginService(): PluginService | undefined
+    ensurePluginsInitialized?: () => Promise<PluginService | null>
+  }
+): void {
+  const resolvePluginService = async (): Promise<PluginService | undefined> => {
+    const existing = plugins.getPluginService()
+    if (existing) {
+      return existing
+    }
+    if (store.getSettings().pluginSystemEnabled === true && plugins.ensurePluginsInitialized) {
+      return (await plugins.ensurePluginsInitialized()) ?? undefined
+    }
+    return undefined
+  }
+
   let startupReconciled = false
   const reconcileOnce = async (): Promise<void> => {
     if (startupReconciled) {
@@ -48,19 +66,19 @@ export function registerLazyEphemeralVmHandlers(store: Store, pluginService?: Pl
     startupReconciled = true
     const { reconcileInterruptedEphemeralVmProvisionsOnStartup } =
       await import('../../ephemeral-vm/runtime-provisioning-persistence')
-    reconcileInterruptedEphemeralVmProvisionsOnStartup(app.getPath('userData'))
+    reconcileInterruptedEphemeralVmProvisionsOnStartup(getAppEnvironment().getPath('userData'))
   }
 
-  registerLazyIpcHandleGroup(EPHEMERAL_VM_IPC_CHANNELS, async (ipc) => {
+  registerLazyIpcGroup(registrar, EPHEMERAL_VM_IPC_CHANNELS, async (ipc) => {
     const { registerEphemeralVmHandlers } = await import('./ephemeral-vm')
-    registerEphemeralVmHandlers(store, pluginService, ipc, {
+    registerEphemeralVmHandlers(store, ipc, resolvePluginService, {
       skipStartupReconcile: startupReconciled
     })
     startupReconciled = true
   })
 
   // Only load ephemeral-VM reconciliation at startup if persisted VM state files exist on disk.
-  void hasPersistedEphemeralVmState(app.getPath('userData'))
+  void hasPersistedEphemeralVmState(getAppEnvironment().getPath('userData'))
     .then((exists) => (exists ? reconcileOnce() : undefined))
     .catch(() => {})
 }

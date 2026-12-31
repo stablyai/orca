@@ -1,14 +1,10 @@
-import { useMobileTasksItemSelection } from './use-mobile-tasks-item-selection'
-import { useCallback, useLayoutEffect, useRef, type SetStateAction } from 'react'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { ConnectionState } from '../../transport/connection/connection-state'
+import type { GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import {
   githubWorkItemTargetKey,
   resolveGitHubWorkItemTarget,
   matchesGitHubWorkItemTarget
-} from '../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 
 export function githubTaskKey(source: GitHubWorkItem): string {
   const target = resolveGitHubWorkItemTarget(source)
@@ -24,110 +20,21 @@ export function sameGitHubTask(
   )
 }
 
+/** The item a status edit or refresh hands over as a new object is still the same item. */
+export function taskItemIdentity(item: ActionableTaskItem): string {
+  return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
+}
+
+/** A GitLab key names no project, and saved drafts use it; another project can have the same number. */
+export function taskItemResultKey(item: ActionableTaskItem): string {
+  const identity = taskItemIdentity(item)
+  return item.provider === 'gitlab' ? `${identity}\0${item.source.url}` : identity
+}
+
 export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   const target = resolveGitHubWorkItemTarget(source)
   if (!target || !matchesGitHubWorkItemTarget(source, target)) {
     throw new Error('Unable to identify this GitHub item. Open it again from Tasks.')
   }
   return target
-}
-
-export function useMobileTasksSelection(
-  client: RpcClient | null,
-  readDetails: () => DetailPayload | null,
-  // The shared file owner's retire/recover step, run from this listener for each real connection change.
-  onConnectionChange: (connected: boolean) => void
-) {
-  const {
-    actionItem,
-    detailRequestItem,
-    setActionItem: publishItem,
-    hydrateActionItem: publishHydration
-  } = useMobileTasksItemSelection()
-  const owner = useRef({ item: actionItem, visit: {}, client, revision: 0, live: true })
-  useLayoutEffect(() => {
-    const current = owner.current
-    if (current.client !== client) {
-      current.revision += 1
-      current.client = client
-    }
-  }, [client])
-  useLayoutEffect(() => {
-    owner.current.live = true
-    let observed: { state: ConnectionState; generation: number | undefined } | null = null
-    // One owner sees every raw (state, generation) change, including a down/up pair in one render.
-    const reconcile = (state: ConnectionState) => {
-      const generation = client?.getGeneration?.()
-      if (observed?.state === state && Object.is(observed.generation, generation)) {
-        return
-      }
-      const first = observed === null
-      observed = { state, generation }
-      if (first) {
-        return
-      }
-      if (state !== 'connected') {
-        owner.current.revision += 1
-      }
-      onConnectionChange(state === 'connected')
-    }
-    const stop = client?.onStateChange(reconcile)
-    if (client) {
-      reconcile(client.getState())
-    }
-    return () => {
-      stop?.()
-      owner.current.live = false
-      owner.current.revision += 1
-    }
-  }, [client, onConnectionChange])
-  const setActionItem = useCallback(
-    (update: SetStateAction<ActionableTaskItem | null>) => {
-      const current = owner.current
-      const next = typeof update === 'function' ? update(current.item) : update
-      const key = (item: ActionableTaskItem | null) =>
-        item?.provider === 'github' ? githubTaskKey(item.source) : (item?.key ?? null)
-      if (key(next) !== key(current.item)) {
-        current.visit = {}
-      }
-      current.item = next
-      publishItem(next)
-    },
-    [publishItem]
-  )
-  const hydrateActionItem = useCallback(
-    (update: SetStateAction<ActionableTaskItem | null>) => {
-      const current = owner.current
-      const next = typeof update === 'function' ? update(current.item) : update
-      current.item = next
-      publishHydration(next)
-    },
-    [publishHydration]
-  )
-  const claimPublication = useCallback(
-    (item: TaskItem | null, accepted?: DetailPayload | null) => {
-      const current = owner.current
-      const { visit, client: selected, revision } = current
-      const generation = selected?.getGeneration?.()
-      return () => {
-        const details = readDetails()
-        return (
-          current.live &&
-          current.visit === visit &&
-          current.client === selected &&
-          current.revision === revision &&
-          selected?.getState() === 'connected' &&
-          selected.getGeneration?.() === generation &&
-          (item?.provider !== 'github' || sameGitHubTask(current.item, item)) &&
-          (accepted?.provider !== 'github' ||
-            (details?.provider === 'github' &&
-              details.targetKey === accepted.targetKey &&
-              details.headSha === accepted.headSha &&
-              details.baseSha === accepted.baseSha))
-        )
-      }
-    },
-    [readDetails]
-  )
-  return { actionItem, detailRequestItem, setActionItem, hydrateActionItem, claimPublication }
 }

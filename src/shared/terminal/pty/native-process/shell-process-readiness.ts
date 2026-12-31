@@ -8,18 +8,19 @@ import { LSOF_NONBLOCKING_ARGS } from '../../../process-observation/lsof-nonbloc
 import { readLibprocProcessFilePath } from '../../../process-observation/darwin/libproc-addon'
 import { readPsStdoutInProcess } from '../../../process-observation/darwin/libproc-process-table'
 import { PS_MAX_BUFFER_BYTES } from '../../../process-observation/tables/process-table-snapshot'
+import { psLocaleEnvironment } from '../../../process-observation/tables/ps-locale-environment'
 
 const execFile = promisify(execFileCallback)
 const PROCESS_READINESS_TIMEOUT_MS = 3000
 const DEFAULT_POSIX_EXEC_PATH = '/usr/bin:/bin'
 
-export type ShellProcessReadiness = {
+type ShellProcessReadiness = {
   executablePath: string
   foreground: boolean
   ttyPath: string | null
 }
 
-export function parseDarwinExecutablePath(stdout: string): string | null {
+function parseDarwinExecutablePath(stdout: string): string | null {
   const lines = stdout.split(/\r?\n/)
   const textIndex = lines.indexOf('ftxt')
   const pathLine = textIndex === -1 ? undefined : lines[textIndex + 1]
@@ -41,6 +42,7 @@ async function readExecutablePath(pid: number): Promise<string | null> {
   const result = await runProcess({
     program: '/usr/sbin/lsof',
     args: [...LSOF_NONBLOCKING_ARGS, '-a', '-p', String(pid), '-d', 'txt', '-Fn'],
+    env: psLocaleEnvironment(),
     timeoutMs: PROCESS_READINESS_TIMEOUT_MS
   })
   if (result.timedOut || result.code !== 0) {

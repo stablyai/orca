@@ -1,15 +1,15 @@
 import { useNativeChatPaneLifetimeEffect } from '../../pane/ownership/native-chat-pane-lifetime'
 import { useNativeChatConversationKey } from './use-native-chat-conversation-key'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionContextClearOutstanding,
   latestAgentSessionContextClearSequence
-} from '../../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
+} from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import {
   rowsBesideStreamedText,
   streamedRowsFromFloor
-} from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 /** Matches the transcript's `duration-150` fade, so the swap happens while it is invisible. */
 export const NATIVE_CHAT_CONTEXT_CLEAR_FADE_MS = 150
@@ -67,8 +67,8 @@ export function useNativeChatContextClearFloor(
 
   let current = state
   if (epoch !== state.epoch) {
-    // A new journal (first read or a rewind) remounts the list on its own; nothing to fade or wait on.
-    current = { ...state, epoch, floor: latest, fading: null, fadedSince: null, sent: null }
+    // A new journal (first read, rewind, or chat swap) starts with its own clear floor and 0 live clears.
+    current = { epoch, floor: latest, fading: null, fadedSince: null, clears: 0, sent: null }
     setState(current)
   } else if (latest > (state.fading ?? state.floor)) {
     // A divider past the press answers it, so the press stops hiding anything.

@@ -11,8 +11,8 @@ import {
 } from './profile-state-database-schema'
 import { existsSync, mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import '../../../../shared/orca-profiles/profile-state-storage-paths'
 import { ProfileStateDatabaseOpenError } from './profile-state-database-errors'
+import { profileStateWalFailureText } from '../startup/profile-state-startup-failure'
 import {
   verifyEmptyProfileStateSchema,
   verifyProfileStateSchema
@@ -26,12 +26,17 @@ export type OpenProfileStateDatabase = {
   profileId: string
 }
 
+export type OpenWritableProfileStateDatabaseOptions = {
+  probeWrite?: boolean
+}
+
 export function openWritableProfileStateDatabase(
   databasePath: string,
-  profileId: string
+  profileId: string,
+  options?: OpenWritableProfileStateDatabaseOptions
 ): OpenProfileStateDatabase {
   mkdirSync(dirname(databasePath), { recursive: true })
-  const opened = openProfileStateDatabase(databasePath, profileId)
+  const opened = openProfileStateDatabase(databasePath, profileId, options)
   if (opened.readOnly) {
     opened.db.close()
     throw new ProfileStateDatabaseOpenError(
@@ -45,7 +50,8 @@ export function openWritableProfileStateDatabase(
 /** Validate schema before WAL/DDL setup so unknown or malformed databases remain untouched. */
 export function openProfileStateDatabase(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { probeWrite = false }: OpenWritableProfileStateDatabaseOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -53,18 +59,20 @@ export function openProfileStateDatabase(
 
   let probe: Database.Database
   try {
-    probe = new Database(dbPath, { fileMustExist: hasProfileStateAuthorityMarker(dbPath) })
+    probe = new Database(dbPath, {
+      fileMustExist: hasProfileStateAuthorityMarker(dbPath),
+      timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
+    })
   } catch (error) {
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
-      `Unable to open profile state database: ${dbPath}`,
-      error
-    )
+    throw toProfileStateOpenError(dbPath, `Unable to open profile state database: ${dbPath}`, error)
   }
 
   let transferred = false
   try {
     const storedVersion = profileStatePragmaNumber(probe, 'user_version')
+    if (probeWrite && storedVersion === PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      probe.exec('UPDATE profile_state_meta SET value = value WHERE 0')
+    }
     verifyProfileStateIntegrity(probe)
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       probe.close()
@@ -100,7 +108,7 @@ export function openProfileStateDatabase(
     // journal_mode can change the header even without row writes; validate everything first.
     migrateProfileStateSchema(probe, storedVersion, profileId)
     configureProfileStatePragmas(probe)
-    // Additive tables older v3 builds ignore (no schema bump); after busy_timeout is set.
+    // Additive tables and indexes older v3 builds ignore (no schema bump); after busy_timeout is set.
     ensureProfileStateDocumentPartsTables(probe)
     hardenSqliteDatabaseFiles(dbPath)
     transferred = true
@@ -109,8 +117,8 @@ export function openProfileStateDatabase(
     if (error instanceof ProfileStateDatabaseOpenError) {
       throw error
     }
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
+    throw toProfileStateOpenError(
+      dbPath,
       `Unable to initialize profile state database: ${dbPath}`,
       error
     )
@@ -121,10 +129,15 @@ export function openProfileStateDatabase(
   }
 }
 
+export type OpenProfileStateDatabaseReadOnlyOptions = {
+  verifyIntegrity?: boolean
+}
+
 /** No migrations or journal changes; GC must fail closed when an authoritative database cannot be read. */
 export function openProfileStateDatabaseReadOnly(
   dbPath: string,
-  profileId: string
+  profileId: string,
+  { verifyIntegrity = true }: OpenProfileStateDatabaseReadOnlyOptions = {}
 ): OpenProfileStateDatabase {
   if (profileId.length === 0) {
     throw new ProfileStateDatabaseOpenError('invalid-profile-id', 'Profile ID cannot be empty')
@@ -144,8 +157,8 @@ export function openProfileStateDatabaseReadOnly(
       timeout: PROFILE_STATE_BUSY_TIMEOUT_MS
     })
   } catch (error) {
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
+    throw toProfileStateOpenError(
+      dbPath,
       `Unable to open profile state database read-only: ${dbPath}`,
       error
     )
@@ -153,7 +166,9 @@ export function openProfileStateDatabaseReadOnly(
 
   try {
     const storedVersion = profileStatePragmaNumber(db, 'user_version')
-    verifyProfileStateIntegrity(db)
+    if (verifyIntegrity || storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
+      verifyProfileStateIntegrity(db)
+    }
     if (storedVersion > PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
       throw new ProfileStateDatabaseOpenError(
         'newer-schema',
@@ -170,12 +185,43 @@ export function openProfileStateDatabaseReadOnly(
     if (error instanceof ProfileStateDatabaseOpenError) {
       throw error
     }
-    throw new ProfileStateDatabaseOpenError(
-      'unreadable',
-      `Unable to read profile state database: ${dbPath}`,
-      error
-    )
+    throw toProfileStateOpenError(dbPath, `Unable to read profile state database: ${dbPath}`, error)
   }
+}
+
+const WAL_SHM_CODES = new Set([15, 4618, 4874, 5130, 5386])
+
+export function isSqliteWalShmUnsupportedError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+  return (
+    ('errcode' in error && typeof error.errcode === 'number' && WAL_SHM_CODES.has(error.errcode)) ||
+    ('code' in error &&
+      typeof error.code === 'string' &&
+      /^SQLITE_(?:PROTOCOL|IOERR_SHM)/.test(error.code))
+  )
+}
+
+export class ProfileStateWalSharedMemoryError extends ProfileStateDatabaseOpenError {
+  readonly directory: string
+
+  constructor(databaseFile: string, cause: unknown) {
+    const directory = dirname(databaseFile)
+    super('wal-shm-unsupported', profileStateWalFailureText(directory), cause)
+    this.directory = directory
+  }
+}
+
+function toProfileStateOpenError(
+  dbPath: string,
+  fallbackMessage: string,
+  error: unknown
+): ProfileStateDatabaseOpenError {
+  if (isSqliteWalShmUnsupportedError(error)) {
+    return new ProfileStateWalSharedMemoryError(dbPath, error)
+  }
+  return new ProfileStateDatabaseOpenError('unreadable', fallbackMessage, error)
 }
 
 export function profileStatePragmaNumber(db: Database.Database, name: string): number {
@@ -194,13 +240,14 @@ function configureProfileStatePragmas(db: Database.Database): void {
   if (typeof journalMode !== 'string' || journalMode.toLowerCase() !== 'wal') {
     throw new Error(`Profile state database does not support WAL (mode: ${String(journalMode)})`)
   }
-  db.pragma(`busy_timeout = ${PROFILE_STATE_BUSY_TIMEOUT_MS}`)
-  db.pragma('foreign_keys = ON')
   // User state needs FULL durability; macOS checkpoints also need F_FULLFSYNC to flush drive caches.
-  db.pragma('synchronous = FULL')
-  db.pragma('checkpoint_fullfsync = ON')
   // Without a limit the WAL keeps the size of the largest transaction ever written.
-  db.pragma('journal_size_limit = 8388608')
+  db.exec(
+    `PRAGMA foreign_keys = ON;
+     PRAGMA synchronous = FULL;
+     PRAGMA checkpoint_fullfsync = ON;
+     PRAGMA journal_size_limit = 8388608;`
+  )
 }
 
 function migrateProfileStateSchema(
@@ -210,6 +257,11 @@ function migrateProfileStateSchema(
 ): void {
   if (storedVersion >= PROFILE_STATE_DATABASE_SCHEMA_VERSION) {
     return
+  }
+
+  if (storedVersion === 0) {
+    // Enable incremental vacuum before tables exist so the writer worker can return free pages.
+    db.pragma('auto_vacuum = INCREMENTAL')
   }
 
   return withProfileStateWriteTransaction(db, () => {

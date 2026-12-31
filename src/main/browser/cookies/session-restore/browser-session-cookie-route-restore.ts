@@ -1,4 +1,5 @@
 import { isBrowserRoutePartition } from '../../routing/partitions/browser-route-identity'
+import { waitForBrowserRoutePartitionRetirement } from '../../routing/partitions/browser-route-partition-retirement-gate'
 import {
   removeSessionCookieSnapshot,
   routeSnapshotPath,
@@ -13,6 +14,7 @@ const routeRestores = new Map<string, Promise<void>>()
  * go back before its first page loads. Once per launch: later pages share the live jar.
  */
 export async function restoreBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
+  await waitForBrowserRoutePartitionRetirement(partition)
   const filePath = routeSnapshotPath(partition)
   let restore = routeRestores.get(filePath)
   if (!restore) {
@@ -31,8 +33,9 @@ export async function restoreBrowserRoutePartitionSessionCookies(partition: stri
 
 /**
  * For route partition storage being cleared: its saved session cookies go with it, before the jar
- * is. Its restore stays settled until `releaseRetiredRoutePartitions`, after the native wipe and
- * the binding removal, so no page restores (and tracks) the jar while it is still being retired.
+ * is. Its restore stays settled until `releaseRetiredRoutePartitions` runs once retirement settles
+ * (whether cleared, failed, or aborted), so no page restores/tracks the jar mid-retirement while
+ * any reopened still-bound jar resumes tracking afterward.
  */
 export async function forgetBrowserRoutePartitionSessionCookies(partition: string): Promise<void> {
   if (!isBrowserRoutePartition(partition)) {
@@ -47,7 +50,7 @@ export async function forgetBrowserRoutePartitionSessionCookies(partition: strin
   await retireSessionCookieSnapshot(filePath, removeSessionCookieSnapshot)
 }
 
-/** After a route partition's wipe and binding removal: its next page restores and tracks it again. */
+/** After a route partition's retirement settles: its next page restores and tracks it again. */
 export function releaseRetiredRoutePartitions(partitions: readonly string[]): void {
   for (const partition of partitions) {
     if (isBrowserRoutePartition(partition)) {

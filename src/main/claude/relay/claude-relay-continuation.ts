@@ -1,5 +1,6 @@
 import type { ProviderRelayItemContinuation } from '../../provider-relay/relayed-provider-continuation'
 import { CLAUDE_RELAY_CONTINUATION_KEY } from '../structured/journal/claude-streamed-block-identity'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 type StreamLine = Record<string, unknown>
 
@@ -23,14 +24,10 @@ function scopeKey(line: string): string {
   return `${read('"session_id":')}|${read('"parent_tool_use_id":')}`
 }
 
-function isRecord(value: unknown): value is StreamLine {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function streamLineAny(line: string): StreamLine | null {
   try {
     const frame: unknown = JSON.parse(line)
-    return isRecord(frame) ? frame : null
+    return isPlainRecord(frame) ? frame : null
   } catch {
     return null
   }
@@ -43,7 +40,7 @@ function streamLine(line: string): StreamLine | null {
   }
   try {
     const frame: unknown = JSON.parse(line)
-    return isRecord(frame) ? frame : null
+    return isPlainRecord(frame) ? frame : null
   } catch {
     return null
   }
@@ -80,25 +77,25 @@ export const CLAUDE_RELAY_ITEM_CONTINUATION: ProviderRelayItemContinuation = {
   // subagent streams past its turn's result).
   openGroup: ['turn', 'task'],
   settles: (line) => {
-    if (!line.startsWith('{"type":"result"') && !line.startsWith('{"type":"system"')) {
-      return null
-    }
-    const turnEnds =
-      line.startsWith('{"type":"result"') ||
-      (line.includes('"session_state_changed"') && line.includes('"idle"'))
-    const taskEnds =
-      !turnEnds && (line.includes('"task_notification"') || line.includes('"task_updated"'))
-    if (!turnEnds && !taskEnds) {
+    const mayBeSystem =
+      line.startsWith('{"type":"system"') &&
+      ((line.includes('"session_state_changed"') && line.includes('"idle"')) ||
+        line.includes('"task_notification"') ||
+        line.includes('"task_updated"'))
+    if (!mayBeSystem && !line.includes('"type":"result"')) {
       return null
     }
     const frame = streamLineAny(line)
-    if (!frame) {
+    if (!frame || (frame.type !== 'result' && frame.type !== 'system')) {
       return null
     }
-    if (turnEnds) {
+    if (
+      frame.type === 'result' ||
+      (frame.subtype === 'session_state_changed' && frame.state === 'idle')
+    ) {
       return typeof frame.session_id === 'string' ? JSON.stringify([frame.session_id]) : null
     }
-    const status = isRecord(frame.patch) ? frame.patch.status : undefined
+    const status = isPlainRecord(frame.patch) ? frame.patch.status : undefined
     const ended =
       frame.subtype === 'task_notification' ||
       (frame.subtype === 'task_updated' &&

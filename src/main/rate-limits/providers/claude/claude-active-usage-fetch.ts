@@ -1,4 +1,8 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import type {
+  ProviderRateLimits,
+  UsageRateLimitMetadata
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   readClaudeOAuthCredentials,
   type ClaudeOAuthCredentialReadResult,
@@ -8,27 +12,87 @@ import { fetchClaudeOAuthUsage } from './claude-oauth-usage-request'
 import { classifyClaudeOAuthUsageError } from './claude-usage-error-classification'
 import { OAuthUsageError } from './claude-oauth-usage-error'
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
-import { abortedClaudeRateLimitResult, makeClaudeUsageResult } from './claude-usage-result'
-import { CLAUDE_PROFILE_MISSING_MESSAGE } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import {
+  abortedClaudeRateLimitResult,
+  CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE,
+  claudeUsageUnavailable,
+  makeClaudeUsageResult
+} from './claude-usage-result'
+import { CLAUDE_PROFILE_MISSING_MESSAGE } from '#shared/agent-accounts/claude/claude-profile-routing'
+import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
+import { withUsageReadingAccount } from '../usage-reading-account'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
+import { findCopiedSystemDefaultMismatch } from './claude-copied-system-default'
+import { claudeUsesNonSubscriptionAuth } from './claude-non-subscription-auth'
+import * as A from './claude-usage-admission'
+import * as H from './claude-usage-holds'
 
 /** Usage observes the account; only a user-started Claude process may refresh its login. */
 export async function fetchActiveClaudeRateLimits(
   options?: ClaudeRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
+  // Name the login a reading came from so its plan and errors never follow another account's.
+  return withUsageReadingAccount(
+    await readActiveClaudeRateLimits(options),
+    options?.authPreparation?.readingAccount
+  )
+}
+
+async function readActiveClaudeRateLimits(
+  options?: ClaudeRateLimitFetchOptions
+): Promise<ProviderRateLimits> {
+  const exp = options?.explicit === true
+  const emitOutcome = (outcome: H.ClaudeUsageAdmissionOutcome, retryAtMs?: number) => {
+    options?.onAdmissionOutcome?.(outcome, retryAtMs)
+  }
   const usageError = options?.authPreparation?.usageError
   if (usageError) {
     return makeClaudeUsageResult('error', usageError, {
       failureKind:
-        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ? 'missing-credentials' : 'usage-unavailable',
+        usageError === CLAUDE_PROFILE_MISSING_MESSAGE ||
+        usageError === CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE
+          ? 'missing-credentials'
+          : 'usage-unavailable',
       attemptedSources: []
     })
   }
   if (options?.signal?.aborted) {
     return abortedClaudeRateLimitResult()
   }
-  const credentials = await readClaudeOAuthCredentials(
-    resolveClaudeOAuthCredentialReadOptions(options?.authPreparation)
+  const [auth, prov] = [options?.authPreparation, options?.authPreparation?.provenance ?? 'system']
+  const [home, credOpts] = [
+    H.resolveClaudeUsageHomeKey(auth),
+    resolveClaudeOAuthCredentialReadOptions(auth, () => getClaudeProfileRouter()?.userConfigDir())
+  ]
+  const hold = H.checkClaudeRateLimitHold(home)
+  if (hold) {
+    emitOutcome('cached-429-hold', hold.retryAtMs)
+    return makeClaudeUsageResult('error', hold.message, {
+      authProvenance: prov,
+      failureKind: 'rate-limited',
+      attemptedSources: ['oauth'],
+      retryAtMs: hold.retryAtMs
+    })
+  }
+  if (auth?.runtime === 'wsl' && auth.wslDistro) {
+    // The distro may have stopped since the login was looked up: reading its file would boot it.
+    const stopped = await requireRunningForReads(auth.wslDistro)().then(
+      () => false,
+      () => true
+    )
+    if (stopped) {
+      return claudeUsageUnavailable()
+    }
+  }
+  const credentials = await A.readClaudeCredentialsShared(
+    JSON.stringify(credOpts ?? null),
+    (s) => readClaudeOAuthCredentials(credOpts, s),
+    options?.signal
   )
+  if (!credentials || options?.signal?.aborted) {
+    return abortedClaudeRateLimitResult()
+  }
   const metadata = {
     credentialSource: credentials.source,
     authProvenance: options?.authPreparation?.provenance ?? 'system'
@@ -38,9 +102,31 @@ export async function fetchActiveClaudeRateLimits(
     !credentials.token &&
     !credentials.unavailable &&
     !credentials.hasRefreshableCredentials &&
+    !credentials.hasSubscriptionRecord &&
     metadata.authProvenance === 'system'
   ) {
-    return makeClaudeUsageResult('unavailable', 'No subscription plan — API key billing', {
+    if (options?.authPreparation?.runtime !== 'wsl') {
+      const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+      if (
+        loginEnv?.CLAUDE_CODE_OAUTH_TOKEN?.trim() ||
+        process.env.CLAUDE_CODE_OAUTH_TOKEN?.trim()
+      ) {
+        return makeClaudeUsageResult('error', 'Claude usage updates the next time Claude runs.', {
+          ...metadata,
+          failureKind: 'missing-scope',
+          attemptedSources: []
+        })
+      }
+      if (await claudeUsesNonSubscriptionAuth(options?.authPreparation?.configDir)) {
+        return makeClaudeUsageResult('error', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
+          ...metadata,
+          failureKind: 'usage-unavailable',
+          attemptedSources: [],
+          apiKeyBilling: true
+        })
+      }
+    }
+    return makeClaudeUsageResult('unavailable', CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE, {
       ...metadata,
       failureKind: 'missing-credentials',
       attemptedSources: []
@@ -59,61 +145,106 @@ export async function fetchActiveClaudeRateLimits(
       }
     )
   }
-  try {
-    const authPreparation = options?.authPreparation
-    const usage = await fetchClaudeOAuthUsage(
-      credentials.token,
-      options?.signal,
-      // A WSL guest's proxy address may not resolve from the Windows host.
-      authPreparation && authPreparation.runtime !== 'wsl'
-        ? {
-            configDir: authPreparation.configDir,
-            networkProxySettings: options?.networkProxySettings
-          }
-        : undefined
-    )
-    // Name the login a reading came from so its plan never follows another account's reading.
-    return usage.status === 'ok'
-      ? {
-          ...usage,
-          ...(credentials.planType ? { planType: credentials.planType } : {}),
-          usageMetadata: {
-            ...usage.usageMetadata,
-            ...metadata,
-            ...(options?.authPreparation?.readingAccount
-              ? { readingAccount: options.authPreparation.readingAccount }
-              : {})
-          }
-        }
-      : usage
-  } catch (error) {
-    const { failureKind } = classifyClaudeOAuthUsageError(error)
-    if (failureKind === 'stale-token' && !canClaudeRenewLogin(credentials, error)) {
-      return makeClaudeUsageResult('error', 'Sign in again to use this account.', {
-        ...metadata,
-        failureKind: 'missing-credentials',
-        attemptedSources: ['oauth']
-      })
+  if (metadata.authProvenance === 'system' && options?.authPreparation?.runtime !== 'wsl') {
+    const copiedMismatch = await findCopiedSystemDefaultMismatch(credentials, options?.signal)
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
     }
-    // Retain both the 429 polling delay and its user-visible cause.
-    const retryAfterMs = error instanceof OAuthUsageError ? error.retryAfterMs : null
-    return makeClaudeUsageResult(
-      'error',
-      failureKind === 'stale-token'
-        ? // Idle login's access token lapsed, not the login; Claude refreshes it when it next runs.
-          'Claude usage updates the next time Claude runs.'
-        : (failureKind === 'rate-limited' || failureKind === 'missing-scope') &&
-            error instanceof OAuthUsageError
-          ? error.message
-          : 'Claude usage is unavailable.',
-      {
-        ...metadata,
-        failureKind,
-        attemptedSources: ['oauth'],
-        ...(retryAfterMs ? { retryAtMs: Date.now() + retryAfterMs } : {})
-      }
-    )
+    if (copiedMismatch) {
+      return makeClaudeUsageResult(
+        'error',
+        `Claude CLI login credentials match ${copiedMismatch.email}. Sign in to the Claude CLI login again.`,
+        {
+          ...metadata,
+          failureKind: 'missing-credentials',
+          attemptedSources: []
+        }
+      )
+    }
   }
+  const [tok, sig, dig] = [
+    credentials.token,
+    options?.signal,
+    H.hashClaudeUsageToken(credentials.token)
+  ]
+  const proxy =
+    auth && auth.runtime !== 'wsl'
+      ? { configDir: auth.configDir, networkProxySettings: options?.networkProxySettings }
+      : undefined
+  const [at, onFreshDenial] = [options?.requestedAt, options?.onFreshDenial]
+  const bRes = await A.admitClaudeRead({
+    k: home,
+    d: dig,
+    exp,
+    at,
+    sig,
+    onFreshDenial,
+    pace: options?.paceBeforeDispatch,
+    shouldCancelBeforeSend: options?.shouldCancelBeforeSend,
+    run: async (s, h) => {
+      const value = await fetchClaudeOAuthUsage(tok, s, proxy, h, credentials.planType)
+      const ok = value.status === 'ok'
+      return s.aborted && !ok ? { kind: 'aborted' } : { kind: 'ok', value, cacheable: ok }
+    }
+  })
+  if (bRes.kind === 'aborted') {
+    return abortedClaudeRateLimitResult()
+  }
+  if (bRes.kind !== 'ok') {
+    emitOutcome(bRes.outcome, bRes.retryAtMs)
+    return usageErrorResult(bRes.error, credentials, metadata, bRes.retryAtMs, bRes.refusedAt)
+  }
+  const usage = bRes.value
+  if (usage.status === 'ok' && sig?.aborted) {
+    return abortedClaudeRateLimitResult()
+  }
+  emitOutcome(bRes.outcome)
+  if (usage.status !== 'ok') {
+    return usage
+  }
+  return {
+    ...usage,
+    ...(credentials.planType ? { planType: credentials.planType } : {}),
+    usageMetadata: { ...usage.usageMetadata, ...metadata }
+  }
+}
+
+function usageErrorResult(
+  error: unknown,
+  credentials: ClaudeOAuthCredentialReadResult,
+  metadata: UsageRateLimitMetadata,
+  explicitRetryAtMs?: number,
+  refusedAt?: number
+): ProviderRateLimits {
+  const { failureKind } = classifyClaudeOAuthUsageError(error)
+  if (failureKind === 'stale-token' && !canClaudeRenewLogin(credentials, error)) {
+    return makeClaudeUsageResult('error', 'Sign in again to use this account.', {
+      ...metadata,
+      failureKind: 'missing-credentials',
+      attemptedSources: ['oauth']
+    })
+  }
+  // Retain both the 429 polling delay and its user-visible cause.
+  const retryAfterMs = error instanceof OAuthUsageError ? error.retryAfterMs : null
+  const retryAtMs = explicitRetryAtMs ?? (retryAfterMs ? Date.now() + retryAfterMs : undefined)
+  return makeClaudeUsageResult(
+    'error',
+    failureKind === 'stale-token'
+      ? // Idle login's access token lapsed, not the login; Claude refreshes it when it next runs.
+        'Claude usage updates the next time Claude runs.'
+      : H.CLAUDE_USAGE_MSG[
+          failureKind === 'rate-limited' ? 'r' : failureKind === 'missing-scope' ? 's' : 'u'
+        ],
+    {
+      ...metadata,
+      failureKind,
+      attemptedSources: ['oauth'],
+      ...(retryAtMs !== undefined ? { retryAtMs } : {}),
+      ...(failureKind === 'no-subscription' && refusedAt !== undefined
+        ? { planRefusedAt: refusedAt }
+        : {})
+    }
+  )
 }
 
 // Mirrors Claude Code's own refreshability check; anything else needs a new sign-in.

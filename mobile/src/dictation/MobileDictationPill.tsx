@@ -2,9 +2,9 @@ import { useContext, useEffect } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
-import type { UseMobileDictationResult } from '../hooks/mobile-dictation-session-state'
+import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -24,6 +24,8 @@ import {
 } from './mobile-dictation-controls-copy'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { MotionView } from '../components/motion/css-transition'
+import { useFadePresence } from '../components/motion/use-fade-presence'
 import { MobileDictationStatusAnnouncement } from './MobileDictationStatusAnnouncement'
 import {
   useMobileDictationHost,
@@ -102,7 +104,7 @@ function MobileDictationPill({
   return (
     <View style={styles.pill}>
       <Pressable
-        style={styles.body}
+        style={({ pressed }) => [styles.body, pressed && pressedStyle]}
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={
@@ -155,14 +157,16 @@ function MobileDictationPill({
   )
 }
 
+type Place = { left: number; right: number; bottom: number }
+
 function MobileDictationToast({
   toast,
   onDone,
-  bottom
+  place
 }: {
   toast: MobileDictationHostToast | null
   onDone: () => void
-  bottom: number
+  place: Place
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -170,27 +174,32 @@ function MobileDictationToast({
     if (!toast) {
       return
     }
-    const timer = setTimeout(onDone, toast.open ? TOAST_WITH_OPEN_MS : TOAST_MS)
+    const timer = setTimeout(onDone, toast.open || toast.action ? TOAST_WITH_OPEN_MS : TOAST_MS)
     return () => clearTimeout(timer)
   }, [onDone, toast])
   // The host's announcer reads the message (shell or live region), so the toast itself stays quiet.
   return (
-    <View style={[styles.toastRow, { bottom }]} pointerEvents="box-none">
+    <View style={[styles.toastRow, place]} pointerEvents="box-none">
       {toast ? (
         <View style={styles.toast}>
-          <Text style={styles.toastText} numberOfLines={2}>
+          {/* Room for the longest refusal with its computer's name already cut short, so the cut lands in the name. */}
+          <Text style={styles.toastText} numberOfLines={4}>
             {toast.message}
           </Text>
-          {toast.open ? (
+          {toast.open || toast.action ? (
             <Pressable
               accessibilityRole="button"
               hitSlop={8}
+              // The message gives way; the action is never cut.
+              style={({ pressed }) => [styles.toastActionPress, pressed && pressedStyle]}
               onPress={() => {
                 onDone()
-                toast.open?.()
+                ;(toast.open ?? toast.action?.onPress)?.()
               }}
             >
-              <Text style={styles.toastAction}>{dictationAwayCopy.open(t)}</Text>
+              <Text style={styles.toastAction}>
+                {toast.open ? dictationAwayCopy.open(t) : toast.action?.label}
+              </Text>
             </Pressable>
           ) : null}
         </View>
@@ -205,23 +214,30 @@ export function MobileDictationPillLayer(): React.JSX.Element | null {
   const insets = useSafeAreaInsets()
   const { stop } = useMobileDictationHost()
   const pill = useContext(MobileDictationPillContext)
+  const fade = useFadePresence(pill?.away === true)
   if (!pill) {
     return null
   }
   // Above the home indicator, or above a screen's bottom bar when it reported one.
   const pillBottom = Math.max(insets.bottom + spacing.md, pill.clearance + spacing.sm)
+  // A phone's side strip belongs to the status icons and Home's tabs.
+  const sides = { left: insets.left + spacing.lg, right: insets.right + spacing.lg }
   return (
     <>
-      {pill.away ? (
-        <View style={[styles.layer, { bottom: pillBottom }]} pointerEvents="box-none">
+      {fade.mounted ? (
+        <MotionView
+          ref={fade.motion.ref}
+          style={[styles.layer, { ...sides, bottom: pillBottom }, fade.motion.style]}
+          pointerEvents={fade.visible ? 'box-none' : 'none'}
+        >
           <MobileDictationPill title={pill.title} onOpen={pill.open} onStop={stop} />
-        </View>
+        </MotionView>
       ) : null}
       <MobileDictationStatusAnnouncement liveText={pill.liveText} />
       <MobileDictationToast
         toast={pill.toast}
         onDone={pill.clearToast}
-        bottom={pillBottom + (pill.away ? PILL_HEIGHT + spacing.sm : 0)}
+        place={{ ...sides, bottom: pillBottom + (pill.away ? PILL_HEIGHT + spacing.sm : 0) }}
       />
     </>
   )
@@ -233,8 +249,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // Above every screen's own floating controls, below drawers and the host's pending cover (1000).
   layer: {
     position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
     zIndex: 900,
     elevation: 9
   },
@@ -286,8 +300,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   toastRow: {
     position: 'absolute',
-    left: spacing.lg,
-    right: spacing.lg,
     alignItems: 'center',
     zIndex: 900,
     elevation: 9
@@ -309,6 +321,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary,
     fontSize: 13
   },
+  toastActionPress: { flexShrink: 0 },
   toastAction: {
     color: colors.accentBlue,
     fontSize: 13,

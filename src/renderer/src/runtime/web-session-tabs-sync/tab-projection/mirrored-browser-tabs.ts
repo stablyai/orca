@@ -1,17 +1,17 @@
-import { redactBrowserMetadata } from '../../../../../shared/browser/browser-metadata-redaction'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import {
   browserInitializationPresentation,
   browserInitializationReceiptCurrent,
   type BrowserInitializationPresentation
 } from './browser-initialization-presentation'
-import { hasBrowserPageInitializationAction } from '../../../components/browser-pane/navigate/browser-page-deferred-navigation'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { hasBrowserPageInitializationAction } from '@/lib/browser/navigation/browser-page-deferred-navigation'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   WebSessionTabsSyncState,
   MirroredBrowserTab,
@@ -33,12 +33,12 @@ export function findBrowserWorkspaceForRemotePage(
   state: WebSessionTabsSyncState,
   worktreeId: string,
   environmentId: string,
-  remotePageId: string
+  remotePageId: string,
+  preferredWorkspaceId?: string
 ): { workspace: BrowserWorkspace; page: BrowserPage; unifiedTab: Tab | null } | null {
-  const workspaces = state.browserTabsByWorktree[worktreeId] ?? []
-  for (const workspace of workspaces) {
-    const pages = state.browserPagesByWorkspace[workspace.id] ?? []
-    for (const page of pages) {
+  let match: { workspace: BrowserWorkspace; page: BrowserPage } | null = null
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
       const handle = state.remoteBrowserPageHandlesByPageId[page.id]
       // A relaunch restores streamed pages without a handle; their saved server page id still names this row.
       const identity = handle ?? {
@@ -46,18 +46,30 @@ export function findBrowserWorkspaceForRemotePage(
         remotePageId: page.remoteBrowserPageId
       }
       if (identity.environmentId === environmentId && identity.remotePageId === remotePageId) {
-        return {
-          workspace,
-          page,
-          unifiedTab:
-            (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
-              (tab) => tab.contentType === 'browser' && tab.entityId === workspace.id
-            ) ?? null
+        if (preferredWorkspaceId !== undefined && workspace.id === preferredWorkspaceId) {
+          match = { workspace, page }
+          break
         }
+        match ??= { workspace, page }
       }
     }
+    if (
+      match &&
+      preferredWorkspaceId !== undefined &&
+      match.workspace.id === preferredWorkspaceId
+    ) {
+      break
+    }
   }
-  return null
+  return match
+    ? {
+        ...match,
+        unifiedTab:
+          (state.unifiedTabsByWorktree[worktreeId] ?? []).find(
+            (tab) => tab.contentType === 'browser' && tab.entityId === match.workspace.id
+          ) ?? null
+      }
+    : null
 }
 
 export function browserWorkspaceHasRemoteEnvironmentPage(
@@ -88,7 +100,7 @@ export function browserWorkspaceHasClientHostedEnvironmentPage(
 }
 
 /** Retain local title against host URL/Browser fallbacks only while URL matches. Covers staged, server-driven and other-client mirrors; our own guest rows bypass this via resolveMirroredBrowserPageContent. */
-export function resolveMirroredBrowserTitle(
+function resolveMirroredBrowserTitle(
   tab: RuntimeMobileSessionBrowserTab,
   existingPage: BrowserPage | undefined
 ): string {
@@ -102,7 +114,7 @@ export function resolveMirroredBrowserTitle(
 }
 
 /** Only exact placement lease-holder identity proves this client hosts the guest; client kind alone includes other desktops/web. Ownership starts before attachment to prevent first-snapshot title flicker. */
-export function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserTab): boolean {
+function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserTab): boolean {
   if (tab.placement?.kind !== 'client') {
     return false
   }
@@ -111,7 +123,7 @@ export function clientHostsMirroredBrowserPage(tab: RuntimeMobileSessionBrowserT
 }
 
 /** Our guest row owns content; host metadata is delayed echo/create defaults. Rewinding URL also defeats staged-title matching next frame. Other clients have no guest evidence and must follow host content rather than freeze their first snapshot. */
-export function resolveMirroredBrowserPageContent(
+function resolveMirroredBrowserPageContent(
   tab: RuntimeMobileSessionBrowserTab,
   existingPage: BrowserPage | undefined,
   presentation?: BrowserInitializationPresentation,
@@ -183,7 +195,8 @@ export function buildMirroredBrowserTabs(
       state,
       snapshot.worktree,
       environmentId,
-      tab.browserPageId
+      tab.browserPageId,
+      tab.browserWorkspaceId
     )
     if (!existing) {
       namesTabOfAnotherHost ??= createAnotherHostBrowserTabMatcher(
@@ -285,7 +298,7 @@ export function buildMirroredBrowserTabs(
       certificateFailure: tab.certificateFailure ?? null,
       audible: tab.audible === true,
       audioMuted: tab.audioMuted === true,
-      agentDriving: tab.agentDriving === true,
+      sourceTab: tab,
       remotePageId: tab.browserPageId,
       initializationPresentation: presentation,
       ...(tab.browserProfileId ? { browserProfileId: tab.browserProfileId } : {}),

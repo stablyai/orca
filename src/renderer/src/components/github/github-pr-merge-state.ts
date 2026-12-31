@@ -5,7 +5,7 @@ import {
   type GitHubPRMergeChipKind,
   type GitHubPRMergeStateInput,
   type HostedReviewMergeTone
-} from '../../../../shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -217,14 +217,24 @@ function presentMergeChipKind(
   }
 }
 
+export function viewerMergeDeniedTooltip(t: Translate = translate): string {
+  return t(
+    'auto.components.github.pr.merge.state.viewerMergeDenied',
+    "Your GitHub account can't merge into this repository"
+  )
+}
+
 export function presentGitHubPRMergeState(
   item: GitHubPRMergeStateInput,
   t?: Translate
 ): GitHubPRMergeStatePresentation {
   const decision = resolveGitHubPRMergeState(item)
   const chip = getGitHubPRMergeChip(decision.kind, item)
+  const chipCopy = presentMergeChipKind(chip.kind, t)
   return {
-    ...presentMergeChipKind(chip.kind, t),
+    label: chipCopy.label,
+    // The label keeps the PR's state; the tooltip names what blocks the merge action.
+    tooltip: decision.viewerMergeDenied ? viewerMergeDeniedTooltip(t) : chipCopy.tooltip,
     tone: TONE_CLASSES[chip.tone],
     directMergeAvailable: decision.directMergeAvailable,
     autoMergeAction: presentAutoMergeAction(decision.autoMergeAction, t)

@@ -1,6 +1,6 @@
 // Wake-type signals that could precede a terminal-host folder denial; times only, kept in memory.
 // Electron-free: the desktop shell feeds it, and runtime-reachable daemon code reads it.
-export type WakeSignal = 'resume' | 'unlock-screen' | 'user-did-become-active'
+export type WakeSignal = 'resume' | 'unlock-screen'
 
 const lastSeenAtMs = new Map<WakeSignal, number>()
 

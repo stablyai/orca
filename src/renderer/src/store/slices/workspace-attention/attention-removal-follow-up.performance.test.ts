@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import * as chatPane from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import * as chatPane from '#shared/agent-session/view/structured-agent-session-projection'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   collectRemovedAttention,
   type AttentionRemovalSnapshot
@@ -29,7 +29,6 @@ it.each([100, 1000])('skips address derivation for %i chats on terminal dismissa
   const leafId = '2b8ea975-8113-41ae-a25c-feb50cbe084a'
   const before: AttentionRemovalSnapshot = {
     unreadTerminalTabs: { 'terminal-tab': true },
-    unreadTerminalPanes: {},
     unreadAgentCompletionPanes: {},
     tabsByWorktree: {
       'chat-worktree': [],

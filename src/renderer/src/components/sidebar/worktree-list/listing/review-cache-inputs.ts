@@ -1,25 +1,26 @@
 import type { AppState } from '@/store/types'
-import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { WorktreeCardProperty } from '#shared/ui-chrome/ui-chrome-types'
+import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { selectDrawsNewWorktreeCards } from '@/store/appearance/worktree-card-style'
+import {
+  selectDrawsNewWorktreeCards,
+  selectDrawsWorktreeCardV2
+} from '@/store/appearance/worktree-card-style'
 
-export type WorktreeListReviewCacheState = Pick<
+type WorktreeListReviewCacheState = Pick<
   AppState,
   'folderWorkspaces' | 'hostedReviewCache' | 'prCache' | 'settings' | 'worktreeCardsIntroChoice'
 >
 
-export type WorktreeListReviewCacheInputs = {
+type WorktreeListReviewCacheInputs = {
   prCache: AppState['prCache'] | null
   hostedReviewCache: AppState['hostedReviewCache'] | null
 }
 
-export const EMPTY_WORKTREE_LIST_REVIEW_CACHE_INPUTS: WorktreeListReviewCacheInputs = Object.freeze(
-  {
-    prCache: null,
-    hostedReviewCache: null
-  }
-)
+const EMPTY_WORKTREE_LIST_REVIEW_CACHE_INPUTS: WorktreeListReviewCacheInputs = Object.freeze({
+  prCache: null,
+  hostedReviewCache: null
+})
 
 export function selectWorktreeListReviewCacheInputs(
   state: WorktreeListReviewCacheState,
@@ -28,9 +29,12 @@ export function selectWorktreeListReviewCacheInputs(
 ): WorktreeListReviewCacheInputs {
   const hasFolderWorkspaces = selectFolderWorkspaces(state).length > 0
   const newCardStyle = selectDrawsNewWorktreeCards(state)
+  const newCardStyleV2 = selectDrawsWorktreeCardV2(state)
   const folderCardsNeedReview =
     hasFolderWorkspaces &&
-    (newCardStyle ? cardProperties.includes('status') : cardProperties.includes('pr'))
+    (newCardStyle && !newCardStyleV2
+      ? cardProperties.includes('status')
+      : cardProperties.includes('pr'))
   const needsPrCache = groupBy === 'pr-status' || folderCardsNeedReview
   const needsHostedReviewCache = newCardStyle && folderCardsNeedReview
 

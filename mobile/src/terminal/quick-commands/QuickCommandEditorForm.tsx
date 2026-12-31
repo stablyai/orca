@@ -6,12 +6,13 @@ import { MessageBox } from '../../components/composer-input/MessageBox'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SettingsNote } from '../../settings/settings-screen-frame'
+import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { getQuickCommandAgentLabel } from './quick-commands'
-import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quick-command-draft'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -29,6 +30,9 @@ type Props = {
   agentPromptMaxLength: number | null
   onChange: (patch: Partial<QuickCommandDraft>) => void
   onOpenAgentPicker: () => void
+  /** Offers Delete for a saved command; it asks first. */
+  onDelete?: () => void
+  deleteDisabled: boolean
 }
 
 function ToggleGroup<T extends string>({
@@ -77,7 +81,9 @@ export function QuickCommandEditorForm({
   repoName,
   agentPromptMaxLength,
   onChange,
-  onOpenAgentPicker
+  onOpenAgentPicker,
+  onDelete,
+  deleteDisabled
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -101,8 +107,6 @@ export function QuickCommandEditorForm({
         value={draft.label}
         onChangeText={(label) => onChange({ label })}
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
-        autoCapitalize="none"
-        autoCorrect={false}
         maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 
@@ -123,7 +127,7 @@ export function QuickCommandEditorForm({
       />
 
       {isAgent ? (
-        <ListGroup style={styles.agentGroup}>
+        <ListGroup style={styles.loneGroup}>
           <ListRow
             title={t('session.quickCommandEditorForm.agent', 'Agent')}
             value={
@@ -167,14 +171,23 @@ export function QuickCommandEditorForm({
       {promptTooLong ? (
         <>
           {/* Why static text in the alert: a live count would re-announce on every keystroke. */}
-          <SettingsNote error>
-            {promptSize.olderHostCap
-              ? t(
-                  'session.quickCommandEditorForm.olderHostPromptTooLong',
-                  'Too long for this host. Update Orca on the host to save longer prompts.'
-                )
-              : t('session.quickCommandEditorForm.promptTooLong', 'Too long to save.')}
-          </SettingsNote>
+          {promptSize.olderHostCap ? (
+            <View accessibilityRole="alert" accessibilityLiveRegion="polite">
+              <ListGroup>
+                <HostUpdateNotice
+                  variant="row"
+                  feature={t(
+                    'session.quickCommandEditorForm.longerPromptsNeedNewerOrca',
+                    'Too long for this computer. Longer prompts need a newer version.'
+                  )}
+                />
+              </ListGroup>
+            </View>
+          ) : (
+            <SettingsNote error>
+              {t('session.quickCommandEditorForm.promptTooLong', 'Too long to save.')}
+            </SettingsNote>
+          )}
           <SettingsNote>
             {promptSize.unit === 'bytes'
               ? t(
@@ -252,13 +265,23 @@ export function QuickCommandEditorForm({
           {draft.scope.type === 'repo' && repoName ? <SettingsNote>{repoName}</SettingsNote> : null}
         </>
       ) : null}
+      {onDelete ? (
+        <ListGroup style={styles.loneGroup}>
+          <ListRow
+            title={t('common.delete', 'Delete')}
+            destructive
+            disabled={deleteDisabled}
+            onPress={onDelete}
+          />
+        </ListGroup>
+      ) : null}
     </View>
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
   form: { paddingBottom: spacing.sm },
-  pressed: { backgroundColor: colors.borderSubtle },
+  pressed: { backgroundColor: colors.translucentFill },
   toggleGroup: { flexDirection: 'row', gap: spacing.sm },
   toggleItem: {
     flex: 1,
@@ -275,6 +298,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   toggleText: { fontSize: 13, fontWeight: '500', color: colors.textSecondary },
   toggleTextSelected: { color: colors.textPrimary },
   advancedGroup: { marginBottom: spacing.sm },
-  // The picker row follows the Action toggle the way a section follows another.
-  agentGroup: { marginTop: spacing.lg }
+  // A row on its own follows what is above it the way a section follows another.
+  loneGroup: { marginTop: spacing.lg }
 }))

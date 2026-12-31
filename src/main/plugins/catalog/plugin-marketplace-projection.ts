@@ -4,23 +4,20 @@ import {
   isOfficialOrganizationGitSource,
   type PluginMarketplaceEntry,
   type PluginMarketplaceGitSource
-} from '../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
 import type {
   PluginBlockNotice,
   PluginKillListEntry
-} from '../../../shared/plugins/catalog/plugin-kill-list'
+} from '#shared/plugins/catalog/plugin-kill-list'
 import type {
   PluginMarketplaceCachedSnapshot,
   PluginMarketplaceRegisteredSource
 } from './plugin-marketplace-store'
-import { selectPluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog'
-import {
-  pluginShaImageUrl,
-  type PluginHostImages
-} from '../../../shared/plugins/images/plugin-image-url'
-import type { PluginCatalogRelease } from '../../../shared/plugins/catalog/plugin-catalog-release'
-import { estimatePluginAddedAt } from '../../../shared/plugins/catalog/plugin-added-at'
-import type { RequiredPluginRule } from '../../../shared/orca-profiles/orca-cloud-team-policy'
+import { selectPluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog'
+import { pluginShaImageUrl, type PluginHostImages } from '#shared/plugins/images/plugin-image-url'
+import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
+import { estimatePluginAddedAt } from '#shared/plugins/catalog/plugin-added-at'
+import type { RequiredPluginRule } from '#shared/orca-profiles/orca-cloud-team-policy'
 import type { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 import { requiredPluginReleaseAllowed } from '../installation/required-plugin-release-policy'
 
@@ -120,6 +117,21 @@ export function offeredCatalogRelease(
     return undefined
   }
   return hostVersion ? selectPluginCatalogRelease(releases, hostVersion) : releases[0]
+}
+
+/** A listing as the plugins view receives it: release records without their image records, since
+ *  it shows only `images`. `release` stays one of `releases`, so IPC still sends it once. */
+export function pluginViewListing(listing: PluginMarketplaceListing): PluginMarketplaceListing {
+  const { release, releases } = listing
+  if (!releases) {
+    return listing
+  }
+  const shown = releases.map(({ images: _images, ...rest }) => rest)
+  return {
+    ...listing,
+    releases: shown,
+    ...(release ? { release: shown[releases.indexOf(release)] ?? release } : {})
+  }
 }
 
 export function pluginCatalogListingDetails(

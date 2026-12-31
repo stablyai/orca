@@ -1,13 +1,13 @@
 import { basename } from 'node:path'
-import { splitWorktreeIdForFilesystem } from '../../shared/worktree/id'
-import type { ChatAgentMemory, SessionMemory } from '../../shared/diagnostics/process-stats-types'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { ChatAgentMemory, SessionMemory } from '#shared/diagnostics/process-stats-types'
 import type { Store } from '../persistence/loading-store/store'
-import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
-import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { folderWorkspaceRepoId } from '../../shared/folder-workspaces/folder-workspace-worktree'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { folderWorkspaceRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
 
 export type MemorySnapshotStore = Pick<Store, 'getRepo' | 'getWorktreeMeta'> &
-  Partial<Pick<Store, 'getFolderWorkspace'>> & {
+  Partial<Pick<Store, 'getFolderWorkspace' | 'getBots'>> & {
     getProjectGroup?: (id: string) => Pick<ProjectGroup, 'id' | 'name'> | undefined
     getProjectGroups?: () => Pick<ProjectGroup, 'id' | 'name'>[]
   }

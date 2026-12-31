@@ -1,49 +1,82 @@
 import type { z } from 'zod'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
-import { parseRoutableExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PreflightAgentDetection } from '../../../../../shared/rpc-contract/preflight/preflight-params'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../orchestration/runtime-orchestration-part'
+import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { PreflightAgentDetection } from '#shared/rpc-contract/preflight/preflight-params'
 import { getSshHostServerStatus } from '../../../../ssh/host-server/ssh-host-server-status'
 import { SshHostNotServedError } from '../../../../providers/ssh-host-not-served-error'
 import {
   assertAgentDetectionHostRunning,
-  detectAgentsOnHost
+  detectAgentsOnHost,
+  type AgentDetectionHost
 } from '../../../../preflight/workspace-agent-detection'
+import { getPreflightWslTarget } from '../../../../preflight/preflight-runtime-target'
 import { agentCommandOverrideDetectionOptions } from '../../../../preflight/installed-agent-detection'
 import { resolveQualifiedAgentDetectionHost } from './preflight-workspace-target'
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { installedStructuredChatAgents } from '../../../agent-session/launch/structured-agent-availability'
+import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../../workspaces/catalog/workspace-selector-candidates'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
-type InstalledAgentsRuntime = Pick<
-  OrcaRuntimeService,
-  | 'showManagedWorktree'
-  | 'resolveManagedFolderWorkspace'
-  | 'requireStore'
-  | 'resolveAgentDetectionHost'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
->
+type InstalledAgentsRuntime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'requireStore'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+    catalog: Pick<
+      WorkspaceLookupsPart,
+      'resolveAgentDetectionHost' | 'resolveManagedFolderWorkspace' | 'showManagedWorktree'
+    >
+  }
+}
 
-export async function listInstalledWorkspaceAgents(
+type AgentHostRead =
+  | { method: 'preflight.installedAgents' }
+  | { method: 'preflight.agentModels'; agent: string }
+
+type ReadOnHost<Method extends AgentHostRead['method']> = (
+  host: AgentDetectionHost,
+  workspacePath?: string
+) => Promise<RpcResultByMethod[Method]>
+
+export async function readOnWorkspaceAgentHost<Method extends AgentHostRead['method']>(
   runtime: InstalledAgentsRuntime,
-  params: z.infer<typeof PreflightAgentDetection>
-) {
-  let selectedWorktree:
-    | Awaited<ReturnType<InstalledAgentsRuntime['showManagedWorktree']>>
-    | undefined
+  params: z.infer<typeof PreflightAgentDetection>,
+  read: Extract<AgentHostRead, { method: Method }>,
+  onHost: ReadOnHost<Method>
+): Promise<RpcResultByMethod[Method]>
+export async function readOnWorkspaceAgentHost(
+  runtime: InstalledAgentsRuntime,
+  params: z.infer<typeof PreflightAgentDetection>,
+  read: AgentHostRead,
+  onHost: ReadOnHost<AgentHostRead['method']>
+): Promise<RpcResultByMethod[AgentHostRead['method']]> {
+  let selectedWorktree: Awaited<ReturnType<WorkspaceLookupsPart['showManagedWorktree']>> | undefined
   let selectedFolder:
-    | NonNullable<ReturnType<InstalledAgentsRuntime['resolveManagedFolderWorkspace']>>
+    | NonNullable<ReturnType<WorkspaceLookupsPart['resolveManagedFolderWorkspace']>>
     | undefined
   if (params.worktreeId) {
     if (parseWorkspaceKey(params.worktreeId)?.type === 'folder') {
       selectedFolder =
-        runtime.resolveManagedFolderWorkspace(params.worktreeId, params.worktreeHostId) ?? undefined
+        runtime.parts.catalog.resolveManagedFolderWorkspace(
+          params.worktreeId,
+          params.worktreeHostId
+        ) ?? undefined
       if (!selectedFolder) {
-        throw new Error('selector_not_found')
+        throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)
       }
     }
     const worktree = selectedFolder
       ? { id: params.worktreeId, hostId: selectedFolder.hostId }
-      : (selectedWorktree = await runtime.showManagedWorktree(
+      : (selectedWorktree = await runtime.parts.catalog.showManagedWorktree(
           `id:${params.worktreeId}`,
           params.worktreeHostId
         ))
@@ -62,22 +95,31 @@ export async function listInstalledWorkspaceAgents(
       environmentId = server.environmentId
     }
     if (environmentId) {
-      const server = await runtime.resolveOrchestrationWorkerServer(environmentId)
+      const server =
+        await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId)
       try {
-        return await runtime.callOrchestrationWorkerServer(
+        return await runtime.parts.orchestration.callOrchestrationWorkerServer(
           environmentId,
-          'preflight.installedAgents',
+          read.method,
           // The execution owner must hold this workspace locally; never follow a pairing cycle.
-          { worktreeId: worktree.id, worktreeHostId: 'local' },
-          undefined,
+          {
+            worktreeId: worktree.id,
+            worktreeHostId: 'local',
+            ...(read.method === 'preflight.agentModels' ? { agent: read.agent } : {})
+          },
+          read.method === 'preflight.agentModels'
+            ? AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS
+            : undefined,
           undefined,
           { expectedEnvironmentPairingRevision: server.pairingRevision }
         )
       } catch (error) {
-        if (error instanceof OrchestrationError && error.code === 'method_not_found') {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
           throw new OrchestrationError(
             'incompatible_runtime',
-            'Update Orca on the workspace host to list its installed agents.'
+            read.method === 'preflight.agentModels'
+              ? 'Update Orca on the workspace host to list its agent models.'
+              : 'Update Orca on the workspace host to list its installed agents.'
           )
         }
         if (
@@ -99,13 +141,52 @@ export async function listInstalledWorkspaceAgents(
     selectedWorktree,
     selectedFolder
   )
+  return onHost(host, selectedWorktree?.path ?? selectedFolder?.workspace.folderPath)
+}
+
+export function listInstalledWorkspaceAgents(
+  runtime: InstalledAgentsRuntime,
+  params: z.infer<typeof PreflightAgentDetection>
+) {
+  return readOnWorkspaceAgentHost(
+    runtime,
+    params,
+    { method: 'preflight.installedAgents' },
+    (host) => readInstalledAgentsOnHost(runtime, host)
+  )
+}
+
+export async function readInstalledAgentsOnHost(
+  runtime: InstalledAgentsRuntime,
+  host: AgentDetectionHost,
+  onlyTuiAgent?: TuiAgent
+) {
   await assertAgentDetectionHostRunning(host)
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
+  const overrides = agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
+  const terminalAgents = await detectAgentsOnHost(
+    host,
+    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
+  )
+  const agents = [...terminalAgents]
+  const known = new Set(terminalAgents)
+  if (
+    host.kind === 'local' &&
+    !getPreflightWslTarget(host.context) &&
+    (!onlyTuiAgent || !known.has(onlyTuiAgent))
+  ) {
+    const chatAgents = await installedStructuredChatAgents(runtime.parts.host, {
+      onlyAgent: onlyTuiAgent,
+      skipAgents: known
+    })
+    for (const agent of chatAgents) {
+      if (isTuiAgent(agent)) {
+        agents.push(agent)
+      }
+    }
+  }
   return {
-    agents: await detectAgentsOnHost(
-      host,
-      agentCommandOverrideDetectionOptions(settings.agentCmdOverrides)
-    ),
+    agents,
     settings: {
       disabledTuiAgents: settings.disabledTuiAgents,
       defaultTuiAgent: settings.defaultTuiAgent

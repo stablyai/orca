@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useRef } from 'react'
+import type { HostInstance } from 'react-native'
 
 type BottomDrawerModalHostScope = {
   /** False only while a self-showing host is down; its drawers render nothing until it is up. */
@@ -30,3 +31,12 @@ export function useBottomDrawerModalHostBackClaim(dismiss: (() => void) | null):
     return claimBack(() => latest.current?.())
   }, [claimBack, claimed])
 }
+
+/** True inside a drawer's content, which sits in a native Modal above any route a row would push. */
+export const InsideBottomDrawerContext = createContext(false)
+
+/** As a drawer opens: scrolls a row that starts out of view to the middle, e.g. a picker's chosen one.
+ *  `header` is one pinned over the content. Null scrolls back to the top. */
+export const RevealInDrawerContext = createContext<
+  (row: HostInstance | null, header?: HostInstance | null) => void
+>(() => {})

@@ -1,31 +1,41 @@
 import {
+  AGENT_PROMPT_SUBMIT,
+  getAgentPromptSubmitDelayMs,
   getWindowsInputRecordPasteBurstMs,
   resolveAgentPromptSubmitDelayForAgent
-} from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { iterateTerminalInputChunks } from '../../../../shared/terminal/input/terminal-input'
-import type { TerminalInputSource } from './terminal-input-admission'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-input'
+import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import {
   WRITE_ACCEPTED,
   writeRefused,
   writeUnverifiable,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 export type RuntimeTerminalWriteOptions = {
   inputSource?: TerminalInputSource
   inputKind: TerminalInputKind
+  /** Exempts Orca-internal writes whose exact bytes must not be rewritten by plugin hooks. */
+  bypassPluginHooks?: true
   signal?: AbortSignal
   /** performance.now() at arrival; bounds a queued frame's endpoint re-attach wait. */
   arrivedAt?: number
-  beforeWrite?: (ptyId: string) => void | Promise<void>
+  beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
   reserveWrite?: (ptyId: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
   requireWriteSettlement?: true
   /** Hold an Enter until a fresh launch's composer is up, refusing the send if it never comes (#34580). */
   waitForLaunchComposer?: true
+  /** A bare Enter here submits the text an earlier send left in the prompt; it is not a dialog's answer. */
+  submitsPrompt?: true
+  /** The bytes about to be sent as Enter, which can be more than one. */
+  onEnterInput?: (input: string) => void
+  /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
+  finishOnceTyping?: true
 }
 
 export class RuntimeTerminalWriter {
@@ -39,7 +49,9 @@ export class RuntimeTerminalWriter {
       data: string,
       inputKind: TerminalInputKind
     ) => WriteSettlement | Promise<WriteSettlement>,
-    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false
+    private readonly claimIdleShellPrompt: (ptyId: string) => Promise<boolean> = async () => false,
+    private readonly readSubmitInput: (ptyId: string) => Promise<string> = async () =>
+      AGENT_PROMPT_SUBMIT
   ) {}
 
   async writeAction(
@@ -67,6 +79,9 @@ export class RuntimeTerminalWriter {
       if (acknowledgedPrefix) {
         return writeUnverifiable('partial_write', true)
       }
+      if (options.requireWriteSettlement && error instanceof TerminalInputPreparationError) {
+        return writeRefused('provider_refused_write')
+      }
       throw error
     }
   }
@@ -87,13 +102,14 @@ export class RuntimeTerminalWriter {
       }
     }
     if (hasSuffix) {
-      const suffix = (action.enter ? '\r' : '') + (action.interrupt ? '\x03' : '')
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
         const platform = this.getWriteHostPlatform(ptyId)
         const agent = this.getAgent(ptyId)
-        const ingestDelayMs = resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+        const ingestDelayMs = action.enter
+          ? resolveAgentPromptSubmitDelayForAgent(platform, text, agent)
+          : getAgentPromptSubmitDelayMs(platform, Buffer.byteLength(text, 'utf8'))
         // Enter must wait for host ingestion; a flat 500ms cannot cover 16MB.
         // Windows Codex also reads typed text one key event at a time and keeps a mid-burst Enter
         // as a newline, so add that burst, capped so the send still answers inside a phone's RPC timeout.
@@ -113,8 +129,15 @@ export class RuntimeTerminalWriter {
         // Match the settle path: a send cancelled during the idle proof must not submit.
         throw new Error('request_aborted')
       }
+      // Read after the waits above, during which Claude can leave or open a dialog.
+      const submitsPrompt = action.enter && (text || options.submitsPrompt)
+      const enter = submitsPrompt ? await this.readSubmitInput(ptyId) : AGENT_PROMPT_SUBMIT
+      if (submitsPrompt && options.signal?.aborted) {
+        throw new Error('request_aborted')
+      }
+      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       try {
-        await options.beforeWrite?.(ptyId)
+        await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
         if (options.suffixFailureError) {
           throw new Error(options.suffixFailureError)
@@ -122,6 +145,9 @@ export class RuntimeTerminalWriter {
         throw error
       }
       options.reserveWrite?.(ptyId)
+      if (action.enter) {
+        options.onEnterInput?.(enter)
+      }
       const settlement = await this.writeInput(ptyId, suffix, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
@@ -132,7 +158,7 @@ export class RuntimeTerminalWriter {
     if (text) {
       return options.requireWriteSettlement ? WRITE_ACCEPTED : undefined
     }
-    await options.beforeWrite?.(ptyId)
+    await options.beforeWrite?.(ptyId, payload)
     options.reserveWrite?.(ptyId)
     const settlement = await this.writeInput(ptyId, payload, options)
     if (settlement && settlement.outcome !== 'accepted') {
@@ -150,7 +176,7 @@ export class RuntimeTerminalWriter {
     const chunks = iterateTerminalInputChunks(text)
     let chunk = chunks.next()
     while (!chunk.done) {
-      await options.beforeWrite?.(ptyId)
+      await options.beforeWrite?.(ptyId, chunk.value)
       options.reserveWrite?.(ptyId)
       const settlement = await this.writeInput(ptyId, chunk.value, options)
       if (settlement && settlement.outcome !== 'accepted') {

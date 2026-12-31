@@ -2,17 +2,16 @@ import {
   type AgentStatus,
   isCursorNativeAgentTitle,
   shouldSuppressCursorNativeTitle
-} from '../../../../../../shared/agent-status/title/agent-title-core'
+} from '#shared/agent-status/title/agent-title-core'
 import {
   createAgentStatusTracker,
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
-} from '../../../../../../shared/agent-status/title/agent-title-status'
-import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
+} from '#shared/agent-status/title/agent-title-status'
+import { clearWorkingIndicators } from '#shared/agent-status/title/agent-title-working-indicators'
+import { STALE_WORKING_TITLE_TIMEOUT_MS } from '#shared/terminal/output/terminal-output-side-effects'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
 import type { PendingPtySideEffect } from './pty-output-side-effect-queue'
-
-const STALE_TITLE_TIMEOUT = 3_000
 
 type PtyOutputTitleObserverOptions = Pick<
   IpcPtyTransportOptions,
@@ -21,7 +20,7 @@ type PtyOutputTitleObserverOptions = Pick<
   initialAgentTitle?: string
 }
 
-export type PtyOutputTitleObserver = {
+type PtyOutputTitleObserver = {
   getLastEmittedTitle: () => string | null
   countWorkingTitles: (titles: string[]) => number
   processObservedTitles: (
@@ -52,7 +51,7 @@ export function createPtyOutputTitleObserver({
   const agentTracker =
     onAgentBecameIdle || onAgentBecameWorking || onAgentExited
       ? createAgentStatusTracker(
-          (title, status) => onAgentBecameIdle?.(title, { status }),
+          onAgentBecameIdle,
           onAgentBecameWorking,
           onAgentExited,
           initialTrackerTitle
@@ -120,10 +119,11 @@ export function createPtyOutputTitleObserver({
         if (isWorkingTitle(lastEmittedTitle)) {
           const cleared = clearWorkingIndicators(lastEmittedTitle ?? '')
           lastEmittedTitle = cleared
-          onTitleChange(cleared, cleared)
-          agentTracker?.handleTitle(cleared)
+          // Same provenance as main's timer: a paused agent is not a completed task.
+          onTitleChange(cleared, cleared, { staleWorkingTitleClear: true })
+          agentTracker?.handleTitle(cleared, true)
         }
-      }, STALE_TITLE_TIMEOUT)
+      }, STALE_WORKING_TITLE_TIMEOUT_MS)
     }
   }
 

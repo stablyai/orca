@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { makeAutomation, makeRun } from '../automations-page-fixtures'
 import { AutomationRunDetailsPage } from './AutomationRunDetailsPage'
@@ -44,6 +44,7 @@ function FolderWorkspaceRunFixture(): React.JSX.Element {
   const actionLabel = viewState.canOpen ? viewState.actionLabel : null
   return (
     <AutomationRunDetailsPage
+      back={{ label: 'Back', onBack: () => {} }}
       nav={null}
       automation={automation}
       run={run}
@@ -58,6 +59,7 @@ function FolderWorkspaceRunFixture(): React.JSX.Element {
         workspaceRemoved
       })}
       workspaceActionLabel={actionLabel}
+      linkTarget={null}
       canRerun={false}
       isRerunPending={false}
       onRerun={noop}

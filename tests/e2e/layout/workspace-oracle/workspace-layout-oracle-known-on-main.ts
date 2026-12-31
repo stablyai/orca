@@ -26,7 +26,7 @@ const TRANSIENT = /\(transient\)$/
 export const LAYOUT_ORACLE_KNOWN_ON_MAIN: readonly KnownOnMain[] = [
   // A headless host lists a worktree with no saved tab bar (and, after a restart, every worktree)
   // under a synthesized `headless-terminals:` group, while the layout stream names the same group
-  // by its saved or minted id: same tabs and order, two group ids. One projection in PR 6.
+  // by its saved or minted id: same tabs and order, two group ids.
   {
     scenario: 'headless-*',
     check: 'client',

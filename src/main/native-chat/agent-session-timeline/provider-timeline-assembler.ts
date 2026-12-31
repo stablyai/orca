@@ -2,10 +2,10 @@
 // The writer resolves each write at its position, preserving other writers’ answers and Stops.
 // Each provider child gets a fresh assembler and generation.
 
-import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { StructuredAgentSessionCommandRun } from '../agent-session-wire/providers/structured-agent-session-adapter'
 import type { AgentSessionDeltaCoalescerDeps } from '../agent-session-wire/publication/subscribers/agent-session-delta-coalescer'
 import type { StructuredAgentSessionSinkAdmission } from '../agent-session-wire/journal-ingress/structured-agent-session-event-sink'
@@ -18,7 +18,11 @@ import {
 import type { ProviderTimelineEvent } from './provider-timeline-event'
 import { createLegacyProviderTimelineIdentityScheme } from './provider-timeline-identity'
 import { ProviderTimelinePlan, type ProviderTimelineSink } from './provider-timeline-plan'
-import { ProviderTimelineRows, type ProviderTimelineTurnRef } from './provider-timeline-rows'
+import {
+  providerKey,
+  ProviderTimelineRows,
+  type ProviderTimelineTurnRef
+} from './provider-timeline-rows'
 import { ProviderTimelineState } from './provider-timeline-state'
 import {
   applyProviderTimelineTextClose,
@@ -32,13 +36,13 @@ import {
   planProviderTimelineWrites
 } from './provider-timeline-transition-layout'
 
-export type { ProviderTimelineDropRule } from './provider-timeline-decision'
-export type { ProviderTimelineApplyResult } from './provider-timeline-text-events'
-
 export type ProviderTimelineAssembler = {
   /** Provider completion must revise the host’s existing command turn. */
   beginCommand(command: StructuredAgentSessionCommandRun): void
   forgetCommand(turnId: string): void
+  /** A provider turn the journal already holds running (one a kept agent carries on) is open
+   *  again, opened by `userItemId`; false when other work is open. */
+  adoptTurn(turn: string, userItemId: string, startedAt: number): boolean
   /** Observe only this event’s transition, excluding preliminary settlement and drops. */
   apply(event: ProviderTimelineEvent, onPublished?: () => void): ProviderTimelineApplyResult
   readonly openTurnId: string | null
@@ -49,7 +53,7 @@ export type ProviderTimelineAssembler = {
   dispose(): void
 }
 
-export type ProviderTimelineAssemblerDeps = {
+type ProviderTimelineAssemblerDeps = {
   sink: ProviderTimelineSink
   sessionId: string
   agent: AgentType
@@ -186,8 +190,20 @@ export function createProviderTimelineAssembler(
         if (settledByOther?.itemId === open.itemId) {
           return { admission: ADMITTED, dropped: 'turn-settled' }
         }
+        if (
+          event.turn !== undefined &&
+          (open.key.source !== 'provider' || open.key.value !== event.turn)
+        ) {
+          return { admission: ADMITTED, dropped: 'turn-settled' }
+        }
         deps.sink.setActivity?.(
-          event.text === null ? null : { turnId: open.turnId, text: event.text }
+          event.text === null
+            ? null
+            : {
+                turnId: open.turnId,
+                text: event.text,
+                ...(event.retry ? { retry: event.retry } : {})
+              }
         )
         return { admission: ADMITTED }
       }
@@ -228,6 +244,17 @@ export function createProviderTimelineAssembler(
         key: { source: 'provider', value: command.turnId },
         running
       }
+    },
+    adoptTurn: (turn, userItemId, startedAt) => {
+      if (state.ended || state.open || state.stopped) {
+        return false
+      }
+      const row = context.rows.turn(providerKey(turn))
+      state.open = {
+        ...row,
+        running: { turnId: row.turnId, state: 'running', userItemId, startedAt }
+      }
+      return true
     },
     apply,
     get openTurnId() {

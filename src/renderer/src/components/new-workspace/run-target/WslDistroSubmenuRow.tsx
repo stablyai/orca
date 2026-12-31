@@ -4,13 +4,13 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { LinuxPenguinIcon } from '@/components/icons/LinuxPenguinIcon'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDistro } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useWslDistroList } from '@/components/sidebar/host-admission/wsl/use-wsl-distro-list'
 import {
   wsl1DistroReason,
   wslDistroStateLabel
 } from '@/components/sidebar/host-admission/wsl/wsl-host-distro-model'
-import { getWslHostServerFilesMissingLabel } from '@/components/sidebar/host-admission/wsl/wsl-host-row-status'
+import { getWslHostServerFilesMissingLabel } from '@/runtime/hosts/wsl/wsl-host-row-status'
 import { useWslHostServerFilesMissing } from '@/runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { RunTargetRow } from './RunTargetComboboxRow'
 import { wslDistroMenuRows } from './wsl-distro-menu-rows'
@@ -158,12 +158,14 @@ export function WslDistroSubmenuRow({
           }}
         >
           {loading ? (
-            <p className="flex h-8 items-center gap-2 px-2 text-sm text-muted-foreground">
+            <p className="flex h-9 items-center gap-2 px-2.5 text-[13px] leading-4 text-muted-foreground">
               <LoadingSpinner className="size-3.5" />
               {t('auto.components.sidebar.AddWslHostFormPanel.loading', 'Looking for WSL distros…')}
             </p>
           ) : null}
-          {note ? <p className="px-2 py-1.5 text-sm text-muted-foreground">{note}</p> : null}
+          {note ? (
+            <p className="px-2.5 py-2.5 text-[13px] leading-4 text-muted-foreground">{note}</p>
+          ) : null}
           {loading
             ? null
             : rows.map(({ distro, disabled }) => (

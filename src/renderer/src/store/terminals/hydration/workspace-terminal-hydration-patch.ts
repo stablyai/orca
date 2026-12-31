@@ -1,10 +1,10 @@
 import type { AppState } from '../../types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/stable-pane-id'
 import { resolveAgentPaneAuthorityKey } from '../../slices/agent-status/pane-authority/agent-pane-authority'
 import type { HydrateWorkspaceSessionOptions } from '../terminal-contracts'
 import { omitUnverifiedPtyLossTabIds } from '../pty/terminal-unverified-pty-loss'
@@ -49,6 +49,8 @@ export type WorkspaceHydrationPatch = Pick<
       | 'contestedHostWorkspaceSessions'
       | 'contestedPrimaryHostBySessionKey'
       | 'hydratedRuntimeSessionHostIds'
+      | 'projectGroups'
+      | 'sortEpoch'
     >
   >
 
@@ -152,7 +154,16 @@ export function targetScopedWorkspaceHydrationPatch(
     [...targetTabIds].map((tabId) => [tabId, null] as const)
   )
   const activeOutsideScope =
-    state.activeWorktreeId != null && !workspaceKeys.has(state.activeWorktreeId)
+    Boolean(options.preserveActiveSelection) ||
+    (state.activeWorktreeId != null && !workspaceKeys.has(state.activeWorktreeId))
+  const preservedActiveTabId =
+    options.preserveActiveSelection &&
+    state.activeWorktreeId != null &&
+    workspaceKeys.has(state.activeWorktreeId)
+      ? (hydrated.activeTabIdByWorktree[state.activeWorktreeId] ?? null)
+      : activeOutsideScope
+        ? state.activeTabId
+        : hydrated.activeTabId
   const sleepingAgentSessionsByPaneKey = Object.fromEntries([
     ...Object.entries(state.sleepingAgentSessionsByPaneKey).filter(
       ([, record]) => !workspaceKeys.has(record.worktreeId)
@@ -175,7 +186,7 @@ export function targetScopedWorkspaceHydrationPatch(
     activeWorkspaceExecutionHostId: activeOutsideScope
       ? state.activeWorkspaceExecutionHostId
       : hydrated.activeWorkspaceExecutionHostId,
-    activeTabId: activeOutsideScope ? state.activeTabId : hydrated.activeTabId,
+    activeTabId: preservedActiveTabId,
     activeTabIdByWorktree: replaceHydratedRecordKeys(
       state.activeTabIdByWorktree,
       hydrated.activeTabIdByWorktree,
@@ -201,7 +212,12 @@ export function targetScopedWorkspaceHydrationPatch(
     },
     // Already fell back to live state; tab-keyed tombstones cannot use workspace-key replacement.
     closedTerminalTabTombstonesByTabId: hydrated.closedTerminalTabTombstonesByTabId,
-    pairedTerminalTabCloseIntentsByEnvironment: hydrated.pairedTerminalTabCloseIntentsByEnvironment,
+    pairedTerminalTabCloseIntentsByEnvironment: options.preserveActiveSelection
+      ? {
+          ...state.pairedTerminalTabCloseIntentsByEnvironment,
+          ...hydrated.pairedTerminalTabCloseIntentsByEnvironment
+        }
+      : hydrated.pairedTerminalTabCloseIntentsByEnvironment,
     automaticAgentResumeClaimsByTabId: replaceHydratedRecordKeys(
       state.automaticAgentResumeClaimsByTabId,
       hydrated.automaticAgentResumeClaimsByTabId,

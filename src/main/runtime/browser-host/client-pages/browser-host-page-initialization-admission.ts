@@ -1,4 +1,4 @@
-import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import { BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostLeaseState } from '../leases/browser-host-lease-records'
 import type { BrowserHostPagePlacementRegistry } from '../reconciliation/browser-host-page-placement'
 import type {
@@ -64,7 +64,7 @@ export function admitInitialization(
   }
   const requested = !input.replace && currentInitializationRequest(record, state)
   if (requested) {
-    input = { ...input, url: requested.input.url }
+    input = { ...input, url: requested.input.url, deferred: requested.input.deferred }
   }
   if (record) {
     owner.join(state, record)

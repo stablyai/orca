@@ -2,13 +2,13 @@
 // (bot-connector-entries) that need the owner, from the reads the Connectors page shares. Each opens
 // the connector's own page in Settings › Connectors.
 import { useMemo } from 'react'
-import { botLinearWorkspaces, botSlackApps } from '../../../../src/shared/bot-types'
-import { botConnectorTitleLine } from '../../../../src/shared/bots/bot-connector-titles'
+import { botLinearWorkspaces, botSlackApps } from '#shared/bot-types'
+import { botConnectorTitleLine } from '#shared/bots/connectors/bot-connector-titles'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileComposio } from '../../session/native-chat/transcript/bot-cards/mobile-composio-store'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import type { PhoneBot } from '../host-bots-operations'
+import type { PhoneBot } from '../core/host-bots-operations'
 import {
   phoneConnectorEntries,
   type PhoneConnectorEntry,
@@ -49,13 +49,19 @@ function needPage(entry: PhoneConnectorEntry): ConnectorPage | null {
       return entry.problem === 'key' ? { kind: 'composio-key' } : { kind: 'list' }
     case 'app':
       return { kind: 'tool', name: entry.tool.name, signIn: false }
+    case 'discord':
+    case 'teams':
+    case 'telegram':
+    case 'imessage':
+    case 'lark':
+    case 'plugin':
     case 'webhooks':
       return null
   }
 }
 
 /** The entries that need the owner; Google only once read, as Connectors lists it before then. */
-export function phoneConnectorNeeds(
+function phoneConnectorNeeds(
   sources: PhoneConnectorSources,
   googleRead: boolean,
   t: Translate
@@ -105,7 +111,7 @@ export function usePhoneConnectorNeeds({
     hostKey,
     bot.id,
     again,
-    shown && botSlackApps(bot).length > 0
+    shown && (botSlackApps(bot).length > 0 || bot.slackPending !== undefined)
   )
   const linear = usePhoneLinearAccount(
     client,

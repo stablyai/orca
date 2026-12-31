@@ -5,6 +5,7 @@ import {
   mergeCatalogUpdatedAt,
   projectHostSetupProjectionFromRepos
 } from '../host-setup/project-host-setup-projection'
+import { applyPortableProjectFieldMerge } from './project-portable-field-merge'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import {
   getRepoExecutionHostId,
@@ -44,6 +45,7 @@ export function mergeProjectCompatibilityProject(base: Project, overlay: Project
   } else {
     project.localWindowsRuntimePreference = localWindowsRuntimePreference
   }
+  applyPortableProjectFieldMerge(project, base, overlay)
   return project
 }
 
@@ -68,9 +70,11 @@ export function mergeProjectCompatibilityProjects(
 export function mergeUpdatedProjectCompatibilityProject(
   base: Project,
   updated: Project,
-  updates: ProjectUpdateArgs['updates']
+  updates: ProjectUpdateArgs['updates'],
+  reposById: ReadonlyMap<string, readonly Repo[]>
 ): Project {
   const project = mergeProjectCompatibilityProject(base, updated)
+  project.displayName = getLocalHostRepoDisplayName(project, reposById) ?? base.displayName
   if ('localWindowsRuntimePreference' in updates) {
     const localWindowsRuntimePreference =
       'localWindowsRuntimePreference' in updated
@@ -86,10 +90,7 @@ export function mergeUpdatedProjectCompatibilityProject(
   return project
 }
 
-export function getCurrentSourceRepoIds(
-  project: Project,
-  currentRepoIds: ReadonlySet<string>
-): string[] {
+function getCurrentSourceRepoIds(project: Project, currentRepoIds: ReadonlySet<string>): string[] {
   return project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
 }
 
@@ -117,7 +118,7 @@ export function getSourceRepoIdsOutsideHost(
   })
 }
 
-export function getMergedSourceRepoIdsForHostRefresh(
+function getMergedSourceRepoIdsForHostRefresh(
   previous: Project,
   current: Project,
   reposById: ReadonlyMap<string, readonly Repo[]>,
@@ -142,18 +143,44 @@ export function projectWithCurrentSourceRepoIds(
     : { ...project, sourceRepoIds }
 }
 
-export function getLocalHostRepoBadgeColor(
+function getHostRepo(
   project: Project,
-  reposById: ReadonlyMap<string, readonly Repo[]>
-): string | null {
+  reposById: ReadonlyMap<string, readonly Repo[]>,
+  hostId: string
+): Repo | null {
   for (const repoId of project.sourceRepoIds) {
     for (const repo of reposById.get(repoId) ?? []) {
-      if (getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID) {
-        return repo.badgeColor
+      if (getRepoExecutionHostId(repo) === hostId) {
+        return repo
       }
     }
   }
   return null
+}
+
+export function getLocalHostRepo(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): Repo | null {
+  return getHostRepo(project, reposById, LOCAL_EXECUTION_HOST_ID)
+}
+
+// Why: the project name is per-machine repo metadata, like badge color; another host's checkout name must not replace it.
+function getLocalHostRepoDisplayName(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): string | null {
+  return getLocalHostRepo(project, reposById)?.displayName ?? null
+}
+
+export function projectWithLocalHostRepoDisplayName(
+  project: Project,
+  reposById: ReadonlyMap<string, readonly Repo[]>
+): Project {
+  const displayName = getLocalHostRepoDisplayName(project, reposById)
+  return displayName === null || displayName === project.displayName
+    ? project
+    : { ...project, displayName }
 }
 
 export function mergePreviousProjectMetadata(
@@ -164,10 +191,14 @@ export function mergePreviousProjectMetadata(
 ): Project {
   const project = mergeProjectCompatibilityProject(previous, current)
   const sourceRepoIds = getMergedSourceRepoIdsForHostRefresh(previous, current, reposById, hostId)
-  const localBadgeColor = getLocalHostRepoBadgeColor({ ...project, sourceRepoIds }, reposById)
-  if (localBadgeColor !== null) {
-    // Why: badge color is per-host repo metadata; a remote host sharing the project must not repaint the color the user chose locally.
-    project.badgeColor = localBadgeColor
+  const mergedSources = { ...project, sourceRepoIds }
+  const localRepo = getLocalHostRepo(mergedSources, reposById)
+  // Why: name and color are per-host repo metadata; the local checkout wins, else the refreshing host's repo carries its renames.
+  project.displayName =
+    (localRepo ?? getHostRepo(mergedSources, reposById, hostId))?.displayName ??
+    previous.displayName
+  if (localRepo) {
+    project.badgeColor = localRepo.badgeColor
   }
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     // Why: localWindowsRuntimePreference belongs to the local host; a local refresh that omits it is authoritative and clears stale renderer state.
@@ -183,6 +214,9 @@ export function mergePreviousProjectMetadata(
   } else if (previous.localWindowsRuntimePreference !== undefined) {
     // Why: a remote runtime's local Windows preference must not overwrite the client-local project runtime setting.
     project.localWindowsRuntimePreference = previous.localWindowsRuntimePreference
+  } else if (localRepo) {
+    // Why: absence is also a local preference: the checkout inherits this device's default (or its WSL share).
+    delete project.localWindowsRuntimePreference
   }
   return {
     ...project,
@@ -210,7 +244,7 @@ export function mergeProjectHostSetupCompatibility(
   }
 }
 
-export function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
+function getRepoDerivedSetupKey(setup: ProjectHostSetup): string {
   // Why: authoritative routing provenance may be absent from the repo-derived fallback it replaces.
   return JSON.stringify([setup.hostId, setup.repoId || setup.id])
 }
@@ -220,6 +254,7 @@ export function getProjectHostSetupOwnerKey(setup: ProjectHostSetup): string {
     setup.hostId,
     setup.executionHostId ?? setup.hostId,
     setup.runtimeOwnerEnvironmentId ?? null,
+    setup.memberId ?? null,
     setup.repoId || setup.id
   ])
 }

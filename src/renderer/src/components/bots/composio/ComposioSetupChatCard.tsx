@@ -1,11 +1,11 @@
 // A Composio setup card in a bot's chat, drawn from the host's Composio state (the key and the bot's
 // sign-ins) rather than from the item, so every client shows it the same and it locks as things change.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { type BotRef, useStableBotRef } from '@/lib/bot-hosts'
 import React, { useCallback, useEffect, useState } from 'react'
-import { Check, ExternalLink, KeyRound } from 'lucide-react'
+import { Check, KeyRound } from 'lucide-react'
 import { toast } from 'sonner'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { Button } from '@/components/ui/button'
 import {
   NativeChatCardAvatar,
@@ -14,26 +14,24 @@ import {
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
-import { botToolErrorMessage } from '../bot-tools-client'
-import {
-  COMPOSIO_PAGES,
-  type ComposioAppSignIn
-} from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupCardRef } from '../../../../../shared/composio/composio-setup-card'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
+import type { ComposioAppSignIn } from '#shared/composio/composio-apps'
+import type { ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
 import { GoogleSetupReceipt } from '../google/setup-cards/GoogleSetupCardParts'
 import { ComposioAppLogo } from './ComposioAppLogo'
+import { ComposioBrowserPicker } from './ComposioBrowserPicker'
 import { ComposioEventsCard } from './ComposioEventsCard'
 import { ComposioAppSetUpSteps } from './ComposioAppSetUpSteps'
 import { ComposioKeyForm } from './ComposioKeyForm'
 import {
   cancelComposioConnect,
-  connectComposioApp,
+  prepareComposioAppConnect,
   declineComposioKey,
   openBotToolsSettings,
-  openComposioPage,
   readComposioApp,
   useComposioBot
 } from './composio-client'
+import { ComposioConnectCardBody } from './ComposioConnectCardBody'
 import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
@@ -185,16 +183,17 @@ function ConnectCard({
   )
   const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   const keyMissing = view.status !== null && view.status.key !== 'ok'
-  const connect = () => {
+  const connect = (): Promise<string | null> => {
     setBusy(true)
     setError(null)
-    void connectComposioApp(bot, app.slug, {
+    return prepareComposioAppConnect(bot, app.slug, {
       name: app.name,
       ...(card.reason ? { reason: card.reason } : {})
     })
       .catch((caught: unknown) => {
         setError(botToolErrorMessage(caught))
         signIn.check(false)
+        return null
       })
       .finally(() => setBusy(false))
   }
@@ -220,7 +219,7 @@ function ConnectCard({
           }}
         />
       ) : (
-        <ConnectBody
+        <ComposioConnectCardBody
           bot={bot}
           app={app}
           connected={connected === true}
@@ -233,91 +232,6 @@ function ConnectCard({
         />
       )}
     </NativeChatCardFrame>
-  )
-}
-
-function ConnectBody({
-  bot,
-  app,
-  connected,
-  pending,
-  keyMissing,
-  busy,
-  error,
-  signIn,
-  onConnect
-}: {
-  bot: BotRef
-  app: { slug: string; name: string }
-  connected: boolean
-  pending: { url: string } | undefined
-  keyMissing: boolean
-  busy: boolean
-  error: string | null
-  signIn: ComposioAppSignIn | null
-  onConnect: () => void
-}): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <>
-      <div className="mt-0.5 text-sm font-medium text-foreground">
-        {t('bots.composio.card.connectTitle', 'Connect {{app}}', { app: app.name })}
-      </div>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        {pending
-          ? t('bots.composio.connecting', 'Waiting for you to finish signing in, in your browser')
-          : signIn === 'key'
-            ? t(
-                'bots.composio.card.connectKeyNote',
-                'Opens Composio to enter your {{app}} API key. Composio keeps it, not Orca.',
-                { app: app.name }
-              )
-            : t(
-                'bots.composio.card.connectNote',
-                'Opens {{app}}’s sign-in from Composio in your browser. Composio keeps this sign-in, not Orca.',
-                { app: app.name }
-              )}
-      </p>
-      {error ? (
-        <p role="alert" className="mt-1 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
-      {connected ? null : pending ? (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Button size="xs" variant="outline" onClick={() => openComposioPage(pending.url)}>
-            {t('bots.composio.openAgain', 'Open again')}
-          </Button>
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => void cancelComposioConnect(bot, app.slug)}
-          >
-            {t('bots.composio.cancel', 'Cancel')}
-          </Button>
-        </div>
-      ) : keyMissing ? (
-        <p className="mt-2 text-xs text-muted-foreground">
-          {t('bots.composio.card.keyFirst', 'Add your Composio key first.')}
-        </p>
-      ) : (
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Button size="xs" disabled={busy} onClick={onConnect}>
-            {t('bots.composio.card.connect', 'Connect {{app}}', { app: app.name })}
-          </Button>
-          {error ? (
-            <Button
-              size="xs"
-              variant="outline"
-              onClick={() => openComposioPage(COMPOSIO_PAGES.authConfigs)}
-            >
-              {t('bots.composio.setUpSteps.openAuthConfigs', 'Open Auth Configs')}
-              <ExternalLink />
-            </Button>
-          ) : null}
-        </div>
-      )}
-    </>
   )
 }
 
@@ -342,6 +256,7 @@ function ReadyCard({
   const gone =
     view.status !== null &&
     (view.status.key !== 'ok' || !view.status.added || (signIns.length > 0 && !connection))
+  const pending = view.connections?.pending.find((entry) => entry.app === app.slug)
   return (
     <NativeChatCardFrame
       avatar={
@@ -367,17 +282,19 @@ function ReadyCard({
             })}
       </div>
       <p className="mt-0.5 text-xs text-muted-foreground">
-        {gone
-          ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
-          : connection?.label
-            ? t(
-                'bots.composio.card.readyAs',
-                'As {{label}}. Your app sign-ins are held by Composio.',
-                { label: connection.label }
-              )
-            : t('bots.composio.custody', 'Your app sign-ins are held by Composio.')}
+        {pending
+          ? t('bots.composio.connecting', 'Waiting for you to finish signing in, in your browser')
+          : gone
+            ? t('bots.composio.card.goneDetail', 'Set it up again from the bot’s Tools.')
+            : connection?.label
+              ? t(
+                  'bots.composio.card.readyAs',
+                  'As {{label}}. Your app sign-ins are held by Composio.',
+                  { label: connection.label }
+                )
+              : t('bots.composio.custody', 'Your app sign-ins are held by Composio.')}
       </p>
-      <div className="mt-2">
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
         <Button
           size="xs"
           variant="ghost"
@@ -385,6 +302,35 @@ function ReadyCard({
         >
           {t('bots.composio.card.browse', 'Browse more apps')}
         </Button>
+        {pending || (connection && !gone) ? (
+          <ComposioBrowserPicker
+            bot={bot}
+            app={app.slug}
+            url={pending?.url}
+            getUrl={() => prepareComposioAppConnect(bot, app.slug, { name: app.name })}
+            size="xs"
+            variant="ghost"
+            className="w-auto"
+            label={
+              pending
+                ? t('bots.composio.openAgain', 'Open again')
+                : t('bots.composio.signInAgainMenu', 'Sign in again')
+            }
+          />
+        ) : null}
+        {pending ? (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() =>
+              void cancelComposioConnect(bot, app.slug).catch((error: unknown) =>
+                toast.error(botToolErrorMessage(error))
+              )
+            }
+          >
+            {t('bots.composio.cancel', 'Cancel')}
+          </Button>
+        ) : null}
       </div>
     </NativeChatCardFrame>
   )
@@ -398,7 +344,7 @@ export function ComposioSetupChatCard({
   /** The host's line, for a bot this window can't read. */
   fallback: string
 }): React.JSX.Element {
-  useTranslation()
+  useUiLanguageRevision()
   const bot = useBots().find((entry) => entry.id === card.botId)
   if (!bot) {
     return <p className="text-sm text-chat-foreground-faint">{fallback}</p>

@@ -1,8 +1,9 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
+import { UNCHECKED_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
@@ -120,6 +121,8 @@ function dialogFixture(
     entries?: GitStatusEntry[]
     batch?: boolean
     unsaved?: boolean
+    /** The target is a folder workspace, whose folder stays on disk. */
+    folder?: boolean
     incomplete?: boolean
     /** Git status resolves with readError, as a worktree folder removed outside Orca does. */
     statusReadFailed?: boolean
@@ -138,8 +141,9 @@ function dialogFixture(
   return defineFixture({
     width: 640,
     store: {
-      repos: [repo],
+      repos: [options.folder ? { ...repo, kind: 'folder' } : repo],
       worktreesByRepo: { [repo.id]: all },
+      gitStatusHostByWorktree: Object.fromEntries(all.map((item) => [item.id, 'local' as const])),
       gitStatusByWorktree: unchecked
         ? {}
         : Object.fromEntries(all.map((item) => [item.id, entries])),
@@ -207,6 +211,13 @@ export const statusReadFailed = dialogFixture({ target: shortWorktree, statusRea
 
 export const dirtyWithUnsavedFiles = dialogFixture({ target: shortWorktree, unsaved: true })
 
+export const folderWithUnsavedFiles = dialogFixture({
+  target: shortWorktree,
+  folder: true,
+  entries: [],
+  unsaved: true
+})
+
 export const dirtyWithIgnoredFiles = dialogFixture({
   target: shortWorktree,
   unsaved: true,
@@ -266,6 +277,18 @@ export const forceDelete = dialogFixture({
   }
 })
 
+export const forceDeleteUnchecked = dialogFixture({
+  target: shortWorktree,
+  entries: [],
+  incomplete: true,
+  deleteState: {
+    isDeleting: false,
+    error: `${UNCHECKED_REMOVAL_REFUSAL} Git reported: fatal: index file corrupt`,
+    canForceDelete: true,
+    forceDeleteReason: 'submodules'
+  }
+})
+
 export const checking = dialogFixture({
   target: shortWorktree,
   statusPending: true,
@@ -295,6 +318,11 @@ export const dirtyAndIgnoredOpen = dialogFixture(
     document.querySelector<HTMLButtonElement>('button[aria-expanded="false"]')?.click()
   }
 )
+export const archiveHookOnlyInCheckout = dialogFixture({
+  target: shortWorktree,
+  entries: [],
+  localFiles: { ...cleanLocalFiles, archiveHookOnlyInCheckout: true }
+})
 export const alwaysDeleteMenu = dialogFixture(
   { entries: dirtyEntries, localFiles: cleanLocalFiles },
   () => {

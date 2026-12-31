@@ -1,20 +1,18 @@
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { setUnreadableRecord } from './agent-session-store-state'
 import { agentSessionLeaseMayBeHeld } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 // Load session/ledger rows once and persist only changed rows inside the journal transaction.
 // Unreadable records remain present and immutable; every mutation of their ids is refused.
 
-import {
-  AGENT_SESSION_RECORD_SCHEMA_VERSION,
-  isPersistedAgentSessionRecord,
-  isPersistedAgentSessionObservationRecord,
-  type AgentSessionLease
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionLease } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { decodePersistedAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentSessionStoreState } from './agent-session-store-state'
-import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/journal-writer-store-row-changes'
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type {
+  AgentSessionStoreState,
+  LoadedAgentSessionStoreState
+} from './agent-session-store-state'
+import { collectClearPredecessors } from './agent-session-record-lineage'
+import type { AgentSessionStoreRowWrites } from '../../../native-chat/agent-session-journal/writing/journal-writer-store-row-changes'
 import {
   isReadableAgentSessionStoreOperation,
   isReadableAgentSessionStoreRecord,
@@ -22,6 +20,11 @@ import {
   isReadableRetiredAgentSessionClaimKey
 } from './agent-session-store-row-rules'
 import { agentSessionTabTableFromStored } from './agent-session-tab-table'
+import {
+  dropOrphanAgentSessionPastConversations,
+  readAgentSessionPastConversations,
+  writeAgentSessionPastConversations
+} from './agent-session-past-conversation-rows'
 import {
   readAgentSessionBackgroundMeta,
   writeAgentSessionBackgroundMeta
@@ -38,7 +41,7 @@ type RetiredAgentSessionLeaseFields = {
   journalCheckpoint?: unknown
 }
 
-export function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessionLease {
+function withoutRetiredLeaseLatches(lease: AgentSessionLease): AgentSessionLease {
   const {
     processlessAt: _processlessAt,
     settlementRetryRequired: _settlementRetryRequired,
@@ -65,53 +68,29 @@ function parseJson(json: string | null): { ok: true; value: unknown } | { ok: fa
   }
 }
 
-function unreadableRecordReason(value: unknown): string {
-  if (isPersistedAgentSessionRecord(value)) {
-    return 'record_key_session_id_mismatch'
-  }
-  const schemaVersion =
-    typeof value === 'object' && value !== null && 'schemaVersion' in value
-      ? value.schemaVersion
-      : undefined
-  return schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION
-    ? 'current_shape_invalid'
-    : 'unsupported_schema'
-}
-
 export function loadAgentSessionStoreRecordRow(
   state: AgentSessionStoreState,
   sessionId: string,
   json: string | null,
-  unreconciled: boolean
+  unreconciled: boolean,
+  past?: ReturnType<typeof readAgentSessionPastConversations>
 ): void {
   const parsed = parseJson(json)
   const value = parsed.ok ? parsed.value : json
+  const pastConversations = past?.get(sessionId)
   if (parsed.ok && isReadableAgentSessionStoreRecord(sessionId, value)) {
     const { record } = decodePersistedAgentSessionRecord(value)
     const lease = withoutRetiredLeaseLatches(record.lease)
     // The same leases installation marks, so a retried installation agrees with this view.
     state.records.set(sessionId, {
       ...record,
+      ...(pastConversations && { pastConversations }),
       lease:
         unreconciled && agentSessionLeaseMayBeHeld(lease) ? { ...lease, unreconciled: true } : lease
     })
     return
   }
-  const decoded =
-    isPersistedAgentSessionObservationRecord(value) && value.sessionId === sessionId
-      ? decodePersistedAgentSessionRecord(structuredClone(value)).record
-      : undefined
-  const conversation = decoded
-    ? agentSessionConversationView({
-        ...decoded,
-        lease: { ...decoded.lease, unreconciled: true }
-      })
-    : undefined
-  state.unreadableRecords.set(sessionId, {
-    reason: unreadableRecordReason(value),
-    raw: value,
-    ...(conversation ? { conversation: Object.freeze(conversation) } : {})
-  })
+  setUnreadableRecord(state, sessionId, value, pastConversations)
 }
 
 /** Observers read writer state; read-only or failed installations conservatively invalidate authority.
@@ -119,7 +98,7 @@ export function loadAgentSessionStoreRecordRow(
 export function loadAgentSessionStoreRows(
   db: Database.Database,
   unreconciled = false
-): AgentSessionStoreState {
+): LoadedAgentSessionStoreState {
   const state: AgentSessionStoreState = {
     records: new Map(),
     operations: new Map(),
@@ -133,8 +112,10 @@ export function loadAgentSessionStoreRows(
       .prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = ?")
       .get('agent_session_records')
   ) {
-    return state
+    return { ...state, clearPredecessors: new Map() }
   }
+  const clearPredecessors = collectClearPredecessors()
+  const past = readAgentSessionPastConversations(db)
   for (const row of db
     .prepare('SELECT session_id, record_json FROM agent_session_records ORDER BY rowid')
     .all()) {
@@ -142,7 +123,8 @@ export function loadAgentSessionStoreRows(
     if (sessionId === null) {
       continue
     }
-    loadAgentSessionStoreRecordRow(state, sessionId, text(row, 'record_json'), unreconciled)
+    loadAgentSessionStoreRecordRow(state, sessionId, text(row, 'record_json'), unreconciled, past)
+    clearPredecessors.add(state, sessionId)
   }
   for (const row of db
     .prepare('SELECT operation_key, row_json FROM agent_session_operations ORDER BY rowid')
@@ -164,14 +146,19 @@ export function loadAgentSessionStoreRows(
     }
   }
   state.sessionTabs = loadAgentSessionStoreTabs(db)
-  return state
+  return {
+    ...state,
+    clearPredecessors: clearPredecessors.finish(),
+    localFolderWorkspaceIds: clearPredecessors.localFolderWorkspaceIds
+  }
 }
 
 /** Installation invalidates prior authority without normalizing untouched saved records. A lease
  *  nothing can hold stays as saved: restart adjudication would free it unchanged, and every older
  *  build marks all leases itself when it opens. */
-export function installAgentSessionStoreRows(db: Database.Database): AgentSessionStoreState {
+export function installAgentSessionStoreRows(db: Database.Database): LoadedAgentSessionStoreState {
   const state = loadAgentSessionStoreRows(db)
+  dropOrphanAgentSessionPastConversations(db)
   const mark = db.prepare(`UPDATE agent_session_records
     SET record_json=json_set(record_json,'$.lease.unreconciled',json('true')) WHERE session_id=?`)
   for (const [id, record] of state.records) {
@@ -262,23 +249,6 @@ function writeTabIndex(
   writeAgentSessionBackgroundMeta(db, index)
 }
 
-// TEMPORARY: ledger co-write preserves cross-family identity until every mutation uses receipts.
-export function insertAgentSessionOperationRowsIfAbsent(
-  db: Database.Database,
-  rows: AgentSessionStoreRowWrites['operations']['upsert']
-): void {
-  const insert = db.prepare(
-    'INSERT INTO agent_session_operations (operation_key, row_json) VALUES (?, ?) ON CONFLICT(operation_key) DO NOTHING'
-  )
-  for (const [key, json] of rows) {
-    if (insert.run(key, json).changes === 0) {
-      throw agentSessionRefusalError('agent_session_operation_unknown', {
-        reason: 'outcomeUnknown'
-      })
-    }
-  }
-}
-
 /** Exactly the rows a transaction changed. The caller holds the journal transaction. */
 export function writeAgentSessionStoreRows(
   db: Database.Database,
@@ -293,6 +263,7 @@ export function writeAgentSessionStoreRows(
   for (const sessionId of writes.records.remove) {
     db.prepare('DELETE FROM agent_session_records WHERE session_id = ?').run(sessionId)
   }
+  writeAgentSessionPastConversations(db, writes.pastConversations, writes.records.remove)
   const upsertOperation = db.prepare(
     'INSERT INTO agent_session_operations (operation_key, row_json) VALUES (?, ?) ON CONFLICT(operation_key) DO UPDATE SET row_json = excluded.row_json'
   )

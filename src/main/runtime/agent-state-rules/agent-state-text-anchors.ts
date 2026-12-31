@@ -1,6 +1,7 @@
-import type { RuntimeTerminalWaitBlockedReason } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalWaitBlockedReason } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { startOfLastLines } from '../terminal/wait/terminal-wait-tail-window'
-import { compileTextTest, type TextMatcher } from './agent-state-rule-matchers'
+import type { LineTest } from '../terminal/output/tail/terminal-line-ring'
+import { compileTextTest, type TextMatcher, type TextTerm } from './agent-state-rule-matchers'
 import { compiledFromActiveAgentStateRules } from './active-agent-state-rules'
 import type {
   Anchor,
@@ -8,9 +9,14 @@ import type {
   NamedTextAnchor,
   TextAnchorCondition
 } from './agent-state-rules-schema'
-import { findAntigravityComposerIndex } from './antigravity-text-composer'
+import { ANTIGRAVITY_BANNER, findAntigravityComposerIndex } from './antigravity-text-composer'
 
-export type BlockedTextSignal = { reason: RuntimeTerminalWaitBlockedReason; index: number }
+export type BlockedTextSignal = {
+  reason: RuntimeTerminalWaitBlockedReason
+  index: number
+  /** The dialog is only ever drawn on the alternate screen, so leaving that screen ends it. */
+  alternateScreenOnly?: true
+}
 
 type TextAnchorHit = { answer: Anchor['answer']; index: number }
 
@@ -18,6 +24,45 @@ export type TextAnchorFinder = (normalized: string) => TextAnchorHit | null
 
 const NAMED_TEXT_ANCHOR_FINDERS: Record<NamedTextAnchor, (normalized: string) => number | null> = {
   'antigravity-text-composer': findAntigravityComposerIndex
+}
+
+/** Single lines that decide whether an idle anchor can match at all. */
+export type ReadyTrace = {
+  start: LineTest
+  /** Each must match the start line or a later one. */
+  needs: LineTest[]
+  /** None may match a line after the start line. */
+  excludes: LineTest[]
+}
+
+const NAMED_TEXT_ANCHOR_TRACES: Record<NamedTextAnchor, ReadyTrace> = {
+  'antigravity-text-composer': {
+    start: (line) => line.includes(ANTIGRAVITY_BANNER),
+    needs: [(line) => line.startsWith('>')],
+    excludes: []
+  }
+}
+
+/** Other terms may match across lines, so they say nothing about one line. */
+function matchesWithinOneLine(term: TextTerm): boolean {
+  return 'contains' in term
+    ? !term.contains.includes('\n')
+    : /^\[[^\]\\^\s][^\]\\\s]*\]$/.test(term.regex)
+}
+
+function readyTrace({ find, after }: TextAnchorCondition): ReadyTrace {
+  if ('predicate' in find) {
+    return NAMED_TEXT_ANCHOR_TRACES[find.predicate]
+  }
+  const [firstLine, ...moreLines] = find.lastOf.split('\n')
+  const lineTests = (terms: readonly TextTerm[] = []): LineTest[] =>
+    moreLines.length > 0 ? [] : terms.filter(matchesWithinOneLine).map(compileTextTest)
+  const terms = !after || 'regex' in after || 'contains' in after ? undefined : after
+  return {
+    start: (line) => line.includes(firstLine!),
+    needs: lineTests(terms?.all),
+    excludes: lineTests(terms?.none)
+  }
 }
 
 function compileFind(find: TextAnchorCondition['find']): (text: string) => number | null {
@@ -79,6 +124,7 @@ export function compileTextAnchors(files: readonly AgentStateRulesFile[]): {
   prompts: TextAnchorFinder[]
   holds: TextAnchorFinder[]
   blockedLiterals: string[]
+  readyTraces: ReadyTrace[]
   screenProbeBanners: string[]
 } {
   const anchors = textAnchorsOf(files)
@@ -92,6 +138,9 @@ export function compileTextAnchors(files: readonly AgentStateRulesFile[]): {
     blockedLiterals: blocked.flatMap(({ when }) =>
       'lastOf' in when.find ? [when.find.lastOf] : []
     ),
+    readyTraces: anchors.flatMap(({ when, answer }) =>
+      answer.state === 'idle' ? [readyTrace(when)] : []
+    ),
     screenProbeBanners: files.flatMap((file) => file.profile?.screenProbeBanner ?? [])
   }
 }
@@ -101,6 +150,11 @@ const textAnchors = compiledFromActiveAgentStateRules(compileTextAnchors)
 /** Literals required by the blocked layer's one-pass prefilter. */
 export function blockedAnchorLiterals(): readonly string[] {
   return textAnchors().blockedLiterals
+}
+
+/** One trace per idle anchor. */
+export function readyAnchorTraces(): readonly ReadyTrace[] {
+  return textAnchors().readyTraces
 }
 
 export function findBlockedAnchorSignals(window: string): BlockedTextSignal[] {

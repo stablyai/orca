@@ -1,8 +1,7 @@
-import { asyncQuestionSourceScope } from '../../../../src/shared/native-chat/input/native-chat-ask'
+import { asyncQuestionSourceScope } from '#shared/native-chat/input/native-chat-ask'
 import { useCallback, useLayoutEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileNativeChatTab } from './conversation/mobile-native-chat-eligibility'
 import type { StructuredAgentSessionHostSupport } from './agent-session/mobile-structured-agent-session-host-support'
 import { useMobileNativeChatDrafts } from './composer/drafts/use-mobile-native-chat-drafts'
 import { useMobileNativeChatWorkspaceCatalog } from './composer/attachments/use-mobile-native-chat-workspace-catalog'
@@ -10,50 +9,50 @@ import { useMobileNativeChatMessageSend } from './transcript/sending/use-mobile-
 import { useMobileNativeChatSessionOptionController } from './input/session-options/use-mobile-native-chat-session-option-controller'
 import { useMobileNativeChatSessionLane } from './conversation/use-mobile-native-chat-session-lane'
 import { useMobileStructuredNativeChatSendBridge } from './composer/delivery/use-mobile-structured-native-chat-send-bridge'
+import { useMobileNativeChatPendingHistory } from './transcript/ingestion/use-mobile-native-chat-pending-history'
 import { useMobileNativeChatTerminalTurn } from './transcript/ingestion/use-mobile-native-chat-terminal-turn'
 import type { MobileNativeChatController } from './mobile-native-chat-controller-contract'
 import { useMobileBridgeChatPromptWrites } from './input/prompts/use-mobile-bridge-chat-prompt-writes'
 import { useMobileNativeChatActiveResolution } from './conversation/use-mobile-native-chat-active-resolution'
+import { useClaimTerminalAskDraft } from './input/prompts/mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatPromptController } from './input/prompts/use-mobile-native-chat-prompt-controller'
-import { nativeChatPendingSendPlacement } from '../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { nativeChatPendingSendPlacement } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { mobileNativeChatScopeKey } from './conversation/mobile-native-chat-scope-key'
+import {
+  BARE_GITHUB_REFERENCES_SWITCH,
+  TURN_DIFFS_SWITCH,
+  useMobileNativeChatDisplaySwitch
+} from './preferences/use-mobile-native-chat-display-switch'
 import { useMobileNativeChatCiResultLines } from './preferences/use-mobile-native-chat-ci-result-lines'
 
-export function useMobileNativeChatController(args: {
+type ControllerArgs = Parameters<typeof useMobileNativeChatActiveResolution>[0] & {
+  botChat?: boolean
   itemLink?: Parameters<typeof useMobileNativeChatSessionLane>[0]['itemLink']
   client: RpcClient | null
   /** The route's paired host; differs from `client` only when a server executes the workspace. */
   pairedHostClient: RpcClient | null
-  hostId: string
-  worktreeId: string
-  activeSessionTab: MobileNativeChatTab | null
-  activeSessionTabId: string | null
-  activeHandleRef: MutableRefObject<string | null>
   deviceTokenRef: MutableRefObject<string | null>
-  nativeChatTranscriptIsLocalReadable: boolean
   nativeChatInputLeaseReady: boolean
   /** Live socket state; the lease collapses on disconnect but one render later. */
   connState: ConnectionState
   agentSessionHostSupport?: StructuredAgentSessionHostSupport | null
+  hostCapabilities?: readonly string[] | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
   onSendError: Parameters<typeof useMobileNativeChatSessionLane>[0]['onSendError']
   // Any accepted chat write clears the held failure banner, including answers and permission replies.
   onQueuedEditNotice?: (message: string) => void
   onSendResolved: () => void
-}): MobileNativeChatController {
-  const {
-    client,
-    hostId,
-    worktreeId,
-    activeSessionTab,
-    activeSessionTabId,
-    activeHandleRef,
-    deviceTokenRef,
-    nativeChatInputLeaseReady,
-    connState,
-    agentSessionHostSupport = null,
-    onSendError,
-    onSendResolved
-  } = args
+}
+
+/** How far a computer's clock may run behind the phone's when it has told no time of its own. */
+const CLOCK_DRIFT_MS = 60_000
+
+export function useMobileNativeChatController(args: ControllerArgs): MobileNativeChatController {
+  const { client, hostId, worktreeId, activeSessionTab, activeSessionTabId } = args
+  const { activeHandleRef, deviceTokenRef, nativeChatInputLeaseReady, connState } = args
+  const { agentSessionHostSupport = null, onSendError, onSendResolved } = args
   const {
     activeChatAgent,
     activeChatAgentConfirmed,
@@ -72,11 +71,19 @@ export function useMobileNativeChatController(args: {
     toggleTabChatView
   } = useMobileNativeChatActiveResolution(args)
 
+  const scopeKey = mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId)
+  useClaimTerminalAskDraft(
+    showNativeChat ? null : scopeKey,
+    !showNativeChat && connState === 'connected' && activeSessionTab?.type === 'terminal'
+      ? activeSessionTab.agentStatus
+      : null
+  )
+
   // Fixed hook order mounts the lane before drafts; defer Edit’s append through a ref and delete nothing until copying succeeds.
   const appendComposerTextRef = useRef<(text: string) => boolean>(() => false)
   const nativeChatLane = useMobileNativeChatSessionLane({
     ...args,
-    composerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    composerScopeKey: scopeKey,
     structured: activeChatStructured,
     resolution: activeChatResolution,
     sourceIdentity,
@@ -101,7 +108,9 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend
   } = useMobileNativeChatDrafts({
     hostId,
@@ -140,7 +149,7 @@ export function useMobileNativeChatController(args: {
     structured: activeChatStructured ? structuredNativeChat : null,
     status: nativeChatStatus,
     session: nativeChatSession,
-    scopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    scopeKey,
     sessionId: activeChatSessionId,
     streamIdentity,
     asyncSourceScope: activeChatStructured
@@ -156,6 +165,10 @@ export function useMobileNativeChatController(args: {
     onSendResolved
   })
 
+  useMobileNativeChatPendingHistory(
+    showNativeChat && !activeChatStructured ? nativeChatSession : null,
+    chatPending
+  )
   const terminalTurn = useMobileNativeChatTerminalTurn({
     status: nativeChatStatus,
     resolution: activeChatResolution,
@@ -172,16 +185,32 @@ export function useMobileNativeChatController(args: {
     () =>
       chatPending.map((entry) => ({
         ...entry,
-        pendingSend: nativeChatPendingSendPlacement(entry, workingEpoch)
+        pendingSend:
+          entry.delivery === 'rejected'
+            ? ('queued' as const)
+            : nativeChatPendingSendPlacement(entry, workingEpoch)
       })),
     [chatPending, workingEpoch]
   )
+  const statusObservedAt = nativeChatStatus
+    ? agentStatusAuthorityObservedAt(nativeChatStatus)
+    : null
   const captureTerminalSendOrigin = useCallback(
     (text: string, sentAt?: number) => {
       const origin = captureSendOrigin(text, sentAt)
-      return origin ? { ...origin, queuedDuringWorkingEpoch: workingEpoch } : null
+      if (!origin) {
+        return null
+      }
+      // No session to name a row yet: only the computer's own clock tells its history from the sent row.
+      const boundary = origin.pendingKey
+        ? origin.boundary
+        : {
+            ...origin.boundary,
+            afterMessageTimestamp: statusObservedAt ?? origin.sentAt - CLOCK_DRIFT_MS
+          }
+      return { ...origin, boundary, queuedDuringWorkingEpoch: workingEpoch }
     },
-    [captureSendOrigin, workingEpoch]
+    [captureSendOrigin, statusObservedAt, workingEpoch]
   )
 
   const workspaceCatalog = useMobileNativeChatWorkspaceCatalog(args, activeChatAgent)
@@ -203,7 +232,9 @@ export function useMobileNativeChatController(args: {
     readSeededLaunchDraftSeed,
     clearDraftForSend,
     restoreRejectedDraft,
-    acceptSend,
+    showSend,
+    refuseSend,
+    withdrawSend,
     holdUnconfirmedSend,
     onSendError
   })
@@ -225,8 +256,14 @@ export function useMobileNativeChatController(args: {
       activeChatStructured,
       activeSessionTabId,
       agent: activeChatResolution?.agent ?? null,
+      appliedSessionOptions:
+        activeSessionTab?.launchAgent === activeChatResolution?.agent
+          ? activeSessionTab?.appliedSessionOptions
+          : undefined,
       dispatchCommand: handleNativeChatDispatchCommand,
       hostId,
+      connected: connState === 'connected',
+      hostCapabilities: args.hostCapabilities,
       isTabChatView,
       isWorking: activeTurn.isWorking,
       reportedStatus: activeSessionTab?.agentStatus,
@@ -239,6 +276,7 @@ export function useMobileNativeChatController(args: {
         pendingId: structuredNativeChat.pendingOptionId,
         appliesOnAttach: structuredNativeChat.appliesOnAttach,
         heldPick: structuredNativeChat.heldPick,
+        harnessSwitch: structuredNativeChat.harnessSwitch,
         setOption: structuredNativeChat.setStructuredOption,
         invokeAction: structuredNativeChat.invokeStructuredOption
       },
@@ -252,7 +290,7 @@ export function useMobileNativeChatController(args: {
 
   return {
     reportQueuedEditError: onSendError,
-    chatComposerScopeKey: mobileNativeChatScopeKey(hostId, worktreeId, activeSessionTabId),
+    chatComposerScopeKey: scopeKey,
     sessionViewReady,
     isTabChatView,
     setTabView,
@@ -260,22 +298,38 @@ export function useMobileNativeChatController(args: {
     showNativeChat,
     showNativeChatRef,
     nativeChatAgent: activeChatResolution?.agent ?? null,
+    nativeChatPreWorkAgent:
+      activeChatStructured && inputSendable && !args.botChat && placedChatPending.length === 0
+        ? structuredNativeChat.preWorkAgent
+        : null,
     nativeChatSessionLive: activeChatResolution?.sessionLive === true,
     chatDraftKey,
     setChatComposerText,
     getChatComposerEditGeneration,
     chatPending: placedChatPending,
+    withdrawChatSend: withdrawSend,
     chatImagePreviewsByMessageId: activeChatStructured
       ? structuredNativeChat.imagePreviewsByMessageId
       : chatImagePreviewsByMessageId,
     nativeChatSession,
     nativeChatStructured: activeChatStructured,
+    nativeChatAttentionRead: activeChatStructured ? structuredNativeChat.attentionRead : null,
     nativeChatVisualSource: activeChatStructured ? structuredNativeChat.visualSource : null,
     nativeChatItemSource:
       activeChatStructured && agentSessionHostSupport?.itemDetail === true
         ? structuredNativeChat.visualSource
         : null,
     nativeChatShowsCiResultLines: showsCiResultLines,
+    nativeChatShowsTurnDiffs: useMobileNativeChatDisplaySwitch(
+      TURN_DIFFS_SWITCH,
+      args,
+      showNativeChat
+    ),
+    nativeChatLinksBareGitHubReferences: useMobileNativeChatDisplaySwitch(
+      BARE_GITHUB_REFERENCES_SWITCH,
+      args,
+      showNativeChat
+    ),
     nativeChatTurnActive: activeChatStructured
       ? structuredNativeChat.isWorking
       : terminalTurn.turnActive,
@@ -311,6 +365,8 @@ export function useMobileNativeChatController(args: {
     nativeChatSessionOptions,
     ...nativeChatLane.controllerFields,
     nativeChatAcceptsImages: !activeChatStructured || structuredNativeChat.acceptsImages,
+    // Unknown (an older host, or not yet read) keeps Steer.
+    nativeChatSteerInterrupts: activeChatStructured && structuredNativeChat.steering === 'queue',
     nativeChatForkSupport: activeChatStructured ? structuredNativeChat.forkSupport : undefined,
     nativeChatUsageLimit: activeChatStructured ? structuredNativeChat.usageLimit : null,
     nativeChatUnresolvedFailureRows: structuredNativeChat.unresolvedFailureRows

@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import type { DeviceEntry } from './device-entry'
 import { devicePrincipalOf } from './device-principal'
+import { hasDeviceTokenCredential } from './device-token-hash'
 
 const MAX_FORKS_PER_TOKEN_ROW = 32
 
-export class DeviceKeyForkError extends Error {
+class DeviceKeyForkError extends Error {
   constructor(
     readonly code:
       | 'device_not_found'
@@ -17,7 +18,7 @@ export class DeviceKeyForkError extends Error {
   }
 }
 
-export type DeviceKeyFork = { nextDevices: DeviceEntry[]; entry: DeviceEntry; created: boolean }
+type DeviceKeyFork = { nextDevices: DeviceEntry[]; entry: DeviceEntry; created: boolean }
 
 /** Fork one installation to a keyed row while retaining other token holders/sockets.
  * Idempotent per token-row/key so lost-reply retries return the same identity. */
@@ -33,7 +34,7 @@ export function planDeviceKeyFork(
   if (!legacy) {
     throw new DeviceKeyForkError('device_not_found')
   }
-  if (legacy.credentialKind === 'device-key' || legacy.token === undefined) {
+  if (legacy.credentialKind === 'device-key' || !hasDeviceTokenCredential(legacy)) {
     throw new DeviceKeyForkError('device_already_keyed')
   }
   // Parent desktops own relayed children's credentials.
@@ -65,6 +66,7 @@ export function planDeviceKeyFork(
     ...(legacy.mobilePairingConnectionMode
       ? { mobilePairingConnectionMode: legacy.mobilePairingConnectionMode }
       : {}),
+    ...(legacy.accountPhone ? { accountPhone: legacy.accountPhone } : {}),
     credentialKind: 'device-key',
     devicePublicKeyB64,
     forkedFrom: legacy.deviceId,

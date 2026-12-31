@@ -11,13 +11,16 @@ export const AgentActivitySetReadParams = lazyZodSchema(() =>
   z.object({
     paneKeys: AgentActivityPaneKeys,
     read: z.boolean(),
-    /** When set on a read, ignore panes whose latest turn is newer than what the client displayed. */
+    /** When set, ignore panes whose latest turn is newer than what the client displayed. */
     upToTimestamp: z.number().finite().positive().optional()
   })
 )
 
 export const AgentActivityClearParams = lazyZodSchema(() =>
-  z.object({ paneKeys: AgentActivityPaneKeys })
+  z.object({
+    paneKeys: AgentActivityPaneKeys,
+    upToTimestamp: z.number().finite().positive().optional()
+  })
 )
 
 /** The host's Dispatch context for each agent row it runs, keyed by the host's pane keys. */
@@ -32,6 +35,8 @@ export const AgentActivityOrchestrationParams = lazyZodSchema(() =>
 export type AgentActivityOrchestrationResult =
   | {
       contexts: Record<string, AgentStatusOrchestrationContext>
+      /** Nesting-only lineage; apart because older clients read every entry of `contexts` as live work. */
+      restoredContexts?: Record<string, AgentStatusOrchestrationContext>
       revision?: number
       unchanged?: false
     }

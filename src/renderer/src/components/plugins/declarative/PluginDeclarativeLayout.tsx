@@ -5,7 +5,7 @@ import type {
   PluginDeclarativeChild,
   PluginDeclarativeNode,
   PluginDeclarativeProps
-} from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+} from '#shared/plugins/declarative/plugin-declarative-catalog'
 import { usePluginDeclarativeHostValue } from './plugin-declarative-host-value'
 import { sendValue, type PluginDeclarativeEmit } from './PluginDeclarativeControls'
 import { PluginDeclarativeIconGlyph } from './plugin-declarative-icons'
@@ -81,23 +81,23 @@ export function PluginDeclarativeCollapsible({
   return (
     <Collapsible open={value} onOpenChange={change} disabled={props.disabled || readOnly}>
       <CollapsibleTrigger variant="row" className="justify-start">
-        <span className="flex min-w-0 items-center gap-2">
-          <ChevronRight
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
-          />
-          <span className="flex min-w-0 flex-col gap-0.5">
+        <span className="flex min-w-0 flex-col gap-0.5">
+          <span className="inline-flex min-w-0 items-center gap-1.5">
             <span className="truncate">{props.title}</span>
-            {props.description ? (
-              <span className="truncate text-xs font-normal text-muted-foreground">
-                {props.description}
-              </span>
-            ) : null}
+            <ChevronRight
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none"
+            />
           </span>
+          {props.description ? (
+            <span className="truncate text-xs font-normal text-muted-foreground">
+              {props.description}
+            </span>
+          ) : null}
         </span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <div className="flex min-w-0 flex-col gap-3 pt-2 pl-6">{children}</div>
+        <div className="flex min-w-0 flex-col gap-3 pt-2">{children}</div>
       </CollapsibleContent>
     </Collapsible>
   )

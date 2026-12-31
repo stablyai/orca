@@ -1,11 +1,11 @@
 import { randomBytes } from 'node:crypto'
-import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import type { ServerTarget } from '../../../../../shared/node-runtime/node-runtime-pin'
-import { OPENCODE_SQLITE_READER_FILENAME } from '../../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { ServerTarget } from '#shared/node-runtime/node-runtime-pin'
+import { OPENCODE_SQLITE_READER_FILENAME } from '#shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { NODE_SQLITE_READER_API_SOURCE } from '../../../../sqlite/node-sqlite-reader-api'
 import { relayBundleCandidates } from '../../../../wsl/execution/relay-bundle-paths'
 import { materializeNodeRuntimeArchive } from '../../../../node-runtime/pinned-runtime-materializer'
@@ -21,17 +21,72 @@ import { getRemoteHostPlatform } from '../../../../ssh/remote-host/ssh-remote-pl
 import { runWslProcess, type WslSpec } from '../../../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../../../wsl/execution/wsl-process-failure'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
-import { AI_VAULT_SCAN_ISSUE_COPY } from '../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { AI_VAULT_SCAN_ISSUE_COPY } from '#shared/ai-vault/scanning/ai-vault-scan-issue-copy'
+import { errorMessage } from '#shared/errors/error-message'
+import { WSL_READER_DATABASE_PROBE } from './opencode-wsl-database-probe'
 import type { OpenCodeWslRuntime } from './session-scanner-opencode-wsl-runtime'
 
-const preparation = new Map<string, { value: OpenCodeWslRuntime; expires: number }>()
+type WslPreparationEntry = {
+  value: OpenCodeWslRuntime
+  expires: number
+  extraPaths: Set<string>
+  inFlight: boolean
+  pendingExtraPaths: Set<string> | null
+}
+
+const preparation = new Map<string, WslPreparationEntry>()
 const downloads = new Map<ServerTarget, Promise<string>>()
 const PREPARATION_TIMEOUT_MS = 180_000
 const SQLITE_PROBE = `const sqlite=require('node:sqlite');if(!(${NODE_SQLITE_READER_API_SOURCE})(sqlite))throw Error('SQLite reader API missing');const db=new sqlite.DatabaseSync(':memory:');db.prepare('SELECT 1').get();db.close();process.stdout.write(process.execPath)`
 
+function startPreparation(key: string, distro: string, entry: WslPreparationEntry): void {
+  entry.inFlight = true
+  void prepare(distro, [...entry.extraPaths]).then(
+    (runtime) => {
+      if (preparation.get(key) !== entry) {
+        return
+      }
+      entry.inFlight = false
+      if (runtime.executable) {
+        entry.pendingExtraPaths = null
+        entry.expires = Date.now() + 10 * 60_000
+        entry.value = runtime
+        return
+      }
+      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
+        for (const path of entry.pendingExtraPaths) {
+          entry.extraPaths.add(path)
+        }
+        entry.pendingExtraPaths = null
+        startPreparation(key, distro, entry)
+        return
+      }
+      entry.expires = Date.now() + 30_000
+      entry.value = runtime
+    },
+    (error: unknown) => {
+      if (preparation.get(key) !== entry) {
+        return
+      }
+      entry.inFlight = false
+      if (entry.pendingExtraPaths && entry.pendingExtraPaths.size > 0) {
+        for (const path of entry.pendingExtraPaths) {
+          entry.extraPaths.add(path)
+        }
+        entry.pendingExtraPaths = null
+        startPreparation(key, distro, entry)
+        return
+      }
+      entry.expires = Date.now() + 30_000
+      entry.value = { distro, error: errorMessage(error) }
+    }
+  )
+}
+
 /** Prepare running distros without letting a slow first install block local history. */
 export async function prepareOpenCodeWslReaders(
-  roots: readonly string[]
+  roots: readonly string[],
+  extraDatabasePaths: readonly string[] = []
 ): Promise<OpenCodeWslRuntime[]> {
   if (process.platform !== 'win32') {
     return []
@@ -48,13 +103,54 @@ export async function prepareOpenCodeWslReaders(
       preparation.delete(key)
     }
   }
+  const now = Date.now()
+  let extraPathsByDistro: Map<string, string[]> | null = null
+  const extraPathsForDistro = (key: string): string[] => {
+    if (!extraPathsByDistro) {
+      extraPathsByDistro = new Map()
+      for (const path of extraDatabasePaths) {
+        const wsl = parseWslUncPath(path)
+        if (!wsl) {
+          continue
+        }
+        const distroKey = wsl.distro.toLowerCase()
+        const list = extraPathsByDistro.get(distroKey) ?? []
+        list.push(wsl.linuxPath)
+        extraPathsByDistro.set(distroKey, list)
+      }
+    }
+    return extraPathsByDistro.get(key) ?? []
+  }
+
   return [...distros].map(([key, distro]) => {
     const previous = preparation.get(key)
-    if (previous && previous.expires > Date.now()) {
+    const previousActive = previous !== undefined && previous.expires > now
+    // Fast path: a valid ready executable needs no extra path parsing.
+    if (previousActive && previous.value.executable) {
       return previous.value
     }
-    const entry: { expires: number; value: OpenCodeWslRuntime } = {
+    const extraGuestPaths = extraPathsForDistro(key)
+    if (previousActive && previous.inFlight) {
+      for (const path of extraGuestPaths) {
+        if (!previous.extraPaths.has(path)) {
+          previous.pendingExtraPaths ??= new Set()
+          previous.pendingExtraPaths.add(path)
+        }
+      }
+      return previous.value
+    }
+    if (previousActive && extraGuestPaths.every((path) => previous.extraPaths.has(path))) {
+      return previous.value
+    }
+    const mergedExtraPaths = new Set([
+      ...(previousActive ? previous.extraPaths : []),
+      ...extraGuestPaths
+    ])
+    const entry: WslPreparationEntry = {
       expires: Number.POSITIVE_INFINITY,
+      extraPaths: mergedExtraPaths,
+      inFlight: false,
+      pendingExtraPaths: null,
       value: previous?.value.executable
         ? previous.value
         : {
@@ -63,21 +159,15 @@ export async function prepareOpenCodeWslReaders(
           }
     }
     preparation.set(key, entry)
-    void prepare(distro).then(
-      (runtime) => {
-        entry.expires = Date.now() + (runtime.executable ? 10 * 60_000 : 30_000)
-        entry.value = runtime
-      },
-      (error: unknown) => {
-        entry.expires = Date.now() + 30_000
-        entry.value = { distro, error: error instanceof Error ? error.message : String(error) }
-      }
-    )
+    startPreparation(key, distro, entry)
     return entry.value
   })
 }
 
-async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
+async function prepare(
+  distro: string,
+  extraGuestPaths: readonly string[]
+): Promise<OpenCodeWslRuntime> {
   const deadline = Date.now() + PREPARATION_TIMEOUT_MS
   const signal = AbortSignal.timeout(PREPARATION_TIMEOUT_MS)
   const run = async (spec: WslSpec, timeoutMs = 15_000): Promise<string> => {
@@ -97,31 +187,33 @@ async function prepare(distro: string): Promise<OpenCodeWslRuntime> {
     return result.stdout.trim()
   }
   const app = getAppEnvironment()
-  const reader = relayBundleCandidates('wsl', app.getAppPath())
-    .map((directory) => join(directory, OPENCODE_SQLITE_READER_FILENAME))
-    .find(existsSync)
+  let reader: string | undefined
+  for (const directory of relayBundleCandidates('wsl', app.getAppPath())) {
+    const candidate = join(directory, OPENCODE_SQLITE_READER_FILENAME)
+    if (
+      await access(candidate).then(
+        () => true,
+        () => false
+      )
+    ) {
+      reader = candidate
+      break
+    }
+  }
   if (!reader) {
     throw new Error('The bundled WSL SQLite reader is missing. Reinstall Orca to repair it.')
   }
   const hasDatabase = await run({
-    script: [
-      'data="${XDG_DATA_HOME:-$HOME/.local/share}/opencode"',
-      'if [ -f "$HOME/.zcode/cli/db/db.sqlite" ]; then printf present; exit 0; fi',
-      // Hermes scans the distro's ~/.hermes root and its named profiles.
-      'for db in "$HOME/.hermes/state.db" "$HOME"/.hermes/profiles/*/state.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done',
-      // WSL discovery still enumerates the default data root independently of guest overrides.
-      'for db in "$HOME/.local/share/opencode"/opencode.db "$HOME/.local/share/opencode"/opencode-*.db; do if [ -f "$db" ]; then printf present; exit 0; fi; done',
-      'case "${OPENCODE_DB-}" in',
-      '  :memory:) exit 0 ;;',
-      '  /*) [ ! -f "$OPENCODE_DB" ] || printf present ;;',
-      '  "") for db in "$data"/opencode*.db; do if [ -f "$db" ]; then printf present; break; fi; done ;;',
-      '  *) [ ! -f "$data/$OPENCODE_DB" ] || printf present ;;',
-      'esac'
-    ].join('\n'),
+    script: WSL_READER_DATABASE_PROBE,
+    args: extraGuestPaths,
     loginPath: 'none'
   })
   if (hasDatabase !== 'present') {
-    return { distro, error: 'No OpenCode, ZCode or Hermes database is present in this WSL distro.' }
+    return {
+      distro,
+      error:
+        'No OpenCode, ZCode, Hermes, Devin or Antigravity database is present in this WSL distro.'
+    }
   }
   const readerPath = await run({
     program: 'wslpath',

@@ -2,11 +2,11 @@
 // editor sheet, with the host's agents to pick from.
 import { useEffect, useMemo, useState } from 'react'
 import { View } from 'react-native'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { toAutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { toAutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { useHostBotsEntry } from '../bots/host-bot-store'
-import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/host-bots-read'
+import { useHostBotsEntry } from '../bots/core/host-bot-store'
+import { hostBotsKey, readHostBots, type HostBotsRead } from '../bots/core/host-bots-read'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
@@ -15,7 +15,8 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { MobileAutomationRow } from './automation-reply-schema'
 import type { PresentAutomationSheet } from './AutomationSheets'
 import { BotAutomationEditor } from './BotAutomationEditor'
-import type { AutomationLeaveSlot } from './AutomationEditorNavigation'
+import { leaveThrough, type AutomationLeaveSlot } from './AutomationEditorNavigation'
+import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export function AutomationPageBotEditor(props: {
   visible: boolean
@@ -37,7 +38,7 @@ export function AutomationPageBotEditor(props: {
   // This page may open before anything read the host's agents; an unread list never means deleted.
   const [read, setRead] = useState<HostBotsRead['kind'] | null>(null)
   const [retry, setRetry] = useState(0)
-  const [changed, setChanged] = useState(false)
+  const [pending, setPending] = useState<'edits' | 'save' | null>(null)
   useEffect(() => {
     if (client) {
       void readHostBots(client, key).then((answer) => setRead(answer.kind))
@@ -51,8 +52,10 @@ export function AutomationPageBotEditor(props: {
   return (
     <BottomDrawer
       visible={props.visible}
-      // Its edits live only in this sheet, so it stays up while they or a save are pending.
-      dismissible={!changed}
+      dismissible={pending === null}
+      onDismissBlocked={
+        pending === 'edits' ? () => leaveThrough(props.leaveGuard, props.onClose) : undefined
+      }
       onClose={props.onClose}
       onAfterClose={props.onAfterClose}
     >
@@ -62,18 +65,26 @@ export function AutomationPageBotEditor(props: {
             title={t('automations.mobile.editAutomation', 'Edit automation')}
             leading={{ label: t('automations.mobile.cancel', 'Cancel'), onPress: props.onClose }}
           />
-          {read === null ? null : (
+          {read === 'no-capability' ? (
+            <ListGroup>
+              <HostUpdateNotice
+                variant="row"
+                feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
+              />
+              {/* Once the computer is updated, this reads it again. */}
+              <ListRow
+                title={t('automations.mobile.refresh', 'Refresh')}
+                accent
+                onPress={() => setRetry((value) => value + 1)}
+              />
+            </ListGroup>
+          ) : read === null ? null : (
             <>
               <SettingsNote error>
-                {read === 'no-capability'
-                  ? t(
-                      'automations.mobile.hostUnavailable',
-                      'Automations are unavailable on this host. Update Orca on that host and reconnect.'
-                    )
-                  : t(
-                      'automations.mobile.hostUnreachable',
-                      'Could not reach this host. Reconnect, then refresh to check its current state.'
-                    )}
+                {t(
+                  'automations.mobile.hostUnreachable',
+                  'Could not reach this host. Reconnect, then refresh to check its current state.'
+                )}
               </SettingsNote>
               <ListGroup>
                 <ListRow
@@ -89,6 +100,7 @@ export function AutomationPageBotEditor(props: {
         <BotAutomationEditor
           key={row.automation.id}
           client={props.client}
+          hostKey={key}
           automationId={row.automation.id}
           expectedOwner={expectedOwner}
           bots={hostBots?.bots ?? []}
@@ -100,7 +112,7 @@ export function AutomationPageBotEditor(props: {
           // Its events change in the agent's chat, which this page doesn't hold.
           onAskInChat={null}
           present={props.present}
-          sheet={{ onChanged: setChanged }}
+          sheet={{ listed: row.automation, onPending: setPending }}
         />
       )}
     </BottomDrawer>

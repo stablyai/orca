@@ -3,7 +3,7 @@ import {
   AGENT_SESSION_AGENTS_METHOD,
   decodeAgentSessionAgentsResult,
   type AgentSessionRegisteredAgent
-} from '../../../../../src/shared/agent-session/agent-discovery/agent-session-registered-agents'
+} from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
 const AGENTS_READ_RETRIES_MS = [2_000, 8_000, 30_000]
@@ -43,6 +43,18 @@ export function useMobileRegisteredAgents(
   client: RpcClient | null,
   offered: boolean
 ): readonly AgentSessionRegisteredAgent[] | undefined {
+  return useMobileRegisteredAgentsState(client, offered).rows
+}
+
+/** Registered agents read state with exhaustion flag and manual retry. */
+export function useMobileRegisteredAgentsState(
+  client: RpcClient | null,
+  offered: boolean
+): {
+  rows: readonly AgentSessionRegisteredAgent[] | undefined
+  failed: boolean
+  retry: () => void
+} {
   const [agents, setAgents] = useState<{
     client: RpcClient
     generation: number | undefined
@@ -114,5 +126,13 @@ export function useMobileRegisteredAgents(
       }
     })
   }, [client, wanted, update])
-  return learned ? agents.rows : undefined
+  const retry = useCallback(
+    () => update((current) => ({ count: current.count + 1, failures: 0 })),
+    [update]
+  )
+  return {
+    rows: learned ? agents.rows : undefined,
+    failed: wanted && discovery.failures > AGENTS_READ_RETRIES_MS.length,
+    retry
+  }
 }

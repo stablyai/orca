@@ -2,11 +2,9 @@ import type { BrowserExtensionsBannerAssignmentReply } from '../../../shared/bro
 import type { ResourceViewAdmission } from '../../../shared/diagnostics/resource-view-admission'
 import type { PerfNoticeSignals } from '../../../shared/diagnostics/perf-notice-signals'
 import type { TelemetryConsentState } from '../../../shared/telemetry/telemetry-consent-types'
-import type { MemorySnapshot, StatsSummary } from '../../../shared/diagnostics/process-stats-types'
-
-export type StatsApi = {
-  getSummary: () => Promise<StatsSummary>
-}
+import type { OpenPerformanceCountInput } from '../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import type { FrameMainWindowState } from '../../../shared/diagnostics/frame-window-state'
+import type { MemorySnapshot } from '../../../shared/diagnostics/process-stats-types'
 
 // Diagnostics IPC payloads; mirror the runtime types in `src/main/observability/{index,bundle}.ts`.
 export type DiagnosticsStatusPayload = {
@@ -25,7 +23,7 @@ export type DiagnosticsBundlePayload = {
   readonly bytes: number
   readonly spanCount: number
 }
-export type DiagnosticsUploadPayload =
+type DiagnosticsUploadPayload =
   | {
       readonly ticketId: string
     }
@@ -34,9 +32,7 @@ export type DiagnosticsUploadPayload =
     }
 
 export type MemoryApi = {
-  getSnapshot: (admission?: ResourceViewAdmission) => Promise<MemorySnapshot>
-  /** Bytes held by Orca's own app processes; null where there is no local app (web client). */
-  getAppMemoryTotal: () => Promise<number | null>
+  getSnapshot: (admission?: ResourceViewAdmission) => Promise<MemorySnapshot | null>
   readPerfNoticeSignals: () => Promise<PerfNoticeSignals | null>
   countHiddenBrowserPages: (hiddenForMs: number) => Promise<number>
   resourceWindowVisible: () => Promise<boolean>
@@ -50,6 +46,7 @@ export type DiagnosticsApi = {
   discardBundlePreview: (bundleSubmissionId: string) => Promise<void>
   uploadBundle: (bundleSubmissionId: string) => Promise<DiagnosticsUploadPayload>
   deleteBundle: (ticketId: string) => Promise<void>
+  readFrameWindowState: () => Promise<FrameMainWindowState>
 }
 
 export type TelemetryApi = {
@@ -64,6 +61,7 @@ export type TelemetryApi = {
   telemetryAssignBrowserExtensionsBanner: () => Promise<BrowserExtensionsBannerAssignmentReply>
   /** Banner dismissal opts in without emitting telemetry_opted_in; shares the consent rate limit. */
   telemetryAcknowledgeBanner: () => Promise<void>
-  stats: StatsApi
+  /** Present only in sampled full windows; counts one chat or workspace open outcome. */
+  telemetryCountOpen?: (count: OpenPerformanceCountInput) => void
   memory: MemoryApi
 }

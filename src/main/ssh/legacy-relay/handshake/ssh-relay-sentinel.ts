@@ -1,3 +1,4 @@
+import { StringDecoder } from 'node:string_decoder'
 import type { ClientChannel } from 'ssh2'
 import { createSshOperationAbortError } from '../../connection/ssh-exec-options'
 import { RELAY_SENTINEL, RELAY_SENTINEL_TIMEOUT_MS } from '../../protocol/relay-handshake'
@@ -15,6 +16,7 @@ export function waitForSentinel(
     let sentinelReceived = false
     let settled = false
     let stderrOutput = ''
+    const stderrDecoder = new StringDecoder('utf8')
     let bufferedStdout: Buffer = Buffer.alloc(0)
     let closedAfterSentinel = false
     // ssh2 emits exit before close; retain typed handshake refusals so retry logic skips transport backoff.
@@ -77,7 +79,7 @@ export function waitForSentinel(
     })
 
     channel.stderr.on('data', (data: Buffer) => {
-      stderrOutput += data.toString('utf-8')
+      stderrOutput += stderrDecoder.write(data)
       if (stderrOutput.length > MAX_RELAY_STARTUP_BUFFER_BYTES) {
         stderrOutput = stderrOutput.slice(-MAX_RELAY_STARTUP_BUFFER_BYTES)
       }
@@ -117,6 +119,7 @@ export function waitForSentinel(
     channel.on('close', () => {
       if (!sentinelReceived) {
         if (!settled) {
+          stderrOutput += stderrDecoder.end()
           // Pre-sentinel exit 42/43 is a terminal handshake refusal, even within the timeout grace window.
           const refusal = buildRelayHandshakeRefusalError(lastExitCode, stderrOutput)
           if (refusal) {

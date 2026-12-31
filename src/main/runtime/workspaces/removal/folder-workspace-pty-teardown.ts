@@ -1,8 +1,8 @@
-import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './worktree-teardown'
+import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { teardownStops } from './owned-session-teardown-policy'
 
-export type FolderWorkspacePtyTeardownDeps = {
+type FolderWorkspacePtyTeardownDeps = {
   runtime: WorktreeTeardownRuntime
   getLocalProvider: () => IPtyProvider | null
   onPtyStopped: ((ptyId: string) => void) | null

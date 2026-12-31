@@ -2,10 +2,11 @@
 import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { useHelpMenuController, type SetupMilestones } from '../sidebar/chrome/help-menu-controller'
-import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
@@ -35,7 +36,7 @@ function RailShell({
   height?: number
   settingsActive?: boolean
 }): React.JSX.Element {
-  const help = useHelpMenuController(null, 'grouped')
+  const help = useHelpMenuController(null, 'app')
   return (
     <div className="flex" style={{ height }}>
       <div className="flex w-10 shrink-0 flex-col items-center justify-end border-r border-worktree-sidebar-border bg-worktree-sidebar pb-1">
@@ -158,7 +159,7 @@ const SettingsPage = React.lazy(() => import('../settings/Settings'))
 
 /** The rail next to the page area, mounting the real Settings page the way the app shell does. */
 function RailWithPage(): React.JSX.Element {
-  const activeView = useAppStore((s) => s.activeView)
+  const activeView = useAppStoreKey('activeView')
   return (
     <div className="flex" style={{ height: 640 }}>
       <div className="flex w-10 shrink-0 flex-col">

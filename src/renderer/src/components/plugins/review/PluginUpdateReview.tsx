@@ -1,3 +1,5 @@
+import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Plus } from 'lucide-react'
 import type { PluginMarketplaceHostInstallPreview } from '../../../../../preload/api/plugins/plugin-host-api'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
@@ -50,7 +52,15 @@ export function PluginUpdateReview({
   const t = useTranslate()
   const installed = entry.installed
   const execution = pluginExecutionProfile(preview.manifest)
-  const { lines, compared } = pluginUpdateAdditions(preview, installedManifest, t)
+  const floatingWorkspaceInSettings = useAppStoreKey('settings', (settings) =>
+    isFloatingWorkspaceInSettings(settings)
+  )
+  const { lines, compared, note } = pluginUpdateAdditions(
+    preview,
+    installedManifest,
+    t,
+    floatingWorkspaceInSettings
+  )
   const checkboxId = `plugin-update-approve-${entry.pluginKey}`
 
   return (
@@ -88,6 +98,7 @@ export function PluginUpdateReview({
           )}
         </p>
       )}
+      {note ? <p className="text-sm text-muted-foreground">{note}</p> : null}
       {lines.length > 0 ? (
         <div className="space-y-2">
           <p className="text-sm text-muted-foreground">

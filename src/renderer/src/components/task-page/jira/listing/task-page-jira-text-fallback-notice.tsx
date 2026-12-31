@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Info } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import type { JiraJqlRejection } from '../../../../../../shared/jira/jira-issue-input-search'
+import type { JiraJqlRejection } from '#shared/jira/jira-issue-input-search'
 
 /** `rejection` is null when no fallback happened. */
 export function TaskPageJiraTextFallbackNotice({
@@ -38,8 +38,8 @@ function FallbackNoticeBody({ reason, likelyTypo }: JiraJqlRejection): React.JSX
             <>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="xs" className="-ml-1 mt-0.5">
-                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                   {t('auto.components.TaskPage.40eaf2c27c', 'Details')}
+                  {open ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
                 </Button>
               </CollapsibleTrigger>
               <CollapsibleContent>

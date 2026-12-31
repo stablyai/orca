@@ -33,6 +33,7 @@ export {
   BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH,
   BROWSER_CLIENT_HOST_PAGE_RECONCILIATION_PROTOCOL_VERSION,
   BROWSER_CLIENT_PAGE_INITIALIZATION_CAPABILITY,
+  BROWSER_CLIENT_PAGE_LAZY_INITIALIZATION_CAPABILITY,
   BrowserClientHostAttachParams,
   BrowserClientHostLeaseAuthority,
   BrowserClientHostReady,
@@ -58,6 +59,8 @@ const BrowserClientHostCreatePageCommand = lazyZodSchema(() =>
   z.object({
     type: z.literal('createPage'),
     initialUrl: z.string().min(1).optional(),
+    // Restored background tabs defer mounting their webview until viewed or commanded.
+    deferred: z.boolean().optional(),
     browserProfileId: Identity,
     // Sent only to profile-switch-v1 desktops, for host-owned profiles the desktop does not know.
     profile: BrowserClientProfileMetadata.optional(),

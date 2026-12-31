@@ -19,7 +19,7 @@ export const GITHUB2_EVENT_KINDS: readonly string[] = [
 
 /** A pull request's state, which Orca Cloud reads only for one it is told to follow: subject= names
  *  it, and nobody "does" it, so from= has nothing to match. */
-export const PR_STATE_EVENT_KINDS: readonly string[] = ['ci_passed', 'ci_finished', 'pr_conflicted']
+const PR_STATE_EVENT_KINDS: readonly string[] = ['ci_passed', 'ci_finished', 'pr_conflicted']
 
 /** GitHub events only an Orca Cloud listing `triggers.workflows` sends. */
 export const WORKFLOW_EVENT_KINDS: readonly string[] = ['workflow_finished']
@@ -65,8 +65,10 @@ export function assertGitHubFilters(trigger: AutomationConnectorEventTrigger): v
   if (!trigger.subject) {
     throw new Error(`${name} follows one pull request: name it with subject=<owner/repo#n>.`)
   }
-  if (trigger.from?.length || trigger.fromOwner) {
-    throw new Error(`${name} is a pull request's state, which nobody does: leave out from=.`)
+  if (trigger.from?.length || trigger.exceptFrom?.length || trigger.fromOwner) {
+    throw new Error(
+      `${name} is a pull request's state, which nobody does: leave out from= and except=.`
+    )
   }
 }
 
@@ -78,7 +80,13 @@ function assertWorkflowRunFilters(trigger: AutomationConnectorEventTrigger): voi
     )
   }
   assertWorkflowRepoRef(trigger.in[0])
-  if (trigger.subject || trigger.from?.length || trigger.fromOwner || trigger.onOwnerMessage) {
+  if (
+    trigger.subject ||
+    trigger.from?.length ||
+    trigger.exceptFrom?.length ||
+    trigger.fromOwner ||
+    trigger.onOwnerMessage
+  ) {
     throw new Error(
       'github.workflow_finished takes only run= and contains=: the run names its repo, and whoever started it, its result is heard.'
     )
@@ -94,7 +102,7 @@ export function assertWorkflowRepoRef(place: string): void {
   }
 }
 
-export const WORKFLOW_WAIT_NEEDS_DEADLINE =
+const WORKFLOW_WAIT_NEEDS_DEADLINE =
   'github.workflow_finished is a wait with a deadline: add --once --by <when the run should be done, plus a margin>, so it still wakes then if the event never comes.'
 
 /** A finished run is heard only live, so a wait on one always has its deadline to fall back on. */

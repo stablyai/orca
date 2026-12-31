@@ -1,4 +1,5 @@
-import type { BrowserCleanPageCapture } from '../../../shared/browser/element-grab/browser-grab-clean-capture'
+import { captureOffscreenPage } from '../backends/offscreen-page-viewport-capture-gate'
+import type { BrowserCleanPageCapture } from '#shared/browser/element-grab/browser-grab-clean-capture'
 import {
   isNativeCaptureBusy,
   occupyNativeCaptureLane,
@@ -13,9 +14,9 @@ type ReadbackImage = {
 type ReadbackGuest = { isDestroyed: () => boolean; capturePage: () => Promise<ReadbackImage> }
 
 /** Matches the renderer's former capture deadline, so a lost native completion cannot hold Draw. */
-export const CLEAN_CAPTURE_DEADLINE_MS = 10_000
+const CLEAN_CAPTURE_DEADLINE_MS = 10_000
 /** Bounds how long an abandoned readback keeps the guest unthrottled if Electron never settles it. */
-export const ABANDONED_READBACK_PAINT_CAP_MS = 60_000
+const ABANDONED_READBACK_PAINT_CAP_MS = 60_000
 
 function once(run: () => void): () => void {
   let done = false
@@ -30,9 +31,8 @@ function once(run: () => void): () => void {
 /**
  * Cancellation does not end the wait. The caller's admission stays held until Electron settles the
  * readback or the deadline abandons it, so no successor arm or capture starts while native work is
- * in flight. The guest's native capture lane is shared with the paint lease's visibility restore:
- * Draw waits (within its deadline) for a capture already in flight, and its own readback keeps the
- * restore from submitting until it settles. A cancelled capture's late bytes are dropped.
+ * in flight. Draw waits (within its deadline) for a native capture already in flight on the guest's
+ * capture lane. A cancelled capture's late bytes are dropped.
  */
 export async function captureCleanGuestPage(
   guest: ReadbackGuest,
@@ -47,7 +47,7 @@ export async function captureCleanGuestPage(
   }
   let releasePaint: () => void
   try {
-    // Taking the lease first cancels a restore that has not been submitted yet.
+    // Taking the lease first cancels a pending re-throttle.
     releasePaint = holdPaint()
   } catch {
     return null
@@ -161,7 +161,12 @@ export async function readbackThroughCaptureLane<Image>(
         return
       }
       try {
-        const physical = guest.capturePage().catch(() => null)
+        // A capture can wait on a viewport change; a selection cancelled meanwhile must not submit.
+        const physical = captureOffscreenPage(guest, () =>
+          signal.aborted || guest.isDestroyed() || !canSubmit()
+            ? Promise.resolve(null)
+            : guest.capturePage()
+        ).catch(() => null)
         occupyNativeCaptureLane(guest, physical)
         resolve({ physical })
       } catch {

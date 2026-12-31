@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../../shared/schema/lazy-zod-schema'
-import { ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY } from '../../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   HelperStopOutcome,
   type WorkerStopReceipt
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 
 export const RemoteCapabilities = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })
@@ -28,10 +28,10 @@ export function remoteHelpers(
   remote: RemoteStopReceipt,
   status: z.infer<typeof RemoteCapabilities>,
   serverName: string
-): Pick<WorkerStopReceipt, 'helpers' | 'warning' | 'helperStopError'> {
+): Pick<WorkerStopReceipt, 'helpers' | 'helperWarning' | 'helperStopError'> {
   if (!status.capabilities?.includes(ORCHESTRATION_WORKER_STOP_HELPERS_RUNTIME_CAPABILITY)) {
     return {
-      warning: `${serverName} runs an older Orca that leaves helpers this worker started there running; update it to stop them with the worker.`
+      helperWarning: `${serverName} runs an older Orca that leaves helpers this worker started there running; update it to stop them with the worker.`
     }
   }
   if (remote.helpers !== undefined && !Array.isArray(remote.helpers)) {

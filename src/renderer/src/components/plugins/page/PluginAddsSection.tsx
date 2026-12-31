@@ -1,3 +1,10 @@
+import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindings/floating-workspace-shortcuts-selector'
+import { isPluginCommandInactiveFloatingWorkspaceAlias } from '@/lib/plugins/commands/plugin-command-floating-workspace'
+import {
+  boardAwareInactiveActionIds,
+  isPluginCommandUnavailableBoardAlias,
+  useWorkspaceBoardAvailable
+} from '@/lib/plugins/commands/plugin-command-board-alias'
 import { Fragment } from 'react'
 import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
 import {
@@ -7,6 +14,7 @@ import {
   FilePlus,
   Highlighter,
   Languages,
+  MessageSquare,
   Palette,
   PanelBottom,
   PanelRight,
@@ -23,6 +31,7 @@ import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/pl
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { usePluginLanguagePackStore } from '@/store/plugins/localization/plugin-language-packs'
 import type { ActivePluginCommand } from '@/store/plugins/catalog/plugin-contribution-catalog'
@@ -97,6 +106,7 @@ const CONTRIBUTION_ICON: Record<PluginContributionKind, React.ReactNode> = {
   customEditors: <PenTool />,
   vmRecipes: <Server />,
   mcpServers: <Plug />,
+  chatApps: <MessageSquare />,
   newFiles: <FilePlus />,
   statusBarItems: <PanelBottom />
 }
@@ -119,11 +129,28 @@ function CommandRow({
   onOpenShortcuts: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const overrides = useAppStore((state) => state.keybindings)
-  const activeWorktreeId = useAppStore((state) => state.activeWorktreeId)
+  const overrides = useAppStoreKey('keybindings')
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const floatingWorkspaceShortcutsActive = useAppStore(selectFloatingWorkspaceShortcutsActive)
+  const workspaceBoardAvailable = useWorkspaceBoardAvailable()
   const platform = getShortcutPlatform()
   const binding = command.keybindings[0]
-  const shadowed = binding ? shadowedKeybindingTitles(binding.key, platform, overrides) : []
+  const shadowed = binding
+    ? shadowedKeybindingTitles(
+        binding.key,
+        platform,
+        overrides,
+        boardAwareInactiveActionIds(floatingWorkspaceShortcutsActive, workspaceBoardAvailable)
+      )
+    : []
+  // An alias of an inactive floating action, or of a board this profile lacks, cannot run: no Run control.
+  const runnable =
+    command.live !== undefined &&
+    !isPluginCommandInactiveFloatingWorkspaceAlias(
+      command.live,
+      floatingWorkspaceShortcutsActive
+    ) &&
+    !isPluginCommandUnavailableBoardAlias(command.live, workspaceBoardAvailable)
   const unavailableReason = command.live
     ? pluginCommandUnavailableReason(command.live, activeWorktreeId, t)
     : null
@@ -163,10 +190,10 @@ function CommandRow({
         )
       }
       trailing={
-        binding || command.live ? (
+        binding || runnable ? (
           <span className="flex items-center gap-2">
             {binding ? <ShortcutKeyCombo keys={formatKeybinding(binding.key, platform)} /> : null}
-            {command.live ? (
+            {runnable && command.live ? (
               <PluginContributionActionCommand
                 command={command.live}
                 unavailableReason={unavailableReason}
@@ -250,6 +277,7 @@ function useContributionRowActions(
       case 'customEditors':
       case 'vmRecipes':
       case 'mcpServers':
+      case 'chatApps':
       case 'statusBarItems':
         // Themes have "Use now" above; fonts are picked in Settings; the rest has nothing to try here.
         return null

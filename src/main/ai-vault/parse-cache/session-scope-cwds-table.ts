@@ -31,7 +31,7 @@ export function readScopeCwdRows(
     const chunk = paths.slice(start, start + SCOPE_LOOKUP_CHUNK)
     const marks = chunk.map(() => '?').join(',')
     for (const [table, key, cwdColumn] of [
-      ['rows', 'parsed', `CASE WHEN ${VALID_SESSION} THEN json_extract(session, '$.cwd') END`],
+      ['rows', 'parsed', "json_extract(session, '$.cwd')"],
       ['scope_cwds', 'read', 'cwd']
     ] as const) {
       if (key !== channel) {

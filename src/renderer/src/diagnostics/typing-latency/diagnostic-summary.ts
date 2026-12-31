@@ -2,8 +2,8 @@
 import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
-} from '../../../../shared/file-access/cross-platform-path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/file-access/cross-platform-path'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { getRendererAppPlatform } from '../../app-shell/platform/renderer-app-platform'
 
 export type LatencyPercentiles = {
@@ -46,7 +46,7 @@ export function typingSampleDurationMs(
   return startedAt === null ? null : Math.max(0, Math.round((stoppedAt ?? now) - startedAt))
 }
 
-export type WorktreeNestingCensus = {
+type WorktreeNestingCensus = {
   maxDepth: number
   nestedWorktrees: number
 }
@@ -61,7 +61,7 @@ function worktreeNestingKey(rawPath: string, foldPosixCase: boolean): string {
     : normalized
 }
 
-export function summarizeWorktreeNesting(
+function summarizeWorktreeNesting(
   worktrees: readonly WorktreeLike[],
   localPlatform: NodeJS.Platform = getRendererAppPlatform()
 ): WorktreeNestingCensus {
@@ -85,10 +85,21 @@ export function summarizeWorktreeNesting(
   let nestedWorktrees = 0
   for (const paths of pathsByHost.values()) {
     for (const candidate of paths) {
-      let depth = 0
-      for (const ancestor of paths) {
-        const ancestorPrefix = ancestor.endsWith('/') ? ancestor : `${ancestor}/`
-        if (ancestor !== candidate && candidate.startsWith(ancestorPrefix)) {
+      const len = candidate.length
+      // Count the POSIX root once: a UNC path's second slash yields the same `/` prefix.
+      let depth = len > 1 && candidate.charCodeAt(0) === 0x2f && paths.has('/') ? 1 : 0
+      // Walk slash-delimited ancestor prefixes in O(pathDepth) instead of O(N) per worktree.
+      for (
+        let slash = candidate.indexOf('/', 1);
+        slash !== -1 && slash < len - 1;
+        slash = candidate.indexOf('/', slash + 1)
+      ) {
+        const prefix = candidate.slice(0, slash)
+        if (prefix !== '/' && paths.has(prefix)) {
+          depth += 1
+        }
+        // Windows drive roots normalize to `c:/` (keeping the trailing slash).
+        if (slash === 2 && candidate.charCodeAt(1) === 0x3a && paths.has(candidate.slice(0, 3))) {
           depth += 1
         }
       }
@@ -115,7 +126,7 @@ export type FocusedPaneCensus = {
   statusAgentType: string | null
 }
 
-export type TypingCensusStoreView = {
+type TypingCensusStoreView = {
   worktreesByRepo?: Record<string, WorktreeLike[]> | null
   tabsByWorktree?: Record<string, unknown[]> | null
   unifiedTabsByWorktree?: Record<string, unknown[]> | null
@@ -125,7 +136,7 @@ export type TypingCensusStoreView = {
   settings?: Record<string, unknown> | null
 }
 
-export type TypingSettingsCensus = {
+type TypingSettingsCensus = {
   /** Question 1 from the field report: is auto tab-title generation on? */
   tabAutoGenerateTitle: boolean | null
   compactWorktreeCards: boolean | null

@@ -1,9 +1,11 @@
+// COMPAT(session-tabs-clients): an older desktop's whole pane tree to layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
 // Translate an older desktop’s whole pane tree to commands against owner order. Refuse structures no single command reaches while retaining title/chat updates.
 
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import {
   collectLayoutLeafIdsInOrder,
   insertLeafBeside,
+  moveLeafBeside,
   removeLayoutLeaf,
   samePanesIgnoringRatios,
   type PaneSide
@@ -11,7 +13,7 @@ import {
 import type { LayoutCommand } from '../workspace-layout-command-types'
 import type { LayoutTerminalTab, WorkspaceLayout } from '../workspace-layout-model'
 
-export type PaneLayoutTranslation = {
+type PaneLayoutTranslation = {
   /** In apply order; the runtime applies them as one change, so one update is published. */
   commands: LayoutCommand[]
   /** Refused pane changes/multiple moves produce updated:false; metadata commands still apply. */
@@ -19,7 +21,7 @@ export type PaneLayoutTranslation = {
 }
 
 /** The parsed `UpdatePaneLayout` params this translation reads. */
-export type SentPaneLayout = {
+type SentPaneLayout = {
   root: TerminalPaneLayoutNode | null
   chatLeafId?: string | null
   titlesByLeafId?: Record<string, string>
@@ -70,12 +72,7 @@ export function translateUpdatePaneLayout(
     return { commands, structureRefused: true }
   }
   commands.push({ ...on, type: 'movePane', ...move })
-  const moved = insertLeafBeside(
-    removeLayoutLeaf(current, move.leafId)!,
-    move.targetLeafId,
-    move.leafId,
-    move.side
-  )
+  const moved = moveLeafBeside(current, move.leafId, move.targetLeafId, move.side)
   if (!sameRatios(moved, sent.root)) {
     commands.push({ ...on, type: 'setPaneRatios', root: sent.root })
   }

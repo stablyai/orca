@@ -1,5 +1,6 @@
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
+import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import {
   MultiSelectList,
   SingleSelectList,
@@ -7,7 +8,7 @@ import {
 } from '@/components/github/PRFilterPickers'
 import { cn } from '@/lib/class-names'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -16,6 +17,7 @@ export type PRFilterChange = {
   assignee?: string | null
   reviewer?: { kind: 'requested' | 'reviewed-by'; login: string } | null
   labels?: string[]
+  selection?: { qualifier: 'authors' | 'labels'; value: string; selected: boolean }
   state?: 'open' | 'closed' | 'merged' | 'all'
   draft?: boolean
 }
@@ -194,8 +196,13 @@ export function SectionDetail({
           )}
           emptyText={t('auto.components.github.PRFilterSections.458ea3602b', 'No authors')}
           allowCustomValue
+          stripLeadingAt
           renderOption={(opt) => <UserOptionRow option={opt} />}
-          onChange={(next) => onSelect({ authors: next })}
+          onChange={(next, selection) =>
+            onSelect(
+              selection ? { selection: { qualifier: 'authors', ...selection } } : { authors: next }
+            )
+          }
         />
       ) : null}
       {section === 'assignee' ? (
@@ -210,6 +217,7 @@ export function SectionDetail({
           )}
           emptyText={t('auto.components.github.PRFilterSections.a00830d3f7', 'No users')}
           allowCustomValue
+          stripLeadingAt
           renderOption={(opt) => <UserOptionRow option={opt} />}
           onSelect={(value) => onSelect({ assignee: value })}
         />
@@ -225,7 +233,17 @@ export function SectionDetail({
             'Filter labels...'
           )}
           emptyText={t('auto.components.github.PRFilterSections.de26e2eb06', 'No labels')}
-          onChange={(next) => onSelect({ labels: next })}
+          renderOption={(opt) => (
+            <span className="flex min-w-0 items-center gap-2">
+              <GitHubLabelColorDot color={opt.color} />
+              <span className="truncate">{opt.primary}</span>
+            </span>
+          )}
+          onChange={(next, selection) =>
+            onSelect(
+              selection ? { selection: { qualifier: 'labels', ...selection } } : { labels: next }
+            )
+          }
         />
       ) : null}
       {section === 'reviewer' ? (
@@ -267,6 +285,7 @@ export function SectionDetail({
             )}
             emptyText={t('auto.components.github.PRFilterSections.a00830d3f7', 'No users')}
             allowCustomValue
+            stripLeadingAt
             renderOption={(opt) => <UserOptionRow option={opt} />}
             onSelect={(login) =>
               onSelect({ reviewer: login ? { kind: reviewerMode, login } : null })

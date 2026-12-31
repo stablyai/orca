@@ -4,7 +4,7 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import type {
   GitHubRepositoryIdentity as OwnerRepo,
   GitHubRepositoryIdentity as GitHubApiRepository
-} from '../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/repositories/repository-identity'
 import type { ghRepoExecOptions } from '../../repositories/github-repository-identity'
 import {
   githubHostExecOptions,
@@ -12,7 +12,7 @@ import {
 } from '../../repositories/github-repository-host'
 
 import type { GhExecOptions } from './../github-exec-scope'
-import { isNoPullRequestError } from './../gh-error-predicates'
+import { isNoPullRequestError, isRepositoryInaccessibleError } from './../gh-error-predicates'
 import {
   PR_LOOKUP_JSON_FIELDS,
   normalizePullRequestLookupData,
@@ -178,15 +178,19 @@ export async function lookupPRByBranchName(args: {
           (!args.policy || (await args.policy.accepts(data, candidate))) &&
           pullRequestMatchesHeadRepository(data, candidate, args.headRepo)
         ) {
-          return { data, dataRepo: candidate }
+          return { data, dataRepo: candidate, ...(hasPendingError ? { pendingError } : {}) }
         }
       } catch (err) {
-        if (args.headRepo) {
+        // A deleted or private upstream must not hide the review on the next candidate.
+        if (args.headRepo && !isRepositoryInaccessibleError(err)) {
           throw err
         }
         if (!hasPendingError) {
           pendingError = err
           hasPendingError = true
+        }
+        if (args.headRepo) {
+          continue
         }
         try {
           const branchData = await getRestPRForBranch(

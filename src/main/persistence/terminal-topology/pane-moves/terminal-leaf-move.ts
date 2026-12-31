@@ -1,5 +1,7 @@
 import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
 import type { SshRemotePtyLease } from '../../../../shared/remote-runtime/ssh/ssh-types'
+import { ACTIVITY_MARK_FIELDS } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import { rewriteEveryPersonsActivityMarks } from '../../../../shared/agent-status/activity-marks/every-person-activity-marks'
 import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
@@ -22,10 +24,6 @@ import {
   isTerminalOwnerPartition,
   type TerminalSessionPartition
 } from '../pane-ownership/terminal-topology-membership'
-import {
-  changedRelayKeys,
-  forgetDesktopRelayKeys
-} from '../../../../shared/workspace-session/desktop-relay-ownership'
 
 type PlannedTerminalLeafMove = {
   result: TerminalLeafMoveResult
@@ -112,6 +110,7 @@ function moveLeafInPartition(
       ? { ...tab, ptyId: remainingPtyIds[0] ?? null }
       : tab
   )
+  const movedPtyId = sourceLayout.movedPtyIdsByLeafId?.[leafId]
   const movedTitle = sourceLayout.titlesByLeafId?.[leafId]
   const terminalLayoutsByTabId = {
     ...session.terminalLayoutsByTabId,
@@ -120,6 +119,7 @@ function moveLeafInPartition(
       activeLeafId: leafId,
       expandedLeafId: null,
       ...(ptyId ? { ptyIdsByLeafId: { [leafId]: ptyId } } : {}),
+      ...(movedPtyId ? { movedPtyIdsByLeafId: { [leafId]: movedPtyId } } : {}),
       ...(movedTitle ? { titlesByLeafId: { [leafId]: movedTitle } } : {}),
       ...(sourceLayout.chatLeafId === leafId ? { chatLeafId: leafId } : {})
     }
@@ -141,13 +141,7 @@ function moveLeafInPartition(
   }
   return advanceTerminalTopologyRevision(
     {
-      ...forgetDesktopRelayKeys(
-        session,
-        changedRelayKeys(session.remoteSessionIdsByTabId, remoteSessionIdsByTabId, [
-          sourceTabId,
-          targetTabId
-        ])
-      ),
+      ...session,
       tabsByWorktree: { ...session.tabsByWorktree, [worktreeId]: [...nextTabs, targetTab] },
       terminalLayoutsByTabId,
       ...(session.remoteSessionIdsByTabId ? { remoteSessionIdsByTabId } : {}),
@@ -217,12 +211,6 @@ export function planTerminalLeafMove(
   }
 }
 
-const PANE_KEYED_UI_RECORDS = [
-  'acknowledgedAgentsByPaneKey',
-  'activityClearedAtByPaneKey',
-  'manuallyUnreadTurnsByPaneKey'
-] as const
-
 type PaneAddress = { tabId: string; leafId: string }
 
 export function rekeyPaneProfileRecords(
@@ -233,13 +221,20 @@ export function rekeyPaneProfileRecords(
   const fromPaneKey = makePaneKey(from.tabId, from.leafId)
   const toPaneKey = makePaneKey(to.tabId, to.leafId)
   const ui = state.ui
-  let nextUi: PersistedState['ui'] | undefined
-  for (const key of PANE_KEYED_UI_RECORDS) {
-    const moved = moveRecordKey(ui?.[key], fromPaneKey, toPaneKey)
-    if (ui && moved !== ui[key]) {
-      nextUi = { ...(nextUi ?? ui), [key]: moved }
-    }
-  }
+  // Every person's marks follow the pane: the owner's and each teammate's own.
+  const rekeyedUi =
+    ui &&
+    rewriteEveryPersonsActivityMarks(ui, (marks) => {
+      let next = marks
+      for (const field of ACTIVITY_MARK_FIELDS) {
+        const moved = moveRecordKey(marks[field], fromPaneKey, toPaneKey)
+        if (moved !== marks[field]) {
+          next = { ...next, [field]: moved }
+        }
+      }
+      return next
+    })
+  const nextUi = rekeyedUi !== ui ? rekeyedUi : undefined
   const leases = state.sshRemotePtyLeases ?? []
   const leasesChanged = leases.some(
     (lease) => lease.tabId === from.tabId && lease.leafId === from.leafId
@@ -256,6 +251,22 @@ export function rekeyPaneProfileRecords(
         }
       : {})
   }
+}
+
+/** A lease names its pane's workspace, which its reconnect and that workspace's removal go by. */
+export function refileSshLeases(
+  state: Pick<PersistedState, 'sshRemotePtyLeases'>,
+  paneKeys: ReadonlySet<string>,
+  worktreeId: string
+): { sshRemotePtyLeases?: SshRemotePtyLease[] } {
+  const leases = state.sshRemotePtyLeases ?? []
+  const moves = ({ tabId, leafId, worktreeId: held }: SshRemotePtyLease): boolean =>
+    held !== worktreeId && Boolean(tabId && leafId) && paneKeys.has(`${tabId}:${leafId}`)
+  return leases.some(moves)
+    ? {
+        sshRemotePtyLeases: leases.map((lease) => (moves(lease) ? { ...lease, worktreeId } : lease))
+      }
+    : {}
 }
 
 export function rekeyMovedLeafProfileRecords(

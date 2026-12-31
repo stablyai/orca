@@ -1,19 +1,47 @@
-import type { DraftPasteReadySignal } from '../../../../../../shared/agent-launch/catalog/tui-agent-config-types'
+import type { DraftPasteReadySignal } from '#shared/agent-launch/catalog/tui-agent-config-types'
 import { subscribeToPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-data-sidecar-subscriptions'
 import { replayPreHandlerPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import {
+  subscribeToRuntimeTerminalData,
+  type RemotePtyOwner
+} from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import { createDraftPasteReadyScanner } from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
+
+/** Reads a PTY's output beside xterm's own handler, starting with what arrived before the pane attached. */
+export function observePtyOutput(
+  ptyId: string,
+  onData: (data: string) => void,
+  onUnavailable: () => void,
+  owner?: RemotePtyOwner
+): () => void {
+  if (!isRemoteRuntimePtyId(ptyId)) {
+    const unsubscribe = subscribeToPtyData(ptyId, onData)
+    // Replay early buffered output to this observer without consuming xterm’s primary copy.
+    replayPreHandlerPtyData(ptyId, onData)
+    return unsubscribe
+  }
+  const controller = new AbortController()
+  void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, onData, {
+    owner,
+    signal: controller.signal,
+    onEnd: onUnavailable,
+    onError: onUnavailable,
+    onTransportClose: onUnavailable
+  }).catch(onUnavailable)
+  return () => controller.abort()
+}
 
 /** Observe without taking xterm’s primary handler; retain recent bytes because readiness markers can span chunks and the pane may attach mid-flight. */
 export function waitForAgentDraftInputReady(
   ptyId: string,
   timeoutMs: number,
-  readySignal: DraftPasteReadySignal
-): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+  readySignal: DraftPasteReadySignal,
+  owner?: RemotePtyOwner
+): Promise<boolean | null> {
+  return new Promise((resolve) => {
     let settled = false
     const scanner = createDraftPasteReadyScanner(readySignal)
     let quietTimer: number | null = null
@@ -21,7 +49,7 @@ export function waitForAgentDraftInputReady(
     let hardTimer: number | null = null
     let unsubscribe: (() => void) | null = null
 
-    const finish = (value: boolean): void => {
+    const finish = (value: boolean | null): void => {
       if (settled) {
         return
       }
@@ -63,20 +91,10 @@ export function waitForAgentDraftInputReady(
       }
     }
 
-    if (isRemoteRuntimePtyId(ptyId)) {
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData)
-        .then((remoteUnsubscribe) => {
-          if (settled) {
-            remoteUnsubscribe()
-            return
-          }
-          unsubscribe = remoteUnsubscribe
-        })
-        .catch(() => finish(false))
-    } else {
-      unsubscribe = subscribeToPtyData(ptyId, observeData)
-      // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.
-      replayPreHandlerPtyData(ptyId, observeData)
+    // Only a timeout permits a blind paste. A refused or lost observer cannot vouch for the PTY.
+    unsubscribe = observePtyOutput(ptyId, observeData, () => finish(null), owner)
+    if (settled) {
+      unsubscribe()
     }
 
     if (!settled) {

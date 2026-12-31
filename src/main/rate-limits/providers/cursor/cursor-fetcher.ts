@@ -1,172 +1,82 @@
-import { createHash } from 'node:crypto'
-import { getMainHttpClient } from '../../../network/http-client'
+import { cookieLimitReader } from '../../cookie-limit-reader'
 import type {
   ProviderRateLimits,
-  UsageRateLimitSource
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
+  RateLimitWindow
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   readCursorAuthSession,
   type CursorAuthReadResult,
   type CursorAuthSession
 } from './cursor-auth'
-import { cursorSessionCookie, isCursorSessionTokenExpired } from './cursor-session-token'
+import {
+  clearRejectedCursorTokens,
+  forgetRejectedCursorToken,
+  isCursorSessionTokenExpired,
+  isCursorTokenRejected,
+  rememberRejectedCursorToken
+} from './cursor-session-token'
 import {
   mapCursorCurrentPeriodUsage,
   type CursorCurrentPeriodUsage,
   mapCursorLegacyRequestQuota,
+  mapCursorUsageStatus,
   mapCursorUsageSummary,
   parseCursorUsageSummary
 } from './cursor-usage-mapping'
-import { CURSOR_ON_DEMAND_BUCKET_NAME } from '../../../../shared/agent-usage/rate-limits/cursor-usage-buckets'
-import { parseUsageRetryAfterMs } from '../usage-retry-after'
+import { CURSOR_ON_DEMAND_BUCKET_NAME } from '#shared/agent-usage/rate-limits/cursor-usage-buckets'
+import {
+  CURSOR_DASHBOARD_ORIGIN,
+  CURSOR_EXPIRED_MESSAGE,
+  CURSOR_SIGNED_OUT_MESSAGE,
+  cursorAccountFingerprint,
+  cursorUsageSource,
+  fetchCursorDashboardJson,
+  makeCursorRateLimitResult,
+  type CursorUsageSession,
+  type CursorDashboardJsonOutcome
+} from './cursor-request-session'
 
-const DASHBOARD_ORIGIN = 'https://cursor.com'
-const USAGE_SUMMARY_URL = `${DASHBOARD_ORIGIN}/api/usage-summary`
-const CURRENT_PERIOD_USAGE_URL = `${DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
-const LEGACY_USAGE_URL = `${DASHBOARD_ORIGIN}/api/usage`
-const API_TIMEOUT_MS = 10_000
+const USAGE_SUMMARY_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage-summary`
+const USAGE_STATUS_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/v2/usage-status?scope=user`
+const CURRENT_PERIOD_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/dashboard/get-current-period-usage`
+const LEGACY_USAGE_URL = `${CURSOR_DASHBOARD_ORIGIN}/api/usage`
 // Shorter than any monthly billing cycle (28-31 days), e.g. a weekly Premium seat.
 const SUB_MONTHLY_PERIOD_MINUTES = 27 * 24 * 60
-
-const SIGNED_OUT_MESSAGE =
-  'No Cursor sign-in on this computer — sign in with Cursor IDE or `cursor-agent login`'
-const EXPIRED_MESSAGE = 'Cursor sign-in expired — run `cursor-agent login` again'
-
-function usageSource(session: CursorAuthSession): UsageRateLimitSource {
-  return session.source === 'desktop' ? 'web' : 'cli'
-}
-
-/** Hash the account subject: renderer/mobile snapshots only need equality, not the raw identifier. */
-function accountFingerprint(session: CursorAuthSession): string {
-  return createHash('sha256').update(session.token.subject).digest('hex').slice(0, 12)
-}
-
-function result(
-  status: ProviderRateLimits['status'],
-  error: string | null,
-  extra: Partial<ProviderRateLimits> = {}
-): ProviderRateLimits {
-  return {
-    provider: 'cursor',
-    session: null,
-    weekly: null,
-    updatedAt: Date.now(),
-    error,
-    status,
-    ...extra
-  }
-}
-
-/** Match dashboard CSRF origin headers; bare session cookies receive 403. */
-function requestHeaders(session: CursorAuthSession): Record<string, string> {
-  return {
-    Cookie: cursorSessionCookie(session.token),
-    Accept: 'application/json',
-    Origin: DASHBOARD_ORIGIN,
-    Referer: `${DASHBOARD_ORIGIN}/dashboard`
-  }
-}
-
-type FetchOutcome =
-  | { kind: 'data'; data: unknown }
-  | { kind: 'result'; result: ProviderRateLimits; httpStatus?: number }
-
-async function fetchDashboardJson(
-  url: string,
-  session: CursorAuthSession,
-  signal?: AbortSignal,
-  method: 'GET' | 'POST' = 'GET'
-): Promise<FetchOutcome> {
-  const source = usageSource(session)
-  // Even failed refreshes need account provenance so switching accounts can discard stale quota.
-  const provenance = accountFingerprint(session)
-  const res = await getMainHttpClient().fetch(url, {
-    // Keep dashboard redirects visible without forwarding session credentials.
-    redirect: 'manual',
-    // The selected account's Cookie must not be replaced by Electron's session jar.
-    credentials: 'omit',
-    headers: {
-      ...requestHeaders(session),
-      ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {})
-    },
-    ...(method === 'POST' ? { method, body: '{}' } : {}),
-    signal: abortSignalWithTimeout(signal, API_TIMEOUT_MS)
-  })
-  if (res.status === 401) {
-    return {
-      kind: 'result',
-      result: result('error', EXPIRED_MESSAGE, {
-        usageMetadata: {
-          source,
-          credentialSource: session.source,
-          authProvenance: provenance,
-          failureKind: 'stale-token'
-        }
-      })
-    }
-  }
-  if (res.status === 429) {
-    const nowMs = Date.now()
-    const retryAfterMs = parseUsageRetryAfterMs(res.headers.get('retry-after'), nowMs)
-    return {
-      kind: 'result',
-      result: result('error', 'Cursor usage is rate limited right now', {
-        usageMetadata: {
-          source,
-          credentialSource: session.source,
-          authProvenance: provenance,
-          failureKind: 'rate-limited',
-          ...(retryAfterMs !== null ? { retryAtMs: nowMs + retryAfterMs } : {})
-        }
-      })
-    }
-  }
-  if (!res.ok) {
-    return {
-      kind: 'result',
-      httpStatus: res.status,
-      result: result('error', `Cursor usage request failed (HTTP ${res.status})`, {
-        usageMetadata: {
-          source,
-          credentialSource: session.source,
-          authProvenance: provenance,
-          failureKind: 'server'
-        }
-      })
-    }
-  }
-  try {
-    return { kind: 'data', data: await res.json() }
-  } catch {
-    return {
-      kind: 'result',
-      result: result('error', 'Cursor usage response could not be parsed', {
-        usageMetadata: {
-          source,
-          credentialSource: session.source,
-          authProvenance: provenance,
-          failureKind: 'parse'
-        }
-      })
-    }
-  }
-}
+// Bounded across the 3 credential sources (keychain, CLI auth file, IDE desktop DB).
+const MAX_AUTH_FALLBACK_ATTEMPTS = 3
 
 type CurrentPeriodOutcome =
   | { kind: 'usage'; usage: CursorCurrentPeriodUsage }
   | { kind: 'result'; result: ProviderRateLimits }
   | { kind: 'summary' }
 
-/** Unified plans use the period; other plans use it only for sub-monthly billing. */
+function hasNonZeroUsage(usage: {
+  monthly: { usedPercent: number } | null
+  buckets: readonly { usedPercent: number }[]
+}): boolean {
+  return (
+    (usage.monthly !== null && usage.monthly.usedPercent > 0) ||
+    usage.buckets.some((bucket) => bucket.usedPercent > 0)
+  )
+}
+
+/** Unified plans always use current-period usage; other plans use it for sub-monthly cycles or when summary reports 0%. */
 async function fetchCurrentPeriodUsage(
-  session: CursorAuthSession,
+  session: CursorUsageSession,
   signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined,
   unified: boolean
 ): Promise<CurrentPeriodOutcome> {
-  let current: FetchOutcome
+  let current: CursorDashboardJsonOutcome
   try {
-    current = await fetchDashboardJson(CURRENT_PERIOD_USAGE_URL, session, signal, 'POST')
+    current = await fetchCursorDashboardJson(
+      CURRENT_PERIOD_USAGE_URL,
+      session,
+      signal,
+      networkProxySettings,
+      'POST'
+    )
   } catch (error) {
     if (unified) {
       throw error
@@ -181,29 +91,57 @@ async function fetchCurrentPeriodUsage(
     return unified && !retired ? { kind: 'result', result: current.result } : { kind: 'summary' }
   }
   const usage = mapCursorCurrentPeriodUsage(current.data)
-  return usage && (unified || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES)
+  return usage &&
+    (unified || usage.periodMinutes < SUB_MONTHLY_PERIOD_MINUTES || hasNonZeroUsage(usage))
     ? { kind: 'usage', usage }
     : { kind: 'summary' }
 }
 
+/** usage-summary's `overall` pool can lag the dashboard by days (#89159); any unusable reply keeps it. */
+async function fetchTeamMonthlyUsage(
+  session: CursorUsageSession,
+  signal: AbortSignal | undefined,
+  networkProxySettings: NetworkProxySettings | undefined,
+  summaryMonthly: RateLimitWindow
+): Promise<RateLimitWindow> {
+  try {
+    const status = await fetchCursorDashboardJson(
+      USAGE_STATUS_URL,
+      session,
+      signal,
+      networkProxySettings
+    )
+    return (
+      (status.kind === 'data'
+        ? mapCursorUsageStatus(status.data, summaryMonthly, Date.now())
+        : null) ?? summaryMonthly
+    )
+  } catch {
+    return summaryMonthly
+  }
+}
+
 function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits | null {
   if (readResult.status === 'missing') {
-    return result('unavailable', SIGNED_OUT_MESSAGE, {
+    return makeCursorRateLimitResult('unavailable', CURSOR_SIGNED_OUT_MESSAGE, {
       usageMetadata: { failureKind: 'missing-credentials' }
     })
   }
   if (readResult.status === 'error') {
-    return result('error', readResult.error, {
-      usageMetadata: { failureKind: 'missing-credentials' }
+    return makeCursorRateLimitResult('error', readResult.error, {
+      usageMetadata: { failureKind: readResult.failureKind ?? 'missing-credentials' }
     })
   }
-  // Orca reads tokens only; report expiry and let cursor-agent refresh on next use.
-  if (isCursorSessionTokenExpired(readResult.session.token)) {
-    return result('error', EXPIRED_MESSAGE, {
+  // Orca reads tokens only; report expiry (or cached 401 rejection) and let cursor-agent or Cursor IDE refresh.
+  if (
+    isCursorSessionTokenExpired(readResult.session.token) ||
+    isCursorTokenRejected(readResult.session.token.raw)
+  ) {
+    return makeCursorRateLimitResult('error', CURSOR_EXPIRED_MESSAGE, {
       usageMetadata: {
-        source: usageSource(readResult.session),
+        source: cursorUsageSource(readResult.session),
         credentialSource: readResult.session.source,
-        authProvenance: accountFingerprint(readResult.session),
+        authProvenance: cursorAccountFingerprint(readResult.session),
         failureKind: 'stale-token'
       }
     })
@@ -211,47 +149,150 @@ function credentialFailure(readResult: CursorAuthReadResult): ProviderRateLimits
   return null
 }
 
+async function fetchWithAuthFallback(
+  sessionRef: { current: CursorAuthSession },
+  options: {
+    signal?: AbortSignal
+    networkProxySettings?: NetworkProxySettings
+  }
+): Promise<ProviderRateLimits> {
+  const initialSession = sessionRef.current
+  const triedTokens = new Set<string>()
+  let firstRejected: ProviderRateLimits | null = null
+
+  for (let attempt = 0; attempt < MAX_AUTH_FALLBACK_ATTEMPTS; attempt += 1) {
+    const session = sessionRef.current
+    triedTokens.add(session.token.raw)
+    const { result, summary } = cookieLimitReader
+      ? await cookieLimitReader(
+          {
+            provider: 'cursor',
+            source: session.source,
+            token: session.token,
+            proxy: options.networkProxySettings
+          },
+          options.signal
+        )
+      : await fetchCursorSessionLimits(session, options)
+    if (summary !== 'rejected' || options.signal?.aborted) {
+      if (summary === 'accepted') {
+        forgetRejectedCursorToken(session.token.raw)
+      }
+      return result
+    }
+    rememberRejectedCursorToken(session.token.raw)
+    firstRejected ??= result
+    if (attempt + 1 >= MAX_AUTH_FALLBACK_ATTEMPTS) {
+      sessionRef.current = initialSession
+      return firstRejected
+    }
+    // Fallback reads never re-prompt keyring/Keychain: the initial read already retried on force.
+    const fallback = await readCursorAuthSession({
+      retryLinuxKeyringError: false,
+      excludeTokens: triedTokens
+    })
+    if (
+      fallback.status !== 'ok' ||
+      isCursorSessionTokenExpired(fallback.session.token) ||
+      isCursorTokenRejected(fallback.session.token.raw) ||
+      triedTokens.has(fallback.session.token.raw)
+    ) {
+      sessionRef.current = initialSession
+      return firstRejected
+    }
+    sessionRef.current = fallback.session
+  }
+  sessionRef.current = initialSession
+  return firstRejected ?? makeCursorRateLimitResult('error', CURSOR_EXPIRED_MESSAGE)
+}
+
 /** Read Cursor allowance without running login or writing credentials. */
 export async function fetchCursorRateLimits(
-  options: { signal?: AbortSignal; authReadResult?: CursorAuthReadResult } = {}
+  options: {
+    signal?: AbortSignal
+    authReadResult?: CursorAuthReadResult
+    onSessionFallback?: (session: CursorAuthSession) => void
+    networkProxySettings?: NetworkProxySettings
+    retryLinuxKeyringError?: boolean
+  } = {}
 ): Promise<ProviderRateLimits> {
-  const readResult = options.authReadResult ?? (await readCursorAuthSession())
+  if (options.retryLinuxKeyringError) {
+    clearRejectedCursorTokens()
+  }
+  const readResult =
+    options.authReadResult ??
+    (await readCursorAuthSession({ retryLinuxKeyringError: options.retryLinuxKeyringError }))
   const failure = credentialFailure(readResult)
   if (failure || readResult.status !== 'ok') {
-    return failure ?? result('unavailable', SIGNED_OUT_MESSAGE)
-  }
-  const session = readResult.session
-  const source = usageSource(session)
-  const metadata = {
-    source,
-    credentialSource: session.source,
-    authProvenance: accountFingerprint(session)
+    return failure ?? makeCursorRateLimitResult('unavailable', CURSOR_SIGNED_OUT_MESSAGE)
   }
 
+  const sessionRef = { current: readResult.session }
   try {
-    const outcome = await fetchDashboardJson(USAGE_SUMMARY_URL, session, options.signal)
-    if (outcome.kind === 'result') {
-      return outcome.result
+    return await fetchWithAuthFallback(sessionRef, options)
+  } catch {
+    const activeSession = sessionRef.current
+    return makeCursorRateLimitResult('error', 'Cursor usage request failed', {
+      usageMetadata: {
+        source: cursorUsageSource(activeSession),
+        credentialSource: activeSession.source,
+        authProvenance: cursorAccountFingerprint(activeSession),
+        failureKind: 'network'
+      }
+    })
+  } finally {
+    if (sessionRef.current !== readResult.session) {
+      options.onSessionFallback?.(sessionRef.current)
     }
-    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(outcome.data))
+  }
+}
+
+export async function fetchCursorSessionLimits(
+  activeSession: CursorUsageSession,
+  options: { signal?: AbortSignal; networkProxySettings?: NetworkProxySettings }
+): Promise<{ result: ProviderRateLimits; summary: 'accepted' | 'rejected' | 'failed' }> {
+  const outcome = await fetchCursorDashboardJson(
+    USAGE_SUMMARY_URL,
+    activeSession,
+    options.signal,
+    options.networkProxySettings
+  )
+  if (outcome.kind === 'result') {
+    return { result: outcome.result, summary: outcome.httpStatus === 401 ? 'rejected' : 'failed' }
+  }
+  return { result: await mapSummary(outcome.data), summary: 'accepted' }
+
+  async function mapSummary(data: unknown): Promise<ProviderRateLimits> {
+    const source = cursorUsageSource(activeSession)
+    const metadata = {
+      source,
+      credentialSource: activeSession.source,
+      authProvenance: cursorAccountFingerprint(activeSession)
+    }
+    const mapped = mapCursorUsageSummary(parseCursorUsageSummary(data))
 
     const unified = mapped.planType?.startsWith('unified_') === true
     const planPools = mapped.buckets.filter(
       (bucket) => bucket.name !== CURSOR_ON_DEMAND_BUCKET_NAME
     )
-    // Weekly plans can leave obsolete monthly zeros; probe idle finite pools while retaining unlimited plans' no-bar result.
-    const summaryPoolsIdle =
+    // Weekly/new plans can leave obsolete monthly zeros in usage-summary; probe current-period usage when all plan usage is 0%.
+    const summaryIdle =
       !mapped.isUnlimited &&
-      planPools.length > 0 &&
-      planPools.every((bucket) => bucket.usedPercent === 0)
-    if (unified || summaryPoolsIdle) {
-      const current = await fetchCurrentPeriodUsage(session, options.signal, unified)
+      (mapped.monthly !== null || planPools.length > 0) &&
+      !hasNonZeroUsage({ monthly: mapped.monthly, buckets: planPools })
+    if (unified || summaryIdle) {
+      const current = await fetchCurrentPeriodUsage(
+        activeSession,
+        options.signal,
+        options.networkProxySettings,
+        unified
+      )
       if (current.kind === 'result') {
         return current.result
       }
       if (current.kind === 'usage') {
         const period = current.usage
-        return result('ok', null, {
+        return makeCursorRateLimitResult('ok', null, {
           ...(period.monthly ? { monthly: period.monthly } : {}),
           buckets: [
             ...period.buckets,
@@ -265,11 +306,23 @@ export async function fetchCursorRateLimits(
 
     // Unlimited plans retain account/plan identity without a misleading quota bar.
     if (mapped.isUnlimited) {
-      return result('ok', null, { planType: mapped.planType, usageMetadata: metadata })
+      return makeCursorRateLimitResult('ok', null, {
+        planType: mapped.planType,
+        usageMetadata: metadata
+      })
     }
     if (mapped.monthly || mapped.buckets.length > 0) {
-      return result('ok', null, {
-        ...(mapped.monthly ? { monthly: mapped.monthly } : {}),
+      const monthly =
+        mapped.monthly && mapped.isTeamOverall
+          ? await fetchTeamMonthlyUsage(
+              activeSession,
+              options.signal,
+              options.networkProxySettings,
+              mapped.monthly
+            )
+          : mapped.monthly
+      return makeCursorRateLimitResult('ok', null, {
+        ...(monthly ? { monthly } : {}),
         ...(mapped.buckets.length > 0 ? { buckets: mapped.buckets } : {}),
         planType: mapped.planType,
         usageMetadata: metadata
@@ -277,17 +330,18 @@ export async function fetchCursorRateLimits(
     }
 
     // Older request-quota plans lack individualUsage; try per-model quotas before declaring no allowance.
-    const legacy = await fetchDashboardJson(
-      `${LEGACY_USAGE_URL}?user=${encodeURIComponent(session.token.subject)}`,
-      session,
-      options.signal
+    const legacy = await fetchCursorDashboardJson(
+      `${LEGACY_USAGE_URL}?user=${encodeURIComponent(activeSession.token.subject)}`,
+      activeSession,
+      options.signal,
+      options.networkProxySettings
     )
     if (legacy.kind === 'result') {
       return legacy.result
     }
     const legacyWindow = mapCursorLegacyRequestQuota(legacy.data)
     if (legacyWindow) {
-      return result('ok', null, {
+      return makeCursorRateLimitResult('ok', null, {
         monthly: legacyWindow,
         planType: mapped.planType,
         usageMetadata: metadata
@@ -295,13 +349,13 @@ export async function fetchCursorRateLimits(
     }
 
     // Successful allowance-free plans are unavailable, not permanently failing; hide their bar.
-    return result('unavailable', 'Cursor reported no usage allowance for this account', {
-      planType: mapped.planType,
-      usageMetadata: { ...metadata, failureKind: 'usage-unavailable' }
-    })
-  } catch {
-    return result('error', 'Cursor usage request failed', {
-      usageMetadata: { ...metadata, failureKind: 'network' }
-    })
+    return makeCursorRateLimitResult(
+      'unavailable',
+      'Cursor reported no usage allowance for this account',
+      {
+        planType: mapped.planType,
+        usageMetadata: { ...metadata, failureKind: 'usage-unavailable' }
+      }
+    )
   }
 }

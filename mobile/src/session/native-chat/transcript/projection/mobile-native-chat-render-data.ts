@@ -5,12 +5,16 @@ import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/nati
 import { isRootAgentJournalItem } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-producer'
 import { stripNoiseMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-noise'
 import { nativeChatStreamingMessage } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
+import { isAgentSessionReplyBoundary } from '../../../../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isWordlessProviderFrameMessage } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import {
   foldToolMessages,
   isUndrawnProviderFrameMessage
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-fold'
-import { projectNativeChatTaskListFrames } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
+import {
+  isTaskListControlFrameMessage,
+  projectNativeChatTaskListFrames
+} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { foldSubagentItems } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import { prepareNativeChatMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-preparation'
 import {
@@ -18,6 +22,7 @@ import {
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
 import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+import type { MobileNativeChatOwnInputs } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileNativeChatStatus } from '../../status/mobile-native-chat-session-status'
 import { orderNativeChatDisplayMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-order'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -52,6 +57,9 @@ function mobileNativeChatEmptyStateCopy(
   }
 }
 
+/** An empty chat's copy, and the agent whose mark heads a new chat. */
+type MobileNativeChatEmptyState = NativeChatEmptyStateCopy & { agent?: string }
+
 export function mobileNativeChatEmptyState(
   status: MobileNativeChatStatus,
   agent: string | null | undefined,
@@ -60,19 +68,24 @@ export function mobileNativeChatEmptyState(
   sessionLive = false,
   /** A sent /clear hid the old rows: a blank list until its divider lands, not new-chat copy. */
   clearing = false
-): NativeChatEmptyStateCopy | null {
+): MobileNativeChatEmptyState | null {
   const agentLabel = agent
     ? formatAgentTypeLabel(agent)
     : t('session.nativeChatRenderData.defaultAgentLabel', 'the agent')
+  // A new chat shows who it is with.
+  const newChat = () => ({
+    ...mobileNativeChatEmptyStateCopy('empty', agentLabel, t),
+    agent: agent ?? undefined
+  })
   switch (status) {
-    // Missing history may mean new or unreadable; promise neither in the waiting copy.
+    // Agents like Codex report no session id until the first prompt; greet as a new chat like desktop.
     case 'waiting-session':
-      return mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
+      return newChat()
     // A session the running agent just reported has no file until its first prompt.
     case 'awaiting-transcript':
-      return mobileNativeChatEmptyStateCopy(sessionLive ? 'empty' : 'notFound', agentLabel, t)
+      return sessionLive ? newChat() : mobileNativeChatEmptyStateCopy('notFound', agentLabel, t)
     case 'ready':
-      return clearing ? null : mobileNativeChatEmptyStateCopy('empty', agentLabel, t)
+      return clearing ? null : newChat()
     case 'error': {
       const copy = mobileNativeChatEmptyStateCopy('error', agentLabel, t)
       return error ? { ...copy, subtitle: describeLoadError(error, t).message } : copy
@@ -88,6 +101,8 @@ export type MobileNativeChatPendingItem = {
   images?: string[]
   sentAt?: number
   pendingSend?: NativeChatMessage['pendingSend']
+  /** Refused: it belongs to no turn until it is sent again with these. */
+  resend?: MobileNativeChatOwnInputs
 }
 
 export function foldMobileNativeChatMessages(
@@ -105,7 +120,7 @@ export function isMobileNativeChatSource(message: NativeChatMessage): boolean {
   return isRootAgentJournalItem(message) && !isUndrawnProviderFrameMessage(message)
 }
 
-export function prepareMobileNativeChatMessages(
+function prepareMobileNativeChatMessages(
   messages: readonly NativeChatMessage[],
   agent: AgentType,
   recordSource?: (message: NativeChatMessage, visible: boolean) => void
@@ -125,7 +140,11 @@ export function finishMobileNativeChatMessages(
 ): NativeChatMessage[] {
   // Plan frames must not consume another call's result.
   return projectNativeChatTaskListFrames(stripNoiseMessages(messages)).filter(
-    (message) => !isWordlessProviderFrameMessage(message)
+    // Reply boundaries and plan-clearing frames draw nothing but govern turn folding and task state.
+    (message) =>
+      !isWordlessProviderFrameMessage(message) ||
+      isAgentSessionReplyBoundary(message) ||
+      isTaskListControlFrameMessage(message)
   )
 }
 
@@ -174,6 +193,7 @@ export function buildMobileNativeChatTransientData({
       ],
       timestamp: item.sentAt ?? null,
       pendingSend: item.pendingSend ?? 'active',
+      ...(item.resend ? { unsent: true as const } : {}),
       source: 'transcript'
     })
   }

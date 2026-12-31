@@ -5,6 +5,12 @@ import {
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import {
+  HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG,
+  HAS_ANTIGRAVITY_MODE_FLAG,
+  HAS_ANTIGRAVITY_SETTINGS_FLAG,
+  prepareAntigravityTextTaskPolicy
+} from './source-control-antigravity-policy'
 import { prepareKimiTextTaskPolicy } from './source-control-kimi-policy'
 import { z } from 'zod'
 import { findOptionOccurrence } from '../../../shared/cli/command-option-occurrence'
@@ -65,11 +71,14 @@ async function recipeFile(
 }
 
 function dshPolicy(
-  plan: CommitMessagePlan<GenerationArgument>
+  plan: CommitMessagePlan<GenerationArgument>,
+  toolFree: boolean
 ): CommitMessagePlan<GenerationArgument> {
-  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(exec => exec.name === 'read' ? undefined : 'This text task permits only file reads')\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
+  const guard = toolFree
+    ? "() => 'This text task permits no tools'"
+    : "exec => exec.name === 'read' ? undefined : 'This text task permits only file reads'"
+  const plugin = `export const inject = ['tools']\nexport function apply(ctx) {\n  ctx.tools.guard(${guard})\n  ctx.provide('orcaTextReadPolicy', Object.freeze({}))\n}\n`
   const patch = JSON.stringify([
-    { id: 'tools', config: { mode: 'native' } },
     {
       insert: [{ id: 'orca-text-read-policy', name: `${TEXT_TASK_DIRECTORY}/text-task-policy.mjs` }]
     },
@@ -123,11 +132,33 @@ export function prepareSourceControlReadOnlyPlan(input: {
   async function prepare(): Promise<CommitMessagePlan<GenerationArgument>> {
     const { plan, target, signal } = input
     const naming = input.operation === 'conversation-name'
+    const toolFree = plan.toolFree === true || input.operation === 'dictation-cleanup'
     if (isNamingOnlyTextAgent(input.agentId)) {
       if (naming) {
         return plan
       }
       throw new Error('The agent cannot apply the text task tool policy')
+    }
+    if (input.agentId === 'antigravity') {
+      const help = await probe([...(plan.policyProbeArgs ?? []), '--help'])
+      const helpTexts = [help.stdout, help.stderr]
+      if (!helpTexts.some((text) => HAS_ANTIGRAVITY_SETTINGS_FLAG.test(text))) {
+        if (naming && !toolFree) {
+          return plan
+        }
+        throw new Error('The agent cannot apply session-only text task settings')
+      }
+      return prepareAntigravityTextTaskPolicy(
+        plan,
+        (file) => recipeFile(file, target, signal, plan.env),
+        {
+          toolFree,
+          supportsMode: helpTexts.some((text) => HAS_ANTIGRAVITY_MODE_FLAG.test(text)),
+          supportsDisableSlashCommands: helpTexts.some((text) =>
+            HAS_ANTIGRAVITY_DISABLE_SLASH_COMMANDS_FLAG.test(text)
+          )
+        }
+      )
     }
     if (input.agentId === 'kimi') {
       const selected = findOptionOccurrence(
@@ -147,7 +178,7 @@ export function prepareSourceControlReadOnlyPlan(input: {
       return prepareKimiTextTaskPolicy(plan, (file) => recipeFile(file, target, signal, plan.env))
     }
     if (input.agentId === 'dsh') {
-      return dshPolicy(plan)
+      return dshPolicy(plan, toolFree)
     }
     if (input.agentId !== 'codex') {
       return plan

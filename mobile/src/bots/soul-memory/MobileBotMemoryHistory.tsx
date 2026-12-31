@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import {
   ChevronDown,
-  ChevronUp,
   Minus,
   Pencil,
   Plus,
@@ -11,14 +10,14 @@ import {
   Sparkles,
   type LucideIcon
 } from 'lucide-react-native'
-import type { BotMemoryHistoryView } from '../../../../src/shared/bots/bot-memory-history'
+import type { BotMemoryHistoryView } from '#shared/bots/soul-memory/bot-memory-history'
 import {
   botMemoryHistoryAuthor,
   botMemoryHistoryKind,
   botMemoryHistoryLine,
   botMemoryHistorySummary,
   type BotMemoryHistoryKind
-} from '../../../../src/shared/bots/bot-memory-history-copy'
+} from '#shared/bots/soul-memory/bot-memory-history-copy'
 import {
   LIST_LEADING_INSET,
   LIST_ROW_PADDING,
@@ -32,10 +31,12 @@ import { SettingsNote } from '../../settings/settings-screen-frame'
 import { radii, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botMemoryHistory, botMemoryUndo } from './bot-memory-operations'
 import type { MemoryActions } from './MobileBotMemory'
+import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -80,7 +81,6 @@ function HistoryRow(props: {
     hour: 'numeric',
     minute: '2-digit'
   }).format(row.at)
-  const Chevron = props.open ? ChevronUp : ChevronDown
   // The desktop's tidy-up line explains Undo; on a phone row the name is enough.
   const author =
     row.by.kind === 'tidy-up' && row.undoable
@@ -98,7 +98,11 @@ function HistoryRow(props: {
         wrapTitle
         subtitle={`${author} · ${time}`}
         subtitleLines={2}
-        accessory={<Chevron size={16} color={colors.textMuted} strokeWidth={2.2} />}
+        accessory={
+          <DisclosureChevron expanded={props.open} collapsedDeg={0} expandedDeg={180}>
+            <ChevronDown size={16} color={colors.textMuted} strokeWidth={2.2} />
+          </DisclosureChevron>
+        }
         onPress={props.onToggle}
       />
       {props.open ? (
@@ -146,33 +150,34 @@ export function MobileBotMemoryHistory(props: {
   const [loaded, setLoaded] = useState<{ rows: BotMemoryHistoryView[]; now: Date } | null>(null)
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
+  // An Undo writes a row even when the file it reads back is byte for byte the same.
+  const [undone, setUndone] = useState(0)
   useEffect(() => {
     if (!client) {
       return
     }
-    let live = true
-    botMemoryHistory
-      .request(client, { botId })
+    const reading = new AbortController()
+    const { signal } = reading
+    readAcrossReconnect(client, () => botMemoryHistory.request(client, { botId }), signal)
       .then((reply) => botMemoryHistory.interpret(reply).rows)
       .then(
         (rows) => {
-          if (live) {
+          if (!signal.aborted) {
             setLoaded({ rows, now: new Date() })
             setFailed(false)
           }
         },
-        () => live && setFailed(true)
+        () => signal.aborted || setFailed(true)
       )
-    return () => {
-      live = false
-    }
-  }, [client, botId, version])
+    return () => reading.abort()
+  }, [client, botId, version, undone])
 
   const undo = (id: string) =>
     props.actions.run(async (rpc) => {
       const reply = botMemoryUndo.interpret(
         await botMemoryUndo.request(rpc, { botId, id }, { failWhenDisconnected: true })
       )
+      setUndone((count) => count + 1)
       if (!reply.undone) {
         props.actions.showToast(
           t(

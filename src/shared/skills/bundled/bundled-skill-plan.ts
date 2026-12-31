@@ -6,7 +6,7 @@ import {
 } from '../installation/skill-install-providers'
 
 // Frozen per capability version: a client renders a value it does not know as "Needs attention".
-export const BUNDLED_SKILL_OP_KINDS = Object.freeze([
+const BUNDLED_SKILL_OP_KINDS = Object.freeze([
   'keep',
   'write',
   'update',
@@ -22,7 +22,7 @@ export function isBundledSkillOpKind(value: string): value is BundledSkillOpKind
   return BUNDLED_SKILL_OP_KINDS.some((kind) => kind === value)
 }
 
-export const BUNDLED_SKILL_LEAVE_REASONS = Object.freeze([
+const BUNDLED_SKILL_LEAVE_REASONS = Object.freeze([
   'edited',
   /** A copy another Orca build (newer, or a dev build) installed; its bytes are unknown here. */
   'other-build',
@@ -38,13 +38,8 @@ export function isBundledSkillLeaveReason(value: string): value is BundledSkillL
   return BUNDLED_SKILL_LEAVE_REASONS.some((reason) => reason === value)
 }
 
-export const BUNDLED_SKILL_OP_STATUSES = Object.freeze([
-  'done',
-  'changed',
-  'skipped',
-  'failed'
-] as const)
-export type BundledSkillOpStatus = (typeof BUNDLED_SKILL_OP_STATUSES)[number]
+const BUNDLED_SKILL_OP_STATUSES = Object.freeze(['done', 'changed', 'skipped', 'failed'] as const)
+type BundledSkillOpStatus = (typeof BUNDLED_SKILL_OP_STATUSES)[number]
 
 /** What a path held when planned; execute refuses to act once it differs. */
 export type BundledSkillObserved =
@@ -185,8 +180,6 @@ export const BundledSkillExecuteRequestSchema = lazyZodSchema(() =>
     request: BundledSkillPlanRequestSchema
   })
 )
-export type BundledSkillExecuteRequest = z.infer<typeof BundledSkillExecuteRequestSchema>
-
 /** Silently updates only hash-verified Orca copies of the named installed skills; never writes elsewhere. */
 export const BundledSkillAutoUpdateRequestSchema = lazyZodSchema(() =>
   z.strictObject({
@@ -200,14 +193,18 @@ export const BundledSkillAutoUpdateRequestSchema = lazyZodSchema(() =>
   })
 )
 export type BundledSkillAutoUpdateRequest = z.infer<typeof BundledSkillAutoUpdateRequestSchema>
+const SkillInstallProviderIdSchema = lazyZodSchema(() =>
+  z.custom<SkillInstallProviderId>(
+    (value) => typeof value === 'string' && isSkillInstallProviderId(value)
+  )
+)
 // Desktop IPC may target a chat provider without a CLI on PATH; the remote v1 schema stays frozen.
 export const LocalBundledSkillPlanRequestSchema = lazyZodSchema(() =>
   BundledSkillPlanRequestSchema.extend({
-    agent: z
-      .custom<SkillInstallProviderId>(
-        (value) => typeof value === 'string' && isSkillInstallProviderId(value)
-      )
-      .optional()
+    /** Plan for this agent only. */
+    agent: SkillInstallProviderIdSchema.optional(),
+    /** Plan for the detected agents plus this one. */
+    includeAgent: SkillInstallProviderIdSchema.optional()
   })
 )
 export type LocalBundledSkillPlanRequest = z.infer<typeof LocalBundledSkillPlanRequestSchema>

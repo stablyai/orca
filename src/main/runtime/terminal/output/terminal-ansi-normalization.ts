@@ -1,9 +1,9 @@
 import { MAX_TAIL_PENDING_ANSI_CHARS } from './tail/terminal-tail-limits'
 import {
   classifyTerminalEscapeIntroducer,
-  type TerminalEscapeIntroducer
-} from '../../../../shared/terminal/protocol/escape/terminal-escape-introducer'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+  findTerminalEscapeSequenceEnd
+} from '#shared/terminal/protocol/escape/terminal-escape-introducer'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 export function parseAnsiControlSequence(
   value: string,
@@ -39,38 +39,59 @@ function parseTerminalCsiAtEnd(value: string, escapeIndex: number, endIndex: num
   }
 }
 
-/** The index of the sequence's last code unit, or -1 when the input ends first. */
-function findTerminalEscapeSequenceEnd(
-  value: string,
-  escapeIndex: number,
-  introducer: TerminalEscapeIntroducer
-): number {
-  if (introducer === 'csi') {
-    for (let index = escapeIndex + 2; index < value.length; index += 1) {
-      const code = value.charCodeAt(index)
-      if (code >= 0x40 && code <= 0x7e) {
-        return index
-      }
+export function hasCanonicalNumericCsiParams(params: string): boolean {
+  for (let index = 0; index < params.length; index += 1) {
+    const code = params.charCodeAt(index)
+    if ((code < 0x30 || code > 0x39) && code !== 0x3b) {
+      return false
     }
-    return -1
   }
-  if (introducer === 'osc' || introducer === 'string') {
-    for (let index = escapeIndex + 2; index < value.length; index += 1) {
-      const code = value.charCodeAt(index)
-      if (code === 0x07 && introducer === 'osc') {
-        return index
-      }
-      if (code === 0x1b && value.charCodeAt(index + 1) === 0x5c) {
-        return index + 1
-      }
-    }
-    return -1
-  }
-  return escapeIndex + 1
+  return true
 }
 
-export function hasCanonicalNumericCsiParams(params: string): boolean {
-  return /^[0-9;]*$/.test(params)
+function isCanonicalNumericCsiRange(value: string, start: number, end: number): boolean {
+  for (let index = start; index < end; index += 1) {
+    const code = value.charCodeAt(index)
+    if ((code < 0x30 || code > 0x39) && code !== 0x3b) {
+      return false
+    }
+  }
+  return true
+}
+
+/** Validate a kept preview CSI in-place without slicing params or running regexes. */
+function isKeptPreviewCsi(
+  value: string,
+  paramStart: number,
+  endIndex: number,
+  finalCode: number
+): boolean {
+  if (!isTerminalPreviewLineControlFinal(finalCode)) {
+    return false
+  }
+  if (finalCode !== 0x4b) {
+    return isCanonicalNumericCsiRange(value, paramStart, endIndex)
+  }
+  // Mode 0/1/2 for CSI K; empty first param defaults to 0.
+  let mode = 0
+  let inFirstParam = true
+  for (let index = paramStart; index < endIndex; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code === 0x3b) {
+      inFirstParam = false
+      continue
+    }
+    if (code < 0x30 || code > 0x39) {
+      return false
+    }
+    if (inFirstParam) {
+      mode = mode * 10 + (code - 0x30)
+      if (mode > 2) {
+        return false
+      }
+    }
+  }
+  return true
 }
 
 export function containsTerminalVerticalLineControl(value: string): boolean {
@@ -84,7 +105,7 @@ export function containsTerminalVerticalLineControl(value: string): boolean {
     if (
       introducer === 'csi' &&
       value.charCodeAt(endIndex) === 0x41 &&
-      hasCanonicalNumericCsiParams(value.slice(index + 2, endIndex))
+      isCanonicalNumericCsiRange(value, index + 2, endIndex)
     ) {
       return true
     }
@@ -93,42 +114,103 @@ export function containsTerminalVerticalLineControl(value: string): boolean {
   return false
 }
 
+/** Carried as pending ANSI while the current line may hold text painted elsewhere on the screen. */
+export const PENDING_CURSOR_JUMP = '\x1b[H'
+
+/** Dropped controls that put the cursor somewhere the tail cannot follow. */
+function isCursorJump(value: string, start: number, end: number, finalCode: number): boolean {
+  if (finalCode === 0x48 || finalCode === 0x66 || finalCode === 0x64) {
+    return true
+  }
+  if ((finalCode !== 0x68 && finalCode !== 0x6c) || value.charCodeAt(start) !== 0x3f) {
+    return false
+  }
+  // No slice: apps switch other private modes on every frame.
+  let mode = 0
+  for (let index = start + 1; index <= end; index += 1) {
+    const code = value.charCodeAt(index)
+    if (code >= 0x30 && code <= 0x39) {
+      mode = mode * 10 + (code - 0x30)
+    } else if (mode === 47 || mode === 1047 || mode === 1049) {
+      return true
+    } else {
+      mode = 0
+    }
+  }
+  return false
+}
+
+function pendingControls(cursorJumped: boolean, carriageReturn: boolean, tail: string): string {
+  return `${cursorJumped ? PENDING_CURSOR_JUMP : ''}${carriageReturn ? '\r' : ''}${tail}`
+}
+
 export function normalizeTerminalChunk(
   chunk: string,
   pendingAnsi: string = ''
-): { text: string; pendingAnsi: string } {
-  // Skip ANSI/OSC scanning for plain-text chunks on the high-throughput PTY path.
-  if (pendingAnsi.length === 0 && !terminalChunkNeedsNormalization(chunk)) {
-    return { text: chunk, pendingAnsi: '' }
-  }
-  const combined = `${pendingAnsi}${chunk}`
-  const out = new NormalizedTerminalText(combined)
+): { text: string; pendingAnsi: string; hasVerticalControl: boolean } {
+  let cursorJumped = pendingAnsi.startsWith(PENDING_CURSOR_JUMP)
+  const carried = cursorJumped ? pendingAnsi.slice(PENDING_CURSOR_JUMP.length) : pendingAnsi
+  const combined = carried.length > 0 ? `${carried}${chunk}` : chunk
+  const len = combined.length
+  let parts: string[] | null = null
+  let carriageReturnPending = false
+  let hasVerticalControl = false
   let textStart = 0
-  // Copy spans and skip parameter parsing for controls the preview discards.
-  for (let index = 0; index < combined.length; index += 1) {
+
+  // Single pass without closure allocation: plain text avoids `parts`, ANSI chunks avoid a pre-scan.
+  for (let index = 0; index < len; index += 1) {
     const code = combined.charCodeAt(index)
     if (code >= 0x20 && code < 0x7f) {
       continue
     }
     if (code === 0x1b) {
-      out.appendSpan(textStart, index)
-      if (index + 1 >= combined.length) {
-        return out.finish(combined.slice(index))
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        carriageReturnPending = false
+        parts.push(combined.slice(textStart, index))
+      }
+      if (index + 1 >= len) {
+        const tail = combined.slice(index)
+        return {
+          text: parts === null ? '' : parts.join(''),
+          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
+          hasVerticalControl
+        }
       }
       const introducer = classifyTerminalEscapeIntroducer(combined.charCodeAt(index + 1))
       const endIndex = findTerminalEscapeSequenceEnd(combined, index, introducer)
       if (endIndex === -1) {
         // Own the tail so it stops pinning the consumed chunk it was sliced from.
-        return out.finish(ownRetainedString(trimPendingAnsiControl(combined.slice(index))))
+        const tail = ownRetainedString(trimPendingAnsiControl(combined.slice(index)))
+        return {
+          text: parts === null ? '' : parts.join(''),
+          pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, tail),
+          hasVerticalControl
+        }
       }
-      if (
-        introducer === 'csi' &&
-        isTerminalPreviewLineControlFinal(combined.charCodeAt(endIndex))
-      ) {
-        const parsed = parseTerminalCsiAtEnd(combined, index, endIndex)
-        if (isTerminalPreviewLineControl(parsed)) {
+      if (introducer === 'csi') {
+        const finalCode = combined.charCodeAt(endIndex)
+        if (isKeptPreviewCsi(combined, index + 2, endIndex, finalCode)) {
           // Preserve Codex ANSI-only redraws so the tail overwrites the previous frame.
-          out.appendSpan(index, endIndex + 1)
+          if (parts === null) {
+            parts = []
+          }
+          if (carriageReturnPending) {
+            // ESC (0x1b) is never LF (0x0a).
+            parts.push('\r')
+            carriageReturnPending = false
+          }
+          parts.push(combined.slice(index, endIndex + 1))
+          if (finalCode === 0x41) {
+            hasVerticalControl = true
+          }
+        } else if (!cursorJumped) {
+          cursorJumped = isCursorJump(combined, index + 2, endIndex, finalCode)
         }
       }
       index = endIndex
@@ -136,77 +218,77 @@ export function normalizeTerminalChunk(
       continue
     }
     if (code === 0x0d) {
-      out.appendSpan(textStart, index)
-      out.deferCarriageReturn()
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        parts.push(combined.slice(textStart, index))
+      }
+      carriageReturnPending = true
+      // zsh's unfinished-line mark ends in `\r \r`; the tail recognizes it only whole.
+      if (index === textStart + 1 && parts?.at(-1) === ' ' && parts.at(-2) === '\r') {
+        if (cursorJumped) {
+          // Same effect, but no mark: the line may be an erased screen, so the prompt overwrites it.
+          parts[parts.length - 2] = '\r\r'
+        } else {
+          parts.push('\r')
+          carriageReturnPending = false
+        }
+      }
       textStart = index + 1
       continue
     }
-    if (code === 0x08 || code === 0x09 || code === 0x0a) {
+    if (code === 0x0a) {
+      cursorJumped = false
+      continue
+    }
+    if (code === 0x08 || code === 0x09) {
       continue
     }
     if (!isTerminalPreviewPrintableCodeUnit(code)) {
-      out.appendSpan(textStart, index)
+      if (index > textStart) {
+        if (parts === null) {
+          parts = []
+        }
+        if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+          parts.push('\r')
+        }
+        carriageReturnPending = false
+        parts.push(combined.slice(textStart, index))
+      }
       textStart = index + 1
     }
   }
-  out.appendSpan(textStart, combined.length)
-  return out.finish('')
-}
 
-/**
- * Holds a CR until the next kept output decides it: before LF it is part of the line ending,
- * and runs of CRs, or CRs split by discarded escapes, act as one. Raw-mode programs end lines
- * with CR CR LF, and an early CR must not erase the row it ends.
- */
-class NormalizedTerminalText {
-  private readonly parts: string[] = []
-  private carriageReturnPending = false
-
-  constructor(private readonly value: string) {}
-
-  appendSpan(start: number, end: number): void {
-    if (end <= start) {
-      return
-    }
-    if (this.carriageReturnPending && this.value.charCodeAt(start) !== 0x0a) {
-      this.parts.push('\r')
-    }
-    this.carriageReturnPending = false
-    this.parts.push(this.value.slice(start, end))
-  }
-
-  deferCarriageReturn(): void {
-    this.carriageReturnPending = true
-  }
-
-  /** An undecided CR stays pending: it may be half of a CRLF split across chunks. */
-  finish(pendingTail: string): { text: string; pendingAnsi: string } {
+  if (parts === null && !carriageReturnPending && textStart === 0) {
     return {
-      text: this.parts.join(''),
-      pendingAnsi: this.carriageReturnPending ? `\r${pendingTail}` : pendingTail
+      text: combined,
+      pendingAnsi: pendingControls(cursorJumped, false, ''),
+      hasVerticalControl: false
     }
+  }
+  if (len > textStart) {
+    if (parts === null) {
+      parts = []
+    }
+    if (carriageReturnPending && combined.charCodeAt(textStart) !== 0x0a) {
+      parts.push('\r')
+    }
+    carriageReturnPending = false
+    parts.push(combined.slice(textStart, len))
+  }
+  return {
+    text: parts === null ? '' : parts.join(''),
+    pendingAnsi: pendingControls(cursorJumped, carriageReturnPending, ''),
+    hasVerticalControl
   }
 }
 
 function isTerminalPreviewPrintableCodeUnit(code: number): boolean {
   return code >= 0x20 && code !== 0x7f && (code < 0x80 || code > 0x9f)
-}
-
-function terminalChunkNeedsNormalization(chunk: string): boolean {
-  for (let index = 0; index < chunk.length; index++) {
-    const code = chunk.charCodeAt(index)
-    if (
-      code === 0x1b ||
-      code === 0x7f ||
-      code === 0x0d ||
-      code < 0x09 ||
-      (code > 0x0a && code < 0x20) ||
-      (code >= 0x80 && code <= 0x9f)
-    ) {
-      return true
-    }
-  }
-  return false
 }
 
 function trimPendingAnsiControl(value: string): string {
@@ -218,7 +300,7 @@ function trimPendingAnsiControl(value: string): string {
   return `${introducer}${value.slice(-suffixBudget)}`
 }
 
-/** CSI finals that affect retained preview rows; the sole gate for isTerminalPreviewLineControl. */
+/** CSI finals that affect retained preview rows; the sole gate for isKeptPreviewCsi. */
 function isTerminalPreviewLineControlFinal(code: number): boolean {
   return (
     code === 0x4b ||
@@ -228,23 +310,4 @@ function isTerminalPreviewLineControlFinal(code: number): boolean {
     code === 0x44 ||
     code === 0x43
   )
-}
-
-function isTerminalPreviewLineControl(parsed: {
-  final: string
-  params: string
-  firstParam: number | null
-}): boolean {
-  // normalizeTerminalChunk prefilters here; every accepted final must pass the same predicate.
-  if (
-    !isTerminalPreviewLineControlFinal(parsed.final.charCodeAt(0)) ||
-    !hasCanonicalNumericCsiParams(parsed.params)
-  ) {
-    return false
-  }
-  if (parsed.final === 'K') {
-    const mode = parsed.firstParam ?? 0
-    return mode === 0 || mode === 1 || mode === 2
-  }
-  return true
 }

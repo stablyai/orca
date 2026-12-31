@@ -1,16 +1,17 @@
+import { StringDecoder } from 'node:string_decoder'
 import { isMissingProviderExecutable } from '../../provider-process/provider-executable-missing'
-import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
-import type { CommandTemplateBackslash } from '../../../shared/source-control/ai/generation/commit-message-prompt'
+import { mergeCommandEnvironment } from '#shared/shell/launch/command-environment'
+import type { CommandTemplateBackslash } from '#shared/source-control/ai/generation/commit-message-prompt'
 import {
   getAgentModelProbeSpec,
   type AgentModelProbeSpec
-} from '../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
-import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
+} from '#shared/agent-session/options/model-catalog/agent-model-probe-spec'
+import type { CommitMessagePlan } from '#shared/source-control/ai/generation/commit-message-plan'
 import {
   runClaudeBackgroundAttempts,
   type ClaudeBackgroundFailedExit
-} from '../../../shared/text-generation/launch/claude-background-run-isolation'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/text-generation/launch/claude-background-run-isolation'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { resolveCodexHomeProcessLockKeyForSpawnEnv } from '../../codex-cli/codex-home-process-lock'
 import {
   finalizeModelDiscoveryOutput,
@@ -21,7 +22,9 @@ import {
   MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES,
   SOURCE_CONTROL_GENERATION_TIMEOUT_MS
 } from '../execution/source-control-generation-limits'
+import { mayStartLastingProcess } from '../execution/lasting-agent-process'
 import { runCodexProcessWithHomeLock } from '../execution/source-control-local-generation'
+import { resolveGenerationBinary } from '../execution/managed-generation-binary'
 import {
   agentHostFailure,
   formatAgentCliFailureMessage
@@ -31,6 +34,7 @@ import {
   startCodexModelListDiscovery,
   type CodexModelListDiscovery
 } from './codex-model-list-discovery'
+import { claudeLoginRenewalDue } from '../../claude-accounts/runtime-auth/claude-login-renewal-due'
 import { killSourceControlAgentProcess } from '../execution/source-control-agent-termination'
 import type {
   DiscoverCommitMessageModelsResult,
@@ -51,8 +55,10 @@ type DiscoverModelsLocalInput = {
   options: CommitMessageModelDiscoveryLocalOptions
   backslash: CommandTemplateBackslash
   spawnAgent: SpawnSourceControlAgent
-  /** Actual spawned command when it differs from the plan; missing binaries return a typed failure. */
-  binary?: string
+}
+
+function cliNotFoundError(spec: AgentModelProbeSpec): string {
+  return `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
 }
 
 export async function discoverModelsLocal(
@@ -70,11 +76,37 @@ export async function discoverModelsLocal(
   if (!planned.ok) {
     return { success: false, error: planned.error }
   }
+  // Chats and text tasks run Orca's copy of an agent the user hasn't installed (#53831); listing its models must too.
+  const resolved = await resolveGenerationBinary({
+    agentId: input.agentId,
+    agentCommandOverride: input.agentCommandOverride,
+    plan: planned.plan,
+    target: {
+      kind: 'local',
+      cwd: input.options.cwd ?? '',
+      env: input.env,
+      wslDistro: input.options.wslDistro
+    },
+    // Discovery spawns with useCwdForNative: false and its host cache shares native results
+    // across workspaces; resolution must not depend on the workspace either.
+    useCwdForNative: false
+  })
   const env = mergeCommandEnvironment(
     input.env,
     planned.plan.env,
     input.options.wslDistro ? 'linux' : process.platform
   )
+  // A listing that renews the login can exit before saving it; pickers keep their saved list.
+  if (
+    input.agentId === 'claude' &&
+    !input.options.wslDistro &&
+    (await claudeLoginRenewalDue(env ?? process.env))
+  ) {
+    return { success: false, error: 'Claude models are listed again after its sign-in renews.' }
+  }
+  if (resolved === null) {
+    return { success: false, unavailable: { reason: 'cliMissing' }, error: cliNotFoundError(spec) }
+  }
   const attempt = await runClaudeBackgroundAttempts({
     agentId: input.agentId,
     run: (strictMcp): ReturnType<typeof discoverModelsOnce> => {
@@ -82,7 +114,7 @@ export async function discoverModelsLocal(
         ? planned
         : planModelDiscovery(spec, input.agentCommandOverride, input.backslash, strictMcp)
       return rebuilt.ok
-        ? discoverModelsOnce(input, spec, rebuilt.plan, env)
+        ? discoverModelsOnce(input, spec, { ...rebuilt.plan, binary: resolved }, env)
         : Promise.resolve({ result: { success: false as const, error: rebuilt.error } })
     },
     failedExit: (outcome) => (outcome.result.success ? undefined : outcome.failedExit)
@@ -98,7 +130,7 @@ async function discoverModelsOnce(
 ): Promise<{ result: DiscoverCommitMessageModelsResult; failedExit?: ClaudeBackgroundFailedExit }> {
   let failedExit: ClaudeBackgroundFailedExit | undefined
 
-  const binary = input.binary ?? plan.binary
+  const { binary } = plan
   const couldNotStart = `${spec.label} model discovery could not be started. Check the agent CLI configuration and try again.`
   const startFailure = (error: unknown): DiscoverCommitMessageModelsResult => ({
     success: false,
@@ -126,7 +158,8 @@ async function discoverModelsOnce(
           commandEnv: plan.env,
           wslDistro: input.options.wslDistro,
           stdinMode: plan.stdinPayload === null && !appServer ? 'ignore' : 'pipe',
-          useCwdForNative: false
+          useCwdForNative: false,
+          mayStartLastingProcess: mayStartLastingProcess(input.agentId, 'model-list')
         })
         if (appServer && child.stdin) {
           const stdin = child.stdin
@@ -183,7 +216,9 @@ async function discoverModelsOnce(
         })
       }, SOURCE_CONTROL_GENERATION_TIMEOUT_MS)
 
-      const onData = (chunk: Buffer, append: (text: string) => void): void => {
+      const stdoutDecoder = new StringDecoder('utf8')
+      const stderrDecoder = new StringDecoder('utf8')
+      const onData = (chunk: Buffer, append: (bytes: Buffer) => void): void => {
         outputBytes += chunk.byteLength
         if (outputBytes > MAX_SOURCE_CONTROL_AGENT_OUTPUT_BYTES) {
           outputLimitExceeded = true
@@ -191,13 +226,14 @@ async function discoverModelsOnce(
           finish({ success: false, error: `${spec.label} returned too much model data.` })
           return
         }
-        append(chunk.toString('utf-8'))
+        append(chunk)
       }
       const onStdoutData = (chunk: Buffer): void =>
         listing
           ? onData(chunk, () => listing?.receive(chunk))
-          : onData(chunk, (text) => (stdout += text))
-      const onStderrData = (chunk: Buffer): void => onData(chunk, (text) => (stderr += text))
+          : onData(chunk, (bytes) => (stdout += stdoutDecoder.write(bytes)))
+      const onStderrData = (chunk: Buffer): void =>
+        onData(chunk, (bytes) => (stderr += stderrDecoder.write(bytes)))
       const onError = (error: Error): void => {
         if (!child.pid) {
           markProcessClosed()
@@ -209,7 +245,7 @@ async function discoverModelsOnce(
             : {}),
           error:
             (error as NodeJS.ErrnoException).code === 'ENOENT'
-              ? `${spec.modelDiscovery?.binary ?? spec.binary} not found on PATH. Install ${spec.label} to discover models.`
+              ? cliNotFoundError(spec)
               : `${spec.label} model discovery failed to start. Check the agent CLI configuration and try again.`
         })
       }
@@ -220,6 +256,8 @@ async function discoverModelsOnce(
           finish({ success: false, ...agentHostFailure(spec.label) })
           return
         }
+        stdout += stdoutDecoder.end()
+        stderr += stderrDecoder.end()
         if (!settled && !outputLimitExceeded) {
           failedExit = { exitCode: code, stdout, stderr }
         }

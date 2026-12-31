@@ -9,13 +9,13 @@ import {
   automationCopyLaunchSetup,
   automationLaunchWorkspace
 } from './automation-launch-surface'
-import { toast } from 'sonner'
+import { showAutomationValidationError } from './automation-validation'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/automation-definition'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
@@ -23,7 +23,7 @@ import {
   dispatchAutomationReread,
   type AutomationDispatchResult
 } from '../hosts/automation-row-action-dispatch'
-import { buildDraftPrecheck, buildDraftSchedule } from './automation-draft-model'
+import { buildDraftPrecheck, buildDraftSchedule, draftEdits } from './automation-draft-model'
 import { buildAutomationRunContextForRepo } from './automation-run-context'
 import { resolveAutomationSetupDecisionForSave } from './automation-setup-decision'
 import { confirmAutomationSaveSetup } from './automation-setup-review'
@@ -89,13 +89,11 @@ export async function saveOrcaAutomation(
     }
   }
 
-  const edited = (key: keyof typeof draft): boolean =>
-    !draftAtOpen || draft[key] !== draftAtOpen[key]
+  const { edited, scheduleEdited } = draftEdits(draft, draftAtOpen)
   const targetEdited = !currentAutomation || local.targetEdited
-  const scheduleEdited = (['preset', 'time', 'dayOfWeek', 'customSchedule'] as const).some(edited)
   const timezone = currentAutomation?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const { rrule, missedRunGraceMinutes } = buildDraftSchedule(draft, time)
-  const precheck = buildDraftPrecheck(draft)
+  const precheck = buildDraftPrecheck(draft, draftAtOpen, currentAutomation)
   const recordedContext =
     currentAutomation && editingDestination && isSameAutomationWorkspace(currentAutomation, draft)
       ? recordedAutomationRunContext(
@@ -121,7 +119,10 @@ export async function saveOrcaAutomation(
       )
     : projectHostSetups
   let setupDecision =
-    !currentAutomation || edited('setupDecision')
+    !currentAutomation ||
+    edited('setupDecision') ||
+    // New run uses the setup default when unset, and Worktree never runs setup.
+    edited('workspaceMode')
       ? resolveAutomationSetupDecisionForSave({
           workspaceMode: draft.workspaceMode,
           repoId: draft.projectId,
@@ -158,7 +159,8 @@ export async function saveOrcaAutomation(
       }))
     : currentAutomation?.runContext
   if (targetEdited && !runContext) {
-    toast.error(
+    showAutomationValidationError(
+      local,
       translate(
         'auto.components.automations.AutomationsPage.32534e7c9c',
         'Choose an available workspace before saving.'

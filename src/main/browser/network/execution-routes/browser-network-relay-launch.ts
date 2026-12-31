@@ -3,14 +3,17 @@ import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { relayBundleCandidates } from '../../../wsl/execution/relay-bundle-paths'
 import { withWslGuestLauncherRevision } from '../../../wsl/execution/wsl-guest-launcher-revision'
-import { orcadPosixNodeRuntimeGlobs } from '../../../managed-server/install/orcad-node-runtime-globs'
+import {
+  buildPosixGuestRelayExecLines,
+  WSL_GUEST_RUN_SCRIPT_PROBE_NAME
+} from '../../../wsl/execution/wsl-guest-runtime-exec'
 import {
   WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
   WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE,
   WSL_BROWSER_NETWORK_RELAY_SENTINEL,
   WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE,
   WSL_BROWSER_NETWORK_RELAY_VERSION_FILE
-} from '../../../../shared/browser/network/tunnels/wsl-browser-network-relay-contract'
+} from '#shared/browser/network/tunnels/wsl-browser-network-relay-contract'
 
 const STARTUP_TIMEOUT_MS = 15_000
 const INSTALL_TIMEOUT_MS = 30_000
@@ -37,7 +40,7 @@ export type BrowserNetworkRelayHost = {
 type BrowserNetworkRelayBundle = { jsPath: string; version: string }
 
 /** One relay bundle serves WSL distros and POSIX SSH hosts; it needs only Node 18+. */
-export async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
+async function resolveBrowserNetworkRelayBundle(): Promise<BrowserNetworkRelayBundle | null> {
   for (const dir of relayBundleCandidates('wsl')) {
     const version = await readFile(join(dir, WSL_BROWSER_NETWORK_RELAY_VERSION_FILE), 'utf8').then(
       (text) => text.trim(),
@@ -61,29 +64,22 @@ function relayDir(homeDir: string, version: string): string {
 }
 
 /** launch.sh finds its own directory, so one script serves every host's relay home. */
-export function buildBrowserNetworkRelayLaunchScript(version: string): string {
-  // A host may have no system node but usually has orcad's pinned runtime.
-  const [orcadRuntime, orcadMachineRuntimes] = orcadPosixNodeRuntimeGlobs()
+function buildBrowserNetworkRelayLaunchScript(version: string): string {
   return [
     '#!/bin/sh',
-    'd="${0%/*}"',
+    // Escape `*` so naive comment strippers do not treat the POSIX suffix trim as a block comment.
+    'd="${0%/\x2a}"',
     `v="$(cat "$d/${WSL_BROWSER_NETWORK_RELAY_VERSION_FILE}" 2>/dev/null || true)"`,
-    `[ "$v" = '${version}' ] || exit ${WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE}`,
-    'n=""',
-    `for c in "$(command -v node 2>/dev/null || true)" "$HOME/.nvm/versions/node"/*/bin/node /usr/local/bin/node /usr/bin/node "$HOME/.local/bin/node" ${orcadRuntime} ${orcadMachineRuntimes}; do`,
-    '  [ -n "$c" ] && [ -x "$c" ] || continue',
-    `  if "$c" -e 'process.exit(Number(process.versions.node.split(".")[0])>=18?0:1)' 2>/dev/null; then`,
-    '    n="$c"',
-    '    break',
-    '  fi',
-    'done',
-    `[ -n "$n" ] || exit ${WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE}`,
-    `exec "$n" "$d/${WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME}"`,
+    `[ "$v" = '${version}' ] && [ -f "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}" ] || exit ${WSL_BROWSER_NETWORK_RELAY_STALE_EXIT_CODE}`,
+    ...buildPosixGuestRelayExecLines(
+      WSL_BROWSER_NETWORK_RELAY_BUNDLE_NAME,
+      WSL_BROWSER_NETWORK_RELAY_NO_NODE_EXIT_CODE
+    ),
     ''
   ].join('\n')
 }
 
-export function buildBrowserNetworkRelayInstallScript(
+function buildBrowserNetworkRelayInstallScript(
   homeDir: string,
   bundle: Buffer,
   version: string
@@ -107,6 +103,8 @@ export function buildBrowserNetworkRelayInstallScript(
     'ORCA_EOF_LAUNCH',
     'mv "$d/launch.$$.tmp" "$d/launch.sh"',
     'chmod 700 "$d/launch.sh"',
+    `printf ';\\n' > "$d/probe.$$.tmp"`,
+    `mv "$d/probe.$$.tmp" "$d/${WSL_GUEST_RUN_SCRIPT_PROBE_NAME}"`,
     `printf '%s' '${version}' > "$d/${WSL_BROWSER_NETWORK_RELAY_VERSION_FILE}"`,
     ''
   ].join('\n')

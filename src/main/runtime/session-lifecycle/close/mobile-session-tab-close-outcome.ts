@@ -1,18 +1,23 @@
+import type { SessionTabCloseConsent } from '#shared/workspace-layout/client-views/session-tab-close'
+import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import type { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
 
-export type MobileSessionTabCloseOptions = {
+export type MobileSessionTabCloseOptions = SessionTabCloseConsent & {
+  /** Whom the close is for (rule 4, teammate-rules.ts): the caller's at an RPC handler, the host's
+   *  for its own terminals. A teammate's in their own Home closes in their own list. */
+  person: TabPerson
   reason?: RuntimeSessionTabCloseReason
+  // COMPAT(session-tabs-clients): session.tabs clients' publication fence on closes; remove once no supported client (phone or older desktop) speaks session.tabs.
   expectedPublicationEpoch?: string
   expectedTerminalHandle?: string
   clientNavigationId?: string
   localPtyTeardownOwnedExternally?: boolean
   expectedPtyCloseAuthority?: RuntimePtyTabCloseAuthority
-  force?: boolean
 }
 
 // Tombstones hide tabs until activation; only proven host retirement may hide a still-published tab.

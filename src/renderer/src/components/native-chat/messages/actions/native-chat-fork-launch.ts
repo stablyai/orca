@@ -1,5 +1,5 @@
-import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-failure-copy'
-import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
+import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -12,6 +12,7 @@ import { STRUCTURED_LAUNCH_FORK_UNSUPPORTED_REFUSAL } from '@/lib/agent-session/
 import { structuredLaunchFailure } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
 import type { StructuredPromptDeliveryResult } from '@/lib/agent-session/launch/structured-agent-session-launch-callers'
 import { hostPermissionRefusedText } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
+import { noticeNativeChatForkSourceRuns } from '@/components/native-chat/messages/actions/native-chat-fork-source-runs-notice'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import {
   StructuredAgentSessionCreateAbandonedError,
@@ -26,7 +27,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type NativeChatForkRequest = {
+type NativeChatForkRequest = {
   agent: TuiAgent
   worktreeId: string
   target: RuntimeClientTarget
@@ -64,7 +65,7 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 export type NativeChatSideChatRequest = { question?: string }
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
-export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
+type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {
@@ -115,6 +116,9 @@ export async function launchNativeChatFork(
   // The fork may have said so too, but it stays in the background.
   if (delivery === 'failed') {
     reportSideQuestion(request.agent, delivery)
+  }
+  if (!failure && !request.side) {
+    void noticeNativeChatForkSourceRuns(request.target, request.forkFrom.sessionId)
   }
   return { ...(failure ? {} : { chat }), ...(delivery ? { question: delivery } : {}) }
 }

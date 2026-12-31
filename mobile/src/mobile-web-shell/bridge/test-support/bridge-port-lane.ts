@@ -1,4 +1,4 @@
-import type { BridgeQueuedObservation, BridgeFixturePost } from './bridge-port-pair-contract'
+import type { BridgeFixturePost } from './bridge-port-pair-contract'
 import type { BridgeNativeVerb } from '../native-capabilities/bridge-native-verbs'
 
 type Lane = {
@@ -9,20 +9,10 @@ type Lane = {
   readonly depth: number
 }
 
-export function createLane(
-  deliver: (json: string) => void,
-  capture?: (json: string) => BridgeQueuedObservation
-): Lane {
+export function createLane(deliver: (json: string) => void): Lane {
   const sent: string[] = []
   const posts: BridgeFixturePost[] = []
-  const queue: { json: string; observation?: BridgeQueuedObservation }[] = []
-  function receive(item: (typeof queue)[number]): void {
-    if (item.observation) {
-      item.observation.runDelivery(() => deliver(item.json))
-    } else {
-      deliver(item.json)
-    }
-  }
+  const queue: string[] = []
   let scheduled = false
   function drain(): void {
     scheduled = false
@@ -30,7 +20,7 @@ export function createLane(
     if (next === undefined) {
       return
     }
-    receive(next)
+    deliver(next)
     schedule()
   }
   function schedule(): void {
@@ -40,35 +30,29 @@ export function createLane(
     scheduled = true
     void Promise.resolve().then(drain)
   }
-  function enqueue(json: string, observation?: BridgeQueuedObservation): void {
-    queue.push({ json, observation })
-    observation?.enqueued()
+  function enqueue(json: string): void {
+    queue.push(json)
     schedule()
   }
   return {
     sent,
     posts,
     push(json: string): void {
-      const observation = capture?.(json)
       sent.push(json)
       const post: BridgeFixturePost = {
         json,
         receiveAgain: (receipt) => {
-          const witnessed = observation?.captureReceipt?.(receipt)
-          if (capture && !witnessed) {
-            throw new Error('Fixture receipt has no explicit observation owner')
-          }
           sent.push(receipt)
-          enqueue(receipt, witnessed)
+          enqueue(receipt)
         }
       }
       posts.push(post)
-      enqueue(json, observation)
+      enqueue(json)
     },
     drainNow(): number {
       let moved = 0
       for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
-        receive(next)
+        deliver(next)
         moved += 1
       }
       return moved
@@ -107,19 +91,13 @@ export function defaultVerbAnswer(verb: BridgeNativeVerb): unknown {
       return { released: false }
     case 'native.media.name':
       return { name: null }
+    case 'native.media.skipped':
+      return { count: 0, reason: null }
     case 'native.audio.start':
       return { started: true, sampleRate: 16_000, permission: 'granted' }
     case 'native.audio.read':
       return { base64: '', droppedBytes: 0, recording: true, interruption: null }
     case 'native.audio.stop':
       return { stopped: true, base64: '', droppedBytes: 0 }
-  }
-}
-
-export function neutralObservation(): BridgeQueuedObservation {
-  return {
-    enqueued: () => {},
-    runDelivery: (receive) => receive(),
-    captureReceipt: () => neutralObservation()
   }
 }

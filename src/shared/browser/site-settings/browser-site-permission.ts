@@ -20,7 +20,7 @@ export const BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN = 'file://'
 export type BrowserSitePermissionDecision = 'allow' | 'block'
 
 /** Lets a site open links of one scheme in another app without asking; only ever allowed. */
-export type BrowserExternalAppPermission = `external-app:${string}`
+type BrowserExternalAppPermission = `external-app:${string}`
 
 /** Everything remembered per site: the permissions above, and apps it may open. */
 export type BrowserSitePermissionKey = BrowserSitePermission | BrowserExternalAppPermission
@@ -62,7 +62,10 @@ export type BrowserSitePermissionEntry = {
   decisions: Partial<Record<BrowserSitePermissionKey, BrowserSitePermissionDecision>>
 }
 
-export function isBrowserSitePermission(value: unknown): value is BrowserSitePermission {
+/** `saved` is false when the change applies now but is only in memory. */
+export type BrowserSitePermissionChange = { entries: BrowserSitePermissionEntry[]; saved: boolean }
+
+function isBrowserSitePermission(value: unknown): value is BrowserSitePermission {
   return BROWSER_SITE_PERMISSIONS.some((permission) => permission === value)
 }
 

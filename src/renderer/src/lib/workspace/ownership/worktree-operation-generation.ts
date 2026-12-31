@@ -1,15 +1,22 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  authorityKey,
-  type HostAuthority
-} from '../../../../../shared/execution-host/host-authority'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { authorityKey, type HostAuthority } from '#shared/execution-host/host-authority'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   getEnvironmentSshStateGeneration,
   getEnvironmentSshTargetConnectionGeneration
 } from '@/store/slices/ssh/runtime-environment-ssh'
 import { getLocalSshTargetConnectionGeneration } from '@/store/slices/ssh/create-ssh-slice'
-import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
-import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import {
+  fencedRuntimeConnectionGeneration,
+  getRuntimeEnvironmentConnectionGeneration
+} from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import {
+  captureRuntimeEnvironmentMachine,
+  getRuntimeEnvironmentRegistration,
+  getRuntimeEnvironmentRevision,
+  resolveContinuedRuntimeEnvironmentRevision
+} from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   resolveWorktreeOperationRoute,
   type WorktreeOperationRoute
@@ -17,8 +24,9 @@ import {
 
 type OperationRouteState = Parameters<typeof resolveWorktreeOperationRoute>[0]
 
-export type WorktreeOperationGenerationGuard = {
-  assertCurrent: () => WorktreeOperationRoute
+type WorktreeOperationGenerationGuard = {
+  /** `provenRuntimeId`: the runtime this operation's own call proved; a move to it is held to. */
+  assertCurrent: (provenRuntimeId?: string) => WorktreeOperationRoute
 }
 
 export type WorktreeOperationGenerationSnapshot = {
@@ -99,6 +107,112 @@ export function assertWorktreeOperationGenerationSnapshotCurrent(
   return snapshot.route
 }
 
+type WorktreeOperationMachineContinuity = {
+  registered: boolean
+  isProven: () => boolean
+}
+
+export function captureWorktreeOperationMachineContinuity(
+  environmentId: string | null
+): WorktreeOperationMachineContinuity | undefined {
+  if (!environmentId) {
+    return undefined
+  }
+  const pairingId = pairingEnvironmentId(environmentId)
+  if (getRuntimeEnvironmentRegistration(pairingId)) {
+    const machine = captureRuntimeEnvironmentMachine(pairingId)
+    return { registered: true, isProven: machine.isProven }
+  }
+  if (
+    pairingId === environmentId &&
+    sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  ) {
+    return {
+      registered: false,
+      isProven: () =>
+        sharedBotHostFor({ kind: 'environment', environmentId }) !== null &&
+        getRuntimeEnvironmentRegistration(environmentId) === undefined
+    }
+  }
+  return { registered: false, isProven: () => false }
+}
+
+function withUpdatedTransport(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  environmentId: string,
+  runtimeConnectionGeneration: number
+): WorktreeOperationGenerationSnapshot {
+  const isSsh =
+    parseExecutionHostId(snapshot.authority?.at ?? snapshot.route.executionHostId)?.kind === 'ssh'
+  return {
+    ...snapshot,
+    runtimeConnectionGeneration,
+    runtimePairingRevision:
+      snapshot.runtimePairingRevision === undefined
+        ? undefined
+        : resolveContinuedRuntimeEnvironmentRevision(
+            environmentId,
+            snapshot.runtimePairingRevision
+          ),
+    ...(isSsh ? {} : { runtimeSshGeneration: getEnvironmentSshStateGeneration(environmentId) })
+  }
+}
+
+export function holdWorktreeOperationGenerationSnapshot(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  provenRuntimeId: string | undefined,
+  machineContinuity?: WorktreeOperationMachineContinuity
+): WorktreeOperationGenerationSnapshot {
+  const environmentId = snapshot.route.runtimeEnvironmentId
+  if (
+    !environmentId ||
+    provenRuntimeId === undefined ||
+    snapshot.runtimeConnectionGeneration === null
+  ) {
+    return snapshot
+  }
+  const pairingId = pairingEnvironmentId(environmentId)
+  const machineProven = machineContinuity
+    ? machineContinuity.isProven()
+    : getRuntimeEnvironmentRegistration(pairingId)
+      ? captureRuntimeEnvironmentMachine(pairingId).isProven()
+      : pairingId === environmentId &&
+        sharedBotHostFor({ kind: 'environment', environmentId }) !== null
+  if (!machineProven) {
+    return snapshot
+  }
+  const held = fencedRuntimeConnectionGeneration(
+    environmentId,
+    snapshot.runtimeConnectionGeneration,
+    provenRuntimeId
+  )
+  return held === null ? snapshot : withUpdatedTransport(snapshot, environmentId, held)
+}
+
+/** Refreshes only non-SSH transport state for a new save once machine continuity is proven. */
+export function refreshWorktreeOperationTransportSnapshot(
+  snapshot: WorktreeOperationGenerationSnapshot,
+  machineContinuity?: WorktreeOperationMachineContinuity
+): WorktreeOperationGenerationSnapshot | null {
+  const environmentId = snapshot.route.runtimeEnvironmentId
+  if (!environmentId || snapshot.runtimeConnectionGeneration === null) {
+    return snapshot
+  }
+  const isSsh =
+    parseExecutionHostId(snapshot.authority?.at ?? snapshot.route.executionHostId)?.kind === 'ssh'
+  const currentGen = getRuntimeEnvironmentConnectionGeneration(environmentId)
+  const transportChanged =
+    currentGen !== snapshot.runtimeConnectionGeneration ||
+    getRuntimeEnvironmentRevision(environmentId) !== snapshot.runtimePairingRevision ||
+    (!isSsh && getEnvironmentSshStateGeneration(environmentId) !== snapshot.runtimeSshGeneration)
+  if (!transportChanged) {
+    return machineContinuity?.registered && !machineContinuity.isProven() ? null : snapshot
+  }
+  return machineContinuity?.isProven()
+    ? withUpdatedTransport(snapshot, environmentId, currentGen)
+    : null
+}
+
 export function captureWorktreeOperationGenerationGuard(
   getState: () => OperationRouteState,
   worktreeId: string,
@@ -106,16 +220,30 @@ export function captureWorktreeOperationGenerationGuard(
   createError: () => Error,
   resolveCurrentRoute?: () => WorktreeOperationRoute | null
 ): WorktreeOperationGenerationGuard {
-  const snapshot = captureWorktreeOperationGenerationSnapshot(expectedRoute)
+  let snapshot = captureWorktreeOperationGenerationSnapshot(expectedRoute)
+  const machineContinuity = captureWorktreeOperationMachineContinuity(
+    expectedRoute.runtimeEnvironmentId
+  )
 
   return {
-    assertCurrent: () =>
-      assertWorktreeOperationGenerationSnapshotCurrent(
+    assertCurrent: (provenRuntimeId) => {
+      if (machineContinuity?.registered && !machineContinuity.isProven()) {
+        throw createError()
+      }
+      const candidate = holdWorktreeOperationGenerationSnapshot(
+        snapshot,
+        provenRuntimeId,
+        machineContinuity
+      )
+      const route = assertWorktreeOperationGenerationSnapshotCurrent(
         getState,
         worktreeId,
-        snapshot,
+        candidate,
         createError,
         resolveCurrentRoute
       )
+      snapshot = candidate
+      return route
+    }
   }
 }

@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Store } from '../../persistence/loading-store/store'
@@ -11,17 +10,15 @@ import { uninstallInstalledPlugin } from '../../plugins/installation/plugin-unin
 import { assertTeamAllowsUncatalogedPlugin } from '../../plugins/installation/plugin-team-install-policy'
 import { readApprovedPluginNewFileTemplate } from '../../plugins/contributions/plugin-new-file-template'
 import { readPluginPanelImage } from '../../plugins/panels/panel-lifetime/plugin-panel-image'
-import { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
+import type { clearPluginFrameStorage } from '../../plugins/panels/guest-isolation/plugin-frame-guest-sessions'
 import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
-import {
-  isAllowedPluginGitUrl,
-  PLUGIN_COMMIT_PATTERN
-} from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
+import { isSafePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
 import { resolvePluginGitSource } from '../../plugins/installation/plugin-git-ref-resolution'
 import { listPluginsForClients } from '../../plugins/discovery/plugin-client-list'
 import type { PluginService } from '../../plugins/plugin-service'
-import { rendererPanelOwner } from './plugin-frame-entry-ipc'
-import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import { rendererPanelOwner } from './plugin-panel-owner-key'
+import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 
 const readNewFileTemplateArgsSchema = lazyZodSchema(() =>
   z.object({
@@ -35,7 +32,7 @@ const installArgsSchema = lazyZodSchema(() =>
     z.object({ kind: z.literal('local-path'), path: z.string().min(1) }),
     z.object({
       kind: z.literal('git'),
-      url: z.string().trim().min(1).refine(isAllowedPluginGitUrl, 'git URL must use HTTPS or SSH'),
+      url: z.string().trim().min(1).refine(isSafePluginGitUrl, 'git URL must use HTTPS or SSH'),
       // Why: installs must stay reproducible even when callers bypass renderer validation.
       ref: z.string().trim().min(1),
       /** The commit the dialog showed; install fails if the ref moved since. */
@@ -46,7 +43,7 @@ const installArgsSchema = lazyZodSchema(() =>
 
 const resolveGitSourceArgsSchema = lazyZodSchema(() =>
   z.object({
-    url: z.string().trim().min(1).refine(isAllowedPluginGitUrl, 'git URL must use HTTPS or SSH'),
+    url: z.string().trim().min(1).refine(isSafePluginGitUrl, 'git URL must use HTTPS or SSH'),
     ref: z.string().trim().max(4096)
   })
 )
@@ -64,7 +61,8 @@ export function parsePluginInstallArgs(args: unknown): z.infer<typeof installArg
 export function registerPluginManagementHandlers(
   store: Store,
   pluginService: PluginService,
-  ipc: IpcHandleRegistrar = ipcMain
+  ipc: IpcHandleRegistrar,
+  clearFrameStorage: typeof clearPluginFrameStorage
 ): void {
   ipc.handle('plugins:readNewFileTemplate', async (_event, args: unknown) => {
     const parsed = readNewFileTemplateArgsSchema.parse(args)
@@ -116,7 +114,7 @@ export function registerPluginManagementHandlers(
             blockedPluginReason
           })
     if (result.ok) {
-      await pluginService.refresh()
+      await pluginService.replaceVersion(result.pluginKey, () => pluginService.refresh())
     }
     return result
   })
@@ -128,7 +126,7 @@ export function registerPluginManagementHandlers(
       pluginService,
       store,
       pluginKey: parsed.pluginKey,
-      afterRemove: clearPluginFrameStorage
+      afterRemove: clearFrameStorage
     })
     if (!removed) {
       throw new Error(`cannot remove protected or non-installed plugin ${parsed.pluginKey}`)

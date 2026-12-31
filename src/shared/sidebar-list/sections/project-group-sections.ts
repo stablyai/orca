@@ -1,3 +1,4 @@
+import { folderWorkspaceActivityAt } from '../folders/folder-workspace-order'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
@@ -17,6 +18,8 @@ export function appendProjectGroupSections(
     orderedGroups: OrderedGroupEntry[]
     projectGroups: readonly ProjectGroup[]
     folderWorkspaces: readonly RenderableFolderWorkspace[]
+    hideEmptyGroups: boolean
+    hiddenGroupIds: ReadonlySet<string>
     projectOrderBy: ProjectOrderBy
     repoOrder: Map<string, number> | undefined
   }
@@ -24,15 +27,24 @@ export function appendProjectGroupSections(
   const { result, collapsedGroups } = ctx
   // Folder membership is already resolved above grouping; only count here (#15362).
   const folderCountByGroupId = new Map<string, number>()
+  const folderActivityByGroupId = new Map<string, number>()
   for (const pair of args.folderWorkspaces) {
     const groupId = pair.folderWorkspace.projectGroupId
     folderCountByGroupId.set(groupId, (folderCountByGroupId.get(groupId) ?? 0) + 1)
+    const { lastActivityAt, createdAt } = pair.folderWorkspace
+    const activity = folderWorkspaceActivityAt(lastActivityAt, createdAt)
+    if (activity > (folderActivityByGroupId.get(groupId) ?? Number.NEGATIVE_INFINITY)) {
+      folderActivityByGroupId.set(groupId, activity)
+    }
   }
   walkProjectGroupTree(
     {
       entries: args.orderedGroups,
       projectGroups: args.projectGroups,
       folderCountByGroupId,
+      folderActivityByGroupId,
+      hideEmptyGroups: args.hideEmptyGroups,
+      hiddenGroupIds: args.hiddenGroupIds,
       projectOrderBy: args.projectOrderBy,
       repoOrder: args.repoOrder
     },

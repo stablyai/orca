@@ -1,10 +1,11 @@
 import { type AgentCatalogEntry, getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import { supportsTerminalAgentQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { supportsTerminalAgentQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-commands'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
 const QUICK_COMMAND_AGENT_PRESENTATION_ORDER = [
   'claude',
   'codex',
+  'gemini',
   'copilot',
   'opencode',
   'pi',

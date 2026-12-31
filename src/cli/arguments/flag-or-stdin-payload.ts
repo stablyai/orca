@@ -1,5 +1,6 @@
 import { getRequiredStringFlag, getRequiredStringFlagAllowingEmpty } from './flags'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { decodeTextWithByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Reads `--<name>`, or stdin for `--<name>-stdin` so secrets stay out of argv and shell history. */
 export async function getFlagOrStdinPayload(
@@ -32,7 +33,7 @@ export async function getFlagOrStdinPayload(
     : getRequiredStringFlag(flags, name)
 }
 
-export async function readStdin(label: string): Promise<string> {
+export async function readStdin(label: string, options?: { fatal: boolean }): Promise<string> {
   if (process.stdin.isTTY) {
     throw new RuntimeClientError('invalid_argument', `stdin ${label} requested but stdin is a TTY`)
   }
@@ -40,5 +41,32 @@ export async function readStdin(label: string): Promise<string> {
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)))
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return decodeInputText(Buffer.concat(chunks), 'stdin', options)
+}
+
+export function unreadableInputError(source: string, error: unknown): RuntimeClientError {
+  const reason = error instanceof Error && 'code' in error ? String(error.code) : String(error)
+  return new RuntimeClientError('invalid_argument', `Could not read ${source}: ${reason}`)
+}
+
+/** File or stdin text in UTF-8, or UTF-16 with a BOM as Windows PowerShell 5.1 saves it.
+ *  Fatal by default: replacement characters would silently change the values a command sends. */
+export function decodeInputText(
+  bytes: Uint8Array,
+  source: string,
+  options = { fatal: true }
+): string {
+  let text: string | undefined
+  try {
+    text = decodeTextWithByteOrderMark(bytes, options)
+  } catch (error) {
+    throw unreadableInputError(source, error)
+  }
+  if (text === undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      `${source} is UTF-32 text. Save it as UTF-8 and try again.`
+    )
+  }
+  return text
 }

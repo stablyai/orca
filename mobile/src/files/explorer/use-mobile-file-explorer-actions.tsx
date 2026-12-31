@@ -1,6 +1,6 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { FilePlus2, FolderPlus, Plus, Upload } from 'lucide-react-native'
-import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '../../../../src/shared/file-access/files-runtime-capabilities'
+import { FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
@@ -45,18 +45,18 @@ export function useMobileFileExplorerActions(args: {
   /** The panel's scope, which its rows read uploads under. */
   scope: string
   target: ExplorerTarget
-  /** False for an older host's whole-tree listing, whose host predates the phone's file writes. */
-  pagedListing: boolean
+  /** Files are created and uploaded only once the root folder is listed. */
+  rootListed: boolean
   /** Inside a panel that names it already (a bot's Files tab): no header, so no ⋯ menu. */
   headerless: boolean
   setExpanded: Dispatch<SetStateAction<Set<string>>>
+  onPathMoved?: (from: string, to: string | null) => void
   previewFile: (relativePath: string, name: string) => void
 }) {
   const t = useMobileTranslation()
-  const { setExpanded, previewFile } = args
+  const { setExpanded, onPathMoved, previewFile } = args
   const canMutate =
-    useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) &&
-    args.pagedListing
+    useOptionalRouteCapability(FILE_MOBILE_EXPLORER_MUTATIONS_RUNTIME_CAPABILITY) && args.rootListed
   const { message, showToast } = useTransientToast()
   const menuAnchor = useRef(null)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -65,7 +65,7 @@ export function useMobileFileExplorerActions(args: {
     client: args.client,
     scope: args.scope,
     target: args.target,
-    pagedListing: args.pagedListing,
+    rootListed: args.rootListed,
     setExpanded,
     showToast
   })
@@ -88,9 +88,22 @@ export function useMobileFileExplorerActions(args: {
           previewFile(relativePath, relativePath.slice(parent ? parent.length + 1 : 0))
         }
       },
-      onMoved: (from, to) => setExpanded((previous) => withFolderMoved(previous, from, to)),
-      onRemoved: (relativePath) =>
+      // A slash in the new name moves the entry into a subfolder; open it there so the row stays in sight,
+      // as desktop's explorer reveals a renamed file that is open.
+      onMoved: (from, to) => {
+        onPathMoved?.(from, to)
+        setExpanded((previous) => {
+          const moved = withFolderMoved(previous, from, to)
+          const destination = parentPathOf(to)
+          return destination && destination !== parentPathOf(from)
+            ? withFolderOpen(moved, destination)
+            : moved
+        })
+      },
+      onRemoved: (relativePath) => {
+        onPathMoved?.(relativePath, null)
         setExpanded((previous) => withFolderMoved(previous, relativePath, null))
+      }
     })
 
   const newLabel = t('files.fileExplorerPanel.newEntry', 'New')
@@ -99,7 +112,7 @@ export function useMobileFileExplorerActions(args: {
     ...(upload
       ? [
           {
-            label: t('files.fileExplorerRowActions.uploadFiles', 'Upload Files'),
+            label: t('files.fileExplorerRowActions.uploadFiles', 'Upload files'),
             icon: Upload,
             closeBeforePress: true,
             onPress: () => upload('')
@@ -109,13 +122,13 @@ export function useMobileFileExplorerActions(args: {
     ...(openCreate
       ? [
           {
-            label: t('files.fileExplorerRowActions.newFile', 'New File'),
+            label: t('files.fileExplorerRowActions.newFile', 'New file'),
             icon: FilePlus2,
             closeBeforePress: true,
             onPress: () => openCreate('file', '')
           },
           {
-            label: t('files.fileExplorerRowActions.newFolder', 'New Folder'),
+            label: t('files.fileExplorerRowActions.newFolder', 'New folder'),
             icon: FolderPlus,
             closeBeforePress: true,
             onPress: () => openCreate('folder', '')

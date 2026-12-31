@@ -1,4 +1,5 @@
-import { withTimeoutResult } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+import { resetBrowserPinchZoom } from '../../host-guest/viewport/browser-pinch-zoom'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 
 // Capture in the renderer from local webviews or streamed images so local and remote panes share markup delivery.
 
@@ -22,7 +23,7 @@ export async function captureMarkupBaseImage(
   return captureFromImage(source.element)
 }
 
-export const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
+const WEBVIEW_CAPTURE_DEADLINE_MS = 10_000
 
 // The webview's readback until it settles, even after the Draw that started it gave up on it.
 const pendingWebviewCaptures = new WeakMap<Electron.WebviewTag, Promise<MarkupBaseImage>>()
@@ -65,6 +66,7 @@ async function captureFromWebview(webview: Electron.WebviewTag): Promise<MarkupB
 }
 
 async function captureWebviewImage(webview: Electron.WebviewTag): Promise<MarkupBaseImage> {
+  await resetBrowserPinchZoom(webview)
   const native = await webview.capturePage()
   if (native.isEmpty()) {
     throw new Error('markup: webview capturePage returned an empty image')
@@ -89,7 +91,11 @@ export async function flattenCapturedPage(capture: {
   }
 }
 
-function captureFromImage(element: HTMLImageElement): MarkupBaseImage {
+async function captureFromImage(element: HTMLImageElement): Promise<MarkupBaseImage> {
+  // A frame committed just now is still loading, and a newer one replacing it rejects the decode.
+  for (let attempt = 0; attempt < 2 && !element.complete; attempt += 1) {
+    await element.decode?.().catch(() => {})
+  }
   const width = element.naturalWidth || element.width
   const height = element.naturalHeight || element.height
   // Reject undecoded/detached frames; drawImage would silently produce a blank PNG.
@@ -104,14 +110,19 @@ function flattenToOpaquePng(image: CanvasImageSource, width: number, height: num
   const canvas = document.createElement('canvas')
   canvas.width = width
   canvas.height = height
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    throw new Error('markup: 2d context unavailable for base image')
+  try {
+    const ctx = canvas.getContext('2d')
+    if (!ctx) {
+      throw new Error('markup: 2d context unavailable for base image')
+    }
+    ctx.fillStyle = '#ffffff'
+    ctx.fillRect(0, 0, width, height)
+    ctx.drawImage(image, 0, 0, width, height)
+    return canvas.toDataURL('image/png')
+  } finally {
+    canvas.width = 0
+    canvas.height = 0
   }
-  ctx.fillStyle = '#ffffff'
-  ctx.fillRect(0, 0, width, height)
-  ctx.drawImage(image, 0, 0, width, height)
-  return canvas.toDataURL('image/png')
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {

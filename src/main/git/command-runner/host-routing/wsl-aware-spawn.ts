@@ -4,7 +4,7 @@ import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS,
   WindowsCommandLineBudgetError
-} from '../../../../shared/shell/launch/windows-command-line-budget'
+} from '#shared/shell/launch/windows-command-line-budget'
 import { resolveCommand, withWslPreparation } from './wsl-command-resolution'
 
 export function wslAwareSpawn(
@@ -33,6 +33,7 @@ export function wslAwareSpawn(
     useWslLoginShell,
     literalArgIndices,
     wslShellCommand,
+    env: options.env,
     ...(cwdFailureExitCode === undefined ? {} : { cwdFailureExitCode })
   })
   if (preparation && resolved.wsl) {

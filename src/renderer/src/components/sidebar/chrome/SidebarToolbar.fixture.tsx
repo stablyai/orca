@@ -1,20 +1,16 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useAppStore } from '@/store'
 import SidebarToolbar from './SidebarToolbar'
-
-const HINT_SEEN_KEY = 'orca.workspaceBoardMovedHintSeen.v1'
-const ELIGIBLE_STORE = {
-  persistedUIReady: true,
-  featureInteractions: { 'workspace-board': { firstInteractedAt: 1, interactionCount: 1 } },
-  workspaceBoardUsedBeforeLaunch: true
-}
 
 function SidebarFooter({
   width,
-  inset = 24
+  inset = 24,
+  workspaceBoardAvailable = true
 }: {
   width: number
   inset?: number
+  workspaceBoardAvailable?: boolean
 }): React.JSX.Element {
   // Mirrors the sidebar shell: clipped column with the toolbar pinned to the bottom.
   return (
@@ -26,7 +22,11 @@ function SidebarFooter({
           style={{ width }}
         >
           <div className="relative mt-auto shrink-0">
-            <SidebarToolbar workspaceBoardOpen={false} onWorkspaceBoardToggle={() => {}} />
+            <SidebarToolbar
+              workspaceBoardAvailable={workspaceBoardAvailable}
+              workspaceBoardOpen={false}
+              onWorkspaceBoardToggle={() => {}}
+            />
           </div>
         </div>
         <div className="h-full flex-1 bg-background" />
@@ -35,28 +35,29 @@ function SidebarFooter({
   )
 }
 
-function clearHintSeen(): void {
-  window.localStorage.removeItem(HINT_SEEN_KEY)
+function setAppRail(on: boolean): void {
+  useAppStore.setState((state) =>
+    state.settings ? { settings: { ...state.settings, experimentalAppRail: on } } : {}
+  )
 }
 
-export const movedHint = defineFixture({
+/** An existing profile without the rail: Settings/Help, Reveal current, and Workspace board. */
+export const existingProfile = defineFixture({
   width: 520,
-  store: ELIGIBLE_STORE,
-  setup: clearHintSeen,
+  setup: () => setAppRail(false),
   render: () => <SidebarFooter width={280} />
 })
 
-export const movedHintNarrow = defineFixture({
+/** A new profile without the rail: Settings/Help and Reveal current, no board. */
+export const newProfile = defineFixture({
   width: 520,
-  store: ELIGIBLE_STORE,
-  setup: clearHintSeen,
-  render: () => <SidebarFooter width={220} />
+  setup: () => setAppRail(false),
+  render: () => <SidebarFooter width={280} workspaceBoardAvailable={false} />
 })
 
-/** A window narrower than the bubble: it wraps and never crosses the sidebar's left edge. */
-export const movedHintNarrowWindow = defineFixture({
-  width: 240,
-  store: ELIGIBLE_STORE,
-  setup: clearHintSeen,
-  render: () => <SidebarFooter width={220} inset={20} />
+/** An existing profile with the rail: Reveal current lives on the rail, the board stays here. */
+export const existingProfileWithRail = defineFixture({
+  width: 520,
+  setup: () => setAppRail(true),
+  render: () => <SidebarFooter width={280} />
 })

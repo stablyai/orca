@@ -1,9 +1,8 @@
 import {
-  CrewSubscribeParams,
   WorkerApprovalsSubscribeParams,
   WorkerApprovalsUnsubscribeParams
-} from '../../../../../shared/orchestration/orchestration-crew'
-import { subscribeCrew } from '../../../orchestration/crew/crew-stream'
+} from '#shared/orchestration/orchestration-crew'
+import { subscribeOrchestrationWorkerApprovals } from '../../../orchestration/crew/runtime-crew-read-model'
 import type { RpcContext } from '../../core'
 import {
   defineOrchestrationMethod,
@@ -27,8 +26,8 @@ async function streamUntilClosed(
   let stop: (() => void) | null = null
   let finish: (() => void) | null = null
   let endOnRelease = true
-  const release = () => runtime.cleanupSubscription(key)
-  runtime.registerSubscriptionCleanup(
+  const release = () => runtime.parts.events.subscriptions.cleanup(key)
+  runtime.parts.events.subscriptions.register(
     key,
     () => {
       if (released) {
@@ -53,7 +52,7 @@ async function streamUntilClosed(
     return
   }
   try {
-    await runtime.openAgentSessionRecordStore()
+    await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     if (released) {
       return
@@ -83,45 +82,30 @@ async function streamUntilClosed(
 
 export const ORCHESTRATION_CREW_METHODS = [
   defineOrchestrationStreamingMethod({
-    name: 'orchestration.crewSubscribe',
-    access: { kind: 'localOnly', targets: { party: 'party' } },
-    permission: 'workspace',
-    params: CrewSubscribeParams,
-    handler: ({ party, view, deltas }, context, emit) =>
-      streamUntilClosed(
-        'crew',
-        context,
-        () => emit({ type: 'end' }),
-        () =>
-          subscribeCrew(
-            () => context.runtime.getOrchestrationCrewSnapshot(party),
-            context.runtime.watchOrchestrationCrew(party),
-            emit,
-            view,
-            deltas
-          )
-      )
-  }),
-  defineOrchestrationStreamingMethod({
     name: 'orchestration.workerApprovalsSubscribe',
     access: { kind: 'localOnly', targets: { party: 'party' } },
     permission: 'workspace',
+    share: 'not-shared',
+    // A coordinator chat's worker prompts wait on the host that runs its workers.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorkerApprovalsSubscribeParams,
     handler: ({ party }, context, emit) =>
       streamUntilClosed(
         'worker-approvals',
         context,
         () => emit({ type: 'end' }),
-        () => context.runtime.subscribeOrchestrationWorkerApprovals(party, emit)
+        () => subscribeOrchestrationWorkerApprovals(context.runtime.parts.crew, party, emit)
       )
   }),
   defineOrchestrationMethod({
     name: 'orchestration.workerApprovalsUnsubscribe',
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: { class: 'own', hostWindow: 'none' } },
     params: WorkerApprovalsUnsubscribeParams,
     handler: ({ subscriptionId }, { runtime, connectionId }) => {
-      runtime.releaseSubscriptionByRequest(connectionId, subscriptionId)
+      runtime.parts.events.subscriptions.releaseByRequest(connectionId, subscriptionId)
       return { unsubscribed: true }
     }
   })

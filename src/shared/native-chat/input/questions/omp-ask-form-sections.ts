@@ -59,7 +59,7 @@ function labelText(element: FormMarkupElement): string {
   return formPlainText(parts.join(''))
 }
 
-/** Splits a form into sections of text blocks and fields, as OMP's html-form (v19.2.1) lays it out. */
+/** Splits a form into sections of text blocks and fields, as OMP's html-form (v19.3.0) lays it out. */
 export class OmpAskFormReader {
   readonly sections: FormSection[] = []
   private section: FormSection = { title: '', blocks: [] }
@@ -138,11 +138,12 @@ export class OmpAskFormReader {
   }
 
   private label(label: FormMarkupElement): void {
-    const target = label.attrs.for
-    if (target && this.labelFor.get(target) === label) {
-      return
-    }
     if (!this.holdsControl.has(label)) {
+      // A detached `<label for>` titles its control (detachedLabel), not the text flow.
+      const target = label.attrs.for
+      if (target && this.labelFor.get(target) === label) {
+        return
+      }
       label.children.forEach((child) => this.walk(child))
       return
     }

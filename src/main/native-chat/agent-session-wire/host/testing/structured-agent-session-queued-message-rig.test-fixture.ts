@@ -1,20 +1,22 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from 'vitest'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuePause } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuePause } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   openTestAgentSessionRecordStore,
   openTestAgentSessionDatabase
 } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
 
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
@@ -23,7 +25,6 @@ import {
   HOST_TEST_SESSION as DEFAULT_SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
-  hostTestMessage,
   hostTestOperationId,
   resetHostTestOperationIds
 } from './structured-agent-session-host-test-data.test-fixture'
@@ -33,6 +34,7 @@ import { createStructuredAgentSessionLogger } from '../structured-agent-session-
 import {
   createQueuedRigProvider,
   eventually,
+  rigMessage,
   type RigSendOptions,
   type QueuedRigProviderOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -56,19 +58,24 @@ export async function createQueuedMessageTestRig(
     usageLimitAutoContinue?: StructuredAgentSessionHostDeps['usageLimitAutoContinue']
     /** Other host hooks a case sets, such as its turn context or queued-message gates. */
     hostDeps?: Partial<StructuredAgentSessionHostDeps>
+    beforeAttach?: (host: StructuredAgentSessionHost, root: string) => void
     attach?: Parameters<typeof hostTestAttachParams>[1]
   } = {}
 ) {
   const SESSION = options.sessionId ?? DEFAULT_SESSION
   const root = await mkdtemp(join(tmpdir(), 'orca-queued-messages-'))
   resetHostTestOperationIds()
-  let store = await openTestAgentSessionRecordStore(root)
-  const provider = createQueuedRigProvider(store, options, () => host)
-  const { dispatch, compact, cancelTurn, closeSession, setOption } = provider
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let store = await openTestAgentSessionRecordStore(root, options)
+  const provider = createQueuedRigProvider(
+    () => store,
+    options,
+    () => host
+  )
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
+      checkpointFolder: (_location, folder) => folder,
       logger: createStructuredAgentSessionLogger(),
       store,
       adapter: provider.adapter,
@@ -84,6 +91,7 @@ export async function createQueuedMessageTestRig(
       ...(options.recoveryCapsule ? { recoveryCapsule: new AgentSessionRecoveryCapsule(root) } : {})
     })
   let host = makeHost()
+  options.beforeAttach?.(host, root)
   const firstAttach = hostTestAttachParams(null, {
     ...(options.location ? { location: options.location } : {}),
     envelope: {
@@ -122,26 +130,31 @@ export async function createQueuedMessageTestRig(
 
   /** Match client RPC sends; internal marks host-origin mail/continuations, from identifies the agent. */
   function send(text: string, delivery?: 'queue-if-active', options?: RigSendOptions) {
-    const body = { ...hostTestMessage(text), ...(options?.from ? { from: options.from } : {}) }
+    const body = rigMessage(text, options)
     const clientOperationId = hostTestOperationId()
     // Sender identity is excluded from the payload fingerprint.
     const fields = {
       body: agentSessionMessagePayload(body),
       ...(delivery ? { delivery } : {}),
-      ...(options?.carried ? { options: options.carried } : {})
+      ...(options?.carried ? { options: options.carried } : {}),
+      ...(options?.optionsAgent ? { optionsAgent: options.optionsAgent } : {}),
+      ...(options?.targetSelection ? { targetSelection: options.targetSelection } : {})
     }
-    const sent = envelope(fields, 'agentSession.send', clientOperationId)
+    const sent = envelope(fields, 'agentSession.send', clientOperationId, options?.sessionId)
     const result = host.send(QUEUED_RIG_CALLER, {
       envelope: { ...sent, expectedRuntimeFence: options?.fence ?? 1 },
       ...fields,
       body,
-      ...(options?.internal ? {} : { userSend: true as const })
+      ...(options?.internal ? {} : { userSend: true as const }),
+      ...(options?.personsMessage ? { personsMessage: true as const } : {})
     })
     return { id: clientOperationId, result }
   }
 
   function stop(clientOperationId = hostTestOperationId(), caller = QUEUED_RIG_CALLER) {
-    return host.cancel(caller, { envelope: envelope({}, 'agentSession.cancel', clientOperationId) })
+    return host.mutations.cancel(caller, {
+      envelope: envelope({}, 'agentSession.cancel', clientOperationId)
+    })
   }
 
   function sendNow(
@@ -149,7 +162,7 @@ export async function createQueuedMessageTestRig(
     clientOperationId = hostTestOperationId(),
     sessionId = SESSION
   ) {
-    return host.queuedMessageSend(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
       envelope: envelope(
         { messageId },
         'agentSession.queuedMessageSend',
@@ -161,21 +174,40 @@ export async function createQueuedMessageTestRig(
   }
 
   function deleteQueued(messageId: string, clientOperationId = hostTestOperationId()) {
-    return host.queuedMessageDelete(QUEUED_RIG_CALLER, {
-      envelope: envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId),
-      messageId
-    })
+    const sent = envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId)
+    return host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, { envelope: sent, messageId })
   }
 
-  async function submission(id: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
-    return host.collaboratorsForTests().sessions.get(SESSION)!.journal.reads.submission(id)
+  /** The open session's journal, which a case seeds rows into as the provider would. */
+  const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
+
+  /** Reads again, as a client does, when live work kept moving during the read. */
+  async function readTail(sessionId: string) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await host.history({ sessionId, direction: 'tail' })
+      } catch (error) {
+        const moving =
+          error instanceof AgentSessionRefusalError &&
+          error.refusal.code === 'agent_session_journal_unreadable'
+        if (!moving || attempt === 100) {
+          throw error
+        }
+        await delay(10)
+      }
+    }
+  }
+
+  async function submission(id: string, sessionId = SESSION) {
+    await readTail(sessionId)
+    return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
-    const journal = host.collaboratorsForTests().sessions.get(SESSION)!.journal
-    return (await journal.reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(-1)
+    await readTail(SESSION)
+    return (await journal().reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(
+      -1
+    )
   }
 
   /** Handoff submission IDs differ from their draft IDs. */
@@ -190,7 +222,7 @@ export async function createQueuedMessageTestRig(
   async function drafts(
     sessionId = SESSION
   ): Promise<{ messageId: string; state: string; paused?: true }[]> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }
@@ -201,21 +233,22 @@ export async function createQueuedMessageTestRig(
     }))
   }
 
-  /** Wait for startup proof before the first send can hold work. */
-  async function workingSend(carried?: RigSendOptions['carried']): Promise<string> {
-    const { id, result } = send('work on this', undefined, carried ? { carried } : undefined)
+  /** Wait for startup proof and provider dispatch before the first send can hold work. */
+  async function workingSend(options?: RigSendOptions): Promise<string> {
+    const sessionId = options?.sessionId ?? SESSION
+    const { id, result } = send('work on this', undefined, options)
     await result
     await eventually(async () => {
-      if (host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+      if (host.collaboratorsForTests().sessions.get(sessionId)?.child?.phase === 'starting') {
         provider.proveOpen()
       }
-      expect((await submission(id))?.handedOverAt).toBeDefined()
+      expect(provider.dispatch.mock.calls.some(([c]) => c.clientMessageId === id)).toBe(true)
     })
     return id
   }
 
   async function settleAccepted(id: string, itemId: string): Promise<void> {
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       providerIdentity: {
@@ -229,7 +262,7 @@ export async function createQueuedMessageTestRig(
 
   async function settleRejected(id: string, providerText: string): Promise<void> {
     const detail = { text: providerText, audience: 'person' as const }
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       state: 'rejected',
@@ -244,33 +277,28 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  /** A crash loses process-local lease authority as well as cached conversation state. */
+  /** A crash also closes the database, so the dead host's unfinished work can't write under the next. */
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
-    store = await openTestAgentSessionRecordStore(root)
-    host = makeHost()
-  }
-
-  async function quitRestartHostProcess(): Promise<void> {
-    await host.flushAllStreamedEvents()
+    await closeTestJournalHostDatabase(root)
+    journalDatabase = await openTestAgentSessionDatabase(root)
+    store = await openTestAgentSessionRecordStore(root, options)
     crashRestartHostProcess()
   }
 
+  const quitRestartHostProcess = (): Promise<void> =>
+    host.flushAllStreamedEvents().then(crashRestartHostProcess)
+
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }
     return page.page.queuePause ?? null
   }
 
-  async function restartOffers() {
-    return (await host.restartResume.list()).map(({ sessionId, work }) => ({ sessionId, work }))
-  }
-
   function resume(clientOperationId = hostTestOperationId()) {
-    return host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
       envelope: envelope({}, 'agentSession.queuedMessagesResume', clientOperationId)
     })
   }
@@ -297,22 +325,13 @@ export async function createQueuedMessageTestRig(
     get host() {
       return host
     },
-    dispatch,
-    setOption,
-    cancelTurn,
-    closeSession,
-    releaseAcquisition: provider.releaseAcquisition,
-    compact,
-    starts: provider.starts,
-    holdNextStart: provider.holdNextStart,
-    failNextStart: provider.failNextStart,
-    finishCompact: provider.finishCompact,
-    providerEvents: provider.providerEvents,
+    ...provider,
     envelope,
     send,
     stop,
     sendNow,
     deleteQueued,
+    journal,
     submission,
     handoff,
     handoffId,
@@ -325,7 +344,8 @@ export async function createQueuedMessageTestRig(
     crashRestartHostFromDisk,
     quitRestartHostProcess,
     queuePause,
-    restartOffers,
+    restartOffers: async () =>
+      (await host.restartResume.list()).map(({ sessionId, work }) => ({ sessionId, work })),
     resume,
     proveStart,
     dispose

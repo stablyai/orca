@@ -1,8 +1,8 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { ConversationTab } from './tab'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 
 // Synthetic data only: invented repo, authors, paths and links.
 // Why: an empty avatar URL falls back to github.com/<login>.png, which can fetch a real account's picture;
@@ -60,8 +60,6 @@ function Conversation({ loaded = false }: { loaded?: boolean }): React.JSX.Eleme
           detailsLoaded={loaded}
           checks={[]}
           participants={[]}
-          localState="open"
-          onStateChange={() => {}}
           projectOrigin={undefined}
           onMutated={() => {}}
           onChecksUpdated={() => {}}

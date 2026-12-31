@@ -1,5 +1,5 @@
 import {
-  AGENT_CHAT_PERMISSION_MODES,
+  accessRank,
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from './agent-chat-permission-mode'
@@ -46,10 +46,6 @@ export function legacyHostChatPermissionMode(
   return HOST_STARTUP_SHELLS.some((shell) => tuiAgentArgsBypassPermissions(agent, args, shell))
     ? 'full-access'
     : 'ask'
-}
-
-function accessRank(mode: AgentChatPermissionMode): number {
-  return AGENT_CHAT_PERMISSION_MODES.indexOf(mode)
 }
 
 /** What the host may be asked to run. `refused` names the access the host would grant instead. */

@@ -1,4 +1,4 @@
-const PANE_KEY_TIMESTAMP_MAX_ENTRIES = 500
+export const PANE_KEY_TIMESTAMP_MAX_ENTRIES = 500
 
 export function isSafePersistedRecordKey(key: string): boolean {
   return key !== '__proto__' && key !== 'constructor' && key !== 'prototype'
@@ -21,10 +21,11 @@ export function readPaneKeyTimestampRecord(value: unknown): Record<string, numbe
 export function capPaneKeyTimestampRecord(
   record: Record<string, number>,
   retain?: Readonly<Record<string, number>>,
-  getPendingSubjects?: () => ReadonlyMap<string, string>
+  getPendingSubjects?: () => ReadonlyMap<string, string>,
+  maxEntries = PANE_KEY_TIMESTAMP_MAX_ENTRIES
 ): Record<string, number> {
   const entries = Object.entries(record)
-  if (entries.length <= PANE_KEY_TIMESTAMP_MAX_ENTRIES) {
+  if (entries.length <= maxEntries) {
     return record
   }
   const pendingSubjects = getPendingSubjects?.()
@@ -36,7 +37,7 @@ export function capPaneKeyTimestampRecord(
       const subject = pendingSubjects.get(key) ?? key
       subjects.set(subject, Math.max(subjects.get(subject) ?? at, at))
     }
-    if (subjects.size <= PANE_KEY_TIMESTAMP_MAX_ENTRIES) {
+    if (subjects.size <= maxEntries) {
       return record
     }
     ranked = [...subjects]
@@ -55,12 +56,12 @@ export function capPaneKeyTimestampRecord(
       group.push(entry)
     }
   }
-  const available = PANE_KEY_TIMESTAMP_MAX_ENTRIES - retained.length
+  const available = maxEntries - retained.length
   let newest: [string, number][] = []
   if (available > 0) {
-    for (let offset = 0; offset < candidates.length; offset += PANE_KEY_TIMESTAMP_MAX_ENTRIES) {
+    for (let offset = 0; offset < candidates.length; offset += maxEntries) {
       newest = newest
-        .concat(candidates.slice(offset, offset + PANE_KEY_TIMESTAMP_MAX_ENTRIES))
+        .concat(candidates.slice(offset, offset + maxEntries))
         .sort(([, left], [, right]) => right - left)
         .slice(0, available)
     }

@@ -1,6 +1,6 @@
 import type { DaemonPtyPhysicalOwner } from './subprocess-handle'
 import type * as pty from 'node-pty'
-import { CONPTY_DA1_RESPONSE } from '../../../shared/terminal/protocol/queries/conpty-device-attributes'
+import { CONPTY_DA1_RESPONSE } from '#shared/terminal/protocol/queries/conpty-device-attributes'
 
 // Bundled ConPTY queries DA1 (or CPR when inheriting the cursor) right after it starts reading
 // input, and before relaying any client output. A pane without it never reads keyboard input.
@@ -156,7 +156,10 @@ let announcementUntrusted = false
 // Logged with each respawn so a misfiring check shows up as a climbing count in the daemon log.
 let respawnCount = 0
 
-type NodePtyWindowsPane = pty.IPty & { _agent?: { _useConpty?: boolean; _useConptyDll?: boolean } }
+type NodePtyWindowsPane = pty.IPty & {
+  _agent?: { _useConpty?: boolean; _useConptyDll?: boolean }
+  usesSystemConpty?: boolean
+}
 
 // node-pty falls back to WinPTY below Windows build 18309, which never announces an input reader.
 export function runsOnWinpty(proc: pty.IPty): boolean {
@@ -164,10 +167,13 @@ export function runsOnWinpty(proc: pty.IPty): boolean {
   return pane._agent?._useConpty === false
 }
 
-// The announcement is a bundled-build fact; the system ConPTY fallback (#47506) need not send it.
+// The announcement is a bundled-build fact; the system ConPTY fallback (#47506) and Rust PTY host need not send it.
 export function runsOnSystemConpty(proc: pty.IPty): boolean {
   const pane: NodePtyWindowsPane = proc
-  return pane._agent?._useConpty === true && pane._agent._useConptyDll === false
+  return (
+    pane.usesSystemConpty === true ||
+    (pane._agent?._useConpty === true && pane._agent._useConptyDll === false)
+  )
 }
 
 function skipsStartupCheck(proc: pty.IPty): boolean {

@@ -1,5 +1,4 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
@@ -8,337 +7,407 @@ import {
   type NativeChatRailItem
 } from './native-chat-message-rail-items'
 import { nativeChatRailItemLabel } from './native-chat-rail-item-label'
-import { NativeChatRailMessagePanel } from './NativeChatRailMessagePanel'
+import { filterNativeChatRailItems } from './native-chat-rail-filter'
+import { NativeChatRailControls, NativeChatRailWheel } from './NativeChatRailWheel'
+import { railWheelHeight, railWheelY } from './native-chat-rail-wheel'
+import { NativeChatRailPreview, railSearchCenter } from './NativeChatRailPreview'
+import { railKeyStep, useNativeChatRailInput } from './use-native-chat-rail-input'
 import type { NativeChatMessageRailState } from './use-native-chat-message-rail'
-import { useNativeChatRailListOpen } from './use-native-chat-rail-list-open'
 import { useNativeChatTranscriptInteractive } from '../../conversation/projection/NativeChatContextClearFade'
 
-const WHEEL_DELTA_LINE = 1
-const WHEEL_DELTA_PAGE = 2
-/** Nominal line height for line-mode wheel deltas, which arrive as ~3 per notch. */
-const WHEEL_LINE_PX = 16
-
-/** Where the card sits, and the reply it showed, latched on close for its exit animation. */
-type NativeChatRailPreviewTarget = { id: string; top: number; reply: string }
-
-/** Align the first preview line with its tick: p-4 plus half a text-xs leading-snug line. */
-const PREVIEW_FIRST_LINE_PX = 24
-
-function railKeyStep(key: string, index: number, count: number): number | null {
-  if (key === 'ArrowDown') {
-    return index + 1
-  }
-  if (key === 'ArrowUp') {
-    return index - 1
-  }
-  if (key === 'Home') {
-    return 0
-  }
-  return key === 'End' ? count - 1 : null
+type Preview = {
+  id: string
+  slot: number
+  /** The ticks when shown, held so a new prompt can't change the one under a still pointer. */
+  ticks: readonly (string | undefined)[]
+  travel: number | null
+  reply: string
 }
 
 export const NativeChatMessageRail = memo(function NativeChatMessageRail({
   rail,
-  railRef,
-  scrollRef,
   onSelect,
-  onReaderScroll,
   pendingId = null,
   listEnabled = true
 }: {
   rail: NativeChatMessageRailState
-  /** The rail's container node. */
-  railRef: React.RefObject<HTMLDivElement | null>
-  scrollRef: React.RefObject<HTMLDivElement | null>
   onSelect: (item: NativeChatRailItem) => void
-  /** The reader scrolled the transcript through the rail. */
-  onReaderScroll?: (deltaY: number) => void
-  /** A tick whose older history is still paging in. */
   pendingId?: string | null
-  /** The conversation's transcript is shown: the list may open. */
   listEnabled?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   useUiLanguageRevision()
-  const [target, setTarget] = useState<NativeChatRailPreviewTarget | null>(null)
-  /** A message an arrow key asked to focus, whose tick may not be drawn until the next render. */
-  const focusRequest = useRef<string | null>(null)
-  const { items, focusId, listMode } = rail
+  const { items, focusId, onPreview, previewId } = rail
   const interactive = useNativeChatTranscriptInteractive()
-  const panelRef = useRef<HTMLDivElement | null>(null)
+  const enabled = rail.visible && listEnabled && interactive
+  const railRef = useRef<HTMLDivElement | null>(null)
+  const focusRequest = useRef<string | null>(null)
+  const marksRef = useRef<HTMLDivElement | null>(null)
+  const [target, setTarget] = useState<Preview | null>(null)
+  const [search, setSearch] = useState<{
+    openerId: string
+    query: string
+    selectedId: string
+    keyboard: boolean
+  } | null>(null)
+  const openerId = search?.openerId ?? null
+  const query = search?.query.trim() ?? ''
+  const matches = useMemo(
+    () => (query ? filterNativeChatRailItems(items, query) : null),
+    [items, query]
+  )
+  const results = useMemo(() => matches?.map(({ item }) => item) ?? items, [items, matches])
   const panelId = useId()
-  const canOpenList = rail.visible && listMode && listEnabled && interactive
-  const list = useNativeChatRailListOpen({
-    enabled: canOpenList,
-    railRef,
-    panelRef
-  })
-  const { openerId } = list
-  const ticks = useMemo(
+  const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items])
+  const resultIndex = useMemo(() => {
+    if (!search || !results.length) {
+      return -1
+    }
+    const from = positions.get(search.selectedId) ?? 0
+    if (!matches) {
+      return from
+    }
+    // Keep the reader near the prompt that opened search as the matches narrow.
+    const next = results.findIndex((item) => positions.get(item.id)! >= from)
+    return next === -1 ? results.length - 1 : next
+  }, [search, positions, results, matches])
+  const resultId = results[resultIndex]?.id ?? null
+  const overview = useMemo(
     () =>
       selectNativeChatRailTicks({
-        items,
-        keepIds: [rail.activeId, openerId, focusId, pendingId, rail.previewId]
+        items: results,
+        keepIds: openerId ? [resultId, openerId] : [rail.activeId, focusId, pendingId],
+        maxTicks: rail.maxTicks
       }),
-    [items, rail.activeId, openerId, focusId, pendingId, rail.previewId]
+    [results, rail.activeId, openerId, resultId, focusId, pendingId, rail.maxTicks]
   )
-  const positions = useMemo(() => new Map(items.map((item, index) => [item.id, index])), [items])
-  // Picks resolve against committed loaded rows, so a stale row cannot start a jump.
-  const loadedRef = useRef(rail.loadedItems)
-  useLayoutEffect(() => {
-    loadedRef.current = rail.loadedItems
-  }, [rail.loadedItems])
+  const index = target && positions.get(target.id)
+  const slots: readonly (NativeChatRailItem | undefined)[] =
+    target && target.ticks.length <= rail.maxTicks
+      ? target.ticks.map((id) => (id === undefined ? undefined : items[positions.get(id) ?? -1]))
+      : overview
+  const open =
+    enabled &&
+    !search &&
+    target !== null &&
+    previewId === target.id &&
+    index != null &&
+    target.slot < slots.length
+  // The overview samples the thread. Once wheeling, every adjacent tick is one prompt away.
+  const ticks = !open
+    ? overview
+    : target.travel === null
+      ? slots
+      : slots.map((_, slot) => items[index + slot - target.slot])
+  // Keep the original button for focus restoration even when it falls outside the results.
+  const hiddenOpener =
+    openerId && !ticks.some((item) => item?.id === openerId)
+      ? items[positions.get(openerId) ?? -1]
+      : undefined
+  const tabId =
+    openerId ??
+    [focusId, rail.activeId].find((id) => ticks.some((item) => item?.id === id)) ??
+    (open ? target.id : ticks.find(Boolean)?.id)
+  const litId = open ? target.id : (resultId ?? openerId ?? rail.activeId)
+  const expanded = open || openerId !== null
+  const previewIndex = search ? resultIndex : index
+  const searchAnchorId = rail.activeId ?? items.at(-1)?.id ?? target?.id ?? null
 
-  const { dropOpener } = list
-  useEffect(() => {
-    if (openerId !== null && !positions.has(openerId)) {
-      dropOpener()
+  if (openerId && (!enabled || !positions.has(openerId))) {
+    setSearch(null)
+  }
+
+  useLayoutEffect(() => {
+    if (!open && previewId !== resultId) {
+      onPreview(resultId)
     }
-  }, [dropOpener, openerId, positions])
+  }, [previewId, open, onPreview, resultId])
 
   useLayoutEffect(() => {
-    if (focusRequest.current !== focusId) {
+    const id = focusRequest.current
+    if (!id) {
       return
     }
-    const index = ticks.findIndex((item) => item.id === focusId)
-    if (index !== -1) {
+    const tick = Array.from(railRef.current?.querySelectorAll('button') ?? []).find(
+      (button) => button.dataset.nativeChatRailTick === id
+    )
+    if (tick) {
       focusRequest.current = null
-      railRef.current?.querySelectorAll('button')[index]?.focus()
+      tick.focus({ preventScroll: true })
     }
-  }, [focusId, railRef, ticks])
+  }, [ticks, focusId])
+
+  const show = (item: NativeChatRailItem, slot: number, travel: number | null): void => {
+    cancelHover()
+    if (!enabled || openerId) {
+      return
+    }
+    setTarget({ id: item.id, slot, ticks: ticks.map((tick) => tick?.id), travel, reply: '' })
+    onPreview(item.id)
+  }
+  const close = (): void => {
+    cancelHover()
+    if (!open) {
+      return
+    }
+    resetWheel()
+    setTarget({ ...target, reply: rail.previewReply })
+    onPreview(null)
+  }
+  const startSearch = (id: string, keyboard: boolean): void => {
+    resetWheel()
+    setSearch({ openerId: id, query: '', selectedId: id, keyboard })
+  }
+  const move = (next: number): void => {
+    const item = results[next]
+    if (!item) {
+      return
+    }
+    if (search) {
+      setSearch((current) => current && { ...current, selectedId: item.id })
+      onPreview(item.id)
+    } else if (open) {
+      if (railRef.current?.contains(document.activeElement)) {
+        focusRequest.current = item.id
+        rail.onFocusItem(item.id)
+      }
+      show(item, target.slot, (target.travel ?? 0) + next - index)
+    }
+  }
+  const { resetWheel, stepTo, browse, cancelHover, hoverTick } = useNativeChatRailInput({
+    railRef,
+    marksRef,
+    enabled,
+    openerId,
+    previewId,
+    ticks,
+    open,
+    index: expanded ? previewIndex : null,
+    count: results.length,
+    pageSize: ticks.length,
+    move,
+    onHoverOpen: (item, slot) => show(item, slot, null)
+  })
 
   if (!rail.visible) {
     return null
   }
 
-  const previewed = target === null ? null : (ticks.find((item) => item.id === target.id) ?? null)
-  // Long chats list on hover instead of previewing one message.
-  const previewedId = !listMode && rail.previewId !== null && previewed ? previewed.id : null
-  const reply = previewedId === null ? (target?.reply ?? '') : rail.previewReply
-  // One tab stop for the whole rail; arrow keys walk it from there.
-  const restingTabId =
-    [focusId, rail.activeId].find((id) => ticks.some((item) => item.id === id)) ?? ticks[0]?.id
-  // While focus is in the list, Shift+Tab returns to the tick that opened it.
-  const tabId =
-    list.open && list.mode === 'focus' && ticks.some((item) => item.id === openerId)
-      ? (openerId ?? restingTabId)
-      : restingTabId
-
-  const focusTick = (id: string | null): void => {
-    const tick = Array.from(
-      railRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? []
-    ).find((button) => button.dataset.nativeChatRailTick === id)
-    if (tick && !tick.closest('[inert]') && tick.getClientRects().length > 0) {
-      tick.focus()
-    }
+  const endSearch = (): void => {
+    resetWheel()
+    setSearch(null)
+    setTarget(null)
+    onPreview(null)
   }
-  const pickListed = (id: string): void => {
-    const item = loadedRef.current.find((candidate) => candidate.id === id)
-    if (!item || item.slotIndex === null) {
-      return
-    }
-    const restoreTo = list.mode === 'focus' ? openerId : null
-    list.close('pick')
-    if (restoreTo !== null) {
-      focusTick(restoreTo)
+  const returnToRail = (): void => {
+    // Restore focus while the opener is still pinned in the sampled overview.
+    railRef.current
+      ?.querySelector<HTMLButtonElement>('button[tabindex="0"]')
+      ?.focus({ preventScroll: true })
+    endSearch()
+  }
+  const pick = (item: NativeChatRailItem): void => {
+    if (search) {
+      returnToRail()
+    } else {
+      close()
     }
     onSelect(item)
   }
 
-  const show = (item: NativeChatRailItem, element: HTMLElement): void => {
-    if (listMode) {
-      return
-    }
-    setTarget({ id: item.id, top: element.offsetTop + element.offsetHeight / 2, reply: '' })
-    rail.onPreview(item.id)
-  }
-  const close = (): void => {
-    setTarget((current) => current && { ...current, reply: rail.previewReply })
-    rail.onPreview(null)
-  }
-
   return (
-    <>
-      {/* Reuse one preview card so moving between ticks does not replay exit/entry animations. */}
-      <HoverCard
-        open={previewedId !== null}
-        onOpenChange={(next) => !next && close()}
-        openDelay={0}
-        closeDelay={100}
+    <div
+      className="pointer-events-none absolute inset-0 z-10 [container-type:size]"
+      onPointerLeave={close}
+      onWheel={browse}
+    >
+      <div
+        ref={railRef}
+        role="toolbar"
+        data-native-chat-rail
+        aria-label={t('components.native-chat.railLabel', 'Your messages')}
+        aria-orientation="vertical"
+        onPointerDown={cancelHover}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            rail.onFocusItem(null)
+            close()
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.defaultPrevented || !tabId) {
+            return
+          }
+          if (event.key === 'Escape') {
+            cancelHover()
+          }
+          if (event.key === 'Escape' && open) {
+            event.preventDefault()
+            event.stopPropagation()
+            close()
+            return
+          }
+          if (
+            event.altKey &&
+            event.key === 'ArrowDown' &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey &&
+            enabled
+          ) {
+            event.preventDefault()
+            startSearch(tabId, true)
+            return
+          }
+          if (open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault()
+            event.stopPropagation()
+            stepTo(index + (event.key === 'ArrowDown' ? 1 : -1))
+            return
+          }
+          const next = railKeyStep(event.key, positions.get(tabId) ?? 0, items.length)
+          if (next === null) {
+            return
+          }
+          event.preventDefault()
+          const item = items[next]
+          if (item) {
+            close()
+            focusRequest.current = item.id
+            rail.onFocusItem(item.id)
+          }
+        }}
+        style={search ? { top: railSearchCenter(items.length, results.length) } : undefined}
+        className={cn(
+          'pointer-events-auto absolute top-1/2 right-2.5 z-30 flex w-6 -translate-y-1/2 flex-col',
+          search &&
+            'motion-safe:transition-[top,height] motion-safe:duration-200 motion-safe:ease-out'
+        )}
       >
-        <HoverCardTrigger asChild>
-          <div
-            ref={railRef}
-            role="toolbar"
-            data-native-chat-rail
-            aria-label={t('components.native-chat.railLabel', 'Your messages')}
-            aria-orientation="vertical"
-            data-list-open={list.open || undefined}
-            onPointerEnter={list.pointerEnter}
-            onPointerLeave={list.pointerLeave}
-            onBlur={(event) => {
-              if (!event.currentTarget.contains(event.relatedTarget)) {
-                rail.onFocusItem(null)
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.defaultPrevented) {
-                return
-              }
-              if (event.altKey && event.key === 'ArrowDown') {
-                if (
-                  canOpenList &&
-                  !event.ctrlKey &&
-                  !event.metaKey &&
-                  !event.shiftKey &&
-                  event.target instanceof HTMLButtonElement &&
-                  event.target.dataset.nativeChatRailTick === tabId
-                ) {
-                  event.preventDefault()
-                  list.openFromKeyboard(tabId ?? null)
+        {previewIndex != null && (
+          <NativeChatRailControls
+            open={expanded}
+            index={previewIndex}
+            total={results.length}
+            onSearch={
+              !search && target && searchAnchorId
+                ? () => startSearch(searchAnchorId, false)
+                : undefined
+            }
+          />
+        )}
+        {(hiddenOpener ? [...ticks, hiddenOpener] : ticks).map((item, slot) => {
+          const hidden = slot >= ticks.length
+          const height = hidden
+            ? undefined
+            : railWheelY(slot + 1, ticks.length) - railWheelY(slot, ticks.length)
+          if (!item) {
+            return <div key={`gap-${slot}`} style={{ height }} />
+          }
+          const tabStop = item.id === tabId
+          return (
+            <button
+              key={item.id}
+              type="button"
+              data-native-chat-rail-tick={hidden ? undefined : item.id}
+              tabIndex={tabStop ? 0 : -1}
+              aria-label={t(
+                'components.native-chat.railTickLabel',
+                'Message {{index}} of {{count}}: {{text}}',
+                {
+                  index: (positions.get(item.id) ?? 0) + 1,
+                  count: items.length,
+                  text: nativeChatRailItemLabel(item, t)
                 }
-                return
-              }
-              // Through every message, not only the drawn ticks: a long thread samples them.
-              const next = railKeyStep(
-                event.key,
-                items.findIndex((item) => item.id === tabId),
-                items.length
-              )
-              if (next === null) {
-                return
-              }
-              event.preventDefault()
-              const item = items[next]
-              if (item) {
-                focusRequest.current = item.id
+              )}
+              aria-expanded={tabStop ? openerId !== null : undefined}
+              aria-controls={tabStop && openerId ? panelId : undefined}
+              aria-keyshortcuts={tabStop ? 'Alt+ArrowDown' : undefined}
+              aria-current={item.id === rail.activeId ? 'true' : undefined}
+              aria-busy={item.id === pendingId || undefined}
+              onPointerMove={(event) => {
+                if (!search && event.pointerType !== 'touch' && item.id !== previewId) {
+                  if (!open) {
+                    hoverTick(item.id, event.buttons !== 0)
+                    return
+                  }
+                  resetWheel()
+                  show(item, slot, open ? target.travel : null)
+                }
+              }}
+              onMouseDown={(event) => event.preventDefault()}
+              onFocus={(event) => {
                 rail.onFocusItem(item.id)
+                if (
+                  event.currentTarget.matches(':focus-visible') &&
+                  !openerId &&
+                  item.id !== previewId
+                ) {
+                  show(item, slot, null)
+                }
+              }}
+              onClick={() => pick(item)}
+              style={{ height }}
+              className={
+                hidden
+                  ? 'sr-only'
+                  : 'flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
               }
-            }}
-            // Forward wheel deltas to the overlaid transcript, converting platform line/page units to pixels.
-            onWheel={(event) => {
-              const element = scrollRef.current
-              if (!element) {
-                return
-              }
-              const scale =
-                event.deltaMode === WHEEL_DELTA_LINE
-                  ? WHEEL_LINE_PX
-                  : event.deltaMode === WHEEL_DELTA_PAGE
-                    ? element.clientHeight
-                    : 1
-              if (event.ctrlKey) {
-                return
-              }
-              onReaderScroll?.(event.deltaY * scale)
-              element.scrollTop += event.deltaY * scale
-            }}
-            // Subtle at rest; hover, keyboard focus, or an open preview/list expands and brightens ticks.
-            className="group/rail absolute top-1/2 right-2.5 z-10 flex w-6 -translate-y-1/2 flex-col"
-          >
-            {ticks.map((item) => {
-              // Preview ownership overrides scroll-position highlighting.
-              const lit = item.id === (previewedId ?? rail.activeId)
-              const pending = item.id === pendingId
-              const tabStop = item.id === tabId
-              const opensList = canOpenList && tabStop
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  data-native-chat-rail-tick={item.id}
-                  tabIndex={tabStop ? 0 : -1}
-                  aria-label={t(
-                    'components.native-chat.railTickLabel',
-                    'Message {{index}} of {{count}}: {{text}}',
-                    {
-                      index: (positions.get(item.id) ?? 0) + 1,
-                      count: items.length,
-                      text: nativeChatRailItemLabel(item, t)
-                    }
-                  )}
-                  aria-expanded={opensList ? list.open : undefined}
-                  aria-controls={opensList && list.open ? panelId : undefined}
-                  aria-keyshortcuts={opensList ? 'Alt+ArrowDown' : undefined}
-                  aria-current={item.id === rail.activeId ? 'true' : undefined}
-                  aria-busy={pending ? true : undefined}
-                  onPointerEnter={(event) => {
-                    if (event.pointerType !== 'touch') {
-                      show(item, event.currentTarget)
-                    }
-                  }}
-                  onFocus={(event) => {
-                    rail.onFocusItem(item.id)
-                    // A click focuses the tick too, and must not reopen the preview it dismissed.
-                    if (event.currentTarget.matches(':focus-visible')) {
-                      show(item, event.currentTarget)
-                    }
-                  }}
-                  onClick={() => onSelect(item)}
-                  // Padding, not a gap, so the pointer never falls between two ticks; 4.5px + 2px tick keeps the 11px hit height.
-                  className="flex w-full shrink-0 cursor-pointer items-center justify-center rounded-sm py-[4.5px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <span
-                    aria-hidden
-                    className={cn(
-                      'h-[2px] rounded-full transition-[width,background-color] duration-150 ease-out motion-reduce:transition-none',
-                      lit
-                        ? cn(
-                            'w-2.5 group-hover/rail:w-5 group-hover/rail:bg-foreground group-has-focus-visible/rail:w-5 group-has-focus-visible/rail:bg-foreground group-data-[state=open]/rail:w-5 group-data-[state=open]/rail:bg-foreground group-data-list-open/rail:w-5 group-data-list-open/rail:bg-foreground',
-                            pending ? 'bg-foreground/50' : 'bg-foreground/30'
-                          )
-                        : cn(
-                            'w-2 group-hover/rail:w-3 group-hover/rail:bg-foreground/50 group-has-focus-visible/rail:w-3 group-has-focus-visible/rail:bg-foreground/50 group-data-[state=open]/rail:w-3 group-data-[state=open]/rail:bg-foreground/50 group-data-list-open/rail:w-3 group-data-list-open/rail:bg-foreground/50',
-                            pending ? 'bg-foreground/50' : 'bg-foreground/18'
-                          ),
-                      pending && 'animate-pulse motion-reduce:animate-none motion-reduce:opacity-60'
-                    )}
-                  />
-                </button>
-              )
-            })}
-          </div>
-        </HoverCardTrigger>
-        <HoverCardContent
-          side="left"
-          align="start"
-          alignOffset={(target?.top ?? 0) - PREVIEW_FIRST_LINE_PX}
-          sideOffset={8}
-          className="w-72"
-        >
-          {previewed ? (
-            <div className="flex flex-col gap-1">
-              <p className="line-clamp-2 text-xs leading-snug text-foreground">
-                {nativeChatRailItemLabel(previewed, t)}
-              </p>
-              {reply.length > 0 ? (
-                <p className="line-clamp-3 text-xs leading-snug text-muted-foreground">{reply}</p>
-              ) : null}
-            </div>
-          ) : null}
-        </HoverCardContent>
-      </HoverCard>
-      {list.open && listMode ? (
-        <NativeChatRailMessagePanel
-          panelRef={panelRef}
-          panelId={panelId}
-          items={rail.loadedItems}
-          positions={positions}
-          activeId={rail.activeId}
-          mode={list.mode}
-          focusRequest={list.focusRequest}
-          onPick={pickListed}
-          onEscape={() => {
-            const restoreTo = openerId
-            list.close('escape')
-            focusTick(restoreTo)
-          }}
-          onPromote={() => list.promote(restingTabId ?? null)}
-          onFocusLeave={() => list.close('blur')}
-          onPointerEnter={list.pointerEnter}
-          onPointerLeave={list.pointerLeave}
+            >
+              <span
+                aria-hidden
+                className={cn(
+                  'h-[2px] rounded-full bg-foreground transition-[width,opacity] duration-150 ease-out motion-reduce:transition-none',
+                  item.id !== litId ? 'w-2 opacity-0' : expanded ? 'w-5' : 'w-2.5 opacity-30',
+                  open && target.travel !== null && 'transition-none'
+                )}
+              />
+            </button>
+          )
+        })}
+        <NativeChatRailWheel
+          marksRef={marksRef}
+          expanded={expanded}
+          selected={litId}
+          ticks={ticks}
+          pendingId={pendingId}
+          travel={target?.travel ?? 0}
         />
-      ) : null}
-    </>
+      </div>
+      {enabled && previewIndex != null && (
+        <NativeChatRailPreview
+          items={results}
+          index={previewIndex}
+          open={expanded}
+          offset={
+            target && !search
+              ? railWheelY(target.slot + 0.5, slots.length) - railWheelHeight(slots.length) / 2
+              : 0
+          }
+          reply={expanded ? rail.previewReply : (target?.reply ?? '')}
+          onPick={pick}
+          matches={matches}
+          search={
+            search && {
+              panelId,
+              query: search.query,
+              keyboard: search.keyboard,
+              positions,
+              onQuery: (query) => {
+                resetWheel()
+                setSearch({ ...search, query, selectedId: search.openerId })
+              },
+              onMove: stepTo,
+              onArrow: (next) => {
+                setSearch((current) => current && { ...current, keyboard: true })
+                stepTo(next)
+              },
+              onClose: returnToRail,
+              onFocusLeave: endSearch
+            }
+          }
+        />
+      )}
+    </div>
   )
 })

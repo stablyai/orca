@@ -1,18 +1,18 @@
 import { useCallback, useMemo } from 'react'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   AgentSessionQueuedMessage,
   AgentSessionQueuePause
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   queuedMessagesQueuePause,
   type QueuedMessageCard
-} from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+} from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   composerQueuedCards,
   createWaitingAgentMailRows
-} from '../../../../../shared/agent-session/view/structured-agent-session-waiting-agent-mail'
+} from '#shared/agent-session/view/structured-agent-session-waiting-agent-mail'
 
 const NO_ROWS: readonly NativeChatMessage[] = []
 
@@ -45,10 +45,8 @@ export function useStructuredAgentSessionWaitingAgentMail(args: {
     () => queuedMessagesQueuePause(cards, queuePause, waiting.length > 0),
     [cards, queuePause, waiting]
   )
-  const holds = useCallback(
-    (messageId: string): boolean => allCards.some((card) => card.messageId === messageId),
-    [allCards]
-  )
+  const heldIds = useMemo(() => new Set(allCards.map((card) => card.messageId)), [allCards])
+  const holds = useCallback((messageId: string): boolean => heldIds.has(messageId), [heldIds])
   // One pass per queue change, so each row's check is a lookup rather than a scan of the queue.
   const editableIds = useMemo(
     () =>

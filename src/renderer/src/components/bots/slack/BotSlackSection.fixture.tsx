@@ -4,11 +4,17 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
 import { refreshAccessRequests } from '@/lib/bot-access-requests'
-import type { Bot } from '../../../../../shared/bot-types'
-import { clickWhenShown, Panel, settle, slackOnly, stub } from '../bot-connectors-host-fixture'
+import type { Bot } from '#shared/bot-types'
+import {
+  clickWhenShown,
+  Panel,
+  settle,
+  slackOnly,
+  stub
+} from '../connectors/bot-connectors-host-fixture'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
 import portrait from '../../../component-fixtures/assets/slack-avatar.jpg'
-import { connectorAvatarSrc } from '../../../../../shared/connector-avatar-scheme'
+import { connectorAvatarSrc } from '#shared/connector-avatar-scheme'
 
 // The Slack photo's address; the host's avatar cache is played by a bundled portrait wherever its
 // cached src is drawn, so the shot never waits on the network.
@@ -42,7 +48,7 @@ const installed = (fields: Record<string, unknown> = {}) => ({
   installerUserId: 'U-alice',
   installerName: 'Alice',
   postAs: 'person',
-  computerName: 'm4 air',
+  computerName: 'Work Mac',
   ...fields
 })
 

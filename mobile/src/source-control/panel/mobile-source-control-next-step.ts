@@ -1,9 +1,18 @@
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { PRInfo } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { resolveGitHubPRMergeMethods } from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { getGitHubPRPrimaryReviewer } from '../../../../src/shared/github/pull-requests/pr-reviewer-display'
-import type { GitHubWorkItemDetails } from '../../../../src/shared/github/work-items/work-item-types'
-import type { SourceControlNextStep } from '../../../../src/shared/source-control/decisions/source-control-next-step-decision'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { getGitHubPRPrimaryReviewer } from '#shared/github/pull-requests/pr-reviewer-display'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import { getBrokenChecks } from '#shared/source-control/checks/pr-checks-fix-prompt'
+import type {
+  SourceControlNextStep,
+  SourceControlNextStepReview
+} from '#shared/source-control/decisions/source-control-next-step-decision'
+import type { PrSidebarState } from '../review/pull-request/mobile-pr-sidebar-state'
+import { checkNeedsAction } from '../review/pull-request/checks/pr-checks-presentation'
 import { presentPrMerge } from '../review/pull-request/actions/pr-actions-state'
 import type { MobileCreatePrAction } from '../review/creation/mobile-create-pr-action'
 import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-source-control-primary-action'
@@ -20,7 +29,7 @@ export type MobileNextStepIcon =
 
 export type MobileNextStepTone = 'primary' | 'secondary' | 'merge'
 
-export type MobileNextStepReason = { lead?: string; text: string }
+type MobileNextStepReason = { lead?: string; text: string }
 
 export type MobileNextStepBarView =
   | { kind: 'hidden' }
@@ -39,7 +48,7 @@ export type MobileNextStepBarView =
   | { kind: 'auto_merge_on'; loading: boolean; disabled: boolean; onCancel: () => void }
   | { kind: 'merged'; baseRef: string | null }
 
-export type MobileNextStepHandlers = {
+type MobileNextStepHandlers = {
   completeMerge: () => void
   resolveConflicts: (scope: 'local' | 'review') => void
   fixChecks: () => void
@@ -47,12 +56,14 @@ export type MobileNextStepHandlers = {
   setAutoMerge: (enabled: boolean) => void
 }
 
-export type BuildMobileNextStepBarArgs = {
+type BuildMobileNextStepBarArgs = {
   step: SourceControlNextStep
   primaryAction: MobileSourceControlPrimaryAction
   createPrAction: MobileCreatePrAction
+  provider?: 'github' | 'gitlab'
   pr: PRInfo | null
   prDetails: GitHubWorkItemDetails | null
+  checks: PRCheckDetail[] | null
   /** No review exists and Create is blocked; say why instead of hiding the bar (e.g. GitLab sign-in). */
   createBlocked: boolean
   /** The agent the AI buttons launch; null names it "AI". */
@@ -70,6 +81,36 @@ export type BuildMobileNextStepBarArgs = {
     prMutationsBlocked: boolean
   }
   handlers: MobileNextStepHandlers
+}
+
+export function buildNextStepReviewInput(args: {
+  provider: 'github' | 'gitlab'
+  pr: PRInfo | null
+  checks: PRCheckDetail[] | null
+  prStateKind: PrSidebarState['kind']
+  reviewsSupported: boolean
+}): SourceControlNextStepReview {
+  if (args.pr) {
+    const checks = args.checks ?? []
+    const failedChecks = getBrokenChecks(checks).length
+    const pendingChecks = summarizeProviderChecks(checks).pending
+    return args.provider === 'gitlab'
+      ? {
+          kind: 'gitlab',
+          review: {
+            state: args.pr.state,
+            status: args.pr.checksStatus,
+            mergeable: args.pr.mergeable,
+            mergeStateStatus: args.pr.mergeStateStatus
+          },
+          failedChecks,
+          pendingChecks
+        }
+      : { kind: 'github', pr: args.pr, failedChecks, pendingChecks }
+  }
+  return args.reviewsSupported && (args.prStateKind === 'loading' || args.prStateKind === 'hidden')
+    ? { kind: 'loading' }
+    : { kind: 'none' }
 }
 
 export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): MobileNextStepBarView {
@@ -112,17 +153,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
         icon: 'agent',
         disabled: busy.agentLaunch || busy.agentUnavailable,
         loading: busy.agentLaunch,
-        reason: {
-          lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
-          text:
-            step.failedChecks === 1
-              ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
-                  count: step.failedChecks
-                })
-              : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
-                  count: step.failedChecks
-                })
-        },
+        reason: failingChecksReason(step.failedChecks, args.checks ?? [], t),
         onPress: handlers.fixChecks
       })
     case 'merge_when_ready':
@@ -207,12 +238,12 @@ function createReviewButton(
 }
 
 function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNextStepBarView {
-  const { pr, t } = args
+  const { pr, t, provider = 'github' } = args
   if (!pr) {
     return { kind: 'hidden' }
   }
   const method = resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null).defaultMethod
-  const merge = presentPrMerge(pr, method, t)
+  const merge = presentPrMerge(pr, method, t, provider)
   return button({
     label: ready ? merge.label : t('sourceControl.nextStep.merge', 'Merge'),
     icon: 'merge',
@@ -224,19 +255,44 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
   })
 }
 
+// Fix covers cancelled checks too, but they did not fail.
+function failingChecksReason(
+  broken: number,
+  checks: PRCheckDetail[],
+  t: Translate
+): MobileNextStepReason | null {
+  const failing = broken - (summarizeProviderChecks(checks).cancelled ?? 0)
+  if (failing === 0) {
+    return null
+  }
+  return {
+    lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
+    text:
+      failing === 1
+        ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
+            count: failing
+          })
+        : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
+            count: failing
+          })
+  }
+}
+
 function waitingReason(
   step: Extract<SourceControlNextStep, { kind: 'merge_when_ready' }>,
   args: BuildMobileNextStepBarArgs
 ): string {
-  const { t } = args
-  if (step.pendingChecks > 0) {
-    return step.pendingChecks === 1
-      ? t('sourceControl.nextStep.checksRunning_one', '{{count}} check still running', {
-          count: step.pendingChecks
-        })
-      : t('sourceControl.nextStep.checksRunning_other', '{{count}} checks still running', {
-          count: step.pendingChecks
-        })
+  const { t, pr } = args
+  const summary = pr && isCompletePRCheckOwner(pr) ? pr.checksSummary : undefined
+  const count = summary?.pending ?? step.pendingChecks
+  if (count > 0) {
+    const needsAction = summary ? summary.actionRequired : args.checks?.some(checkNeedsAction)
+    if (needsAction) {
+      return t('pullRequest.checkStatus.actionRequired', 'Action required')
+    }
+    return count === 1
+      ? t('sourceControl.nextStep.checksRunning_one', '{{count}} check still running', { count })
+      : t('sourceControl.nextStep.checksRunning_other', '{{count}} checks still running', { count })
   }
   if (step.mergeState === 'review_required') {
     const reviewer = args.prDetails ? getGitHubPRPrimaryReviewer(args.prDetails.item) : null
@@ -246,12 +302,12 @@ function waitingReason(
         })
       : t('sourceControl.nextStep.waitingOnReview', 'Waiting on review')
   }
-  const pr = args.pr
   return pr
     ? (presentPrMerge(
         pr,
         resolveGitHubPRMergeMethods(pr.mergeMethodSettings ?? null).defaultMethod,
-        t
+        t,
+        args.provider ?? 'github'
       ).hint ?? '')
     : ''
 }

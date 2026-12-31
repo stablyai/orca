@@ -5,6 +5,16 @@ export type LocalBaseRefRefreshResult = {
   ownerWorktreePath?: string
   /** A shallow clone hides the shared history, so Git cannot prove local is only behind. */
   shallowHistory?: true
+  /** Set when a branch no worktree has checked out has a known count of commits the remote lacks. */
+  localOnly?: LocalBaseBranchLocalOnlyCommits
+}
+
+export type LocalBaseBranchLocalOnlyCommits = {
+  commits: number
+  localOid: string
+  remoteOid: string
+  /** `refs/remotes/<remote>/<branch>`, which Sync rechecks still points at `remoteOid`. Older hosts omit it. */
+  remoteTrackingRef?: string
 }
 
 export type LocalBaseRefUpdateSuggestion = {
@@ -13,7 +23,7 @@ export type LocalBaseRefUpdateSuggestion = {
   behind: number
 }
 
-export type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
+type WorktreeBaseStatusKind = 'checking' | 'current' | 'drift' | 'base_changed' | 'unknown'
 
 export type WorktreeBaseStatusEvent = {
   repoId: string

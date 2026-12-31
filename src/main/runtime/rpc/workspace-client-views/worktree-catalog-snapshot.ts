@@ -3,7 +3,7 @@ import { contentSnapshotId } from './content-snapshot-id'
 // Any catalog of opaque rows: the desktop's own worktree.ps rows or a paired server's.
 type Catalog = { worktrees: unknown[] }
 
-export type WorktreeCatalogSnapshotReply<Result extends Catalog> =
+type WorktreeCatalogSnapshotReply<Result extends Catalog> =
   | (Result & { snapshotId: string })
   | { unchanged: true; snapshotId: string }
   | (Omit<Result, 'worktrees'> & {
@@ -23,6 +23,8 @@ type CachedSnapshot = {
   envelope: Record<string, unknown>
   rows: readonly unknown[]
   rowHashes: readonly string[]
+  // The rows as handed in, kept only when the caller vouches for their identity.
+  sources?: readonly unknown[]
 }
 
 function cloneForCache<T>(value: T): { ok: true; value: T } | { ok: false } {
@@ -53,6 +55,14 @@ function cloneEnvelope(
   return { ok: true, value: envelope }
 }
 
+/** A snoozed thread's time left differs on every read, while what it is on has not changed. */
+export function jsonWithoutCountdowns(value: unknown): string {
+  const json = JSON.stringify(value)
+  return json.includes('"snoozedForMs"')
+    ? JSON.stringify(value, (key, field: unknown) => (key === 'snoozedForMs' ? undefined : field))
+    : json
+}
+
 function sameEnvelope(result: Catalog, cachedEnvelope: Record<string, unknown>): boolean {
   const cachedKeys = Object.keys(cachedEnvelope)
   let extraCount = 0
@@ -74,8 +84,14 @@ function sameEnvelope(result: Catalog, cachedEnvelope: Record<string, unknown>):
  * all) and an unchanged catalog reuses its snapshot id without serializing or hashing.
  */
 export class WorktreeCatalogRowHashes {
-  private byId = new Map<string, { row: unknown; hash: string }>()
+  private byId = new Map<string, { row: unknown; hash: string; source?: unknown }>()
   private lastSnapshot: CachedSnapshot | null = null
+
+  /**
+   * `trustRowIdentity`: the caller never mutates a row after handing it in, so a row handed in again
+   * as the same object is unchanged and skips the deep compare. Rows are still cloned for the cache.
+   */
+  constructor(private readonly options: { trustRowIdentity?: true } = {}) {}
 
   hash(rows: readonly unknown[]): string[] {
     const { rowHashes } = this.hashRows(rows)
@@ -90,11 +106,13 @@ export class WorktreeCatalogRowHashes {
     const { rowHashes, cachedRows, allRowsSamePosition, cacheableRows } = this.hashRows(
       result.worktrees
     )
+    const sources = this.options.trustRowIdentity ? result.worktrees : undefined
     if (
       allRowsSamePosition &&
       this.lastSnapshot !== null &&
       sameEnvelope(result, this.lastSnapshot.envelope)
     ) {
+      this.lastSnapshot.sources = sources
       return {
         snapshotId: this.lastSnapshot.snapshotId,
         rowHashes: this.lastSnapshot.rowHashes
@@ -103,7 +121,7 @@ export class WorktreeCatalogRowHashes {
     const snapshotId = contentSnapshotId(JSON.stringify({ ...result, worktrees: rowHashes }))
     const envelope = cacheableRows ? cloneEnvelope(result) : { ok: false as const }
     this.lastSnapshot = envelope.ok
-      ? { snapshotId, envelope: envelope.value, rows: cachedRows, rowHashes }
+      ? { snapshotId, envelope: envelope.value, rows: cachedRows, rowHashes, sources }
       : null
     return { snapshotId, rowHashes }
   }
@@ -117,18 +135,21 @@ export class WorktreeCatalogRowHashes {
     const prevSnapshot = this.lastSnapshot
     let allRowsSamePosition = prevSnapshot !== null && prevSnapshot.rows.length === rows.length
     let cacheableRows = true
-    const next = new Map<string, { row: unknown; hash: string }>()
+    const next = new Map<string, { row: unknown; hash: string; source?: unknown }>()
+    const source = this.options.trustRowIdentity ? (row: unknown) => row : () => undefined
     const cachedRows: unknown[] = []
     const rowHashes = rows.map((row, index) => {
       const id =
         typeof row === 'object' && row !== null && 'worktreeId' in row ? row.worktreeId : undefined
       const hasPrevAtIndex = prevSnapshot !== null && index < prevSnapshot.rows.length
       const prevAtIndex = hasPrevAtIndex ? prevSnapshot.rows[index] : undefined
-      if (hasPrevAtIndex && isDeepStrictEqual(prevAtIndex, row)) {
+      const sameSource =
+        typeof row === 'object' && row !== null && prevSnapshot?.sources?.[index] === row
+      if (hasPrevAtIndex && (sameSource || isDeepStrictEqual(prevAtIndex, row))) {
         const hash = prevSnapshot.rowHashes[index]!
         cachedRows[index] = prevAtIndex
         if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, { row: prevAtIndex, hash })
+          next.set(id, { row: prevAtIndex, hash, source: source(row) })
         }
         return hash
       }
@@ -137,20 +158,20 @@ export class WorktreeCatalogRowHashes {
       if (
         last &&
         (!hasPrevAtIndex || last.row !== prevAtIndex) &&
-        isDeepStrictEqual(last.row, row)
+        ((last.source !== undefined && last.source === row) || isDeepStrictEqual(last.row, row))
       ) {
         cachedRows[index] = last.row
         if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, last)
+          next.set(id, this.options.trustRowIdentity ? { ...last, source: row } : last)
         }
         return last.hash
       }
-      const hash = contentSnapshotId(JSON.stringify(row))
+      const hash = contentSnapshotId(jsonWithoutCountdowns(row))
       const cloned = cloneForCache(row)
       if (cloned.ok) {
         cachedRows[index] = cloned.value
         if (typeof id === 'string' && !next.has(id)) {
-          next.set(id, { row: cloned.value, hash })
+          next.set(id, { row: cloned.value, hash, source: source(row) })
         }
       } else {
         cacheableRows = false

@@ -1,4 +1,4 @@
-import type { AgentSessionPromptResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
 import type { JournalRow } from '../durable-rows/journal-row-schema'
 import type { CommandReceiptResult } from './command-receipt-schema'
 
@@ -25,10 +25,11 @@ export function promptAnswerReceipt(answer: AgentSessionPromptResult): CommandRe
       selectedOptionId,
       ...(answers
         ? {
-            answers: answers.map(({ questionId, optionIds, other }) => ({
+            answers: answers.map(({ questionId, optionIds, other, attachments }) => ({
               questionId,
               optionIds,
-              ...(other === undefined ? {} : { other })
+              ...(other === undefined ? {} : { other }),
+              ...(attachments === undefined ? {} : { attachments })
             }))
           }
         : {}),

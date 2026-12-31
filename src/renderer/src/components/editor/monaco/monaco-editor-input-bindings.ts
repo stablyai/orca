@@ -3,27 +3,33 @@ import type { editor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { translate } from '@/i18n/i18n'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { getMonacoCodebaseSearchQuery } from './monaco-codebase-search'
 import { formatSelectionReference } from '../contextual-copy/selection-copy'
 import { openAddToChatMenuAt } from '../../native-chat/selection-quotes/add-to-chat-point-menu'
-import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 import { getDiffCommentPopoverLeft } from '../../diff-comments/diff-comment-popover-position'
 import {
   installEditorAddReviewNoteShortcut,
   installEditorSaveShortcut,
-  installMonacoEditorFindShortcut
+  installMonacoEditorFindShortcut,
+  installMonacoEditorHistoryBindings
 } from '../commands/editor-shortcuts'
 import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from '../markdown-source-tools/monaco/monaco-markdown-selection-annotation'
-import { handleMonacoLargeTextPaste, MONACO_PASTE_MAX_BYTES } from './monaco-large-text-paste'
+import {
+  handleMonacoLargeTextPaste,
+  MONACO_PASTE_MAX_BYTES
+} from '@/lib/editor/monaco/monaco-large-text-paste'
 import type { MarkdownCommentPopoverState } from '../markdown-source-tools/monaco/use-monaco-markdown-annotations'
 import type { MonacoEditorPropsRef } from './monaco-editor-mount-params'
 
 type MonacoEditorInputBindingsParams = {
   editorInstance: editor.IStandaloneCodeEditor
   worktreeId: string | undefined
+  passiveMirror?: boolean
   editorContainerRef: MutableRefObject<HTMLDivElement | null>
   propsRef: MonacoEditorPropsRef
   readOnlyRef: MutableRefObject<boolean>
@@ -42,6 +48,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const {
     editorInstance,
     worktreeId,
+    passiveMirror = false,
     editorContainerRef,
     propsRef,
     readOnlyRef,
@@ -54,10 +61,15 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   const editorDomNode = editorInstance.getContainerDomNode()
   const pasteCaptureNode = editorContainerRef.current ?? editorDomNode
   const cleanupSaveShortcut = installEditorSaveShortcut(editorDomNode, () => {
-    const value = editorInstance.getValue()
-    propsRef.current.onSave(value)
+    const model = editorInstance.getModel()
+    if (model) {
+      propsRef.current.onSave(getModelText(model))
+    }
   })
   const cleanupFindShortcut = installMonacoEditorFindShortcut(editorInstance)
+  const cleanupHistoryBindings = passiveMirror
+    ? () => {}
+    : installMonacoEditorHistoryBindings(editorInstance)
   const cleanupAddReviewNoteShortcut = installEditorAddReviewNoteShortcut(editorDomNode, () => {
     // Preserve open drafts during same-tick chords before the composer guard mounts.
     if (commentPopoverRef.current) {
@@ -103,7 +115,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
   })
   const addToChatAction = editorInstance.addAction({
     id: 'orca.addSelectionToChat',
-    label: translate('components.native-chat.addSelectionToChat', 'Add to chat'),
+    label: translate('components.native-chat.addSelectionToChat', 'Add to Chat'),
     precondition: 'editorHasSelection',
     contextMenuGroupId: '9_cutcopypaste',
     contextMenuOrder: 5,
@@ -117,22 +129,25 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
       if (!worktreeId || !model || !last) {
         return
       }
-      const reference = selections
-        .map((selection) =>
-          formatSelectionReference({
-            relativePath: propsRef.current.relativePath,
-            language: propsRef.current.language,
-            selection,
-            selectedText: model.getValueInRange(selection)
-          })
+      const { relativePath, language } = propsRef.current
+      const picked = selections.map((selection) => ({
+        language,
+        selection,
+        selectedText: model.getValueInRange(selection)
+      }))
+      const quoteAs = (path: string): string =>
+        formatNativeChatQuote(
+          picked
+            .map((part) => formatSelectionReference({ ...part, relativePath: path }))
+            .join('\n\n')
         )
-        .join('\n\n')
       // The target list opens under the end of the last range, where the user's eye already is.
       const visible = editorInstance.getScrolledVisiblePosition(last.getEndPosition())
       const box = editorDomNode.getBoundingClientRect()
       openAddToChatMenuAt({
         worktreeId,
-        quote: formatNativeChatQuote(reference),
+        quote: quoteAs(relativePath),
+        file: { path: relativePath, quoteAs },
         launchSource: 'native_chat',
         x: box.left + (visible?.left ?? 0),
         y: box.top + (visible ? visible.top + visible.height : 0)
@@ -165,6 +180,7 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     disposeInputBindings: () => {
       cleanupSaveShortcut()
       cleanupFindShortcut()
+      cleanupHistoryBindings()
       cleanupAddReviewNoteShortcut()
       pasteCaptureNode.removeEventListener('paste', onLargeTextPaste, { capture: true })
       searchInFilesAction.dispose()
