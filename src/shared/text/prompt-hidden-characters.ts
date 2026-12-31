@@ -273,7 +273,7 @@ function kindLabel(kind: HiddenCharacterKind, t: Translate): string {
     case 'zero-width':
       return t('nativeChat.hiddenCharacters.kind.zeroWidth', 'zero-width characters')
     case 'direction':
-      return t('nativeChat.hiddenCharacters.kind.direction', 'text direction controls')
+      return t('nativeChat.hiddenCharacters.kind.direction', 'marks that can change text order')
     case 'variation-selector':
       return t('nativeChat.hiddenCharacters.kind.variationSelector', 'stray variation selectors')
     case 'control':
@@ -283,11 +283,24 @@ function kindLabel(kind: HiddenCharacterKind, t: Translate): string {
   }
 }
 
-/** The composer's warning: how many went, what they were, and why they went. */
+/** The composer's warning: how many went, what they were, and what to know or check. */
 export function hiddenCharacterRemovalNotice(
   removal: HiddenCharacterRemoval,
   t: Translate
 ): string {
+  // Direction marks change reading order, so that is what to check.
+  if (removal.kinds.every((kind) => kind === 'direction')) {
+    return removal.count === 1
+      ? t(
+          'nativeChat.hiddenCharacters.directionRemovedOne',
+          'Removed 1 invisible mark that can change the order text appears in. Check that the text still reads in the right order.'
+        )
+      : t(
+          'nativeChat.hiddenCharacters.directionRemovedMany',
+          'Removed {{count}} invisible marks that can change the order text appears in. Check that the text still reads in the right order.',
+          { count: removal.count }
+        )
+  }
   const kinds = removal.kinds
     .map((kind) => kindLabel(kind, t))
     .join(t('nativeChat.hiddenCharacters.listSeparator', ', '))
