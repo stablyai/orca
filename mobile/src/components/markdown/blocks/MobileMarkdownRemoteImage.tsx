@@ -33,7 +33,12 @@ export function MobileMarkdownRemoteImage({
   const markdownStyles = useThemedStyles(stylesSheet)
   const [size, setSize] = useState<Size | 'failed' | null>(() => knownSizes.get(href) ?? null)
   const [refusedUri, setRefusedUri] = useState<string | null>(null)
-  const source = refusedUri === uri ? href : uri
+  // Each re-read signs the picture again; keep the address it loaded from until that is refused.
+  const [signedUri, setSignedUri] = useState(uri)
+  if (signedUri !== uri && (signedUri === href || signedUri === refusedUri)) {
+    setSignedUri(uri)
+  }
+  const source = refusedUri === signedUri ? href : signedUri
   const onOpenLink = useContext(MarkdownLinkHandlerContext)
   useEffect(() => {
     let live = true
