@@ -24544,7 +24544,7 @@
         "startNoAnswerHint": "Если это Linux, возможно, не отвечает его пользовательская служба (systemd).",
         "startServiceRestarted": "Фоновая служба Orca перезапустилась во время запуска этого чата.",
         "startModelProviderMissing": "Поставщика моделей этого чата больше нет в config.toml.",
-        "startModelProviderMissingStep": "Верните его и отправьте сообщение ещё раз или создайте новый чат.",
+        "startModelProviderMissingStep": "Верните его, чтобы продолжить здесь, или создайте новый чат.",
         "startServerLog": "Подробности — в журнале сервера logs/orcad.trace.ndjson в папке данных Orca на этом компьютере.",
         "mcpServerFailed": "Не удалось подключиться к MCP-серверу {{server}}. Подключите его снова или удалите.",
         "conversationOpenElsewhere": "Этот разговор открыт в другом окне, терминале или чате Codex. Закройте его там и повторите попытку.",
