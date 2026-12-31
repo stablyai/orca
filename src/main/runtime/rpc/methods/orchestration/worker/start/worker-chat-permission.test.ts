@@ -500,6 +500,16 @@ it.each<{
     expected: 'own'
   },
   {
+    name: "the all-agents own default under Full access takes the agent's own settings (#97521)",
+    parent: { agent: 'claude', mode: 'full-access' },
+    worker: 'codex',
+    settings: {
+      agentPermissionDefault: 'own',
+      agentPermissionOverrides: { claude: 'full-access' }
+    },
+    expected: 'own'
+  },
+  {
     name: "an own row under Auto keeps the chat's mode",
     parent: { agent: 'claude', mode: 'auto' },
     worker: 'codex',

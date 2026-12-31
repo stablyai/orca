@@ -67,11 +67,14 @@ export function workerChatPermissionMode(
     return undefined
   }
   const workerSetting = resolveAgentPermission(agent, settings)
-  // An agent without its own setting shares the chat's mode, even one raised by hand (#49380).
-  if (!hasTypedAgentPermission(settings) || workerSetting.source === 'all') {
+  // An agent without its own setting shares the chat's mode (#49380) unless the shared default is 'own' (#97521).
+  if (
+    !hasTypedAgentPermission(settings) ||
+    (workerSetting.source === 'all' && workerSetting.choice !== 'own')
+  ) {
     return parent.mode
   }
-  // An agent with its own setting keeps it, never above the chat's mode (#59514).
+  // An 'own' choice keeps the agent's own settings, never above the chat's mode (#59514).
   if (workerSetting.choice === 'own') {
     // Only under Full access is the agent's own config surely within the chat's mode.
     return parent.mode === 'full-access' ? 'own' : parent.mode
