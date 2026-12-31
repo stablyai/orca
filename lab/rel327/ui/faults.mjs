@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { app, bunMode, hx, hostState, policy, sleep, must, log, step, OUT } from './lib.mjs'
 import fs from 'node:fs'
 import * as ui from './ui.mjs'
+import { rowsOf } from './inside.mjs'
 import * as r from './rel.mjs'
 const strike = (how, max) => {
   r.root('rm -f /tmp/strike.stop /tmp/strike.log')
@@ -411,15 +412,75 @@ async function cardCases() {
   })
 }
 /** rule-lines.txt: does a line come twice after a second loss and a manual reconnect? */
-async function lineRounds(withLoss, rounds = 10) {
-  const known = new Set()
-  const judge = async (n, key) => {
-    const f = (n[key] = await r.tickFaults())
-    must(f.two.rows >= 500, `VOID: only ${f.two.rows} rows`)
-    f.fresh = f.stays.filter((x) => !known.has(x))
-    f.fresh.forEach((x) => known.add(x))
-    return f.fresh
+const known = new Set()
+const judge = async (n, key) => {
+  const f = (n[key] = await r.tickFaults())
+  must(f.two.rows >= 500, `VOID: only ${f.two.rows} rows`)
+  f.server = r.facts().server
+  f.fresh = f.stays.filter((x) => !known.has(x))
+  f.fresh.forEach((x) => known.add(x))
+  if (f.fresh.length) {
+    fs.writeFileSync(`${OUT}/rows-${key}-${Date.now()}.json`, JSON.stringify(await rowsOf(app.page)))
+    await app.page.screenshot({ path: `${OUT}/fault-${key}-${Date.now()}.png`, timeout: 8000 }).catch(() => {})
   }
+  return f.fresh
+}
+/** rule-lines-2.txt: the same question with the host's server on Bun. */
+async function bunLineRounds(rounds, reset) {
+  const onBun = (n, key) => {
+    const s = (n[key] = r.facts())
+    must(s.server === 'bun', `VOID: ${key}: the server is ${s.server}`)
+    r.runningIsPublished((n[`${key}Program`] = {}))
+    must(n[`${key}Program`].runningSha === r.SHA, `VOID: ${key}: the running program was not read`)
+  }
+  const byHand = async (n, key) => {
+    const was = logins()
+    const b = (n[key] = {})
+    b.connectMs = await ui.connect('h1', 420000)
+    await settle(b, [], 300000, any)
+    must(!b.byHand, `no server after the connect (${key})`)
+    must(logins() > was, `VOID: ${key}: no new login`)
+  }
+  for (let i = 1; i <= rounds; i++)
+    await step(`bun line round ${i}`, async (n) => {
+      const { daemonPid } = r.facts()
+      await reset('bun', n)
+      await judge(n, 'afterReset')
+      await r.showChat()
+      await fresh(n)
+      onBun(n, 'beforeLoss')
+      n.first = lose()
+      await settle(n.first, [n.first.pid], 300000, any)
+      measure(n.first)
+      must(!n.first.byHand && n.first.reinstalls === 1, `VOID: the first loss: by hand ${n.first.byHand}, ${n.first.reinstalls} reinstalls`)
+      onBun(n, 'repaired')
+      await judge(n, 'afterRepair')
+      await r.showChat()
+      await ui.disconnect('h1')
+      const away = (n.away = lose())
+      await sleep(300000)
+      measure(away)
+      must(r.facts().server === 'none' && !away.reinstalls && !away.names.length, 'VOID: not without a server for 5 minutes')
+      await byHand(n, 'connectOnBun')
+      onBun(n, 'connected')
+      await judge(n, 'afterReconnectOnBun')
+      await r.showChat()
+      n.last = lose()
+      await settle(n.last, [n.last.pid], 300000, any)
+      measure(n.last)
+      must(!n.last.byHand && r.facts().server === 'node', `VOID: no move to Node by itself: by hand ${n.last.byHand}, ${r.facts().server}`)
+      await judge(n, 'afterMoveToNode')
+      await r.showChat()
+      await ui.disconnect('h1')
+      await byHand(n, 'connectAfterMove')
+      await judge(n, 'afterReconnect')
+      await r.showChat()
+      n.end = r.facts()
+      must(n.end.daemonPid === daemonPid, 'another daemon')
+      log(`ROUND ${i}`, Object.fromEntries(Object.entries(n).filter(([, v]) => v?.stays).map(([k, v]) => [k, v.fresh])))
+    })
+}
+async function lineRounds(withLoss, rounds = 10, traffic = true) {
   const back = async (n) => {
     const was = logins()
     n.connectMs = await ui.connect('h1', 300000)
@@ -459,6 +520,7 @@ async function lineRounds(withLoss, rounds = 10) {
       must(n.end.daemonPid === daemonPid, 'another daemon')
       log(`ROUND ${i}`, { auto: n.auto, manual: n.manual })
     })
+  if (!traffic) return
   await step('traffic while the files are missing', async (n) => {
     r.root('usermod -s /usr/local/bin/logsh tester')
     await fresh(n)
@@ -578,7 +640,9 @@ const unreadable = () =>
   if (!bunMode && part === '5') await cardCases()
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
+  if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
   if (!bunMode) return
+  if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
   if (part === '4') await secondLoss('bun')
   for (const how of part === '1' ? ['idle', 'busy'] : [])
     await step(`hang while serving (${how})`, async (n) => {

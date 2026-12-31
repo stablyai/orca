@@ -1,0 +1,19 @@
+THE REPEATED LINE, second test: is it a fault of the Node server too, or only of the Bun server? Written before the build and before any round.
+BUILD: #93699 (23446134e473) merged with main of 2026-12-31 (a0b43e21a99f) = 860dd3d3b70a, without #89021, #91471 and #93883. Packaged app, x64. Not counted before: run 52626872260 (seen once, Node) and the ten rounds of arm A (Node, 0 of 10).
+JOBS, at most 9 at once:
+  Node, 4 jobs of 11 rounds = 44. Round as in arm A: fresh connection; folder deleted and server killed, repaired by itself; the same again on that connection, no server for 5 minutes; disconnect and connect by hand.
+  Bun, 5 jobs of 9 rounds = 45. Round: the host is put back on Bun (the app starts anew); fresh connection; folder deleted and server killed, repaired by itself ON BUN; disconnect by hand, folder deleted and server killed, no server for
+    5 minutes, connect by hand, installed again ON BUN; folder deleted and server killed again on that connection, the app moves the host to Node by itself; disconnect and connect by hand.
+    The program that runs is compared with the built file (sha256 of the running process) before the loss, after the repair and after the connect by hand.
+  The step in which Node waits 5 minutes without a server does not exist on Bun: there the app moves to Node. That is why Bun's 5 minutes come with the app disconnected.
+READ as before: every number in the counter's terminal, twice, 10 s apart; a fault is a number that is not the one before it plus 1, there in both readings, and counts where it is first seen. REPEAT: not larger than the one before; GAP: a jump. Both are
+counted for each reading: after the repair, after the connect by hand, and on Bun also after the app's new start, after the move to Node and after the last connect.
+WHAT THE OUTCOME MEANS (repeats and gaps are judged separately, by valid rounds with at least one)
+  On Bun at least once, on Node never: it blocks #93699, whatever the numbers are.
+  On both: similar if Bun's rate is not higher than Node's (one-sided Fisher p >= 0.05). Then it is not Bun's fault. If higher, it blocks.
+  On Node only: not Bun's fault. Whether it is main's or #93699's own needs rounds on main alone; I don't call it main's fault without them.
+  In neither: not reproduced. The upper end at 95 % is 1 - 0.05^(1/n): 7.2 % of rounds for n = 40, 3.7 % for both servers together (n = 80). It does not say that the line can't come.
+VOID: what the driver calls VOID, a server other than the wanted one, or fewer than 500 rows. A round that ends in any other error is shown by name; readings taken before the error count. Fewer than 40 valid rounds on a server: jobs of the same kind are
+added until there are 40, without looking at the faults first. No round is run again because of what it shows.
+TRIAL first: one job with one round for each server, only to see that the steps work. Its rounds don't count, but a fault in them is reported.
+Judged once.

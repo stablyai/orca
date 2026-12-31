@@ -20,7 +20,7 @@ jobs:
     strategy: { fail-fast: false, max-parallel: '${{ fromJSON(needs.plan.outputs.at) }}', matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' } }
     name: ${{ matrix.job.arch }} ${{ matrix.job.mode }} ${{ matrix.job.from }} ${{ matrix.job.part }}
     runs-on: ${{ matrix.job.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
-    timeout-minutes: 200
+    timeout-minutes: 240
     env: { GH_TOKEN: '${{ github.token }}', ARCH: '${{ matrix.job.arch }}', MODE: '${{ matrix.job.mode }}', FROM: '${{ matrix.job.from }}', PART: '${{ matrix.job.part }}', RELEASE: '1', VERSION: '${{ matrix.job.version }}', BUILD: '${{ matrix.job.build }}', ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
     steps:
       - uses: actions/checkout@v6
