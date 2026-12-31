@@ -247,6 +247,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
     /** The account home the child writes its transcript in, pinned at launch. */
     claudeConfigDir: string
     cwd: string
+    /** The child's environment, which decides the config files Claude reads. */
+    env: Record<string, string>
     mcpServers?: ClaudeStructuredLaunch['options']['mcpServers']
     history: { leafUuid: string | null; covered: boolean; contextActivity: number }
     onLateRefusal: (error: Error) => void

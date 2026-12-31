@@ -1,6 +1,4 @@
 import { setTimeout as delay } from 'node:timers/promises'
-import { BrowserError } from '../browser-error'
-import { getBrowserHttpAuthPrompt } from './prompts/browser-http-auth-credentials'
 
 // A picture or script that never arrives keeps a page loading for good, though all of its text is there.
 // Commands give the rest this long, as Back and Forward do, and then use the page as it is.
@@ -70,23 +68,9 @@ export function isBrowserDocumentUsable(
   )
 }
 
-/** A page behind a sign-in prompt stays away until somebody answers it. */
-function assertNotAskedToSignIn(guest: Electron.WebContents): void {
-  const prompt = guest.isDestroyed() ? null : getBrowserHttpAuthPrompt(guest.id)
-  // An embedded page that asks does not hold up the page around it.
-  if (prompt && guest.isWaitingForResponse()) {
-    const refused = prompt.retry ? ' It did not accept the last ones.' : ''
-    throw new BrowserError(
-      'browser_sign_in_needed',
-      `${prompt.origin} asks for a user name and password before it shows the page.${refused} Answer with \`orca browser set credentials --user <user> --pass <pass>\`, or let the user sign in in this tab.`
-    )
-  }
-}
-
 /**
  * Waits for `load`, but not for the rest of a page that commands can use without it.
  * `outgoing` is the document that `load` replaces, which never counts as that page.
- * Rejects when the site asks for a user name and password first.
  */
 export async function untilLoadedOrUsable<T>(
   guest: Electron.WebContents,
@@ -97,7 +81,6 @@ export async function untilLoadedOrUsable<T>(
   const usable = async (): Promise<undefined> => {
     do {
       await delay(LOOK_EVERY_MS)
-      assertNotAskedToSignIn(guest)
     } while (loading && !isBrowserDocumentUsable(guest, outgoing))
   }
   try {

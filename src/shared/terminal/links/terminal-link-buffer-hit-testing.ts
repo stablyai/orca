@@ -129,16 +129,20 @@ export function extractLogicalLineFileLinkReadings(
     trimmedLineStart: (logicalLine.rows[0]?.columns[0] ?? 0) > 0,
     numstatEnd: logicalLine.numstatEnd
   })
-  if (!hasHardWrappedRows(logicalLine)) {
-    return readings
-  }
+  const { joinedPathEnd = Infinity } = logicalLine
+  const isInJoinedPath = ({ startIndex }: ParsedTerminalFileLink): boolean =>
+    startIndex < joinedPathEnd
   // Why: every join of a folder listing's rows reads as one more folder, so host checks would grow with rows squared.
-  const isNotJoinedFolder = ({ pathText }: ParsedTerminalFileLink): boolean =>
-    !NAMED_RELATIVE_FOLDER_PATTERN.test(pathText)
+  const hardWrapped = hasHardWrappedRows(logicalLine)
+  const isOffered = (link: ParsedTerminalFileLink): boolean =>
+    isInJoinedPath(link) && !(hardWrapped && NAMED_RELATIVE_FOLDER_PATTERN.test(link.pathText))
   return {
-    ...readings,
-    links: readings.links.filter(isNotJoinedFolder),
-    guesses: readings.guesses.filter(isNotJoinedFolder)
+    links: readings.links.filter(isOffered),
+    // Why: each spaced-path guess into the text after the joined path would cost a host file check.
+    guesses: readings.guesses.filter(
+      (guess) => isOffered(guess) && guess.endIndex <= joinedPathEnd
+    ),
+    repoRootGuesses: readings.repoRootGuesses.filter(isInJoinedPath)
   }
 }
 
