@@ -3861,7 +3861,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
       "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
-      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo."
+      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo.",
+      "archiveScriptChanged": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script."
     }
   },
   "navigation": {
