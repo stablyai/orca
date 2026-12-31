@@ -125,14 +125,20 @@ function reattachedDuringCheck(handoverPgid?: number) {
 
 /** The saved options after a restarted Orca attaches by itself, as a server does: no pane opens. */
 async function afterMainAttach(
-  front: { shell?: true; pgid: number },
-  source: 'restart' | 'recognized' | 'before-input' | 'unobserved' | 'handover' = 'restart',
+  front: { shell?: true; pgid: number; processName?: string; unverifiable?: true },
+  source:
+    | 'restart'
+    | 'recognized'
+    | 'before-input'
+    | 'unobserved'
+    | 'handover'
+    | 'recognized-handover' = 'restart',
   launchAgent: TuiAgent = 'claude'
 ) {
   const { runtime } = setupLayoutOwnerRuntime()
   const incarnationId = 'incarnation-a'
   const noteChanges: unknown[] = []
-  const processName = front.shell ? 'bash' : 'claude'
+  const processName = front.processName ?? (front.shell ? 'bash' : 'claude')
   const inspectProcess = vi.fn(async (ptyId: string) => ({
     foregroundProcess: processName,
     hasChildProcesses: !front.shell,
@@ -142,11 +148,15 @@ async function afterMainAttach(
       authorityGeneration: 'test',
       observationEpoch: 1,
       capturedAgeMs: 0,
-      verdict: 'observed' as const,
-      source: 'pty-master' as const,
-      foregroundKind: front.shell ? ('shell' as const) : ('non-shell' as const),
-      processName,
-      foregroundPgid: front.pgid
+      ...(front.unverifiable
+        ? { verdict: 'unverifiable' as const, reason: 'foreground_process_unreadable' as const }
+        : {
+            verdict: 'observed' as const,
+            source: 'pty-master' as const,
+            foregroundKind: front.shell ? ('shell' as const) : ('non-shell' as const),
+            processName,
+            foregroundPgid: front.pgid
+          })
     }
   }))
   runtime.parts.ptyHost.setPtyController({
@@ -175,13 +185,13 @@ async function afterMainAttach(
   if (source !== 'unobserved') {
     launchNote.observeStartupOutput(22, 11)
   }
-  if (source === 'recognized' && launchNote.current) {
+  if ((source === 'recognized' || source === 'recognized-handover') && launchNote.current) {
     launchNote.observeJob(launchNote.current, 22)
   }
   if (source !== 'before-input') {
     launchNote.beforeInput()
   }
-  if (source === 'handover') {
+  if (source === 'handover' || source === 'recognized-handover') {
     launchNote.current = launchNote.forHandover
   }
   const provider = getLocalPtyProvider()
@@ -274,10 +284,24 @@ it('never gives an agent typed later the options of one that ended while the ser
 it('keeps the options after a server update only for the process group that ran before it', async () => {
   const same = await afterMainAttach({ pgid: 22 }, 'handover')
   expect(same.optionsFor('session-b')).toEqual(fullAccess)
-  const other = await afterMainAttach({ pgid: 33 }, 'handover')
+  const other = await afterMainAttach({ pgid: 33 }, 'recognized-handover')
   expect(other.optionsFor('session-b')).toBeUndefined()
   expect(other.optionsFor('session-a')).toBeUndefined()
   expect(other.noteChanges).toEqual([{ retire: 'token' }])
+})
+
+it.each([
+  { front: { pgid: 50 }, why: 'the agent runs in another group than the unproven one' },
+  { front: { pgid: 22, unverifiable: true as const }, why: 'the foreground is unreadable' },
+  { front: { pgid: 22, processName: 'wrapper' }, why: 'the program in front is unknown' }
+])('leaves the launch for a pane to settle after a server update when $why', async ({ front }) => {
+  const { optionsFor, noteChanges, openPane } = await afterMainAttach(front, 'handover')
+  expect(noteChanges).toEqual([])
+  expect(optionsFor('session-a')).toEqual(fullAccess)
+  expect(optionsFor('session-b')).toBeUndefined()
+  await openPane()
+  expect(noteChanges).toEqual([{ retire: 'token' }])
+  expect(optionsFor('session-a')).toBeUndefined()
 })
 
 it('drops full access from a status that beats a failed check after an update', async () => {

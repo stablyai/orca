@@ -55,7 +55,11 @@ export class SessionLaunchNote {
   /** Null without an observed job: the next daemon could never prove the launch still runs. */
   get forHandover(): DaemonLaunchNote | null {
     const handoverPgid = this.current?.handoverPgid ?? this.pinnedPgid
-    return this.current && handoverPgid ? { ...this.current, handoverPgid } : null
+    if (!this.current || !handoverPgid) {
+      return null
+    }
+    const proven = handoverPgid === this.agentPgid
+    return { ...this.current, handoverPgid, ...(proven ? { launchPgidProven: true } : {}) }
   }
 
   change(change: DaemonLaunchNoteChange): void {

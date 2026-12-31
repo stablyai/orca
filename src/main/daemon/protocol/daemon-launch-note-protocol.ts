@@ -7,7 +7,7 @@ export type DaemonLaunchNote = {
   launchConfig: SleepingAgentLaunchConfig
   /** Job observed by this daemon before user input. Older attach replies omit it. */
   launchPgid?: number
-  /** Set when the launched agent was seen running as `launchPgid`; else that may be a setup step. */
+  /** Set when the launched agent was seen running in the noted group; else that may be a setup step. */
   launchPgidProven?: true
   /** The launch's foreground group, set only by a handover; main must find it in front again. */
   handoverPgid?: number

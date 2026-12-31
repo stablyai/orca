@@ -14,6 +14,7 @@ import {
   makePaneKey,
   parsePaneKey
 } from '#shared/workspace-layout/stable-pane-id'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   holdLaunch,
@@ -40,6 +41,9 @@ type DaemonLaunchNotesHost = {
 
 /** Main's admitted launch, kept in the daemon so a reattach after a main restart can re-arm it. */
 export class DaemonLaunchNotes {
+  // A restart attaches every surviving terminal, and each read can start `ps`.
+  private readonly mainAttachReads = new PrioritySemaphore(4)
+
   constructor(private readonly host: DaemonLaunchNotesHost) {}
 
   /** Watch a launched agent's composer and keep its launch in the daemon. */
@@ -90,8 +94,8 @@ export class DaemonLaunchNotes {
     return pty
   }
 
-  /** Main attaches by itself after a restart, and on a server no pane ever does. After an update, a
-   *  launch it can't prove is left for a pane's reattach to judge. */
+  /** Main attaches by itself after a restart, and on a server no pane ever does. A launch it
+   *  can't judge keeps its saved options, and never replaces what a pane's reattach recorded. */
   recordMainAttach(
     ptyId: string,
     attach: Pick<PtySpawnResult, 'incarnationId' | 'launchNote' | 'launchAgent'>
@@ -124,17 +128,26 @@ export class DaemonLaunchNotes {
   private async readFenced(
     pty: RuntimePtyWorktreeRecord,
     agent: TuiAgent,
-    exact?: ExactAgentName
+    exact?: ExactAgentName,
+    slots?: PrioritySemaphore
   ): Promise<LaunchedAgentForeground | 'outranked'> {
     const { launchEvidence, incarnationId } = pty
-    const foreground = await this.host
-      .readLaunchedAgentForeground(pty.ptyId, agent, exact)
-      .catch(() => 'unknown' as const)
-    return pty.launchEvidence === launchEvidence &&
-      this.host.getPty(pty.ptyId) === pty &&
-      pty.incarnationId === incarnationId
-      ? foreground
-      : 'outranked'
+    const outranked = () =>
+      pty.launchEvidence !== launchEvidence ||
+      this.host.getPty(pty.ptyId) !== pty ||
+      pty.incarnationId !== incarnationId
+    const release = slots && (await slots.acquire(0))
+    try {
+      if (outranked()) {
+        return 'outranked'
+      }
+      const foreground = await this.host
+        .readLaunchedAgentForeground(pty.ptyId, agent, exact)
+        .catch(() => 'unknown' as const)
+      return outranked() ? 'outranked' : foreground
+    } finally {
+      release?.()
+    }
   }
 
   /** An unretired note is held only while its agent still holds the foreground. Main can't tell when
@@ -147,7 +160,7 @@ export class DaemonLaunchNotes {
     agent: TuiAgent | undefined,
     source: 'main' | 'pane' = 'pane'
   ): void {
-    if (recordReattachedLaunch(pty, incarnationId, note) && agent) {
+    if (recordReattachedLaunch(pty, incarnationId, note, source) && agent) {
       void this.checkReattached(pty, note, agent, source)
     }
   }
@@ -159,7 +172,8 @@ export class DaemonLaunchNotes {
     source: 'main' | 'pane'
   ): Promise<void> {
     const job: ExactAgentName = { named: false }
-    const foreground = await this.readFenced(pty, agent, job)
+    const slots = source === 'main' ? this.mainAttachReads : undefined
+    const foreground = await this.readFenced(pty, agent, job, slots)
     if (foreground === 'shell') {
       this.host.retireLaunch(pty.ptyId, true)
       return
@@ -173,7 +187,7 @@ export class DaemonLaunchNotes {
     const knownGroup = pgid !== undefined && job.foregroundPgid !== undefined
     const sameGroup = knownGroup && job.foregroundPgid === pgid
     // An unproven group may be a setup step's, so the agent running in another one is no replacement.
-    const replaced = knownGroup && !sameGroup && (handedOver || note.launchPgidProven === true)
+    const replaced = knownGroup && !sameGroup && note.launchPgidProven === true
     const agentInFront = foreground === 'agent' && (pty.launchAgent ?? agent) === agent
     const sameJob = agentInFront && job.launched && sameGroup
     // Without a proven group a pane trusts the agent in front; main alone must not.
