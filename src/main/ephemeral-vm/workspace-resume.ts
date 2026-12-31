@@ -18,6 +18,7 @@ import { connectRuntimeOwnedSshTarget, refreshRuntimeOwnedSshTarget } from './ru
 import { noteRecipeVmWakePairing } from './recipe-vm-wake-pairings'
 import { applyResumedRuntimePairing } from './runtime-resume-pairing'
 import { getRuntimeOwnedSshTargetId } from '../ssh/targets/ssh-target-runtime-ownership'
+import { captureSshTransportDisconnect } from '../ssh/application/ssh-session-teardown'
 import { sshUserDisconnectCount } from '../ssh/connection/ssh-user-disconnect'
 import type { VmWakeRequest } from '../runtime/workspaces/sleep/workspace-sleep-platform'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'
@@ -99,6 +100,9 @@ export async function resumeEphemeralVmWorkspace(
       errorCode: 'unreachableWithoutResume'
     })
   }
+  const sshTargetId = getRuntimeOwnedSshTargetId(runtime.id)
+  const disconnectOldSsh =
+    runtime.connectionMode === 'ssh' ? captureSshTransportDisconnect(sshTargetId) : null
   const result = await resumeEphemeralVmRuntime({
     userDataPath,
     repoPath: recipeContext.repoPath,
@@ -145,21 +149,22 @@ export async function resumeEphemeralVmWorkspace(
   // Suspend tore down the runtime-owned SSH transport, so an SSH VM reconnects even when its
   // recipe had no resume step to run.
   if (connection.type === 'ssh') {
-    // A Disconnect of the VM's SSH host, standing when this wake was accepted or made since, must
-    // hold: the wake's own connect would otherwise lift it.
-    if (
-      request.sshHeld ||
-      sshUserDisconnectCount(getRuntimeOwnedSshTargetId(runtime.id)) !== request.sshUserDisconnects
-    ) {
-      // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
-      // which then dials the address the resume reported.
-      const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
-      return updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
-        connectionMode: 'ssh',
-        sshTargetId: target.id
-      })
-    }
+    const disconnected = (): boolean =>
+      request.sshHeld || sshUserDisconnectCount(sshTargetId) !== request.sshUserDisconnects
     try {
+      if (!result.skipped && disconnectOldSsh && !disconnected()) {
+        await disconnectOldSsh()
+      }
+      // A user Disconnect before or during teardown still wins.
+      if (disconnected()) {
+        // The VM is up; the user's later Disconnect keeps its host disconnected until they connect,
+        // which then dials the address the resume reported.
+        const target = refreshRuntimeOwnedSshTarget({ runtimeId: result.runtime.id, connection })
+        return updateEphemeralVmRuntimeStatus(userDataPath, result.runtime.id, {
+          connectionMode: 'ssh',
+          sshTargetId: target.id
+        })
+      }
       const ssh = await connectRuntimeOwnedSshTarget({
         runtimeId: result.runtime.id,
         connection

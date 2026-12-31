@@ -27,6 +27,27 @@ export async function disconnectRegisteredSshTarget(targetId: string): Promise<v
   await runTargetLifecycle(targetId, () => teardownSshTargetTransport(targetId))
 }
 
+// A provider stop can leave a pooled connection behind. A reconnect during resume owns its replacement.
+export function captureSshTransportDisconnect(targetId: string): (() => Promise<void>) | null {
+  const connection = connectionManager?.getConnection(targetId)
+  if (connection?.getState().status !== 'connected') {
+    return null
+  }
+  const generation = connection.getConnectGeneration()
+  return () =>
+    runTargetLifecycle(targetId, async () => {
+      if (
+        connectionManager?.getConnection(targetId) !== connection ||
+        connection.getConnectGeneration() !== generation
+      ) {
+        return
+      }
+      invalidateConnectAttempt(targetId)
+      clearSshHostServerStatus(targetId)
+      await teardownSshTargetTransport(targetId)
+    })
+}
+
 export async function removeRegisteredSshTarget(
   targetId: string,
   prepare?: () => Promise<undefined | (() => string[])>
