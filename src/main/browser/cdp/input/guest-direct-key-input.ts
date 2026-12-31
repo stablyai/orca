@@ -47,8 +47,9 @@ async function watchKeyDefault(
 ): Promise<() => Promise<boolean>> {
   const watching = await settleWithin(
     send('Runtime.evaluate', {
+      // awaitPromise takes only a native promise, which an async function returns even if the page replaced Promise.
       expression:
-        'new Promise((resolve) => addEventListener("keydown", (event) => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(event.defaultPrevented); channel.port2.postMessage(0) }, { capture: true, once: true }))',
+        '(async () => await new Promise((resolve) => addEventListener("keydown", (event) => { const channel = new MessageChannel(); channel.port1.onmessage = () => resolve(event.defaultPrevented); channel.port2.postMessage(0) }, { capture: true, once: true })))()',
       ...(contextId ? { contextId } : {})
     }),
     null
