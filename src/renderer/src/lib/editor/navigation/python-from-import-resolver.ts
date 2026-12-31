@@ -2,6 +2,7 @@ import type { ResolveDirectImportParams } from './direct-import-definition-resol
 import {
   isModuleFileExactlyOnDisk,
   joinWorktreePath,
+  PYTHON_PACKAGE_INIT_PATH,
   toModuleStartTarget
 } from './import-candidate-paths'
 import { findPythonNamedBinding, pythonPackageImportsName } from './language-import-match'
@@ -11,8 +12,6 @@ import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import { resolvePythonStarReexport } from './python-star-reexport-resolver'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
-
-const PYTHON_PACKAGE_INIT_FILE = '__init__.py'
 
 type PythonFromImportMatch = Pick<LanguageImportMatch, 'candidates' | 'importedName'> & {
   pythonSubmoduleCandidates: string[]
@@ -40,6 +39,14 @@ export async function resolvePythonFromImport(
 
   const parentIndex = candidates.findIndex((_, index) => exists[index])
   const parentPath = candidates[parentIndex]
+  // A stub at one root must not hide an existing namespace package's source submodule.
+  const stubParent = parentPath?.endsWith('.pyi')
+  if (stubParent) {
+    const source = await findSubmodule('source')
+    if (source.length || signal?.aborted) {
+      return source
+    }
+  }
   let packageDir: string | undefined
   if (parentPath) {
     const filePath = paths[parentIndex]
@@ -59,7 +66,7 @@ export async function resolvePythonFromImport(
         return sites.map((site) => ({ filePath, relativePath: parentPath, ...site }))
       }
     }
-    if (!parentPath.endsWith(`/${PYTHON_PACKAGE_INIT_FILE}`)) {
+    if (!PYTHON_PACKAGE_INIT_PATH.test(parentPath)) {
       return []
     }
     if (parentSource !== null && pythonPackageImportsName(parentSource, importedName, parentPath)) {
@@ -91,33 +98,42 @@ export async function resolvePythonFromImport(
         return reexported
       }
     }
-    packageDir = parentPath.slice(0, -PYTHON_PACKAGE_INIT_FILE.length)
+    packageDir = parentPath.slice(0, parentPath.lastIndexOf('/') + 1)
   }
 
-  // A submodule fallback binds the module itself, never its same-named contents.
-  for (const [index, relativePath] of submoduleCandidates.entries()) {
-    const filePath = paths[candidates.length + index]
-    if (
-      !exists[candidates.length + index] ||
-      (packageDir && !relativePath.startsWith(packageDir))
-    ) {
-      continue
+  return findSubmodule(stubParent ? 'stub' : 'all', packageDir)
+
+  async function findSubmodule(
+    kind: 'source' | 'stub' | 'all',
+    directory?: string
+  ): Promise<SymbolDefinitionTarget[]> {
+    // A submodule fallback binds the module itself, never its same-named contents.
+    for (const [index, relativePath] of submoduleCandidates.entries()) {
+      const filePath = paths[candidates.length + index]
+      if (
+        !exists[candidates.length + index] ||
+        (kind === 'source' && !relativePath.endsWith('.py')) ||
+        (kind === 'stub' && !relativePath.endsWith('.pyi')) ||
+        (directory && !relativePath.startsWith(directory))
+      ) {
+        continue
+      }
+      // CPython imports are case-sensitive, so a case-insensitive alias (`Sub.py` for `sub.py`) is not the submodule.
+      const exact = await isModuleFileExactlyOnDisk(
+        'python',
+        worktreePath,
+        relativePath,
+        host.listDir
+      )
+      if (signal?.aborted) {
+        return []
+      }
+      if (exact) {
+        return [toModuleStartTarget({ filePath, relativePath })]
+      }
     }
-    // CPython imports are case-sensitive, so a case-insensitive alias (`Sub.py` for `sub.py`) is not the submodule.
-    const exact = await isModuleFileExactlyOnDisk(
-      'python',
-      worktreePath,
-      relativePath,
-      host.listDir
-    )
-    if (signal?.aborted) {
-      return []
-    }
-    if (exact) {
-      return [toModuleStartTarget({ filePath, relativePath })]
-    }
+    return []
   }
-  return []
 }
 
 async function followModuleScopeReexport(

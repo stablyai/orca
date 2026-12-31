@@ -30,11 +30,12 @@ export async function resolveModuleMember(
   if (!module?.isModule || params.signal?.aborted) {
     return []
   }
-  const stem = module.relativePath.replace(/^.*\//, '').replace(/\.pyi?$/, '')
+  const file = module.relativePath.slice(module.relativePath.lastIndexOf('/') + 1)
+  const stem = file === '__init__.py' ? '' : file.replace(/\.pyi?$/, '')
   return resolveDirectImportDefinitions({
     ...params,
     relativePath: module.relativePath,
-    importStatementsText: `from .${stem === '__init__' ? '' : stem} import ${symbolName}`,
+    importStatementsText: `from .${stem} import ${symbolName}`,
     reexportAtCursor: null,
     // `store.open` never means a method or a local inside the module.
     findDefs: async (grammarId, content, name) => {

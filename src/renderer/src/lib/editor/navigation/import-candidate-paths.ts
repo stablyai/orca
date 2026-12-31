@@ -46,8 +46,10 @@ const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
   '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
 }
 
+export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
+
 const MODULE_FILE_SUFFIXES: Partial<Record<LanguageFamilyId, readonly string[]>> = {
-  python: ['.py', '/__init__.py'],
+  python: ['.py', '/__init__.py', '.pyi', '/__init__.pyi'],
   rust: ['.rs', '/mod.rs']
 }
 

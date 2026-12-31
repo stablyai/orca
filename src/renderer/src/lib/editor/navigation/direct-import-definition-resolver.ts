@@ -3,6 +3,7 @@ import {
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
+  PYTHON_PACKAGE_INIT_PATH,
   resolveFirstExistingCandidatePaths,
   toModuleStartTarget
 } from './import-candidate-paths'
@@ -50,7 +51,6 @@ export type ResolveDirectImportParams = {
 
 const MAX_MULTI_CANDIDATE_FILES = 8
 const MAX_PYTHON_REEXPORT_DEPTH = 4
-const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.py$/
 
 /** Resolves a symbol directly via local imports, barrel re-exports, Rust/PHP modules, or Go package siblings (no workspace ripgrep). */
 export async function resolveDirectImportDefinitions(
@@ -186,6 +186,7 @@ export async function resolveDirectImportDefinitions(
   // 2. Language-specific local imports: Rust, PHP, Python absolute packages, Java imports, and C/C++ headers/siblings.
   const langImport = await findLanguageImportMatch({
     family,
+    passive: params.passive,
     worktreePath,
     relativePath,
     sourceText,
