@@ -167,7 +167,9 @@ function startPtyDelivery(): void {
     }
     const state = progress.get(payload.id)
     if (state && payload.seq > 0 && payload.seq <= state.sent) {
-      settleInput(payload.id, state, payload.ok)
+      // A phone can take control before the renderer hears about it. No connection was lost.
+      const paused = 'paused' in payload && payload.paused === true
+      settleInput(payload.id, state, payload.ok || paused)
     }
   })
   onPortOpen(() => {

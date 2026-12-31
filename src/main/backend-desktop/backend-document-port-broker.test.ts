@@ -495,6 +495,42 @@ it('blocks a broken preview command and reports the next loss without a full ter
   }
 })
 
+it('keeps typing in order after a phone refuses a desktop key and hands back control', async () => {
+  const { pair, replacement } = mockPtyPorts()
+  try {
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const frames: unknown[] = []
+    pair.backendSide.toBackendPort().onMessage((frame) => frames.push(frame))
+    const lost: string[] = []
+    const off = ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
+    const offData = ptyApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    ptyApi.write('t', 'x', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    pair.backendSide.postMessage({
+      t: 'pty',
+      c: 'pty:inputSettled',
+      p: { id: 't', seq: 1, ok: false, paused: true }
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    ptyApi.write('t', 'fresh', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(frames).toMatchObject([
+      { p: { data: 'x' } },
+      { p: { data: 'fresh' } },
+      { p: { data: '\r' } }
+    ])
+    expect(lost).toEqual([])
+    offData()
+    off?.()
+  } finally {
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
 it('refuses disconnected input and old delivery reports and probes only outstanding work', async () => {
   const { pair, replacement, ipc, replace } = mockPtyPorts()
   try {
