@@ -3,8 +3,8 @@ import { hasActiveTraceSink, startSpan } from './tracer'
 export const SLOW_RPC_THRESHOLD_MS = 2_000
 export const SLOW_RPC_RATE_LIMIT_MS = 15_000
 export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
-export const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
-export const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
+const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
+const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
 type GapReader = (start: number, end: number) => Record<string, number>
 
