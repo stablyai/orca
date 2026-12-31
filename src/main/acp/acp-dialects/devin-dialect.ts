@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpDialect, AcpRequestPresentation } from './acp-dialect'
 import {
   ACP_FORM_ELICITATION_METHOD,
@@ -10,6 +11,10 @@ import { AcpRpcError, acpErrorDataWords } from '../transport/acp-errors'
 import { devinRateLimitFailure } from './devin-rate-limit'
 
 const CLOUD_SETUP_META_PREFIX = 'cognition.ai/cloudSetup'
+// Devin reports a display title (`Read file`) and keeps the tool identity in _meta.
+const devinInferenceToolSchema = lazyZodSchema(() =>
+  z.looseObject({ _meta: z.looseObject({ 'cognition.ai/inferenceToolName': z.string().min(1) }) })
+)
 const askUserQuestionSchema = lazyZodSchema(() =>
   z.looseObject({
     _meta: z.looseObject({ 'cognition.ai/allowOther': z.literal(true) })
@@ -42,5 +47,8 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
   // A spent model pool or usage quota fails the prompt with Devin's own refusal text.
   promptFailure: (error, at) =>
     devinRateLimitFailure([acpErrorDataWords(error.data), error.message].join('\n'), at),
+  // Titles are display words; `_meta['cognition.ai/inferenceToolName']` is the tool itself.
+  toolName: (update: ToolCallUpdate) =>
+    devinInferenceToolSchema.safeParse(update).data?._meta['cognition.ai/inferenceToolName'],
   withheldCommands: ['ask', 'plan', 'code', 'smart', 'bypass', 'login', 'logout']
 }

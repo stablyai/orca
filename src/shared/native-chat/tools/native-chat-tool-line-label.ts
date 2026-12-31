@@ -202,7 +202,7 @@ export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
   result?: NativeChatToolResultBlock
 ): NativeChatToolLineLabel {
-  const category = nativeChatToolCategory(call.name, call.mcpIdentity)
+  const category = nativeChatToolCategory(call.name, call.mcpIdentity, call.input)
   const command = category === 'unknown'
   const taskRow =
     category === 'mcpToolCall'

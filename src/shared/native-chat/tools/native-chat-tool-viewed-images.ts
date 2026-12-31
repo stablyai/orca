@@ -26,7 +26,7 @@ function nativeChatToolImageReadPath(
   call: Pick<NativeChatToolCallBlock, 'name' | 'input' | 'mcpIdentity'>
 ): string | null {
   if (
-    nativeChatToolCategory(call.name, call.mcpIdentity) !== 'read' ||
+    nativeChatToolCategory(call.name, call.mcpIdentity, call.input) !== 'read' ||
     nativeChatFullCommand(call.input) !== null
   ) {
     return null

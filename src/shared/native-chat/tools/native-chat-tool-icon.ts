@@ -3,8 +3,10 @@ import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
  * Glyphs are decorative: render the identifying tool word alongside them, never alone. */
 import { EDIT_TOOL_NAMES } from './native-chat-diff'
 import { isCommandToolName } from './native-chat-tool-activity'
-import { toolInputCommand } from './native-chat-tool-summary'
+import { toolFilePath, toolInputCommand } from './native-chat-tool-summary'
 import { nativeChatFullCommand } from './native-chat-tool-input-text'
+import { isRasterImagePath } from '../../file-preview/file-preview-kind'
+import { isRuntimePathAbsolute } from '../../file-access/cross-platform-path'
 import { parseOrcaBrowserCommand } from '../../browser/automation/orca-browser-cli-commands'
 
 export type NativeChatToolCategory =
@@ -129,6 +131,24 @@ function runsOrcaBrowserCommand(input: unknown): boolean {
   return runs
 }
 
+/** Devin names its read call by a display title (`Read file`) instead of `read`; its input's
+ *  absolute raster path identifies the read like any other read tool's row word. */
+function isRasterReadCall(
+  rowWord: string,
+  mcpIdentity: NativeChatMcpIdentity | undefined,
+  input: unknown
+): boolean {
+  if (
+    rowWord.trim().toLowerCase() !== 'read file' ||
+    mcpIdentity ||
+    nativeChatFullCommand(input) !== null
+  ) {
+    return false
+  }
+  const path = toolFilePath(input)
+  return path !== null && isRuntimePathAbsolute(path) && isRasterImagePath(path)
+}
+
 /** The category a row word names, or null when the lane emitted something this
  *  vocabulary doesn't model yet. A command tool's input can narrow it to `browser`. */
 export function nativeChatToolCategory(
@@ -144,7 +164,9 @@ export function nativeChatToolCategory(
   if (isCommandToolName(word)) {
     return runsOrcaBrowserCommand(input) ? 'browser' : 'unknown'
   }
-  return CATEGORY_BY_ROW_WORD.get(word) ?? (EDIT_ROW_WORDS.has(word) ? 'fileChange' : null)
+  const category =
+    CATEGORY_BY_ROW_WORD.get(word) ?? (EDIT_ROW_WORDS.has(word) ? 'fileChange' : null)
+  return category ?? (isRasterReadCall(rowWord, mcpIdentity, input) ? 'read' : null)
 }
 
 /** Unknown words retain generic aligned glyphs; reserve terminal claims for calls proven to run commands. */
