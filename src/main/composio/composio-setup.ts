@@ -5,12 +5,9 @@ import {
   composioUserOfBot,
   type ComposioAppSignIn,
   type ComposioConnection
-} from '../../shared/composio/composio-apps'
-import type {
-  ComposioSetupApp,
-  ComposioSetupCardRef
-} from '../../shared/composio/composio-setup-card'
-import type { COMPOSIO_SETUP_STARTED_FROM } from '../../shared/rpc-contract/bots-composio-params'
+} from '#shared/composio/composio-apps'
+import type { ComposioSetupApp, ComposioSetupCardRef } from '#shared/composio/composio-setup-card'
+import type { COMPOSIO_SETUP_STARTED_FROM } from '#shared/rpc-contract/bots-composio-params'
 import type { ComposioBots } from './composio-bots'
 
 export type ComposioSetupStartedFrom = (typeof COMPOSIO_SETUP_STARTED_FROM)[number]

@@ -25,7 +25,7 @@ export function attachedWorktreeOwnerKey(owner: AttachedWorktreeOwner): string {
   return `${owner.executionHostId}::${owner.worktreeId}::${owner.worktree.instanceId ?? ''}`
 }
 
-export type AttachedWorktreeResolution = {
+type AttachedWorktreeResolution = {
   folderWorkspace: FolderWorkspace | null
   /** Every listed workspace, by when it was attached, for Source Control. */
   owners: AttachedWorktreeOwner[]

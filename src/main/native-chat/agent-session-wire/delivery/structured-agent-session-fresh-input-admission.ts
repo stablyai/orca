@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   structuredAgentSessionPermissionRequiresAcquisition,
   type LaunchToolsRefresh,

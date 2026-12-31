@@ -29,6 +29,7 @@ import {
   load,
   nextSavedAt,
   nativeChatDraftPositions,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   resolveNativeChatComposerDraftOwner,
@@ -268,6 +269,7 @@ function finishLoading(): void {
   load.appendsBeforeLoad.clear()
   load.deletionsBeforeLoad.length = 0
   paneDraftsLoaded()
+  notifyNativeChatComposerDraftInventory()
 }
 
 function retryLater(error: unknown): void {

@@ -8,23 +8,23 @@ import type { AppState } from '@/store/types'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   wslHostMovableDistroOfPath,
   wslUncDrivePathToWindows,
   wslUncPathSubject
-} from '../../../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import { isUserWslDistro } from '#shared/wsl-move/wsl-bridge-distro-registration'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-share-path'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-share-path'
 import { wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslBridgeDistroRegistry } from './wsl-bridge-removal-notice-eligibility'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 
 /** A project row that may sit under the bridge: a repo, or a folder-backed project group. */
 export type WslBridgeOfflineOwner = {

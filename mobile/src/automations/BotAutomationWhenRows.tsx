@@ -1,8 +1,8 @@
 // An agent's automation's When: the desktop's cadence menu as rows, with "Only on events" and
 // "When something happens…", which drafts the change in the agent's chat.
 import { useState } from 'react'
-import { describeAutomationSchedule } from '../../../src/shared/automations/scheduling/automation-schedules'
-import { buildAutomationCronSchedule } from '../../../src/shared/automations/scheduling/automation-schedule-occurrences'
+import { describeAutomationSchedule } from '#shared/automations/scheduling/automation-schedules'
+import { buildAutomationCronSchedule } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { ListGroup } from '../components/list/ListGroup'
 import type { PickerOption } from '../components/sheets/PickerModal'
 import { DrillRow } from '../host-screen/workspace-options/workspace-option-rows'

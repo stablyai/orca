@@ -1,11 +1,11 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMovePreview } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveBlockerView } from './WslMoveBlockerList'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 
@@ -120,6 +120,29 @@ const PreviewLeavingProjects = ({ preview }: { preview: WslMovePreview }): React
     onClose={() => undefined}
   />
 )
+
+export const tooMuchForOneMove = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={['billing', 'storefront', 'docs'].map((id) => ({ kind: 'repo', id, name: id }))}
+      selected={['billing', 'storefront'].map((id) => ({ kind: 'repo', id }))}
+      tooMuchForOneMove
+      counts={{ projects: 2, workspaces: 14, terminals: 9, chats: 3 }}
+      preview={{ ...PREVIEW_LEAVING_TWO, repoIds: ['billing', 'storefront'], refused: [] }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})
 
 export const projectsLeftForSavedState = defineFixture({
   width: DIALOG_CONTENT_WIDTH,

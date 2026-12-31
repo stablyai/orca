@@ -3,14 +3,14 @@
 import { lstatSync, readdirSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import type Database from '../../sqlite/sync-database'
 import type { JournalUploadCustody } from '../agent-session-journal/database/journal-legacy-custody'
 import {
   AGENT_SESSION_EXPIRED_ATTACHMENTS_MAX,
   type AgentSessionExpiredAttachment
-} from '../../../shared/agent-session/failures/agent-session-expired-attachments'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-expired-attachments'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   isAgentSessionAttachmentPartFile,
   agentSessionAttachmentReferenceNames,

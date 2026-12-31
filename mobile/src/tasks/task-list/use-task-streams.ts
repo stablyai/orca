@@ -301,6 +301,9 @@ export function useTaskStreams(model: ProviderLoadActionsModel) {
     /** Every source has rows or an error, so a tab with none is empty rather than unread. */
     streamsSettled: tasksView === 'board' || settled,
     streamsReading: reading,
+    githubStreamFailed: streams.some(
+      (stream) => stream.provider === 'github' && failureOf(stream) !== undefined
+    ),
     streamNotice: pagination.streamLoadMoreNotice || (streams.map(failureOf).find(Boolean) ?? ''),
     lastServerRepoSyncRef,
     refreshTaskStreams,

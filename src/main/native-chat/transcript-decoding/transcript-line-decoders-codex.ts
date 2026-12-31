@@ -2,10 +2,10 @@ import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../shared/native-chat/native-chat-types'
-import { NATIVE_CHAT_NOTICE_COPY } from '../../../shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/native-chat/native-chat-types'
+import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { asRecord } from '../../ai-vault/parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { timestampMs } from '../../ai-vault/parsing/session-record-time'
 import { blockText, claudeContentBlocks, toolResultOutput } from './transcript-record-blocks'
@@ -14,6 +14,7 @@ import { readCodexErrorMessage } from '../../codex/app-server/codex-structured-t
 import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-presentation'
 import { CODEX_EVENT_TURN_ABORTED, CODEX_EVENT_TURN_COMPLETE } from './transcript-turn-markers'
 import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
+import { formatCodexQuestionReplyBlocks } from '#shared/native-chat/transcript/codex-question-reply'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
 export function isCodexVisibleHistoryRecord(
@@ -72,7 +73,9 @@ function codexUnwrappedResponseItem(
   const role = record.role === 'assistant' ? 'assistant' : record.role === 'user' ? 'user' : null
   const decodedBlocks = codexTurnItemBlocks(record.content)
   const blocks =
-    role === 'user' ? decodedBlocks.filter((block) => !isSkillContext(block)) : decodedBlocks
+    role === 'user'
+      ? formatCodexQuestionReplyBlocks(decodedBlocks.filter((block) => !isSkillContext(block)))
+      : decodedBlocks
   return role && blocks.length > 0 ? { id, role, blocks, timestamp, source: 'transcript' } : null
 }
 
@@ -89,7 +92,9 @@ function codexResponseItem(
     }
     const decodedBlocks = claudeContentBlocks(payload.content)
     const blocks =
-      role === 'user' ? decodedBlocks.filter((block) => !isSkillContext(block)) : decodedBlocks
+      role === 'user'
+        ? formatCodexQuestionReplyBlocks(decodedBlocks.filter((block) => !isSkillContext(block)))
+        : decodedBlocks
     if (blocks.length === 0) {
       return null
     }
@@ -183,10 +188,12 @@ function codexEventMessage(
   }
   if (payload.type === 'user_message') {
     const localImages: unknown[] = Array.isArray(payload.local_images) ? payload.local_images : []
-    const blocks = codexTurnItemBlocks([
-      ...localImages.map((path) => ({ type: 'local_image', path })),
-      { type: 'text', text: payload.message }
-    ])
+    const blocks = formatCodexQuestionReplyBlocks(
+      codexTurnItemBlocks([
+        ...localImages.map((path) => ({ type: 'local_image', path })),
+        { type: 'text', text: payload.message }
+      ])
+    )
     return blocks.length > 0 ? { id, role: 'user', blocks, timestamp, source: 'transcript' } : null
   }
   if (payload.type === 'agent_message') {
@@ -230,7 +237,13 @@ function codexCompletedTurnItem(
     return historyImport ? null : codexCompletedItemMessage(item, id, timestamp)
   }
   if (item.type === 'UserMessage' || item.type === 'user_message') {
-    return { id, role: 'user', blocks, timestamp, source: 'transcript' }
+    return {
+      id,
+      role: 'user',
+      blocks: formatCodexQuestionReplyBlocks(blocks),
+      timestamp,
+      source: 'transcript'
+    }
   }
   if (item.type === 'AgentMessage' || item.type === 'agent_message') {
     return { id, role: 'assistant', blocks, timestamp, source: 'transcript' }
@@ -274,9 +287,7 @@ function codexTurnItemBlocks(content: unknown): NativeChatBlock[] {
     }
     if (item.type === 'image' || item.type === 'Image' || item.type === 'input_image') {
       const url = extractString(item.image_url) ?? extractString(item.url)
-      if (url) {
-        blocks.push({ type: 'image-ref', url })
-      }
+      blocks.push(url ? { type: 'image-ref', url } : { type: 'image-ref' })
       continue
     }
     if (item.type === 'local_image' || item.type === 'LocalImage') {

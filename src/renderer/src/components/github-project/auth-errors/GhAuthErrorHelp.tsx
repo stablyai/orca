@@ -33,7 +33,7 @@ function refreshCommandForHost(host: string | null | undefined): string {
 // Environment cleanup commands differ between PowerShell on Windows and bash/zsh on macOS/Linux.
 const IS_WINDOWS = typeof navigator !== 'undefined' && /Win(dows|32|64)/i.test(navigator.userAgent)
 
-export function reloadOrcaRenderer(): void {
+function reloadOrcaRenderer(): void {
   void window.api.app.reload().catch((error) => {
     console.error(
       '[github-projects] Renderer reload refused:',
@@ -94,7 +94,7 @@ type Remediation = {
   docsUrl?: string
 }
 
-export function buildRemediation(
+function buildRemediation(
   errorMessage: string,
   kind: AuthErrorKind,
   diag: GhAuthDiagnostic | null,

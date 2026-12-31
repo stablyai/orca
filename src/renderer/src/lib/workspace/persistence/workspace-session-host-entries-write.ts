@@ -2,27 +2,27 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type {
   WorkspaceSessionEntriesPatch,
   WorkspaceSessionEntriesPatchResult
-} from '../../../../../shared/workspace-session/workspace-session-entries-patch'
+} from '#shared/workspace-session/workspace-session-entries-patch'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   AcknowledgedWorkspaceSessionEntries,
   WorkspaceSessionEntriesDiff
 } from './workspace-session-acknowledged-entries'
 import type { HostSessionSlices } from './workspace-session-host-split'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { WorkspaceTabOwnerCatalog } from '../../../../../shared/workspace-session/workspace-session-host-records'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceTabOwnerCatalog } from '#shared/workspace-session/workspace-session-host-records'
 import type { WorkspaceRuntimeOwnerProjection } from '../ownership/workspace-runtime-host-ownership'
-import type { WindowViewRecord } from '../../../../../shared/workspace-layout/persistence/window-view-record'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import {
   clearWindowLayoutCopyUnsettled,
   entriesWithMainOwnedView,
@@ -30,9 +30,9 @@ import {
   patchWithMainOwnedView
 } from './main-owned-session-saves'
 import type { TeammateViewFocusState } from './workspace-session-view-routing'
-import type { PersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
-import type { WslMovedProject } from '../../../../../shared/wsl-move/wsl-moved-project'
-import type { WorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { PersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 export type HostPersistenceState = WorkspaceTabOwnerCatalog & {
   repos: readonly Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>[]

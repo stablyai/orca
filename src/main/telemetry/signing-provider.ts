@@ -1,14 +1,17 @@
+import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import type { PostHog } from 'posthog-node'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { appOpenedSettingProps } from './app-opened-setting-props'
 import {
   readLinuxAppOpenedProps,
   stripNonLinuxAppOpenedProps,
   type LinuxAppOpenedProps
 } from './linux-platform-props'
-import type { ActivityBarPosition } from '../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Store } from '../persistence/loading-store/store'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
 
@@ -137,5 +140,67 @@ export function createAppOpenedTracker(
       tracked = false
       pending = null
     }
+  }
+}
+
+export function appOpenedEventIdForLaunch(launchId: string): string {
+  const bytes = createHash('sha256').update(`app_opened:${launchId}`).digest().subarray(0, 16)
+  bytes[6] = (bytes[6]! & 0x0f) | 0x40
+  bytes[8] = (bytes[8]! & 0x3f) | 0x80
+  const hex = bytes.toString('hex')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`
+}
+
+export function observeAppOpenedFlush(
+  client: PostHog,
+  launchId: string,
+  expectedUuid: string,
+  getStore: () => Store | null,
+  isShuttingDown: () => boolean
+): () => void {
+  let disposed = false
+  let stop: (() => void) | null = null
+  stop = client.on('flush', (sent: unknown) => {
+    if (disposed || !Array.isArray(sent)) {
+      return
+    }
+    const flushedAppOpened = sent.some(
+      (msg) =>
+        msg !== null &&
+        typeof msg === 'object' &&
+        'event' in msg &&
+        msg.event === 'app_opened' &&
+        'uuid' in msg &&
+        msg.uuid === expectedUuid
+    )
+    if (!flushedAppOpened) {
+      return
+    }
+    disposed = true
+    stop?.()
+    stop = null
+    const store = getStore()
+    const telemetry = store?.getSettings().telemetry
+    if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
+      return
+    }
+    try {
+      store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
+      // Shutdown already joins a final profile save after the SDK drains.
+      if (!isShuttingDown()) {
+        store.parts.flushBarriers.flushTracked()
+      }
+    } catch (err) {
+      console.warn('[telemetry] failed to persist app_opened launch id', err)
+    }
+  })
+  if (disposed) {
+    stop()
+    stop = null
+  }
+  return () => {
+    disposed = true
+    stop?.()
+    stop = null
   }
 }

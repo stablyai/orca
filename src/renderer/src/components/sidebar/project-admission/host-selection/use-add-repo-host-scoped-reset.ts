@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useAddRepoHostChangeReset, type HostScopedReset } from './use-add-repo-host-change-reset'
 

@@ -4,7 +4,7 @@
 import type {
   ManagedRuntimeInstallState,
   ManagedRuntimeOperation
-} from '../../shared/agent-launch/installation/managed-runtime-install'
+} from '#shared/agent-launch/installation/managed-runtime-install'
 import {
   autoUpdateRecordFile,
   PinnedRuntimeAutoUpdate,

@@ -5,6 +5,7 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { DirtyMarkdownDraft } from '../files/session-documents/session-document-state'
 import type { MobileSessionTab } from './tabs/mobile-session-tabs'
+import { failToast } from '../components/feedback/fail-toast'
 
 type MarkdownTab = Extract<MobileSessionTab, { type: 'markdown' }>
 
@@ -52,7 +53,8 @@ export function MobileSessionLeaveDraftsSheet({
       return
     }
     const failed = pending.filter((_, index) => !saved[index])
-    showToast(
+    failToast(
+      showToast,
       failed.length === 1
         ? t('session.useMarkdownActions.saveNoteFailed', "Couldn't save {{name}}", {
             name: failed[0].title

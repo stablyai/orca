@@ -1,7 +1,6 @@
 // Which sign-in ties the person to their Orca account: from "Link Orca account" in Slack or Teams
 // (`orca://<source>/connect?p=`), or from a bot's Slack page.
 import { useEffect, useSyncExternalStore } from 'react'
-import { botSlackCalls } from '@/lib/bot-connector-host-calls'
 import { readTeamsOffer } from '@/lib/bot-teams-state'
 import {
   cancelConnectorConnect,
@@ -28,21 +27,20 @@ export type AccountLink = { hostId: ExecutionHostId; account: string | null } & 
 let open: AccountLink | null = null
 const listeners = createListenerSet()
 let presses = 0
+let focusBefore: Element | null = null
 
 function publish(next: AccountLink | null): void {
   if (open) {
     cancelConnectorConnect(open.hostId, open.source, ACCOUNT_LINK_TRIP)
+  } else if (next) {
+    focusBefore = document.activeElement
   }
   open = next
   listeners.notify()
 }
 
-const isOffered = async (source: AccountLinkDeepLink['source']): Promise<boolean> =>
-  source === 'teams'
-    ? (await readTeamsOffer(LOCAL_EXECUTION_HOST_ID)).status === 'on'
-    : (await botSlackCalls(LOCAL_EXECUTION_HOST_ID).ownerSignInOffered()).ok
-
-/** Does nothing unless this account surely has it now and no setup is open: it can be pressed again. */
+/** Slack's opens at once, over an open setup too: starting it asks the cloud, and says why it can't.
+ *  Teams' only for an account that surely has it, and with no setup open, whose sign-in it would end. */
 export async function openAccountLink(
   source: AccountLinkDeepLink['source'],
   pressed: string
@@ -50,7 +48,8 @@ export async function openAccountLink(
   const press = ++presses
   const hostId = LOCAL_EXECUTION_HOST_ID
   const account = hostConnectorAccount(hostId)
-  const offered = await isOffered(source)
+  const offered =
+    source === 'slack' || (await readTeamsOffer(LOCAL_EXECUTION_HOST_ID)).status === 'on'
   // A newer link was pressed, or another account signed in, while it was asked.
   if (press !== presses || account !== hostConnectorAccount(hostId)) {
     return
@@ -58,7 +57,7 @@ export async function openAccountLink(
   // A sign-in waiting in the browser goes on: this one may be old, or nobody's.
   const busy = open
     ? tripOf(open.hostId, open.source).view.status === 'waiting'
-    : isConnectorSetupOpen()
+    : source === 'teams' && isConnectorSetupOpen()
   if (offered && !busy) {
     publish({ source, pressed, hostId, account })
   }
@@ -100,17 +99,26 @@ export function closeAccountLink(): void {
   presses++
   publish(null)
 }
+/** Back to the setup it was opened over, which kept no trigger for it. */
+export function returnAccountLinkFocus(): void {
+  if (!open && focusBefore instanceof HTMLElement) {
+    focusBefore.focus()
+  }
+}
 export const isAccountLinkOpen = (): boolean => open !== null
 
-/** Closed for good once another account signs in: it was confirmed for that one alone. */
+/** Closed for good once another account signs in: it was confirmed for that one alone. One opened
+ *  signed out, or before the account was read, takes the first. */
 export function useAccountLink(): AccountLink | null {
   const link = useSyncExternalStore(listeners.subscribe, () => open)
   const account = useHostConnectorAccount(link?.hostId)
-  const current = !link || link.account === account
+  const current = !link || link.account === null || link.account === account
   useEffect(() => {
     if (!current) {
       closeAccountLink()
+    } else if (link?.account === null && account !== null) {
+      publish({ ...link, account })
     }
-  }, [current])
+  }, [current, link, account])
   return current ? link : null
 }

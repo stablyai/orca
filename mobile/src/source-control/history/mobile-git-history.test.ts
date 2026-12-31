@@ -38,3 +38,38 @@ it('replaces stale commit history when HEAD moves backwards between pages', asyn
   expect(next?.items.map(({ id }) => id)).toEqual(['third', 'second', 'first'])
   expect(next?.hasMore).toBe(false)
 })
+
+// Why: a push between pages leaves HEAD unchanged, so cached rows kept showing pushed commits as not pushed.
+it('refreshes cached push status when a push lands between history pages', async () => {
+  let pushed = false
+  const readPage = async (skip: number) => ({
+    currentRef: { revision: 'third' },
+    branch: {
+      baseRef: { name: 'main', revision: 'base' },
+      ahead: 3,
+      behind: 0,
+      unpushed: pushed ? 0 : 1
+    },
+    items: (skip === 0 ? ['third', 'second'] : ['first']).map((id) => ({
+      id,
+      parentIds: [],
+      pushed: id !== 'third' || pushed
+    })),
+    skip,
+    hasMore: skip === 0
+  })
+  const first = appendMobileGitHistoryPage(null, await readPage(0))
+  pushed = true
+
+  let next = await readNextMobileGitHistoryPage(first, readPage, () => true)
+  if (next?.hasMore) {
+    next = await readNextMobileGitHistoryPage(next, readPage, () => true)
+  }
+
+  expect(next?.items.map(({ id, pushed }) => ({ id, pushed }))).toEqual([
+    { id: 'third', pushed: true },
+    { id: 'second', pushed: true },
+    { id: 'first', pushed: true }
+  ])
+  expect(next?.hasMore).toBe(false)
+})

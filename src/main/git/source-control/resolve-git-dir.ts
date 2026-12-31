@@ -4,10 +4,10 @@ import * as path from 'node:path'
 import {
   resolveGitMetadataPath,
   resolveWorktreeHostPath
-} from '../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../shared/git/metadata/gitdir-marker-payload'
+} from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 import type { GitRuntimeOptions } from '../command-runner/git-runtime-options'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const RELOCATING_GIT_ENV_KEYS = [
   'GIT_DIR',

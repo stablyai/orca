@@ -2,13 +2,13 @@ import { createClaudeTranscriptRowProjection } from '../claude-transcript-row-pr
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { journalLifecycleItemMutation } from '../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import {
   HISTORY_CATCH_UP_MAX_OPERATIONS,
@@ -30,7 +30,8 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import {
   claudeTranscriptAssistantIdentities,
-  createClaudeReusedMessageIdObserver
+  createClaudeReusedMessageIdObserver,
+  type ClaudeReusedMessageIds
 } from './claude-reused-message-ids'
 import { createClaudeJournalTranslator } from '../structured/journal/claude-structured-journal-translation'
 import { claudeCompactionIdentity } from '../structured/journal/claude-journal-compactions'
@@ -55,6 +56,8 @@ export function createClaudeTranscriptImportPlan(input: {
   providerSessionId: string
   epoch: string
   items: ClaudeTranscriptItemReader
+  /** Known from rows before the first one restored; otherwise read from the restored rows. */
+  reusedIds?: ClaudeReusedMessageIds
   /** Whether the divider reads as rewound; null when the chat holds nothing for one to follow. */
   rewound: boolean | null
   check: () => void
@@ -65,7 +68,8 @@ export function createClaudeTranscriptImportPlan(input: {
   const mutations = new Map<string, ReturnType<typeof journalLifecycleItemMutation>>()
   const { saved, localPrompt, scopeOf, promptScope, dependencies, load } = input.items
   const aliases = new Map<string, AgentJournalItemIdentity>()
-  const reusedIds = createClaudeReusedMessageIdObserver()
+  const observedIds = createClaudeReusedMessageIdObserver()
+  const reusedIds = input.reusedIds ?? observedIds
   let sourceObservedAt: number | undefined
   let workAt: number | undefined
   const compactions = createTranscriptCompactionRecovery()
@@ -157,7 +161,7 @@ export function createClaudeTranscriptImportPlan(input: {
     restore: async (row: Record<string, unknown>) => {
       try {
         input.check()
-        reusedIds.observe(row)
+        observedIds.observe(row)
         const frame = claudeTranscriptRowFrame(row)
         if (!frame) {
           return

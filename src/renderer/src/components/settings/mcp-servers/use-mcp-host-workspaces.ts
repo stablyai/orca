@@ -94,7 +94,7 @@ export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolea
   return useAppStore((state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY)
 }
 
-export type HostCatalogRefreshState = {
+type HostCatalogRefreshState = {
   loading: boolean
   retrying: boolean
   canRetry: boolean

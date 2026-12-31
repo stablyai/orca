@@ -32,7 +32,12 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { nativeChatTurnDiffs } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -176,9 +181,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
+  const rejected = submission?.dispatchState === 'rejected' && !sendsAgain ? submission : null
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (submission?.dispatchState === 'rejected' && !sendsAgain ? submission.reason : null)
+    (rejected?.reason &&
+    readWholeAgentSessionFailureFact(rejected.rejection)?.kind === 'commandUnavailable'
+      ? commandUnavailableText(rejected.reason, sayAgentSessionFailureTranslated)
+      : rejected?.reason)
   const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(
@@ -253,10 +262,34 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [expanded, turn.operationId]
   )
   const showsMcpApp = useNativeChatMcpAppShown()
+  // A turn that changed files, its subagents' included, did not have "nothing to report".
+  const quietAfterChanges = useMemo(() => {
+    // Diffing long edits is slow, so only a turn with a quiet result pays for it.
+    if (
+      working ||
+      subagentOpen ||
+      !messages.some(({ blocks }) =>
+        blocks.some((block) => block.type === 'text' && isQuietBotResult(block.text))
+      )
+    ) {
+      return false
+    }
+    const rows = [
+      ...messages,
+      ...[...projected.subagentRows.values()].flat().map((row) => row.message)
+    ]
+    const turnKeys = rows.map(() => turn.operationId)
+    return nativeChatTurnDiffs(rows, turnKeys).has(turn.operationId)
+  }, [working, subagentOpen, messages, projected.subagentRows, turn.operationId])
+  // The person's message was taken out above, so the room's rows cannot prove this turn quiet.
+  // One that wrote to another member did not have "nothing to report" either.
+  const partialTurnKey =
+    subagentOpen || quietAfterChanges || turn.mailed?.length ? undefined : turn.operationId
   const slots = useMemo(
     () =>
       buildNativeChatTranscriptSlots({
         messages: scopeMessages,
+        partialTurnKey,
         // A subagent's own rows sit in no turn of the room's.
         turnKeys: scopeMessages.map(() => (subagentOpen ? undefined : turn.operationId)),
         liveTurnKey: working && !subagentOpen ? turn.operationId : undefined,
@@ -276,6 +309,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [
       scopeMessages,
       subagentOpen,
+      partialTurnKey,
       turn.operationId,
       working,
       projection.receipts,

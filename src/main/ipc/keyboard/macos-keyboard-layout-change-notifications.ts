@@ -2,7 +2,7 @@ import { app, BrowserWindow, systemPreferences } from 'electron'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
-} from '../../../shared/keybindings/keyboard-layout-events'
+} from '#shared/keybindings/keyboard-layout-events'
 import {
   invalidateMacKeyboardLayoutSnapshot,
   setMacKeyboardLayoutSnapshotCaching,

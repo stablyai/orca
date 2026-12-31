@@ -10,6 +10,7 @@ import {
   hasLocalChange,
   load,
   nextSavedAt,
+  notifyNativeChatComposerDraftInventory,
   notifyScope,
   records,
   installNativeChatDraftRecord,
@@ -278,6 +279,7 @@ function adoptForeignChange(message: unknown): void {
       reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
       installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
+      notifyNativeChatComposerDraftInventory()
     })
     .catch(() => {})
 }

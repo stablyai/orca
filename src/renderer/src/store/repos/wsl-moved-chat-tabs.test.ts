@@ -10,12 +10,12 @@ vi.mock('../../runtime/workspace-layout/frames/runtime-layout-client', () => ({
     ...args: Parameters<ReturnType<typeof createFakeLayoutStreams>['subscribe']>
   ) => mocks.streams!.subscribe(...args)
 }))
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { applyWorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMovedProject } from '../../../../shared/wsl-move/wsl-moved-project'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { resolveStructuredAgentSessionOwner } from '../../runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { windowViewPatchForMain } from '../../../../main/persistence/window-save-view'
