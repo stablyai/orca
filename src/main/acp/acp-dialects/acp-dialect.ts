@@ -283,6 +283,8 @@ export type AcpDialect = AcpDialectBase & {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Sends each message whole once its model step ends, so a slow step stays silent throughout. */
+  sendsWholeMessages?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */

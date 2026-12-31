@@ -135,6 +135,7 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   linksFileMentions: true,
   // A goal's later rounds run after session/prompt resolved.
   reactiveWakeups: true,
+  sendsWholeMessages: true,
   // A call gets its result before its turn ends, so an open one is no background task.
   canOutliveTurn: () => false,
   unlistedChatModel: resolveDshUnlistedChatModel,
