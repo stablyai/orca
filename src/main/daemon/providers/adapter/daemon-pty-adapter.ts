@@ -86,6 +86,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.audit.getLastAuditObservation()
   onAuditEligibilityObservation: Parts['audit']['onAuditEligibilityObservation'] = (listener) =>
     this.parts.audit.onAuditEligibilityObservation(listener)
+  followSocket = (socketPath: string): void => {
+    this.client.socketPath = socketPath
+  }
   isRetainedForChats = (): boolean => this.client.getDaemonIdentity()?.retainedForChats === true
   onLegacyReleased = (listener: (retained: boolean) => void): (() => void) => (
     this.client.legacyReleaseListeners.add(listener),
