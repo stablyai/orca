@@ -294,7 +294,13 @@ export async function resolveSymbolDefinitions(
     if (request.signal?.aborted) {
       return []
     }
-    if (directHits.length > 0) {
+    // Only an imported enum constant beats this file's own field, which a static import set aside.
+    const keepsOwnField =
+      owners &&
+      !cursorOnImportLine &&
+      !directHits[0]?.javaEnumOwner &&
+      sameFile?.outOfScopeTargets.length
+    if (directHits.length > 0 && !keepsOwnField) {
       resolutionCache.set(cacheKey, directHits)
       return directHits
     }
