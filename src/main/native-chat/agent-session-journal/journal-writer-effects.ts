@@ -1,3 +1,4 @@
+import { holdAttachmentClaim, settleAttachmentClaim } from './writing/journal-attachment-holds'
 import { journalLegacyFailureKey } from './database/journal-legacy-source'
 import { journalDatabasePath } from './database/journal-host-database'
 import { captureJournalLegacySourceReceipt } from './database/journal-legacy-source-capture'
@@ -63,7 +64,8 @@ export type JournalWriterEffect =
       /** Derive an accepted answer from the row assigned inside this transaction. */
       row?: JournalReceiptRowBinding
     }
-  | { kind: 'claim'; claim: Omit<AgentSessionAttachmentClaim, 'stateDirectory'> }
+  | { kind: 'claim'; claim: Omit<AgentSessionAttachmentClaim, 'stateDirectory'>; holdId?: string }
+  | { kind: 'settle-claim'; holdId: string; admitted: boolean }
   | { kind: 'queue-delete'; sessionId: string; messageIds: readonly string[] }
   | {
       kind: 'sweep'
@@ -126,8 +128,15 @@ export function applyJournalWriterEffect(
       }
       return { receipt, row: row?.kind ?? null }
     }
-    case 'claim':
-      return claimAgentSessionAttachmentsInTransaction(db, { ...effect.claim, stateDirectory })
+    case 'claim': {
+      const claim = { ...effect.claim, stateDirectory }
+      return effect.holdId
+        ? holdAttachmentClaim(db, claim, effect.holdId)
+        : claimAgentSessionAttachmentsInTransaction(db, claim)
+    }
+    case 'settle-claim':
+      settleAttachmentClaim(db, effect.holdId, effect.admitted)
+      return null
     case 'queue-delete': {
       const remove = db.prepare('DELETE FROM queued_messages WHERE session_id=? AND message_id=?')
       for (const messageId of effect.messageIds) {

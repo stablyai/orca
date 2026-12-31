@@ -295,6 +295,16 @@ export class AgentSessionAttachmentStore {
     return readAttachmentTextChunk(this.rootDir, request, maxContentBytes)
   }
 
+  /** Only a recent commit, never an arbitrary store path or a claim inherited by another chat. */
+  uploadedBy(path: string, sessionId: string, callerKey: string): boolean {
+    const stored = parseAgentSessionAttachmentStorePath(this.rootDir, path)
+    return (
+      !!stored &&
+      !this.isUploadInFlight(stored.uploadId) &&
+      this.uploadedFor.matches(stored.uploadId, path, sessionId, callerKey)
+    )
+  }
+
   /** The chats whose messages claim an upload. */
   async uploadClaims(uploadId: string): Promise<readonly string[]> {
     return (await this.options.claimingSessions?.(uploadId)) ?? []

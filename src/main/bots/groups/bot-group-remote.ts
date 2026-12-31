@@ -1,3 +1,6 @@
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { readGroupImages } from './bot-group-attachments'
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { RemoteComputerRefusal, refusedAsk } from './bot-group-remote-refusal'
 import type { z } from 'zod'
@@ -14,6 +17,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
 import {
   deliverPeerMail,
+  peerMailAttachments,
   peerMailPairing,
   requirePeerMailServer
 } from '../../runtime/orchestration/federation/peer-mail/peer-mail-delivery'
@@ -174,6 +178,32 @@ async function requireRemoteComputer(groups: BotGroupRuntime, environmentId: str
   }
 }
 
+/** Share the validated bytes for this post only. Never share a receiver's paths across chats. */
+function imageUploader(groups: BotGroupRuntime, message: BotGroupMessage) {
+  const paths = message.images?.map(({ path }) => path) ?? []
+  let prepared: ReturnType<typeof readGroupImages> | undefined
+  return async (server: Awaited<ReturnType<typeof requireRemoteComputer>>, chat: string) => {
+    const store = getAgentSessionAttachmentStore()
+    if (!store || !isOrcaSessionId(chat)) {
+      throw new Error('Missing store or chat')
+    }
+    prepared ??= readGroupImages(store, paths)
+    const { upload } = peerMailAttachments(groups.runtime.parts.orchestration, server)
+    const stored = new Map<string, string>()
+    for (const [path, { name, buffer }] of await prepared) {
+      const result = await upload(chat, name, buffer)
+      if (!result.path || result.byteLength !== buffer.length || result.name !== name) {
+        throw new Error('Incomplete image upload')
+      }
+      stored.set(path, result.path)
+    }
+    if (new Set(stored.values()).size !== stored.size) {
+      throw new Error('Overlapping image uploads')
+    }
+    return paths.map((path) => stored.get(path)!)
+  }
+}
+
 /**
  * Hands a new post's remote questions to their computers, after the room queue has let go: each is
  * the owner's own question, to the chat the bot had as its Home Chat when it joined (never another
@@ -198,6 +228,8 @@ export async function deliverRemoteAsks(
   try {
     const group = groups.store.get(message.groupId)
     const machine = groups.runtime.parts.host.readMachineName()
+    const imageCount = message.images?.length ?? 0
+    const upload = imageUploader(groups, message)
     await Promise.all(
       [...Map.groupBy(asks, (ask) => ask.environmentId)].map(
         async ([environmentId, computerAsks]) => {
@@ -221,23 +253,48 @@ export async function deliverRemoteAsks(
             })
           try {
             for (const ask of computerAsks) {
+              let attachments: string[] | undefined
+              let body = bodies?.get(ask.requestId)
+              const omitted = imageCount > 0 && !server.takesChatImages
+              if (omitted) {
+                body = `${body}\n\n${imageCount} image(s) in this post weren't sent to you.`
+              } else if (imageCount) {
+                try {
+                  attachments = await upload(server, ask.chatSessionId)
+                } catch {
+                  // No question was issued. Unclaimed commits expire with the store's other uploads.
+                  await settleAsk(groups, message, ask.requestId, {
+                    state: 'failed',
+                    ...refusedAsk(new BotFailureError('groupRemoteImageUploadFailed'))
+                  })
+                  continue
+                }
+              }
               try {
                 await deliverPeerMail(groups.runtime, server, conversation, {
                   id: ask.requestId,
                   to: `bot:${ask.botId}`,
                   chat: ask.chatSessionId,
-                  homeOnceClosed: true,
+                  ...(attachments ? { attachments } : { homeOnceClosed: true as const }),
                   senderLabel: `${group.name} on ${machine}`,
                   subject: `In ${group.name}: ${remoteQuestionSummary(message)}`,
-                  body: bodies?.get(ask.requestId),
+                  body,
                   type: 'question',
                   sender: { name: group.name, computer: machine }
                 })
-                await settleAsk(groups, message, ask.requestId, { state: 'sent' })
-              } catch (error) {
                 await settleAsk(groups, message, ask.requestId, {
-                  state: refusedBeforeAdmission(error) ? 'failed' : 'unknown',
-                  error: errorMessage(error)
+                  state: 'sent',
+                  imageDelivery: omitted ? 'omitted' : attachments ? 'admitted' : undefined
+                })
+              } catch (error) {
+                const reason = refusedAsk(error)
+                const refused =
+                  reason.failure?.code !== 'groupRemoteImageReceiptMissing' &&
+                  refusedBeforeAdmission(error)
+                await settleAsk(groups, message, ask.requestId, {
+                  state: refused ? 'failed' : 'unknown',
+                  ...(omitted ? { imageDelivery: 'omitted' as const } : {}),
+                  ...reason
                 })
               }
             }
@@ -274,7 +331,7 @@ async function settleAsk(
   groups: BotGroupRuntime,
   message: Pick<BotGroupMessage, 'id' | 'groupId'>,
   requestId: string,
-  outcome: Pick<BotGroupRemoteAsk, 'state' | 'error' | 'failure'>
+  outcome: Pick<BotGroupRemoteAsk, 'state' | 'error' | 'failure' | 'imageDelivery'>
 ): Promise<void> {
   await runKeyedSerializedOperation(groups.queues, message.groupId, async () => {
     const current = groups.store.message(message.id)
@@ -283,11 +340,20 @@ async function settleAsk(
     }
     groups.store.update({
       ...current,
-      remoteAsks: current.remoteAsks.map((ask) =>
-        ask.requestId === requestId && !ask.reply
-          ? { ...(outcome.error ? newError(ask, outcome) : ask), state: outcome.state }
+      remoteAsks: current.remoteAsks.map((ask) => {
+        if (ask.requestId !== requestId) {
+          return ask
+        }
+        const updated = outcome.imageDelivery
+          ? { ...ask, imageDelivery: outcome.imageDelivery }
           : ask
-      )
+        return ask.reply
+          ? updated
+          : {
+              ...(outcome.error ? newError(updated, outcome) : updated),
+              state: outcome.state
+            }
+      })
     })
   })
 }

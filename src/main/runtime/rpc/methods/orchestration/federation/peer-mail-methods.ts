@@ -1,3 +1,7 @@
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
+import { botItemMailImageBlocks } from '../../../../orchestration/mailbox/structured-mail/bot-item-mail-images'
+import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../../core'
 import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -134,6 +138,42 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           ? new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
           : error
       }
+      const teammate = workspaceTeammateOf(ctx)
+      const images =
+        params.item === undefined && params.attachments?.length ? params.attachments : undefined
+      const uploadCaller =
+        ctx.caller?.kind === 'paired-device' && !ctx.caller.agent && !teammate
+          ? rpcCallerOperationKey(ctx.caller)
+          : undefined
+      if (
+        images &&
+        (!uploadCaller || !params.chat || params.type !== 'question' || params.homeOnceClosed)
+      ) {
+        throw peerImageRefusal('groupRemoteImagePairingRequired')
+      }
+      const botReceipt = () => {
+        const message = { id: params.messageId, to: params.to }
+        if (!images) {
+          return { message }
+        }
+        // A replay or generic text receipt must never acknowledge different or missing images.
+        const stored = db.inbox.getMessageById(params.messageId)
+        const request = db.botRequests.getBotRequest(params.messageId)
+        const blocks = stored ? botItemMailImageBlocks(stored) : []
+        if (
+          !stored ||
+          stored.to_handle !== `orca_session_id:${params.chat}` ||
+          request?.purpose !== 'question' ||
+          params.to !== `bot:${request.to_bot_id}` ||
+          blocks.length !== images.length ||
+          blocks.some(({ path }, i) => path !== images[i])
+        ) {
+          // Mail may have landed. Do not mark a mismatched receipt as proof of refusal.
+          const missing = new BotFailureError('groupRemoteImageReceiptMissing')
+          throw new OrchestrationError('request_mismatch', missing.message, missing.data)
+        }
+        return { message, admittedImages: { chat: params.chat, count: blocks.length } }
+      }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
         const message = db.peerMail.getPeerMailMessage(params.messageId)
@@ -151,7 +191,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             NOTHING_DELIVERED
           )
         }
-        const receipt = { message: { id: params.messageId, to: params.to } }
+        const receipt = botReceipt()
         const stored = db.inbox.getMessageById(params.messageId)
         // A retry reads the hold again; bot mail reports none, as its first answer did, and read mail is held no longer.
         return !stored || db.botRequests.getBotRequest(params.messageId)
@@ -163,7 +203,6 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       if (replayed) {
         return replayed
       }
-      const teammate = workspaceTeammateOf(ctx)
       const senderForSnapshot =
         teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
       const runtimeId = runtime.parts.host.getRuntimeId()
@@ -176,10 +215,12 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         params,
         peerFingerprint,
         senderSnapshot,
-        teammate
+        teammate,
+        undefined,
+        uploadCaller
       ).catch(refused)
       if (routed === 'delivered') {
-        return { message: { id: params.messageId, to: params.to } }
+        return botReceipt()
       }
       const { to, body = params.body } = routed
       const landed = await storePeerMailForAgent(

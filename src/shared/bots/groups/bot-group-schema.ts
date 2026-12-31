@@ -97,6 +97,8 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
     requestId: z.string().min(1),
     /** `failed`: refused before that computer took it. `unknown`: it may have; an answer still lands. */
     state: z.enum(['sending', 'sent', 'failed', 'unknown']),
+    /** A reply proves the question reached the peer, never that its chat admitted the images. */
+    imageDelivery: z.enum(['unconfirmed', 'omitted', 'admitted']).optional().catch(undefined),
     error: z.string().optional(),
     /** `error`'s code, so each client can say it in its reader's language. */
     failure: StoredBotFailureSchema,
