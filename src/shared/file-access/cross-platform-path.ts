@@ -6,8 +6,12 @@ export function isWindowsAbsolutePathLike(value: string): boolean {
   const c0 = value.charCodeAt(0)
   const c1 = value.charCodeAt(1)
   if (c0 === 47 || c0 === 92) {
-    // Windows accepts mixed UNC prefixes (`/\server\share`) as UNC roots.
-    return c1 === 47 || c1 === 92
+    if (c1 === c0) {
+      return true
+    }
+    // Mixed prefixes (`/\server\share`) are UNC only with server and share;
+    // `/\project` stays a POSIX path with a literal backslash.
+    return (c1 === 47 || c1 === 92) && /^[\\/]{2}[^\\/]+[\\/][^\\/]/.test(value)
   }
   const c2 = value.charCodeAt(2)
   return (
@@ -78,7 +82,7 @@ export function normalizeRuntimePathSeparators(value: string): string {
   const normalized = collapseRuntimePathSlashes(
     value.includes('\\') ? value.replace(/\\/g, '/') : value
   )
-  if (/^[\\/]{2}/.test(value)) {
+  if (value.startsWith('\\\\') || value.startsWith('//') || isWindowsAbsolutePathLike(value)) {
     return `//${normalized.replace(/^\/+/, '')}`
   }
   return normalized
