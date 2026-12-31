@@ -19,6 +19,7 @@ import {
   type AgentPickerSurface
 } from '#shared/agent-launch/picker/agent-launch-picker'
 import { agentPickerLaunchDraftReady } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import type { LaunchPromptReadiness } from './launch-prompt-send-gate'
 import {
   NATIVE_CHAT_SEND_BINDINGS,
   nativeChatEnterAction,
@@ -210,18 +211,20 @@ export function AgentLaunchCard({
                 )
               surface.current = null
               namedSurface.current = false
-              const isLaunchReady = () =>
-                Boolean(
-                  launchDraft &&
-                  !blocked(launchDraft.surface) &&
-                  agentPickerLaunchDraftReady(entry, launchDraft)
-                )
+              const readLaunchReadiness = (): LaunchPromptReadiness => {
+                if (!launchDraft || blocked(launchDraft.surface)) {
+                  return { ready: false, reason: 'refused' }
+                }
+                return agentPickerLaunchDraftReady(entry, launchDraft)
+                  ? { ready: true }
+                  : { ready: false, reason: 'default-surface-pending' }
+              }
               return Object.assign(
                 (prompt: string) =>
-                  launchDraft && isLaunchReady()
+                  launchDraft && readLaunchReadiness().ready
                     ? onUse({ ...launchDraft, ...(prompt ? { prompt } : {}) })
                     : false,
-                { isLaunchReady }
+                { readLaunchReadiness }
               )
             }}
           />

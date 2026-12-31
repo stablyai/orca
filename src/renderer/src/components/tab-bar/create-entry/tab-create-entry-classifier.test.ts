@@ -122,11 +122,42 @@ it('resolves deferred implicit composer Send from the current host default', () 
 
 it('refuses pending composer Send before uploading attachments', () => {
   const upload = vi.fn(() => 'uploaded')
-  const pending = vi.fn()
-  expect(runLaunchPromptWhenReady({ isLaunchReady: () => false }, upload, pending)).toBe(false)
+  const suppressed = vi.fn()
+  const reportRefusal = vi.fn()
+  const onRefused = (reason: 'default-surface-pending' | 'refused') => {
+    if (reason === 'default-surface-pending') {
+      suppressed()
+    } else {
+      reportRefusal()
+    }
+  }
+  expect(
+    runLaunchPromptWhenReady(
+      {
+        readLaunchReadiness: () => ({ ready: false, reason: 'default-surface-pending' })
+      },
+      upload,
+      onRefused
+    )
+  ).toBe(false)
   expect(upload).not.toHaveBeenCalled()
-  expect(pending).toHaveBeenCalledOnce()
-  expect(runLaunchPromptWhenReady({ isLaunchReady: () => true }, upload, pending)).toBe('uploaded')
+  expect(suppressed).toHaveBeenCalledOnce()
+  expect(reportRefusal).not.toHaveBeenCalled()
+  expect(
+    runLaunchPromptWhenReady(
+      {
+        readLaunchReadiness: () => ({ ready: false, reason: 'refused' })
+      },
+      upload,
+      onRefused
+    )
+  ).toBe(false)
+  expect(upload).not.toHaveBeenCalled()
+  expect(suppressed).toHaveBeenCalledOnce()
+  expect(reportRefusal).toHaveBeenCalledOnce()
+  expect(
+    runLaunchPromptWhenReady({ readLaunchReadiness: () => ({ ready: true }) }, upload, onRefused)
+  ).toBe('uploaded')
 })
 
 it('keeps custom explicit surface options launchable while the host default is pending', () => {

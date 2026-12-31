@@ -32,7 +32,7 @@ import type { SessionOptionsSurface } from '#shared/native-chat/input/native-cha
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { runLaunchPromptWhenReady } from './launch-prompt-send-gate'
+import { runLaunchPromptWhenReady, type LaunchPromptReadiness } from './launch-prompt-send-gate'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -69,7 +69,7 @@ type LaunchPromptProps = {
   captureLaunch: () => ((
     prompt: string,
     images: readonly NativeChatComposerDraftImage[]
-  ) => boolean | void | Promise<boolean>) & { isLaunchReady?: () => boolean }
+  ) => boolean | void | Promise<boolean>) & { readLaunchReadiness?: () => LaunchPromptReadiness }
 }
 
 /** The chat composer as a launch's first prompt: sending it is the launch, so nothing reaches a session. */
@@ -208,8 +208,8 @@ export function LaunchPromptComposer({
               })
               .finally(() => showUploading(false))
           },
-          () => {
-            keptByPage.current = true
+          (reason) => {
+            keptByPage.current = reason === 'default-surface-pending'
           }
         )
       },
