@@ -195,6 +195,40 @@ it.each([
   }
 )
 
+it("keeps a file that a phone's delete sheet did not show", async () => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    await writeFile(join(path, 'unseen.txt'), 'work')
+    const reply = await rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `id:${repo.id}::${canonicalPath}`,
+        force: true,
+        keepUncommittedChanges: true,
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('unseen.txt') }
+    })
+    expect(await readFile(join(path, 'unseen.txt'), 'utf8')).toBe('work')
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
   const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
   try {

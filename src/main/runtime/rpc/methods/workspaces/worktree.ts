@@ -254,14 +254,26 @@ export const WORKTREE_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: WorktreeRemoveRequest,
-    handler: async ({ worktree, supportsManualBranchRetry: manualRetry, ...request }, context) => {
+    handler: async (
+      {
+        worktree,
+        supportsManualBranchRetry: manualRetry,
+        keepUncommittedChanges = false,
+        ...request
+      },
+      context
+    ) => {
       const { runtime } = context
       const selector = removalSelector(worktree, runtime.parts.host)
       const params = {
         ...request,
         worktree: selector,
+        force: request.force && !keepUncommittedChanges,
         keepCompanionChanges:
-          request.force && (context.clientKind === 'mobile' || request.keepCompanionChanges)
+          request.force &&
+          (keepUncommittedChanges ||
+            context.clientKind === 'mobile' ||
+            request.keepCompanionChanges)
       }
       assertCanAnswerCallerFirst(params)
       if (runtime.parts.workspaces.ownsRecipeWorkspaceRemoval(params)) {

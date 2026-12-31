@@ -228,7 +228,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
               })
             : assertCompanionSubmodulesSafe(member, args))
           await removeCompanionCheckout(member, checkedOutBranch, args)
-        } else if (!args.force) {
+        } else if (!args.force && !args.keepCompanionChanges) {
           // A moved checkout can still depend on its original registration and index.
           if (!(await isTaskFolderMemberDeleted(member, args))) {
             throw new Error('Missing companion checkout')

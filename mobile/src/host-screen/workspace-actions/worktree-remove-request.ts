@@ -12,7 +12,7 @@ type WorktreeRemoveHooks = {
   allowFailedArchiveHook?: true
 }
 
-/** Without `force` the host refuses a worktree that holds uncommitted changes. */
+/** Without `force` a current host refuses a worktree that holds uncommitted changes. */
 type WorktreeRemoveOptions = WorktreeRemoveHooks & { force: boolean }
 
 type WorktreeRemoveRequest =
@@ -23,7 +23,12 @@ type WorktreeRemoveRequest =
     }
   | {
       kind: 'worktree'
-      params: WorktreeRemoveOptions & { worktree: string; destroyHost?: true }
+      params: WorktreeRemoveHooks & {
+        worktree: string
+        force: true
+        keepUncommittedChanges?: true
+        destroyHost?: true
+      }
       timeoutMs: number
     }
 
@@ -47,7 +52,9 @@ function buildWorktreeRemoveRequest(
     kind: 'worktree',
     params: {
       worktree: `id:${item.worktreeId}`,
-      force,
+      // Older hosts strip the field and delete as before: unforced, some refuse clean checkouts with submodules.
+      force: true,
+      ...(force ? {} : { keepUncommittedChanges: true }),
       ...hooks,
       ...(destroysEnvironment ? { destroyHost: true } : {})
     },

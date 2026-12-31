@@ -80,7 +80,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
   worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
-  /** A phone always forces, but its delete sheet never lists these repositories' changes. */
+  /** A phone's delete sheet never lists these repositories' changes: refuse only over those. */
   checkForcedChanges?: boolean
 }): Promise<void> {
   // Before callers stop terminals: an offline member can't be checked or removed, forced or not.
@@ -96,7 +96,10 @@ export async function assertCompanionMembersCleanForRemoval(args: {
       continue
     }
     try {
-      await assertCompanionSubmodulesSafe(member, args)
+      await assertCompanionSubmodulesSafe(member, {
+        ...args,
+        force: args.force || args.checkForcedChanges
+      })
     } catch (error) {
       if (
         error instanceof WorktreeStatusRefusal ||
@@ -111,7 +114,11 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
     if (!(await pathExists(member.checkoutPath))) {
       // A forced delete of a missing checkout loses nothing.
-      if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
+      if (
+        !args.force &&
+        !args.checkForcedChanges &&
+        !(await isTaskFolderMemberDeleted(member, args))
+      ) {
         unreadableMembers.push(member.displayName)
       }
       continue

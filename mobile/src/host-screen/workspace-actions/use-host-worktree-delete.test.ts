@@ -326,12 +326,17 @@ it.each<[string, WorkspaceDeleteLoss, boolean]>([
   ['changes that could not be checked', { kind: 'unchecked' }, true]
 ])(
   'lets the computer check for changes unless the confirm answered: %s',
-  async (_said, loss, force) => {
+  async (_said, loss, discards) => {
     await settle(() => void deletes.handleDeleteWorktree(row, deleteLossAllowsForce(loss, row)))
     await reply(0, SCRIPT)
     await reply(1, { ui: { trustedOrcaHooks: {} } })
     await settle(() => deletes.skipArchiveHook())
     expect(sent().at(-1)).toBe('worktree.rm')
-    expect(fake.requests.at(-1)?.args[1]).toMatchObject({ force })
+    expect(fake.requests.at(-1)?.args[1]).toEqual({
+      worktree: `id:${row.worktreeId}`,
+      force: true,
+      ...(discards ? {} : { keepUncommittedChanges: true }),
+      runHooks: false
+    })
   }
 )
