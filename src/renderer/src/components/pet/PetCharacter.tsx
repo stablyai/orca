@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { PET_BOB_MODE_DEFAULT, type PetBobMode } from '#shared/pets/pet-types'
 import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
-import { resolvePetAnimationName, resolvePetMotionState } from './pet-animation'
+import { resolvePetAnimationName } from './pet-animation'
 import { DetectedSpriteFrame, SpriteFrame } from './pet-sprite-frames'
 import { OFFLOADABLE_IMAGE_BACKGROUND } from './sprite-animation-css'
 import type { PetPointerInteraction } from './usePetPointerInteraction'
@@ -47,14 +47,13 @@ export function PetCharacter({
   const reducedMotion = usePrefersReducedMotion()
   const { url, sprite, detected } = pet
   const { dragging, dragAnimation, hovering, dragGeneration, handlers } = interaction
-  const { spriteAnimate, shouldBob, bobAnimate } = resolvePetMotionState({
-    bobMode,
-    animations: sprite?.animations,
-    documentVisible,
-    reducedMotion,
-    dragging,
-    dragAnimation
-  })
+  const motionAllowed = documentVisible && !reducedMotion
+  // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
+  const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
+  const bobAnimate = motionAllowed && !dragging
+  // Persisted animations are unvalidated, so tolerate missing entries.
+  const hasOwnAnimation = Object.values(sprite?.animations ?? {}).some((anim) => anim?.frames > 1)
+  const shouldBob = bobMode === 'on' || (bobMode === 'auto' && !hasOwnAnimation)
   const animationName = resolvePetAnimationName(baseAnimation, {
     dragging,
     dragAnimation,

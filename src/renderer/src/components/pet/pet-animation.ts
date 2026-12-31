@@ -1,4 +1,3 @@
-import type { PetBobMode, SpriteAnimation } from '#shared/pets/pet-types'
 import type { PetAgentBaseAnimation } from '../../../../shared/pets/pet-window-types'
 
 export type PetAnimationName = PetAgentBaseAnimation | 'jumping' | 'running-right' | 'running-left'
@@ -39,29 +38,4 @@ export function resolvePetAnimationName(
     return 'jumping'
   }
   return base
-}
-
-export function resolvePetMotionState({
-  bobMode,
-  animations,
-  documentVisible,
-  reducedMotion,
-  dragging,
-  dragAnimation
-}: {
-  bobMode: PetBobMode
-  animations: Record<string, SpriteAnimation | undefined> | undefined
-  documentVisible: boolean
-  reducedMotion: boolean
-  dragging: boolean
-  dragAnimation: PetDragAnimation
-}): { spriteAnimate: boolean; shouldBob: boolean; bobAnimate: boolean } {
-  const motionAllowed = documentVisible && !reducedMotion
-  // Stationary/vertical grabs pause at frame 0; horizontal drags animate running rows, while bob always pauses.
-  const spriteAnimate = motionAllowed && (!dragging || dragAnimation !== null)
-  // Persisted animations are unvalidated, so tolerate missing entries.
-  const hasOwnAnimation = Object.values(animations ?? {}).some((anim) => (anim?.frames ?? 0) > 1)
-  const shouldBob = bobMode === 'on' || (bobMode === 'auto' && !hasOwnAnimation)
-  const bobAnimate = shouldBob && motionAllowed && !dragging
-  return { spriteAnimate, shouldBob, bobAnimate }
 }
