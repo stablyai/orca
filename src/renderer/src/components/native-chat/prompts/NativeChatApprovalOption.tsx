@@ -35,11 +35,11 @@ export function NativeChatApprovalOption({
   return (
     <button
       type="button"
-      data-answers-request
       data-native-chat-prompt-card-focus-target={primary || undefined}
       aria-describedby={primary ? describedBy : undefined}
       disabled={disabled}
       onClick={onClick}
+      data-answers-request
       className={cn(
         'min-w-0 max-w-full text-balance wrap-anywhere rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
         quiet ? 'min-h-8 px-3 py-1 text-xs font-medium' : 'px-4 py-1.5 text-sm font-semibold',
