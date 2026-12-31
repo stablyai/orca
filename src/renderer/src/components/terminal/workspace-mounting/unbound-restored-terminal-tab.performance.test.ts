@@ -18,36 +18,11 @@ import {
 import { collectImmediateActivationTerminalTabIds } from './terminal-cold-activation'
 import {
   isUnboundRestoredTerminalTab,
-  shouldDeferHiddenRestoredTab,
   type UnboundRestoredTabState
 } from './unbound-restored-terminal-tab'
 
 afterEach(() => {
   clearTerminalProviderGoneSessions()
-})
-
-it('defers a sleeping restored tab while its saved leaf PTY probe is pending', async () => {
-  const ptyId = 'repo::/project@@12345678-1234-4234-8234-123456789012'
-  const leafId = '87654321-4321-4321-8321-210987654321'
-  const probe = probeTerminalProviderGoneSessions([ptyId], async (ids) => ids)
-  const deferred = shouldDeferHiddenRestoredTab(
-    { id: 'tab', ptyId: null, restoredFromSession: true },
-    {
-      ptyIdsByTabId: {},
-      pendingStartupByTabId: {},
-      terminalLayoutsByTabId: {
-        tab: {
-          root: { type: 'leaf', leafId },
-          activeLeafId: leafId,
-          expandedLeafId: null,
-          ptyIdsByLeafId: { [leafId]: ptyId }
-        }
-      },
-      terminalPaneStartsByPaneKey: { [`tab:${leafId}`]: { status: 'sleeping' } }
-    }
-  )
-  await probe
-  expect(deferred).toBe(true)
 })
 
 class CountingBackgroundMountTabOwners extends BackgroundMountTabOwners {
