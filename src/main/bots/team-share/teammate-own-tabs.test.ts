@@ -70,6 +70,28 @@ describe('teammate own tabs', () => {
   // one list, shared. Through the real dispatcher, runtime, chat host and record store.
   afterEach(settleTeammateRig)
 
+  it('keeps concurrent first messages in separate bot chats while a retry retains its own chat', async () => {
+    const r = await rig()
+    const start = async (device: string, newChatId?: string) => {
+      const result = await r.call(
+        device,
+        'bots.session.start',
+        { botId: TEAMMATE.botId, newChatId },
+        device === 'owner-phone' ? 'mobile' : 'runtime'
+      )
+      return z.object({ sessionId: z.string() }).parse(result).sessionId
+    }
+    const empty = await start('owner-desk')
+    const [phone, desk] = await Promise.all([
+      start('owner-phone', 'alpha'),
+      start('owner-desk', 'beta')
+    ])
+    expect(new Set([empty, phone, desk]).size).toBe(3)
+    expect(await start('owner-desk')).toBe(empty)
+    expect(await start('owner-phone', 'alpha')).toBe(phone)
+    expect(await start('mate-desk', 'alpha')).not.toBe(phone)
+  })
+
   it('leaves the owner’s Home list byte-identical through a teammate’s reveal, create, close and a restore', async () => {
     const r = await rig()
     await r.reveal('owner-desk', O)
@@ -250,7 +272,7 @@ describe('teammate own surfaces', () => {
 
     // It returns after a host restart still showing the page, as the host before the restart made it.
     const replies = r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -336,7 +358,7 @@ describe('teammate own surfaces', () => {
     placedBy = 'host-before-restart'
   ) {
     return r.stream('mate-desk', 'browser.clientHost.attach', {
-      authorityRuntimeId: r.runtime.getRuntimeId(),
+      authorityRuntimeId: r.runtime.parts.host.getRuntimeId(),
       browserHostClientId: 'mate-desk-host',
       hostCapabilities: [
         BROWSER_HOST_WEBVIEW_CAPABILITY,
@@ -539,7 +561,7 @@ describe('teammate terminal restart adoption', () => {
     const started: string[] = []
     startTerminalsOnTheHost(r)
     const controller = r.runtime.parts.ptyHost.ptyController!
-    r.runtime.setPtyController({
+    r.runtime.parts.ptyHost.setPtyController({
       ...controller,
       spawn: async (args) => {
         const spawned = await controller.spawn!(args)

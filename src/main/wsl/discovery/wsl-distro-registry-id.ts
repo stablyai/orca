@@ -19,6 +19,9 @@ export type WslDistroRegistration = {
   version: 1 | 2 | null
 }
 
+/** `hasUnnamed`: a distro still being installed has a key without a name; it is left out. */
+export type WslDistroRegistrations = WslDistroRegistration[] & { hasUnnamed?: true }
+
 /** Set in `Flags` when the distro runs in the WSL 2 VM. `Version` is the disk format, 2 for WSL 1 too. */
 const VM_MODE_FLAG = 0x8
 
@@ -30,12 +33,14 @@ function wslVersionOfFlags(flags: string): 1 | 2 | null {
 }
 
 /** Parses `reg query <Lxss> /s`; matched by shape, since the footer is localized. */
-export function parseWslDistroRegistrations(output: string): WslDistroRegistration[] {
-  const registrations: WslDistroRegistration[] = []
+export function parseWslDistroRegistrations(output: string): WslDistroRegistrations {
+  const registrations: WslDistroRegistrations = []
   let current: { id: string; distro: string | null; version: 1 | 2 | null } | null = null
   const flush = (): void => {
     if (current?.distro) {
       registrations.push({ id: current.id, distro: current.distro, version: current.version })
+    } else if (current) {
+      registrations.hasUnnamed = true
     }
   }
   for (const line of output.split(/\r?\n/)) {
@@ -93,14 +98,14 @@ const defaultRegQuery: RegQuery = async (args) => {
 }
 
 /** Names as the registry stores them (UTF-16), so no code page can garble them; reg.exe's where the addon is missing. */
-function withNativeDistroNames(registrations: WslDistroRegistration[]): WslDistroRegistration[] {
+function withNativeDistroNames(registrations: WslDistroRegistrations): WslDistroRegistrations {
   let registry: ReturnType<typeof loadWindowsNativeRegistry>
   try {
     registry = loadWindowsNativeRegistry()
   } catch {
     return registrations
   }
-  return registrations.map((registration) => {
+  const named: WslDistroRegistrations = registrations.map((registration) => {
     try {
       const name = registry.getRegistryKey(registry.HK.CU, `${LXSS_SUBKEY}\\{${registration.id}}`)
         ?.DistributionName?.value
@@ -109,9 +114,10 @@ function withNativeDistroNames(registrations: WslDistroRegistration[]): WslDistr
       return registration
     }
   })
+  return registrations.hasUnnamed ? Object.assign(named, { hasUnnamed: true as const }) : named
 }
 
-export type LxssRegistry = { registrations: WslDistroRegistration[]; defaultId: string | null }
+export type LxssRegistry = { registrations: WslDistroRegistrations; defaultId: string | null }
 
 /** Every registration plus the default's GUID; null when the registry cannot be read. */
 export async function readLxssRegistry(
@@ -139,7 +145,7 @@ export async function readLxssRegistry(
 /** Every registered distro, or null when the registry cannot be read. */
 export async function readWslDistroRegistrations(
   query: RegQuery = defaultRegQuery
-): Promise<WslDistroRegistration[] | null> {
+): Promise<WslDistroRegistrations | null> {
   return (await readLxssRegistry(query))?.registrations ?? null
 }
 

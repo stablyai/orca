@@ -1,10 +1,13 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
 import type { Bot } from '../../../../../../shared/bot-types'
 import {
   botItemEventId,
   botItemPrRefOfUrl,
+  parseBotItemNumber,
   parseBotItemPrRef,
   type BotItem
 } from '../../../../../../shared/bots/items/bot-items'
@@ -36,14 +39,20 @@ export type BotItemWriteResult = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own. */
+  otherBotOwner?: BotItem['owner']
   /** A Needs you ask that may be hard to read, or one still open: why, and one tip for the bot. */
   advice?: BotItemWriteOutcome['advice']
+  /** Whether Orca posts the question in the Slack thread, or the assistant asks it there. */
+  slackQuestion?: string
+  /** A sentence for the owner, once per person. */
+  intro?: string
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session
  *  the host verified; a different `callerSessionId` is refused. */
 export function writerOf(params: { callerSessionId?: string }, context: RpcContext): BotItemWriter {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const sessionId = sessionCallerOf(context.orchestrationCaller)?.sessionId ?? undefined
   if (
     !sessionId ||
@@ -57,18 +66,34 @@ export function writerOf(params: { callerSessionId?: string }, context: RpcConte
   return itemsWriter(sessionId, context)
 }
 
-/** The item a number (as the CLI shows it) or uid names on this host. */
-export async function resolveItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord> {
-  const trimmed = ref.trim()
-  const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
+/** By how that bot asks its owner; the default's for a caller that is none. */
+export const lostItemOf = ({ runtime }: Pick<RpcContext, 'runtime'>, bot: Bot | null): string =>
+  botWorkChoiceTexts(runtime.parts.bots.records.workChoices(bot)).questions.lostItem
+
+const ITEM_UID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i
+
+/** The item a number or uid names on this host, or null. */
+export async function findItem(store: BotItemsRemote, ref: string): Promise<BotItemRecord | null> {
+  const number = parseBotItemNumber(ref)
+  return number === null ? store.get(ref.trim()) : store.byNumber(number)
+}
+
+/** `findItem`, refusing a ref that names none. */
+export async function resolveItem(
+  store: BotItemsRemote,
+  ref: string,
+  /** What an asking bot does about one nothing made (`lostItemOf`). */
+  lostItem = () => botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS).questions.lostItem
+): Promise<BotItemRecord> {
+  const item = await findItem(store, ref)
   if (!item) {
+    const trimmed = ref.trim()
+    // Only a uid, which a request names before its item is there, can be one that was never made.
     throw new BotItemError(
       'not_found',
-      /^\d+$/.test(trimmed)
-        ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
-        : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
+      !ITEM_UID.test(trimmed)
+        ? `No item ${parseBotItemNumber(ref) ?? trimmed} on this computer. \`orca bot item list --all\` lists them.`
+        : `Item ${trimmed} was never made: a request named it, but making it failed. ${lostItem()}`
     )
   }
   return item
@@ -82,17 +107,17 @@ export async function writeResult(
   writer: BotItemWriter
 ): Promise<BotItemWriteResult> {
   const { runtime } = context
-  const store = runtime.botItems.store()
+  const store = runtime.parts.bots.botItems.store()
   const record = await store.get(outcome.uid)
   if (!record) {
     throw new BotItemError('not_found', 'The item is gone.')
   }
-  runtime.botItems.numbers.saw(record.number)
-  runtime.botItems.changed([record])
+  runtime.parts.bots.botItems.numbers.saw(record.number)
+  runtime.parts.bots.botItems.changed([record])
   if (outcome.asked) {
     runtime.parts.bots.botChangeNotices.hurry()
   }
-  const [view] = await runtime.botItems.views([record])
+  const [view] = await runtime.parts.bots.botItems.views([record])
   const [item] = botItemsForClient([view!], context)
   if (outcome.eventId !== null) {
     const write = await noteBotItemWrite(
@@ -105,7 +130,7 @@ export async function writeResult(
     // An answer or a newer ask can land before the notice goes out, and nothing would withdraw it then.
     const later = askingMove(write) ? await store.events(record.uid, outcome.eventId, 16) : []
     if (!later.some((event) => event.kind === 'status')) {
-      const owner = runtime.bots.list().find((bot) => bot.id === record.ownerBotId)
+      const owner = runtime.parts.bots.records.list().find((bot) => bot.id === record.ownerBotId)
       notifyBotItemQuestion(
         runtimeBotOwnerNotice(runtime),
         owner,
@@ -116,9 +141,14 @@ export async function writeResult(
     }
   }
   // A write from another chat of the bot owes the item's chat a mail.
-  await runtime.botItems.sendOwedMail()
+  await runtime.parts.bots.botItems.sendOwedMail()
   const { uid: _uid, eventId, asked: _asked, ...rest } = outcome
-  return { item: item!, eventId: eventId === null ? null : botItemEventId(eventId), ...rest }
+  return {
+    item: item!,
+    eventId: eventId === null ? null : botItemEventId(eventId),
+    ...(record.ownerBotId === writer.bot.id ? {} : { otherBotOwner: item!.owner }),
+    ...rest
+  }
 }
 
 /** A bot named the way mail names it, or `me`: the caller's own bot. */

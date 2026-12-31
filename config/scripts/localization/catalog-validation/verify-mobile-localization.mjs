@@ -1,19 +1,21 @@
+import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 
-// TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 
+import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
 import { main as verifyRuntimeCatalog } from './generate-runtime-required-english-catalog.mjs'
 import { LOCALIZATION_SURFACES } from './localization-surfaces.mjs'
 import {
   collectLocalizationReferences,
-  collectSourceFiles,
   main as verifyCatalog,
   reportRawElementTranslationViolations
 } from './verify-localization-catalog.mjs'
+import { reportNewHashedKeys } from './verify-localization-catalog-hashed-keys.mjs'
 import {
   collectKeyLiterals,
   compareExtraction,
@@ -30,15 +32,19 @@ const UI_LOCALE_SOURCE_PATH = path.join('src', 'shared', 'i18n', 'ui-locale.ts')
 // Apple lproj and Android locale_config name these by script/region; the rest match the UI locale id.
 const NATIVE_LOCALE_TAGS = { zh: 'zh-Hans', pt: 'pt-BR' }
 const PLURAL_SUFFIX_RE = /^(.*)_(zero|one|two|few|many|other)$/
-const FUNCTION_LIKE_KINDS = new Set([
-  ts.SyntaxKind.FunctionDeclaration,
-  ts.SyntaxKind.FunctionExpression,
-  ts.SyntaxKind.ArrowFunction,
-  ts.SyntaxKind.MethodDeclaration,
-  ts.SyntaxKind.Constructor,
-  ts.SyntaxKind.GetAccessor,
-  ts.SyntaxKind.SetAccessor
-])
+let functionLikeKinds
+
+function getFunctionLikeKinds(ts) {
+  return (functionLikeKinds ??= new Set([
+    ts.SyntaxKind.FunctionDeclaration,
+    ts.SyntaxKind.FunctionExpression,
+    ts.SyntaxKind.ArrowFunction,
+    ts.SyntaxKind.MethodDeclaration,
+    ts.SyntaxKind.Constructor,
+    ts.SyntaxKind.GetAccessor,
+    ts.SyntaxKind.SetAccessor
+  ]))
+}
 
 function normalizePath(root, filePath) {
   return path.relative(root, filePath).split(path.sep).join('/')
@@ -118,31 +124,35 @@ export function collectExtractionProblems(references, englishCatalog, keyEvidenc
   }
 }
 
-// A locale that translates a plural family must supply each of its CLDR categories, or counts fall back to English.
-export function collectIncompletePluralFamilies(englishEntries, localeEntries, locale) {
-  const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+function pluralFamilies(entries) {
   const families = new Set()
-  for (const key of englishEntries.keys()) {
+  for (const key of entries.keys()) {
     const plural = PLURAL_SUFFIX_RE.exec(key)
     if (plural) {
       families.add(plural[1])
     }
   }
+  return families
+}
+
+// A locale that translates a plural family must supply each of its CLDR categories, or counts fall back to English.
+export function collectIncompletePluralFamilies(englishEntries, localeEntries, locale) {
+  const categories = new Intl.PluralRules(locale).resolvedOptions().pluralCategories
+  const supplied = pluralFamilies(localeEntries)
   const incomplete = []
-  for (const family of families) {
-    const supplied = [...localeEntries.keys()].some(
-      (key) => PLURAL_SUFFIX_RE.exec(key)?.[1] === family
-    )
-    const translated = categories.filter((category) => localeEntries.has(`${family}_${category}`))
-    if (supplied && translated.length < categories.length) {
-      const missing = categories.filter((category) => !localeEntries.has(`${family}_${category}`))
+  for (const family of pluralFamilies(englishEntries)) {
+    if (!supplied.has(family)) {
+      continue
+    }
+    const missing = categories.filter((category) => !localeEntries.has(`${family}_${category}`))
+    if (missing.length > 0) {
       incomplete.push(`${family}: missing ${missing.map((category) => `_${category}`).join(', ')}`)
     }
   }
   return incomplete
 }
 
-function functionName(node) {
+function functionName(ts, node) {
   if (node.name && ts.isIdentifier(node.name)) {
     return node.name.text
   }
@@ -182,7 +192,7 @@ const DEFERRED_CALLEES = new Set([
 ])
 
 // Handlers, effects and async continuations run after render, reading the language current then.
-function runsAfterRender(fn) {
+function runsAfterRender(ts, fn) {
   if (fn.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.AsyncKeyword)) {
     return true
   }
@@ -213,12 +223,12 @@ function runsAfterRender(fn) {
 
 // Render-time code inside a component or hook: walk out through nested callbacks (map, memo) until
 // a handler/effect boundary or the component itself.
-function rendersInComponentOrHook(functions, isTsx) {
+function rendersInComponentOrHook(ts, functions, isTsx) {
   for (const fn of functions) {
-    if (isComponentOrHook(functionName(fn), isTsx)) {
+    if (isComponentOrHook(functionName(ts, fn), isTsx)) {
       return true
     }
-    if (runsAfterRender(fn)) {
+    if (runsAfterRender(ts, fn)) {
       return false
     }
   }
@@ -228,7 +238,19 @@ function rendersInComponentOrHook(functions, isTsx) {
 // Live switching needs subscribed renders: render bodies and memos of components and hooks take `t`
 // from useMobileTranslation() (handlers and effects may call translate() when they run),
 // and nothing translates at import time, before the saved language is active.
-export function collectLiveSwitchViolations(filePath, sourceText) {
+export function collectLiveSwitchViolations(filePath, sourceText, passes) {
+  // TypeScript also decodes Unicode escapes in identifier names.
+  if (!/\bt\b|translate|\\u/.test(sourceText)) {
+    return []
+  }
+  // Moving a file can change its script kind or the translation runtime exemption.
+  const key =
+    passes && createHash('sha256').update(filePath).update('\0').update(sourceText).digest('hex')
+  if (passes?.get(key)) {
+    return []
+  }
+  const ts = getTypeScript()
+  const kinds = getFunctionLikeKinds(ts)
   const isTsx = filePath.endsWith('.tsx')
   const sourceFile = ts.createSourceFile(
     filePath,
@@ -245,7 +267,7 @@ export function collectLiveSwitchViolations(filePath, sourceText) {
       if (callee === 'translate' || callee === 't') {
         const functions = []
         for (let current = node.parent; current; current = current.parent) {
-          if (FUNCTION_LIKE_KINDS.has(current.kind)) {
+          if (kinds.has(current.kind)) {
             functions.push(current)
           }
         }
@@ -258,7 +280,7 @@ export function collectLiveSwitchViolations(filePath, sourceText) {
         } else if (
           callee === 'translate' &&
           !filePath.startsWith(I18N_RUNTIME_DIR) &&
-          rendersInComponentOrHook(functions, isTsx)
+          rendersInComponentOrHook(ts, functions, isTsx)
         ) {
           violations.push(
             `${location} calls translate() in a component or hook; use \`const t = useMobileTranslation()\``
@@ -270,6 +292,9 @@ export function collectLiveSwitchViolations(filePath, sourceText) {
   }
 
   visit(sourceFile)
+  if (violations.length === 0) {
+    passes?.set(key, true)
+  }
   return violations
 }
 
@@ -345,28 +370,32 @@ async function pruneCatalogKeys(root, keys) {
   console.log(`Removed ${keys.length} unreferenced key(s) from the mobile catalogs.`)
 }
 
-async function scanSources(root) {
-  const files = []
-  for (const sourceRoot of SURFACE.sourceRoots) {
-    files.push(...(await collectSourceFiles(root, path.join(root, sourceRoot))))
-  }
-  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
-  const liveSwitchViolations = []
-  for (const file of files) {
-    const text = await fs.readFile(file, 'utf8')
-    collectKeyLiterals(text, keyEvidence)
-    liveSwitchViolations.push(...collectLiveSwitchViolations(normalizePath(root, file), text))
-  }
-  return { keyEvidence, liveSwitchViolations }
-}
-
 export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   const fix = argv.includes('--fix')
-  const references = await collectLocalizationReferences(root, SURFACE.sourceRoots)
+  const keyEvidence = { literals: new Set(), dynamicPrefixes: new Set() }
+  const liveSwitchPasses = process.env.CI
+    ? undefined
+    : openCloneResultCache(root, {
+        name: 'mobile-live-switch-passes-v1',
+        disableVariable: 'ORCA_LOCALIZATION_REFERENCES_CACHE',
+        signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+        maxEntries: 12_000
+      })
+  const liveSwitchViolations = []
+  const references = await collectLocalizationReferences(
+    root,
+    SURFACE.sourceRoots,
+    (file, text) => {
+      collectKeyLiterals(text, keyEvidence)
+      liveSwitchViolations.push(
+        ...collectLiveSwitchViolations(normalizePath(root, file), text, liveSwitchPasses)
+      )
+    }
+  )
+  liveSwitchPasses?.save()
   if (reportRawElementTranslationViolations(references)) {
     return 1
   }
-  const { keyEvidence, liveSwitchViolations } = await scanSources(root)
   if (fix) {
     const stale = collectExtractionProblems(
       references,
@@ -388,6 +417,8 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
     ['--surface', 'mobile', ...(fix ? ['--fix'] : [])],
     references
   )
+
+  const hashedKeysExit = reportNewHashedKeys(root, SURFACE)
 
   const problems = []
   const supportedLocales = await readSupportedUiLocales(root)
@@ -445,7 +476,7 @@ export async function main(root = process.cwd(), argv = process.argv.slice(2)) {
   for (const problem of problems) {
     console.error(`${problem}\n`)
   }
-  if (problems.length === 0 && catalogExit === 0 && runtimeExit === 0) {
+  if (problems.length === 0 && catalogExit + runtimeExit + hashedKeysExit === 0) {
     console.log(
       `Mobile localization verified: ${references.length} call sites, ${englishEntries.size} English entries.`
     )

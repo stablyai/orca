@@ -1,3 +1,4 @@
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import type { PluginCatalogRelease } from '#shared/plugins/catalog/plugin-catalog-release'
 import {
   readPluginImageHeader,
@@ -17,6 +18,7 @@ import { sha256Hex } from '../media/plugin-image-cache'
 
 // Why a catalog-wide cap: a large catalog must not turn one refresh into an unbounded download.
 const CATALOG_IMAGES_MAX_BYTES = 64 * 1024 * 1024
+const IMAGE_EXTRACTION_SLICE_BUDGET_MS = 8
 
 export type CatalogImage = NonNullable<PluginCatalogImages['cover']>
 
@@ -39,7 +41,7 @@ export function createCatalogBufferMemo(): CatalogBufferMemo {
 }
 
 /** Gives an entry images before they are checked, with a reader for the bytes it already read. */
-export type CatalogEntryImageFill = (
+type CatalogEntryImageFill = (
   entry: PluginMarketplaceEntry,
   readBlob: CatalogBlobReader,
   remainingBudget: number
@@ -111,7 +113,12 @@ export async function extractCatalogImages(
     }
   }
   const plugins: PluginMarketplace['plugins'] = []
-  for (const listed of marketplace.plugins) {
+  let sliceStart = performance.now()
+  for (const [index, listed] of marketplace.plugins.entries()) {
+    if (index > 0 && performance.now() - sliceStart >= IMAGE_EXTRACTION_SLICE_BUDGET_MS) {
+      await yieldToEventLoop()
+      sliceStart = performance.now()
+    }
     const { entry, readBlob: read } =
       fill && budget > 0 ? await fill(listed, readBlob, budget) : { entry: listed, readBlob }
     if (!entry.releases) {

@@ -15,7 +15,7 @@ export type BrowserGuestDocumentEvent =
   | { type: 'domReady' }
 
 // A report is a few small numbers; anything longer did not come from the bridge.
-export const BROWSER_GUEST_VIEWPORT_MESSAGE_MAX_LENGTH = 2_000
+const BROWSER_GUEST_VIEWPORT_MESSAGE_MAX_LENGTH = 2_000
 
 export function isBrowserGuestViewportMessage(message: unknown): message is string {
   return (

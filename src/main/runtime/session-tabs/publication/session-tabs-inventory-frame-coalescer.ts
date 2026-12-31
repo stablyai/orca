@@ -1,13 +1,13 @@
 // Coalesces overlapping full-inventory base-frame collections across concurrent initial subscribers
 // and retains a cross-subscriber frame cache keyed by workspace and freshness token.
 
-import type { BrowserTabInfo } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserTabInfo } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot,
   RuntimeSyncedTab
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { endedByUser } from '../../../agent-hooks/server/panes/pane-agent-identity'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -29,7 +29,7 @@ import {
   type SessionTabsFrameSliceContext
 } from './session-tabs-frame-freshness'
 import type { RuntimeMobileSessionProjectionHost } from '../../session-lifecycle/projection/runtime-mobile-session-projection-contract'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   RuntimeLeafRecord,
   RuntimePtyWorktreeRecord

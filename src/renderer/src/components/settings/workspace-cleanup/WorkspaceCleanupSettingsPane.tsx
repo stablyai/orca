@@ -50,7 +50,7 @@ export function WorkspaceCleanupSettingsPane({
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
   const supportsHiddenExternal =
     hostRules.state === 'ready' && hostRules.supportsHiddenExternalWorktrees
-  const { hostReport, preview, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
+  const { hostReport, preview, matchesCheck, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
     useWorkspaceCleanupHostActivity(
       owner,
       botRuleOnly ? null : rules,
@@ -156,6 +156,7 @@ export function WorkspaceCleanupSettingsPane({
       rules={currentRules}
       botRule={botRuleOnly ? 'only' : supportsBotWorkspaces ? 'included' : 'hidden'}
       matches={matches}
+      matchesCheck={matchesCheck}
       previewRule={rulePreviews}
       flushAdvanced
       operation={flow.operation}

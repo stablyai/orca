@@ -1,10 +1,10 @@
 import {
   mode2031SequenceFor,
   type TerminalColorSchemeMode
-} from '../../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+} from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
-import { BoundedMap } from '../../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { getFitOverrideForPty } from '@/lib/pane-manager/terminal-fit/mobile-fit-overrides'
 
 /** The mode each PTY's program last knew. Outlives the pane, so a remount can report a switch it missed. */

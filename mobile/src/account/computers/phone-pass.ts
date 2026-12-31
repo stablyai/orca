@@ -1,8 +1,5 @@
-import { withTimeout } from '../../../../src/shared/concurrency/promise-timeout-fallback'
-import {
-  RENEW_PHONE_PASS_METHOD,
-  RenewPhonePassResultSchema
-} from '../../../../src/shared/phone-pass-contract'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { RENEW_PHONE_PASS_METHOD, RenewPhonePassResultSchema } from '#shared/phone-pass-contract'
 import { subscribeConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -25,6 +22,10 @@ export function showPassOf({ openedBy }: HostProfile): ShowPass | undefined {
   return openedBy ? (send) => showNewestPass(openedBy, send) : undefined
 }
 
+// One timer for every computer, so they share one renewal while Orca can't be reached.
+const checks = new Set<() => Promise<void>>()
+let timer: ReturnType<typeof setInterval> | undefined
+
 /** Shows a connected computer each newer pass, before the one it has runs out. Returns its stop. */
 export function keepPassShown({ openedBy }: HostProfile, client: RpcClient): () => void {
   if (!openedBy) {
@@ -41,11 +42,16 @@ export function keepPassShown({ openedBy }: HostProfile, client: RpcClient): () 
       checking = false
     }
   }
-  const timer = setInterval(check, CHECK_MS)
+  checks.add(check)
+  timer ??= setInterval(() => checks.forEach((one) => void one()), CHECK_MS)
   // Timers stand still while the app is in the background.
   const stopRevival = subscribeConnectionRevival(() => void check())
   return () => {
-    clearInterval(timer)
+    checks.delete(check)
+    if (checks.size === 0) {
+      clearInterval(timer)
+      timer = undefined
+    }
     stopRevival()
   }
 }

@@ -4,7 +4,7 @@ import type { AppState } from '@/store/types'
 import {
   isOrcaCloudTeamFeatureBlocked,
   ORCA_CLOUD_TEAM_POLICY_FLAGS
-} from '../../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 
 export function selectBotsEnabled(
   state: Pick<AppState, 'settings' | 'orcaProfileAuthStatus'>

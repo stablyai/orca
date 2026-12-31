@@ -62,12 +62,14 @@ export function trackBunAotRuntimeBootOutcome(
 export function trackBunAotRuntimeAutoDisabled(
   errorCode: string,
   enrollment?: BunAotRolloutEnrollment,
-  daemonAppVersionMatch?: DaemonAdoptedAppVersionMatch
+  daemonAppVersionMatch?: DaemonAdoptedAppVersionMatch,
+  endedByRestart?: boolean
 ): void {
   trackBunAotLifecycle('auto_disabled', {
     error_code: errorCode,
     ...(enrollment ? { enrollment } : {}),
-    ...(daemonAppVersionMatch ? { daemon_app_version_match: daemonAppVersionMatch } : {})
+    ...(daemonAppVersionMatch ? { daemon_app_version_match: daemonAppVersionMatch } : {}),
+    ...(endedByRestart ? { ended_by_restart: true } : {})
   })
 }
 

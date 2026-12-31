@@ -1,13 +1,13 @@
 import { useCallback, useMemo, useState } from 'react'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { NativeChatSettledTurns } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   mergeNativeChatLiveSession,
   nativeChatHookHasWorkingSubagents,
   resolveNativeChatHookState
-} from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-live-status'
-import { shouldClearNativeChatWorkingSuppression } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-working-suppression'
+} from '#shared/native-chat/transcript/streaming/native-chat-live-status'
+import { shouldClearNativeChatWorkingSuppression } from '#shared/native-chat/transcript/streaming/native-chat-working-suppression'
 import {
   nativeChatHookLatestTurnWorkedSeconds,
   nativeChatHookTurnStartedAt,
@@ -15,8 +15,8 @@ import {
   nativeChatTerminalSettledTurns,
   resolveNativeChatTerminalTurn,
   type NativeChatTerminalTurn
-} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-terminal-turn'
-import { deriveNativeChatStreamingText } from '../../../../../../src/shared/native-chat/transcript/streaming/native-chat-streaming'
+} from '#shared/native-chat/transcript/turns/native-chat-terminal-turn'
+import { deriveNativeChatStreamingText } from '#shared/native-chat/transcript/streaming/native-chat-streaming'
 import { useThrottledLatestValue } from './use-throttled-latest-value'
 import type { MobileNativeChatSession } from '../../conversation/use-mobile-native-chat-session'
 import type { MobileNativeChatResolution } from '../../conversation/mobile-native-chat-eligibility'
@@ -25,11 +25,11 @@ import {
   nativeChatPendingSendPlacement,
   pendingSendsAsMessages,
   type NativeChatPendingSend
-} from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
 const NO_MESSAGES: NativeChatMessage[] = []
 
-export type MobileNativeChatTerminalTurn = NativeChatTerminalTurn & {
+type MobileNativeChatTerminalTurn = NativeChatTerminalTurn & {
   streamingText: string | undefined
   workingStartedAt: number | null
   workingEpoch: number | null | undefined

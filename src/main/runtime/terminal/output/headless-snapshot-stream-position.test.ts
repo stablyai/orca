@@ -7,7 +7,7 @@ const partial = 'prompt\r\n> \x1b[?'
 
 function createRuntime() {
   const runtime = new OrcaRuntimeService()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => null,
@@ -79,7 +79,7 @@ it.each([false, true])(
   'preserves seeded parser state through replay and live output (reset=%s)',
   async (reset) => {
     const runtime = createRuntime()
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,

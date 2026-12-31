@@ -18,16 +18,16 @@ import { join } from 'node:path'
 import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 
-export const ORCAD_MIGRATION_STAGING_DIRECTORY = '.orcad-migration-staging'
+const ORCAD_MIGRATION_STAGING_DIRECTORY = '.orcad-migration-staging'
 
 /** Selects error codes such as orcad_migration_<channel>_offset_invalid. */
-export type OrcadMigrationStagingChannel = 'snapshot' | 'blob'
+type OrcadMigrationStagingChannel = 'snapshot' | 'blob'
 
 export type OrcadMigrationRequestIdentity = { migrationId: string; manifestSha256: string }
 
-export type OrcadMigrationStagedContent = { sha256: string; byteLength: number }
+type OrcadMigrationStagedContent = { sha256: string; byteLength: number }
 
-export type OrcadMigrationStagedChunk = {
+type OrcadMigrationStagedChunk = {
   channel: OrcadMigrationStagingChannel
   path: string
   offset: number

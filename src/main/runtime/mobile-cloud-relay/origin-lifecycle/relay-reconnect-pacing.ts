@@ -20,6 +20,11 @@ const FIRST_RECONNECT_MAX_MS = 60_000
 // Data-path recovery re-asks the director at most once a minute per host, whichever origin asks.
 const DATA_PATH_RECOVERY_INTERVAL_MS = 60_000
 
+// A connected host refused at its epoch: after an answer it re-asks this seldom, after a failed ask
+// sooner, doubling up to the same interval. Each wait is jittered up to twice its length.
+const REFUSED_EPOCH_ASK_INTERVAL_MS = 5 * 60_000
+const REFUSED_EPOCH_ASK_RETRY_MS = 30_000
+
 // The director answered and only a cell it newly named failed: retry that once sooner. Director
 // failures, and any cell failing again in the same episode (even alternating A, B, A), keep the
 // full backoff: every retry re-asks the director, so a short cap on dead cells would multiply
@@ -59,10 +64,12 @@ export class RelayReconnectPacing {
   // Cells that failed since the last success: each gets the short cap once.
   private readonly failedCells = new Set<string>()
   private lastDataPathRecoveryAt: number | null = null
+  private nextRefusedEpochAskAt = 0
+  private failedRefusedEpochAsks = 0
   /** Dial the alternate path later: the edge is likely overloaded, and a second dial adds load. */
   degraded = false
 
-  constructor(random?: () => number) {
+  constructor(private readonly random: () => number = Math.random) {
     this.retry = new RelayRetrySchedule(random)
   }
 
@@ -84,6 +91,32 @@ export class RelayReconnectPacing {
     }
     this.lastDataPathRecoveryAt = now
     return true
+  }
+
+  /** True books the ask: no other is allowed until its outcome is reported. */
+  allowRefusedEpochAsk(): boolean {
+    if (Date.now() < this.nextRefusedEpochAskAt) {
+      return false
+    }
+    this.nextRefusedEpochAskAt = Infinity
+    return true
+  }
+
+  refusedEpochAskAnswered(): void {
+    this.failedRefusedEpochAsks = 0
+    this.nextRefusedEpochAskAt = Date.now() + this.jittered(REFUSED_EPOCH_ASK_INTERVAL_MS)
+  }
+
+  refusedEpochAskFailed(retryAfterMs: number): void {
+    const backoff = Math.min(
+      REFUSED_EPOCH_ASK_INTERVAL_MS,
+      REFUSED_EPOCH_ASK_RETRY_MS * 2 ** this.failedRefusedEpochAsks++
+    )
+    this.nextRefusedEpochAskAt = Date.now() + this.jittered(Math.max(backoff, retryAfterMs))
+  }
+
+  private jittered(ms: number): number {
+    return ms * (1 + this.random())
   }
 
   /** The current recovery episode began with the control closing (not a drain or data-path ask). */

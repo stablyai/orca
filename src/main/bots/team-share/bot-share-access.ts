@@ -1,5 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
+import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
   BotDiscordLink,
@@ -10,7 +11,11 @@ import type {
   BotTelegramLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import {
+  botShareJoined,
+  botShareUsable,
+  type BotShare
+} from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
@@ -86,13 +91,14 @@ export function botSharedWithAccount(
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
- *  as the Items filter and People tab show them (`shareViewer`); no invites. Its connectors, settings
+ *  as the Items filter and People tab show them (`shareViewer`, with the viewer's role); no invites. Its connectors, settings
  *  and the owner's chats stay on this host; the fields a Bot requires read empty, as for a shared
  *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
-  ownerName: string | null = null
+  ownerName: string | null = null,
+  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -112,6 +118,8 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      codeWork: bot.codeWork,
+      questions: bot.questions,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
@@ -131,6 +139,7 @@ export function botShareListedBots(
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
+        ...viewerRole,
         ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
@@ -196,6 +205,12 @@ function botShareConnectorFields(bot: Bot): Pick<Bot, 'members' | 'google' | 'go
     teamsCompanies: bot.teamsCompanies?.map(teamsLink),
     telegramBots: bot.telegramBots?.map(telegramLink),
     larkApps: bot.larkApps?.map(larkLink),
+    pluginAccounts: bot.pluginAccounts?.map(({ id, pluginKey, appName, name }) => ({
+      id,
+      pluginKey,
+      appName,
+      ...(name !== undefined ? { name } : {})
+    })),
     ...(bot.google !== undefined ? { google: bot.google } : {}),
     ...(bot.googleAccounts ? { googleAccounts: [...bot.googleAccounts] } : {})
   }
@@ -207,7 +222,7 @@ type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][numbe
  *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
-    share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
+    share.kind === 'account' && botShareJoined(share)
       ? [
           {
             accountId: share.accountId,
@@ -223,13 +238,15 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */
-export function automationsOfTeammate(
+function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
   accountId: string
 ): string[] {
   return automations.flatMap((automation) =>
-    automation.enabled && automation.bot?.botId === botId && automation.bot.home === accountId
+    automation.enabled &&
+    automation.bot?.botId === botId &&
+    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId))
       ? [automation.id]
       : []
   )

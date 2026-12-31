@@ -1,8 +1,9 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type * as Esbuild from 'esbuild'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import type * as NodePath from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { MessageChannel } from 'node:worker_threads'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -94,23 +95,18 @@ type IsolatedBackendModule = {
   isApprovedUncHost: typeof isApprovedUncHost
 }
 
-type EsbuildLike = {
-  build(options: Record<string, unknown>): Promise<unknown>
-}
-
 const realPlatform = process.platform
 const cleanups: (() => void)[] = []
 let bundleDir = ''
-let bundleUrl = ''
-let incarnation = 0
+let loadBackend: () => IsolatedBackendModule
 
 // Bundles backend modules separately so main and every backend incarnation hold isolated session approval state.
 async function buildIsolatedBackendBundle(hostPath: typeof NodePath): Promise<void> {
   bundleDir = mkdtempSync(hostPath.join(tmpdir(), 'orca-shell-backend-'))
-  const outfile = hostPath.join(bundleDir, 'backend-bundle.mjs')
+  const outfile = hostPath.join(bundleDir, 'backend-bundle.cjs')
   const req = createRequire(hostPath.join(process.cwd(), 'package.json'))
-  const esbuild: EsbuildLike = req('esbuild')
-  await esbuild.build({
+  const esbuild: typeof Esbuild = req('esbuild')
+  const options: Esbuild.BuildOptions = {
     stdin: {
       contents: [
         "export { createBackendCoreIpcHost } from './backend-core-ipc-host'",
@@ -123,31 +119,20 @@ async function buildIsolatedBackendBundle(hostPath: typeof NodePath): Promise<vo
       loader: 'ts'
     },
     bundle: true,
-    format: 'esm',
+    format: 'iife',
+    globalName: 'backend',
+    define: { 'import.meta.env.MODE': JSON.stringify(import.meta.env.MODE) },
     platform: 'node',
     outfile,
     logLevel: 'error',
-    banner: {
-      js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);"
-    },
+    // Each backend gets fresh module state without sending the bundle through Vite again.
+    banner: { js: 'module.exports = (require) => {' },
+    footer: { js: 'return backend; }' },
     loader: { '.node': 'empty', '.png': 'empty', '.svg': 'text', '.md': 'text', '.sql': 'text' },
     plugins: [
       {
         name: 'win32-path-isolated',
-        setup(build: {
-          onResolve: (
-            opts: { filter: RegExp },
-            cb: (args: {
-              kind: string
-              namespace: string
-              path: string
-            }) => Record<string, unknown> | undefined
-          ) => void
-          onLoad: (
-            opts: { filter: RegExp; namespace: string },
-            cb: () => { contents: string }
-          ) => void
-        }) {
+        setup(build) {
           build.onResolve({ filter: /^(node:)?path$/ }, (args) =>
             args.namespace === 'winpath'
               ? { path: 'node:path', external: true }
@@ -166,8 +151,10 @@ async function buildIsolatedBackendBundle(hostPath: typeof NodePath): Promise<vo
         }
       }
     ]
-  })
-  bundleUrl = pathToFileURL(outfile).href
+  }
+  await esbuild.build(options).finally(esbuild.stop)
+  const instantiate: (require: NodeJS.Require) => IsolatedBackendModule = req(outfile)
+  loadBackend = () => instantiate(req)
 }
 
 type RunningBackend = {
@@ -179,17 +166,17 @@ type RunningBackend = {
   readonly kill: () => void
 }
 
-async function startBackend(serializedState: string): Promise<RunningBackend> {
-  incarnation += 1
-  const mod: IsolatedBackendModule = await import(
-    /* @vite-ignore */ `${bundleUrl}?n=${incarnation}`
-  )
+function startBackend(serializedState: string): RunningBackend {
+  const mod = loadBackend()
   const store = new mod.Store({ serializedState })
   const host = mod.createBackendCoreIpcHost()
   const deps: BackendDesktopCoreCallsDeps = {
     registrar: host.registrar,
     store,
-    runtime: { ensureStructuredAgentSessionHost: async () => undefined }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture never requests terminal restoration.
+    runtime: {
+      parts: { chatHost: { ensureStructuredAgentSessionHost: async () => undefined } }
+    } as OrcaRuntimeService
   }
   const disposeCalls = mod.registerBackendDesktopCoreCalls(deps)
   const { port1, port2 } = new MessageChannel()
@@ -242,6 +229,8 @@ function startMain(initialBackend: RunningBackend, settings: Partial<GlobalSetti
   const ref = { current: initialBackend }
   const dispose = registerBackendDesktopActions(
     {
+      readRuntimeControl: (method, params, signal) =>
+        ref.current.client.call(method, params, signal),
       callRuntimeControl: (
         method: string,
         params: unknown,
@@ -299,7 +288,7 @@ describe('shell backend desktop actions', () => {
     const share = '\\\\fileserver.corp\\share\\notes.md'
     const alwaysShare = '\\\\other.corp\\share\\notes.md'
     const pickedShare = '\\\\picked.corp\\share\\shot.png'
-    const backend = await startBackend('{}')
+    const backend = startBackend('{}')
     const main = startMain(backend)
 
     expect(main.mainApproval.isApprovedUncHost).not.toBe(backend.isApprovedUncHost)
@@ -336,7 +325,7 @@ describe('shell backend desktop actions', () => {
 
     // Backend restart drops allow-once, keeps persisted Always allow, and main agrees with backend.
     backend.kill()
-    const restarted = await startBackend(
+    const restarted = startBackend(
       JSON.stringify({ settings: { allowedUncHosts: backend.getAllowedUncHosts() } })
     )
     main.ref.current = restarted
@@ -348,7 +337,7 @@ describe('shell backend desktop actions', () => {
 
   it('refuses approved and saved UNC shares when the backend dies', async () => {
     const share = '\\\\fileserver.corp\\share\\notes.md'
-    const backend = await startBackend(
+    const backend = startBackend(
       JSON.stringify({ settings: { allowedUncHosts: ['fileserver.corp'] } })
     )
     const main = startMain(backend, { allowedUncHosts: ['fileserver.corp'] })
@@ -378,7 +367,7 @@ describe('shell backend desktop actions', () => {
   })
 
   it('checks a whole pathsExist batch in one desktop:core call', async () => {
-    const backend = await startBackend('{}')
+    const backend = startBackend('{}')
     const main = startMain(backend)
 
     for (const count of [10, 100]) {
@@ -401,8 +390,9 @@ describe('shell backend desktop actions', () => {
       configHost: 'dev-box',
       source: 'future'
     }
-    const backend = await startBackend(JSON.stringify({ sshTargets: [target] }))
+    const backend = startBackend(JSON.stringify({ sshTargets: [target] }))
     const coreCalls = createBackendDesktopCoreCalls({
+      readRuntimeControl: backend.client.call.bind(backend.client),
       callRuntimeControl: (method, params, signal, options) =>
         backend.client.call(method, params, signal, options)
     })

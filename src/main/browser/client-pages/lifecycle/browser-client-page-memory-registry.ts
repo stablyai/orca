@@ -10,7 +10,8 @@ export type BrowserClientPageMemoryOwner = {
   wake(
     browserPageId: string,
     targetRendererWebContentsId?: number,
-    expectedPageHostGeneration?: number
+    expectedPageHostGeneration?: number,
+    freedOnly?: boolean
   ): Promise<boolean> | null
 }
 
@@ -53,10 +54,16 @@ export async function freeBrowserClientPageGuest(
 export async function wakeBrowserClientPage(
   browserPageId: string,
   targetRendererWebContentsId?: number,
-  expectedPageHostGeneration?: number
+  expectedPageHostGeneration?: number,
+  freedOnly = false
 ): Promise<boolean> {
   for (const owner of owners) {
-    const woken = owner.wake(browserPageId, targetRendererWebContentsId, expectedPageHostGeneration)
+    const woken = owner.wake(
+      browserPageId,
+      targetRendererWebContentsId,
+      expectedPageHostGeneration,
+      freedOnly
+    )
     if (woken) {
       return woken
     }

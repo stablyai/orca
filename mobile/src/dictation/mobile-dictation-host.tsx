@@ -15,10 +15,14 @@ import type { UseMobileDictationResult } from './recording/mobile-dictation-sess
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { triggerEdgeBump, triggerError } from '../platform/haptics/haptics'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
-import { dictationFailureMessage, isDictationSetupRequiredError } from './mobile-dictation-setup'
+import {
+  dictationFailureMessage,
+  isDictationSetupRequiredError,
+  isSpeechlessServerError
+} from './mobile-dictation-setup'
 import { useMobileDictationHaptics } from './use-mobile-dictation-haptics'
 import { useMobileDictationSilenceStop } from './use-mobile-dictation-silence-stop'
-import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '../../../src/shared/speech/dictation/dictation-silence-stop'
+import { DEFAULT_STOP_AFTER_SILENCE_SECONDS } from '#shared/speech/dictation/dictation-silence-stop'
 import { insertMobileDictationAway } from './mobile-dictation-away-insert'
 import { nativeChatDictationCopy } from './mobile-session-native-chat-dictation-copy'
 import { dictationAwayCopy } from './mobile-dictation-away-copy'
@@ -106,7 +110,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
   }, [openOwner])
 
   // Say it on the screen that shows the dictation, else in the host's toast (with Open for the dictation it is about).
-  // A screen's toast is not read by VoiceOver on the page, so it is spoken too; the host's toast is spoken when it shows.
+  // The host speaks for a screen's toast, which not every screen reads out; its own toast is spoken when it shows.
   const say = (message: string, about?: MobileDictationOwner) => {
     const screen = screenFor(screensRef.current, ownerRef.current, false)
     if (screen?.shown()) {
@@ -165,7 +169,11 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       })
     },
     onError: (err, { kept }) => {
-      if (kept) {
+      if (
+        kept &&
+        !isDictationSetupRequiredError(err.message) &&
+        !isSpeechlessServerError(err.message)
+      ) {
         triggerError()
       } else {
         reportFailureRef.current(err)
@@ -193,10 +201,17 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
     cancel: cancelDictation,
     retry
   } = dictation
+  const underway = isUnderway(dictation)
+  const release = owner?.target?.field === 'chat' ? owner.target.writer?.release : undefined
+  // Keep the draft through Retry, and release it on finish, cancellation or document exit.
+  useLayoutEffect(() => {
+    if (underway) {
+      return release
+    }
+    release?.()
+  }, [release, underway])
   const away =
-    owner !== null &&
-    isUnderway(dictation) &&
-    screenFor(screensRef.current, owner, false)?.shown() !== true
+    owner !== null && underway && screenFor(screensRef.current, owner, false)?.shown() !== true
   const { noteCancel } = useMobileDictationAnnouncements(
     dictation,
     { computerName: owner?.computerName ?? null, away, toast: toast?.message ?? null },
@@ -251,7 +266,7 @@ export function MobileDictationHostProvider({ children }: { children: ReactNode 
       ownerRef.current = next
       setOwner(next)
       try {
-        await startDictation(next.client)
+        await startDictation(next.client, next.setupIfHost)
       } catch (err) {
         // The starting screen may already be gone, so a refused start is told wherever the user is now.
         reportFailureRef.current(err instanceof Error ? err : new Error(String(err)))

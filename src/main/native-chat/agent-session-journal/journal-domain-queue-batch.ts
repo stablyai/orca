@@ -248,6 +248,11 @@ export function admitJournalQueueBatch(
         fingerprint: agentSessionSendBodyFingerprint(target.sessionId, body),
         ...waitingBase,
         queuedAt: first.card.queuedAt,
+        sentAt: run.rows.reduce<number | undefined>(
+          (latest, { card }) =>
+            card.sentAt === undefined ? latest : Math.max(latest ?? card.sentAt, card.sentAt),
+          undefined
+        ),
         deliveryMode: 'queue',
         unattended: false,
         ...(run.options

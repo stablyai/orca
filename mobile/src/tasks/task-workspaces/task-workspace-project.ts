@@ -1,24 +1,13 @@
-import { getPublicForgeProviderForHost } from '../../../../src/shared/git/remotes/public-forge-host'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
+import { checkoutScope, matchesGitLabProject } from '#shared/work-items/task-repository-scope'
 import { hostRepoId } from '../repositories/twin-repo-ids'
-import { getRepoRoutingConnectionId } from '../../../../src/shared/execution-host/execution-host'
-import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
-import type { GitLabProjectRef } from '../../../../src/shared/gitlab/gitlab-types'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
-import { isGitHubOwnerSlug } from '../../../../src/shared/github/repositories/owner-slug'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { isGitHubOwnerSlug } from '#shared/github/repositories/owner-slug'
 import { gitHubOriginSource } from '../repositories/hosted-repo-selection'
-import type { TaskProviderIdentity } from '../../../../src/shared/work-items/task-provider-identity'
-import { matchesGitHubWorkItemTarget } from '../../../../src/shared/github/work-items/work-item-target'
-import {
-  foldGitHubWwwRemoteHost,
-  isUnresolvedSshHostAlias,
-  normalizeGitLabRemoteHost
-} from '../../../../src/shared/git/remotes/git-remote-host-alias'
-import {
-  buildGitHubRepoUrl,
-  type RepoSlug,
-  parseSavedGitHubItemLink
-} from '../../../../src/shared/github/repositories/links'
-import { normalizeGitRemoteUrl } from '../../../../src/shared/git/remotes/git-remote-identity'
+import type { TaskProviderIdentity } from '#shared/work-items/task-provider-identity'
+import { matchesGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
+import { buildGitHubRepoUrl, type RepoSlug } from '#shared/github/repositories/links'
 import type {
   GitHubRepoSources,
   IssueSourcePreference
@@ -26,55 +15,24 @@ import type {
 import {
   getGitRemoteProviderIdentity,
   isRepoKeyedProjectId
-} from '../../../../src/shared/project/host-setup/project-host-setup-projection'
-import {
-  getTaskRepoProjectKey,
-  type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import { getTaskRepoProjectKey, type TaskRepo } from '#shared/work-items/task-repo-selection'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
-import { getWorkspaceAttachmentUrlScope } from '../../../../src/shared/workspace-attachments/workspace-attachment-normalization'
+import { getWorkspaceAttachmentUrlScope } from '#shared/workspace-attachments/workspace-attachment-normalization'
 
 export const urlScope = (url: string): string =>
   getWorkspaceAttachmentUrlScope({ provider: 'github', type: 'issue', number: 0, url })
 
-// A missing URL permits a number-only match. A malformed one proves nothing across registrations.
-export function repositoryUrlScope(
-  provider: 'github' | 'gitlab',
-  { url, type, number }: { url?: string; type: string; number: number }
-): string | null {
-  if (url == null || url === '') {
-    return ''
-  }
-  if (typeof url !== 'string') {
-    return null
-  }
-  const scheme = /^\s*http:/i.test(url) ? 'http' : 'https'
-  if (provider === 'github') {
-    const link = parseSavedGitHubItemLink(url)
-    if (!link || link.type !== type || link.number !== number) {
-      return null
-    }
-    const { host, owner, repo } = link.slug
-    return `${scheme}://${host ?? 'github.com'}/${owner}/${repo}`.toLowerCase()
-  }
-  let link = parseGitLabIssueOrMRLink(url)
-  if (!link) {
-    // Old GitLab links omitted /-/ and can look like GitHub issues.
-    const legacy = url.replace(/\/(issues|merge_requests)\/(?=\d)/i, '/-/$1/')
-    link = legacy === url ? null : parseGitLabIssueOrMRLink(legacy)
-    const forge = link && getPublicForgeProviderForHost(link.slug.host)
-    if (forge && forge !== 'gitlab') {
-      return null
-    }
-  }
-  return link && link.type === type && link.number === number
-    ? `${scheme}://${link.slug.host}/${link.slug.path}`.toLowerCase()
-    : null
-}
-
 export type SourceRepo = TaskRepo & { issueSourcePreference?: IssueSourcePreference }
 
 type TaskSourceKind = 'pr' | 'issue' | 'gitlab'
+
+// A source identity names a GitHub repository, but does not establish a web protocol.
+export function gitHubIssueRepository(identity?: TaskProviderIdentity | null) {
+  return identity?.provider === 'github' && isGitHubSlug(identity)
+    ? `${identity.host ?? 'github.com'}/${identity.owner}/${identity.repo}`.toLowerCase()
+    : undefined
+}
 
 function isGitHubSlug(slug: RepoSlug): boolean {
   return (
@@ -85,25 +43,6 @@ function isGitHubSlug(slug: RepoSlug): boolean {
     slug.repo !== '..' &&
     (slug.host === undefined ||
       (typeof slug.host === 'string' && /^[a-zA-Z0-9._:[\]-]+$/.test(slug.host)))
-  )
-}
-
-function checkoutScope(
-  remote: NonNullable<TaskRepo['gitRemoteIdentity']>,
-  provider: 'github' | 'gitlab'
-): string | undefined {
-  if (remote.webOrigin) {
-    return (
-      remote.webOrigin.replace(/^https?:\/\//, '') +
-      remote.canonicalKey.slice(remote.canonicalKey.indexOf('/'))
-    )
-  }
-  const key = normalizeGitRemoteUrl(remote.remoteUrl, {
-    keepPort: /^https?:/i.test(remote.remoteUrl)
-  })
-  return key?.replace(
-    /^[^/]+/,
-    provider === 'gitlab' ? normalizeGitLabRemoteHost : foldGitHubWwwRemoteHost
   )
 }
 
@@ -127,6 +66,38 @@ function matchesCurrentGitHubSource(
   }
   const current = remote && checkoutScope(remote, 'github')?.toLowerCase()
   return !!current && buildGitHubRepoUrl(source)?.toLowerCase() === `https://${current}`
+}
+
+// A list can already be using upstream while the checkout still advertises origin.
+export function listedGitHubIssueRepository(
+  repo: SourceRepo | undefined,
+  sources: GitHubRepoSources | undefined,
+  item: Extract<TaskItem, { provider: 'github' }>
+) {
+  if (
+    !repo ||
+    !sources ||
+    repo.issueSourcePreference === 'origin' ||
+    repo.gitRemoteIdentity?.remoteName !== 'origin'
+  ) {
+    return
+  }
+  const { issues, upstreamCandidate } = sources
+  const origin = gitHubOriginSource(sources)
+  if (
+    !origin ||
+    !isGitHubSlug(origin) ||
+    !matchesCurrentGitHubSource(repo, origin, sources, true) ||
+    !upstreamCandidate ||
+    !isGitHubSlug(upstreamCandidate) ||
+    !issues ||
+    !isGitHubSlug(issues) ||
+    githubRepoIdentityKey(upstreamCandidate) !== githubRepoIdentityKey(issues)
+  ) {
+    return
+  }
+  const scope = buildGitHubRepoUrl(issues)?.slice('https://'.length).toLowerCase()
+  return scope && matchesProject(scope, '', repo.gitRemoteIdentity, item) ? scope : undefined
 }
 
 function numberScope(
@@ -213,6 +184,23 @@ function gitLabPath({ namespace, project }: Extract<TaskProviderIdentity, { prov
   return namespace && project && `${namespace}/${project}`.toLowerCase()
 }
 
+export function matchesGitLabMount(
+  identity: TaskProviderIdentity | null | undefined,
+  project: string,
+  page: string
+): boolean {
+  if (identity?.provider !== 'gitlab') {
+    return false
+  }
+  const path = gitLabPath(identity)
+  const stored = identity.webUrl?.toLowerCase()
+  // Desktop Tasks builds an HTTPS identity even when the actual link uses HTTP.
+  if (stored !== page && (!path || stored !== page.replace(/^http:/, 'https:'))) {
+    return false
+  }
+  return (identity.projectId?.toLowerCase() ?? path) === project && (!path || path === project)
+}
+
 function matchesSavedProject(
   scope: string,
   web: string,
@@ -247,40 +235,6 @@ function matchesSavedProject(
     stored.startsWith(`${origin}/`) &&
     stored.endsWith(`/${project}`) &&
     scope === (ssh ? namespace : stored)
-  )
-}
-
-function matchesGitLabProject(
-  scope: string,
-  web: string,
-  ssh: boolean,
-  { host, path, subfolder }: GitLabProjectRef
-): boolean {
-  if (!host || typeof host !== 'string' || !path || typeof path !== 'string') {
-    return false
-  }
-  if (subfolder !== undefined && typeof subfolder !== 'string') {
-    return false
-  }
-  const site = normalizeGitLabRemoteHost(host)
-  const origin = scope.slice(0, scope.indexOf('/'))
-  if (origin !== site && !origin.startsWith(`${site}:`)) {
-    return false
-  }
-  const project = `/${path.toLowerCase()}`
-  const urlPath = subfolder ? `/${subfolder.toLowerCase()}${project}` : project
-  if (scope !== origin + (ssh ? project : urlPath)) {
-    return false
-  }
-  // An SSH clone may omit a self-hosted GitLab installation's web prefix.
-  return (
-    !web ||
-    web === origin + urlPath ||
-    (ssh &&
-      !subfolder &&
-      site !== 'gitlab.com' &&
-      web.startsWith(`${origin}/`) &&
-      web.endsWith(project))
   )
 }
 
@@ -394,7 +348,8 @@ export function taskWorkspaceProjectLookup(
     type: 'pr' | 'issue' | 'mr',
     url: string | null,
     item?: HostedItem | TaskProviderIdentity | null,
-    savedProjectId?: string
+    savedProjectId?: string,
+    owner?: string
   ): { key: string; alternateKey?: string; httpKey?: string } | undefined => {
     if (!reposById || url === null) {
       return
@@ -431,7 +386,7 @@ export function taskWorkspaceProjectLookup(
       !entry ||
       (savedProjectId != null && entry.project !== savedProjectId) ||
       !matchesWebScheme(entry.scheme, url, saved) ||
-      !matchesProject(entry.scope, web, entry.remote, item)
+      (owner ? owner !== entry.scope : !matchesProject(entry.scope, web, entry.remote, item))
     ) {
       return
     }

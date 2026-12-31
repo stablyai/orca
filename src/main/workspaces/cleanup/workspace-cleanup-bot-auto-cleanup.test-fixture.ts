@@ -263,7 +263,7 @@ export async function withHiddenExternalCleanupHarness<T>(
   })
   const provider = new LocalPtyProvider()
   const runtime = new OrcaRuntimeService(store, undefined, { getLocalProvider: () => provider })
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => false,
     kill: () => false,
     getForegroundProcess: async () => null,
