@@ -10269,14 +10269,14 @@
       }
     },
     "delete": {
-      "chats": "Sohbetleri kalıcı olarak silinir.",
-      "chatsShared": "Paylaşıldığı kişilerinkiler de dahil tüm sohbetleri kalıcı olarak silinir.",
-      "trash": "Klasörü, ruhu ve belleğiyle birlikte Çöp Sepeti’ne taşınır.",
-      "recycleBin": "Klasörü, ruhu ve belleğiyle birlikte Geri Dönüşüm Kutusu’na taşınır.",
-      "noTrash": "Klasörü, ruhu ve belleğiyle birlikte kalır: o bilgisayarda Çöp Sepeti yok.",
-      "inUse": "Klasörü kalır: içinde bir proje veya çalışma alanı var.",
-      "notItsOwn": "Klasörü kalır: yalnızca bu bota ait olmayabilir.",
-      "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz silinmedi.",
+      "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "{{name}} ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "inUse": "İçinde bir proje veya çalışma alanı olduğu için klasörü kalır.",
+      "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
+      "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
       "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     }

@@ -6,24 +6,18 @@ type Translate = (key: string, fallback: string, values?: Record<string, unknown
 /** The agents' names as one list, joined the way the language does it. */
 type NameAgents = (agents: readonly string[]) => string
 
-function folderSentence(t: Translate, folder: BotDeletePlan['folder']): string {
+function filesSentence(t: Translate, folder: BotDeletePlan['folder']): string {
   switch (folder) {
     case 'trash':
-      return t('bots.delete.trash', 'Its folder, with its soul and memory, moves to the Trash.')
+      return t('bots.delete.trash', 'Its files move to the Trash.')
     case 'recycle-bin':
-      return t(
-        'bots.delete.recycleBin',
-        'Its folder, with its soul and memory, moves to the Recycle Bin.'
-      )
+      return t('bots.delete.recycleBin', 'Its files move to the Recycle Bin.')
     case 'no-trash':
-      return t(
-        'bots.delete.noTrash',
-        'Its folder, with its soul and memory, stays: that computer has no Trash.'
-      )
+      return t('bots.delete.noTrash', 'Its files stay on that computer.')
     case 'in-use':
-      return t('bots.delete.inUse', 'Its folder stays: a project or workspace is inside.')
+      return t('bots.delete.inUse', 'Its folder stays, because a project or workspace is inside.')
     case 'not-its-own':
-      return t('bots.delete.notItsOwn', "Its folder stays: it may not be only this bot's.")
+      return t('bots.delete.notItsOwn', 'Its folder stays, because something else may use it.')
     case 'gone':
       return ''
   }
@@ -45,6 +39,7 @@ export function agentCopiesText(
 
 export function botDeleteText(
   t: Translate,
+  name: string,
   plan: BotDeletePlan,
   nameAgents: NameAgents,
   /** The first answer no longer held, so the person is asked again. */
@@ -52,18 +47,16 @@ export function botDeleteText(
 ): string {
   return joinSentences([
     again
-      ? t(
-          'bots.delete.changed',
-          "What deleting it does has changed, so it hasn't been deleted yet."
-        )
+      ? t('bots.delete.changed', "Something changed, so {{name}} wasn't deleted yet.", { name })
       : '',
     plan.shared
       ? t(
           'bots.delete.chatsShared',
-          "All its chats are deleted for good, also those of people it's shared with."
+          "This permanently deletes {{name}} and everyone's chats with it.",
+          { name }
         )
-      : t('bots.delete.chats', 'Its chats are deleted for good.'),
-    folderSentence(t, plan.folder),
+      : t('bots.delete.chats', 'This permanently deletes {{name}} and all its chats.', { name }),
+    filesSentence(t, plan.folder),
     agentCopiesText(t, plan.agentsKeepingCopies, nameAgents)
   ])
 }

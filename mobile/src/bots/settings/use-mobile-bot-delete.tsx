@@ -97,7 +97,7 @@ export function useMobileBotDelete(props: {
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         message={
           deleting?.plan
-            ? botDeleteText(t, deleting.plan, nameAgents, deleting.again)
+            ? botDeleteText(t, bot.name, deleting.plan, nameAgents, deleting.again)
             : props.home.folderPath
               ? t(
                   'bots.settings.deleteDetail',

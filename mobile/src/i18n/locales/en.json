@@ -9678,14 +9678,14 @@
       }
     },
     "delete": {
-      "chats": "Its chats are deleted for good.",
-      "trash": "Its folder, with its soul and memory, moves to the Trash.",
-      "recycleBin": "Its folder, with its soul and memory, moves to the Recycle Bin.",
-      "chatsShared": "All its chats are deleted for good, also those of people it's shared with.",
-      "noTrash": "Its folder, with its soul and memory, stays: that computer has no Trash.",
-      "inUse": "Its folder stays: a project or workspace is inside.",
-      "notItsOwn": "Its folder stays: it may not be only this bot's.",
-      "changed": "What deleting it does has changed, so it hasn't been deleted yet.",
+      "chats": "This permanently deletes {{name}} and all its chats.",
+      "trash": "Its files move to the Trash.",
+      "recycleBin": "Its files move to the Recycle Bin.",
+      "chatsShared": "This permanently deletes {{name}} and everyone's chats with it.",
+      "noTrash": "Its files stay on that computer.",
+      "inUse": "Its folder stays, because a project or workspace is inside.",
+      "notItsOwn": "Its folder stays, because something else may use it.",
+      "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
       "agentCopies_other": "{{agents}} keep their own copies of the chats."
     }

@@ -1,11 +1,9 @@
-// What Delete says for several bots: those that go the same way share one text, however many they are.
+// What Delete says for several bots: one text for all of them.
 import type React from 'react'
 import { DialogDescription } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { agentCopiesText } from '#shared/bots/deletion/bot-delete-copy'
 import type { Bot } from '#shared/bot-types'
-import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
-import { groupedBy } from '#shared/collections/grouped-by'
 import { joinSentences } from '#shared/text/sentence-joining'
 import { botAgentNames } from '../../core/bot-presentation'
 import { deleteQuestionText, type BotToDelete } from '../../core/use-delete-bot'
@@ -44,46 +42,73 @@ export function deletedSoFarText(t: Translate, outcomes: BotDeleteOutcomes): str
   ])
 }
 
-function manyFoldersText(t: Translate, folder: BotDeletePlan['folder']): string {
-  switch (folder) {
-    case 'trash':
-      return t('bots.batchMenu.trash', 'Their folders, with soul and memory, move to the Trash.')
-    case 'recycle-bin':
-      return t(
-        'bots.batchMenu.recycleBin',
-        'Their folders, with soul and memory, move to the Recycle Bin.'
-      )
-    case 'no-trash':
-      return t(
-        'bots.batchMenu.noTrash',
-        'Their folders, with soul and memory, stay: that computer has no Trash.'
-      )
-    case 'in-use':
-      return t('bots.batchMenu.inUse', 'Their folders stay: a project or workspace is inside.')
-    case 'not-its-own':
-      return t(
-        'bots.batchMenu.notTheirOwn',
-        "Their folders stay: they may not be only these bots'."
-      )
-    case 'gone':
-      return ''
+/** The shortest sentence that is true for all of them; a null plan is an older host, which keeps all files. */
+function filesText(t: Translate, asked: readonly BotToDelete[]): string {
+  const places = new Set(asked.map(({ plan }) => plan?.folder ?? 'in-use'))
+  places.delete('gone')
+  const [trash, recycleBin] = [places.delete('trash'), places.delete('recycle-bin')]
+  if (places.size > 0) {
+    if (trash || recycleBin) {
+      return t('bots.batchMenu.someFilesStay', 'Some of their files stay where they are.')
+    }
+    const oneHost = new Set(asked.map(({ bot }) => bot.hostId)).size === 1
+    return oneHost && places.size === 1 && places.has('no-trash')
+      ? t('bots.batchMenu.noTrash', 'Their files stay on that computer.')
+      : t('bots.batchMenu.filesStay', 'Their files stay where they are.')
   }
+  if (trash && recycleBin) {
+    return t('bots.batchMenu.bothBins', 'Their files move to the Trash or Recycle Bin.')
+  }
+  if (recycleBin) {
+    return t('bots.batchMenu.recycleBin', 'Their files move to the Recycle Bin.')
+  }
+  return trash ? t('bots.batchMenu.trash', 'Their files move to the Trash.') : ''
 }
 
-function groupText(t: Translate, group: readonly BotToDelete[]): string {
-  const [first] = group
-  if (group.length === 1 || !first.plan) {
-    const plan = first.plan && { ...first.plan, agentsKeepingCopies: [] }
-    return deleteQuestionText(t, { ...first, plan })
+function questionText(t: Translate, asked: readonly BotToDelete[]): string {
+  if (asked.length === 1) {
+    return deleteQuestionText(t, asked[0])
+  }
+  const count = asked.length
+  const plans = asked.flatMap(({ plan }) => plan ?? [])
+  const changed = asked.some(({ again }) => again)
+    ? t('bots.batchMenu.changed', "Something changed, so these bots weren't deleted yet.")
+    : ''
+  if (plans.length < count) {
+    return joinSentences([
+      changed,
+      t('bots.batchMenu.botsOnly', 'This permanently deletes these {{count}} bots.', {
+        count,
+        defaultValue_one: 'This permanently deletes this bot.'
+      }),
+      ...(plans.length === 0
+        ? [t('bots.batchMenu.olderStay', 'Their chats and files stay.')]
+        : [
+            t(
+              'bots.batchMenu.olderExcept',
+              'Their chats go too, except on computers with an older Orca.'
+            ),
+            filesText(t, asked)
+          ])
+    ])
   }
   return joinSentences([
-    first.plan.shared
+    changed,
+    plans.some(({ shared }) => shared)
       ? t(
           'bots.batchMenu.chatsShared',
-          "All their chats are deleted for good, also those of people they're shared with."
+          "This permanently deletes these {{count}} bots and everyone's chats with them.",
+          {
+            count,
+            defaultValue_one: "This permanently deletes this bot and everyone's chats with it."
+          }
         )
-      : t('bots.batchMenu.chats', 'Their chats are deleted for good.'),
-    manyFoldersText(t, first.plan.folder)
+      : t(
+          'bots.batchMenu.chats',
+          'This permanently deletes these {{count}} bots and all their chats.',
+          { count, defaultValue_one: 'This permanently deletes this bot and all its chats.' }
+        ),
+    filesText(t, asked)
   ])
 }
 
@@ -96,25 +121,13 @@ export function BotBatchDeleteText({
   soFar: BotDeleteOutcomes | null
 }): React.JSX.Element {
   const t = useTranslate()
-  // A bot asked about again, or on a host that keeps everything, has words of its own.
-  const groups = groupedBy(asked, ({ bot, plan, again }) =>
-    plan && !again ? `${plan.shared} ${plan.folder}` : `${bot.hostId}:${bot.id}`
-  )
   const agents = [...new Set(asked.flatMap(({ plan }) => plan?.agentsKeepingCopies ?? []))].sort()
-  const names = (entries: readonly BotToDelete[]) => entries.map(({ bot }) => bot.name)
+  const copies = asked.length > 1 ? agentCopiesText(t, agents, botAgentNames) : ''
   return (
     <DialogDescription asChild>
-      <div className="scrollbar-sleek max-h-60 space-y-2 overflow-y-auto">
+      <div className="space-y-2">
         {soFar ? <p>{deletedSoFarText(t, soFar)}</p> : null}
-        <ul className="space-y-2">
-          {[...groups].map(([key, group]) => (
-            <li key={key}>
-              <span className="font-medium text-foreground">{namesText(t, names(group))}:</span>{' '}
-              {groupText(t, group)}
-            </li>
-          ))}
-        </ul>
-        {agents.length > 0 ? <p>{agentCopiesText(t, agents, botAgentNames)}</p> : null}
+        <p>{joinSentences([questionText(t, asked), copies])}</p>
       </div>
     </DialogDescription>
   )
