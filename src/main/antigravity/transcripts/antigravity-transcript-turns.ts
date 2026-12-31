@@ -277,6 +277,10 @@ function applyTranscriptLine(
   if (!parsedRecord || isDamagedConversationRecord(parsedRecord)) {
     return { ok: false, reason: 'malformed' }
   }
+  if (antigravityDecoder.isAntigravityAttemptDiscardRecord(parsedRecord)) {
+    turnOverlay.recordTranscriptAttemptDiscard(overlay)
+    return null
+  }
   if (antigravityDecoder.isAntigravitySystemMessageRecord(parsedRecord)) {
     turnOverlay.recordTranscriptSystemMessage(overlay)
     return null
@@ -309,6 +313,7 @@ function applyTranscriptLine(
     boundedText: extractAntigravityBoundedMessageText(body, LEGACY_IMPORT_BLOCK_LIMITS),
     ...(rawBoundedText !== undefined ? { rawBoundedText } : {}),
     ...(trimmedBoundedText !== undefined ? { trimmedBoundedText } : {}),
+    ...(decoded.failedAttempt ? { failedAttempt: true as const } : {}),
     ...(contextStripped ? { contextStripped: true as const } : {}),
     ...(altFullText !== undefined ? { altFullText } : {}),
     ...(decoded.message.timestamp != null ? { observedAt: decoded.message.timestamp } : {})

@@ -4,6 +4,7 @@ import { antigravityConversationIdFromTranscriptPath } from '../../../ai-vault/s
 import { createAntigravityImportCollector } from '../../../antigravity/transcripts/antigravity-imported-turn-record'
 import {
   decodeAntigravityTranscriptRecord,
+  isAntigravityAttemptDiscardRecord,
   isAntigravitySystemMessageRecord
 } from '../../transcript-decoding/transcript-line-decoders-antigravity'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
@@ -71,6 +72,31 @@ export async function prepareAntigravityImport(
   try {
     const collector = createAntigravityImportCollector(sessionId, retainedBytes)
     let decoded = 0
+    type DecodedEntry = NonNullable<ReturnType<typeof decodeAntigravityTranscriptRecord>>
+    let pendingFailed: DecodedEntry | null = null
+    const emit = (entry: DecodedEntry): void => {
+      decoded++
+      collector.recordItem(
+        replacementItem(
+          entry.message,
+          {
+            provider: 'legacy',
+            agent: 'antigravity',
+            sessionId,
+            recordId: entry.recordId
+          },
+          limits
+        )
+      )
+    }
+    const flushPendingFailed = (): void => {
+      if (!pendingFailed) {
+        return
+      }
+      const entry = pendingFailed
+      pendingFailed = null
+      emit(entry)
+    }
     const { consumedBytes, salvaged } = await readLegacyImportTranscript(
       { filePath, codex: false, signal },
       (line) => {
@@ -79,7 +105,12 @@ export async function prepareAntigravityImport(
         if (!record) {
           return null
         }
+        if (isAntigravityAttemptDiscardRecord(record)) {
+          pendingFailed = null
+          return null
+        }
         if (isAntigravitySystemMessageRecord(record)) {
+          flushPendingFailed()
           collector.recordSystemMessage()
           return null
         }
@@ -87,22 +118,17 @@ export async function prepareAntigravityImport(
         if (!entry) {
           return null
         }
-        decoded++
-        collector.recordItem(
-          replacementItem(
-            entry.message,
-            {
-              provider: 'legacy',
-              agent: 'antigravity',
-              sessionId,
-              recordId: entry.recordId
-            },
-            limits
-          )
-        )
+        if (entry.failedAttempt) {
+          flushPendingFailed()
+          pendingFailed = entry
+          return null
+        }
+        flushPendingFailed()
+        emit(entry)
         return null
       }
     )
+    flushPendingFailed()
     prepared = {
       ok: true,
       items: collector.items(),
