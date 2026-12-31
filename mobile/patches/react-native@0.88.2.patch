@@ -361,7 +361,7 @@ diff --git a/ReactCommon/react/renderer/scheduler/Scheduler.cpp b/ReactCommon/re
           shadowView = std::move(shadowView),
           commandName,
 diff --git a/Libraries/Pressability/Pressability.js b/Libraries/Pressability/Pressability.js
-index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e2ebca5d4 100644
+index 0be465bec546dc321a1d37d258bdc39d7721f880..809ecbb9d7c33597e9dbaab05c1d02f8cc61ef69 100644
 --- a/Libraries/Pressability/Pressability.js
 +++ b/Libraries/Pressability/Pressability.js
 @@ -18,6 +18,7 @@ import type {
@@ -372,7 +372,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
  import UIManager from '../ReactNative/UIManager';
  import {type RectOrSize, normalizeRect} from '../StyleSheet/Rect';
  import {type PointerEvent} from '../Types/CoreEventTypes';
-@@ -266,6 +267,89 @@ const DEFAULT_MIN_PRESS_DURATION = 130;
+@@ -266,6 +267,90 @@ const DEFAULT_MIN_PRESS_DURATION = 130;
  const DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE = 10;
  let longPressDeactivationDistance = DEFAULT_LONG_PRESS_DEACTIVATION_DISTANCE;
  
@@ -438,8 +438,9 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
 +  if (
 +    last == null ||
 +    now >= last.until ||
-+    host === last.host ||
++    host == null ||
 +    typeof host === 'number' ||
++    last.host?.contains(host) === true ||
 +    event.nativeEvent.touches?.length > 1
 +  ) {
 +    return false;
@@ -462,7 +463,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
  /**
   * Pressability implements press handling capabilities.
   *
-@@ -390,6 +474,7 @@ export default class Pressability {
+@@ -390,6 +475,7 @@ export default class Pressability {
    }>;
    _touchActivateTime: ?number;
    _touchState: TouchState = 'NOT_RESPONDER';
@@ -470,7 +471,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
  
    constructor(config: PressabilityConfig) {
      this.configure(config);
-@@ -445,9 +530,9 @@ export default class Pressability {
+@@ -445,9 +531,9 @@ export default class Pressability {
      };
  
      const responderEventHandlers = {
@@ -482,7 +483,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
        },
  
        onResponderGrant: (event: GestureResponderEvent): void | boolean => {
-@@ -456,6 +541,7 @@ export default class Pressability {
+@@ -456,6 +542,7 @@ export default class Pressability {
          this._cancelPressOutDelayTimeout();
  
          this._responderID = event.currentTarget;
@@ -490,7 +491,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
          this._touchState = 'NOT_RESPONDER';
          this._receiveSignal('RESPONDER_GRANT', event);
  
-@@ -754,6 +840,7 @@ export default class Pressability {
+@@ -754,6 +841,7 @@ export default class Pressability {
            if (Platform.OS === 'android' && android_disableSound !== true) {
              SoundManager.playTouchSound();
            }
@@ -498,7 +499,7 @@ index 0be465bec546dc321a1d37d258bdc39d7721f880..b2e08ff130feb4c004863bf60d917c4e
            onPress(event);
          }
        }
-@@ -762,6 +849,14 @@ export default class Pressability {
+@@ -762,6 +850,14 @@ export default class Pressability {
      this._cancelPressDelayTimeout();
    }
  
