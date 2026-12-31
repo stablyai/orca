@@ -6,6 +6,7 @@ import { createRoot } from 'react-dom/client'
 import type { QueryClient } from '@tanstack/react-query'
 import { ExpoRoot } from 'expo-router'
 import {
+  applyOneGround,
   applyMobileColorScheme,
   getMobileColorScheme,
   getMobilePalette,
@@ -359,7 +360,11 @@ bootstrapShellPage({
     // Activation settles to English on failure and preloads settle either way, so the page always mounts.
     void Promise.all([settleLatest(() => uiLocaleActivation), bootRoutes])
       .then(() => awaitFirstPaintRestore(firstPaintRestore))
-      .then(() =>
+      .then(() => {
+        // Only an iPhone Duo has a direction pad's room beside its page.
+        if (client.getShellSession()?.pageGeometry.directionPadAvailable) {
+          applyOneGround()
+        }
         createRoot(container).render(
           // Catch outside ExpoRoot so route-resolution/import failures cannot bypass the page boundary.
           <PageFaultBoundary
@@ -375,7 +380,7 @@ bootstrapShellPage({
             />
           </PageFaultBoundary>
         )
-      )
+      })
   },
   refuseUnroutedShell: () => {
     void activatePageUiLocale(shellClient?.getShellSession()?.uiLocale ?? null).then(() => {
