@@ -7,7 +7,7 @@ import {
 } from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 /** Read once through desktop UNC paths and once on the host. */
-export type WslMovePathFacts = {
+type WslMovePathFacts = {
   /** Reader-native path spelling. */
   gitCommonDir: string | null
   head: string | null
@@ -17,12 +17,12 @@ export type WslMovePathFacts = {
   marker: string | null
 }
 
-export type WslMovePreflightProbes = {
+type WslMovePreflightProbes = {
   desktop: (uncPath: string) => Promise<WslMovePathFacts | null>
   host: (linuxPath: string) => Promise<WslMovePathFacts | null>
 }
 
-export type WslMovePreflightRefusal =
+type WslMovePreflightRefusal =
   | 'missing-on-host'
   | 'unreadable-on-desktop'
   | 'different-object'
@@ -30,7 +30,7 @@ export type WslMovePreflightRefusal =
   | 'windows-drive'
   | 'not-in-distro'
 
-export type WslMovePreflightResult = {
+type WslMovePreflightResult = {
   refused: { path: string; reason: WslMovePreflightRefusal }[]
 }
 
@@ -92,7 +92,7 @@ function identityVerdict(
   return same ? null : 'different-object'
 }
 
-export type WslMoveHostReadiness = 'ready' | 'update-host'
+type WslMoveHostReadiness = 'ready' | 'update-host'
 
 /** Older host templates must update before accepting WSL-source moves. */
 export function wslMoveHostReadiness(capabilities: readonly string[]): WslMoveHostReadiness {

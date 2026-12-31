@@ -26,7 +26,7 @@ export const ORCHESTRATION_PEER_RUN_METHODS = [
           { effectsApplied: false }
         )
       }
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const runId = orchestrationCaller.peerRun.run_id
       // Committed before any stop, so nothing more starts in it while the stops run.
       db.peerRuns.closePeerRun(runId)

@@ -1,5 +1,5 @@
-import type { AgentMessageSenderView } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import type { AgentMessageSenderView } from '#shared/agent-session/view/messages/agent-message-presentation'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 // The name Orca gives a worker it launched for a task, when the agent named it nothing better.

@@ -12,11 +12,12 @@ import type {
   AgentSmartKey,
   AgentSmartKeyName,
   AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+} from '#shared/terminal/input/agent-smart-keys'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import { TERMINAL_KEY_HIT_SLOP, terminalDockStylesSheet } from './terminal-dock-styles'
+import { KeyReach, type KeyReachInsets } from './KeyReach'
+import { TERMINAL_KEY_REACH, terminalDockStylesSheet } from './terminal-dock-styles'
 import { useThemedStyles } from '../../../theme/themed-styles'
 
 export function smartKeyWord(t: Translate, name: AgentSmartKeyName): string {
@@ -67,6 +68,7 @@ export function MobileSessionSmartKeys({
   onPress,
   keyStyle,
   groupStyle,
+  reach = keyStyle ? undefined : TERMINAL_KEY_REACH,
   KeyComponent = Pressable
 }: {
   keySet: AgentSmartKeySet
@@ -75,6 +77,7 @@ export function MobileSessionSmartKeys({
   onPress: (key: AgentSmartKey, event: GestureResponderEvent) => void
   keyStyle?: StyleProp<ViewStyle>
   groupStyle?: StyleProp<ViewStyle>
+  reach?: KeyReachInsets
   KeyComponent?: ComponentType<PressableProps>
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
@@ -96,7 +99,6 @@ export function MobileSessionSmartKeys({
                 disabled && styles.disabled
               ]}
               disabled={disabled}
-              hitSlop={keyStyle ? undefined : TERMINAL_KEY_HIT_SLOP}
               onPressIn={() => onPressIn(key)}
               onPress={(event) => onPress(key, event)}
               accessibilityRole="button"
@@ -109,6 +111,7 @@ export function MobileSessionSmartKeys({
                   : t('session.accessoryKeys.sendKey', 'Send {{label}}', { label: key.combo })
               }
             >
+              {reach ? <KeyReach {...reach} /> : null}
               {word ? (
                 <View style={styles.smartKeyStack}>
                   <Text style={[styles.smartKeyWord, key.primary && styles.smartKeyPrimaryText]}>

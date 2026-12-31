@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isAgentSessionReplyBoundaryFrame } from '../../../shared/agent-session/journal/agent-session-reply-boundary'
+import { isAgentSessionReplyBoundaryFrame } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
 import { GENERIC_ACP_DIALECT } from '../acp-dialects/acp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'

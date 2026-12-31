@@ -1,14 +1,19 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { splitSlackHtmlReply } from '../../shared/connectors/slack-html-reply'
-import { decodeHtmlEntities } from '../../shared/text/html-entities'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { escapeWindowsDeviceName } from '#shared/browser/downloads/browser-download-filename'
+import { splitSlackHtmlReply } from '#shared/connectors/slack-html-reply'
+import { decodeHtmlEntities } from '#shared/text/html-entities'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { LocalFile } from '../slack/slack-action-files'
+
+// A quoted attribute may hold `>` and title text a `<`; a `<title>` before another is only a mention in a comment or script.
+const PAGE_TITLE =
+  /<title(?:\s(?:[^<>=]|=\s*(?:"[^"]*"|'[^']*'|(?!["'\s])))*)?>((?:(?!<title[\s>])[^])*?)<\/title\s*>/i
 
 /** A page's file name from its title, never one an earlier page in the reply took. */
 function htmlFileName(document: string, taken: Set<string>): string {
-  const title = /<title[^>]*>([^<]*)<\/title>/i.exec(document)?.[1] ?? ''
+  const title = PAGE_TITLE.exec(document)?.[1] ?? ''
   const slug = sliceAtCodeUnitLimit(
     decodeHtmlEntities(title)
       .normalize('NFKC')
@@ -17,7 +22,8 @@ function htmlFileName(document: string, taken: Set<string>): string {
       .replace(/^-+|-+$/g, ''),
     60
   )
-  const stem = slug || 'page'
+  // The recipient may save the attachment on Windows even if the bot runs elsewhere.
+  const stem = escapeWindowsDeviceName(slug || 'page', 'win32')
   let name = `${stem}.html`
   for (let n = 2; taken.has(name); n++) {
     name = `${stem}-${n}.html`

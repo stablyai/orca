@@ -16,7 +16,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '@/store/index'
-import { NATIVE_FILE_DROP_MAX_PATHS } from '../../../../../../shared/file-import/native-file-drop'
+import { NATIVE_FILE_DROP_MAX_PATHS } from '#shared/file-import/native-file-drop'
 import {
   isSameComposerWorkspace,
   nativeChatAttachmentOwnerUnchanged,
@@ -172,10 +172,13 @@ export function useNativeChatExternalAttachments({
         stagingScope: structuredSession.attachmentStagingScope
       }
     }
+    if (
+      (structuredSession?.runtimeEnvironmentId || structuredSession?.runtime === 'remote') &&
+      structuredSession.sessionPending
+    ) {
+      return { kind: 'not-ready', notice: structuredSession.sessionPendingNotice }
+    }
     if (structuredWorktreeId && structuredSession?.runtimeEnvironmentId) {
-      if (structuredSession.sessionPending) {
-        return { kind: 'not-ready', notice: structuredSession.sessionPendingNotice }
-      }
       return resolveNativeChatRuntimeSessionAttachmentOwner({
         sessionId: structuredSession.sessionId,
         runtimeEnvironmentId: structuredSession.runtimeEnvironmentId

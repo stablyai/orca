@@ -4,7 +4,7 @@ import {
   outsideGitHubRepoExecution
 } from '../../repositories/github-repository-identity'
 import { runCoalescedProbe } from '../../../git/remotes/coalesced-probe'
-import type { PRRefreshOutcome } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { withOperationSlot } from '../../execution/github-operation-slots'
 import { inPRReadGroup } from './pull-request-sidebar-batch'
 
@@ -34,7 +34,7 @@ import {
   hostedReviewRepoScope,
   scopeGeneration
 } from '../../../source-control/hosted-review-scope-generations'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   completePRBranchRead,
   pendingPRBranchRead,

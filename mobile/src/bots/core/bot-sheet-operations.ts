@@ -1,13 +1,9 @@
 import * as z from 'zod'
-import {
-  BotActivityViewSchema,
-  type BotActivityView
-} from '../../../../src/shared/bots/work/bot-activity-schema'
+import { BotActivityViewSchema, type BotActivityView } from '#shared/bots/work/bot-activity-schema'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { phoneBotReply, type PhoneBot } from './host-bots-operations'
-import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { botMemberSource, type BotMember } from '#shared/bot-types'
 
 export type SheetBot = PhoneBot
 
@@ -141,30 +137,4 @@ export async function saveRemovingMembers<U extends object>(
     }
   }
   return save(updates)
-}
-
-/** Keep only me: one removal each, on the host, so a concurrent edit is kept and an older host
- *  takes it. Resolves to the names of whoever couldn't be removed. */
-export async function removeEveryoneWhoCanAsk(
-  client: RpcClient,
-  bot: { id: string; members: readonly BotMember[] },
-  onBot: (bot: PhoneBot) => void
-): Promise<string[]> {
-  const failed: string[] = []
-  for (const member of bot.members) {
-    try {
-      onBot(
-        botUpdate.interpret(
-          await botUpdate.request(
-            client,
-            { botId: bot.id, updates: memberRemoval(member) },
-            { failWhenDisconnected: true }
-          )
-        ).bot
-      )
-    } catch {
-      failed.push(member.name || member.id)
-    }
-  }
-  return failed
 }

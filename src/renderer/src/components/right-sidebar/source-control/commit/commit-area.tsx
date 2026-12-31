@@ -15,7 +15,10 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { isCommitMessageFieldDisabled } from '../../../../../../shared/source-control/decisions/source-control-commit-eligibility'
+import {
+  isCommitGloballyBusy,
+  isCommitMessageFieldDisabled
+} from '#shared/source-control/decisions/source-control-commit-eligibility'
 import { CommitActionMenu } from './commit-action-menu'
 import type { CommitAreaProps } from './commit-area-types'
 import { CommitMessageComposer } from './commit-message-composer'
@@ -87,7 +90,9 @@ export function CommitArea({
     stagedCount,
     hasPartiallyStagedChanges,
     hasMessage,
-    hasUnresolvedConflicts,
+    hasUnresolvedConflicts
+  })
+  const isBusy = isCommitGloballyBusy({
     isCommitting,
     isRemoteOperationActive,
     isPullRequestOperationActive: isCreatingPr
@@ -189,6 +194,7 @@ export function CommitArea({
           rows={rows}
           commitMessage={commitMessage}
           disabled={isCommitMessageDisabled}
+          busy={isBusy}
           onCommitMessageChange={onCommitMessageChange}
           describedBy={describedBy}
           showGenerate={showGenerate}
@@ -213,9 +219,9 @@ export function CommitArea({
         <p
           id="commit-area-diverged-twins"
           role="status"
-          className="mt-1 flex items-start gap-1 text-[11px] text-status-warning-text [overflow-wrap:anywhere]"
+          className="mt-2 flex items-start gap-1 pb-1 text-2xs text-status-warning-text [overflow-wrap:anywhere]"
         >
-          <TriangleAlert className="mt-px size-3 shrink-0" aria-hidden="true" />
+          <TriangleAlert className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
           <span className="min-w-0">{divergedTwinsNotice}</span>
         </p>
       ) : null}

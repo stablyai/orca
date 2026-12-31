@@ -13,6 +13,7 @@ import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { MainSurfaces } from '../../terminal/surface/main-surfaces-contract'
 import type { RuntimeWindow } from '../../window-ownership/runtime-window-contract'
+import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { PersonChatTabs } from '../person/person-chat-tabs'
@@ -58,4 +59,5 @@ export type ChatTabsDeps = {
   mobileTerminals: Late<MobileTerminals, 'createRuntimeOwnedMobileSessionTerminal'>
   commands: Late<RuntimeCommands, 'aiVault' | 'resolveRuntimeFileTarget' | 'runtimeFileTargets'>
   recovery: Late<WorkerRecovery, 'continueAfterStartupRestoration'>
+  layout: Late<WorkspaceLayouts, 'applyLayoutCommand'>
 }

@@ -14,7 +14,7 @@ const WRAPPER_PREFIX = /^(?:\/[^\s'"\\]*\/)?(?:ba|z)?sh -l?c (?=')/
 const WHOLE_SINGLE_QUOTED = /^'[^']*'(?:\\''[^']*')*$/
 
 /** Whole, well formed, nonblank, at most 8 KiB, with no NUL or provider/Orca redaction. */
-export function codexExactCommandEligible(text: string): boolean {
+function codexExactCommandEligible(text: string): boolean {
   return (
     text.trim().length > 0 &&
     Buffer.byteLength(text, 'utf8') <= CODEX_EXACT_COMMAND_MAX_BYTES &&

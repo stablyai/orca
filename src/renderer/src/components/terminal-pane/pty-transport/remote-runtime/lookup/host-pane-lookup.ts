@@ -9,7 +9,6 @@ import {
 } from '#shared/workspace-layout/terminal-surface-id'
 import type { TabActivationIntent } from '#shared/workspace-layout/tab-groups/tab-activation-intent'
 import { runtimeTerminalErrorMessage } from '@/runtime/hosted-terminals/streams/runtime-terminal-error-message'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import {
   listRemoteRuntimeSessionTabsAfterCurrentInFlight,
@@ -28,12 +27,11 @@ type PersistedPane =
   | { kind: 'absent' }
   | { kind: 'unavailable' }
 
-/** Asks the host which terminal belongs to this pane, one question at a time. It binds nothing, and all it remembers is that an older host cannot resolve a pane. */
+/** Asks the host which terminal belongs to this pane, one question at a time. It binds and remembers nothing. */
 export class HostPaneLookup {
   readonly worktreeId: string | undefined
   readonly leafId: string | undefined
   private readonly tabId: string | undefined
-  private cannotResolve = false
 
   constructor(
     private readonly environmentId: string,
@@ -49,11 +47,6 @@ export class HostPaneLookup {
     this.tabId = options.tabId
   }
 
-  /** The host said it has no `terminal.resolvePane`, as older ones do. */
-  get hostCannotResolve(): boolean {
-    return this.cannotResolve
-  }
-
   /** The host's tabs, and it starts the terminal of this one if it has none: pending host surfaces materialize only this way. */
   async activateTab(
     worktreeId: string,
@@ -63,7 +56,7 @@ export class HostPaneLookup {
     timeoutMs?: number
   ): Promise<RuntimeMobileSessionTabsResult> {
     const hintParams = hostActivationResumeHintParams(intent, this.options.resumeHintForUserOpen)
-    return call<RuntimeMobileSessionTabsResult>(
+    return call(
       'session.tabs.activate',
       {
         worktree: toRuntimeWorktreeSelector(worktreeId),
@@ -88,7 +81,7 @@ export class HostPaneLookup {
       environmentId: this.environmentId,
       worktreeId,
       load: async () => ({
-        snapshot: await call<RuntimeMobileSessionTabsResult>(
+        snapshot: await call(
           'session.tabs.list',
           { worktree: toRuntimeWorktreeSelector(worktreeId) },
           timeoutMs
@@ -97,33 +90,36 @@ export class HostPaneLookup {
     })
   }
 
-  /** The terminal the pane can attach to now. Seeing one tells the pane its incarnation at once, even when a newer open has taken over. */
-  readyHandle(snapshot: RuntimeMobileSessionTabsResult, hostTabId: string): string | null {
+  /** The terminal the pane can attach to now. Seeing one tells the pane its incarnation at once, even when a newer open has taken over, unless `learnsFrom` refuses it. */
+  readyHandle(
+    snapshot: RuntimeMobileSessionTabsResult,
+    hostTabId: string,
+    learnsFrom: (handle: string) => boolean = () => true
+  ): string | null {
     const ready = readyHostSurface(snapshot, hostTabId, this.leafId)
     if (!ready) {
       return null
     }
-    this.onReadySurface(ready.incarnationId)
+    if (learnsFrom(ready.handle)) {
+      this.onReadySurface(ready.incarnationId)
+    }
     return ready.handle
   }
 
   /** The terminal behind a pane that mirrors a host tab, or null when the host does not say. */
   async resolveMirror(hostTabId: string): Promise<RuntimeTerminalResolvePane | null> {
     const { leafId, worktreeId } = this
-    if (!leafId || !worktreeId || this.cannotResolve) {
+    if (!leafId || !worktreeId) {
       return null
     }
     try {
-      const resolved = await this.hostCalls.callOptional<{ terminal: RuntimeTerminalResolvePane }>(
-        'terminal.resolvePane',
-        { paneKey: `${hostTabId}:${leafId}`, worktreeId }
-      )
+      const resolved = await this.hostCalls.callOptional('terminal.resolvePane', {
+        paneKey: `${hostTabId}:${leafId}`,
+        worktreeId
+      })
       // Why: wire data; an answer without a pane must read as unresolved, not throw past this catch.
       return resolved.terminal ?? null
-    } catch (error) {
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        this.cannotResolve = true
-      }
+    } catch {
       return null
     }
   }
@@ -135,28 +131,15 @@ export class HostPaneLookup {
       return { kind: 'unavailable' }
     }
     const paneKey = `${tabId}:${leafId}`
-    if (this.cannotResolve) {
-      return { kind: 'unavailable' }
-    }
     let terminal: RuntimeTerminalResolvePane
     try {
-      const resolved = await call<{ terminal: RuntimeTerminalResolvePane }>(
-        'terminal.resolvePane',
-        { paneKey, worktreeId }
-      )
+      const resolved = await call('terminal.resolvePane', { paneKey, worktreeId })
       terminal = resolved.terminal
     } catch (error) {
       const message = runtimeTerminalErrorMessage(error)
-      if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
-        this.cannotResolve = true
-        return { kind: 'unavailable' }
-      }
       if (message.includes('terminal_not_found')) {
         // Why: the host's own pane registry answered, so this is removal evidence, not lost contact.
         return { kind: 'absent' }
-      }
-      if (message.includes('method_not_found')) {
-        return { kind: 'unavailable' }
       }
       throw error
     }
@@ -199,9 +182,10 @@ export class HostPaneLookup {
           return false
         }
       }
-      const resolved = await this.hostCalls.callForRecovery<{
-        terminal?: RuntimeTerminalResolvePane
-      }>('terminal.resolvePane', { paneKey: `${paneTabId}:${leafId}`, worktreeId })
+      const resolved = await this.hostCalls.callForRecovery('terminal.resolvePane', {
+        paneKey: `${paneTabId}:${leafId}`,
+        worktreeId
+      })
       const pane = resolved.terminal
       return (
         pane?.handle === exitedHandle &&

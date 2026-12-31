@@ -2,9 +2,9 @@ import { expect, it } from 'vitest'
 import {
   AUTOMATION_RUN_CANCELLED_ERROR,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
-import { automationRunFailure } from '../../../shared/automations/history/automation-run-failure-copy'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/automations/history/automation-run'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { updateAutomationRun, type AutomationRunOperations } from './automation-run-operations'
 
 function terminalRunMidTurn(): AutomationRun {

@@ -2,6 +2,7 @@ import { translate } from '../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-message'
 import {
+  baseRefReads,
   resolveMobileBranchBaseRefs,
   type MobileBranchCompareBases
 } from './mobile-branch-base-ref'
@@ -20,7 +21,7 @@ export async function readBranchCompareOutcome(
   worktreeId: string
 ): Promise<BranchCompareOutcome> {
   try {
-    const bases = await resolveMobileBranchBaseRefs(client, worktreeId)
+    const bases = await resolveMobileBranchBaseRefs(baseRefReads(client, worktreeId))
     return await readBranchCompareForBases(client, worktreeId, bases)
   } catch (err) {
     return failedCompare(err)

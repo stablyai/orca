@@ -17,28 +17,50 @@ export type SharedBotHomeCleanupDeps = {
 export async function removeOldSharedBotHomes(deps: SharedBotHomeCleanupDeps): Promise<void> {
   const workspaces = new Set(deps.folderWorkspaceIds())
   let kept = false
-  for (const { shareId, homeWorkspaceId } of deps.store.list()) {
-    if (homeWorkspaceId === undefined) {
-      continue
+  const tryDelete = async (workspaceId: string): Promise<boolean> => {
+    if (!workspaces.has(workspaceId)) {
+      return true
     }
-    if (workspaces.has(homeWorkspaceId)) {
-      try {
-        await deps.deleteFolderWorkspace(homeWorkspaceId)
-      } catch (error) {
-        // Kept, so the next start tries again.
-        console.warn('[shared-agents] could not remove an old shared agent home', error)
-        kept = true
-        continue
-      }
-    }
-    // Read again: the share may have changed or ended while its home was deleted.
-    const current = deps.store.get(shareId)
-    if (current) {
-      const { homeWorkspaceId: _removed, ...rest } = current
-      deps.store.put(rest)
+    try {
+      await deps.deleteFolderWorkspace(workspaceId)
+      workspaces.delete(workspaceId)
+      return true
+    } catch (error) {
+      // Kept, so the next start tries again.
+      console.warn('[shared-agents] could not remove an old shared agent home', error)
+      kept = true
+      return false
     }
   }
-  if (!kept) {
+  const clearedPending: string[] = []
+  try {
+    for (const workspaceId of deps.store.pendingHomeWorkspaceIds()) {
+      if (await tryDelete(workspaceId)) {
+        clearedPending.push(workspaceId)
+      }
+    }
+    if (clearedPending.length > 0) {
+      deps.store.clearPendingHomeWorkspaceIds(clearedPending)
+      clearedPending.length = 0
+    }
+    for (const { shareId, homeWorkspaceId } of deps.store.list()) {
+      if (homeWorkspaceId === undefined || !(await tryDelete(homeWorkspaceId))) {
+        continue
+      }
+      // Read again: the share may have changed or ended while its home was deleted.
+      const current = deps.store.get(shareId)
+      if (current) {
+        const { homeWorkspaceId: _removed, ...rest } = current
+        deps.store.put(rest)
+      }
+      clearedPending.push(homeWorkspaceId)
+    }
+  } finally {
+    if (clearedPending.length > 0) {
+      deps.store.clearPendingHomeWorkspaceIds(clearedPending)
+    }
+  }
+  if (!kept && deps.store.pendingHomeWorkspaceIds().length === 0) {
     await rm(join(deps.userDataPath, 'shared-agents'), { recursive: true, force: true })
   }
 }

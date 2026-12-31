@@ -1,6 +1,6 @@
 import type { PickerOption } from '../components/sheets/PickerModal'
 import type { Translate } from '../i18n/mobile-i18n'
-import type { DictationShortcutMode } from '../../../src/shared/speech/dictation/dictation-shortcut-mode'
+import type { DictationShortcutMode } from '#shared/speech/dictation/dictation-shortcut-mode'
 
 /** The dictation modes the computer offers, each with what it does as its subtitle. */
 export function dictationModes(t: Translate, offersAuto: boolean): PickerOption<string>[] {

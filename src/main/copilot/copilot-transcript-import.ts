@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { isTranscriptFile } from '../native-chat/transcript-discovery/transcript-file-presence'
 
-export const COPILOT_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
+const COPILOT_SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/
 
 /** Copilot saves `<session-id>/events.jsonl` under `<COPILOT_HOME>/session-state`; chats and terminals share it. */
 export const COPILOT_TRANSCRIPT_IMPORT = directoryTranscriptImport({

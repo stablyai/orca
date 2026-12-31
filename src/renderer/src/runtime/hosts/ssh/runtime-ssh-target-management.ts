@@ -1,12 +1,14 @@
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen, TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   SSH_TARGET_MANAGEMENT_RUNTIME_CAPABILITY,
   type SshEditableTarget,
   type SshEditableTargetAddResult,
   type SshEditableTargetInput
-} from '../../../../../shared/remote-runtime/ssh/ssh-target-management'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
+} from '#shared/remote-runtime/ssh/ssh-target-management'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 
@@ -26,6 +28,11 @@ export function runtimeSupportsSshTargetManagement(environmentId: string): Promi
 }
 
 // Check every call; old-server refusal never permits local fallback because client SSH hosts are another machine’s.
+async function callSshTargetManagement<Method extends TypedReplyMethod>(
+  environmentId: string,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>, [timeoutMs?: number]>
+): Promise<RpcResultByMethod[Method]>
 async function callSshTargetManagement<T>(
   environmentId: string,
   method: RpcMethodName,
@@ -46,10 +53,7 @@ async function callSshTargetManagement<T>(
 export async function listRuntimeEditableSshTargets(
   environmentId: string
 ): Promise<SshEditableTarget[]> {
-  const result = await callSshTargetManagement<{ targets: SshEditableTarget[] }>(
-    environmentId,
-    'ssh.listEditableTargets'
-  )
+  const result = await callSshTargetManagement(environmentId, 'ssh.listEditableTargets')
   return result.targets
 }
 
@@ -60,11 +64,7 @@ export function addRuntimeSshTarget(
   return callSshTargetManagement(environmentId, 'ssh.addTarget', { target })
 }
 
-export type RuntimeSshDirectoryListing = {
-  entries: { name: string; isDirectory: boolean }[]
-  resolvedPath: string
-  pathFlavor: FilesystemPathFlavor
-}
+export type RuntimeSshDirectoryListing = RpcResultByMethod['ssh.browseDir']
 
 export function browseRuntimeSshDirectory(
   environmentId: string,
@@ -79,10 +79,6 @@ export async function addRuntimeSshRepo(
   environmentId: string,
   args: { connectionId: string; remotePath: string; displayName?: string; kind?: 'git' | 'folder' }
 ): Promise<Repo> {
-  const result = await callSshTargetManagement<{ repo: Repo }>(
-    environmentId,
-    'repo.addRemote',
-    args
-  )
+  const result = await callSshTargetManagement(environmentId, 'repo.addRemote', args)
   return result.repo
 }

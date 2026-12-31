@@ -17,14 +17,14 @@ export {
   type AgentModelCatalogConfiguredDefault
 } from './agent-model-catalog-configured-row'
 import { withSeenRows, type SeenAgentModelRows } from './agent-model-catalog-seen-rows'
-import * as modelCatalogOwnership from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import { fillUnknownModelEfforts } from '../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import * as modelCatalogOwnership from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { fillUnknownModelEfforts } from '#shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import type {
   AgentSessionFastModeSupport,
   AgentSessionModelCatalogResult
-} from '../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 
 /** Discovery owns configured defaults/freshness; live listings supply membership and effort menus. */
 export type AgentModelCatalogSource = 'discovery' | 'live'
@@ -104,6 +104,14 @@ export type AgentModelCatalogEntry = {
   /** Launch/config stamp observed when this entry's discovery ran. */
   inputStamp?: string
   verifiedAt?: number
+  /** Same-setup retry provenance only; never persisted as verification. */
+  hermesRetention?: {
+    stamp: string
+    at: number
+    restored?: true
+    recovery?: true
+    added?: string[]
+  }
   /** A slow startup can retry on demand, then once across app restarts. */
   startupFallback?: { retryAt?: number; restarted?: true }
   /** True when the last discovery reported the account/CLI unavailable despite listing models. */
@@ -116,9 +124,12 @@ export function agentModelCatalogResultFromEntry(
   entry: AgentModelCatalogEntry,
   namesDefault: boolean,
   listingNamesConfiguredModel: boolean,
-  useConfigured = true
+  useConfigured = true,
+  withPublished = (listed: AgentSessionModelOption[]) => listed
 ): Exclude<AgentSessionModelCatalogResult, { origin: 'unknown' }> {
-  const models = useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  const models = withPublished(
+    useConfigured ? entry.models : (entry.discovered?.models ?? entry.models)
+  )
   return {
     origin: entry.origin,
     models: models.map((m) => (namesDefault ? { ...m } : withoutDefaultModelFlags(m, entry.agent))),
@@ -296,7 +307,8 @@ function buildEntryWithSuccess(
   let configured = previous?.configured ?? null
   if (choice) {
     const facts = configuredDefaultFacts(choice, configured)
-    configured = facts && { ...facts, at }
+    const learnedEffort = facts?.effort && !choice.effort && !configured?.fromDiscovery
+    configured = learnedEffort ? configured : facts && { ...facts, at, fromDiscovery: true }
   } else if (settings) {
     // The listing read the agent's settings but could not tell where its chats start.
     configured = null

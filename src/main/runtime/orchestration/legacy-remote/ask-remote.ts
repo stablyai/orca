@@ -3,8 +3,8 @@ import type { OrchestrationAskResult } from '#shared/orchestration/mailbox/orche
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { WorkerDispatchState } from '../db/orchestration-records'
 import { OrchestrationError } from '../orchestration-error'
-import { clampOrchestrationAskTimeoutMs } from '../../../../shared/orchestration/mailbox/orchestration-ask-timeout'
-import type { AskParams } from '../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { clampOrchestrationAskTimeoutMs } from '#shared/orchestration/mailbox/orchestration-ask-timeout'
+import type { AskParams } from '#shared/rpc-contract/orchestration/orchestration-params'
 import { assertWorkerCanReport } from '../workers/reports/worker-report-admission'
 import {
   askedQuestionReceipt,
@@ -26,7 +26,7 @@ export async function askRemoteRunHome(args: {
   /** A restart-recovered asker, re-proved before a wait takes its answer. */
   callerCurrent?: () => boolean
 }): Promise<OrchestrationAskResult> {
-  const db = args.runtime.getOrchestrationDb()
+  const db = args.runtime.parts.orchestration.getOrchestrationDb()
   const timeoutMs = clampOrchestrationAskTimeoutMs(args.params.timeoutMs)
   assertWorkerCanReport({
     dispatchId: args.dispatchId,

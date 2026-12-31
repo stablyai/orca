@@ -15,18 +15,12 @@ import {
   isTerminalHostScopeUnit,
   readProcessCgroup
 } from '../process-scopes/terminal-host-scope'
-import type { DaemonProcessHandle } from './daemon-spawner'
 
 export {
   confirmHandoverIncumbentExited,
   isDaemonProcessConfirmedExited,
   waitForDaemonEndpointAndProcessDead
 } from './daemon-endpoint-exit-wait'
-
-export type LiveHandoverAttemptResult =
-  | { status: 'handed-over'; handle: DaemonProcessHandle }
-  | { status: 'incumbent-exited' }
-  | { status: 'declined' }
 
 async function readPidFromRecord(pidPath: string): Promise<number | null> {
   try {

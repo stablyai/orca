@@ -12,7 +12,7 @@ export type WorkspaceLayoutPartition = {
   session: WorkspaceSessionState
 }
 
-export type WorkspaceLayoutRule =
+type WorkspaceLayoutRule =
   | 'terminal_in_two_panes'
   | 'pane_in_two_tabs'
   | 'pane_twice_in_one_tab'

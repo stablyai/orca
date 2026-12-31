@@ -162,13 +162,15 @@ it('reoffers the same item mailbox through six busy membership scans and a rehol
   const mailboxHandle = 'run:release'
   const reoffered = Promise.withResolvers<string[]>()
   const { db, groups, store } = setup({
-    redriveVerifiedGroupMail: (session: string, handles: ReadonlySet<string>) => {
-      for (const handle of handles) {
-        void offer(session, handle).then((messages) => {
-          if (messages?.length) {
-            reoffered.resolve(messages.map(({ id }) => id))
-          }
-        })
+    bots: {
+      redriveVerifiedGroupMail: (session: string, handles: ReadonlySet<string>) => {
+        for (const handle of handles) {
+          void offer(session, handle).then((messages) => {
+            if (messages?.length) {
+              reoffered.resolve(messages.map(({ id }) => id))
+            }
+          })
+        }
       }
     }
   })

@@ -1,7 +1,7 @@
 import { useRef, type CSSProperties, type ReactNode } from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
   nativeChatAppearanceStyle
@@ -20,7 +20,7 @@ const MENTION_NAMES = [
   'Eng - Review Desk',
   'UX Designer for Onboarding & Settings Flows'
 ] as const
-const SLACK_PEOPLE = new Map([['U1', 'Alex']])
+const SLACK_PEOPLE = { slack: new Map([['U1', 'Alex']]), teams: null }
 const CHAT_TITLE = () => 'Release notes'
 
 const sentPrompt: NativeChatMessage = {
