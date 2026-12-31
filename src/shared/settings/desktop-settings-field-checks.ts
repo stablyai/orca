@@ -1,5 +1,6 @@
 import type { GlobalSettings } from './global-settings-types'
 import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from './host-owned-settings'
+import { isValidManualSoftCapOverrides } from './soft-usage-caps'
 import { ORDERED_ACCOUNT_PROVIDERS } from '../agent-accounts/provider-account-order'
 import * as Acp from '../acp/custom-acp-agents'
 import * as Cli from '../agent-launch/custom-cli-agents'
@@ -355,6 +356,7 @@ export const PROT_CHECKS = {
   ),
   antigravityChatAuth: (v) =>
     ATOMS.so(v, false) && AntigravityChatAuthConfigSchema.safeParse(v).success,
+  manualSoftCapOverrides: isValidManualSoftCapOverrides,
   agentHookAdmission: or(
     (v) => parseAgentHookAdmission(v) !== undefined,
     spec('state:candidate|new', { version: lit(1) }),

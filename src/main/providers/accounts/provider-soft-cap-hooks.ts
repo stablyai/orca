@@ -1,8 +1,8 @@
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
-import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
-import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
+import { finiteTimestamp } from '#shared/settings/host-owned-settings'
+import { readAccountSoftUsageCap, SOFT_USAGE_CAP_PROVIDERS } from '#shared/settings/soft-usage-caps'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexAccountService } from '../../codex-accounts/service'
@@ -78,22 +78,33 @@ export async function resolveProviderHostHome(
   return path ? { variable: 'CODEX_HOME', path } : null
 }
 
+function readSavedManualFloor(
+  settings: ReturnType<Store['getSettings']>,
+  provider: ProactiveSoftCapProvider
+): number {
+  return Math.max(
+    finiteTimestamp(settings.automaticAccountSwitchHistory?.[provider]?.through),
+    finiteTimestamp(settings.automaticAccountSwitchFloors?.[provider])
+  )
+}
+
 function createManualSoftCapFloorObserver(store: Store, rateLimits: RateLimitService) {
+  const initialSettings = store.getSettings()
   const lastObservedFloors: Record<ProactiveSoftCapProvider, number> = {
-    claude: automaticAccountSwitchAfter(store.getSettings(), 'claude'),
-    codex: automaticAccountSwitchAfter(store.getSettings(), 'codex'),
-    antigravity: automaticAccountSwitchAfter(store.getSettings(), 'antigravity')
+    claude: readSavedManualFloor(initialSettings, 'claude'),
+    codex: readSavedManualFloor(initialSettings, 'codex'),
+    antigravity: readSavedManualFloor(initialSettings, 'antigravity')
   }
   const captureProvider = (provider: ProactiveSoftCapProvider): void => {
     const settings = store.getSettings()
-    if (!isAutomaticSwitchingOn(settings, provider)) {
-      return
-    }
-    const floor = automaticAccountSwitchAfter(settings, provider)
+    const floor = readSavedManualFloor(settings, provider)
     if (floor <= lastObservedFloors[provider]) {
       return
     }
     lastObservedFloors[provider] = floor
+    if (!isAutomaticSwitchingOn(settings, provider)) {
+      return
+    }
     const accountId =
       provider === 'antigravity'
         ? AGY_HOST_SELECTION.current()
@@ -118,10 +129,18 @@ function createManualSoftCapFloorObserver(store: Store, rateLimits: RateLimitSer
       now: Date.now()
     })
   }
-  return () => {
-    captureProvider('claude')
-    captureProvider('codex')
-    captureProvider('antigravity')
+  return {
+    captureFloors: () => {
+      for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
+        captureProvider(provider)
+      }
+    },
+    reconcileCaps: () => {
+      const settings = store.getSettings()
+      for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
+        manualSoftCapOverrides.reconcileConfiguredCaps(provider, settings)
+      }
+    }
   }
 }
 
@@ -207,13 +226,22 @@ export function installProviderAccountSoftCapHooks(deps: {
         : codexAccounts.selectHostAccountIfIdle(id, beforeCommit),
     checkAntigravity: () => antigravitySwitcher.check()
   })
-  const captureManualSoftCapFloors = createManualSoftCapFloorObserver(store, rateLimits)
+  manualSoftCapOverrides.attachPersistence({
+    read: () => store.getSettings().manualSoftCapOverrides,
+    write: (next) => {
+      store.updateSettings({ manualSoftCapOverrides: next }, { notifyListeners: false })
+    }
+  })
+  const manualFloorObserver = createManualSoftCapFloorObserver(store, rateLimits)
   rateLimits.onUsageRevision(() => {
     void switcher.checkAll()
   })
   store.onSettingsChanged((updates) => {
+    if ('softUsageCaps' in updates) {
+      manualFloorObserver.reconcileCaps()
+    }
     if ('automaticAccountSwitchFloors' in updates) {
-      captureManualSoftCapFloors()
+      manualFloorObserver.captureFloors()
     }
     if (
       'softUsageCaps' in updates ||

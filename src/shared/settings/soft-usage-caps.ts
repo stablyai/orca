@@ -184,3 +184,123 @@ export function withAccountSoftUsageCap(
   }
   return next
 }
+
+type PersistedManualSoftCapOverride = {
+  accountId: string
+  floor: number
+  capKey: string
+  baselineCaptured: boolean
+  suppressed: Record<string, number | null>
+}
+
+export type ManualSoftCapOverrides = Partial<
+  Record<SoftUsageCapProvider, PersistedManualSoftCapOverride>
+>
+
+function normalizePersistedManualSoftCapOverride(
+  raw: unknown
+): PersistedManualSoftCapOverride | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined
+  }
+  const accountId = Object.hasOwn(raw, 'accountId') ? Reflect.get(raw, 'accountId') : undefined
+  const floor = Object.hasOwn(raw, 'floor') ? Reflect.get(raw, 'floor') : undefined
+  const capKey = Object.hasOwn(raw, 'capKey') ? Reflect.get(raw, 'capKey') : undefined
+  const baselineCaptured = Object.hasOwn(raw, 'baselineCaptured')
+    ? Reflect.get(raw, 'baselineCaptured')
+    : undefined
+  const suppressedRaw = Object.hasOwn(raw, 'suppressed')
+    ? Reflect.get(raw, 'suppressed')
+    : undefined
+  if (
+    typeof accountId !== 'string' ||
+    accountId.length === 0 ||
+    isReservedPrototypeKey(accountId) ||
+    typeof floor !== 'number' ||
+    !Number.isFinite(floor) ||
+    floor <= 0 ||
+    typeof capKey !== 'string' ||
+    typeof baselineCaptured !== 'boolean' ||
+    !suppressedRaw ||
+    typeof suppressedRaw !== 'object' ||
+    Array.isArray(suppressedRaw)
+  ) {
+    return undefined
+  }
+  const suppressed: Record<string, number | null> = {}
+  for (const [key, resetAt] of Object.entries(suppressedRaw)) {
+    if (key.length === 0 || isReservedPrototypeKey(key)) {
+      return undefined
+    }
+    if (resetAt !== null && (typeof resetAt !== 'number' || !Number.isFinite(resetAt))) {
+      return undefined
+    }
+    suppressed[key] = resetAt
+  }
+  return { accountId, floor, capKey, baselineCaptured, suppressed }
+}
+
+export function isValidManualSoftCapOverrides(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return false
+  }
+  for (const [provider, entry] of Object.entries(raw)) {
+    if (!isSoftUsageCapProvider(provider) || !normalizePersistedManualSoftCapOverride(entry)) {
+      return false
+    }
+  }
+  return true
+}
+
+export function normalizeManualSoftCapOverrides(raw: unknown): ManualSoftCapOverrides | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return undefined
+  }
+  const result: ManualSoftCapOverrides = {}
+  let count = 0
+  for (const [provider, entry] of Object.entries(raw)) {
+    if (!isSoftUsageCapProvider(provider)) {
+      continue
+    }
+    const normalized = normalizePersistedManualSoftCapOverride(entry)
+    if (normalized) {
+      result[provider] = normalized
+      count += 1
+    }
+  }
+  return count > 0 ? result : undefined
+}
+
+function samePersistedManualSoftCapOverride(
+  left: PersistedManualSoftCapOverride | undefined,
+  right: PersistedManualSoftCapOverride | undefined
+): boolean {
+  if (!left || !right) {
+    return left === right
+  }
+  if (
+    left.accountId !== right.accountId ||
+    left.floor !== right.floor ||
+    left.capKey !== right.capKey ||
+    left.baselineCaptured !== right.baselineCaptured
+  ) {
+    return false
+  }
+  const leftKeys = Object.keys(left.suppressed)
+  const rightKeys = Object.keys(right.suppressed)
+  if (leftKeys.length !== rightKeys.length) {
+    return false
+  }
+  return leftKeys.every(
+    (key) => Object.hasOwn(right.suppressed, key) && left.suppressed[key] === right.suppressed[key]
+  )
+}
+
+export function sameManualSoftCapOverrides(
+  left: ManualSoftCapOverrides | undefined,
+  right: ManualSoftCapOverrides | undefined
+): boolean {
+  return SOFT_USAGE_CAP_PROVIDERS.every((provider) =>
+    samePersistedManualSoftCapOverride(left?.[provider], right?.[provider])
+  )
+}

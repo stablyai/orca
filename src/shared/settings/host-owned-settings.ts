@@ -18,7 +18,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
-import { SoftUsageCapsSchema } from './soft-usage-caps'
+import { SoftUsageCapsSchema, type ManualSoftCapOverrides } from './soft-usage-caps'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
@@ -50,6 +50,8 @@ export type AutomaticAccountSwitchSettings = AutomaticSwitchPreferences & {
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
+  // Main-owned: per-provider soft-cap windows already over cap at a manual pick, kept across refreshes and restarts until reset.
+  manualSoftCapOverrides?: ManualSoftCapOverrides
   // Read-only upgrade floor from pre-cooldown settings.json; never written.
   automaticAccountSwitchHistory?: Partial<
     Record<AutomaticAccountSwitchProvider, { through?: unknown }>

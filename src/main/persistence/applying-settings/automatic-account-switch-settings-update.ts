@@ -135,7 +135,7 @@ function applyProviderChoices(
   if ('automaticAccountSwitchingByProvider' in updates) {
     const next = { ...current.automaticAccountSwitchingByProvider }
     let changed = false
-    for (const provider of SOFT_USAGE_CAP_PROVIDERS) {
+    for (const provider of AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS) {
       const enabled = patch?.[provider]
       if (typeof enabled !== 'boolean' || enabled === (next[provider] !== false)) {
         continue
