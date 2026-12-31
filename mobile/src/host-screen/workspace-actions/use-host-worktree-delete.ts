@@ -89,6 +89,13 @@ function useUnreachableReport(
   )
 }
 
+const skipHooks = { runHooks: false }
+
+/** Whole-project trust covers later versions too, so it names none. */
+function runApproved(approvedArchiveHash: string | undefined) {
+  return { runHooks: true, ...(approvedArchiveHash ? { approvedArchiveHash } : {}) }
+}
+
 function restoreRow({ hostId, item }: Pick<RowClients, 'hostId'> & { item: Worktree }): void {
   markRowDelete(hostId, item, 'failed')
 }
@@ -253,7 +260,10 @@ export function useHostWorktreeDelete(args: {
         await removeWorktree(
           item,
           clients,
-          { runHooks: decision.kind === 'run', ...waiver },
+          {
+            ...(decision.kind === 'run' ? runApproved(decision.approvedArchiveHash) : skipHooks),
+            ...waiver
+          },
           sameConnection,
           decision.kind === 'run' ? approvedArchiveHash : undefined
         )
@@ -333,7 +343,11 @@ export function useHostWorktreeDelete(args: {
       }
       setArchiveTrustRequest(null)
       // Only the approved script goes ahead: one that is gone must not mean deleting without it.
-      if (decision.kind !== 'run' || !decision.approvedScript || !sameConnection()) {
+      if (
+        decision.kind !== 'run' ||
+        decision.approvedArchiveHash !== approvedArchiveHash ||
+        !sameConnection()
+      ) {
         restoreRow(request)
         const answered = decision.kind !== 'unreachable' && sameConnection()
         const error = answered ? new Error(trustSaveMessage(null)) : undefined
@@ -360,12 +374,13 @@ export function useHostWorktreeDelete(args: {
         }
         return
       }
+      const runOnly = alwaysTrust && !request.prompt.versionOnly ? undefined : approvedArchiveHash
       await removeWorktree(
         request.item,
         request,
-        { runHooks: true, ...request.waiver },
+        { ...runApproved(runOnly), ...request.waiver },
         sameConnection,
-        approvedArchiveHash
+        runOnly
       )
     },
     [

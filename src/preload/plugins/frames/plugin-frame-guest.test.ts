@@ -6,6 +6,7 @@ import {
   PLUGIN_FRAME_IPC_CHANNEL,
   PLUGIN_FRAME_TRANSPORT_GLOBAL
 } from '#shared/plugins/frames/plugin-frame-guest'
+import { parsePluginDeclarativeRender } from '#shared/plugins/declarative/plugin-declarative-messages'
 import {
   createPluginFrameGestureTracker,
   createPluginFrameSendBudget
@@ -76,6 +77,44 @@ describe('plugin frame guest preload', () => {
     expect(PLUGIN_FRAME_TRANSPORT_GLOBAL in runPreload(true, 'image/svg+xml').pageWindow).toBe(
       false
     )
+  })
+})
+
+describe('oversized components panel render', () => {
+  const render = (revision: number, children: number) => ({
+    orca: 1,
+    kind: 'evt',
+    event: 'ui.render',
+    payload: {
+      document: 'doc',
+      revision,
+      tree: {
+        type: 'Stack',
+        children: Array.from({ length: children }, () => ({ type: 'Text', children: ['x'] }))
+      }
+    }
+  })
+
+  it('reaches the host as a refused render, and leaves other traffic alone', () => {
+    const guest = runPreload(true)
+    const { send } = guest.transport()
+    const sent = () => guest.sendToHost.mock.calls.map((call) => call[1])
+
+    send(render(1, 20_000))
+    expect(sent()).toHaveLength(1)
+    expect(parsePluginDeclarativeRender(sent()[0].payload)).toMatchObject({
+      ok: false,
+      document: 'doc',
+      revision: 1
+    })
+
+    send(render(2, 200))
+    expect(sent()[1]).toEqual(render(2, 200))
+    expect(parsePluginDeclarativeRender(sent()[1].payload)).toMatchObject({ ok: true, revision: 2 })
+
+    send({ orca: 1, kind: 'evt', event: 'ui.persist', payload: { big: 'x'.repeat(700_000) } })
+    send({ ...render(3, 1), payload: { ...render(3, 1).payload, document: 'x'.repeat(700_000) } })
+    expect(sent()).toHaveLength(2)
   })
 })
 

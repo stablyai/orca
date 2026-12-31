@@ -115,9 +115,10 @@ function parsedReadThrough(key: string | undefined): AgentJournalCursor | null {
   return epoch && Number.isSafeInteger(sequence) ? { epoch, sequence } : null
 }
 
-// Resumed prompts normally stay with the agent, except for a new agy session or a Claude compaction.
+// Resumed prompts normally stay with the agent, except for a new agy session, or once Claude or Codex
+// compacts.
 function launchMemory(memory: string | null, agent: BotLaunchedRules['agent'], delivered: boolean) {
-  return delivered || agent === 'antigravity' || agent === 'claude'
+  return delivered || agent === 'antigravity' || agent === 'claude' || agent === 'codex'
     ? botMemoryKnown(null, memory)
     : null
 }
@@ -222,7 +223,7 @@ export function openedBotPrompt(
     prior?.context === context &&
     (opened.source === 'opening' ||
       (prior.files.soul === files.soul && prior.files.memory === files.memory))
-  // Claude brings back this launch's files; what turns told the chat before them is unknown.
+  // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
   const returned =
     opened.source === 'opening-or-launch'
       ? { context, files: { ...files, memoryUpdated: true as const, soulUpdated: true as const } }
@@ -265,9 +266,17 @@ export function clearedBotTurnFiles(
   }
 }
 
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. So can
+ *  a compaction, which leaves the chat in the `context` its prompt was confirmed for. */
+export function rewoundBotTurnFiles(
+  entry: BotTurnGiven,
+  held: Held,
+  context?: string
+): Partial<BotTurnGiven> {
+  const sameContext = context !== undefined && entry.prompt?.context === context
+  // `recorded` alone misses a rewind after a turn that broke off: planning that turn already nulled it.
+  const relied = entry.orcaRules.recorded !== null || entry.prompt !== null
+  return held === null && relied && !sameContext
     ? { ...clearedBotTurnFiles(entry), prompt: null, pendingPrompt: null }
     : {}
 }
