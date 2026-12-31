@@ -48,6 +48,7 @@ function keySource(run: GoogleSetupRun, armed: boolean, remoteHost: boolean): Ke
     return {
       kind: 'downloads',
       runId: run.id,
+      mode: run.mode,
       ...(run.projectId ? { projectId: run.projectId } : {})
     }
   }
@@ -55,6 +56,7 @@ function keySource(run: GoogleSetupRun, armed: boolean, remoteHost: boolean): Ke
     return {
       kind: 'downloads',
       runId: run.id,
+      mode: run.mode,
       projectId: run.projectId,
       requireProjectMatch: true
     }
@@ -297,13 +299,13 @@ export function GoogleSetupStepCard({
   newest: boolean
 }): React.JSX.Element {
   const t = useTranslate()
-  // Kept with the chat tab: a step card released mid-answer returns still sending it.
-  const [busy, setBusy, isBusy] = useNativeChatViewGuard(
-    `google-setup-step:${run.id}:${step}`,
-    false
-  )
   const view = googleSetupStepCardView(run, step, newest)
   const { n, total, done, handedBack, acts, ended, takeOver, watching } = view
+  // Kept with the chat tab: a step card released mid-answer returns still sending it. Only the card that acts listens.
+  const [busy, setBusy, isBusy] = useNativeChatViewGuard(
+    acts ? `google-setup-step:${run.id}:${step}` : undefined,
+    false
+  )
   const locked = !acts || busy
   const url = run.mode === 'guide-browser' ? stepUrl(run, step) : null
   const lead = run.steps[step]?.note

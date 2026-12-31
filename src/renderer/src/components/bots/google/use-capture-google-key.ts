@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import type { GoogleSetupFileResult } from '#shared/google/google-setup-ipc-types'
+import type { GoogleSetupRunMode } from '#shared/google/google-setup-run'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { errorMessage } from '#shared/errors/error-message'
 import {
@@ -12,6 +13,7 @@ import {
 export type KeySource = {
   kind: 'downloads'
   runId: string
+  mode: GoogleSetupRunMode
   projectId?: string
   /** When true (remote non-guide-browser setup), ignore keys for other projects instead of shipping them. */
   requireProjectMatch?: boolean
@@ -137,12 +139,14 @@ function subscribeDownloadsWatch(entry: DownloadsEntry): () => void {
 
 type KeyWatchError = { runId: string; message: string } | null
 
-/** Kept with the chat tab: the key step's card shows it while the card that watches is off screen. */
+/** Kept with the chat tab: the key step's card shows it while the card that watches is off screen.
+ *  By mode, so Take over leaves the last one's warning behind. */
 export function useGoogleKeyWatchError(
-  runId: string | undefined
+  runId: string | undefined,
+  mode: GoogleSetupRunMode | undefined
 ): [KeyWatchError, (error: KeyWatchError) => void] {
   return useNativeChatViewState<KeyWatchError>(
-    runId && `google-key-watch-error:${runId}`,
+    runId && `google-key-watch-error:${runId}:${mode}`,
     null,
     KEPT_PROMPT_VIEWS
   )
@@ -153,21 +157,22 @@ export function useCaptureClientKey(
   source: KeySource,
   onClient: (text: string) => Promise<void>
 ): string | null {
-  // Downloads can't be watched here: waiting again would fail at once, so only the file input is left.
-  const [downloadsUnwatchable, setDownloadsUnwatchable] = useState(false)
+  // Downloads can't be watched here: waiting again in this mode would fail at once, so only the file input is left.
+  const [unwatchableMode, setUnwatchableMode] = useState<GoogleSetupRunMode | null>(null)
   const runId = source?.runId
+  const mode = source?.mode
   const projectId = source?.projectId
   const requireProjectMatch = source?.requireProjectMatch
-  const [errorState, keepError] = useGoogleKeyWatchError(runId)
+  const [errorState, keepError] = useGoogleKeyWatchError(runId, mode)
   const setErrorState = useEffectEvent(keepError)
   const accept = useEffectEvent(async (armedRun: string, text: string) => {
     if (runId === armedRun) {
       await onClient(text)
     }
   })
-  const gaveUp = downloadsUnwatchable && !!runId
+  const gaveUp = !!mode && unwatchableMode === mode
   useEffect(() => {
-    if (!runId || gaveUp) {
+    if (!runId || !mode || gaveUp) {
       return undefined
     }
     let live = true
@@ -183,7 +188,7 @@ export function useCaptureClientKey(
           finishInFlightRun(runId)
           // A remote host may still take the key itself.
           setErrorState(requireProjectMatch ? null : { runId, message: result.message })
-          setDownloadsUnwatchable(true)
+          setUnwatchableMode(mode)
           return
         }
         if (!result.ok) {
@@ -208,6 +213,6 @@ export function useCaptureClientKey(
       live = false
       unsubscribe()
     }
-  }, [runId, projectId, requireProjectMatch, gaveUp])
+  }, [runId, mode, projectId, requireProjectMatch, gaveUp])
   return errorState && errorState.runId === runId ? errorState.message : null
 }

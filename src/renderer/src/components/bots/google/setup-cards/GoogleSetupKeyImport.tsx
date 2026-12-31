@@ -39,7 +39,7 @@ export function GoogleSetupKeyImport({
   run: GoogleSetupRun
 }): React.JSX.Element {
   const t = useTranslate()
-  const [watchError] = useGoogleKeyWatchError(run.id)
+  const [watchError] = useGoogleKeyWatchError(run.id, run.mode)
   // The key step card's own guard, so its Done, Take over and imports wait for each other.
   const [busy, setBusy, isBusy] = useNativeChatViewGuard(
     `google-setup-step:${run.id}:client`,
@@ -74,7 +74,8 @@ export function GoogleSetupKeyImport({
   // A bot on another host: its browser's download is there, so that host looks first.
   const file = useGoogleClientFile((text) => saveGoogleSetupKey(bot, text, run), {
     tryHost: () => fromHost(),
-    memoryKey: `key-import:${run.id}`
+    memoryKey: `key-import:${run.id}`,
+    guarded: true
   })
   return (
     <div className="mt-2 text-xs text-muted-foreground">

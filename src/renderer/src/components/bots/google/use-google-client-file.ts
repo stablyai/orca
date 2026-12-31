@@ -33,6 +33,8 @@ export function useGoogleClientFile(
     tryHost?: () => Promise<boolean>
     /** A card in a chat: its import stays busy through the chat's release. */
     memoryKey?: string
+    /** The card keeps its own busy guard, so only the error is kept with the chat. */
+    guarded?: true
   }
 ): {
   busy: boolean
@@ -46,7 +48,9 @@ export function useGoogleClientFile(
   const t = useTranslate()
   // Kept with the chat tab: a card released mid-import returns still importing, or saying why it failed.
   const [busy, setBusy] = useNativeChatViewState(
-    options?.memoryKey === undefined ? undefined : `google-client-file:${options.memoryKey}`,
+    options?.memoryKey === undefined || options.guarded
+      ? undefined
+      : `google-client-file:${options.memoryKey}`,
     false
   )
   const [error, setError] = useNativeChatViewState<string | null>(
