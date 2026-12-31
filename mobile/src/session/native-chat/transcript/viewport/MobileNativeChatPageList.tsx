@@ -353,8 +353,8 @@ export function MobileNativeChatPageList({
     redraw,
     notePlace,
     slide,
-    settleLayout,
-    cancelTopTrip: topTrip.cancel
+    drawAndFetch,
+    topTrip
   })
 
   useMobileNativeChatPageItemJump({
