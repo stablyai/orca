@@ -53,7 +53,8 @@ import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/ag
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
-import type { NativeChatDefaultSettings } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import { menuObservationSettings } from './menu-observation-settings'
+export { menuObservationSettings } from './menu-observation-settings'
 
 /** `detectionTarget` is the workspace's agent-inventory host, resolved by the caller. */
 export function useNewTabAgentMenuRows(
@@ -128,20 +129,21 @@ export function useAgentMenuObservation(
   )
   const {
     settings: hostSettings,
-    nativeChatDefaults,
+    surface: hostSurface,
+    surfacePending,
     pending: preferencesPending
   } = hostPreferences
+  const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
   const settings = menuObservationSettings(
     hostSettings,
-    nativeChatDefaults,
-    options?.useHostSurfaceDefaults === true
+    hostSurface,
+    options?.useHostSurfaceDefaults === true && !local
   )
   useAgentMenuSettingsSubscription(
     hostSettings?.agentLaunchChoices === desktopSettings?.agentLaunchChoices
   )
   useAppStoreKey('settings', (settings) => settings?.customCliAgents)
   const plain = hostChatAnswer(input) === 'no-chats'
-  const local = facts.executionHostId === ExecutionHost.LOCAL_EXECUTION_HOST_ID
   const surfaceChoiceLaunchesFromLocal = local || !options?.useHostSurfaceDefaults
   // Use published host-wide availability when supported; older hosts defer final admission to the launch request.
   const published =
@@ -190,6 +192,7 @@ export function useAgentMenuObservation(
   const loading =
     !unresolvedTarget &&
     (preferencesPending ||
+      (options?.useHostSurfaceDefaults === true && surfacePending) ||
       (detection.detectedIds === null && detectionTarget !== undefined && !inventoryFailed) ||
       (!plain &&
         (capabilityPending ||
@@ -280,11 +283,18 @@ export function useAgentMenuObservation(
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
       const cliMissing =
         target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
+      const launchSettings = surfaceChoiceLaunchesFromLocal
+        ? desktopSettings
+        : surface
+          ? {}
+          : hostSurface.state === 'pending'
+            ? null
+            : settings
       const selection = resolveAgentMenuSelection({
         agent,
         surface,
         preferredSurface,
-        settings: surfaceChoiceLaunchesFromLocal ? desktopSettings : settings,
+        settings: launchSettings,
         executionHostId,
         inventoryReady:
           target === null ||
@@ -311,30 +321,4 @@ export function useAgentMenuObservation(
       return { ...selection, ready: selection.ready && !terminalWaiting, terminalWaiting }
     }
   }
-}
-
-/** New-tab menus follow the target host's surface; other desktop pickers keep this computer's choice. */
-export function menuObservationSettings<
-  T extends {
-    agentDefaultSurface?: NativeChatDefaultSettings['agentDefaultSurface']
-    nativeChatProviders?: NativeChatDefaultSettings['nativeChatProviders']
-  }
->(
-  hostSettings: T | null,
-  hostSurface: NativeChatDefaultSettings | null | undefined,
-  useHostSurface: boolean
-): T | null {
-  if (!useHostSurface || !hostSurface) {
-    return hostSettings
-  }
-  if (!hostSettings) {
-    return null
-  }
-  // Preserve the host's other launch fields while replacing only its surface choice.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: T may carry any other host settings fields; only these two surface fields are overwritten.
-  return {
-    ...hostSettings,
-    agentDefaultSurface: hostSurface.agentDefaultSurface,
-    nativeChatProviders: hostSurface.nativeChatProviders
-  } as T
 }

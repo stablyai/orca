@@ -20,6 +20,7 @@ import {
   acquire,
   snapshotKey,
   cachedSnapshot,
+  cachedHostSurfacePreference,
   effectiveAgentLaunchPreferences,
   isInheritedAgentLaunchPreferences
 } from './host-agent-launch-preferences-resource'
@@ -113,7 +114,7 @@ export async function ensureAgentLaunchPreferences(
   const listener = (): void => {
     if (signal?.aborted || !current(entry)) {
       reject(cancelled())
-    } else if (entry.snapshot !== null) {
+    } else if (entry.snapshot !== null && entry.surface.state !== 'pending') {
       resolve(entry.snapshot)
     }
   }
@@ -178,6 +179,8 @@ export function useHostAgentMenuSettings(
   const key = snapshotKey(environmentId, pairingRevision, runtimeId)
   const effectiveSnapshot = useShallow(() => {
     const snapshot = cachedSnapshot(environmentId, key, 'snapshot')
+    const surface = cachedHostSurfacePreference(environmentId, key)
+    const surfacePending = surface?.state === 'pending'
     const preferences = effectiveAgentLaunchPreferences(
       environmentId ? { environmentId, pairingRevision, runtimeId: runtimeId ?? undefined } : null,
       {
@@ -198,7 +201,9 @@ export function useHostAgentMenuSettings(
       preferences.customCliAgents,
       preferences.nativeChatDefaults,
       snapshot === null,
-      isInheritedAgentLaunchPreferences(preferences)
+      isInheritedAgentLaunchPreferences(preferences),
+      surface?.state,
+      surfacePending
     ] as const
   })
   const [
@@ -211,7 +216,9 @@ export function useHostAgentMenuSettings(
     customCliAgents,
     nativeChatDefaults,
     pending,
-    inherited
+    inherited,
+    ,
+    surfacePending
   ] = useAppViewExternalStore(
     useCallback(
       (listener: () => void) => subscribeHostPreferences(subscription, listener),
@@ -220,11 +227,20 @@ export function useHostAgentMenuSettings(
     () => effectiveSnapshot(undefined),
     () => effectiveSnapshot(undefined)
   )
+  const surface = cachedHostSurfacePreference(environmentId, key)
   if (!environmentId) {
-    return { settings: desktopSettings, pending: false, inherited: false }
+    return {
+      settings: desktopSettings,
+      pending: false,
+      inherited: false,
+      surfacePending: false,
+      surface: { state: 'unavailable' as const }
+    }
   }
   return {
     pending,
+    surfacePending,
+    surface: surface ?? { state: 'unavailable' as const },
     inherited,
     nativeChatDefaults,
     settings: {

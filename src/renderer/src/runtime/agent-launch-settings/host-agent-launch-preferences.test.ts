@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import type * as RuntimeHostStatus from '#shared/remote-runtime/host-status/runtime-host-status'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { menuObservationSettings } from '@/components/agent/launch-menu/menu-observation-settings'
+import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import {
   forgetHostAgentLaunchReads,
   readHostAgentLaunchDefaults
@@ -71,6 +74,72 @@ afterEach(() => {
 })
 
 describe('host agent launch defaults', () => {
+  it('uses a host surface value instead of the desktop surface', () => {
+    const host = { agentDefaultSurface: 'chat' as const, nativeChatProviders: {} }
+
+    expect(
+      menuObservationSettings(
+        host,
+        {
+          state: 'value',
+          value: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+        },
+        true
+      )
+    ).toMatchObject({ agentDefaultSurface: 'terminal', nativeChatProviders: {} })
+  })
+
+  it('does not inherit the desktop surface for no-choice or unavailable hosts', () => {
+    const host = { agentDefaultSurface: 'chat' as const, nativeChatProviders: {} }
+    const selection = (surface: Parameters<typeof menuObservationSettings>[1]) =>
+      menuObservationSettings(host, surface, true)
+
+    expect(selection({ state: 'no-choice' })).toMatchObject({
+      agentDefaultSurface: undefined,
+      nativeChatProviders: undefined
+    })
+    expect(selection({ state: 'unavailable' })).toMatchObject({
+      agentDefaultSurface: undefined,
+      nativeChatProviders: undefined
+    })
+    expect(menuObservationSettings(host, { state: 'unavailable' }, false)).toBe(host)
+  })
+
+  it('waits for a pending default but accepts an explicit surface choice', () => {
+    const pendingDefault = resolveAgentMenuSelection({
+      agent: 'claude',
+      settings: null,
+      executionHostId: toRuntimeExecutionHostId(owner.environmentId),
+      inventoryReady: true,
+      answer: 'yes',
+      chatPending: false,
+      plain: false
+    })
+    const explicitChat = resolveAgentMenuSelection({
+      agent: 'claude',
+      surface: 'chat',
+      settings: {},
+      executionHostId: toRuntimeExecutionHostId(owner.environmentId),
+      inventoryReady: true,
+      answer: 'yes',
+      chatPending: false,
+      plain: false
+    })
+    const terminalFallback = resolveAgentMenuSelection({
+      agent: 'claude',
+      settings: {},
+      executionHostId: toRuntimeExecutionHostId(owner.environmentId),
+      inventoryReady: true,
+      answer: 'yes',
+      chatPending: false,
+      plain: false
+    })
+
+    expect(pendingDefault).toMatchObject({ ready: false })
+    expect(explicitChat).toMatchObject({ ready: true, choice: { route: 'structured-native-chat' } })
+    expect(terminalFallback).toMatchObject({ ready: true, choice: { route: 'terminal-tui' } })
+  })
+
   it('settles a compatibility failure after every launch holder releases', async () => {
     vi.useFakeTimers()
     try {
@@ -94,11 +163,15 @@ describe('host agent launch defaults', () => {
       await vi.advanceTimersByTimeAsync(0)
       rejectCompatibility(new Error('offline'))
       await vi.advanceTimersByTimeAsync(0)
-      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'unavailable' })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({
+        state: 'unavailable'
+      })
 
       const releaseNext = acquire(entry, () => {}, false)
       expect(entry.snapshot).toMatchObject({ disabledTuiAgents: ['codex'] })
-      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'unavailable' })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({
+        state: 'unavailable'
+      })
       releaseNext()
     } finally {
       vi.useRealTimers()
