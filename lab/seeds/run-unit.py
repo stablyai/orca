@@ -24,7 +24,7 @@ home = f"{root}/home-{name}"
 os.makedirs(f"{home}/data")
 env = dict(PATH=os.environ["PATH"], HOME=home, ORCA_USER_DATA=f"{home}/data", ORCA_USER_DATA_PATH=f"{home}/data", ORCA_BACKGROUND_LAUNCH="1", ORCA_TELEMETRY_DISABLED="1", DO_NOT_TRACK="1")
 env |= dict(SEEDS="", FROM=str(unit["start"]), RUNS=str(unit["runs"]), OUTLOG=log, RAWLOG=f"{out}/raw-{name}.jsonl")
-for key in "DUMP OLDAPP SETTLE SMALLWIN CAPS XW WQ DELAY UNMARKED NOSEQ NOEXIT NONOTICE".split():
+for key in "DUMP OLDAPP SETTLE SMALLWIN CAPS XW WQ DELAY UNMARKED NOSEQ NOEXIT NONOTICE SHARD".split():
     env[key] = unit["env"].get(key, "")
 runner = "config/scripts/test-runtime/execution-policy/run-vitest.mjs"
 command = ["timeout", "2400", "node", runner, "run", "--config", "config/vitest.config.ts", test, "--maxWorkers=1"]
