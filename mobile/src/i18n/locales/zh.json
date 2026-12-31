@@ -6617,6 +6617,8 @@
       "loadGitLabTasksFailed": "加载 GitLab 任务失败",
       "loadGitHubTasksFailed": "加载 GitHub 任务失败",
       "loadLinearContextFailed": "加载 Linear 上下文失败",
+      "linearCredentialLocked": "无法解密已保存的 Linear 凭据。请允许访问钥匙串，或重新连接 Linear。",
+      "loadLinearIssuesFailed": "无法加载 Linear 议题。请重试。",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
       "updateIssueSourceFailed": "更新议题源失败",

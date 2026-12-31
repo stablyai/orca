@@ -6693,6 +6693,8 @@
       "loadGitLabTasksFailed": "GitLab-Aufgaben konnten nicht geladen werden",
       "loadGitHubTasksFailed": "GitHub-Aufgaben konnten nicht geladen werden",
       "loadLinearContextFailed": "Linear-Kontext konnte nicht geladen werden",
+      "linearCredentialLocked": "Gespeicherte Linear-Zugangsdaten konnten nicht entschlüsselt werden. Erlaube den Zugriff auf den Schlüsselbund oder verbinde Linear erneut.",
+      "loadLinearIssuesFailed": "Linear-Issues konnten nicht geladen werden. Versuche es erneut.",
       "loadMoreGitHubTasksFailed": "Weitere GitHub-Aufgaben konnten nicht geladen werden",
       "loadTasksFailed": "Aufgaben konnten nicht geladen werden",
       "updateIssueSourceFailed": "Issue-Quelle konnte nicht aktualisiert werden",

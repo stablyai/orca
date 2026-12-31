@@ -6947,6 +6947,8 @@
       "loadGitLabTasksFailed": "Не удалось загрузить задачи GitLab",
       "loadGitHubTasksFailed": "Не удалось загрузить задачи GitHub",
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
+      "linearCredentialLocked": "Не удалось расшифровать сохранённые учётные данные Linear. Разрешите доступ к связке ключей или переподключите Linear.",
+      "loadLinearIssuesFailed": "Не удалось загрузить задачи Linear. Повторите попытку.",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
       "updateIssueSourceFailed": "Не удалось обновить источник задач",

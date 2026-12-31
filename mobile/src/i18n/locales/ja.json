@@ -6686,6 +6686,8 @@
       "loadGitLabTasksFailed": "GitLab タスクの読み込みに失敗しました",
       "loadGitHubTasksFailed": "GitHub タスクの読み込みに失敗しました",
       "loadLinearContextFailed": "Linear コンテキストの読み込みに失敗しました",
+      "linearCredentialLocked": "保存された Linear の認証情報を復号できませんでした。キーチェーンへのアクセスを許可するか、Linear を再接続してください。",
+      "loadLinearIssuesFailed": "Linear の Issue を読み込めませんでした。もう一度お試しください。",
       "loadMoreGitHubTasksFailed": "GitHub タスクの追加読み込みに失敗しました",
       "loadTasksFailed": "タスクの読み込みに失敗しました",
       "updateIssueSourceFailed": "Issue ソースの更新に失敗しました",
