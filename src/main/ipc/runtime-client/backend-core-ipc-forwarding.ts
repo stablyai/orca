@@ -247,6 +247,9 @@ export function createBackendCoreIpcForwarder(
         channel === 'session:patch' ||
         channel === 'session:patch-entries'
       ) {
+        if (result && typeof result === 'object' && 'pendingSavedTabs' in result) {
+          return channel === 'session:patch' ? undefined : result.pendingSavedTabs
+        }
         const status =
           result && typeof result === 'object' && 'status' in result ? result.status : result
         if (unloadedPageIds.size && (status === 'unchanged' || status === 'applied')) {

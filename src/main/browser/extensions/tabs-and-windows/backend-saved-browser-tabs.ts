@@ -47,7 +47,8 @@ export function createBackendSavedBrowserTabs(core: {
     }
     syncing = true
     try {
-      const request = core.watchSavedBrowserTabs(watching).catch(() => {
+      const request = core.watchSavedBrowserTabs(watching)
+      void request.catch(() => {
         if (ready === request) {
           ready = undefined
           resyncing = false

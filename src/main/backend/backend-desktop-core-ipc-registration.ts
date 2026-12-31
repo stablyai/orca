@@ -154,10 +154,23 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       }
       if (req.call === 'watchSavedBrowserTabs') {
         stopWatching?.()
-        stopWatching =
-          !req.watching || !deps.notifyHost
-            ? undefined
-            : watchSavedBrowserTabs(store, deps.notifyHost)
+        stopWatching = undefined
+        if (req.watching) {
+          if (!deps.notifyHost) {
+            throw new Error('Saved browser tab delivery is unavailable.')
+          }
+          const watch = watchSavedBrowserTabs(store, deps.notifyHost)
+          stopWatching = watch.stop
+          try {
+            await watch.ready
+          } catch (error) {
+            if (stopWatching === watch.stop) {
+              stopWatching()
+              stopWatching = undefined
+            }
+            throw error
+          }
+        }
         return true
       }
       if (req.call === 'getBrowserStartupState') {

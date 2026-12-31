@@ -7,6 +7,7 @@ import {
 } from './backend-saved-browser-tabs'
 
 it('retries a refused watch and resyncs once when a close update is missed', async () => {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The watch uses the session only as a map key.
   const session = {} as Electron.Session
   let tabs = {
     w0: [{ id: 't0', sessionPartition: 'p' }],
@@ -17,6 +18,7 @@ it('retries a refused watch and resyncs once when a close update is missed', asy
     t1: [{ id: 'pg1', url: 'https://b.invalid', title: 'B' }]
   }
   let onWrite: ((host: string) => void) | undefined
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The watcher only reads these session fields and subscribes to writes.
   const store = {
     getWorkspaceSessionHostIds: () => ['local'],
     getWorkspaceSession: () => ({ browserTabsByWorktree: tabs, browserPagesByWorkspace: pages }),
@@ -36,7 +38,7 @@ it('retries a refused watch and resyncs once when a close update is missed', asy
         throw new Error('queue full')
       }
       stop?.()
-      stop = !watching
+      const watch = !watching
         ? undefined
         : watchSavedBrowserTabs(store, async (snap) => {
             if (dropNext) {
@@ -45,11 +47,13 @@ it('retries a refused watch and resyncs once when a close update is missed', asy
             }
             acceptSavedBrowserTabs(snap)
           })
+      stop = watch?.stop
+      await watch?.ready
     }
   })
 
   src.connectionChanged(true)
-  await beginSavedBrowserTabLoad(session, 'ext-1')
+  await expect(beginSavedBrowserTabLoad(session, 'ext-1')).rejects.toThrow('queue full')
   expect(watchCalls).toBe(1)
   await beginSavedBrowserTabLoad(session, 'ext-2')
   expect(watchCalls).toBe(2)

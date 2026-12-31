@@ -6,6 +6,7 @@ import type { ElectronRequestFactory } from '../host/electron-client-request-fet
 import { installBackendHttpClient } from './backend-desktop-sync'
 import { createBackendBunRuntime } from './backend-desktop-groups-ipc-registration'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
+import { savedTabsSaveResult } from './backend-saved-browser-tabs'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
 import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
@@ -426,6 +427,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       }
       if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
         const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        const { channel, args } = invoke
+        if (
+          channel === 'session:set' ||
+          channel === 'session:patch' ||
+          channel === 'session:patch-entries'
+        ) {
+          const result = await coreIpcHost.invoke(invoke, signal)
+          return savedTabsSaveResult(store, result, typeof args[1] === 'string' ? args[1] : null)
+        }
         return coreIpcHost.invoke(invoke, signal)
       }
       if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {

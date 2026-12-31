@@ -19,10 +19,21 @@ type HostCache = {
   pages: Record<string, SavedPages>
 }
 
+const pendingByStore = new WeakMap<Store, Map<ExecutionHostId | null, number>>()
+
+// A pending snapshot already reconciles this partition when it reaches the desktop.
+export function savedTabsSaveResult(store: Store, result: unknown, hostId: string | null): unknown {
+  const pending = pendingByStore.get(store)
+  return pending?.has(null) || pending?.has(normalizeExecutionHostId(hostId) ?? 'local')
+    ? { pendingSavedTabs: result }
+    : result
+}
+
 export function watchSavedBrowserTabs(
   store: Store,
   notify: (snapshot: SavedBrowserTabs) => Promise<void>
-): () => void {
+): { ready: Promise<void>; stop: () => void } {
+  const pending = new Map<ExecutionHostId | null, number>()
   const pageCache = new WeakMap<BrowserPage, SavedPages[number]>()
   const projectPage = (p: BrowserPage): SavedPages[number] => {
     let hit = pageCache.get(p)
@@ -44,10 +55,9 @@ export function watchSavedBrowserTabs(
   let seq = 0
   let deliveryFailed = false
 
-  function publish(written: string | null): void {
-    const hostIds = store.getWorkspaceSessionHostIds()
-    if (
-      previous &&
+  function unchanged(hostIds: readonly ExecutionHostId[]): boolean {
+    return (
+      previous !== undefined &&
       !deliveryFailed &&
       previous.length === hostIds.length &&
       previous.every((last, i) => {
@@ -58,7 +68,12 @@ export function watchSavedBrowserTabs(
           last.pagesRef === s.browserPagesByWorkspace
         )
       })
-    ) {
+    )
+  }
+
+  async function publish(written: string | null): Promise<void> {
+    const hostIds = store.getWorkspaceSessionHostIds()
+    if (unchanged(hostIds)) {
       return
     }
     const prevHosts = deliveryFailed ? undefined : previous
@@ -123,17 +138,39 @@ export function watchSavedBrowserTabs(
     if (!full && !hostOrderChanged && !hosts.length) {
       return
     }
-    void notify({
+    const host = normalizeExecutionHostId(written)
+    const revision = ++seq
+    pending.set(host, revision)
+    const delivery = notify({
       op: 'savedBrowserTabs',
-      seq: ++seq,
+      seq: revision,
       full,
-      written: normalizeExecutionHostId(written),
+      written: host,
       ...(hostOrderChanged ? { hostIds } : {}),
       hosts
-    }).catch(() => {
+    })
+    try {
+      await delivery
+    } finally {
+      if (pending.get(host) === revision) {
+        pending.delete(host)
+      }
+    }
+  }
+  const ready = publish(null)
+  const unsubscribe = store.onWorkspaceSessionWritten((written) => {
+    void publish(written).catch(() => {
       deliveryFailed = true
     })
+  })
+  pendingByStore.set(store, pending)
+  return {
+    ready,
+    stop() {
+      unsubscribe()
+      if (pendingByStore.get(store) === pending) {
+        pendingByStore.delete(store)
+      }
+    }
   }
-  publish(null)
-  return store.onWorkspaceSessionWritten(publish)
 }
