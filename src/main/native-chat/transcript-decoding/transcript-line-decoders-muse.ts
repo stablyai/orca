@@ -7,7 +7,7 @@ import {
   type NativeChatBlock,
   type NativeChatMessage
 } from '#shared/native-chat/native-chat-types'
-import { museOrderingMs } from '../../ai-vault/scanners/muse/session-scanner-muse-parser'
+import { museOrderingMs } from '../../ai-vault/scanners/muse/muse-ordering-ms'
 import { parseJsonObject } from '../../ai-vault/parsing/session-json-object'
 import { arrayValue, asRecord } from '../../ai-vault/parsing/session-record-fields'
 import type { NativeChatDecodedLine } from './transcript-decoded-line'
