@@ -45,44 +45,34 @@ function workspaceAndInstallPaths(directory: string) {
   return { install, workspace: installComparisonPath(directory) }
 }
 
-function checkLocation(install: string, workspace: string): void {
+function refuseInsideInstall(install: string, workspace: string): void {
   if (isPathInsideOrEqual(install, workspace)) {
-    throw new Error(
-      "Choose a workspace directory outside Orca's installation folder. Updates replace its contents."
-    )
+    throw new Error('workspace_directory_inside_installation')
   }
 }
 
-// Store writes are synchronous. Keep the spelling check even when the folder cannot be resolved.
-export function assertWorkspaceOutsideInstall(directory: string): void {
-  const paths = workspaceAndInstallPaths(directory)
-  if (paths) {
-    checkLocation(paths.install, paths.workspace)
-  }
-}
-
-export async function assertWorkspaceAliasOutsideInstall(
-  value: string,
-  current: string
+export async function assertWorkspaceOutsideInstall(
+  value: string | undefined,
+  saved: string
 ): Promise<void> {
   const { workspaceDir } = normalizeWorkspaceDirSetting({ workspaceDir: value })
-  if (!workspaceDir || workspaceDir === current) {
+  if (!workspaceDir || workspaceDir === saved) {
     return
   }
   const paths = workspaceAndInstallPaths(workspaceDir)
   if (!paths) {
     return
   }
-  // Match the store guard before a durable write, even if a junction points out of the install.
-  checkLocation(paths.install, paths.workspace)
+  // An update also deletes a junction in the install folder that points out of it.
+  refuseInsideInstall(paths.install, paths.workspace)
   // Never probe UNC or WSL shares to validate a local installation.
   if (paths.workspace.startsWith('\\\\') || paths.install.startsWith('\\\\')) {
     return
   }
-  // Resolve 8.3 names and junctions in the existing parents, even before the leaf is created.
+  // Resolves 8.3 names and junctions, even before the leaf exists.
   const [install, workspace] = await Promise.all([
     resolveCreatePathAlias(paths.install),
     resolveCreatePathAlias(paths.workspace)
   ])
-  checkLocation(install, workspace)
+  refuseInsideInstall(install, workspace)
 }

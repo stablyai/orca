@@ -4,7 +4,6 @@ import React, { useEffect, useId, useRef, useState } from 'react'
 import { FolderOpen } from 'lucide-react'
 import { toast } from 'sonner'
 import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
 import { getHostSettingUpdateFailedMessage } from '../host-scope/use-host-setting'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
@@ -82,13 +81,11 @@ function LocalWorkspaceDirectorySetting({
     }
     try {
       await appStoreActions.updateSettingsOrThrow({ workspaceDir: next })
-    } catch (error) {
+    } catch {
       if (draftValueRef.current === next) {
         setDraft(savedValueRef.current)
       }
-      toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t), {
-        description: readIpcErrorDetail(error)
-      })
+      toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t))
     }
   }
 

@@ -45,7 +45,7 @@ import type {
   RuntimeHostDisplayLabelOverrides
 } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
-import { assertWorkspaceAliasOutsideInstall } from '../../../persistence/applying-settings/workspace-directory-installation'
+import { assertWorkspaceOutsideInstall } from '../../../persistence/applying-settings/workspace-directory-installation'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
@@ -135,8 +135,8 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    if (process.platform === 'win32' && typeof updates.workspaceDir === 'string') {
-      await assertWorkspaceAliasOutsideInstall(
+    if (updates.workspaceDir !== undefined) {
+      await assertWorkspaceOutsideInstall(
         updates.workspaceDir,
         this.store.getSettings().workspaceDir
       )

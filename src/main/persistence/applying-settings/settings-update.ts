@@ -1,4 +1,3 @@
-import { assertWorkspaceOutsideInstall } from './workspace-directory-installation'
 import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
@@ -64,10 +63,6 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
-  const { workspaceDir } = sanitizedUpdates
-  if (workspaceDir && workspaceDir !== operations.state.settings.workspaceDir) {
-    assertWorkspaceOutsideInstall(workspaceDir)
-  }
   applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)

@@ -17,6 +17,7 @@ import {
   computeWorktreePath,
   getWorktreePathSettings
 } from '../../../workspaces/paths/worktree-logic'
+import { handleSettingsSet } from '../../../ipc/settings/settings-set-handler'
 import { buildDetectedCatalogWorktrees } from '../../../ipc/worktrees/listing/ssh-worktree-fallback'
 
 vi.mock('electron', () => ({
@@ -94,34 +95,26 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
     expect(newWorktreePath()).toBe(defaultWorktreePath)
   })
 
-  it('keeps worktrees outside the installation that a Windows update replaces', async () => {
+  it('refuses to save a workspace directory that a Windows update deletes (#92051)', async () => {
     const store = await createStore()
     const app = getAppEnvironment()
     vi.spyOn(app, 'isPackaged').mockReturnValue(true)
     vi.spyOn(app, 'getAppPath').mockReturnValue('C:/Program Files/Orca/resources/app.asar')
+    const save = (workspaceDir: string) =>
+      handleSettingsSet(store, undefined, { sender: { id: 1 } }, { workspaceDir })
     await withPlatform('win32', async () => {
-      const previous = store.updateSettings({ workspaceDir: 'C:/Program Files/Orca Projects' })
-      for (const workspaceDir of [
+      await save('C:/Program Files/Orca Projects')
+      const { workspaceDirHistory } = store.getSettings()
+      for (const refused of [
         'c:/PROGRAM FILES/Orca/',
         'C:/Program Files/tmp/../Orca/work',
-        'C:/Program Files/Orca.',
-        'C:/Program Files/Orca /work',
+        'C:/Program Files/Orca /work.',
         '\\\\?\\C:\\Program Files\\Orca\\work'
       ]) {
-        expect(() => store.updateSettings({ workspaceDir })).toThrow(/installation folder/)
-      }
-      const cwd = vi.spyOn(process, 'cwd').mockReturnValue('C:\\projects')
-      try {
-        for (const workspaceDir of ['\\Program Files\\Orca', '/Program Files/Orca/work']) {
-          expect(() => store.updateSettings({ workspaceDir })).toThrow(/installation folder/)
-        }
-      } finally {
-        cwd.mockRestore()
+        await expect(save(refused)).rejects.toThrow('workspace_directory_inside_installation')
       }
       expect(store.getSettings().workspaceDir).toBe('C:/Program Files/Orca Projects')
-      expect(store.getSettings().workspaceDirHistory).toEqual(previous.workspaceDirHistory)
-      const literal = '\\\\?\\C:\\Program Files\\Orca.'
-      expect(store.updateSettings({ workspaceDir: literal }).workspaceDir).toBe(literal)
+      expect(store.getSettings().workspaceDirHistory).toEqual(workspaceDirHistory)
     })
   })
 

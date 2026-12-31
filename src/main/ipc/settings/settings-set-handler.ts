@@ -9,7 +9,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
-import { assertWorkspaceAliasOutsideInstall } from '../../persistence/applying-settings/workspace-directory-installation'
+import { assertWorkspaceOutsideInstall } from '../../persistence/applying-settings/workspace-directory-installation'
 import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
@@ -73,8 +73,8 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
-  if (process.platform === 'win32' && typeof sanitizedArgs.workspaceDir === 'string') {
-    await assertWorkspaceAliasOutsideInstall(
+  if ('workspaceDir' in sanitizedArgs) {
+    await assertWorkspaceOutsideInstall(
       sanitizedArgs.workspaceDir,
       store.getSettings().workspaceDir
     )

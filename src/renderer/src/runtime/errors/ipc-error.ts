@@ -60,11 +60,6 @@ export function unwrapIpcErrorMessage(
       return t('agentLaunch.opencode.invalidConfig', OPENCODE_MODEL_CONFIG_REFUSAL)
     case OPENCODE_MODEL_TRANSPORT_REFUSAL:
       return t('agentLaunch.opencode.unsupportedLaunch', OPENCODE_MODEL_TRANSPORT_REFUSAL)
-    case "Choose a workspace directory outside Orca's installation folder. Updates replace its contents.":
-      return t(
-        'settings.workspaceDirectory.outsideInstallation',
-        "Choose a workspace directory outside Orca's installation folder. Updates replace its contents."
-      )
     // Folder-link and project-path refusals are English contract text from renderer and main.
     case 'Project path must be an absolute path':
       return t('projectSetup.absolutePath', 'Project path must be an absolute path')

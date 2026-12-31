@@ -1362,9 +1362,6 @@
     "refreshingDetails": "Refreshing check details…"
   },
   "settings": {
-    "workspaceDirectory": {
-      "outsideInstallation": "Choose a workspace directory outside Orca's installation folder. Updates replace its contents."
-    },
     "sidebarSections": {
       "title": "Sidebar sections",
       "hide": "Hide this section",
