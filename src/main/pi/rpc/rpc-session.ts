@@ -198,7 +198,7 @@ export class PiRpcSession {
       () => this.failure,
       this.startupFailure.promise,
       () => this.optionObservations.prepare(),
-      relayed ? this : undefined,
+      this,
       this.isCurrentSession
     )
   }

@@ -13,12 +13,7 @@ import { settleRelayedReplay } from '../../../provider-relay/relayed-provider-re
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piRpcProviderLink, type PiRpcResolvedLaunch } from '../launch/rpc-launch-resolution'
 import { piModelOptionId } from '../options/rpc-model-options'
-import {
-  piRpcIdle,
-  piRpcPromptReplySchema,
-  piRpcStateSchema,
-  type PiRpcState
-} from '../rpc-protocol'
+import { piRpcIdle, piRpcPromptReplySchema, type PiRpcState } from '../rpc-protocol'
 import { piRpcFailureFact } from '../prompts/rpc-provider-failure'
 import type { PiRpcKeptWork, PiRpcSessionDeps } from '../rpc-session-contracts'
 import { decodePiHistoryClaim } from '../history/rpc-history-journal-view'
@@ -122,7 +117,7 @@ type ReattachHooks = {
   assertLive: (signal: AbortSignal) => void
   isCurrent: () => boolean
   wait: <T>(promise: Promise<T>, signal: AbortSignal) => Promise<T>
-  notSignedIn: () => Error
+  readState: (timeoutMs: number) => Promise<PiRpcState>
 }
 
 export async function reattachKeptPiSession(
@@ -156,12 +151,8 @@ export async function reattachKeptPiSession(
     const base = { linkId: randomUUID(), origin: 'resumed' as const, mintedAtFence: input.fence }
     return { link: { ...prev, ...base, observedAt: Date.now() }, reportedOptions: {} }
   }
-  const req = connection.request('get_state', {}, { timeoutMs: REATTACH_GET_STATE_TIMEOUT_MS })
-  const state = piRpcStateSchema.parse(await wait(req, signal))
+  const state = await hooks.readState(REATTACH_GET_STATE_TIMEOUT_MS)
   assertLive(signal)
-  if (state.model?.provider === 'unknown') {
-    throw hooks.notSignedIn()
-  }
   const sameFork = launch.forkFile === state.sessionFile
   relayed.freshOwed ||= sameFork
   const src = sameFork ? { ...launch, forkFile: undefined } : launch

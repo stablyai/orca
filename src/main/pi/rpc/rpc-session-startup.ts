@@ -1,13 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import {
-  providerDiagnostic,
-  withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
-import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import {
@@ -16,6 +11,7 @@ import {
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { piRpcProviderLink, type PiRpcResolvedLaunch } from './launch/rpc-launch-resolution'
 import { piModelOptionId } from './options/rpc-model-options'
+import { recheckPiStartupModel } from './options/rpc-model-readiness'
 import { readPiRpcCommands, readPiRpcSessionOptions } from './options/rpc-options'
 import { piRpcStateSchema, type PiRpcState } from './rpc-protocol'
 import type { PiRpcConnection, PiRpcSessionDeps } from './rpc-session-contracts'
@@ -40,7 +36,7 @@ export class PiRpcSessionStartup {
     private readonly failedCause: () => Error | undefined,
     private readonly failed: Promise<never>,
     private readonly prepareObservation: () => (options: AgentSessionOptionsResult) => boolean,
-    private readonly reattachSession?: PiRpcSession,
+    private readonly session: PiRpcSession,
     private readonly isCurrent: () => boolean = () => true
   ) {}
 
@@ -48,8 +44,8 @@ export class PiRpcSessionStartup {
     launch: PiRpcResolvedLaunch,
     signal: AbortSignal
   ): Promise<StructuredAgentSessionProviderOpenResult> {
-    if (this.reattachSession?.relayed?.reattached) {
-      return reattachKeptPiSession(this.reattachSession, this.deps, launch, signal, {
+    if (this.session.relayed?.reattached) {
+      return reattachKeptPiSession(this.session, this.deps, launch, signal, {
         setState: this.setState,
         setHistoryAnchor: (anchor) => {
           this.historyAnchor = anchor
@@ -57,18 +53,16 @@ export class PiRpcSessionStartup {
         assertLive: (current) => this.assertLive(current),
         isCurrent: () => this.isCurrent(),
         wait: (promise, current) => this.wait(promise, current),
-        notSignedIn: () => this.notSignedIn()
+        readState: (timeoutMs) => this.readOpeningState(signal, timeoutMs)
       })
     }
-    const answer = await this.wait(
-      this.connection.request('get_state', {}, { timeoutMs: null }),
-      signal
+    const fresh = this.resolvesConfig && !launch.previous && !launch.replacement
+    const state = await this.readOpeningState(
+      signal,
+      null,
+      fresh ? this.input.options?.model : undefined
     )
     this.assertLive(signal)
-    const state = piRpcStateSchema.parse(answer)
-    if (state.model?.provider === 'unknown') {
-      throw this.notSignedIn()
-    }
     const link = piRpcProviderLink(
       launch,
       state.sessionFile,
@@ -110,7 +104,7 @@ export class PiRpcSessionStartup {
   }
 
   reportAfterOpen(generation: string, opening: AgentSessionOptionsResult['current']): void {
-    if (this.reattachSession?.endedBeforeAcquire) {
+    if (this.session.endedBeforeAcquire) {
       return
     }
     void this.readAfterOpen(generation, opening).catch((error: unknown) =>
@@ -202,13 +196,23 @@ export class PiRpcSessionStartup {
     return waitForPromiseWithSignal(Promise.race([promise, this.failed]), signal)
   }
 
-  private notSignedIn(): AgentSessionAcquisitionRefusal {
-    return withProviderDiagnostic(
-      new AgentSessionAcquisitionRefusal(
-        'Pi has no authenticated model provider available.',
-        'notSignedIn'
+  private async readOpeningState(
+    signal: AbortSignal,
+    timeoutMs: number | null,
+    requestedModel?: string
+  ): Promise<PiRpcState> {
+    const answer = await this.wait(this.connection.request('get_state', {}, { timeoutMs }), signal)
+    this.assertLive(signal)
+    const state = piRpcStateSchema.parse(answer)
+    // A normal start never waits for model discovery.
+    if (state.model?.provider !== 'unknown') {
+      return state
+    }
+    return this.wait(
+      recheckPiStartupModel(this.session, state, signal, requestedModel, () =>
+        this.assertLive(signal)
       ),
-      providerDiagnostic('Pi has no authenticated model provider available.', 'person')
+      signal
     )
   }
 
