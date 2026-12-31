@@ -8,7 +8,7 @@ import {
   withProgrammaticContentSync
 } from './monaco-programmatic-sync'
 
-export type MonacoContentSyncBridge = {
+type MonacoContentSyncBridge = {
   contentRef: MutableRefObject<string>
   lastSyncedContentRef: MutableRefObject<string>
   contentSyncModeRef: MutableRefObject<MonacoContentSyncMode>

@@ -12,7 +12,7 @@ import {
   processlessLeavesById
 } from './incremental-window-graph-leaves'
 
-export type SleptLeafHandlesHost = {
+type SleptLeafHandlesHost = {
   readonly identity: TerminalIdentitySource
   readonly runtimeId: string
   /** The hook status rows of one pane. */

@@ -1,8 +1,8 @@
 // Tracks per-worktree external row input changes (view reports, held rows, meta instanceId)
 // and live browser guest presence for MainOwnedSessionRows.
 
-import { KeyedChangeJournal } from '../../../../shared/collections/keyed-change-journal'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type {
   StateWriteOptions,
   WorktreeMetaWriteListener

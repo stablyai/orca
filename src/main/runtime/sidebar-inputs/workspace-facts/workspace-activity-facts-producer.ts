@@ -3,10 +3,10 @@ import {
   AGENT_STATUS_STALE_AFTER_MS,
   isFreshNonDoneAgentStatus,
   agentStatusEvidenceObservedAt
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 
-import { resolveAgentStatusWorktreeId } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
+import { resolveAgentStatusWorktreeId } from '#shared/agent-status/identity/agent-status-worktree-attribution'
 import {
   IDLE_WORKSPACE_ACTIVITY,
   isIdleWorkspaceActivity,
@@ -16,7 +16,7 @@ import {
   type LiveAgentWorktreeStatus,
   type WorkspaceActivityFacts,
   type WorkspaceActivityFactsSnapshot
-} from '../../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+} from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 import type { AgentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import type { SidebarClock } from '../sidebar-clock'
 import { isOwnerFiled } from '../../terminal/records/pty-audience'
@@ -33,7 +33,12 @@ export type AgentStatusStoreView = Pick<
 > &
   /** The hook server's enriched rows, which main's generated titles follow, and where its rows are
    *  filed (`hookRowWorkspace`). */
-  Partial<Pick<AgentHookServer, 'subscribeEnrichedStatus' | 'setHookRowWorkspace'>>
+  Partial<
+    Pick<
+      AgentHookServer,
+      'subscribeEnrichedStatus' | 'subscribeStatusRowEnds' | 'setHookRowWorkspace'
+    >
+  >
 
 const AGENT_FRESHNESS_DEADLINE = 'agent-freshness'
 

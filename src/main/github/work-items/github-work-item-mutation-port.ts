@@ -1,6 +1,6 @@
 import type { GitHubWorkItemMutation } from '../../ipc/source-control/github-work-item-mutation-events'
 
-export type GitHubWorkItemMutationBroadcaster = (
+type GitHubWorkItemMutationBroadcaster = (
   payload: GitHubWorkItemMutation,
   senderId?: number
 ) => void

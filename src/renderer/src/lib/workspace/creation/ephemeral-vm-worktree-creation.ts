@@ -1,3 +1,4 @@
+import { isPendingCreationInFront } from '@/lib/workspace/creation/worktree-creation-surface'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { prepareEphemeralVmWorkspaceTarget } from '@/runtime/ephemeral-vm/ephemeral-vm-workspace-target'
@@ -6,8 +7,8 @@ import {
   getProjectIdentityKey,
   isRepoKeyedProjectId,
   isProjectRemoteIdentityPending
-} from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
 import { translate } from '@/i18n/i18n'
 import { cleanupFailedEphemeralVmWorkspace } from '@/runtime/ephemeral-vm/ephemeral-vm-failed-create-cleanup'
 import { gateVmCreateOnEnvironmentCheck } from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check'
@@ -138,7 +139,7 @@ async function prepareEphemeralVmRecipeRequest(
       status: 'error',
       error: preparedTarget.error
     })
-    if (useAppStore.getState().activePendingCreationId !== creationId) {
+    if (!isPendingCreationInFront(useAppStore.getState(), creationId)) {
       toast.error(preparedTarget.error)
     }
     return null
@@ -154,6 +155,7 @@ async function prepareEphemeralVmRecipeRequest(
   }
   const preparedRequest: WorktreeCreationRequest = {
     ...request,
+    ephemeralVmRecipe: activeRecipe,
     repoId: preparedTarget.setup.repo.id,
     ...(preparedTarget.checkoutMode === 'provisioned-root'
       ? { baseBranch: request.baseBranch, compareBaseRef: request.compareBaseRef }
@@ -269,7 +271,7 @@ export async function cleanupEphemeralVmRuntimeForFailedCreate(
   settleVmCreateCheckoutAfterCleanup(creationId, cleanedUp)
 }
 
-export function getProvisionedRootSparseCheckoutError(): string {
+function getProvisionedRootSparseCheckoutError(): string {
   return translate(
     'auto.lib.ephemeralVmWorktreeCreation.sparseCheckoutUnsupported',
     'Provisioned-root recipes do not support sparse checkout.'

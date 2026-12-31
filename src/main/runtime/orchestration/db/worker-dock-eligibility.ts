@@ -1,5 +1,5 @@
-import { WORKER_DOCK_FAILURE_LIMIT } from '../../../../shared/orchestration/dock/worker-dock'
-import { CANCELLED_TASK_RESULT } from '../../../../shared/orchestration/orchestration-task-cancellation'
+import { WORKER_DOCK_FAILURE_LIMIT } from '#shared/orchestration/dock/worker-dock'
+import { CANCELLED_TASK_RESULT } from '#shared/orchestration/orchestration-task-cancellation'
 
 // A person closing a worker's terminal or chat is not a failure: the dispatch stays failed with
 // operator_close so its coordinator still learns of it, but the dock reads it like a stop.

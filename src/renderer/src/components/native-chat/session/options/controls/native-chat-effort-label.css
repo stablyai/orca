@@ -13,6 +13,8 @@
 }
 [data-effort-dial] > span:first-child {
   animation-name: effort-out;
+  /* Keeps the old label hidden until React removes it, a frame after the roll ends. */
+  animation-fill-mode: forwards;
 }
 @keyframes effort-in {
   from {

@@ -50,7 +50,7 @@ const ROWS: readonly (readonly (PadKey | null)[])[] = [
 const EDGE = spacing.sm
 
 /** Clamps a placement so the whole pad stays over the terminal, between the screen sides. */
-export function clampDirectionPadPlacement(
+function clampDirectionPadPlacement(
   left: number,
   bottom: number,
   width: number,

@@ -21,13 +21,17 @@ import {
   getBrowserWorkspaceActionAvailability,
   getWorkspaceScopedActionAvailability
 } from './quick-action-context'
+import { returnToTerminalView } from '@/components/app-rail/app-rail-navigation'
+import { leaveSettingsThen } from '@/components/settings/page/settings-leave-guard'
+import { isModalShownBehindPalette } from '@/lib/overlay-interaction/visible-overlay'
+import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getAppQuickActions } from './app-quick-actions'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
-export type CmdJQuickActionRunResult =
+type CmdJQuickActionRunResult =
   | { status: 'ok' }
   | {
       status: 'unavailable'
@@ -60,6 +64,26 @@ function currentWorkspaceActionAvailability(
   return getCurrentWorkspaceActionAvailability(ctx)
 }
 
+/** A tab opened behind another page looks like nothing happened; Settings asks about unsaved text first. */
+async function runInWorkspaceView(run: () => void | Promise<void>): Promise<void> {
+  // Leaving the page would drop what its open dialog holds unsaved.
+  if (useAppStore.getState().activeView !== 'terminal' && isModalShownBehindPalette()) {
+    await run()
+    return
+  }
+  let shown = false
+  await leaveSettingsThen(
+    () => useAppStore.getState().activeView === 'settings',
+    () => {
+      returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+      shown = true
+    }
+  )
+  if (shown) {
+    await run()
+  }
+}
+
 export async function runWorkspaceAction(
   ctx: CmdJQuickActionContext,
   run: (groupId: string) => Promise<void>
@@ -68,10 +92,11 @@ export async function runWorkspaceAction(
   if (!availability.available) {
     return { status: 'unavailable', reason: availability.reason }
   }
-  if (!ctx.activeGroupId) {
+  const groupId = ctx.activeGroupId
+  if (!groupId) {
     return { status: 'unavailable', reason: 'no-active-group' }
   }
-  await run(ctx.activeGroupId)
+  await runInWorkspaceView(() => run(groupId))
   return { status: 'ok' }
 }
 
@@ -100,10 +125,11 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
         ? { available: true }
         : { available: false, reason: 'no-active-workspace' },
     run: async (ctx) => {
-      if (!ctx.activeWorktreeId || pullRequestTabScope(ctx.activeWorktreeId) === null) {
+      const worktreeId = ctx.activeWorktreeId
+      if (!worktreeId || pullRequestTabScope(worktreeId) === null) {
         return { status: 'unavailable', reason: 'no-active-workspace' }
       }
-      openPullRequestTab(ctx.activeWorktreeId)
+      await runInWorkspaceView(() => void openPullRequestTab(worktreeId))
       return { status: 'ok' }
     }
   },
@@ -119,10 +145,11 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
         ? { available: true }
         : { available: false, reason: 'loading' },
     run: async (ctx) => {
-      if (!ctx.activeWorktreeId || gitGraphSupport(ctx.activeWorktreeId) !== true) {
+      const worktreeId = ctx.activeWorktreeId
+      if (!worktreeId || gitGraphSupport(worktreeId) !== true) {
         return { status: 'unavailable', reason: 'loading' }
       }
-      await openGitGraph(ctx.activeWorktreeId)
+      await runInWorkspaceView(() => openGitGraph(worktreeId))
       return { status: 'ok' }
     }
   },

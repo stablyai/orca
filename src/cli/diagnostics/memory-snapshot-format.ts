@@ -1,10 +1,11 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type {
   MemorySnapshot,
   UsageValues,
   WorktreeMemory
-} from '../../shared/diagnostics/process-stats-types'
+} from '#shared/diagnostics/process-stats-types'
 
-export function formatMemorySnapshot(snapshot: MemorySnapshot): string {
+export function formatMemorySnapshot(snapshot: RpcResultByMethod['diagnostics.memory']): string {
   const topWorktrees = [...snapshot.worktrees].sort((a, b) => b.memory - a.memory).slice(0, 10)
   const hostAvailable = snapshot.host.availableMemory ?? snapshot.host.freeMemory
   const hostAvailableSource = snapshot.host.availableMemorySource ?? 'free-memory'
@@ -78,7 +79,7 @@ function formatUsageLine(name: string, usage: UsageValues, sessionCount: number)
 }
 
 // Missing commit fields mean unknown usage, not zero.
-function formatCommitLines(snapshot: MemorySnapshot): string[] {
+function formatCommitLines(snapshot: RpcResultByMethod['diagnostics.memory']): string[] {
   if (typeof snapshot.totalPrivateMemory !== 'number') {
     return []
   }
@@ -98,7 +99,9 @@ function formatCpu(cpu: number): string {
   return `${cpu.toFixed(1)}%`
 }
 
-function formatProcessMemoryMetric(metric: MemorySnapshot['processMemoryMetric']): string {
+function formatProcessMemoryMetric(
+  metric: MemorySnapshot['processMemoryMetric'] | undefined
+): string {
   if (metric === 'footprint') {
     return 'summed memory footprint (Activity Monitor); includes graphics memory'
   }

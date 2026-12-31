@@ -6,7 +6,7 @@ import { useDaemonActions } from '../../shared/useDaemonActions'
 import type { UnifiedSessionRow } from './workspace-attribution/resource-usage-merge-types'
 import type { ResourceSessionBindingInputs } from './workspace-attribution/resource-session-bindings'
 import type { SortOption } from './popover/resource-usage-resource-tree'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { useResourceUsageOpenSlices } from './resource-usage-open-slices'
 import {
   resolveResourceUsageSpaceScanReady,
@@ -15,7 +15,7 @@ import {
 import { useResourceSessionInventory } from './inventory/use-resource-session-inventory'
 import { useResourceUsageActions } from './session-actions/use-resource-usage-actions'
 import { useResourceUsageDerivedModel } from './use-resource-usage-derived-model'
-import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { useResourceShownMachine } from './use-resource-shown-machine'
 
 import { useResourceViewVisible } from './use-resource-view-visible'
@@ -26,6 +26,7 @@ import { trackResourceManagerOpen } from './resource-manager-open-request'
 import { appStoreActions } from '@/store/actions'
 
 let lastSelectedResourceTab: 'resources' | 'ptys' | 'cleanup' = 'resources'
+let lastMachineOpened = false
 
 const NO_SESSIONS: readonly PtyListedSession[] = []
 
@@ -52,15 +53,20 @@ export function useResourceUsageStatusController() {
       setSelectedTabState(tab)
     }
   }
+  const [machineOpened, setMachineOpenedState] = useState(lastMachineOpened)
+  const setMachineOpened = (opened: boolean): void => {
+    lastMachineOpened = opened
+    setMachineOpenedState(opened)
+  }
   const windowVisible = useResourceViewVisible()
   const tabActive = windowVisible && open
   const resourceViewActive = tabActive && selectedTab === 'resources'
-  const shown = useResourceShownMachine(tabActive, resourceViewActive)
-  const { serverEnvironmentId } = shown
+  const shown = useResourceShownMachine(tabActive, resourceViewActive, machineOpened)
+  const { serverEnvironmentId, machineViewActive } = shown
   const ptyViewActive = tabActive && selectedTab === 'ptys' && !serverEnvironmentId
   const cleanupViewActive = tabActive && selectedTab === 'cleanup' && !serverEnvironmentId
-  const viewActive = resourceViewActive || ptyViewActive
-  const localResourcesActive = resourceViewActive && !serverEnvironmentId
+  const viewActive = machineViewActive || ptyViewActive
+  const localResourcesActive = machineViewActive && !serverEnvironmentId
   const bindingsActive = resourceViewActive || ptyViewActive || cleanupViewActive
   const fetchSnapshot = useResourceMemorySnapshot(localResourcesActive)
   const localPtyInventory = useResourceSessionInventory(workspaceSessionReady, ptyViewActive, true)
@@ -78,7 +84,11 @@ export function useResourceUsageStatusController() {
     clearSessionsError,
     removeSession,
     removeSessions
-  } = useResourceSessionInventory(workspaceSessionReady, localResourcesActive || cleanupViewActive)
+  } = useResourceSessionInventory(
+    workspaceSessionReady,
+    // The machine list keeps the Cleanup tab's orphan count current too.
+    (resourceViewActive && !serverEnvironmentId) || cleanupViewActive
+  )
   const sessions = sessionInventory.sessions
   const [killConfirm, setKillConfirm] = useState<UnifiedSessionRow | null>(null)
   const [killing, setKilling] = useState(false)
@@ -195,7 +205,7 @@ export function useResourceUsageStatusController() {
   const spaceScanReady = nextSpaceScanSnapshot.ready
 
   const derived = useResourceUsageDerivedModel({
-    open: resourceViewActive,
+    open: machineViewActive,
     orphansActive: tabActive,
     resourceSnapshot: shownSnapshot,
     serverHostId: shown.serverHostId,
@@ -241,6 +251,7 @@ export function useResourceUsageStatusController() {
     setOpen,
     selectedTab,
     setSelectedTab,
+    setMachineOpened,
     ptyViewActive,
     resourceViewActive,
     localPtyInventory,
@@ -254,6 +265,7 @@ export function useResourceUsageStatusController() {
     projectGroups,
     allWorktrees,
     ...shown,
+    machineListShown: selectedTab === 'resources' && shown.showsMachineList,
     refreshResources: () => {
       if (serverEnvironmentId) {
         shown.refreshServer()

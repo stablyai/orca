@@ -8,7 +8,7 @@ import { MailWakeAttempts } from './mail-wake-attempts'
 import { MailWakeInvocations } from './mail-wake-invocations'
 import type { SleptMailRecord } from './mail-wake-obligation'
 
-export type MailWakeLaunchesHost = {
+type MailWakeLaunchesHost = {
   getDb(): OrchestrationDb | null
   getPty(paneKey: string): RuntimePtyWorktreeRecord | null
   isGraphReady(): boolean

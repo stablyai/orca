@@ -120,7 +120,12 @@ export type TerminalInit = {
   // The host snapshot's proven Kitty keyboard flags, unvalidated.
   kittyFlags?: unknown
   frame: TerminalFrame | null
+  // Only an in-process document calls it: once this screen is the one drawn, and never when a newer init took its place.
+  onShown?: () => void
 }
+
+/** One screen of a terminal, as text a terminal of that size draws again. */
+export type TerminalScreenRows = { cols: number; rows: number; data: string }
 
 export type TerminalWebViewHandle = {
   // iOS can preserve the view but lose document state; await liveness before foreground replay.
@@ -128,12 +133,15 @@ export type TerminalWebViewHandle = {
   write: (data: string) => void
   // Only an in-process document has it: `onParsed` runs once xterm has parsed `data`, or once the write is discarded.
   writeWithParseAck?: (data: string, onParsed: () => void) => void
+  // Only an in-process document has it: what the terminal shows now, or null with nothing drawn.
+  screenRows?: () => TerminalScreenRows | null
   init: (init: TerminalInit) => void
   resize: (cols: number, rows: number, frame: TerminalFrame | null) => void
   // Rewrap local scrollback after PTY width changes; alternate screens use full repaints instead.
   reflow: (cols: number, rows: number, frame: TerminalFrame | null) => void
   clear: () => void
   scrollToBottom: () => void
+  stopScroll: () => void
   fitDimensions: (frame: TerminalFrame) => TerminalFitDimensions | null
   /** The last cell box the document measured, at the text scale it names. */
   measuredCellBox: () => TerminalCellBox | null

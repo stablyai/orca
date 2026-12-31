@@ -1,5 +1,5 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+import { orchestrationSkillRecoveryData } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -9,7 +9,7 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { currentCoordinatorAddress } from './displaced-coordinator'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDeclaredCallerParty } from '../../../../orchestration/addressing/orchestration-party'
 import {
   findCallerWorkerDispatches,
@@ -39,7 +39,8 @@ export function assertCallerHandleMatchesEvidence(
   if (!callerEvidence) {
     return
   }
-  const attested = runtime.verifyOrchestrationCompatibilityCaller(callerEvidence)
+  const attested =
+    runtime.parts.orchestration.verifyOrchestrationCompatibilityCaller(callerEvidence)
   if (attested && attested.terminalHandle !== callerTerminalHandle) {
     throw new OrchestrationError(
       'consumer_fenced',
@@ -61,7 +62,10 @@ export function orchestrationCallerIdentity(
   if (caller.session) {
     return caller.session
   }
-  const party = resolveDeclaredCallerParty(caller.handle, runtime.getOrchestrationDb())
+  const party = resolveDeclaredCallerParty(
+    caller.handle,
+    runtime.parts.orchestration.getOrchestrationDb()
+  )
   return { ...party, paneKey: caller.paneKey ?? null }
 }
 
@@ -99,7 +103,7 @@ export function resolveOrchestrationCaller(
       params.callerSession === undefined
         ? params.callerAuthority?.terminalHandle === params.callerTerminalHandle
           ? params.callerAuthority.paneKey
-          : runtime.getTerminalPaneKey(params.callerTerminalHandle)
+          : runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle)
         : undefined
   })
   if (!hasRunBindingKey(caller)) {
@@ -150,7 +154,7 @@ function unboundCallerError(
 
 // Why: task and gate mutations must share one Run-binding rule.
 export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopeParams): RunRow {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const explicit = params.runId ? db.runs.getRun(params.runId) : undefined
   if (params.runId && (!explicit || explicit.legacy === 1)) {
     throw new OrchestrationError('run_not_found', `Run ${params.runId} was not found.`)
@@ -175,7 +179,8 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
     session: params.callerSession,
     paneKey:
       params.callerSession === undefined
-        ? (params.callerPaneKey ?? runtime.getTerminalPaneKey(params.callerTerminalHandle))
+        ? (params.callerPaneKey ??
+          runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle))
         : undefined
   })
   if (!hasRunBindingKey(caller)) {

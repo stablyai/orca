@@ -11,6 +11,7 @@ import {
   type MailSourceMessage,
   type StructuredMailProvenanceCache
 } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import type { RuntimeOrchestrationSenderNames } from '../../../../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import { conversationMailReadAudience } from '../../../../../external-conversations/external-conversation-turn-state'
@@ -21,7 +22,7 @@ export type AudienceMetaRow = MailSourceMessage & MailQueuePosition
 
 // Lightweight metadata columns only: never copy `body` or `subject` while classifying audience.
 export const AUDIENCE_META_COLUMNS =
-  'id, sequence, priority, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id'
+  'id, sequence, priority, from_handle, run_id, type, payload, answer_sender_snapshot, created_at, thread_id, reply_to'
 
 /** Audience scope for unread mail checks from a chat bound to an external conversation; null when
  *  no audience split applies (unbound chats, terminal agents, or a bot's shared Chat in an Orca turn). */
@@ -32,7 +33,7 @@ export function resolveCheckMailAudience(
   if (!sessionId) {
     return null
   }
-  const seam = runtime.getExternalConversationSeam()
+  const seam = runtime.parts.bots.getExternalConversationSeam()
   if (!seam) {
     return null
   }
@@ -48,7 +49,7 @@ type AudienceMailbox = {
   db: OrchestrationDb
   mailboxHandle: string
   sessionId: string
-  senderSnapshot: ReturnType<OrcaRuntimeService['orchestrationSenderNames']['snapshotReader']>
+  senderSnapshot: ReturnType<RuntimeOrchestrationSenderNames['snapshotReader']>
   provenanceCache: StructuredMailProvenanceCache
 }
 

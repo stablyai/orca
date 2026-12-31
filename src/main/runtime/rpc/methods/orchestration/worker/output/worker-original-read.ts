@@ -1,10 +1,11 @@
+import { liveCodexRolloutPath } from '../../../../../../codex/history/resume/codex-rollout-layout'
 import { wslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type {
   OrchestrationWorkerReadResult,
   OrchestrationWorkerReadSource
-} from '../../../../../../../shared/orchestration/workers/orchestration-worker-output'
-import type { PtyLivenessVerdict } from '../../../../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
-import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../../../shared/orchestration/orchestration-session-caller-codes'
+} from '#shared/orchestration/workers/orchestration-worker-output'
+import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '#shared/orchestration/orchestration-session-caller-codes'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../orchestration/orchestration-error'
 import type {
@@ -97,7 +98,7 @@ async function readReleasedTranscript(
     reference.processIncarnation ?? '',
     agent,
     sessionId,
-    transcript.filePath,
+    liveCodexRolloutPath(transcript.filePath),
     transcript.sourceFingerprint
   ])
   if (cursor && cursor.sourceIdentity !== sourceIdentity) {

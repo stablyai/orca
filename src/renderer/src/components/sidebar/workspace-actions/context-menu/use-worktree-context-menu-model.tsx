@@ -2,7 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import {
+  isThreadHomeWorktree,
+  isThreadWorktree
+} from '#shared/folder-workspaces/thread-home-worktree'
 import { useContextWorkspaceStatuses } from '../../workspace-status/presentation/use-workspace-board-statuses'
 import { useWorktreeMenuData } from './use-worktree-menu-data'
 import { useMenuLineageParent } from './use-menu-lineage-parent'
@@ -10,7 +14,7 @@ import {
   hasSleepableWorkspaceActivity,
   useWorkspaceLineageMenuActions
 } from './workspace-lineage-menu-actions'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import {
   getSharedWorkspaceStatus,
@@ -31,6 +35,8 @@ import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-a
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+
+const EMPTY_WORKSPACE_STATUSES: readonly WorkspaceStatusDefinition[] = []
 
 export type WorktreeContextMenuProps = {
   worktree: Worktree
@@ -107,8 +113,18 @@ export function useWorktreeContextMenuModel({
   const scopeRef = useRef<HTMLDivElement>(null)
   const contextMenuOpenedAtRef = useRef<number | null>(null)
   const activeContextWorktrees = menuOpen ? contextWorktrees : effectiveSelectedWorktrees
-  const { workspaceStatuses, statusesForWorktree } =
-    useContextWorkspaceStatuses(activeContextWorktrees)
+  const statusAssignableWorktrees = useMemo(
+    () => activeContextWorktrees.filter((item) => !isThreadHomeWorktree(item)),
+    [activeContextWorktrees]
+  )
+  const threadWorktrees = useMemo(
+    () => (activeContextWorktrees.every(isThreadWorktree) ? activeContextWorktrees : []),
+    [activeContextWorktrees]
+  )
+  const { workspaceStatuses: rawWorkspaceStatuses, statusesForWorktree } =
+    useContextWorkspaceStatuses(statusAssignableWorktrees)
+  const workspaceStatuses =
+    statusAssignableWorktrees.length > 0 ? rawWorkspaceStatuses : EMPTY_WORKSPACE_STATUSES
   const isMultiContext = activeContextWorktrees.length > 1
   const workspaceScope = parseWorkspaceKey(worktree.id)
   const folderWorkspaceId =
@@ -159,8 +175,8 @@ export function useWorktreeContextMenuModel({
   )
   const contextDeletePending = isMultiContext ? deletingContext : deletingSubtree
   const contextWorkspaceStatus = useMemo(
-    () => getSharedWorkspaceStatus(activeContextWorktrees, statusesForWorktree),
-    [activeContextWorktrees, statusesForWorktree]
+    () => getSharedWorkspaceStatus(statusAssignableWorktrees, statusesForWorktree),
+    [statusAssignableWorktrees, statusesForWorktree]
   )
   const batchDeleteWorktrees = useMemo(
     () =>
@@ -289,6 +305,7 @@ export function useWorktreeContextMenuModel({
     showsUnread,
     sleepableWorktrees,
     subtreeSleepableWorktrees,
+    threadWorktrees,
     statusesForWorktree,
     updateWorktreeMeta,
     validParent,
@@ -348,6 +365,7 @@ export function useWorktreeContextMenuModel({
     createGroupDialogOpen,
     cyclicLineageIds,
     deleteLabel,
+    threadDeleteCount: threadWorktrees.length,
     deletingContext,
     deletingSubtree,
     developerMenuRevealed,

@@ -152,7 +152,7 @@ export function skillDeleteBlockedLines(plan: SkillDeletePlan): string[] {
   )
 }
 
-export type SkillDeleteResultLine = { key: string; label: string }
+type SkillDeleteResultLine = { key: string; label: string }
 
 /** Keep non-deleted results as persistent reason lines so users can act after a toast would disappear. */
 export function skillDeleteResultLines(

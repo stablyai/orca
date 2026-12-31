@@ -33,7 +33,7 @@ function markStartupSettled(): void {
   if (isHostShuttingDown()) {
     return
   }
-  state.core.runtime?.noteAgentLaunchStartupSettled()
+  state.core.runtime?.parts.host.noteAgentLaunchStartupSettled()
 }
 
 function warmLater(): void {

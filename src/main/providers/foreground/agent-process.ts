@@ -187,7 +187,7 @@ export async function resolveAgentForegroundProcessWithAvailability(
   }
 }
 
-export function resolveAgentForegroundProcessFromPs(
+function resolveAgentForegroundProcessFromPs(
   rows: readonly ProcessTableRow[],
   shellPid: number
 ): string | null {

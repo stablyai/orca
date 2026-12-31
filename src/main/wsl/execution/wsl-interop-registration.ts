@@ -1,6 +1,6 @@
 /** WSL <3.0.1 systemd distro stops wipe VM-wide binfmt entries, breaking Windows-binary exec in other distros. One shared-registry repair restores all (microsoft/WSL#13885). */
 
-export type WslInteropProbeResult =
+type WslInteropProbeResult =
   | { state: 'present' }
   /** binfmt_misc is not mounted, so there is nothing Orca can safely restore. */
   | { state: 'unmounted' }
@@ -62,7 +62,7 @@ export function parseWslInteropRepairOutput(stdout: string): 'present' | 'repair
 const FALSE_VALUES = new Set(['false', '0', 'no', 'off'])
 
 /** True when /etc/wsl.conf sets `[interop] enabled = false`. */
-export function isWslConfInteropDisabled(conf: string): boolean {
+function isWslConfInteropDisabled(conf: string): boolean {
   let section = ''
   let disabled = false
   for (const rawLine of conf.split(/\r?\n/)) {

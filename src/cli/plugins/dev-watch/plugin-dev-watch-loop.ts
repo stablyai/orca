@@ -35,7 +35,7 @@ export type PluginDevWatchHost = {
   shot?: PluginDevWatchShotHost
 }
 
-export type PluginDevWatchDeps = {
+type PluginDevWatchDeps = {
   host: PluginDevWatchHost
   emit(event: PluginDevWatchEvent): void
   /** Resolves after `ms`, or as soon as `signal` aborts. */
@@ -50,7 +50,7 @@ export type PluginDevWatchDeps = {
 
 // Why these rates: logs feel live at 500 ms, and the plugin list (a projection of every plugin) is
 // heavier, so it is read once a second.
-export const PLUGIN_DEV_WATCH_POLL_MS = 500
+const PLUGIN_DEV_WATCH_POLL_MS = 500
 const LIST_EVERY_POLLS = 2
 const INTERRUPTED_EXIT_CODE = 130
 

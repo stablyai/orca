@@ -7,7 +7,7 @@ import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
+import { botMemberKey, botMembersFrom, type Bot } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -15,12 +15,15 @@ import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
-  gitHubLoginFor
-} from '../../../../../shared/connector-bot-github-contract'
+  gitHubUserFor
+} from '#shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
-import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
+import {
+  addGitHubAccount,
+  openGitHubInstall
+} from '@/lib/bots/connectors/bot-github-install-record'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { useGitHubWhoCanAsk } from './use-github-who-can-ask'
 import { GhSignedOutLine, ghSignedOutStatus, useGhSignedOutHost } from './GhSignedOutLine'
@@ -41,14 +44,14 @@ export function useGitHubCard(
   const view = useBotGitHub(bot.hostId)
   const login =
     view.status === 'ready' && installation
-      ? gitHubLoginFor(view.github, installation.installationId)
+      ? gitHubUserFor(view.github, installation.installationId)?.login
       : null
   const hostName = useBotHostLabel(bot.hostId)
   const face =
     installation && login
       ? gitHubInstallationFace(installation, login)
       : gitHubCardFace(view, hostName)
-  const people = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
+  const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
   const ghHost = useGhSignedOutHost(bot.hostId, view)
   return { view, face, people, ghHost }
 }
@@ -138,20 +141,24 @@ export function BotGitHubCard({
       }
       return
     }
+    // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
+    const gitHubPeople = botMembersFrom(members, 'github')
     await updateBot(
       bot,
       partial
         ? {
             github: { removedInstallationIds: removed },
-            members: members.filter(
-              (member) =>
-                botMemberSource(member) !== 'github' ||
-                member.workspaceId !== installation?.installationId
-            )
+            removeMembers: gitHubPeople
+              .filter((member) => member.workspaceId === installation?.installationId)
+              .map(botMemberKey)
           }
         : {
             github: null,
-            members: members.filter((member) => botMemberSource(member) !== 'github')
+            // Each person once, for every org: a row per org can pass the host's limit on keys.
+            removeMembers: [...new Set(gitHubPeople.map((member) => member.id))].map((id) => ({
+              id,
+              source: 'github'
+            }))
           }
     ).catch((error: unknown) => toast.error(botErrorMessage(error)))
   }

@@ -1,5 +1,5 @@
 import { Fragment, type JSX } from 'react'
-import type { KeybindingActionId } from '../../../../shared/keybindings/types'
+import type { KeybindingActionId } from '#shared/keybindings/types'
 import {
   formatShortcutKeyComboDetails,
   useShortcutKeyDetails,
