@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Platform } from 'react-native'
 import { MountedBottomDrawer, type MountedBottomDrawerProps } from './mounted-bottom-drawer'
 import {
   InsideBottomDrawerContext,
@@ -35,6 +36,7 @@ export function KeyedBottomDrawer<T>({
   sheetKey,
   onClose,
   onAfterClose,
+  onLeave,
   children,
   ...drawerProps
 }: Props<T>) {
@@ -44,10 +46,18 @@ export function KeyedBottomDrawer<T>({
     released: null,
     epoch: 0
   }))
-  const onAfterCloseRef = useRef(onAfterClose)
+  const host = useBottomDrawerModalHost()
+  // A native Modal, or one other sheets share, holds the focus until this sheet has gone.
+  const leavesOnceGone = Platform.OS !== 'web' || host !== null
+  const onGoneRef = useRef<(closed: T) => void>(undefined)
   useEffect(() => {
-    onAfterCloseRef.current = onAfterClose
-  }, [onAfterClose])
+    onGoneRef.current = (closed) => {
+      if (leavesOnceGone) {
+        onLeave?.()
+      }
+      onAfterClose?.(closed)
+    }
+  }, [onAfterClose, onLeave, leavesOnceGone])
 
   const next = followRequest(state, sheet, sheetKey)
   // Why: present in the same render as the request so opening does not add a blank commit.
@@ -69,13 +79,12 @@ export function KeyedBottomDrawer<T>({
     if (released === null) {
       return
     }
-    onAfterCloseRef.current?.(released)
+    onGoneRef.current?.(released)
     setState((current) =>
       current.released === released ? { ...current, released: null } : current
     )
   }, [released])
 
-  const host = useBottomDrawerModalHost()
   const holdHost = host?.hold
   // Why: a self-showing host stays up from the request until this sheet's close has landed.
   const wantsHost = sheet !== null || next.presented !== null || next.released !== null
@@ -92,6 +101,7 @@ export function KeyedBottomDrawer<T>({
       visible={!next.closing}
       onClose={() => onClose(presented)}
       onHidden={handleHidden}
+      onLeave={leavesOnceGone ? undefined : onLeave}
     >
       <SheetPageScrollContext.Provider value={null}>
         <SheetPageBarContext.Provider value={null}>

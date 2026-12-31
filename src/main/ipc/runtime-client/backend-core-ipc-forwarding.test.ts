@@ -183,12 +183,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of [
-      'skills:list',
-      'plugins:list',
-      'sharedBotHosts:list',
-      'agentStatus:unknownChannel'
-    ]) {
+    for (const forbidden of ['skills:list', 'plugins:list', 'agentStatus:unknownChannel']) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -202,7 +197,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:changed',
+        channel: 'sharedBotHosts:unknownChannel',
         args: []
       }).success
     ).toBe(false)
