@@ -223,6 +223,8 @@ async function pressOnce(ctx, name, method) {
   const sent = []
   const note = (params) => sent.push(params)
   ctx.calls.on(method, note)
+  // An answer counts once it has been in sight for as long as reading it takes.
+  await ctx.page.waitForTimeout(500)
   await button(ctx.page, name).dblclick()
   await ctx.settle(100)
   ctx.calls.off(method, note)
