@@ -32,7 +32,6 @@ import {
 } from './bottom-drawer-drag-motion'
 import { bottomDrawerStylesSheet } from './bottom-drawer-styles'
 import { useSheetContentPullDown } from './sheet-content-pull-down'
-import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext, useTapHold } from './tap-hold'
 import {
   DrawerPageBackContext,
@@ -202,11 +201,9 @@ export function MountedBottomDrawer({
   const focus = useFocusHandBack(visible, onLeave, onDismissChange)
   const { leaving } = focus
 
-  const shownAtRef = useRef(0)
   useEffect(() => {
     // Both directions run from wherever the sheet is, so a reopen mid-close never jumps.
     if (visible) {
-      shownAtRef.current = performance.now()
       scrollOffsetY.value = 0
       showDrawer(motion)
     } else {
@@ -450,12 +447,7 @@ export function MountedBottomDrawer({
           {interactive ? (
             <Pressable
               style={styles.backdropPressable}
-              onPress={() => {
-                // The second half of the double tap that opened the sheet lands here as it rises.
-                if (performance.now() - shownAtRef.current >= SECOND_TAP_MS) {
-                  dismiss()
-                }
-              }}
+              onPress={dismiss}
               accessibilityRole="button"
               accessibilityLabel={t(
                 'components.mountedBottomDrawer.dismissDrawer',

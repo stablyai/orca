@@ -114,6 +114,17 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
+function deferSwitchForChildWork(
+  sw: UsageLimitSweepDeps['accountSwitch'],
+  id: string,
+  read: HostUsageLimitCut | null
+) {
+  if (read && sw?.active() && sw.isSwitchedPending(id, read)) {
+    return sw.releaseSwitched(id, read, 'blocked')
+  }
+  return undefined
+}
+
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
@@ -161,10 +172,11 @@ export async function runUsageLimitContinueSweep(args: {
     const read = activeCut(id, rawRead)
     resetContinue?.observe(id, read)
     await deps.accountSwitch?.releaseSwitchedExcept(id, read)
+    let childWorkActive: boolean | undefined
     if (read) {
       args.noteLimitReached?.(id, read)
       const candidate = !deps.accountSwitch?.wasSwitched(id, read) && automatic?.collect(id, read)
-      const childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
+      childWorkActive = await holds.attribute(id, deps.host, read, deps.now())
       if (candidate) {
         candidate.childWorkActive = childWorkActive
       }
@@ -243,6 +255,13 @@ export async function runUsageLimitContinueSweep(args: {
     if (read && (cont || chainLim)) {
       resetContinue?.observe(id, read, true)
     }
+    const sw = deps.accountSwitch
+    const deferred = childWorkActive && canTry && deferSwitchForChildWork(sw, id, read)
+    if (deferred) {
+      await deferred
+      resetContinue?.report(id, 'switch_pending')
+      continue
+    }
     if (cut && canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())
     }
@@ -259,7 +278,6 @@ export async function runUsageLimitContinueSweep(args: {
           !cont ? (chainLim ? 'chain_limit' : 'ended') : !canTry ? 'send_refused' : manual
         )
       }
-      const sw = deps.accountSwitch
       if (read && (sw?.isSwitchedPending(id, read) || sw?.tracking(id, read))) {
         const signedOut = read.signedOut && (read.signedOut.cause ?? 'signed-out') === 'signed-out'
         const waiting = canTry && manual() === 'not_eligible'
