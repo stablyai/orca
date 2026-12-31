@@ -234,7 +234,8 @@ export async function runCliMain(
           remoteEnvironment,
           resolveOrchestrationCliExecutable(),
           // A suggested retry must still reach this worker host after the shell default changes.
-          workerHost ? [...argv, `--on=${workerHost}`] : argv,
+          // worker-start takes no positional arguments. A bare -- would hide both appended flags.
+          workerHost ? [...argv.filter((arg) => arg !== '--'), `--on=${workerHost}`] : argv,
           storeEnvironment !== null
         )
         return client
