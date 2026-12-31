@@ -1,7 +1,4 @@
-import {
-  getRepoRoutingConnectionId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
@@ -22,7 +19,6 @@ import { ManagedWorktreeRemoval } from './managed-worktree-removal'
 import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconciliation'
 import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
 import { RuntimeNestedWorktreeRemoval } from './runtime-nested-worktree-removal'
-import { settleTerminalServiceStart } from './terminal-service-start'
 import type { WorkspaceRemoval, WorkspaceRemovalDeps } from './workspace-removal-contract'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './worktree-removal-agent-trust-cleanup'
 
@@ -109,10 +105,6 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
   ): Promise<{ stoppedWorktreeIds: string[] }> {
     const { host, catalog } = this.deps
     const repo = await catalog.resolveRepoSelectorForConnection(repoSelector, connectionId)
-    const isLocal = getRepoRoutingConnectionId(repo) === null
-    if (isLocal) {
-      await settleTerminalServiceStart(host.service)
-    }
     // Stop PTYs against fresh host evidence: cached scans can miss removed Git registrations and strand processes after renderer purge.
     catalog.invalidateWorktreeScanCacheForRepo(repo.id)
     // Reuse the resolved repo; duplicate ids across hosts could make a second id lookup ambiguous and lose the sweep.
@@ -125,7 +117,7 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
       repo,
       knownWorktreeIds.filter((id) => !detectedIds.includes(id))
     )
-    const result = await stopMissingWorktreeTerminals(
+    return await stopMissingWorktreeTerminals(
       repo,
       knownWorktreeIds,
       [...detectedIds, ...keptIds],
@@ -136,15 +128,6 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
         stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
       }
     )
-    // Without its service, no list shows this computer's kept terminals. Failing makes the window ask again.
-    if (
-      isLocal &&
-      result.stoppedWorktreeIds.length > 0 &&
-      !host.inputs.canRecoverPersistentLocalPtys()
-    ) {
-      throw new Error('The terminal service did not start, so its terminals may still be running.')
-    }
-    return result
   }
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.

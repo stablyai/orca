@@ -238,7 +238,7 @@ it('stops, and so deletes the output of, only terminals of removed worktrees', a
       host: {
         service: { parts: { stops: { stopTerminalsForWorktree: async () => ({ stopped: 1 }) } } },
         getLocalProvider: () => null,
-        inputs: { canRecoverPersistentLocalPtys: () => true }
+        inputs: {}
       },
       catalog: {
         resolveRepoSelectorForConnection: async () => repo,
@@ -250,45 +250,6 @@ it('stops, and so deletes the output of, only terminals of removed worktrees', a
   await expect(
     part.teardownMissingManagedWorktreeTerminals(repo.id, [id(DRIVE), id(DISTRO), id(gone)])
   ).resolves.toEqual({ stoppedWorktreeIds: [id(gone)] })
-})
-
-it('lists removed worktrees after the terminal service start, and confirms no stop without it', async () => {
-  const gone = id('C:/qamix/gone')
-  const service = Promise.withResolvers<void>()
-  let serviceUp = false
-  const listed = vi.fn(async () => ({ authoritative: true, worktrees: [] }))
-  const part = new WorkspaceRemovalPart(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the missing-worktree stop reads.
-    {
-      host: {
-        service: {
-          parts: {
-            stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
-            ptyHost: { ptyController: { awaitLocalPtyProviderStartup: () => service.promise } }
-          }
-        },
-        getLocalProvider: () => null,
-        inputs: { canRecoverPersistentLocalPtys: () => serviceUp }
-      },
-      catalog: {
-        resolveRepoSelectorForConnection: async () => repo,
-        invalidateWorktreeScanCacheForRepo: () => {},
-        listDetectedWorktreesForResolvedRepo: listed
-      }
-    } as never
-  )
-  const sweep = () => part.teardownMissingManagedWorktreeTerminals(repo.id, [gone])
-  repo.executionHostId = 'ssh:box'
-  await expect(sweep()).resolves.toEqual({ stoppedWorktreeIds: [gone] })
-  repo.executionHostId = 'local'
-  listed.mockClear()
-  const waiting = sweep()
-  await new Promise((resolve) => setImmediate(resolve))
-  expect(listed).not.toHaveBeenCalled()
-  service.resolve()
-  await expect(waiting).rejects.toThrow('did not start')
-  serviceUp = true
-  await expect(sweep()).resolves.toEqual({ stoppedWorktreeIds: [gone] })
 })
 
 it('keeps the parent/child link of an unreadable worktree', async () => {

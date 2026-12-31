@@ -3,9 +3,8 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 
 // Scan coalescing cannot share caller-specific purge snapshots; deduplicate identical teardown requests instead (#10562).
-const missingWorktreeTeardownsInFlight = new Map<string, Promise<readonly string[]>>()
+const missingWorktreeTeardownsInFlight = new Map<string, Promise<void>>()
 
-/** Returns the missing worktrees whose terminals the host did not confirm stopped. */
 export async function teardownMissingWorktreeTerminalsBestEffort(
   /** The host whose listing found the worktrees missing. */
   target: RuntimeClientTarget,
@@ -15,9 +14,9 @@ export async function teardownMissingWorktreeTerminalsBestEffort(
   // "nothing to reconcile", never "purge everything".
   knownWorktreeIds: readonly string[] | undefined,
   detected: DetectedWorktreeListResult
-): Promise<readonly string[]> {
+): Promise<void> {
   if (!detected.authoritative || !knownWorktreeIds || knownWorktreeIds.length === 0) {
-    return []
+    return
   }
   const detectedIds = new Set([
     ...detected.worktrees.map((worktree) => worktree.id),
@@ -25,7 +24,7 @@ export async function teardownMissingWorktreeTerminalsBestEffort(
   ])
   const missingIds = knownWorktreeIds.filter((worktreeId) => !detectedIds.has(worktreeId))
   if (missingIds.length === 0) {
-    return []
+    return
   }
   const normalizedConnectionId = connectionId ?? null
   const key = [
@@ -46,15 +45,13 @@ export async function teardownMissingWorktreeTerminalsBestEffort(
         { repo: repoId, worktreeIds: missingIds, connectionId: normalizedConnectionId },
         { timeoutMs: 30_000 }
       )
-      return []
     } catch (error) {
       console.warn(`Failed to stop terminals for missing worktrees in repo ${repoId}:`, error)
-      return missingIds
     }
   })()
   missingWorktreeTeardownsInFlight.set(key, teardown)
   try {
-    return await teardown
+    await teardown
   } finally {
     if (missingWorktreeTeardownsInFlight.get(key) === teardown) {
       missingWorktreeTeardownsInFlight.delete(key)

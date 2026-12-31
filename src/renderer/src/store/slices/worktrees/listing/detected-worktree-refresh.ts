@@ -261,28 +261,20 @@ export async function listDetectedWorktreesForRepoCoalesced(
   ) {
     await options.waitForStartupBatch()
   }
-  let { result } = providerResult
-  if (!options.isStaleCatalogPublication?.(result)) {
-    const unconfirmedIds = await teardownMissingWorktreeTerminalsBestEffort(
+  if (!options.isStaleCatalogPublication?.(providerResult.result)) {
+    await teardownMissingWorktreeTerminalsBestEffort(
       target,
       repoId,
       options.connectionId,
       options.knownWorktreeIds,
-      result
+      providerResult.result
     )
-    // Kept, so the next listing names them again; their terminals may still run.
-    if (options.executionHostId === LOCAL_EXECUTION_HOST_ID && unconfirmedIds.length > 0) {
-      result = {
-        ...result,
-        keptWorktreeIds: [...(result.keptWorktreeIds ?? []), ...unconfirmedIds]
-      }
-    }
   }
   return {
     status: 'admitted',
     providerSequence: lease.providerSequence,
-    result,
-    repoKind: result.repoKind ?? options.repoKind,
+    result: providerResult.result,
+    repoKind: providerResult.result.repoKind ?? options.repoKind,
     providerResult,
     executionHostId: options.executionHostId,
     directSshAuthority: options.directSshAuthority
