@@ -3489,6 +3489,11 @@
     },
     "bottomBar": {
       "new": "새로 만들기"
+    },
+    "beside": {
+      "opensFullScreen": "전체 화면으로 열립니다",
+      "nothingOpen": "열린 항목 없음",
+      "pickFromList": "목록에서 선택하면 여기에 열립니다."
     }
   },
   "hooks": {
@@ -4712,7 +4717,8 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령",
-      "items": "항목"
+      "items": "항목",
+      "tabsAndFiles": "탭 및 파일"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
