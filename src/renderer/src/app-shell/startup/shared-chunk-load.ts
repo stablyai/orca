@@ -3,7 +3,7 @@ import { loadLazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 // Whatever component loadLazyWithRetry accepts, without restating its constraint.
 type LoadableComponent = Awaited<ReturnType<Parameters<typeof loadLazyWithRetry>[0]>>['default']
 
-export type ChunkRequest<T> = {
+type ChunkRequest<T> = {
   loaded: Promise<{ default: T }>
   /** The asker no longer needs the chunk; once nobody does, a failing load may not reload the window. */
   release: () => void

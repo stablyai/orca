@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import type { WorkspaceSessionState } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { buildWorkspaceSessionPayload } from '../../../../lib/workspace/persistence/workspace-session'
 
 describe('an unsaved draft whose workspace folder disappeared while Orca was closed', () => {

@@ -1,7 +1,7 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
-import { OptionalString } from '../../../../../../shared/rpc-contract/rpc-param-primitives'
-import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { OptionalString } from '#shared/rpc-contract/rpc-param-primitives'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '#shared/rpc-contract/orchestration/orchestration-params'
 
 const TASK_STATUSES = ['pending', 'ready', 'dispatched', 'completed', 'failed', 'blocked'] as const
 

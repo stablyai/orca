@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { WorktreeAtRiskLocalFiles } from '../../../../../../shared/worktree/removal/at-risk-local-files'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { DeleteWorktreeLocalFilesHint } from './DeleteWorktreeLocalFilesHint'
 
 const ROW_WIDTH = 376

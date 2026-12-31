@@ -1,9 +1,9 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import type { ProjectBoardSheetModel } from '../project-board/project-board-sheet-model'
-import { translate, type Translate } from '../../i18n/mobile-i18n'
+import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useEffect } from 'react'
+import { useEffect, type ComponentProps } from 'react'
 import { View } from 'react-native'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -244,17 +244,12 @@ function ProjectPage({
   model: ProjectBoardSheetModel & Pick<ConnectionPresentationModel, 'setShowFilterSheet'>
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const { loadGitHubProjects, setGithubProjectError, setShowFilterSheet } = model
+  const { cancelGitHubProjectAdd, loadGitHubProjects, setShowFilterSheet } = model
   // The catalog loads only while a picker is open; this page is that picker inside the sheet.
   useEffect(() => {
-    void loadGitHubProjects().catch((err: unknown) => {
-      setGithubProjectError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
-      )
-    })
-  }, [loadGitHubProjects, setGithubProjectError])
+    void loadGitHubProjects()
+    return cancelGitHubProjectAdd
+  }, [cancelGitHubProjectAdd, loadGitHubProjects])
   return (
     <View style={styles.body}>
       {/* Picking commits the view; the sheet closes so a view choice it asks for shows. */}
@@ -397,7 +392,7 @@ export function MobileTasksFilterPage({
   model: ConnectionPresentationModel & ProjectBoard
   page: MobileTasksFilterPageKey
   onBack: () => void
-  done: { label: string; onPress: () => void }
+  done: NonNullable<ComponentProps<typeof SheetHeader>['trailing']>
 }) {
   const t = useMobileTranslation()
   return (

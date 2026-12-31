@@ -56,6 +56,7 @@ export function createTables(db: Database.Database): void {
     db.exec('ALTER TABLE remote_dispatches ADD COLUMN task_settled_here INTEGER NOT NULL DEFAULT 0')
   }
   for (const [table, column] of [
+    ['bot_conversation_acts_for', 'new_chat_id'],
     ['remote_placements', 'creator_orca_session_id'],
     ['remote_placements', 'creator_pane_key'],
     ['remote_dispatches', 'creator_orca_session_id'],
@@ -68,7 +69,8 @@ export function createTables(db: Database.Database): void {
     ['remote_dispatches', 'dispatched_at'],
     ['remote_dispatches', 'completed_at'],
     ['remote_dispatches', 'progress_note'],
-    ['remote_dispatches', 'progress_updated_at']
+    ['remote_dispatches', 'progress_updated_at'],
+    ['remote_owned_questions', 'held_by']
   ] as const) {
     if (!hasColumn(db, table, column)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} TEXT`)

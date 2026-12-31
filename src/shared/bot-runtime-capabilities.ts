@@ -25,6 +25,10 @@ export const BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY = 'bots.chat-mentions.v1' as 
 // Host checks linked-chat authority at open commit; the served phone page selects the exact item.
 export const BOTS_SESSION_LINKS_RUNTIME_CAPABILITY = 'bots.session-links.v1' as const
 
+// Host takes `clientWriteId` on bots.tools.add and mcpServers.add and keeps the answer for a client that lost
+// the reply. An older host refuses the field.
+export const TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY = 'tools.add-write-id.v1' as const
+
 // Host serves a bot's items to phones (bots.items.owner.* routed for them, Needs you counts on bots.list);
 // an older host refuses a phone's item calls, so the phone keeps its bot sheet without Items.
 export const BOTS_ITEMS_RUNTIME_CAPABILITY = 'bots.items.v1' as const
@@ -78,6 +82,11 @@ export const BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY = 'bots.group-attachments
 // Host compacts the members a group post's `/compact` reaches (bots.groups.send); an older host sends it to
 // them as words, a paid reply that shrinks nothing, so a client refuses it there.
 export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as const
+
+// Host reaches a name closed by emphasis, a possessive or dots (`**@Alice**`, `@Alice's`); an older host sends
+// that post to the room's default, so a draft shows the default unless this is advertised.
+export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
+  'bots.group-mention-punctuation.v1' as const
 
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
@@ -152,6 +161,10 @@ export const BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY = 'bots.share-connector-act
 // Discord server, or puts it back in an org; on an older host a teammate sees no Remove or Add back.
 export const BOTS_SHARE_CONNECTION_SET_CAPABILITY = 'bots.share-connection-set.v1' as const
 
+// Host makes a scan code that a Lark account outside mainland China can use; one from an older host is
+// expired at once, so only manual setup is offered there.
+export const BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY = 'bots.lark-account-scan.v1' as const
+
 // Host lets the owner's own paired device act in a teammate's workspace of a shared agent, as the
 // owner's window there does (`teammateView` with `botId` on its auth); an older host refuses that auth.
 export const BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY = 'bots.share-paired-owner-views.v1' as const
@@ -200,10 +213,12 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUPS_RUNTIME_CAPABILITY,
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
+  BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,
   BOTS_TOOLS_OWNED_SIGN_IN_RUNTIME_CAPABILITY,
+  TOOL_ADD_WRITE_ID_RUNTIME_CAPABILITY,
   BOTS_CONNECTORS_RUNTIME_CAPABILITY,
   BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY,
   BOTS_TEMPLATES_RUNTIME_CAPABILITY,
@@ -236,6 +251,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_SHARE_PAIRED_OWNER_VIEWS_CAPABILITY,
   BOTS_SHARE_CONNECTOR_ACTIONS_CAPABILITY,
   BOTS_SHARE_CONNECTION_SET_CAPABILITY,
+  BOTS_LARK_ACCOUNT_SCAN_RUNTIME_CAPABILITY,
   BOTS_OFFER_ANSWER_RUNTIME_CAPABILITY,
   CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
   BOTS_CREATE_OFFER_AGENT_RUNTIME_CAPABILITY,

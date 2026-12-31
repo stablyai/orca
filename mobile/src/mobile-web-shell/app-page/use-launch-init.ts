@@ -34,7 +34,9 @@ export function useLaunchInit(args: {
     }
     const route = { pathname, params: params() }
     const init = inView ? (host.current?.initFor(mintShellSessionId(), route) ?? null) : null
-    save(init === null ? null : JSON.parse(init), picture)
+    // The next launch has sent nothing yet.
+    const lasting = (key: string, value: unknown) => (key === 'sentWorkspaces' ? undefined : value)
+    save(init === null ? null : JSON.parse(init, lasting), picture)
   }, [])
   useAppLeavesForeground(() => saveNow())
   useEffect(() => {

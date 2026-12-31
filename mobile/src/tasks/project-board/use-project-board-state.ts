@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../../src/shared/github/projects/project-identity'
+import type { HostedItemState } from '../item-detail/mobile-tasks-item-mapping'
+import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {
   EMPTY_GITHUB_PROJECT_SETTINGS,
@@ -11,19 +13,19 @@ import type {
   GitHubProjectSummary,
   GitHubProjectViewSummary
 } from './github-project-reference'
+import { withProjectItemState } from './project-row-task'
 
 /** The board's project, view and table, and its pickers. Apart from `useProjectBoard`, as hydration sets it first. */
-export function useProjectBoardState() {
+export function useProjectBoardState(hostId: string) {
   const [githubProjectSettings, setGithubProjectSettings] = useState<GitHubProjectSettings>(
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
   const [githubProjects, setGithubProjects] = useState<GitHubProjectSummary[]>([])
-  const [githubProjectsLoad, setGithubProjectsLoad] = useState<'idle' | 'loading' | 'failed'>(
-    'idle'
-  )
+  const [githubProjectsLoad, setGithubProjectsLoad] = useState<
+    'idle' | 'loading' | { error: string }
+  >('idle')
   const [githubProjectViews, setGithubProjectViews] = useState<GitHubProjectViewSummary[]>([])
   const [githubProjectTable, setGithubProjectTable] = useState<GitHubProjectTable | null>(null)
-  const [githubProjectLoading, setGithubProjectLoading] = useState(false)
   const [githubProjectError, setGithubProjectError] = useState('')
   const [githubProjectPartialFailures, setGithubProjectPartialFailures] = useState<
     GitHubProjectPartialFailure[]
@@ -50,12 +52,35 @@ export function useProjectBoardState() {
   const [pendingGitHubProjectViewSelection, setPendingGitHubProjectViewSelection] = useState<{
     project: GitHubProjectRef
     views: GitHubProjectViewSummary[]
+    activeLookupKey?: string
   } | null>(null)
   const closeBoardPickers = useCallback(() => {
     setShowGitHubProjectPicker(false)
     setShowGitHubProjectViewPicker(false)
     setPendingGitHubProjectViewSelection(null)
   }, [])
+
+  const setProjectItemState = useCallback(
+    (item: ActionableTaskItem, state: HostedItemState) =>
+      setGithubProjectTable((table) => table && withProjectItemState(table, item, state)),
+    []
+  )
+
+  const [boardHostId, setBoardHostId] = useState(hostId)
+  if (boardHostId !== hostId) {
+    setBoardHostId(hostId)
+    setGithubProjects([])
+    setGithubProjectsLoad('idle')
+    setGithubProjectPartialFailures([])
+    setGithubProjectViews([])
+    setGithubProjectTable(null)
+    setGithubProjectError('')
+    setGithubProjectSearch('')
+    setGithubProjectPickerSearch('')
+    setAppliedGithubProjectSearch(undefined)
+    setGithubProjectSortOverride(null)
+    setCollapsedGitHubProjectGroups(new Set())
+  }
 
   return {
     closeBoardPickers,
@@ -69,8 +94,7 @@ export function useProjectBoardState() {
     setGithubProjectViews,
     githubProjectTable,
     setGithubProjectTable,
-    githubProjectLoading,
-    setGithubProjectLoading,
+    setProjectItemState,
     githubProjectError,
     setGithubProjectError,
     githubProjectPartialFailures,

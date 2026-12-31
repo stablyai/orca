@@ -18,6 +18,7 @@ export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): Runt
     orchestrationSessionWorkersChanged: quiet,
     peerMailReturned: quiet,
     mcpServersChanged: quiet,
+    threadsChanged: quiet,
     workspaceCleanupRunFinished: quiet,
     codexHistorySizeChanged: quiet,
     activateWorktree: quiet,

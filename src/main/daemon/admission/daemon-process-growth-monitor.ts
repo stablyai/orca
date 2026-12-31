@@ -3,7 +3,7 @@ import {
   isWindowsProcessTableAvailable,
   readWindowsProcessIdentityTableFresh
 } from '../../windows/windows-process-table'
-import type { HostPressureLevel } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { HostPressureLevel } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { hostedProviderOwners } from '../server/hosted-provider-owners'
 import {
   countDescendantsByRoot,
@@ -21,7 +21,7 @@ const IDLE_SAMPLE_INTERVAL_MS = 30_000
 const MAX_REPORTED_TRIPS = 5
 
 /** Return null when process inventory cannot be read. */
-export async function readDaemonProcessRows(): Promise<ProcessRow[] | null> {
+async function readDaemonProcessRows(): Promise<ProcessRow[] | null> {
   try {
     if (process.platform === 'win32') {
       return isWindowsProcessTableAvailable() ? await readWindowsProcessIdentityTableFresh() : null

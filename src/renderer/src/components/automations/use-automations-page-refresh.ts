@@ -5,7 +5,7 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { useAppStore } from '@/store/index'
 import type { PendingAutomationRunNavigation } from '@/store/slices/ui/ui-slice-contract-core'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { AUTOMATIONS_CHANGED_EVENT } from '@/components/automations/events/automations-changed-window-event'
 import {
   getAutomationHostTargetKey,

@@ -1,4 +1,4 @@
-import type { CodexHistoryDiskUsage } from '../../../../shared/workspace-cleanup/codex-history-disk-usage'
+import type { CodexHistoryDiskUsage } from '#shared/workspace-cleanup/codex-history-disk-usage'
 import type { CodexAccountHomeCandidate } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 
 /** `timeMs` starts when the worker picks the request up, not while it waits behind another walk. */

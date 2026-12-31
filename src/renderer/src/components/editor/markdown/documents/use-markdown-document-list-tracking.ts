@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { getMarkdownDocumentRelativePaths } from './markdown-document-list-request'
 
 export type MarkdownDocumentListTracking = {

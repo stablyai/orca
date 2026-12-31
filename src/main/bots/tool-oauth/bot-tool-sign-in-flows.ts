@@ -7,8 +7,8 @@ import {
   type BotToolSignInFailure,
   type BotToolSignInProblem,
   type BotToolSignInProgress
-} from '../../../shared/bot-tool-sign-in'
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+} from '#shared/bot-tool-sign-in'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { commitBotToolOAuth, readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { onBotToolCredentialEnded } from '../tools/bot-tool-credential-ended'
 import { serveLoopbackCallback } from '../../orca-profiles/cloud-auth/loopback-callback'
@@ -21,7 +21,7 @@ import {
   requireSignInKeyring,
   type BotToolOAuthKey
 } from './bot-tool-oauth'
-import { englishTranslate } from '../../../shared/i18n/english-translate'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { beginBotToolSignIn, type BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
 import { botToolSignInOutcomePage } from './bot-tool-sign-in-callback-page'

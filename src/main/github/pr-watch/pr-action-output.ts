@@ -66,8 +66,15 @@ export function incompletePrEvidence(
   if (!preview?.includes('http')) {
     return false
   }
-  const keys = (text: string) =>
-    new Set([...changeRequestsInOutput(text)].map(nativeChatOpenedPullRequestKey))
+  const keys = (text: string) => {
+    const seen = new Set<string>()
+    let duplicates = 0
+    for (const pr of changeRequestsInOutput(text)) {
+      const key = nativeChatOpenedPullRequestKey(pr)
+      seen.add(pr.existing ? `existing:${++duplicates}:${key}` : key)
+    }
+    return seen
+  }
   const shown = keys(preview)
   if (!shown.size) {
     return false
