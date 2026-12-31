@@ -2,7 +2,8 @@ import { uiNumberFormat } from '@/i18n/ui-intl-formatters'
 
 const ONE_DECIMAL: Intl.NumberFormatOptions = {
   minimumFractionDigits: 1,
-  maximumFractionDigits: 1
+  maximumFractionDigits: 1,
+  useGrouping: false
 }
 
 /** `678.0`, or `678,0` in languages with a decimal comma. */
