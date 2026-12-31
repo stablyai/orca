@@ -5595,7 +5595,16 @@
       "orCheckCommand": "Or check its Command in Settings › Agents",
       "website": "Opens {{agent}}'s website.",
       "pairedTerminal": "Installs in a terminal on the computer running this chat.",
-      "terminalShort": "Installs in a terminal"
+      "terminalShort": "Installs in a terminal",
+      "downloading": "Downloading {{agent}}",
+      "unpacking": "Unpacking {{agent}}",
+      "checking": "Checking the download",
+      "progressOf": "{{done}} of {{total}} MB",
+      "failed": "Installation failed. Try again.",
+      "unavailable": "{{agent}} is not available on this host.",
+      "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadShort": "{{size}} MB download"
     }
   },
   "sourceControl": {
