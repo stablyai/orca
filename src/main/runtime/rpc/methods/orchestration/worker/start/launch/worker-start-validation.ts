@@ -156,6 +156,23 @@ export async function prepareLocalWorkerStart(args: {
       selectors: ['new-child', 'new-top-level']
     })
   }
+  // Local aliases have resolved to built-in IDs. Only a registered chat connector can remain.
+  if (params.agent && !isTuiAgent(params.agent)) {
+    if (createsWorktree || params.model || params.effort) {
+      throw new OrchestrationError(
+        'capability_unsupported',
+        'A custom ACP worker needs an existing workspace and uses its configured chat settings.'
+      )
+    }
+    return {
+      agent: undefined,
+      launch: {
+        customAcpAgent: params.agent,
+        preferences: undefined,
+        receipt: createWorkerLaunchReceipt({ agent: params.agent })
+      }
+    }
+  }
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,

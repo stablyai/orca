@@ -1,3 +1,4 @@
+import { customAcpLaunchSpecFor } from '../../../../../../../acp/launch/custom-acp-launch-registry'
 import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { AgentWorkersPart } from '../../../../../../orchestration/workers/agent-workers-part'
@@ -8,7 +9,8 @@ type WorkerAgentTarget = { repo?: string; worktree?: string }
 export async function resolveWorkerConfiguredAgentParams<T extends { agent?: string }>(
   workers: Pick<AgentWorkersPart, 'resolveOrchestrationAgentLauncherForTarget'>,
   params: T,
-  resolveTarget: () => Promise<WorkerAgentTarget>
+  resolveTarget: () => Promise<WorkerAgentTarget>,
+  options?: { allowCustomAcp: boolean }
 ): Promise<T> {
   if (!params.agent || isTuiAgent(params.agent)) {
     return params
@@ -17,6 +19,9 @@ export async function resolveWorkerConfiguredAgentParams<T extends { agent?: str
     params.agent,
     await resolveTarget()
   )
+  if (!agent && options?.allowCustomAcp && customAcpLaunchSpecFor(params.agent)) {
+    return params
+  }
   if (!agent) {
     throw new OrchestrationError(
       'agent_unconfigured',
