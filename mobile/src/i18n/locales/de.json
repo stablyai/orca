@@ -561,7 +561,20 @@
       "used": "{{percent}} % genutzt",
       "compact": "Komprimieren",
       "estimated": "Anhand der letzten Antwort geschätzt.",
-      "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten."
+      "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+      "categories": {
+        "systemPrompt": "Systemprompt",
+        "systemTools": "Systemtools",
+        "mcpTools": "MCP-Tools",
+        "mcpInstructions": "MCP-Anweisungen",
+        "customAgents": "Eigene Agenten",
+        "memoryFiles": "Gedächtnisdateien",
+        "skills": "Skills",
+        "messages": "Nachrichten",
+        "autocompactBuffer": "Puffer für Autokomprimierung",
+        "compactBuffer": "Komprimierungspuffer",
+        "freeSpace": "Freier Platz"
+      }
     },
     "composerAttachments": {
       "attachedImage": "Angehängtes Bild",

@@ -560,7 +560,20 @@
       "used": "{{percent}}% 使用済み",
       "compact": "圧縮",
       "estimated": "最後の応答から推定。",
-      "deferredNote": "必要時に読み込まれます。使用量には含まれません。"
+      "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+      "categories": {
+        "systemPrompt": "システムプロンプト",
+        "systemTools": "システムツール",
+        "mcpTools": "MCP ツール",
+        "mcpInstructions": "MCP の指示",
+        "customAgents": "カスタム Agent",
+        "memoryFiles": "メモリーファイル",
+        "skills": "スキル",
+        "messages": "メッセージ",
+        "autocompactBuffer": "自動圧縮用バッファ",
+        "compactBuffer": "圧縮用バッファ",
+        "freeSpace": "空き容量"
+      }
     },
     "composerAttachments": {
       "attachedImage": "添付画像",

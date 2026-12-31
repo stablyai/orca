@@ -562,7 +562,20 @@
       "used": "{{percent}}% usado",
       "compact": "Compactar",
       "estimated": "Estimado a partir da última resposta.",
-      "deferredNote": "Carregado sob demanda. Não conta no total usado."
+      "deferredNote": "Carregado sob demanda. Não conta no total usado.",
+      "categories": {
+        "systemPrompt": "Prompt do sistema",
+        "systemTools": "Ferramentas do sistema",
+        "mcpTools": "Ferramentas MCP",
+        "mcpInstructions": "Instruções MCP",
+        "customAgents": "Agentes personalizados",
+        "memoryFiles": "Arquivos de memória",
+        "skills": "Skills",
+        "messages": "Mensagens",
+        "autocompactBuffer": "Buffer de compactação auto.",
+        "compactBuffer": "Buffer de compactação",
+        "freeSpace": "Espaço livre"
+      }
     },
     "composerAttachments": {
       "attachedImage": "Imagem anexada",

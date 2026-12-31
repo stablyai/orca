@@ -499,7 +499,20 @@
       "used": "Использовано {{percent}}%",
       "compact": "Сократить",
       "estimated": "Оценка по последнему ответу.",
-      "deferredNote": "Загружается по запросу. Не входит в использованный объём."
+      "deferredNote": "Загружается по запросу. Не входит в использованный объём.",
+      "categories": {
+        "systemPrompt": "Системный промпт",
+        "systemTools": "Системные инструменты",
+        "mcpTools": "Инструменты MCP",
+        "mcpInstructions": "Инструкции MCP",
+        "customAgents": "Пользовательские агенты",
+        "memoryFiles": "Файлы памяти",
+        "skills": "Навыки",
+        "messages": "Сообщения",
+        "autocompactBuffer": "Буфер автосжатия",
+        "compactBuffer": "Буфер сжатия",
+        "freeSpace": "Свободно"
+      }
     },
     "composerAttachments": {
       "attachedImage": "Прикреплённое изображение",

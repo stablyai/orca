@@ -489,7 +489,20 @@
       "used": "已用 {{percent}}%",
       "compact": "压缩",
       "estimated": "根据上一次响应的估算值",
-      "deferredNote": "按需加载，不计入已用总量"
+      "deferredNote": "按需加载，不计入已用总量",
+      "categories": {
+        "systemPrompt": "系统提示词",
+        "systemTools": "系统工具",
+        "mcpTools": "MCP 工具",
+        "mcpInstructions": "MCP 指令",
+        "customAgents": "自定义智能体",
+        "memoryFiles": "记忆文件",
+        "skills": "技能",
+        "messages": "消息",
+        "autocompactBuffer": "自动压缩缓冲区",
+        "compactBuffer": "压缩缓冲区",
+        "freeSpace": "剩余空间"
+      }
     },
     "composerAttachments": {
       "attachedImage": "已添加的图片",

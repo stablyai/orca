@@ -514,7 +514,20 @@
       "used": "%{{percent}} kullanıldı",
       "compact": "Sıkıştır",
       "estimated": "Son yanıta göre tahmin edilmiştir.",
-      "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir."
+      "deferredNote": "İhtiyaç olduğunda yüklenir. Kullanılan toplama dahil değildir.",
+      "categories": {
+        "systemPrompt": "Sistem istemi",
+        "systemTools": "Sistem araçları",
+        "mcpTools": "MCP araçları",
+        "mcpInstructions": "MCP talimatları",
+        "customAgents": "Özel ajanlar",
+        "memoryFiles": "Bellek dosyaları",
+        "skills": "Beceriler",
+        "messages": "Mesajlar",
+        "autocompactBuffer": "Otomatik sıkıştırma arabelleği",
+        "compactBuffer": "Sıkıştırma arabelleği",
+        "freeSpace": "Boş alan"
+      }
     },
     "composerAttachments": {
       "attachedImage": "Ekli görsel",
