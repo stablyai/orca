@@ -40,6 +40,7 @@ import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-sta
 import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
+import { selectWslHostAwaitingUserConnect } from '@/runtime/hosts/wsl/wsl-host-awaiting-user-connect'
 
 /** Where a stranded draft opens; 'wait' while its own workspace exists but cannot take it yet. */
 type StrandedDraftWorkspace = NonNullable<ClosedUnsavedFile['workspace']> | 'active' | 'wait'
@@ -151,7 +152,12 @@ export function isServerOff(state: AppState, environmentId: string): boolean {
   const environment = runtimeEnvironmentById(state.runtimeEnvironments, environmentId)
   if (environment && isWslHostRuntimeEnvironment(environment)) {
     const hostState = state.wslHostStatuses[environmentId]?.state
-    return hostState === 'distro-stopped' || hostState === 'failed'
+    // With WSL hosts off, nothing connects a host the user has not.
+    return (
+      hostState === 'distro-stopped' ||
+      hostState === 'failed' ||
+      selectWslHostAwaitingUserConnect(state, environmentId)
+    )
   }
   return isDisconnectedRuntimeHostState(serverConnectionState(state, environmentId))
 }

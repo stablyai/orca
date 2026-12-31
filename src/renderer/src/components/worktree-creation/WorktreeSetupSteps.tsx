@@ -94,8 +94,8 @@ export function WorktreeSetupSteps({
                   </span>
                 ) : null}
                 {step.elapsedMs !== null ? (
-                  <span className="w-12 text-right text-xs tabular-nums text-muted-foreground">
-                    {formatElapsedTime(step.elapsedMs)}
+                  <span className="min-w-12 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground">
+                    {formatElapsedTime(step.elapsedMs, t)}
                   </span>
                 ) : null}
               </div>
