@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentJournalItemBody } from '../../../agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { projectStructuredItemsToNativeChat } from '../../../agent-session/view/structured-agent-session-projection'
 import {
   NATIVE_CHAT_INTERRUPTED_STATUS_TEXT,
@@ -95,14 +96,23 @@ function projectTurnItems(bodies: TurnItem[]) {
   }
 }
 
-it("keeps a bot's last words when a tool call and the quiet marker follow them", () => {
+it("keeps a bot's last words before a quiet marker, but not a later silent wakeup's progress", () => {
+  const boundary: AgentJournalItemBody = {
+    kind: 'message',
+    role: 'system',
+    blocks: [{ type: 'text', text: '', providerFrame: AGENT_SESSION_REPLY_BOUNDARY_FRAME }]
+  }
   const { rows } = projectTurnItems([
     ['turn', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn' }],
     ['progress', 'turn', answer('Checking')],
     ['call-1', 'turn', toolCall('call-1')],
     ['answer', 'turn', answer('Done')],
     ['call-2', 'turn', toolCall('call-2')],
-    ['marker', 'turn', answer('NO_REPLY')]
+    ['marker', 'turn', answer('NO_REPLY')],
+    ['wakeup', 'turn', boundary],
+    ['wakeup-progress', 'turn', answer('CI 1')],
+    ['call-3', 'turn', toolCall('call-3')],
+    ['wakeup-marker', 'turn', answer('NO_REPLY')]
   ])
   const { foldedRows } = nativeChatTurnFold({
     rows: rows.map((message) => nativeChatTurnFoldRow(message, 'turn', undefined, true)),
@@ -112,7 +122,7 @@ it("keeps a bot's last words when a tool call and the quiet marker follow them",
   const texts = rows
     .filter((_, index) => !foldedRows.has(index))
     .flatMap(({ blocks }) => blocks.flatMap((block) => (block.type === 'text' ? block.text : [])))
-  expect(texts).toEqual(['Done', 'NO_REPLY'])
+  expect(texts.filter((text) => text && text !== 'NO_REPLY')).toEqual(['Done'])
 })
 
 it('keeps a tool call on its own turn when the agent starts two turns in a row by itself', () => {

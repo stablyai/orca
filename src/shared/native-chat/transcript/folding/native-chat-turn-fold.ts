@@ -19,6 +19,7 @@ import {
   isAgentSessionWakeupBoundaryBlock
 } from '../../../agent-session/journal/agent-session-reply-boundary'
 import { isQuietBotResult } from '../../../bot-quiet-result'
+import { reportBeforeMarker } from './native-chat-report-before-marker'
 import { NATIVE_CHAT_ADVISOR_PRESENTATION } from '../notices/native-chat-notice'
 import {
   deriveNativeChatRowContent,
@@ -296,12 +297,20 @@ export function nativeChatTurnAnswerRows(
   const wordsBeforeFailure = new Map<string, number>()
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
+  const beforeMarker = new Map<number, number>()
   /** A bot's last real words, which stay when its turn closes on an undrawn marker. */
   const lastBotWords = new Map<string, number>()
+  /** Turns whose earlier step left words on screen, so a silent wakeup's progress folds. */
+  const answeredBeforeWakeup = new Set<string>()
   const retainReply = (index: number) => {
     answers.add(index)
     const { quietMarker, turnKey } = rows[index]!
-    const said = quietMarker && turnKey !== undefined ? lastBotWords.get(turnKey) : undefined
+    if (!quietMarker || turnKey === undefined) {
+      return
+    }
+    const said =
+      reportBeforeMarker(rows, beforeMarker, index) ??
+      (answeredBeforeWakeup.has(turnKey) ? undefined : lastBotWords.get(turnKey))
     if (said !== undefined) {
       answers.add(said)
     }
@@ -339,7 +348,13 @@ export function nativeChatTurnAnswerRows(
     ) {
       retainAnswer(row.turnKey, answer)
       latest.delete(row.turnKey)
+      if (row.replyBoundary && lastBotWords.has(row.turnKey)) {
+        answeredBeforeWakeup.add(row.turnKey)
+      }
       lastBotWords.delete(row.turnKey)
+    }
+    if (row.endsAnswer && !row.replyBoundary) {
+      answeredBeforeWakeup.delete(row.turnKey)
     }
     if (row.steersTurn) {
       awaitingSteerReply.add(row.turnKey)
@@ -351,6 +366,9 @@ export function nativeChatTurnAnswerRows(
       lastThought.set(row.turnKey, index)
     } else if (row.draws && !row.outlivesTurn) {
       // Durable task/roster cards outlive the turn and do not stand as post-reply work.
+      if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
+        beforeMarker.set(index, previous)
+      }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
         if ((lastThought.get(row.turnKey) ?? -1) > previous) {
