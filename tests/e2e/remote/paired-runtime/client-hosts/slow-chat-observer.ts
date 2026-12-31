@@ -152,12 +152,14 @@ export async function startTranscriptObserver(
         needsYouRowVisible: false
       }
       if (!scroller || !column) {
-        const pane = document.querySelector<HTMLElement>(
-          '[data-native-chat-scroll], [data-native-chat-pane], main'
-        )
         const h =
-          Math.round(pane?.getBoundingClientRect().height ?? 0) ||
-          Math.max(1, Math.round(window.innerHeight))
+          Math.round(
+            document
+              .querySelector<HTMLElement>(
+                '[data-native-chat-scroll], [data-native-chat-pane], main'
+              )
+              ?.getBoundingClientRect().height ?? 0
+          ) || Math.max(1, Math.round(window.innerHeight))
         frame.topGap = frame.bottomGap = frame.maxGapAnywhere = h
         frames.push(frame)
         selfMs.push(Math.round(performance.now() - t0))
@@ -275,7 +277,7 @@ export async function startTranscriptObserver(
     const onSelection = (): void => sample('selection')
     const observer = new MutationObserver(() => {
       const now = performance.now()
-      if (now - lastSampleAt >= 10) {
+      if (now - lastSampleAt >= 4) {
         lastSampleAt = now
         sample('mutation')
       }
@@ -304,7 +306,7 @@ export async function startTranscriptObserver(
         characterData: true,
         subtree: true
       })
-      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 12)
+      timerId = window.setInterval(() => ((lastSampleAt = performance.now()), sample('timer')), 6)
       sample('timer')
     }
     if (afterClick) {

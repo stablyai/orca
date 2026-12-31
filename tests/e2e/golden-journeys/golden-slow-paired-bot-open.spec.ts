@@ -76,19 +76,18 @@ const pollTrue = (fn: () => Promise<boolean> | boolean, timeout = 10_000, interv
 const waitForLoadingSign = (page: Page, timeout = 5_000) =>
   waitObserverFrame(page, 'loading', timeout)
 
-const GATED_SHORT_POLICY = {
-  gated: true,
-  gateTailHistory: false,
-  includeWorkerDockOnCurrent: false,
-  useRealHostSizing: false
-} as const
-
-async function openAtlasGated(
+const openAtlasGated = async (
   host: SlowChatHost,
   page: Page,
-  observe = true
-): Promise<SubscribeGate> {
-  host.setPolicy(GATED_SHORT_POLICY)
+  observe = true,
+  gateTailHistory = false
+): Promise<SubscribeGate> => {
+  host.setPolicy({
+    gated: true,
+    gateTailHistory,
+    includeWorkerDockOnCurrent: false,
+    useRealHostSizing: false
+  })
   const prior = host.events.filter((e) => e.event === 'subscribe.open').length
   const sub = host.waitForSubscribe(
     (g) => g.sessionId === host.atlasSessionId && g.id > prior,
@@ -100,7 +99,7 @@ async function openAtlasGated(
   return sub
 }
 
-async function switchToNotebookSettled(page: Page): Promise<void> {
+const switchToNotebookSettled = async (page: Page): Promise<void> => {
   await clickSidebarBot(page, 'Notebook')
   expect(
     await pollTrue(
@@ -173,25 +172,20 @@ const selectVisibleRow = async (page: Page, holdMs: number): Promise<boolean> =>
 
 const probeTenRowHistory = (page: Page, selector: string, sessionId: string) =>
   page.evaluate(
-    async (args) => {
+    async ({ selector: s, sessionId: sid }) => {
       const started = performance.now()
       const res = await window.api.runtimeEnvironments.call({
-        selector: args.selector,
+        selector: s,
         method: 'agentSession.history',
-        params: { sessionId: args.sessionId, direction: 'tail', limit: 10 },
+        params: { sessionId: sid, direction: 'tail', limit: 10 },
         timeoutMs: 30_000
       })
-      const payload = res.ok && res.result && typeof res.result === 'object' ? res.result : null
-      const pageObj =
-        payload && 'page' in payload && payload.page && typeof payload.page === 'object'
-          ? payload.page
-          : null
-      const items =
-        pageObj && 'items' in pageObj && Array.isArray(pageObj.items) ? pageObj.items : []
+      const p = res.ok && res.result && typeof res.result === 'object' ? res.result : null
+      const pg = p && 'page' in p && p.page && typeof p.page === 'object' ? p.page : null
       return {
-        ok: Boolean(res.ok && payload && 'ok' in payload && payload.ok === true),
+        ok: Boolean(res.ok && p && 'ok' in p && p.ok === true),
         elapsedMs: Math.round(performance.now() - started),
-        rows: items.length
+        rows: pg && 'items' in pg && Array.isArray(pg.items) ? pg.items.length : 0
       }
     },
     { selector, sessionId }
@@ -217,7 +211,9 @@ test.describe('slow paired Home Chat open', () => {
       { pairingUrl: host.pairingUrl },
       testInfo,
       'SlowChatLab',
-      { extraEnv: { ORCA_BACKGROUND_LAUNCH: '1', TMPDIR: tempRoot } }
+      {
+        extraEnv: { ORCA_BACKGROUND_LAUNCH: '1', TMPDIR: tempRoot }
+      }
     )
     await enableUnthrottledRendererSampling(client.app)
     await client.page.setViewportSize({ width: 1140, height: 970 })
@@ -394,7 +390,8 @@ test.describe('slow paired Home Chat open', () => {
       if (attempt > 1) {
         await warmFullTranscript()
       }
-      const subD = await openAtlasGated(host, client.page)
+      // Gate tail history so the kept 61-update full transcript stays mounted while waiting.
+      const subD = await openAtlasGated(host, client.page, true, true)
       expect(await waitForLoadingSign(client.page)).toBe(true)
       expect(await pollTrue(() => hasFullOffscreenTranscript(client.page), 10_000)).toBe(true)
       expect(await selectVisibleRow(client.page, 260)).toBe(true)
@@ -406,6 +403,7 @@ test.describe('slow paired Home Chat open', () => {
       await waitObserverFrame(client.page, 'needsYouPillCleared', 10_000)
       await observeRendererWindow(client.page, 300)
       const res = await finish('Needs you pill', subD)
+      host.releaseAllPending()
       if (!pillShown) {
         res.productViolations.push(
           'Check 2 (Needs you pill): coverage failed — offscreen Needs you pill never appeared'

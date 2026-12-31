@@ -37,12 +37,9 @@ describe('evaluateSlowChatOpen — 4 small-fake proofs', () => {
       mk(ms, { hasTranscript: false, topGap: 900, bottomGap: 900, maxGapAnywhere: 900 })
     )
     const missing = evaluateSlowChatOpen(empty, { scenarioName: 'fake-1', openSettledMs: 80 })
-    expect(missing.emptyPaneFrames).toBe(5)
-    expect(missing.peakGapAnywhere).toBe(900)
+    expect(missing).toMatchObject({ emptyPaneFrames: 5, peakGapAnywhere: 900 })
     expect(missing.violations.some((v) => v.includes('Check 1'))).toBe(true)
-    expect(
-      evaluateSlowChatOpen([], { openSettledMs: 80 }).violations.some((v) => v.includes('0 frames'))
-    ).toBe(true)
+    expect(evaluateSlowChatOpen([], { openSettledMs: 80 }).violations[0]).toContain('0 frames')
   })
 
   it('Fake 2: fold count mutating 9 -> 57 during open FAILS Check 3 (generic, not hardcoded)', () => {
