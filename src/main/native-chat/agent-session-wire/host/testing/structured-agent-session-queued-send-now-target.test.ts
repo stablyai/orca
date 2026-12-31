@@ -137,6 +137,10 @@ it("sends limit-held mail once on the staged agent, never past an open task or t
     options: { model: 'gpt-6.2-sol' }
   })
   expect(await card(current, messageId)).toMatchObject({ state: 'dispatched' })
+  // Mail only follows the staged switch, so its turn may still move on a usage limit.
+  expect(await current.submission(await current.handoffId(messageId))).toMatchObject({
+    defaultTarget: true
+  })
 })
 
 function runtimeFence(current: QueuedMessageTestRig) {
@@ -165,7 +169,7 @@ async function restClaudeWithOpenFailure(): Promise<QueuedMessageTestRig> {
 
 async function returnFailedClaudeSend(
   text: string,
-  targetSelection?: { agent: 'claude' }
+  targetSelection?: { agent: 'claude' | 'codex' }
 ): Promise<{ current: QueuedMessageTestRig; id: string }> {
   const current = await restClaudeWithOpenFailure()
   const { id } = current.send(text, undefined, {
@@ -187,4 +191,31 @@ it('keeps a retried card’s bare own-agent target as no pick once the chat’s 
     options: { model: 'claude-opus-4-8' }
   })
   expect(submission).toMatchObject({ defaultTarget: true })
+})
+
+it('keeps a retried switch as the person’s pick', async () => {
+  const { current, id } = await returnFailedClaudeSend('Retry me on Codex', { agent: 'codex' })
+  expect(await card(current, id)).toMatchObject({
+    targetSelection: { agent: 'codex' },
+    personPick: true
+  })
+})
+
+it('still counts a queued switch as a pick when an earlier card moved the chat there first', async () => {
+  const { current, running, messageId: first } = await queueCodexPick(async () => codexHome)
+  const second = await current.send('And this on Codex', 'queue-if-active', {
+    targetSelection: { agent: 'codex' }
+  }).result
+  if (!second.ok || !('queued' in second.value)) {
+    throw new Error('expected the second pick to queue')
+  }
+  const { messageId } = second.value.queued
+  await current.settleAccepted(running, 'running')
+  await eventually(() => expect(current.store.getRecord(SESSION)?.provider).toBe('codex'))
+  await current.settleAccepted(await current.handoffId(first), 'on-codex')
+  await eventually(async () =>
+    expect(await card(current, messageId)).toMatchObject({ state: 'dispatched' })
+  )
+  const sent = await current.submission(await current.handoffId(messageId))
+  expect(sent).toMatchObject({ targetSelection: { agent: 'codex' }, personPick: true })
 })

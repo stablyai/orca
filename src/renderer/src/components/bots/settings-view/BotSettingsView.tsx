@@ -235,7 +235,10 @@ export function BotSettingsView({
       if (event.key !== 'Escape' || event.defaultPrevented || isImeOwnedKeyboardEvent(event)) {
         return
       }
-      if (hasVisibleOverlay()) {
+      // An inline editor closes itself on Escape before the page does.
+      const inlineEditor =
+        event.target instanceof Element && event.target.closest('[data-owns-escape]')
+      if (hasVisibleOverlay() || inlineEditor) {
         return
       }
       event.preventDefault()

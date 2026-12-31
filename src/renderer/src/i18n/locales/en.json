@@ -4001,7 +4001,7 @@
       "title": "Fallback agents",
       "searchLimit": "usage limit",
       "searchBackup": "backup agent",
-      "empty": "No fallback agents. A usage limit never moves a chat.",
+      "empty": "No fallback agents.",
       "skippedTitle": "The primary agent is skipped",
       "skippedShort": "(skipped)",
       "moveUp": "Move {{agent}} up",

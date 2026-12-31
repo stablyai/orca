@@ -69,6 +69,9 @@ export type QueuedMessageRow = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** Its target only pinned the agent the chat ran when it was queued, so it is no person's pick. */
   defaultTarget?: true
+  /** Its target was a person's pick when it was queued, whatever agent the chat runs since. Absent
+   *  on older cards, which are judged when they are sent. */
+  personPick?: true
   steerIntoTurnItemId?: string
   /** The sender chose no settings: only while joining a running turn does it take that turn's. */
   steerWithRunningTurnOptions?: true

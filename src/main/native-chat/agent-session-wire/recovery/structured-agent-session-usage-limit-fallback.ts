@@ -36,7 +36,7 @@ export type UsageLimitFallbackAttempt = {
   at: number
   sent?: true
   /** The sent move, which its agent switch may still refuse after the send was taken. */
-  sentMove?: { clientMessageId: string; entry: string; agent: string }
+  sentMove?: { clientMessageId: string; entry: string; agent: string; sameAgent?: true }
   /** Entries whose move this cut's host refused; the next attempt tries the one after them. */
   refused?: readonly string[]
 }
@@ -70,10 +70,10 @@ export async function sendUsageLimitProviderFallback(args: {
   let prior = attempts.get(id)?.identity === identity ? attempts.get(id) : undefined
   if (prior?.sent) {
     const move = prior.sentMove
-    // Only a switch that never committed can still have refused the move after its send was taken.
+    // A committed switch took the move; one that stayed on its agent has no switch to tell by.
     if (
       !move ||
-      record.provider === move.agent ||
+      (record.provider === move.agent && !move.sameAgent) ||
       !(await deps.moveRefused?.(id, move.clientMessageId))
     ) {
       return 'waiting'
@@ -95,14 +95,14 @@ export async function sendUsageLimitProviderFallback(args: {
   }
   const refused = prior?.refused ?? []
   const runsOn = runsOnEntry(record)
-  const to = fallback
-    .candidates(record)
-    .find(
-      (entry) =>
-        !isCurrentFallbackEntry(entry, runsOn) &&
-        !refused.includes(fallbackEntryKey(entry)) &&
-        deps.canSwitchTo?.(record, entry.agent) !== false
-    )
+  const to = fallback.candidates(record).find(
+    (entry) =>
+      !isCurrentFallbackEntry(entry, runsOn) &&
+      // The limited turn can have run another model than the one the chat has saved.
+      !(cut.model && isCurrentFallbackEntry(entry, { agent: runsOn.agent, model: cut.model })) &&
+      !refused.includes(fallbackEntryKey(entry)) &&
+      deps.canSwitchTo?.(record, entry.agent) !== false
+  )
   if (!to) {
     // Kept once anything was refused, so a later pass does not start the list over.
     if (!prior) {
@@ -130,6 +130,21 @@ export async function sendUsageLimitProviderFallback(args: {
     ...(refused.length ? { refused } : {})
   }
   const target: StructuredAgentSessionTargetSelection = fallbackEntryTarget(to)
+  const sentMoveOf = (clientMessageId: string): UsageLimitFallbackAttempt['sentMove'] => ({
+    clientMessageId,
+    entry: fallbackEntryKey(to),
+    agent: to.agent,
+    ...(to.agent === record.provider ? { sameAgent: true as const } : {})
+  })
+  // Work the chat owes can hold a move for long: once the limit reset, the usual continue goes on.
+  const superseded = (): UsageLimitFallbackOutcome => {
+    if (prior) {
+      attempts.set(id, prior)
+    } else {
+      attempts.delete(id)
+    }
+    return cut.resetsAt !== undefined && cut.resetsAt <= deps.now() ? 'none' : 'waiting'
+  }
   let sentId: string | undefined
   try {
     const mutation = await usageLimitContinueMutation({
@@ -171,7 +186,7 @@ export async function sendUsageLimitProviderFallback(args: {
       attempts.set(id, {
         ...attempt,
         sent: true,
-        sentMove: { clientMessageId: sentId, entry: fallbackEntryKey(to), agent: to.agent }
+        sentMove: sentMoveOf(sentId)
       })
       deps.publish(id)
       void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
@@ -179,8 +194,7 @@ export async function sendUsageLimitProviderFallback(args: {
     }
     drop()
     if (result.refusal.details?.reason === 'continuationSuperseded') {
-      attempts.delete(id)
-      return 'waiting'
+      return superseded()
     }
     return failedAttempt(deps, attempts, id, {
       ...attempt,
@@ -189,8 +203,7 @@ export async function sendUsageLimitProviderFallback(args: {
   } catch (error) {
     if (error instanceof RestartContinuationSupersededError) {
       drop()
-      attempts.delete(id)
-      return 'waiting'
+      return superseded()
     }
     deps.host.logger.warn('usage-limit fallback could not be confirmed', {
       scope: 'usage-limit-continue',
@@ -205,9 +218,7 @@ export async function sendUsageLimitProviderFallback(args: {
     attempts.set(id, {
       ...attempt,
       sent: true,
-      ...(sentId
-        ? { sentMove: { clientMessageId: sentId, entry: fallbackEntryKey(to), agent: to.agent } }
-        : {})
+      ...(sentId ? { sentMove: sentMoveOf(sentId) } : {})
     })
     deps.publish(id)
     return 'waiting'
@@ -307,10 +318,16 @@ export class UsageLimitProviderFallbackRunner {
       return null
     }
     const raw = await cold.readForSweep(id)
+    if (raw === 'unreadable') {
+      return null
+    }
     // A failed continue on a switched account stays out even where its quota reads as a plain limit.
-    const cut = raw === 'unreadable' || raw?.signedOut ? null : this.activeCut(id, raw)
+    const cut = raw?.signedOut ? null : this.activeCut(id, raw)
     if (!cut) {
-      attempts.delete(id)
+      // A move still being delivered hides its cut, which comes back if its agent refuses it.
+      if (raw || !attempts.get(id)?.sent) {
+        attempts.delete(id)
+      }
       return null
     }
     const outcome = await sendUsageLimitProviderFallback({

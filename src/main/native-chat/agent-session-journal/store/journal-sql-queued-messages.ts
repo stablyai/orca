@@ -57,6 +57,7 @@ export type JournalSqlQueueWrite =
         optionsAgent?: string
         targetSelection?: StructuredAgentSessionTargetSelection
         defaultTarget?: true
+        personPick?: true
         steerIntoTurnItemId?: string
         steerWithRunningTurnOptions?: true
         followsChatModel?: true

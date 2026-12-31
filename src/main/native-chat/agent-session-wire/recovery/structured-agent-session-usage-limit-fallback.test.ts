@@ -7,6 +7,11 @@ import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-c
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitFallbackEntry } from './structured-agent-session-usage-limit-fallback-types'
+import { keepMovedModel } from './structured-agent-session-usage-limit-fallback-model'
+import {
+  reserveUsageLimitLaunch,
+  type UsageLimitRestart
+} from './structured-agent-session-usage-limit-launch-budget'
 import {
   sendUsageLimitProviderFallback,
   UsageLimitProviderFallbackRunner,
@@ -364,5 +369,106 @@ describe('usage-limit provider fallback', () => {
     rig.setCut(null)
     expect(await runner.remaining(['chat-1'])).toEqual(['chat-1'])
     expect(rig.sends).toHaveLength(1)
+  })
+
+  it('remembers a taken move while its cut is unreadable or hidden by its delivery', async () => {
+    const rig = harness(['codex', 'gemini'])
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    rig.setCut('unreadable' as never)
+    await runner.remaining(['chat-1'])
+    rig.setCut(null)
+    await runner.remaining(['chat-1'])
+    rig.setCut(limited)
+    await runner.remaining(['chat-1'])
+    expect(rig.sends).toHaveLength(1)
+  })
+
+  it('goes on to the next entry when a same-agent move never started', async () => {
+    const rig = harness([{ agent: 'claude', model: 'sonnet' }, 'codex'])
+    let now = RESET_AT - 500
+    let refused = false
+    Object.assign(rig.deps, { now: () => now, moveRefused: async () => refused })
+    expect(await rig.move()).toBe('sent')
+    expect(await rig.move()).toBe('waiting')
+    refused = true
+    now += 61_000
+    expect(await rig.move()).toBe('sent')
+    expect(rig.sends[1]?.targetSelection).toEqual({ agent: 'codex' })
+  })
+
+  it('keeps refused entries past a superseded move, and hands the cut back once it reset', async () => {
+    const rig = harness(['codex', 'gemini'])
+    let now = RESET_AT - 200_000
+    let reason = 'pickUnavailable'
+    Object.assign(rig.deps, {
+      now: () => now,
+      send: async (params: Record<string, unknown>) => {
+        rig.sends.push(params)
+        return { ok: false, refusal: { details: { reason } } }
+      }
+    })
+    expect(await rig.move()).toBe('waiting')
+    reason = 'continuationSuperseded'
+    now += 61_000
+    expect(await rig.move()).toBe('waiting')
+    now = RESET_AT + 1
+    expect(await rig.move()).toBe('none')
+    expect(rig.sends.map((send) => (send.targetSelection as { agent: string }).agent)).toEqual([
+      'codex',
+      'gemini',
+      'gemini'
+    ])
+  })
+
+  it('never moves a chat back to the model its limited turn ran', async () => {
+    const rig = harness([{ agent: 'claude', model: 'opus' }, 'codex'])
+    await rig.move({ ...limited, model: 'opus' })
+    expect(rig.sends[0]?.targetSelection).toEqual({ agent: 'codex' })
+  })
+
+  it('saves the moved model even when the chat changed during the first write', async () => {
+    const rig = harness([])
+    let saved = { ...record, updatedAt: 1, options: { model: 'opus' } } as AgentSessionRecord
+    let writes = 0
+    rig.setRecord(saved)
+    Object.assign(rig.deps.host.store, {
+      replaceSessionOptions: async (args: { options: Record<string, string> }) => {
+        writes += 1
+        saved = { ...saved, updatedAt: saved.updatedAt + 1 }
+        if (writes > 1) {
+          saved = { ...saved, options: args.options }
+        }
+        rig.setRecord(saved)
+        return saved
+      }
+    })
+    await keepMovedModel(
+      rig.deps,
+      'chat-1',
+      { agent: 'claude', model: 'sonnet' },
+      {
+        model: 'opus'
+      }
+    )
+    expect(saved.options).toEqual({ model: 'sonnet' })
+  })
+
+  it('keeps a restart slot another send still holds', () => {
+    const { deps } = harness([])
+    Object.assign(deps, { agentBusy: () => true, hasLiveAgent: () => false })
+    const restarts = new Map<string, UsageLimitRestart>()
+    const reserve = () => reserveUsageLimitLaunch(deps, restarts, { sent: 0 }, 'chat-1')!
+    const releaseFirst = reserve()
+    const releaseSecond = reserve()
+    releaseFirst()
+    expect(restarts.has('chat-1')).toBe(true)
+    releaseSecond()
+    expect(restarts.has('chat-1')).toBe(false)
   })
 })

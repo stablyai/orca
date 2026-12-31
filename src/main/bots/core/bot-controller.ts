@@ -1,4 +1,5 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import { releaseFallbackHoldsOnAgentChange } from '#shared/bots/fallback/bot-fallback-holds'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
@@ -264,7 +265,10 @@ export class BotController {
       if (updates.name !== undefined) {
         assertBotNameFree(store.getBotsIncludingPending(), updates.name, botId)
       }
-      const updated: Bot = { ...applyBotUpdates(bot, updates), updatedAt: Date.now() }
+      const updated: Bot = {
+        ...releaseFallbackHoldsOnAgentChange(bot, applyBotUpdates(bot, updates)),
+        updatedAt: Date.now()
+      }
       // A change and restore still supersede the previous Home choice if chat sync was offline.
       if (
         (updates.agent !== undefined || updates.launch !== undefined) &&

@@ -281,6 +281,7 @@ type StoredIn<F> = F extends 'items'
           | 'followsChatModel'
           | 'sentAt'
           | 'defaultTarget'
+          | 'personPick'
         >
       ]
     : F extends keyof State

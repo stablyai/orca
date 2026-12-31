@@ -41,7 +41,6 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  /** Resolves true once the host took the write. */
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
@@ -228,10 +227,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  /** Resolves true once the write was taken; a failure was already reported. */
   update: (value: HostOwnedSettings[K]) => Promise<boolean>
-  /** Reads the host's value again, as after another setting's write changed it too. */
-  reread: () => void
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -255,7 +251,6 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     return {
       setting: { state: 'ready', value: resolveHostOwnedSetting(localSettings, settingKey) },
       readOnly: false,
-      reread: () => {},
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
@@ -268,19 +263,13 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
     }
   }
   if (gone) {
-    return {
-      setting: { state: 'error' },
-      readOnly: false,
-      reread: () => {},
-      update: async () => false
-    }
+    return { setting: { state: 'error' }, readOnly: false, update: async () => false }
   }
   const reported = remote.setting
   return {
     setting:
       reported.state === 'ready' ? { state: 'ready', value: reported.value.value } : reported,
     readOnly: reported.state === 'ready' && !reported.value.writable,
-    reread: remote.retry,
     update: (value) => remote.update({ [settingKey]: value }, { value, writable: true })
   }
 }

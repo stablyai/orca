@@ -80,6 +80,7 @@ export function FallbackCustomModelInput({
           autoFocus
           density="compact"
           data-control="custom-model"
+          data-owns-escape
           className="w-[150px]"
           value={text}
           spellCheck={false}

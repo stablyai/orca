@@ -8,6 +8,7 @@ import {
 import { isBotAgent, type Bot } from '../../../shared/bot-types'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { botHomeSwitchKey } from '#shared/bots/settings/bot-agent-setup'
+import { botFallbackHoldState } from '#shared/bots/fallback/bot-fallback-holds'
 import { botHomeOfSession } from '../../../shared/bots/chats/bot-home-of'
 import { botLaunchFromChoices, BotLaunchSchema } from '../../../shared/bots/chats/bot-launch'
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
@@ -130,23 +131,22 @@ export function createBotDefaultTargetResolver(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
-    heldOnFallback?: (record: AgentSessionRecord, bot: Bot) => boolean
   }
 ) {
   return (record: AgentSessionRecord): StructuredAgentSessionTargetSelection | undefined => {
     const bot = deps.botOfRecord(record)
-    if (
-      !bot ||
-      bot.agent === record.provider ||
-      record.defaultSwitchDismissedAt !== undefined ||
-      deps.heldOnFallback?.(record, bot)
-    ) {
+    if (!bot || bot.agent === record.provider || record.defaultSwitchDismissedAt !== undefined) {
       return undefined
     }
     const { sessionId } = record
+    const hold = botFallbackHoldState(bot, sessionId, record.provider)
+    if (hold === 'held') {
+      return undefined
+    }
     const follows = isBotGroupMemberSession(sessionId)
       ? deps.groupMemberBotId?.(sessionId) === bot.id
-      : bot.chatAgent === record.provider &&
+      : // A fallback move leaves `chatAgent` as it was, so its released chat follows too.
+        (bot.chatAgent === record.provider || hold === 'released') &&
         botHomeOfSession(bot, sessionId, deps.rootOfSession ?? ((id) => id)) === 'owner'
     return follows ? botDefaultTarget(bot, deps.getSettings()) : undefined
   }
@@ -189,10 +189,7 @@ export function createBotProviderSwitchWiring(
       ...deps,
       fallbackSwitched: agentFallback.switched
     }),
-    resolveDefaultTargetSelection: createBotDefaultTargetResolver({
-      ...deps,
-      heldOnFallback: agentFallback.heldOnFallback
-    }),
+    resolveDefaultTargetSelection: createBotDefaultTargetResolver(deps),
     configuredPermissionMode: createConfiguredPermissionMode(deps)
   }
 }

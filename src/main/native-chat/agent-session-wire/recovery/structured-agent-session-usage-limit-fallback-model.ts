@@ -7,6 +7,8 @@ import type {
   UsageLimitFallbackFrom
 } from './structured-agent-session-usage-limit-fallback-types'
 
+const KEEP_MODEL_ATTEMPTS = 5
+
 /** What the chat runs on before its move: its agent, and the model and effort it chose. */
 export function runsOnEntry(record: AgentSessionRecord): UsageLimitFallbackFrom {
   const { model, effort } = record.options ?? {}
@@ -26,31 +28,38 @@ export async function keepMovedModel(
   before: AgentSessionRecord['options']
 ): Promise<void> {
   const { store } = deps.host
-  const current = store.getRecord(sessionId)
-  if (!current || current.provider !== to.agent || !to.model || !store.replaceSessionOptions) {
-    return
-  }
   const moved = fallbackEntryTarget(to).options
-  if (!sameModel(current.options, before) && !sameModel(current.options, moved)) {
-    return
-  }
-  const { model: _model, effort: _effort, ...rest } = current.options ?? {}
-  await store
-    .replaceSessionOptions({
-      sessionId,
-      fence: current.lease.runtimeFence,
-      options: { ...rest, ...moved },
-      now: Math.max(deps.now(), current.updatedAt + 1),
-      expectedUpdatedAt: current.updatedAt,
-      expectedOptions: current.options ?? {}
-    })
-    .catch((error: unknown) => {
-      deps.host.logger.warn('usage-limit fallback could not keep the moved model', {
-        scope: 'usage-limit-continue',
+  try {
+    // A guarded write is skipped when anything else on the record changed first, so look and retry.
+    for (let attempt = 0; attempt < KEEP_MODEL_ATTEMPTS; attempt += 1) {
+      const current = store.getRecord(sessionId)
+      if (!current || current.provider !== to.agent || !to.model || !store.replaceSessionOptions) {
+        return
+      }
+      if (!sameModel(current.options, before) && !sameModel(current.options, moved)) {
+        return
+      }
+      const { model: _model, effort: _effort, ...rest } = current.options ?? {}
+      const saved = await store.replaceSessionOptions({
         sessionId,
-        error
+        fence: current.lease.runtimeFence,
+        options: { ...rest, ...moved },
+        now: Math.max(deps.now(), current.updatedAt + 1),
+        expectedUpdatedAt: current.updatedAt,
+        expectedOptions: current.options ?? {}
       })
+      if (sameModel(saved.options, moved)) {
+        return
+      }
+    }
+    throw new Error('the chat kept changing while its model was saved')
+  } catch (error) {
+    deps.host.logger.warn('usage-limit fallback could not keep the moved model', {
+      scope: 'usage-limit-continue',
+      sessionId,
+      error
     })
+  }
 }
 
 function sameModel(

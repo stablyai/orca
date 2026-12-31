@@ -10,7 +10,8 @@ const USAGE_LIMIT_RESTART_IDLE_MS = 5000
 /** A restart waiting on a person or a background task never reads idle; it stops counting here. */
 const USAGE_LIMIT_RESTART_HOLD_MS = 10 * 60_000
 
-export type UsageLimitRestart = { at: number; idleSince?: number }
+/** `sends`: how many sends hold the slot; it frees early only when none of them acted. */
+export type UsageLimitRestart = { at: number; idleSince?: number; sends?: number }
 
 /** Sends one sweep pass has made; the fallback move and the usual continue share it. */
 export type UsageLimitLaunchBudget = { sent: number }
@@ -51,12 +52,15 @@ export function takeUsageLimitLaunch(
   if (budget.sent >= USAGE_LIMIT_CONTINUE_SENDS_PER_PASS) {
     return false
   }
-  if (deps.agentBusy && (replacesAgent || !deps.hasLiveAgent?.(id)) && !restarts.has(id)) {
+  const held = restarts.get(id)
+  if (held) {
+    held.sends = (held.sends ?? 1) + 1
+  } else if (deps.agentBusy && (replacesAgent || !deps.hasLiveAgent?.(id))) {
     if (restarts.size >= USAGE_LIMIT_CONTINUE_MAX_RESTARTS) {
       return false
     }
     // Taken before the send: acceptance can precede delivery.
-    restarts.set(id, { at: deps.now() })
+    restarts.set(id, { at: deps.now(), sends: 1 })
   }
   budget.sent += 1
   return true
@@ -68,13 +72,18 @@ export function reserveUsageLimitLaunch(
   ...args: Parameters<typeof takeUsageLimitLaunch>
 ): (() => void) | null {
   const [, restarts, budget, id] = args
-  const hadRestart = restarts.has(id)
   if (!takeUsageLimitLaunch(...args)) {
     return null
   }
+  const slot = restarts.get(id)
   return () => {
     budget.sent -= 1
-    if (!hadRestart) {
+    if (!slot) {
+      return
+    }
+    slot.sends = (slot.sends ?? 1) - 1
+    // A slot pruned and taken again since is another send's.
+    if (slot.sends <= 0 && restarts.get(id) === slot) {
       restarts.delete(id)
     }
   }

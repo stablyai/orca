@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import {
   agentSessionFailureFact,
   readAgentSessionFailureFact
@@ -122,6 +122,28 @@ it('moves on to the next entry when the first one’s account lookup fails after
   await host.usageLimitContinue.tick()
   expect(events.slice(2)).toEqual([`begin ${SESSION} claude`, `sent ${SESSION}`])
   expect(store.getRecord(SESSION)?.provider).toBe('claude')
+})
+
+it('moves on to the next entry when its own agent fails to start on another model', async () => {
+  let now = NOW
+  const { host, events, store, journal, sends } = await limitedChat(
+    (journal, fence) => appendUsageLimitedTurn(journal, { fence, resetsAt: RESET }),
+    [{ agent: 'claude', model: 'sonnet' }, 'codex'],
+    { now: () => now }
+  )
+  await host.serialize(SESSION, () =>
+    host.collaboratorsForTests().lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+  )
+  vi.spyOn(rig!.adapter, 'open').mockRejectedValueOnce(new Error('temporary open failure'))
+  await host.usageLimitContinue.tick()
+  expect(events).toEqual([`begin ${SESSION} claude`, `sent ${SESSION}`])
+  await eventually(async () =>
+    expect((await journal.reads.submission(sends[0]))?.rejection).toBeDefined()
+  )
+  now += 61_000
+  await host.usageLimitContinue.tick()
+  expect(events.slice(2)).toEqual([`begin ${SESSION} codex`, `sent ${SESSION}`])
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
 })
 
 it('moves a chat onto its fallback entry’s model and effort', async () => {

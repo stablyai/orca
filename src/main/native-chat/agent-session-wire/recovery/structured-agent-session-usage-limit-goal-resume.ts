@@ -7,6 +7,7 @@ import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-sess
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
+import { unsentContinueTag } from './structured-agent-session-usage-limit-chain'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
 import { refuseUnsupportedTargetPick } from '../operations/structured-agent-session-target-selection'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -51,7 +52,12 @@ export function usageLimitContinueHostCalls(
         const submission = await (
           await host.conversation(id)
         ).journal.reads.submission(clientMessageId)
-        return readAgentSessionFailureFact(submission?.rejection)?.kind === 'agentSwitchFailed'
+        // A start that failed before the agent read the message reopened the cut, too.
+        return (
+          !!submission &&
+          (readAgentSessionFailureFact(submission.rejection)?.kind === 'agentSwitchFailed' ||
+            unsentContinueTag(submission) !== undefined)
+        )
       } catch {
         return false
       }

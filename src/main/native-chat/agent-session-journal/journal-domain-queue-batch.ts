@@ -36,7 +36,7 @@ import {
   queuedMessagePublishedBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { QueuedMessageRow } from './queued-messages/queued-message-table'
-import { batchTargetFields } from './journal-sql-turn-pick'
+import { batchTargetFields, splitCardTargetFields } from './journal-sql-turn-pick'
 
 /** Older hosts can return one card. Keep the complete prompt available to their settlement path. */
 export function retainQueueBatchFallback(
@@ -261,7 +261,7 @@ export function admitJournalQueueBatch(
               optionsAgent: run.targetSelection?.agent ?? work.record.provider
             }
           : {}),
-        ...(run.targetSelection ? { targetSelection: run.targetSelection } : {})
+        ...splitCardTargetFields(run, operation.picksApply === true, work.record.provider)
       })
       changedIds.push(id)
     }

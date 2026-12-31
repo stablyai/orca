@@ -186,19 +186,26 @@ export function fallbackAgentsOfEntries<A extends string>(
   return [...new Set(entries.map((entry) => entry.agent))]
 }
 
+/** The agents a saved list names, each once in first order, whatever models it lists. */
+function savedFallbackAgents(list: unknown, allowed: readonly string[]): string[] {
+  const named = (Array.isArray(list) ? list : []).map((raw) => (isRecord(raw) ? raw.agent : raw))
+  return [...new Set(allowed.filter((agent) => named.includes(agent)))].sort(
+    (a, b) => named.indexOf(a) - named.indexOf(b)
+  )
+}
+
 /** The entries a saved pair stands for. Entries count only while their agents still match the
- *  agent list, so a list an older client rewrote wins over entries it did not know about. */
+ *  agent list, so a list an older client rewrote wins over entries it did not know about. The agents
+ *  are compared as saved: a model this build refuses drops its own entry, never the others' models. */
 export function readFallbackEntries<A extends string>(
   agents: unknown,
   entries: unknown,
   allowed: readonly A[]
 ): FallbackAgentEntry<A>[] {
-  const named = normalizeFallbackEntryList(agents, allowed)
-  const full = normalizeFallbackEntryList(entries, allowed)
-  const same =
-    full.length > 0 &&
-    fallbackAgentsOfEntries(full).join(',') === fallbackAgentsOfEntries(named).join(',')
-  return same ? full : named
+  const saved = savedFallbackAgents(entries, allowed)
+  return saved.length > 0 && saved.join(',') === savedFallbackAgents(agents, allowed).join(',')
+    ? normalizeFallbackEntryList(entries, allowed)
+    : normalizeFallbackEntryList(agents, allowed)
 }
 
 type SharedFallbackEntriesSettings = SharedFallbackAgentsSettings
@@ -318,8 +325,10 @@ export function sharedFallbackSettingsUpdate(
   if (worker) {
     Object.assign(saved, sharedWorkerFallbackSettingWrite(updates))
   } else if (chat && !hasSavedWorkerFallbackList(current)) {
-    saved.sharedWorkerFallbackAgents = [...(current.sharedFallbackAgents ?? [])]
-    saved.sharedWorkerFallbackEntries = [...(current.sharedFallbackEntries ?? [])]
+    // A profile can hold anything here; a malformed list copies as empty.
+    const { sharedFallbackAgents: agents, sharedFallbackEntries: entries } = current
+    saved.sharedWorkerFallbackAgents = Array.isArray(agents) ? [...agents] : []
+    saved.sharedWorkerFallbackEntries = Array.isArray(entries) ? [...entries] : []
   }
   return saved
 }
@@ -346,8 +355,9 @@ export function isCurrentFallbackEntry(
   )
 }
 
-/** Where `current` sits in `order`: its agent, model and effort, else its agent and model, else its
- *  agent alone (a chat whose default model was written out). -1 when its agent is not in the order. */
+/** Where `current` sits in `order`: its agent, model and effort, else its agent and model, else the
+ *  entry for its agent's default model (which was written out since), else its agent's first entry.
+ *  -1 when its agent is not in the order. */
 export function fallbackOrderIndex(
   order: readonly FallbackAgentEntry<string>[],
   current: CurrentTarget
@@ -358,7 +368,11 @@ export function fallbackOrderIndex(
     (entry) => sameModel(entry) && (entry.effort ?? '') === (current.effort ?? '')
   )
   const model = exact !== -1 ? exact : order.findIndex(sameModel)
-  return model !== -1 ? model : order.findIndex((entry) => entry.agent === current.agent)
+  if (model !== -1) {
+    return model
+  }
+  const onDefault = order.findIndex((entry) => entry.agent === current.agent && !entry.model)
+  return onDefault !== -1 ? onDefault : order.findIndex((entry) => entry.agent === current.agent)
 }
 
 /** The send target a move to `entry` carries: its agent, and its model and effort when set. */
