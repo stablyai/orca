@@ -133,7 +133,10 @@ export async function readPairedHandedAgents(
               ? { restoredUnconfirmed: agent.restoredUnconfirmed }
               : {}),
             ...(agent.structuredHostOwned ? { structuredHostOwned: true as const } : {}),
-            ...(agent.mainAgent ? { mainAgent: agent.mainAgent } : {})
+            ...(agent.mainAgent ? { mainAgent: agent.mainAgent } : {}),
+            ...(agent.claudeTaskWakeupPending !== undefined
+              ? { claudeTaskWakeupPending: agent.claudeTaskWakeupPending }
+              : {})
           },
           worktreeId: row.worktreeId,
           ...(agent.taskTitle ? { taskTitle: agent.taskTitle } : {}),
