@@ -2,12 +2,29 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 
+// A newer turn may have displaced an end without a worker report. Seek this chat's
+// read handoffs only. The account-switch reconciler owns requests held on a limit.
+function readChatHandoffs(db: OrchestrationDbConnection, chat: string, botId: string) {
+  return db.db
+    .prepare(
+      `SELECT m.id, m.sequence, o.outcome IS NOT NULL AS answered
+         FROM messages m INDEXED BY idx_read_handoffs_by_chat
+         CROSS JOIN bot_requests r ON r.message_id = m.id
+         LEFT JOIN bot_request_outcomes o ON o.message_id = m.id
+         WHERE m.type = 'handoff' AND m.read = 1 AND m.to_handle IN (SELECT value FROM json_each(?))
+           AND r.to_bot_id = ? AND r.purpose = 'handoff' AND o.ended_at IS NULL
+           AND (o.outcome IN ('answered', 'posted') OR
+             (o.outcome IS NULL AND json_valid(r.record) AND json_extract(r.record, '$.limitTurn') IS NULL))`
+    )
+    .all(chat, botId)
+}
+
 /** Another request or a person's turn can displace the handoff a worker was started on.
- *  Only the accepted report of its current attempt can recover that link for this chat. */
+ *  With worker mail, only an accepted report of the current attempt can recover the link. */
 export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
   { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
-): { ids: string[]; otherReports: string[] } | null {
+): { ids: string[]; answered?: string[]; otherReports: string[] } | null {
   if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
     return null
   }
@@ -15,9 +32,12 @@ export function readWorkerHandoffs(
   const sessions = JSON.stringify(
     handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
   )
-  const reported = db.db
-    .prepare(
-      `WITH chat AS (SELECT value FROM json_each(?))
+  const superseded = reports.length === 0 ? readChatHandoffs(db, chat, botId) : undefined
+  const reported =
+    superseded ??
+    db.db
+      .prepare(
+        `WITH chat AS (SELECT value FROM json_each(?))
        SELECT DISTINCT h.id, h.sequence FROM json_each(?) taken
        CROSS JOIN messages m ON m.id = taken.value
        CROSS JOIN attempt_observation_facts f ON f.id = 'worker_report:' || m.id
@@ -43,8 +63,8 @@ export function readWorkerHandoffs(
            SELECT 1 FROM runs origin WHERE origin.id = h.run_id
              AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
              AND origin.coordinator_orca_session_id IN chat)))`
-    )
-    .all(sessions, JSON.stringify(reports), botId, chat)
+      )
+      .all(sessions, JSON.stringify(reports), botId, chat)
   if (reported.length === 0) {
     return null
   }
@@ -100,6 +120,10 @@ export function readWorkerHandoffs(
   if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
     return null
   }
+  // With no report tying the turn to one worker, wait for the whole chat to be idle.
+  if (superseded && pending.some((row) => row.type === 'active')) {
+    return null
+  }
   const waiting = new Set<string>()
   const otherReports: string[] = []
   let latestChild = 0
@@ -135,5 +159,13 @@ export function readWorkerHandoffs(
       ? [id]
       : []
   )
+  if (superseded) {
+    const answered = new Set(superseded.filter((row) => row.answered === 1).map((row) => row.id))
+    return {
+      ids: ids.filter((id) => !answered.has(id)),
+      answered: ids.filter((id) => answered.has(id)),
+      otherReports: []
+    }
+  }
   return { ids, otherReports }
 }

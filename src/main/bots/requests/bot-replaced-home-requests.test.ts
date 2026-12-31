@@ -14,6 +14,8 @@ import type { AgentJournalMessageItem } from '../../../shared/agent-session/jour
 import type { Bot } from '../../../shared/bot-types'
 import type { StructuredSendAnswer } from '../../native-chat/agent-session-journal/submissions/journal-mail-observation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
+import { readWorkerHandoffs } from '../../runtime/orchestration/db/bot-requests/worker-handoff-reports'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
@@ -47,6 +49,14 @@ let runtime: OrcaRuntimeService
 
 beforeEach(() => {
   db = new OrchestrationDb(':memory:')
+  // The reader thread cannot reopen an in-memory database. Run its real query here.
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection, read, args) => {
+    if (read !== 'workerHandoffs' || !('reports' in args) || !('botId' in args)) {
+      throw new Error(`Unexpected read: ${read}`)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query returns the workerHandoffs response.
+    return readWorkerHandoffs(connection, args) as never
+  })
   // A Run's mailbox needs no session record, so a sender told of a drop would show here.
   asker = `run:${
     db.runs.createRun({
@@ -128,6 +138,7 @@ beforeEach(() => {
 afterEach(async () => {
   setStructuredAgentSessionHost(null)
   await Promise.all([OLD_HOME, NEW_HOME].map((id) => settled(id)))
+  vi.restoreAllMocks()
   db.close()
 })
 
@@ -342,7 +353,15 @@ function limitedHandoff(ids: string[], target?: string) {
       ]
     })
   }
+  let latestTurn = { turnId: 'person', state: 'completed' }
   const reads = {
+    input: async () => ({
+      results: [
+        { kind: 'newest-turn', turn: latestTurn },
+        { kind: 'pending-submissions', submissions: [] },
+        { kind: 'waiting-person', answer: undefined }
+      ]
+    }),
     turnAttribution: async (id: string) =>
       id === 'a'
         ? { opener, messages: [opener] }
@@ -402,6 +421,9 @@ function limitedHandoff(ids: string[], target?: string) {
         return ended || notice === undefined ? 'ended' : 'pending'
       }
     },
+    conversation: async () => ({
+      journal: { readInOrder: (read: (input: typeof reads) => Promise<void>) => read(reads) }
+    }),
     journalReads: async (chat: string) => {
       if (chat === NEW_HOME) {
         throw new Error('unreadable chat')
@@ -415,6 +437,10 @@ function limitedHandoff(ids: string[], target?: string) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
+    finish: async (turnId: string, newest = turnId) => {
+      latestTurn = { turnId: newest, state: newest === turnId ? 'completed' : 'running' }
+      await settleBotRequestTurn(runtime, OLD_HOME, turnId, { outcome: 'success' })
+    },
     overtaken: async (unreadable: boolean) => {
       const turn = { superseded: AbortSignal.abort(), runIfCurrent: async () => {} }
       await settleBotRequestFailure(runtime, {
@@ -446,6 +472,45 @@ function limitedHandoff(ids: string[], target?: string) {
     }
   }
 }
+
+it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
+  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  await finish('person', 'newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+  expect(askerTold()).toEqual([])
+
+  await finish('newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  // Card-backed handoffs settle passively, without waking the sender.
+  expect(askerTold()).toEqual([])
+})
+
+it('ends an answered superseded handoff even when no sender needs a notice', async () => {
+  const { finish } = limitedHandoff(['msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')).toEqual({
+    outcome: 'answered',
+    endedAt: expect.any(String)
+  })
+  expect(askerTold()).toEqual([])
+})
+
+it('keeps a superseded handoff on hold while its account switch is pending', async () => {
+  const { fail, finish } = limitedHandoff(['msg_switch'])
+  await fail('held')
+  const ordinary = request('msg_ordinary', OLD_HOME, 'handoff')
+  db.inbox.markAsReadAndDelivered([ordinary], { kind: 'session', sessionId: OLD_HOME })
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_switch')).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(ordinary)).toBe('unanswered')
+  expect(askerTold()).toEqual([])
+})
 
 it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {
   const ids = ['msg_a', 'msg_b']

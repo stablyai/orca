@@ -41,7 +41,7 @@ import {
   atLatestTurnEnd,
   botChatWorking,
   finishBotHandoffs,
-  type WorkerRecovery
+  type HandoffRecovery
 } from './bot-handoff-end'
 
 export {
@@ -275,7 +275,7 @@ async function settleBotRequests(
   const inheritsRuns = noticeIds.length > 0
   const settle = async (
     ids: readonly string[],
-    recovery?: WorkerRecovery
+    recovery?: HandoffRecovery
   ): Promise<'stale' | void> => {
     // Questions are decided by the question reconciler (mailbox/questions), from who took them.
     const open = ids.filter((id) => {
@@ -284,7 +284,7 @@ async function settleBotRequests(
         request?.purpose === 'handoff' && db.botRequestOutcomes.getBotRequestOutcome(id) === null
       )
     })
-    if (open.length === 0) {
+    if (open.length === 0 && !recovery?.answered?.length) {
       return
     }
     if (why === 'held' || why === 'failed-continues') {
@@ -320,7 +320,7 @@ async function settleBotRequests(
         : why === 'held'
           ? open.filter((id) => botRequestRecord(db, id)?.group)
           : open
-    if (toSettle.length === 0) {
+    if (toSettle.length === 0 && !recovery?.answered?.length) {
       return
     }
     const messages = toSettle.map((id) => db.inbox.getMessageById(id))
@@ -361,6 +361,9 @@ async function settleBotRequests(
       }
       if (!recovery.current()) {
         return 'stale'
+      }
+      for (const id of recovery.answered ?? []) {
+        db.botRequestOutcomes.recordBotHandoffEnded(id)
       }
       notify()
     })
