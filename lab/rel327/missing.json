@@ -1,12 +1,76 @@
 {
- "atOnce": 2,
- "rule": "rule-lines-2.txt, trial of the Bun round again",
+ "atOnce": 8,
+ "rule": "rule-lines-2.txt, the counted rounds",
  "jobs": [
   {
    "arch": "x64",
    "mode": "bun-faults",
    "from": "fresh",
-   "part": "B0",
+   "part": "B1",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B2",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B3",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B4",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B5",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "N1",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "N2",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "N3",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "node-faults",
+   "from": "fresh",
+   "part": "N4",
    "build": 53028354122,
    "version": "1.4.329-hourly.202612311200"
   }
