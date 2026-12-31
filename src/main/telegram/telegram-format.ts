@@ -142,7 +142,11 @@ function isTableDelimiterRow(headerLine: string, line: string): boolean {
   )
 }
 
-function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
+function formatTableAsCards(
+  headerLine: string,
+  bodyLines: readonly string[],
+  layout: ReplyLayout
+): string {
   const headers = parseTableRow(headerLine).map((header) =>
     formatInlineMarkdown(header).replaceAll('\n', ' ')
   )
@@ -155,11 +159,11 @@ function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): s
       if (!value) {
         continue
       }
-      const key = headers[i] ?? ''
+      // Telegram's bold sets the first cell apart; plain text needs its heading.
+      const key = i > 0 || layout === 'plain' ? headers[i] : ''
+      const label = key ? `${key}: ` : ''
       const formatted = formatInlineMarkdown(value).replaceAll('\n', '\n  ')
-      lines.push(
-        i === 0 ? `• <b>${formatted}</b>` : key ? `  ${key}: ${formatted}` : `  ${formatted}`
-      )
+      lines.push(i === 0 ? `• <b>${label}${formatted}</b>` : `  ${label}${formatted}`)
     }
     if (lines.length > 0) {
       cards.push(lines.join('\n'))
@@ -238,7 +242,7 @@ export function markdownToTelegramHtml(
       }
       // Why: cards are built from filled body cells, so a table without any keeps its own lines.
       blocks.push(
-        formatTableAsCards(line, bodyLines) ||
+        formatTableAsCards(line, bodyLines, layout) ||
           [
             formatInlineMarkdown(line),
             escapeTelegramHtml(delimiterLine),
