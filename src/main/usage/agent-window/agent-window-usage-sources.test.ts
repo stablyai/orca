@@ -1,7 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { readFileSync } from 'node:fs'
+import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { GROK_ACP_DIALECT } from '../../acp/acp-dialects/grok-dialect'
+import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { antigravitySessionSlotDir } from '../../antigravity/sessions/antigravity-session-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readChatRecords } from './chat-records'
@@ -30,8 +33,12 @@ const step = (createdAt: string, tokens: Record<string, number> | null) =>
     ...(tokens ? { model: 'model-a', ...tokens } : {})
   })
 
+async function* linesOf(transcript: string): AsyncGenerator<string> {
+  yield* transcript.split('\n')
+}
+
 describe('Antigravity transcript usage', () => {
-  it('sums the model steps in the window, counting a step stamped in its first second', () => {
+  it('sums the model steps in the window, counting a step stamped in its first second', async () => {
     const transcript = [
       step('2026-06-01T10:00:00Z', {
         input_tokens: 9_000,
@@ -51,7 +58,7 @@ describe('Antigravity transcript usage', () => {
     // The run started 400 ms into 10:05:01, after the step agy stamped with that second.
     const from = Date.parse('2026-06-01T10:05:01.400Z')
     const to = Date.parse('2026-06-01T10:30:00Z')
-    expect(sumAntigravityTranscriptUsage(transcript, from, to)).toEqual({
+    expect(await sumAntigravityTranscriptUsage(linesOf(transcript), from, to)).toEqual({
       steps: 2,
       inputTokens: 3_000,
       cacheReadTokens: 16_000,
@@ -62,7 +69,7 @@ describe('Antigravity transcript usage', () => {
 })
 
 describe('Antigravity chat window usage', () => {
-  it("reads the transcript agy wrote in the chat's own session slot", async () => {
+  it("reads the transcript agy wrote in the chat's own session slot, never part of a huge one", async () => {
     const root = await mkdtemp(join(tmpdir(), 'agy-window-usage-'))
     tempDirs.push(root)
     const dataDir = join(root, 'data')
@@ -104,28 +111,61 @@ describe('Antigravity chat window usage', () => {
       })
     } as unknown as ReturnType<typeof readChatRecords>)
 
-    const result = await collectAgentWindowUsage(
-      'antigravity',
-      {
-        worktreeId: null,
-        terminalSessionId: null,
-        startedAt: Date.parse('2026-06-01T10:00:00Z'),
-        completedAt: Date.parse('2026-06-01T10:02:00Z'),
-        chatSessionId: 'chat-1'
-      },
-      { claudeUsage: null, codexUsage: null }
-    )
-    expect(result).toMatchObject({
+    const collect = () =>
+      collectAgentWindowUsage(
+        'antigravity',
+        {
+          worktreeId: null,
+          terminalSessionId: null,
+          startedAt: Date.parse('2026-06-01T10:00:00Z'),
+          completedAt: Date.parse('2026-06-01T10:02:00Z'),
+          chatSessionId: 'chat-1'
+        },
+        { claudeUsage: null, codexUsage: null }
+      )
+    expect(await collect()).toMatchObject({
       status: 'known',
       inputTokens: 10_000,
       cacheReadTokens: 8_000,
       outputTokens: 30,
       providerSessionId: 'conversation-1'
     })
+
+    // Past 64 MiB the read stops, and the steps already read are not reported as the whole.
+    await appendFile(
+      join(logs, 'transcript.jsonl'),
+      `\n${`${' '.repeat(1024 * 1024 - 1)}\n`.repeat(64)}`
+    )
+    expect(await collect()).toMatchObject({
+      status: 'unavailable',
+      unavailableReason: 'scan_failed'
+    })
   })
 })
 
 describe('chat response usage ledger', () => {
+  it("counts a Grok subagent's responses toward its root chat", () => {
+    const grok = new AcpTimelineTranslator({ sessionId: 'session-1', dialect: GROK_ACP_DIALECT })
+    grok.openPrompt('prompt:p1:4', 1)
+    const frames = readFileSync(
+      join(__dirname, '../../acp/fixtures/s7-subagent-background.jsonl'),
+      'utf8'
+    )
+    for (const [index, line] of frames.trim().split('\n').entries()) {
+      const { direction, message } = JSON.parse(line)
+      if (direction === 'in' && message.method) {
+        grok.notification(message.method, message.params, index)
+      }
+    }
+    // Three root responses and two from the subagent.
+    expect(sumChatResponseUsage(['session-1'], 0, 1_000)).toMatchObject({
+      responses: 5,
+      inputTokens: 45_957,
+      cacheReadInputTokens: 47_488,
+      outputTokens: 618
+    })
+  })
+
   it('sums only the given sessions inside the window', () => {
     const usage = (input: number, read: number, write: number) => ({
       inputTokens: input,

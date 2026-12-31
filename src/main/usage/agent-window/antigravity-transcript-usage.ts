@@ -1,9 +1,12 @@
 // Antigravity writes each model step's tokens to its conversation transcript: `input_tokens`
 // (uncached), `cache_read_tokens` and `output_tokens`. It has no cache-write meter.
 
-import { readFile } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
 import { isSafeAntigravityConversationId } from '../../antigravity/transcripts/antigravity-brain-paths'
 import { findAntigravityTranscriptSource } from '../../antigravity/transcripts/antigravity-transcript-source-discovery'
+import { MAX_RAW_TRANSCRIPT_BYTES } from '../../antigravity/transcripts/antigravity-transcript-turns'
+import { MAX_LEGACY_IMPORT_RECORD_BYTES } from '../../native-chat/agent-session-journal/history-import/journal-legacy-transcript-stream'
+import { splitTranscriptStreamLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 
 export type AntigravityWindowUsage = {
@@ -18,11 +21,11 @@ const count = (value: unknown): number =>
   typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : 0
 
 /** Sums the model steps created from `from` through `to`; agy stamps steps to the second. */
-export function sumAntigravityTranscriptUsage(
-  transcript: string,
+export async function sumAntigravityTranscriptUsage(
+  lines: AsyncIterable<string>,
   from: number,
   to: number
-): AntigravityWindowUsage {
+): Promise<AntigravityWindowUsage> {
   const sum: AntigravityWindowUsage = {
     steps: 0,
     inputTokens: 0,
@@ -30,7 +33,7 @@ export function sumAntigravityTranscriptUsage(
     outputTokens: 0,
     model: null
   }
-  for (const line of transcript.split('\n')) {
+  for await (const line of lines) {
     if (!line.trim()) {
       continue
     }
@@ -57,6 +60,28 @@ export function sumAntigravityTranscriptUsage(
     }
   }
   return sum
+}
+
+/** Reads chunk by chunk, so a long transcript never blocks the runtime's loop or loads whole.
+ *  Rejects past the limits Orca's own agy transcript reader has, rather than sum a part. */
+async function* transcriptLines(
+  files: readonly string[],
+  signal: AbortSignal
+): AsyncGenerator<string> {
+  let bytes = 0
+  for (const path of files) {
+    const stream = createReadStream(path, { signal })
+    for await (const { line, byteLength } of splitTranscriptStreamLines(
+      stream,
+      MAX_LEGACY_IMPORT_RECORD_BYTES
+    )) {
+      bytes += byteLength
+      if (bytes > MAX_RAW_TRANSCRIPT_BYTES) {
+        throw new Error('Antigravity transcript is too large to read')
+      }
+      yield line
+    }
+  }
 }
 
 const TRANSCRIPT_READ_TIMEOUT_MS = 30_000
@@ -88,8 +113,5 @@ export async function readAntigravityWindowUsage(
   // One source per conversation: a full transcript repeats the compact one's steps.
   // Bounded too: a stalled read would hold the single-flight usage pass until restart.
   const signal = AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
-  const parts = await Promise.all(
-    found.source.files.map((path) => readFile(path, { encoding: 'utf8', signal }))
-  )
-  return sumAntigravityTranscriptUsage(parts.join('\n'), from, to)
+  return sumAntigravityTranscriptUsage(transcriptLines(found.source.files, signal), from, to)
 }
