@@ -23,10 +23,12 @@ import { prepareTidyUpFormat } from './bot-memory-tidy-up-format'
 import { tidyUpOpsPrompt } from './bot-memory-tidy-up-ops-prompt'
 import { ownSkillsText } from './bot-memory-tidy-up-skills'
 
-const chatRows = vi.hoisted(() => ({
-  read: (_anchors: JournalOperationWindowAnchors, _sessionId: string): unknown => null,
-  records: [] as unknown[]
-}))
+const chatRows = vi.hoisted(
+  (): {
+    read: (anchors: JournalOperationWindowAnchors, sessionId: string) => unknown
+    records: unknown[]
+  } => ({ read: () => null, records: [] })
+)
 vi.mock(
   '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage',
   async (load) => ({
