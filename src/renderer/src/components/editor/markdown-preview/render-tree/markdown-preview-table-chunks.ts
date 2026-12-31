@@ -1,8 +1,7 @@
 import type { Element, RootContent } from 'hast'
 import {
-  layoutMarkdownPreviewTableColumns,
   markdownPreviewColumnSize,
-  markdownPreviewTableSize
+  markdownPreviewColumnWidths
 } from './markdown-preview-table-layout'
 import {
   countMarkdownPreviewNodes,
@@ -38,10 +37,7 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
   if (head.tagName !== 'thead' || body.tagName !== 'tbody') {
     return [node]
   }
-  if (
-    Object.keys(node.properties).some((key) => key !== 'id' && key !== 'dataPreviewTableKey') ||
-    Object.keys(body.properties).some((key) => key !== 'id')
-  ) {
+  if ([node, body].some((section) => Object.keys(section.properties).some((key) => key !== 'id'))) {
     return [node]
   }
   const headers = elements(head)
@@ -108,23 +104,11 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     headerEnd && firstRowStart && firstRowStart.line > headerEnd.line
       ? { line: firstRowStart.line - 1, column: 1 }
       : headerEnd
+  const columnWidths = markdownPreviewColumnWidths([headers[0], ...rows])
+  if (!columnWidths) {
+    return [node]
+  }
   let rowOffset = 0
-  const rowCells = rows.map((row) => elements(row))
-  const columnWidths = layoutMarkdownPreviewTableColumns(
-    headerCells.map((cell, index) => {
-      const texts = [getMarkdownPreviewTreeText(cell)]
-      for (const cells of rowCells) {
-        const bodyCell = cells?.[index]
-        texts.push(bodyCell ? getMarkdownPreviewTreeText(bodyCell) : '')
-      }
-      return texts
-    })
-  )
-  const existingKey = node.properties.dataPreviewTableKey
-  const tableKey =
-    typeof existingKey === 'string' && existingKey.length > 0
-      ? existingKey
-      : String(node.position?.start.line ?? 0)
   return groups.map((groupRows, index) => {
     const properties = { ...node.properties }
     if (index > 0) {
@@ -132,9 +116,8 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
     }
     properties.dataPreviewTableStart = index === 0
     properties.dataPreviewTableEnd = index === groups.length - 1
-    properties.dataPreviewTableKey = tableKey
-    properties.dataPreviewColumnWidths = columnWidths.join(' ')
-    properties.style = `table-layout: fixed; width: ${markdownPreviewTableSize(columnWidths)}`
+    properties.dataPreviewTableKey = node.position?.start.offset
+    properties.style = `table-layout: fixed; width: 100%; min-width: ${markdownPreviewColumnSize(columnWidths)}`
     properties.ariaLabel = columnLabel
     const colgroup: Element = {
       type: 'element',
@@ -143,7 +126,7 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
       children: columnWidths.map((width) => ({
         type: 'element',
         tagName: 'col',
-        properties: { style: markdownPreviewColumnSize(width) },
+        properties: { style: `width: ${markdownPreviewColumnSize([width])}` },
         children: []
       }))
     }

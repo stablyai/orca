@@ -114,28 +114,21 @@ export function useMarkdownPreviewSearchReveal({
     ) {
       const bounds = range.getBoundingClientRect()
       const viewport = container.getBoundingClientRect()
-      let horizontalScrolled = false
-      let ancestor: HTMLElement | null = range.startContainer.parentElement
-      while (ancestor && ancestor !== container) {
-        if (ancestor.tagName === 'PRE' || ancestor.classList.contains('markdown-table-scroll')) {
-          const scrollBounds = ancestor.getBoundingClientRect()
-          const targetBounds = range.getBoundingClientRect()
-          const delta =
-            targetBounds.left < scrollBounds.left || targetBounds.width > scrollBounds.width
-              ? Math.floor(targetBounds.left - scrollBounds.left)
-              : Math.max(0, Math.ceil(targetBounds.right - scrollBounds.right))
-          if (delta) {
-            ancestor.scrollTo({ left: ancestor.scrollLeft + delta })
-            horizontalScrolled = true
-          }
-        }
-        ancestor = ancestor.parentElement
+      const scroller = range.startContainer.parentElement?.closest('pre, .markdown-table-scroll')
+      const scrollerBounds = scroller?.getBoundingClientRect()
+      const horizontalOffset = scrollerBounds
+        ? bounds.left < scrollerBounds.left || bounds.width > scrollerBounds.width
+          ? Math.floor(bounds.left - scrollerBounds.left)
+          : Math.max(0, Math.ceil(bounds.right - scrollerBounds.right))
+        : 0
+      if (horizontalOffset && scroller) {
+        scroller.scrollTo({ left: scroller.scrollLeft + horizontalOffset })
       }
       if (
         same &&
         bounds.bottom > viewport.top &&
         bounds.top < viewport.bottom &&
-        !horizontalScrolled
+        !horizontalOffset
       ) {
         reveal.current = { client, query, match: activeMatch, settled: true }
         container.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))

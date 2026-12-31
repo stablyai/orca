@@ -3,12 +3,12 @@ import rehypeKatex from 'rehype-katex'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
-import { rehypeMarkdownPreviewTableKeys } from './markdown-preview-table-layout'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkGfm from 'remark-gfm'
 import remarkMath from 'remark-math'
 import type { Element, ElementContent, Root, Text } from 'hast'
+import { rehypeMarkdownPreviewColumnWidths } from './markdown-preview-table-layout'
 import { visitParents } from 'unist-util-visit-parents'
 import { remarkMarkdownDocLinks } from '../../markdown/documents/markdown-doc-links'
 import { MARKDOWN_FRONT_MATTER_FORMATS } from '../../markdown/source-scanning/markdown-frontmatter'
@@ -209,7 +209,7 @@ export const MARKDOWN_REHYPE_NORMALIZATION_PLUGINS: MarkdownPluginList = [
   [rehypeSanitize, markdownPreviewSanitizeSchema],
   rehypeNormalizePreBreaks,
   rehypeSlug,
-  rehypeMarkdownPreviewTableKeys
+  rehypeMarkdownPreviewColumnWidths
 ]
 function isHighlightedCodeElement(element: Element): boolean {
   if (element.tagName !== 'code' || element.children.length === 0) {
