@@ -412,14 +412,11 @@ const REFUSALS: [string, NativeChatImageRefBlock, Dispatch][] = [
   [
     'pi',
     missing,
-    (input) =>
+    (input) => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refused before any other member is read.
-      dispatchPiRpcMessage(
-        { shrinksImages: true } as never,
-        input,
-        { warn: () => {}, error: () => {} },
-        () => true
-      )
+      const session = { shrinksImages: true } as never
+      return dispatchPiRpcMessage(session, input, { warn: () => {}, error: () => {} }, () => true)
+    }
   ],
   [
     // ACP names a missing file in words instead; it refuses a picture it has no file for.
