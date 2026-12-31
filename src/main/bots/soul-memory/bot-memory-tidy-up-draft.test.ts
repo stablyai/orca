@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '#shared/bot-memory-lines'
 import { TIDY_UP_FAILURES } from './bot-memory-tidy-up'
@@ -41,7 +42,7 @@ async function tidy(
     reply,
     today: '2026-11-22'
   })
-  return { outcome, file }
+  return { outcome, file, files }
 }
 
 describe('nightly memory tidy-up over the line cap', () => {
@@ -110,10 +111,11 @@ it.each([
 it('files the lines of a topic block whose name is decorated', async () => {
   const step = '- 2026-01-01 Tag before publishing\n'
   const pointer = '- 2026-11-22 Release steps: memory/release.md\n'
-  const { outcome } = await tidy(
+  const { outcome, files } = await tidy(
     step,
     '',
     `BEGIN MEMORY.md\n${pointer}END MEMORY.md\nBEGIN \`memory/release.md\`\n${step}END \`memory/release.md\``
   )
   expect(outcome).toMatchObject({ filed: [{ topic: 'release', count: 1 }], moved: 0 })
+  expect([...files]).toEqual([[join('/home', 'memory', 'release.md'), `# release\n${step}`]])
 })
