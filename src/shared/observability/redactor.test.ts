@@ -548,6 +548,45 @@ describe('redactor — URL userinfo', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+
+  it.each([
+    [
+      'connect ECONNREFUSED postgres://admin:s3cret@db.internal:5432/app',
+      'connect ECONNREFUSED postgres://[redacted]@db.internal:5432/app'
+    ],
+    [
+      'redis://:s3cret@cache:6379 mysql://root:pa#ss@db/app ssh://deploy:p@ss@host/repo.git',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app ssh://[redacted]@host/repo.git'
+    ],
+    ['smtp://me@gmail.com:s3cret@smtp.gmail.com:587', 'smtp://[redacted]@smtp.gmail.com:587'],
+    [
+      'redis://app:12.s3cret@cache:6379 mysql://root:2024!s3cret@db/app postgres://admin:s3cret@sha256:5432/db redis://[redacted:github-token]:s3cret@cache',
+      'redis://[redacted]@cache:6379 mysql://[redacted]@db/app postgres://[redacted]@sha256:5432/db redis://[redacted]@cache'
+    ],
+    [
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com',
+      'ssh://git@github.com:22/o/r.git {"url":"redis://cache:6379","email":"alice@corp.com"} ws://localhost:8080?to=alice@corp.com'
+    ],
+    [
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log",
+      "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log"
+    ],
+    [
+      'redis://u:pa@ss#word@cache:6379 amqp://u:pa@ss?word@rabbit/v smtp://u:pa?s@s#word@mail',
+      'redis://[redacted]@cache:6379 amqp://[redacted]@rabbit/v smtp://[redacted]@mail'
+    ],
+    [
+      'redis://[redacted:openai-key]:pa@ss#word@cache amqp://[REDACTED_SECRET]:s3cret@rabbit ws://[internal]:next@corp.com smtp://u:pw@mail?to=alice@corp.com amqp://u:pw@mq;k=v?x@corp.com',
+      'redis://[redacted]@cache amqp://[redacted]@rabbit ws://[internal]:next@corp.com smtp://[redacted]@mail?to=alice@corp.com amqp://[redacted]@mq;k=v?x@corp.com'
+    ]
+  ])(
+    'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
+    (input, expected) => {
+      expect(redactString(input)).toBe(expected)
+      expect(redactString(expected)).toBe(expected)
+      expect(redactProviderTokens(input)).toBe(expected)
+    }
+  )
 })
 
 describe('redactor — Slack tokens', () => {
