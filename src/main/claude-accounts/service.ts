@@ -157,14 +157,22 @@ export class ClaudeAccountService {
     channel: HostAccountSignInChannel,
     accountId?: string
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
+    const attempt = this.signIn.begin()
     const req: ClaudeSignInRequest = accountId ? { accountId } : { runtime: 'host' }
-    return this.mutateAccounts(() => {
-      const done = this.registration.signIn(req, (f) =>
-        runClaudePastedCodeLogin(f, this.runProxiedLoginCommand, channel, this.signIn.setCancel)
-      )
-      return this.signIn.watch('pasted_code', req, done, channel)
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(req, (f) => {
+          attempt.check()
+          return runClaudePastedCodeLogin(
+            f,
+            this.runProxiedLoginCommand,
+            channel,
+            attempt.setCancel
+          )
+        })
+      return attempt.watch('pasted_code', req, done, channel)
     })
+    return queued.finally(attempt.end)
   }
 
   waitForSignInLink(): Promise<string | null> {
@@ -329,29 +337,31 @@ export class ClaudeAccountService {
     request: ClaudeSignInRequest,
     copyLink: boolean
   ): Promise<ClaudeRateLimitAccountsState> {
-    this.supersedePendingLogin(true)
+    const attempt = this.signIn.begin()
     // Expose the link promise before queueing so the renderer can request it immediately.
     const signInLink = copyLink ? Promise.withResolvers<string | null>() : null
     this.pendingSignInLink = signInLink?.promise ?? null
-    return this.mutateAccounts(async () => {
-      try {
-        const done = this.registration.signIn(request, (folder) =>
-          runClaudeLoginSession(
+    const queued = this.mutateAccounts(() => {
+      const done = () =>
+        this.registration.signIn(request, (folder) => {
+          attempt.check()
+          return runClaudeLoginSession(
             folder,
             {
               runCommand: this.runProxiedLoginCommand,
-              setCancel: this.signIn.setCancel,
+              setCancel: attempt.setCancel,
               openWslSignInLink: this.openWslSignInLink
             },
             signInLink?.resolve
           )
-        )
-        return await this.signIn.watch(copyLink ? 'copy_link' : 'browser', request, done)
-      } finally {
-        signInLink?.resolve(null)
-        if (signInLink && this.pendingSignInLink === signInLink.promise) {
-          this.pendingSignInLink = null
-        }
+        })
+      return attempt.watch(copyLink ? 'copy_link' : 'browser', request, done)
+    })
+    return queued.finally(() => {
+      attempt.end()
+      signInLink?.resolve(null)
+      if (signInLink && this.pendingSignInLink === signInLink.promise) {
+        this.pendingSignInLink = null
       }
     })
   }

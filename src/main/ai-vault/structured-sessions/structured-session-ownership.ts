@@ -157,7 +157,8 @@ export function projectStructuredAiVaultSearchResponse(
       if (!opensChat(ownership.chatAgent ?? ownership.provider)) {
         return []
       }
-      const { resumeCommand: _resumeCommand, ...owned } = hit
+      // `movedTo` carries a terminal command too.
+      const { resumeCommand: _resumeCommand, movedTo: _movedTo, ...owned } = hit
       const row = redactForTransport({ ...owned, ...ownedRow(hit.agent, ownership) }, transport)
       return [{ row, ownership, filePath }]
     }

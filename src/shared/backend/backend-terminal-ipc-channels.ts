@@ -11,6 +11,7 @@ export const BACKEND_TERMINAL_INVOKE_CHANNELS = [
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
   'pty:confirmMouseTrackingStale',
+  'pty:isPromptEditorOpen',
   'pty:isCodexOnSharedServer',
   'pty:disableCodexSharedServerAutoStart',
   'pty:stopCodexSharedServer',
