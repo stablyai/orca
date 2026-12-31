@@ -178,6 +178,10 @@ it('ends an Antigravity reply at NO_REPLY before a cut-off request, and keeps an
   ]) {
     expect(shown(answer)).toEqual(whole(answer))
   }
+  const ended = `user\n${closed}\n<ADDITIONAL_METADATA>\nlocal time\n</ADDITIONAL_METADATA>`
+  expect(shown(`NO_REPLY\n${ended}\nShipped.\nuser\n${closed}`)).toEqual(
+    whole('NO_REPLY\n\nShipped.')
+  )
   const otherAgent = `NO_REPLY\nuser\n${request}`
   expect(shown(otherAgent, { itemId: 'claude:sess-1:msg-1' })).toEqual(whole(otherAgent))
 })

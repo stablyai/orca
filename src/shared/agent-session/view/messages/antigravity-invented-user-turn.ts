@@ -87,7 +87,7 @@ function isCutOffRequest(turn: string): boolean {
   if (MODEL_LINE.test(turn)) {
     return false
   }
-  const close = turn.lastIndexOf(REQUEST_CLOSE)
+  const close = turn.indexOf(REQUEST_CLOSE)
   if (close === -1) {
     return true
   }
