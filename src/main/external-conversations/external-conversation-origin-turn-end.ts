@@ -10,6 +10,7 @@ import {
   endAdoptedTurn,
   endRepliedTurn,
   legacyTurnWords,
+  legacyTurnState,
   readTurnWithoutShown,
   turnReply,
   type ChatTurnEnd,
@@ -174,7 +175,11 @@ export async function settleReadTurnEnd(input: {
     }
     return end.leave.settle()
   }
-  const [workLinks] = await Promise.all([links(), end.workersChecked()])
+  const [workLinks, state] = await Promise.all([
+    links(),
+    legacyTurnState(end, turn),
+    end.workersChecked()
+  ])
   // Check both captured destination and live link synchronously right before emitting.
   if (!end.current() || !originEnd.matches(deps.linkedFor(paneKey) ?? undefined)) {
     return end.current() ? end.leave.settle() : undefined
@@ -183,7 +188,7 @@ export async function settleReadTurnEnd(input: {
   await emitEndedTurn({
     end,
     turn,
-    endFields: originEnd.endFields,
+    endFields: { ...originEnd.endFields, ...state },
     words,
     workLinks,
     mirrored,

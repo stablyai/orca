@@ -1,3 +1,4 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { answersThroughOutbox } from '../../shared/agent-session/journal/journal-connector-reply'
 // The ends of chat turns their conversation didn't ask for: one adopted for its prompt tells how it
@@ -23,6 +24,7 @@ import type { TurnLeave } from './external-conversation-thread-leaves'
 export type { SlackMirrorTurn } from './slack-mirror'
 
 export type ChatTurnEnd = {
+  slackNotice?: SlackNotice
   ended: Omit<Extract<ConversationEvent, { kind: 'turn-ended' }>, 'origin'>
   news: Extract<ChatNews, { kind: 'turn-ended' }>
   agent: BotAgent
@@ -55,6 +57,7 @@ export function endAdoptedTurn(
     if (!end.current()) {
       return
     }
+    const state = await legacyTurnState(end, turn)
     await end.workersChecked()
     if (!end.current() || !promptsAudience()) {
       return
@@ -64,7 +67,7 @@ export function endAdoptedTurn(
       ...end.turnFor(turn),
       origin: 'local',
       adopted: true,
-      ...(failed ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) } : {})
+      ...state
     })
   })
 }
@@ -96,6 +99,7 @@ export function endMirroredTurn(
     if (!end.current()) {
       return
     }
+    const state = await legacyTurnState(end, read)
     await end.workersChecked()
     if (!end.current()) {
       return
@@ -107,9 +111,7 @@ export function endMirroredTurn(
       origin: 'local',
       mirror: true,
       ...(message ? { lastAssistantMessage: message } : {}),
-      ...(end.news.outcome === 'failure'
-        ? { failure: connectorFailure(read.failure, end.agent, end.news.sessionId) }
-        : {})
+      ...state
     })
     // Its line posts on its own once its end is let go and taken, kept owed until it posts.
     end.leave.settle('held')
@@ -129,6 +131,7 @@ function turnTimesOf(ended: ChatTurnEnd['ended']): { tookMs?: number; turnStarte
 }
 
 export type ChatTurnReplies = {
+  slackNotice?: SlackNotice
   /** Fills the reply outbox rows an ended turn answered. */
   replyFill?: () => ConversationReplyFill | null
 }
@@ -148,17 +151,24 @@ export type RepliedTurnEnd = 'told' | 'not-covered' | 'unsafe'
 export function replyEndState(
   failure: EndedTurnReplies['failure'],
   paused: boolean,
-  notice: number | 'moved' | 'superseded' | 'held' | undefined
+  notice: Awaited<ReturnType<SlackNotice>>,
+  slack = true
 ) {
-  if (notice === 'moved' || notice === 'superseded') {
+  if (
+    typeof notice === 'string' ||
+    (slack && paused && notice === undefined && failure?.category === 'usage_limit')
+  ) {
     return { stopReason: null }
   }
-  if (failure && (notice === 'held' || (paused && typeof notice === 'number'))) {
-    const usageLimit = notice === 'held' ? undefined : { ...failure.usageLimit, resetsAt: notice }
+  if (failure && paused && typeof notice === 'number') {
     return {
       paused: true as const,
-      ...(usageLimit && { resumes: true as const }),
-      failure: { ...failure, category: 'usage_limit' as const, usageLimit }
+      resumes: true as const,
+      failure: {
+        ...failure,
+        category: 'usage_limit' as const,
+        usageLimit: { ...failure.usageLimit, resetsAt: notice }
+      }
     }
   }
   return { ...(paused ? { paused: true as const } : {}), ...(failure ? { failure } : {}) }
@@ -173,11 +183,11 @@ async function replyNotice(
 ) {
   const limit = getStructuredAgentSessionHost()?.usageLimitContinue
   const notice = await (
-    link.source === 'slack' && limitTurnId && limit
-      ? limit.noticeAt(end.news.sessionId, limitTurnId)
+    link.source === 'slack' && limitTurnId && limit && end.slackNotice
+      ? end.slackNotice(end.news.sessionId, limitTurnId)
       : filled.resumesAt?.()
   )?.catch(() => undefined)
-  return replyEndState(failure, filled.paused, notice)
+  return replyEndState(failure, filled.paused, notice, link.source === 'slack')
 }
 
 /**
@@ -304,13 +314,25 @@ export function legacyTurnWords(
 }
 
 /** A failed turn's reason, as its end carries it. */
-export function turnFailure(
+function turnFailure(
   end: ChatTurnEnd,
   turn: EndedChatTurn
 ): { failure?: ReturnType<typeof connectorFailure> } {
   return end.news.outcome === 'failure'
     ? { failure: connectorFailure(turn.failure, end.agent, end.news.sessionId) }
     : {}
+}
+
+export async function legacyTurnState(end: ChatTurnEnd, turn: EndedChatTurn) {
+  const state = turnFailure(end, turn)
+  if (state.failure?.category !== 'usage_limit' || end.ended.conversation.source !== 'slack') {
+    return state
+  }
+  const notice =
+    turn.turnItemId && end.slackNotice
+      ? await end.slackNotice(end.news.sessionId, turn.turnItemId)
+      : 'unavailable'
+  return replyEndState(state.failure, true, notice)
 }
 
 /** Whether the turn's journal stamps prove it answered this conversation (for its owner only). */

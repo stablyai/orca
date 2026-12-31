@@ -65,6 +65,63 @@ describe('report turn continuation keeps its connector thread link', () => {
     rig = null
   })
 
+  it.each(['move', 'restart', 'reset'])(
+    'keeps a held Slack reply pending until %s',
+    async (mode) => {
+      const r = rig!
+      let notice: 'held' | 'moved' | number = 'held'
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the notice for this cut is read.
+      setStructuredAgentSessionHost({
+        usageLimitContinue: { noticeAt: async () => notice }
+      } as never)
+      try {
+        const opener = r.admitMessage('ask', slackDelivery('d1', 'hello'))
+        r.startTurn(opener, NOW)
+        await r.endTurn({
+          turnItemId: 't1',
+          opener,
+          outcome: 'failure',
+          at: NOW + 1000,
+          usageLimit: true
+        })
+        if (mode === 'restart') {
+          r.simulateRestartAfterCut()
+          await r.recover()
+        }
+        const flush = () => new Promise((resolve) => setImmediate(resolve))
+        await flush()
+        const failures = () => r.postedThreadReplies().turnEndedEvents.filter((e) => e.failure)
+        expect(failures()).toEqual([])
+        expect(readJournalConnectorReplies(r.journalDb).map((row) => row.fill)).toEqual([undefined])
+        notice = mode === 'reset' ? RESETS_AT : 'moved'
+        r.statusChanged()
+        await flush()
+        r.statusChanged()
+        await flush()
+        if (mode === 'reset') {
+          expect(failures()).toEqual([expectUsageLimitPausedEnd()])
+        } else {
+          const c = await usageLimitContinue('t1', NOW + 1100)
+          const next = r.admitMessage(c.envelope.clientOperationId, c.body)
+          r.startTurn(next, NOW + 1200)
+          await r.endTurn({
+            turnItemId: 't2',
+            opener: next,
+            outcome: 'success',
+            at: NOW + 1500,
+            assistantText: 'Done.'
+          })
+          expect(failures()).toEqual([])
+          expect(r.postedThreadReplies().outboxAnswers).toEqual([
+            { deliveryId: 'd1', outcome: 'answered', prose: 'Done.' }
+          ])
+        }
+      } finally {
+        setStructuredAgentSessionHost(null)
+      }
+    }
+  )
+
   const waits = ['restart', 'signed out', 'missing failure', 'reset after refusal', 'read error']
   it.each(waits)('ends the Slack wait after a %s', async (mode) => {
     const r = rig!
@@ -105,8 +162,14 @@ describe('report turn continuation keeps its connector thread link', () => {
       expect(turnEndedEvents).toEqual([
         mode !== 'signed out' && mode !== 'read error'
           ? expectUsageLimitPausedEnd()
-          : expect.objectContaining({ stateOnly: true, stopReason: 'failure' })
+          : expect.objectContaining({
+              stateOnly: true,
+              stopReason: mode === 'read error' ? null : 'failure'
+            })
       ])
+      if (mode === 'read error') {
+        expect(turnEndedEvents[0].failure).toBeUndefined()
+      }
       if (mode === 'signed out') {
         expect(turnEndedEvents[0].failure).toEqual({ category: 'signed_out' })
         expect(turnEndedEvents[0].resumes).toBeUndefined()

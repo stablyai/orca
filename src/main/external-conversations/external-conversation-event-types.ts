@@ -1,3 +1,4 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
@@ -142,6 +143,7 @@ export type ConversationEventsDeps = {
   mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
+  slackNotice?: SlackNotice
   replyFill?: () => ConversationReplyFill | null
   enqueueLocalTurnReply?: (
     event: Extract<ConversationEvent, { kind: 'turn-ended' }>,

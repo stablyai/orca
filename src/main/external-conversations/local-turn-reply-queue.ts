@@ -9,11 +9,7 @@ import type { ConversationEvent } from './external-conversation-events'
 import { HOST_CLOCK } from './external-conversation-host'
 import { findLinkForPane, type ExternalConversationLinkStore } from './external-conversation-links'
 import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
-import {
-  turnFailure,
-  type ChatTurnEnd,
-  type SlackMirrorTurn
-} from './external-conversation-turn-ends'
+import type { ChatTurnEnd, SlackMirrorTurn } from './external-conversation-turn-ends'
 import { conversationPane } from './external-conversation-types'
 import { enqueueLocalFilledReply } from '../local-connectors/disconnect-replies'
 import { localReplyAccount, localTurnReplyEntry } from './local-connector-replies'
@@ -222,7 +218,6 @@ export async function emitEndedTurn(input: {
     ...end.turnFor(turn),
     ...endFields,
     ...(words ? { lastAssistantMessage: words } : {}),
-    ...turnFailure(end, turn),
     ...(workLinks.length > 0 ? { links: workLinks } : {})
   }
   if (mirrored) {

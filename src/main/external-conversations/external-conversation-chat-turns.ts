@@ -292,6 +292,7 @@ export class ChatTurns {
       }
       const end: ChatTurnEnd = {
         ended,
+        slackNotice: this.deps.slackNotice,
         news,
         agent: liveLinkAgent(this.deps.agentOf, linked.link),
         emit: this.deps.emit,
