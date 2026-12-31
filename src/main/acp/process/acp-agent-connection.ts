@@ -189,8 +189,9 @@ export class AcpAgentConnection extends AcpSessionRuntime {
       child.once('error', done)
     })
     child.on('error', (error) => {
-      lifecycle.processError ??= error
-      super.close(error)
+      const surfaced = withProviderSpawnAbsence(error, managed.spawnAbsence)
+      lifecycle.processError ??= surfaced
+      super.close(surfaced)
     })
     signedOut = () => {
       answerAuth(false)
