@@ -99,8 +99,11 @@ async function failTurnAndWaitForPendingContinuation() {
   return vi.waitFor(
     () => {
       const index = scheduled.mock.calls.findIndex(([, delay]) => delay === FIRST_DELAY_MS)
-      expect(index).not.toBe(-1)
-      return scheduled.mock.results[index]!.value as ReturnType<typeof setTimeout>
+      const result = scheduled.mock.results[index]
+      if (result?.type !== 'return') {
+        throw new Error('No continuation was scheduled')
+      }
+      return result.value
     },
     { timeout: 5_000 }
   )
