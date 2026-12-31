@@ -57,7 +57,7 @@ export function ModelPill({
   leadingElement,
   accessibleName,
   disabled,
-  compact = false,
+  compact,
   onPress
 }: {
   primary: string
@@ -69,7 +69,6 @@ export function ModelPill({
   leadingElement?: ReactNode
   accessibleName: string
   disabled: boolean
-  /** Smaller beside a mode chip, so both fit one row. */
   compact?: boolean
   onPress: () => void
 }): React.JSX.Element {
@@ -82,11 +81,7 @@ export function ModelPill({
       accessibilityLabel={accessibleName}
       accessibilityRole="button"
       accessibilityState={{ disabled }}
-      style={({ pressed }) => [
-        styles.pill,
-        compact && styles.pillCompact,
-        pressed && !disabled && styles.pressed
-      ]}
+      style={({ pressed }) => [styles.pill, pressed && !disabled && styles.pressed]}
       onPress={onPress}
       disabled={disabled}
       hitSlop={6}
@@ -94,37 +89,27 @@ export function ModelPill({
       {leadingElement ? (
         <>
           {warning && !Icon ? (
-            <ShieldAlert
-              size={15}
-              color={colors.statusAmber}
-              strokeWidth={2.2}
-              style={styles.pillIcon}
-            />
+            <ShieldAlert size={15} color={colors.statusAmber} strokeWidth={2.2} />
           ) : null}
-          <View style={styles.pillIcon}>{leadingElement}</View>
+          {leadingElement}
         </>
       ) : PillIcon ? (
         <PillIcon
           size={15}
           color={warning ? colors.statusAmber : disabled ? colors.textMuted : colors.textSecondary}
           strokeWidth={2.2}
-          style={styles.pillIcon}
         />
       ) : null}
       {!Icon ? (
         <Text
-          style={[
-            styles.pillText,
-            compact && styles.pillTextCompact,
-            disabled && styles.pillTextDisabled
-          ]}
+          style={[styles.pillText, compact && styles.compact, disabled && styles.pillTextDisabled]}
           numberOfLines={1}
           ellipsizeMode="tail"
         >
           {primary}
         </Text>
       ) : null}
-      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} style={styles.pillIcon} />
+      <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
     </Pressable>
   )
 }
@@ -387,10 +372,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.pill,
     backgroundColor: colors.composerControl
   },
-  pillCompact: { paddingLeft: 10, paddingRight: 8 },
-  pillTextCompact: { fontSize: typography.metaSize },
-  // A web page would shrink these with the label, down to a dot.
-  pillIcon: { flexShrink: 0 },
   pillText: {
     flexShrink: 1,
     minWidth: 0,
@@ -398,6 +379,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     fontSize: typography.bodySize,
     fontWeight: '500'
   },
+  compact: { fontSize: typography.metaSize },
   pillTextDisabled: {
     color: colors.textMuted
   },

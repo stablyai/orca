@@ -4,11 +4,11 @@ import { themedStyleSheet } from '../../../../theme/themed-styles'
 export const sessionOptionPickerStylesSheet = themedStyleSheet(() => ({
   // Wraps by this minimum, not its label, so a long name truncates before a mode chip drops a line.
   pillSlot: {
-    flexGrow: 1000,
-    flexShrink: 1,
+    flexGrow: 1,
     flexBasis: 72,
-    minWidth: 0,
-    maxWidth: 'max-content'
+    maxWidth: 'max-content',
+    flexShrink: 1,
+    minWidth: 0
   },
   sheet: {
     paddingBottom: spacing.xs
