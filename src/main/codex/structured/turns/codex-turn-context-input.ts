@@ -11,15 +11,17 @@ type CodexContextEntry = { value: string; kind: 'untrusted' | 'application'; nam
 /** Worker mail where Codex keeps only the latest set through a compaction; it keeps every user
  *  message. Null: send it all as the message. */
 export function codexTurnContext(
-  host: Pick<CodexTurnHost, 'launchedCli' | 'modelProvider'>,
+  host: Pick<CodexTurnHost, 'launchedCli' | 'modelProvider' | 'modelProviderDefaultEndpoint'>,
   { beside }: OutgoingAgentMessage
 ): Record<string, CodexContextEntry> | null {
   const version = host.launchedCli?.runningVersion
-  // Codex sends untrusted context as a tool result without a call ID. Other providers can
-  // reject every turn that replays it, so keep the worker's words in the message there.
+  // Codex sends untrusted context as a tool result without a call ID. Other providers and a
+  // built-in `openai` pointed at another endpoint can reject every turn that replays it, so keep
+  // the worker's words in the message there.
   if (
     !beside ||
     host.modelProvider !== 'openai' ||
+    host.modelProviderDefaultEndpoint !== true ||
     !version ||
     !hasReachedAppVersion(version, MIN_VERSION)
   ) {

@@ -15,6 +15,7 @@ import { redactCodexCommand } from '../../codex/history/rollouts/codex-command-p
 import { CODEX_EVENT_TURN_ABORTED, CODEX_EVENT_TURN_COMPLETE } from './transcript-turn-markers'
 import { codexCompletedItemMessage, codexGeneratedImage } from './codex-completed-item-message'
 import { formatCodexQuestionReplyBlocks } from '#shared/native-chat/transcript/codex-question-reply'
+import { isOrphanCodexToolOutput } from '../../codex/history/rollouts/codex-rollout-response-item-sanitize'
 
 /** Paginated completed items own visible messages; response tools retain their legacy format. */
 export function isCodexVisibleHistoryRecord(
@@ -134,6 +135,9 @@ function codexResponseItem(
     return codexGeneratedImage({ ...payload, type: 'ImageGeneration' }, id, timestamp)
   }
   if (payload.type === 'function_call_output' || payload.type === 'custom_tool_call_output') {
+    if (isOrphanCodexToolOutput(payload)) {
+      return null
+    }
     return {
       id,
       role: 'tool',

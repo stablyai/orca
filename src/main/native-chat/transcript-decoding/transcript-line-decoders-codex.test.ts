@@ -216,6 +216,30 @@ it('reads a failed Codex shell_command from its Exit code header', () => {
   expect(result(header(0) + failure)).not.toHaveProperty('isError')
 })
 
+// Codex 0.175+ renders untrusted additional context as a `function_call_output` with no call_id;
+// it is an orphan that strict Responses upstreams refuse on replay (#99029).
+it('drops a Codex tool output that names no call it answers', () => {
+  const orphan = (payload: Record<string, unknown>) =>
+    decodeCodexTranscriptLine(responseItem(payload), 'id')
+  expect(
+    orphan({
+      type: 'function_call_output',
+      id: 'fco_1',
+      name: 'orca_mail',
+      namespace: 'agent',
+      output: 'mail'
+    })
+  ).toBeNull()
+  expect(orphan({ type: 'function_call_output', call_id: '   ', output: 'mail' })).toBeNull()
+  expect(orphan({ type: 'custom_tool_call_output', output: 'mail' })).toBeNull()
+  expect(
+    decodeCodexTranscriptLine(
+      responseItem({ type: 'function_call_output', call_id: 'call_1', output: 'ok' }),
+      'id'
+    )
+  ).toMatchObject({ role: 'tool' })
+})
+
 describe('Codex tools run from a script', () => {
   const lines = readFileSync(
     new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),
