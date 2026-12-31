@@ -1,7 +1,4 @@
-import {
-  BACKEND_OUTCOME_UNKNOWN_CODE,
-  isBackendOutcomeUnknown
-} from '#shared/backend/backend-document-ipc'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
 import { verifyMemberProof } from '../panel/verify-member-proof'
 import { useTaskFolderMemberReview, type MemberProof } from '../panel/task-folder-member-review'
 import { GIT_GRAPH_REFRESH_EVENT } from '@/lib/source-control/graph/git-graph-refresh-event'
@@ -140,7 +137,8 @@ export function useSourceControlCommitAction({
                 commitError: hostCopyCodedText(
                   commitResult.errorCode,
                   commitResult.error ?? 'Commit failed'
-                )
+                ),
+                commitMayBeDone: commitResult.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
               })
               return false
             }
@@ -173,9 +171,8 @@ export function useSourceControlCommitAction({
               void refreshActiveGitStatusAfterMutation()
             }
             operationStore.setState({
-              commitError: isBackendOutcomeUnknown(error)
-                ? BACKEND_OUTCOME_UNKNOWN_CODE
-                : (readIpcErrorDetail(error) ?? 'Commit failed')
+              commitError: readIpcErrorDetail(error) ?? 'Commit failed',
+              commitMayBeDone: false
             })
             return false
           }

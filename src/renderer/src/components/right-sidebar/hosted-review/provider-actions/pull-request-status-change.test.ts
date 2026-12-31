@@ -98,21 +98,3 @@ describe('pullRequestStatusMenuItems', () => {
     expect(pullRequestStatusMenuTarget('close')).toBe('closed')
   })
 })
-
-it('keeps the code of a lost answer, so nobody is offered to repeat a change that may be made', async () => {
-  const failures: { errorCode?: string }[] = []
-  await runPullRequestStatusChange({
-    target: 'closed',
-    write: () =>
-      Promise.reject(
-        new Error(
-          "Error invoking remote method 'gh:updatePRState': Error: Orca restarted before it could confirm this. It may have been done."
-        )
-      ),
-    refresh: () => Promise.resolve(true),
-    setPending: () => {},
-    onWriteFailed: (failure) => failures.push(failure),
-    onReadFailed: () => {}
-  })
-  expect(failures).toMatchObject([{ errorCode: 'backend_outcome_unknown' }])
-})

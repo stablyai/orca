@@ -238,14 +238,10 @@ export default function PendingNativeChatCreation({
         agentLabel={agentLabel}
         error={isError ? (repair.message ?? failureText(entry, t)) : null}
         errorHelp={repair.state ? undefined : entry.errorHelp}
-        onRetry={
-          entry.outcomeUnknown
-            ? undefined
-            : () => {
-                setRetriedId(creationId)
-                retryBackgroundWorktreeCreation(creationId)
-              }
-        }
+        onRetry={() => {
+          setRetriedId(creationId)
+          retryBackgroundWorktreeCreation(creationId)
+        }}
         onRepair={repair.state === 'rejected' ? repair.openRepair : undefined}
         onSkipSetup={
           !repair.state && needsSetupDecision(entry)

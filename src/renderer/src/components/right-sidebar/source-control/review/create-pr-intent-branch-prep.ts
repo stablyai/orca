@@ -1,8 +1,7 @@
-import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
 import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { isBehindOnlyUpstream } from '#shared/git/remotes/git-upstream-status'
-import { extractIpcErrorMessage, outcomeUnknownText } from '@/runtime/errors/ipc-error'
+import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { EDITOR_NOT_SAVED_MESSAGE } from '@/components/editor/save/queue/editor-save-disk-precondition'
 import {
   getCreatePrIntentCommitFailureNoticeMessage,
@@ -88,10 +87,13 @@ export async function runCreatePrIntentBranchPrep({
     if (earlyFfResult.status !== 'ok') {
       setCreatePrIntentNotice({
         tone: 'destructive',
-        message: translate(
-          'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
-          'Could not update the remote branch. Retry Create PR.'
-        )
+        message:
+          earlyFfResult.status === 'failed' && earlyFfResult.error.outcomeUnknown
+            ? earlyFfResult.error.message
+            : translate(
+                'auto.components.right.sidebar.SourceControl.createPrIntentRemoteFailed',
+                'Could not update the remote branch. Retry Create PR.'
+              )
       })
       return false
     }
@@ -204,12 +206,12 @@ export async function runCreatePrIntentBranchPrep({
     if (abortIfStale()) {
       return false
     }
-    const commitFailure = operationStore.getState().commitError
+    const { commitError: commitFailure, commitMayBeDone } = operationStore.getState()
     setCreatePrIntentNotice({
       tone: 'destructive',
       message:
-        commitFailure === BACKEND_OUTCOME_UNKNOWN_CODE
-          ? outcomeUnknownText()
+        commitFailure && commitMayBeDone
+          ? commitFailure
           : getCreatePrIntentCommitFailureNoticeMessage(commitFailure, {
               fallback: translate(
                 'auto.components.right.sidebar.SourceControl.createPrIntentCommitFailed',

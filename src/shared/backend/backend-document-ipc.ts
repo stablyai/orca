@@ -152,15 +152,33 @@ export const BACKEND_OUTCOME_UNKNOWN_CODE = 'backend_outcome_unknown'
 export const BACKEND_OUTCOME_UNKNOWN_MESSAGE =
   'Orca restarted before it could confirm this. It may have been done.'
 
-/** A change whose answer was lost: a finished answer, so offer no retry or repair. Ask before translating. */
-export function isBackendOutcomeUnknown(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (('code' in error && error.code === BACKEND_OUTCOME_UNKNOWN_CODE) ||
-      // Electron drops the code and keeps the untranslated sentence.
-      error.message.endsWith(BACKEND_OUTCOME_UNKNOWN_MESSAGE))
-  )
+/** Electron keeps only an error's text, which a Git hook can print too, so a lost change answers as a value. */
+export const lostAnswerReply = {
+  ok: false,
+  success: false,
+  error: BACKEND_OUTCOME_UNKNOWN_MESSAGE,
+  errorCode: BACKEND_OUTCOME_UNKNOWN_CODE
+} as const
+
+/** For calls whose own result cannot say so: turns that value back into a coded error. */
+export async function orLostAnswer<T>(call: Promise<T>): Promise<T> {
+  const reply = await call
+  if (
+    typeof reply === 'object' &&
+    reply !== null &&
+    'errorCode' in reply &&
+    reply.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE
+  ) {
+    throw Object.assign(new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE), {
+      code: BACKEND_OUTCOME_UNKNOWN_CODE
+    })
+  }
+  return reply
 }
+
+/** A change whose answer was lost: a finished answer, so offer no retry or repair. Never judged by text. */
+export const isBackendOutcomeUnknown = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && error.code === BACKEND_OUTCOME_UNKNOWN_CODE
 
 export function isForwardedCoreDisconnect(message: string): boolean {
   return unavailableMessages.has(message.replace(IPC_INVOKE_WRAPPER, ''))

@@ -139,7 +139,6 @@ const changesOutsideTheHold = new Set<string>([
   'git:continueRebase',
   'git:abortMerge',
   'git:abortRebase',
-  'worktrees:create',
   'worktrees:forgetLocal',
   'worktrees:forceDeletePreservedBranch',
   'folderWorkspaces:create',
@@ -152,6 +151,25 @@ const changesOutsideTheHold = new Set<string>([
 /** After a lost answer, such a change may have been done. A name not listed keeps the usual text. */
 export const mayHaveBeenDone = (name: string): boolean =>
   changesOutsideTheHold.has(name) || (personsActs.has(name) && !questions.has(name))
+
+/** Their callers decide what to offer next, so the lost answer reaches them as a value. */
+const answersAsValue = new Set<string>([
+  ...FILESYSTEM_GIT_INDEX_CHANNELS,
+  'git:commit',
+  'git:completeMerge',
+  'git:fetch',
+  'git:push',
+  'git:pull',
+  'git:fastForward',
+  'git:rebaseFromBase',
+  'gh:updatePRState',
+  'gh:markPRReadyForReview',
+  'gitlab:closeMR',
+  'gitlab:reopenMR',
+  'gitlab:updateMR'
+])
+
+export const answersLossAsValue = (name: string): boolean => answersAsValue.has(name)
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {

@@ -1,7 +1,3 @@
-import {
-  BACKEND_OUTCOME_UNKNOWN_CODE,
-  isBackendOutcomeUnknown
-} from '#shared/backend/backend-document-ipc'
 import type { HostedReviewState } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewPropertiesResult } from '#shared/rpc-contract/source-control/hosted-review-params'
 
@@ -66,8 +62,7 @@ export async function runPullRequestStatusChange(deps: {
   try {
     const result = await deps.write().catch((error): WriteResult => ({
       ok: false,
-      error: error instanceof Error ? error.message : '',
-      ...(isBackendOutcomeUnknown(error) ? { errorCode: BACKEND_OUTCOME_UNKNOWN_CODE } : {})
+      error: error instanceof Error ? error.message : ''
     }))
     if (!result.ok) {
       deps.setPending(null)

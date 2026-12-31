@@ -30,11 +30,12 @@ import {
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
-  BACKEND_OUTCOME_UNKNOWN_CODE,
   BACKEND_OUTCOME_UNKNOWN_MESSAGE,
-  coreIpcError
+  coreIpcError,
+  lostAnswerReply
 } from '#shared/backend/backend-document-ipc'
 import {
+  answersLossAsValue,
   canSendAgain,
   isPersonsAct,
   isRepeatableRead,
@@ -320,9 +321,10 @@ export function createBackendCoreIpcForwarder(
         !('code' in error) &&
         mayHaveBeenDone(channel)
       ) {
-        throw Object.assign(new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE), {
-          code: BACKEND_OUTCOME_UNKNOWN_CODE
-        })
+        if (answersLossAsValue(channel)) {
+          return lostAnswerReply
+        }
+        throw new Error(BACKEND_OUTCOME_UNKNOWN_MESSAGE)
       }
       // Only a provision posted to the core may have allocated provider resources.
       throw channel === 'ephemeralVm:provision' && !dispatch.sent ? error : coreIpcError(error)

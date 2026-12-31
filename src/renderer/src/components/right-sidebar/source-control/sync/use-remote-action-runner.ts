@@ -21,6 +21,7 @@ import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { isBackendOutcomeUnknown } from '#shared/backend/backend-document-ipc'
 import { errorMessage } from '#shared/errors/error-message'
 import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
@@ -262,6 +263,7 @@ export function useSourceControlRemoteActionRunner({
               kind,
               message: resolveRemoteActionError(kind, error),
               rawError: errorMessage(error),
+              outcomeUnknown: isBackendOutcomeUnknown(error),
               syncPushStage: kind === 'sync' ? isSyncPushStageError(error) : false,
               branchName: failureBranchName,
               worktreePath: target.worktreePath,
