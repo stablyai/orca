@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { resolveTuiAgentLaunchEnv } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv,
@@ -76,9 +77,9 @@ function readHttpsProxyKey(env: NodeJS.ProcessEnv): string | null {
   return null
 }
 
-function readAgentCaEnv(agentEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+function readAgentCaEnv(agentEnv: Readonly<Record<string, string>>): NodeJS.ProcessEnv {
   const caEnv: NodeJS.ProcessEnv = {}
-  for (const [key, value] of Object.entries(agentEnv ?? {})) {
+  for (const [key, value] of Object.entries(agentEnv)) {
     const name = process.platform === 'win32' ? key.toUpperCase() : key
     if (CODEX_CA_ENV_KEYS.includes(name)) {
       caEnv[name] = value
@@ -92,7 +93,7 @@ export function resolveCodexAgentProxyEnv(
   baseEnv: NodeJS.ProcessEnv,
   settings: CodexUsageProxySettings | undefined
 ): NodeJS.ProcessEnv | null {
-  const agentEnv = resolveTuiAgentLaunchEnv('codex', settings)
+  const agentEnv = expandHomeEnv(resolveTuiAgentLaunchEnv('codex', settings))
   return readHttpsProxyKey(buildLaunchProxyEnv(undefined, agentEnv))
     ? { ...baseEnv, ...readAgentCaEnv(agentEnv), ...buildLaunchProxyEnv(settings, agentEnv) }
     : null

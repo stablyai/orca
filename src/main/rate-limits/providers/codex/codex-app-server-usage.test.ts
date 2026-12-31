@@ -1,5 +1,6 @@
 import type * as FsPromises from 'node:fs/promises'
 import { writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -184,7 +185,7 @@ it.each([
           codex: {
             HTTPS_PROXY: agentProxy,
             NO_PROXY: 'localhost,127.0.0.1',
-            CODEX_CA_CERTIFICATE: '/agent-ca.pem'
+            CODEX_CA_CERTIFICATE: '~/agent-ca.pem'
           }
         }
       }
@@ -192,7 +193,7 @@ it.each([
     expect(spawn.mock.calls[0]?.[0].env).toMatchObject({
       HTTPS_PROXY: agentProxy,
       https_proxy: agentProxy,
-      CODEX_CA_CERTIFICATE: '/agent-ca.pem'
+      CODEX_CA_CERTIFICATE: `${homedir()}/agent-ca.pem`
     })
     expect(proxiedFetch.mock.calls[0]?.[0]).toEqual({
       httpProxyUrl: requestProxy,
