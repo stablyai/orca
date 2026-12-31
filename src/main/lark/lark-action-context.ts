@@ -14,7 +14,7 @@ import type { ParsedLarkRef } from './lark-action-refs'
 
 const enc = encodeURIComponent
 
-export type LarkReactionRecord = {
+type LarkReactionRecord = {
   reactionId: string
   emojiType: string
   operatorId: string
