@@ -123,6 +123,14 @@ it.each([
     1,
     { pathText: '/home/dev/projects/longer/src/components/app.ts', line: null }
   ],
+  // A bracketed word glued to the path is not part of it.
+  [
+    '- /home/dev/projects/longer/src/components/app.ts[error] foo',
+    44,
+    10,
+    1,
+    { pathText: '/home/dev/projects/longer/src/components/app.ts', line: null }
+  ],
   // Only the soft-wrapped line reads the whole line of a path that starts after the joined one.
   [
     '/home/dev/projects/longer/abcdef/\r\nsrc/bbbbbbbbbbbbbbbbbbbbbbbbbbb/\r\nccc.ts and then see /tmp/lib/n.ts:123 more',
