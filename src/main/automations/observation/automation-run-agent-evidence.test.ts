@@ -157,3 +157,59 @@ it('blocks a signed-out Claude run unless the account switch continues it', asyn
   }
   expect(await settle(switched)).toMatchObject({ status: 'completed', error: null })
 })
+
+it('codes blocked prompts and process exits without changing stored text or unknown-prompt safety', async () => {
+  const observe = (
+    waitForTerminal: () => Promise<{ satisfied: boolean; blockedReason?: string }>
+  ) =>
+    createRuntimeAutomationRunTerminalObserver(
+      {
+        parts: {
+          records: { getTerminalHandleForPaneKey: () => 'term-1' },
+          input: { waitForTerminal },
+          queries: { readTerminal: async () => ({ tail: ['screen'] }) },
+          window: { canOpenRunTerminals: () => true }
+        }
+      },
+      makeEvidence([])
+    ).observeCompletion('term-1', { signal: new AbortController().signal, run: makeRun() })
+
+  expect(
+    await observe(async () => ({ satisfied: false, blockedReason: 'codex-trust-workspace' }))
+  ).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'codex-trust-workspace',
+    error: 'Automation agent is blocked: codex-trust-workspace.',
+    errorCode: 'agentBlockedTrust'
+  })
+  expect(
+    await observe(async () => ({ satisfied: false, blockedReason: 'agent-hooks-review-prompt' }))
+  ).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'agent-hooks-review-prompt',
+    errorCode: 'hooksReviewBlocked'
+  })
+  const unknown = await observe(async () => ({
+    satisfied: false,
+    blockedReason: 'future-custom-prompt'
+  }))
+  expect(unknown).toMatchObject({
+    status: 'dispatch_failed',
+    blockedReason: 'future-custom-prompt',
+    error: 'Automation agent is blocked: future-custom-prompt.'
+  })
+  expect(unknown.errorCode).toBeUndefined()
+
+  const exitErr = (cause: unknown) =>
+    Object.assign(new Error('terminal_exited'), { terminalExitCause: cause })
+  expect(
+    await observe(async () => {
+      throw exitErr({ kind: 'exited', exitCode: 2 })
+    })
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'terminalExitedNonzero' })
+  expect(
+    await observe(async () => {
+      throw exitErr({ kind: 'signaled', signal: 'SIGTERM' })
+    })
+  ).toMatchObject({ status: 'dispatch_failed', errorCode: 'terminalSignaled' })
+})

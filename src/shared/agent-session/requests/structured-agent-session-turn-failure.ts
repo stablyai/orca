@@ -4,7 +4,8 @@ import type {
 } from '../journal/agent-session-journal-types'
 import {
   readAgentSessionFailureFact,
-  type AgentSessionFailureFact
+  type AgentSessionFailureFact,
+  type AgentSessionFailureKind
 } from '../failures/agent-session-failure'
 import { agentSessionFailureSentence } from '../failures/agent-session-failure-words'
 import {
@@ -68,11 +69,17 @@ function rawProviderErrorText(body: AgentJournalStatusItem): string | undefined 
     : providerFrameReadableText(body.providerFrame)
 }
 
-/** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
-export function structuredAgentSessionTurnFailureLine(
+export type StructuredTurnFailureEvidence = {
+  line: string
+  factKind?: AgentSessionFailureKind
+  rawProviderError?: true
+}
+
+/** One redacted line saying why one turn failed, with its typed fact kind or raw provider marker. */
+export function structuredAgentSessionTurnFailureEvidence(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): string | undefined {
+): StructuredTurnFailureEvidence | undefined {
   for (const body of turnStatusRows(items, turnItemId)) {
     const fact = readAgentSessionFailureFact(body.failure)
     if (fact?.kind === 'providerRetrying') {
@@ -81,10 +88,18 @@ export function structuredAgentSessionTurnFailureLine(
     const text = fact ? agentSessionFailureSentence(fact, 'row') : rawProviderErrorText(body)
     const line = text ? failureLine(text) : ''
     if (line) {
-      return line
+      return fact ? { line, factKind: fact.kind } : { line, rawProviderError: true }
     }
   }
   return undefined
+}
+
+/** One redacted line saying why one turn failed: its typed failure, or the provider's own error. */
+export function structuredAgentSessionTurnFailureLine(
+  items: readonly AgentJournalRenderItem[],
+  turnItemId: string
+): string | undefined {
+  return structuredAgentSessionTurnFailureEvidence(items, turnItemId)?.line
 }
 
 /** The provider's own words behind one turn's failure, redacted and on one line. */

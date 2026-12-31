@@ -1,7 +1,11 @@
 // A bot automation run's turn: started before its prompt is sent, it ends when the run's own turn does.
 import { randomUUID } from 'node:crypto'
 import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
-import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  readAgentSessionFailureFact,
+  type AgentSessionFailureKind
+} from '#shared/agent-session/failures/agent-session-failure'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type {
   AgentJournalSubmission,
   AgentJournalTurnLifecycle
@@ -9,7 +13,7 @@ import type {
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureLine
+  structuredAgentSessionTurnFailureEvidence
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionSendTurn } from '#shared/structured-agent-session-send-turn'
 import {
@@ -18,6 +22,7 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { AutomationRunLaunchError } from '../../automations/launch/automation-launch'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createKeyedTrailingEdgeCoalescer } from '../../runtime/client/events/keyed-trailing-edge-coalescer'
 import { observeStructuredSend } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-send-observation'
@@ -50,6 +55,10 @@ export type BotTurnEnd =
       outcome: AgentJournalTurnOutcome
       message: string
       error?: string
+      /** Typed cause selected for `error`, when a turn failed on a typed status row. */
+      failureKind?: AgentSessionFailureKind
+      /** True when `error` came from a raw provider error row without a typed failure fact. */
+      rawProviderError?: true
       /** The provider's redacted words behind a failed turn. */
       providerDetail?: string
       /** Why the agent refused the prompt before any turn, such as a failed start. */
@@ -184,12 +193,18 @@ async function readRunTurn(
     return resolveRunBackgroundWork(observed.journal, sent, live, capExpired, closedItsChat)
   }
   const reply = shared ? undefined : structuredAgentSessionTurnReply(items, sent.itemId)
+  const failure =
+    outcome === 'failure'
+      ? structuredAgentSessionTurnFailureEvidence(items, sent.itemId)
+      : undefined
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
     ...(outcome === 'failure'
       ? {
-          error: structuredAgentSessionTurnFailureLine(items, sent.itemId),
+          error: failure?.line,
+          ...(failure?.factKind ? { failureKind: failure.factKind } : {}),
+          ...(failure?.rawProviderError ? { rawProviderError: true as const } : {}),
           providerDetail: structuredAgentSessionTurnFailureDetail(items, sent.itemId)
         }
       : {})
@@ -259,7 +274,13 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
   let ended = false
   let wake = (): void => {}
   let disposeJournal = (): void => {}
-  const stopped = () => new Error('Orca stopped watching this run before it reported completion.')
+  const stopped = () =>
+    new AutomationRunLaunchError(
+      automationRunCodedError(
+        'observationStopped',
+        'Orca stopped watching this run before it reported completion.'
+      )
+    )
   const unsubscribeCompletions = host.subscribeTurnCompletions({
     id: `bot-run:${randomUUID()}`,
     emit: (event) => {

@@ -5,6 +5,7 @@ import {
 } from '#shared/automations/launch/automation-launch-choices'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
@@ -181,7 +182,10 @@ async function launchChat(
     )
     if (result.prompt?.outcome !== 'journaled' && result.prompt?.outcome !== 'handed-to-terminal') {
       throw new AutomationRunLaunchError(
-        `${tuiAgentDisplayName(automation.agentId)} started, but Orca could not confirm this run's prompt. Open the run before trying again.`,
+        automationRunCodedError(
+          'chatPromptUnconfirmed',
+          `${tuiAgentDisplayName(automation.agentId)} started, but Orca could not confirm this run's prompt. Open the run before trying again.`
+        ),
         published ?? publishedLaunchTarget(runtime, result)
       )
     }
@@ -195,7 +199,10 @@ async function launchChat(
         : error.message.includes('agent_session_operation_expired'))
     ) {
       throw new AutomationRunLaunchError(
-        `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`
+        automationRunCodedError(
+          'chatStartExpired',
+          `${tuiAgentDisplayName(automation.agentId)} could not start because this run waited too long. Run the automation again.`
+        )
       )
     }
     return automationRunAcceptedTarget(runtime, run, published, error, automation.agentId)

@@ -10,7 +10,7 @@ import {
 } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   structuredAgentSessionTurnFailureDetail,
-  structuredAgentSessionTurnFailureLine
+  structuredAgentSessionTurnFailureEvidence
 } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
 import {
@@ -171,12 +171,18 @@ export function resolveRunBackgroundWork(
     if (!outcome || outcome === 'success' || takenOver) {
       return null
     }
+    const failure =
+      outcome === 'failure'
+        ? structuredAgentSessionTurnFailureEvidence(items, entry.itemId)
+        : undefined
     return {
       outcome,
       message: isMixed(entry) || isJoined(entry) ? '' : replyOf(entry.itemId, outcome),
       ...(outcome === 'failure'
         ? {
-            error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
+            error: failure?.line,
+            ...(failure?.factKind ? { failureKind: failure.factKind } : {}),
+            ...(failure?.rawProviderError ? { rawProviderError: true as const } : {}),
             providerDetail: structuredAgentSessionTurnFailureDetail(items, entry.itemId)
           }
         : {})

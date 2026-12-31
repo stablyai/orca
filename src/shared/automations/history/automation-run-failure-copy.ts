@@ -88,6 +88,105 @@ export const AUTOMATION_RUN_FAILURE_COPY = {
 
 export type AutomationRunFailureCode = keyof typeof AUTOMATION_RUN_FAILURE_COPY
 
+/** Fixed reason codes recorded on failed runs without adding localized copy overrides. */
+export const AUTOMATION_RUN_EXTRA_FAILURE_CODES = [
+  'botMessageRemoved',
+  'botMessageStopped',
+  'botMessageEdited',
+  'botResultUnattributed',
+  'botResultUnread',
+  'botTurnFailed',
+  'botTurnCancelled',
+  'botTurnSuperseded',
+  'agentAuthFailed',
+  'agentUsageLimit',
+  'agentContextOrModel',
+  'agentInstallOrConfig',
+  'hostDiskFull',
+  'hostFault',
+  'providerUnavailable',
+  'providerError',
+  'sendRefused',
+  'sendWithdrawn',
+  'sendTransportFailed',
+  'sendStartFailed',
+  'sendRejectedContent',
+  'sendUndelivered',
+  'botChatMissing',
+  'providerRelayUnreachable',
+  'transientStartFailure',
+  'botBackgroundTimedOut',
+  'botMissingThread',
+  'botEmptyReply',
+  'botThreadPostFailed',
+  'botNoteDeliveryFailed',
+  'botChatDeliveryFailed',
+  'botOwnerPostFailed',
+  'botInvalidDestination',
+  'botLocalPostFailed',
+  'botCloudSignedOut',
+  'botCloudDisconnected',
+  'botCloudPostFailed',
+  'agentBlockedTrust',
+  'agentBlockedUpdate',
+  'agentBlockedFolder',
+  'agentBlockedModel',
+  'agentBlockedHooks',
+  'agentBlockedInteractive',
+  'agentBlockedApproval',
+  'agentBlockedSignIn',
+  'agentBlockedStartupMenu',
+  'agentBlockedComposerText',
+  'terminalExitedNonzero',
+  'terminalSignaled',
+  'terminalClosedByUser',
+  'observationStopped',
+  'strandedPending',
+  'strandedDispatching',
+  'strandedTerminalLost',
+  'agentExitedWithoutCompletion',
+  'terminalStartupFailed',
+  'terminalDeliveryFailed',
+  'terminalPromptNotDelivered',
+  'chatStartExpired',
+  'chatPromptUnconfirmed'
+] as const
+
+export type AutomationRunExtraFailureCode = (typeof AUTOMATION_RUN_EXTRA_FAILURE_CODES)[number]
+
+/** Every non-cancel failure code recognized by the daily automation-run count and its schema. */
+export type AutomationRunDailyFailureCode = Exclude<
+  AutomationRunFailureCode | AutomationRunExtraFailureCode,
+  'runCancelled'
+>
+
+export const AUTOMATION_RUN_DAILY_FAILURE_CODES: readonly AutomationRunDailyFailureCode[] = [
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: keys come from AUTOMATION_RUN_FAILURE_COPY minus runCancelled.
+  ...(Object.keys(AUTOMATION_RUN_FAILURE_COPY).filter((key) => key !== 'runCancelled') as Exclude<
+    AutomationRunFailureCode,
+    'runCancelled'
+  >[]),
+  ...AUTOMATION_RUN_EXTRA_FAILURE_CODES
+]
+
+const AUTOMATION_RUN_DAILY_FAILURE_CODE_SET: ReadonlySet<string> = new Set(
+  AUTOMATION_RUN_DAILY_FAILURE_CODES
+)
+
+export function isAutomationRunDailyFailureCode(
+  code: string
+): code is AutomationRunDailyFailureCode {
+  return AUTOMATION_RUN_DAILY_FAILURE_CODE_SET.has(code)
+}
+
+/** Pairs an existing stored error string with a closed-list reason code without changing copy. */
+export function automationRunCodedError(
+  errorCode: AutomationRunExtraFailureCode,
+  error: string
+): { error: string; errorCode: AutomationRunExtraFailureCode } {
+  return { error, errorCode }
+}
+
 /** A launch step outlived its limit; `seconds` is that limit. */
 export type AutomationLaunchStepTimeoutCode =
   | 'precheckDidNotExit'

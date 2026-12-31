@@ -97,3 +97,39 @@ it('keeps a completed run completed when terminal retention forgets it from a di
   })
   expect(run()).toMatchObject({ status: 'completed', error: null, ...forgotten })
 })
+
+it('preserves runCancelled over a late extra-coded failure and preserves extra codes across same-error usage rewrites', () => {
+  const cancelledOps = operationsHolding(terminalRunMidTurn())
+  updateAutomationRun(cancelledOps, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    ...automationRunFailure('runCancelled')
+  })
+  updateAutomationRun(cancelledOps, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: 'Orca stopped watching this run before it reported completion.',
+    errorCode: 'observationStopped'
+  })
+  expect(cancelledOps.state.automationRuns[0]).toMatchObject({
+    error: AUTOMATION_RUN_CANCELLED_ERROR,
+    errorCode: 'runCancelled'
+  })
+
+  const rewriteOps = operationsHolding(terminalRunMidTurn())
+  updateAutomationRun(rewriteOps, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: 'Automation agent is blocked: codex-trust-workspace.',
+    errorCode: 'agentBlockedTrust'
+  })
+  updateAutomationRun(rewriteOps, {
+    runId: 'run-1',
+    status: 'dispatch_failed',
+    error: 'Automation agent is blocked: codex-trust-workspace.'
+  })
+  expect(rewriteOps.state.automationRuns[0]).toMatchObject({
+    error: 'Automation agent is blocked: codex-trust-workspace.',
+    errorCode: 'agentBlockedTrust'
+  })
+})

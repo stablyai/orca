@@ -4,7 +4,11 @@ import type {
   AutomationRun
 } from '#shared/automations/history/automation-run'
 import type { AgentTurnStatusRow } from '../../runtime/agent-state-rules/agent-turn-idle-verdict'
-import { AutomationRunCompletionWatcher } from './run-completion-watcher'
+import { buildPtyTerminalWaitExitError } from '../../runtime/terminal/wait/terminal-wait-results'
+import {
+  AutomationRunCompletionWatcher,
+  describeStrandedAutomationRun
+} from './run-completion-watcher'
 import {
   createRuntimeAutomationRunTerminalObserver,
   type AutomationRunTerminalHost
@@ -157,6 +161,64 @@ describe('AutomationRunCompletionWatcher across an Orca quit', () => {
     orca.cancelQuit()
     await settle()
     expect(history.run.status).toBe('dispatch_failed')
+    expect(history.results.at(-1)?.errorCode).toBe('observationStopped')
     orca.watcher.dispose()
+  })
+
+  it('distinguishes operator tab close from unasked stop and codes stranded restart states', async () => {
+    const runWithWaitError = async (error: Error) => {
+      const history = freshHistory()
+      const watcher = new AutomationRunCompletionWatcher({
+        observer: {
+          resolveRunTerminal: () => 'term-1',
+          observeCompletion: async () => {
+            throw error
+          }
+        },
+        getRunsSnapshot: () => [history.run],
+        markDispatchResult: async (result) => {
+          history.results.push(result)
+          history.run = { ...history.run, status: result.status }
+        }
+      })
+      watcher.watch(history.run)
+      await settle()
+      watcher.dispose()
+      return history.results.at(-1)
+    }
+
+    const closedByUser = await runWithWaitError(
+      buildPtyTerminalWaitExitError({
+        connected: false,
+        lastExitCode: 0,
+        lastExitCause: { kind: 'operator_close' }
+      })
+    )
+    const unaskedStop = await runWithWaitError(
+      buildPtyTerminalWaitExitError({
+        connected: false,
+        lastExitCode: 0,
+        lastExitCause: { kind: 'operator_close' },
+        lastExitUnasked: true
+      })
+    )
+    expect(closedByUser).toMatchObject({
+      status: 'dispatch_failed',
+      error: 'Orca stopped watching this run before it reported completion.',
+      errorCode: 'terminalClosedByUser'
+    })
+    expect(unaskedStop).toMatchObject({
+      status: 'dispatch_failed',
+      error: 'Orca stopped watching this run before it reported completion.',
+      errorCode: 'observationStopped'
+    })
+
+    expect(describeStrandedAutomationRun({ ...dispatchedRun(), status: 'pending' }).errorCode).toBe(
+      'strandedPending'
+    )
+    expect(
+      describeStrandedAutomationRun({ ...dispatchedRun(), status: 'dispatching' }).errorCode
+    ).toBe('strandedDispatching')
+    expect(describeStrandedAutomationRun(dispatchedRun()).errorCode).toBe('strandedTerminalLost')
   })
 })

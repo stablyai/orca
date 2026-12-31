@@ -1,4 +1,5 @@
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import { automationRunCodedError } from '../../../shared/automations/history/automation-run-failure-copy'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
@@ -121,12 +122,16 @@ export function createRuntimeRunTerminalRetention(
     forgetRunTerminal: async (run, keepPane) => {
       // An idle shell proves a dispatched run exited without a completion result.
       const unfinished = run.status === 'dispatched'
+      const synthesized = unfinished && run.error == null
       await service.markDispatchResult({
         runId: run.id,
         status: unfinished ? 'dispatch_failed' : run.status,
-        error: unfinished
-          ? (run.error ?? 'The agent exited without reporting completion.')
-          : run.error,
+        ...(synthesized
+          ? automationRunCodedError(
+              'agentExitedWithoutCompletion',
+              'The agent exited without reporting completion.'
+            )
+          : { error: run.error }),
         ...(keepPane ? {} : { terminalSessionId: null, terminalPaneKey: null }),
         terminalPtyId: null
       })

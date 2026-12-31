@@ -7,6 +7,7 @@ import type {
 } from '../journal/agent-session-journal-types'
 import {
   structuredAgentSessionTurnFailureDetail,
+  structuredAgentSessionTurnFailureEvidence,
   structuredAgentSessionTurnFailureLine
 } from './structured-agent-session-turn-failure'
 
@@ -43,6 +44,9 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
     'Request failed: OPENAI_API_KEY=[redacted] at [redacted-path]'
   )
   expect(structuredAgentSessionTurnFailureLine(items, 'turn-1')).not.toContain('Request failed')
+  expect(structuredAgentSessionTurnFailureEvidence(items, 'turn-1')).toMatchObject({
+    factKind: 'providerResponseFailed'
+  })
 
   const longFrame = turnStatus({
     kind: 'status',
@@ -59,6 +63,10 @@ it("gives a failed turn's provider words on one redacted, bounded line, apart fr
     text: '\nProvider error'
   })
   expect(structuredAgentSessionTurnFailureLine(leadingNewline, 'turn-1')).toBe('Provider error')
+  expect(structuredAgentSessionTurnFailureEvidence(leadingNewline, 'turn-1')).toEqual({
+    line: 'Provider error',
+    rawProviderError: true
+  })
   expect(structuredAgentSessionTurnFailureDetail(leadingNewline, 'turn-1')).toBe('Provider error')
 
   const blankTextWithFrame = turnStatus({

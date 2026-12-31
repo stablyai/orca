@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AUTOMATION_RUN_CANCELLED_ERROR } from '#shared/automations/history/automation-run'
+import {
+  AUTOMATION_RUN_EXTRA_FAILURE_CODES,
+  AUTOMATION_RUN_FAILURE_COPY
+} from '#shared/automations/history/automation-run-failure-copy'
 import { createGlobalSettingsFixture } from '#shared/settings/global-settings-test-fixture'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
@@ -534,6 +538,25 @@ describe('outcome telemetry invariants', () => {
       },
       { status: 'dispatch_failed', createdAt: startMs + 5000 },
       { status: 'dispatch_failed', errorCode: 'unknownCode', createdAt: startMs + 6000 },
+      { status: 'dispatch_failed', chatSessionId: 'c-old', createdAt: startMs + 6100 },
+      {
+        status: 'dispatch_failed',
+        chatSessionId: 'c-coded',
+        errorCode: 'agentUsageLimit',
+        createdAt: startMs + 6200
+      },
+      {
+        status: 'dispatch_failed',
+        terminalPaneKey: 'p-blocked',
+        errorCode: 'agentBlockedTrust',
+        createdAt: startMs + 6300
+      },
+      {
+        status: 'dispatch_failed',
+        terminalPaneKey: 'p-foreign',
+        errorCode: 'futureHostCode',
+        createdAt: startMs + 6400
+      },
       { status: 'skipped_precheck', createdAt: startMs + 7000 },
       {
         status: 'dispatched',
@@ -566,15 +589,47 @@ describe('outcome telemetry invariants', () => {
       eventSchemas.automation_runs_daily.parse({ ...res.value.payload, sample_rate: 0.1 })
     ).toMatchObject({
       chat_completed: 1,
+      chat_failed: 2,
+      chat_failed_uncoded: 1,
       chat_cancelled: 1,
-      terminal_failed: 1,
+      terminal_failed: 3,
+      terminal_failed_uncoded: 1,
       terminal_open: 1,
       prelaunch_cancelled: 1,
       prelaunch_failed: 2,
-      failed_missing_code: 1,
-      failed_unrecognized_code: 1,
-      failed_code_agentCommandMissing: 1
+      failed_missing_code: 2,
+      failed_unrecognized_code: 2,
+      failed_code_agentCommandMissing: 1,
+      failed_code_agentUsageLimit: 1,
+      failed_code_agentBlockedTrust: 1
     })
+    for (const code of AUTOMATION_RUN_EXTRA_FAILURE_CODES) {
+      expect(Object.hasOwn(AUTOMATION_RUN_FAILURE_COPY, code)).toBe(false)
+    }
+    expect(
+      eventSchemas.automation_runs_daily.safeParse({
+        ...res.value.payload,
+        sample_rate: 0.1,
+        failed_code_runCancelled: 1
+      }).success
+    ).toBe(false)
+    expect(
+      eventSchemas.automation_runs_daily.safeParse({
+        ...res.value.payload,
+        sample_rate: 0.1,
+        raw_error: 'secret'
+      }).success
+    ).toBe(false)
+    const emptyRead = handleOrchestrationRead({
+      id: 2,
+      path: dbPath,
+      read: 'automationRunsDailyOutcomes',
+      args: { usageDay: '2026-12-20' }
+    })
+    expect(emptyRead.ok && emptyRead.value).toMatchObject({ empty: true })
+    expect(emptyRead.ok && (emptyRead.value as { payload: object }).payload).not.toHaveProperty(
+      'chat_failed_uncoded'
+    )
 
     const read = (db: ReturnType<typeof seedDb>['db']) =>
       readAutomationRunsDailyOutcomes(db, { usageDay: '2026-12-22' })

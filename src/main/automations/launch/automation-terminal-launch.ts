@@ -9,7 +9,9 @@ import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-disp
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { automationRunCodedError } from '#shared/automations/history/automation-run-failure-copy'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { isOperatorClosedTerminalError } from '../../runtime/terminal/wait/terminal-wait-results'
 import { AutomationRunLaunchError, type AutomationLaunch } from './automation-launch'
 import { requireWorkspaceId, resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { sendToReusableSession } from './automation-terminal-reuse'
@@ -108,19 +110,21 @@ export async function launchAutomationTerminalAgent(
         })
         const startup = created.startupTerminal
         if (!startup?.handle) {
-          const message =
+          const failure = automationRunCodedError(
+            'terminalStartupFailed',
             created.warning || 'Automation workspace was created, but no agent terminal started.'
+          )
           // A terminal that started before a later startup step failed still belongs to the run.
-          throw startupTerminalCreation
-            ? new AutomationRunLaunchError(
-                message,
-                runTargetOf(
+          throw new AutomationRunLaunchError(
+            failure,
+            startupTerminalCreation
+              ? runTargetOf(
                   startupTerminalCreation,
                   created.worktree.id,
                   created.worktree.displayName ?? null
                 )
-              )
-            : new Error(message)
+              : undefined
+          )
         }
         return {
           worktreeId: created.worktree.id,
@@ -194,16 +198,23 @@ export async function launchAutomationTerminalAgent(
       worktreeId,
       selectedWorkspace?.displayName ?? null
     ),
-    delivery: opened.settlement.then((settled) => ({
-      error:
-        settled.status === 'rejected'
-          ? settled.reason instanceof Error
-            ? settled.reason.message
-            : String(settled.reason)
-          : settled.value.prompt?.outcome === 'not-delivered'
-            ? `${tuiAgentDisplayName(agent)} started, but Orca could not send this run's prompt.`
-            : null
-    }))
+    delivery: opened.settlement.then((settled) => {
+      if (settled.status === 'rejected') {
+        return automationRunCodedError(
+          isOperatorClosedTerminalError(settled.reason)
+            ? 'terminalClosedByUser'
+            : 'terminalDeliveryFailed',
+          settled.reason instanceof Error ? settled.reason.message : String(settled.reason)
+        )
+      }
+      if (settled.value.prompt?.outcome === 'not-delivered') {
+        return automationRunCodedError(
+          'terminalPromptNotDelivered',
+          `${tuiAgentDisplayName(agent)} started, but Orca could not send this run's prompt.`
+        )
+      }
+      return { error: null }
+    })
   }
 }
 

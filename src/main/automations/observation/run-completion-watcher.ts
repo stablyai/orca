@@ -4,8 +4,13 @@ import {
   type AutomationRun,
   type AutomationRunOutputSnapshot
 } from '../../../shared/automations/history/automation-run'
-import type { AutomationRunFailureCodeFields } from '../../../shared/automations/history/automation-run-failure-copy'
+import {
+  automationRunCodedError,
+  type AutomationRunFailure,
+  type AutomationRunFailureCodeFields
+} from '../../../shared/automations/history/automation-run-failure-copy'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
+import { isOperatorClosedTerminalError } from '../../runtime/terminal/wait/terminal-wait-results'
 import type { OnRunAccepted } from '../run-history/run-writer'
 import { RetainedRunReconciler } from './retained-run-reconciliation'
 
@@ -27,20 +32,29 @@ export type AutomationRunTerminalObserver = {
   ) => Promise<AutomationRunCompletionObservation>
 }
 
-export function describeStrandedAutomationRun(run: AutomationRun): string {
+export function describeStrandedAutomationRun(run: AutomationRun): AutomationRunFailure {
   if (run.status === 'pending') {
-    return 'Orca stopped before this run could launch.'
+    return automationRunCodedError('strandedPending', 'Orca stopped before this run could launch.')
   }
   if (run.status === 'dispatching') {
-    return 'Orca stopped before this run reported that its agent started.'
+    return automationRunCodedError(
+      'strandedDispatching',
+      'Orca stopped before this run reported that its agent started.'
+    )
   }
-  return 'Orca lost the terminal for this run before it reported completion.'
+  return automationRunCodedError(
+    'strandedTerminalLost',
+    'Orca lost the terminal for this run before it reported completion.'
+  )
 }
 
 // Log transport tokens while keeping run history readable.
-function describeObservationError(error: unknown): string {
+function describeObservationError(error: unknown): AutomationRunFailure {
   console.error('[automations] run completion observation failed:', error)
-  return 'Orca stopped watching this run before it reported completion.'
+  return automationRunCodedError(
+    isOperatorClosedTerminalError(error) ? 'terminalClosedByUser' : 'observationStopped',
+    'Orca stopped watching this run before it reported completion.'
+  )
 }
 
 type MarkWatchedDispatchResult = (
@@ -100,7 +114,7 @@ export class AutomationRunCompletionWatcher {
   private strand(run: AutomationRun): void {
     void this.finalize(run, {
       status: 'dispatch_failed',
-      error: describeStrandedAutomationRun(run)
+      ...describeStrandedAutomationRun(run)
     }).catch((error) => {
       console.error('[automations] failed to reconcile stranded run:', error)
     })
@@ -179,7 +193,7 @@ export class AutomationRunCompletionWatcher {
           return
         }
       }
-      observation = { status: 'dispatch_failed', error: describeObservationError(error) }
+      observation = { status: 'dispatch_failed', ...describeObservationError(error) }
     }
     try {
       const current = this.activeRuns().get(run.id)

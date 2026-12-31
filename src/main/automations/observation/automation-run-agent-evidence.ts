@@ -11,6 +11,7 @@ import {
 import {
   automationRunFailure,
   automationRunProviderDetail,
+  type AutomationRunExtraFailureCode,
   type AutomationRunFailure
 } from '#shared/automations/history/automation-run-failure-copy'
 import {
@@ -229,7 +230,18 @@ export function judgeRunExit(
   if (judged?.turn()?.interrupted) {
     return { kind: 'failed', ...automationRunFailure('agentInterrupted') }
   }
-  return exit.kind === 'exited' && exit.exitCode === 0
-    ? { kind: 'completed' }
-    : { kind: 'failed', error: `${describeTerminalExitCause(exit)}.` }
+  if (exit.kind === 'exited' && exit.exitCode === 0) {
+    return { kind: 'completed' }
+  }
+  const errorCode: AutomationRunExtraFailureCode | undefined =
+    exit.kind === 'exited'
+      ? 'terminalExitedNonzero'
+      : exit.kind === 'signaled'
+        ? 'terminalSignaled'
+        : undefined
+  return {
+    kind: 'failed',
+    error: `${describeTerminalExitCause(exit)}.`,
+    ...(errorCode ? { errorCode } : {})
+  }
 }
