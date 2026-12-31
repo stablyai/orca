@@ -27,13 +27,16 @@ export function UsageLimitLines({
   sections,
   blocked,
   display,
-  now
+  now,
+  account
 }: {
   limits: ProviderRateLimits
   sections: { label: string; window: RateLimitWindow | null }[]
   blocked: ReadonlyMap<RateLimitWindow, RateLimitWindow>
   display: UsagePercentageDisplay
   now: number
+  /** In an account list, only the hovered bar needs a tooltip. */
+  account?: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -61,6 +64,7 @@ export function UsageLimitLines({
         return (
           <UsageReadingTooltip
             key={label}
+            account={account}
             read={() => {
               const reading = formatUsageReading(limits, { label, window }, display, t, reason)
               const caption =
