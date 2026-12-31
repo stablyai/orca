@@ -15,6 +15,7 @@ import {
   useAppStoreKey,
   useAppStoreKeyWhen
 } from '@/store/use-app-store-keys'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   isThreadHomeRequestOrGroup,
@@ -113,6 +114,7 @@ export function useListedThreadHomes(
 
 /** Starts the card list with the threads that have no project. */
 export function useNoProjectRows({
+  activityMatches,
   enabled,
   rows,
   folderWorkspaces,
@@ -124,6 +126,7 @@ export function useNoProjectRows({
   hideWorkspacesFromOtherDevices = false,
   projectWindowScope
 }: {
+  activityMatches?: ReadonlySet<string>
   /** From `listsThreadHomes`; else everything stays as given. */
   enabled: boolean
   rows: HostSectionRow[]
@@ -179,18 +182,32 @@ export function useNoProjectRows({
       projectWindowScope
     ]
   )
-  const homes = useListedThreadHomes(enabled, filterOptions)
+  const allHomes = useListedThreadHomes(enabled, filterOptions)
+  const homes = useMemo(
+    () =>
+      activityMatches
+        ? allHomes.filter((folder) => activityMatches.has(getFolderWorkspaceHostIdentity(folder)))
+        : allHomes,
+    [allHomes, activityMatches]
+  )
+  const baseFolders = useMemo(
+    () =>
+      activityMatches
+        ? folderWorkspaces.filter((folder) =>
+            activityMatches.has(getFolderWorkspaceHostIdentity(folder))
+          )
+        : folderWorkspaces,
+    [folderWorkspaces, activityMatches]
+  )
   const listedFolders = useMemo(
     () =>
       enabled
         ? [
-            ...folderWorkspaces.filter(
-              (folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)
-            ),
+            ...baseFolders.filter((folder) => !isThreadHomeRequestOrGroup(folder.projectGroupId)),
             ...homes
           ]
-        : folderWorkspaces,
-    [enabled, folderWorkspaces, homes]
+        : baseFolders,
+    [enabled, baseFolders, homes]
   )
   const sectionRows = useMemo(
     () =>

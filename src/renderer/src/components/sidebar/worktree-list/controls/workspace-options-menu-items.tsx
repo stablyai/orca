@@ -53,6 +53,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { UnifiedSidebarOptionItems } from '../../threads/unified/UnifiedSidebarOptionItems'
 import { SidebarGroupByToggle } from './SidebarGroupByToggle'
+import { AgentActivityFilter } from './AgentActivityFilter'
 import { HideBotCreatedFilterRow } from '@/components/bots/sidebar/HideBotCreatedFilterRow'
 import {
   WORKTREE_CARD_STYLES,
@@ -354,6 +355,7 @@ export function WorkspaceOptionsMenuItems({
           <>
             <HidePoppedOutWorkspacesFilterRow />
             <HideBotCreatedFilterRow />
+            <AgentActivityFilter />
           </>
         )}
       </>

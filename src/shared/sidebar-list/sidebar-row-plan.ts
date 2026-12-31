@@ -1,4 +1,5 @@
 import { groupedBy } from '../collections/grouped-by'
+import { getFolderWorkspaceHostIdentity } from '../folder-workspaces/folder-workspace-worktree'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
 import type { Repo } from '../repository/repo-types'
@@ -67,6 +68,7 @@ import type { WorkspaceSortBy } from '../workspace-view/workspace-row-sort'
 
 /** Everything the row builder reads. Pure data: no store, clock or client-specific state. */
 export type SidebarRowPlanInputs = {
+  activityMatches?: ReadonlySet<string>
   groupBy: WorktreeGroupBy
   sortBy: WorkspaceSortBy
   /** Visible worktrees in the frozen sort order. */
@@ -109,6 +111,26 @@ export type SidebarRowPlanInputs = {
 
 const EMPTY_LINEAGE_CHILDREN = new Map<string, Worktree[]>()
 
+// Narrow the existing view before grouping or collapse. Pending creations and project-only
+// notices have no agents of their own and must not leave otherwise empty projects visible.
+function activityRows(inputs: SidebarRowPlanInputs): SidebarRowPlanInputs {
+  const { activityMatches } = inputs
+  if (!activityMatches) {
+    return inputs
+  }
+  return {
+    ...inputs,
+    worktrees: inputs.worktrees.filter((row) => activityMatches.has(getWorktreeHostIdentity(row))),
+    folderWorkspaces: inputs.folderWorkspaces.filter((folder) =>
+      activityMatches.has(getFolderWorkspaceHostIdentity(folder))
+    ),
+    placeholderRepos: new Map(),
+    pendingCreations: [],
+    importedWorktreesByRepo: new Map(),
+    newExternalWorktreesInboxByRepo: new Map()
+  }
+}
+
 /** Plans the sidebar's sections once; `render` emits rows for a collapse state. */
 export function planSidebarRows(inputs: SidebarRowPlanInputs) {
   const {
@@ -133,12 +155,15 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
     hostLabelById,
     defaultHostId,
     pinnedDisplayPolicy
-  } = inputs
+  } = activityRows(inputs)
   const filterRepoIds = withoutHiddenFilterRepoIds(
     inputs.filterRepoIds,
     inputs.hiddenProjects ?? NO_HIDDEN_PROJECTS
   )
-  const hideEmptyGroups = groupBy === 'repo' && projectGroups.length > 0 && filterRepoIds.length > 0
+  const hideEmptyGroups =
+    groupBy === 'repo' &&
+    projectGroups.length > 0 &&
+    (filterRepoIds.length > 0 || !!inputs.activityMatches)
   const projectIndex = buildProjectGroupingIndex(projectGrouping)
   const repoOf = repoOfWorktree ?? ((worktree: Worktree) => repoMap.get(worktree.repoId))
   // Resolve folder membership before groupBy; every mode renders the same set (#15362).

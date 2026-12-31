@@ -21,6 +21,7 @@ import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
 import type { useSidebarSectionRows } from './use-section-rows'
 
 export type SidebarListModelArgs = {
+  activityMatches?: ReadonlySet<string>
   filterState: SidebarWorktreeFilters['filterState']
   sortBy: SortBy
   groupBy: WorktreeGroupBy
@@ -52,6 +53,7 @@ export type SidebarListModel = {
 }
 
 export type SectionRowsArgs = {
+  activityMatches?: ReadonlySet<string>
   agentSendTargetWorktreeId?: string | null
   groupBy: WorktreeGroupBy
   sortBy: SortBy

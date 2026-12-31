@@ -143,6 +143,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
   const rowPlan = useMemo(
     () =>
       planSidebarRows({
+        activityMatches: args.activityMatches,
         groupBy: args.groupBy,
         sortBy: args.sortBy,
         worktrees,
@@ -192,6 +193,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       lineageParentIdentities,
       args.worktreeMap,
       args.projectGrouping,
+      args.activityMatches,
       args.visibleProjectGroupsForRows,
       args.visibleFolderWorkspacesForRows,
       placeholderRepos,

@@ -177,6 +177,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const planned = useMemo(
     () =>
       planSidebarFeedRows(domains, index, catalog, view, rankedIds, {
+        activityMatches: args.activityMatches,
         doneLaneOrder,
         forcedVisibleWorktreeIds: args.agentSendTargetWorktreeId
           ? [args.agentSendTargetWorktreeId]
@@ -196,6 +197,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       catalog,
       view,
       rankedIds,
+      args.activityMatches,
       doneLaneOrder,
       args.agentSendTargetWorktreeId,
       botListedWorktreeIdentities,

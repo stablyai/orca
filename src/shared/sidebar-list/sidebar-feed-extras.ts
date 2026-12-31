@@ -8,6 +8,7 @@ import type { ProjectWindowScope } from './project-window-scope'
 
 /** What a reader adds over the inputs: the desktop window's transient reveals and cards, and either side's Bots listing. */
 export type SidebarFeedWindowExtras = {
+  activityMatches?: ReadonlySet<string>
   /** From rankSidebarFeedDoneLane, held like the rank it is planned with. */
   doneLaneOrder?: readonly string[]
   forcedVisibleWorktreeIds?: readonly string[]
