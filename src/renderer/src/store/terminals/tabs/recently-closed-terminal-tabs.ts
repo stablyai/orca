@@ -7,7 +7,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
-import { rebasePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
+import { rebasePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { pushRecentlyClosedTabKind } from '../../slices/tabs/recently-closed-tabs'
 import {

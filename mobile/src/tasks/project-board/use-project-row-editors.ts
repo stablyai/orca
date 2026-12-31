@@ -19,8 +19,6 @@ type ProjectRowEditorsScreen = Pick<
   | 'hostId'
   | 'invalidateTaskStreams'
   | 'isProjectRowOpen'
-  | 'patchOpenProjectRowDetail'
-  | 'projectRowDetailError'
   | 'projectRowItem'
   | 'refreshTaskStreams'
   | 'reportProjectRowError'
@@ -32,7 +30,7 @@ type ProjectRowEditorsScreen = Pick<
 
 export type ProjectRowEditorsModel = ProjectRowEditorsScreen & ProjectRowEditorState
 
-/** Owns changing the open board row: its comment draft, one busy mark, and every change it sends. */
+/** Owns changing the open board row: one busy mark, and every change it sends. */
 export function useProjectRowEditors(
   screen: ProjectRowEditorsScreen,
   state: ProjectRowEditorState
@@ -44,8 +42,7 @@ export function useProjectRowEditors(
   )
   const model = { ...screen, ...state }
   const itemAndComments = useMobileTasksProjectItemCommentActions(model)
-  // A comment still being posted, also from before the screen was left, blocks merging too.
-  const merge = useMobileTasksProjectMergeActions({ ...model, ...itemAndComments })
+  const merge = useMobileTasksProjectMergeActions(model)
   return { ...state, projectRowHostedRepo, ...itemAndComments, ...merge }
 }
 

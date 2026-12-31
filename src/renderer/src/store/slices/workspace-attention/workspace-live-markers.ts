@@ -1,17 +1,17 @@
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import {
   chatPaneAddressTabId,
   chatPaneKey
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/view/structured-agent-session-projection'
 
 // Only markers owned by live tabs count; closed tabs and superseded sessions cannot light or hold workspace dots.
 
 type MarkerRecord = Readonly<Record<string, StoredAgentAttentionUnread>>
 
-export type LiveMarkerSources = {
+type LiveMarkerSources = {
   tabsByWorktree?: Readonly<Record<string, readonly Pick<TerminalTab, 'id'>[]>>
   /** `entityId` names a chat's current session; without it a chat's completions match by tab id. */
   unifiedTabsByWorktree?: Readonly<

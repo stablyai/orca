@@ -137,7 +137,7 @@ function windowReporterId(): string {
 }
 
 /** Reports changes per host, and again whenever contact with it is regained: a host drops a closed socket's report. */
-export function installUnsavedEditorHostReport(): () => void {
+function installUnsavedEditorHostReport(): () => void {
   // Defer sessionStorage read until first send so window mount avoids synchronous storage init.
   let reporterId: string | undefined
   // A web client's local target is its paired host, which already gets this window's report.

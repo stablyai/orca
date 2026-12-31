@@ -1,4 +1,4 @@
-import type { RepoSlug } from '../../../../../shared/github/repositories/links'
+import type { RepoSlug } from '#shared/github/repositories/links'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   getGitHubRuntimeRepoId,
@@ -8,11 +8,11 @@ import { resolveRepositoryUpstreamLive } from '@/runtime/repository-github/repos
 import {
   githubRepoIdentityKey,
   repoUpstreamIdentityKey
-} from '../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type {
   RepoOption,
   RepoSlugTarget

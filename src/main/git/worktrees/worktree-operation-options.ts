@@ -1,12 +1,12 @@
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { GIT_READ_TIMEOUT_MS } from '../../../shared/git/commands/git-command-timeout'
+import { GIT_READ_TIMEOUT_MS } from '#shared/git/commands/git-command-timeout'
 import type {
   LocalBaseRefRefreshResult,
   LocalBaseRefUpdateSuggestion
-} from '../../../shared/worktree/base-refs/base-ref-drift-types'
-import { readGitCommandFailureText } from '../../../shared/git/commands/git-command-failure-text'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+} from '#shared/worktree/base-refs/base-ref-drift-types'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { WorktreeCheckoutProgressListener } from './creation/worktree-checkout-progress'
 
 export type AddWorktreeResult = {
@@ -94,9 +94,9 @@ export type RemoveWorktreeOptions = GitWorktreeExecOptions & {
 }
 
 // Bound stalled checkouts; this default also sets the floor for ORCA_WORKTREE_ADD_TIMEOUT_MS.
-export const WORKTREE_ADD_TIMEOUT_MS = 180_000
+const WORKTREE_ADD_TIMEOUT_MS = 180_000
 // Allow slow content filters while bounding overrides to 30 minutes.
-export const WORKTREE_ADD_TIMEOUT_MAX_MS = 30 * 60_000
+const WORKTREE_ADD_TIMEOUT_MAX_MS = 30 * 60_000
 export const WORKTREE_REMOVAL_PREFLIGHT_TIMEOUT_MS = 30_000
 export const WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS = 30_000
 // A wedged shared scan would otherwise stall every later listing.

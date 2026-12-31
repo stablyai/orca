@@ -1,4 +1,4 @@
-import type { UsageRateLimitFailureKind } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageRateLimitFailureKind } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CLAUDE_NO_SUBSCRIPTION_MESSAGE,
   ClaudeUsageRequestError,

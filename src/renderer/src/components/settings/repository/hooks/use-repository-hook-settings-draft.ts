@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   HookSettingsChange,
   RepoHookSettings
-} from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+} from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import {
   areHookSettingsDraftsEqual,

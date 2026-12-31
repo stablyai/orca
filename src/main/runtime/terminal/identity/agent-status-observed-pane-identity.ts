@@ -4,7 +4,7 @@ import {
   type ObservedAgentStatusPaneIdentity
 } from '../../../agent-hooks/observations/agent-status-ipc-boundary'
 import type { EnrichedAgentHookEventPayload } from '../../../agent-hooks/server/rows/status-row-types'
-import type { AgentStatusClearIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusClearIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { TerminalLaunchesPart } from '../launch/terminal-launches-part'
 import {
   activeResumableConnectionId,

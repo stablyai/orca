@@ -1,3 +1,5 @@
+import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
+import { transferStep } from './chat-move-transfer'
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
 import { chatMoveMailCheck, checkChatMove, sourceRefusal } from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
@@ -19,20 +21,10 @@ import {
   ChatMoveCreateParams,
   ChatMoveIdentity,
   ChatMoveLockParams,
-  ChatMoveFinishParams,
-  ChatMoveDiscardParams,
-  ChatMovePackParams,
-  ChatMoveReadParams,
-  ChatMoveStageParams
+  ChatMoveFinishParams
 } from '#shared/rpc-contract/chat-move/chat-move-params'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { loadOrCreateHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
-import {
-  discardChatFile,
-  packChat,
-  readChatChunk,
-  stageChatChunk
-} from '../../../native-chat/agent-session-journal/forks/chat-move-file'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../core'
 import { isPersonCaller } from './orchestration/access/worker-approval-access'
 
@@ -83,6 +75,31 @@ async function targetAnswer(host: Host, identity: ChatMoveIdentity, action: 'dec
   })
 }
 
+function streamMove(
+  ctx: RpcContext,
+  emit: (result: unknown) => void,
+  run: (signal: AbortSignal) => Promise<unknown>
+) {
+  return forPerson(ctx, async () => {
+    const controller = new AbortController()
+    const stream = bindStructuredAgentSessionStream(ctx, `chatMove:${randomUUID()}`, () =>
+      controller.abort()
+    )
+    try {
+      if (stream.isClosed()) {
+        return
+      }
+      emit('checking')
+      const result = await run(controller.signal)
+      if (!stream.isClosed() && isPersonCaller(ctx) && !ctx.plugin) {
+        emit(result)
+      }
+    } finally {
+      stream.close()
+    }
+  })
+}
+
 export const CHAT_MOVE_METHODS = [
   defineStreamingMethod({
     name: 'chatMove.check',
@@ -91,24 +108,16 @@ export const CHAT_MOVE_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: ChatMoveCheckParams,
     handler: (params, ctx, emit) =>
-      forPerson(ctx, async () => {
-        const controller = new AbortController()
-        const stream = bindStructuredAgentSessionStream(ctx, `chatMove.check:${randomUUID()}`, () =>
-          controller.abort()
-        )
-        try {
-          if (stream.isClosed()) {
-            return
-          }
-          emit('checking')
-          const result = await checkChatMove(ctx, params, controller.signal)
-          if (!stream.isClosed() && isPersonCaller(ctx) && !ctx.plugin) {
-            emit(result)
-          }
-        } finally {
-          stream.close()
-        }
-      })
+      streamMove(ctx, emit, (signal) => checkChatMove(ctx, params, signal))
+  }),
+  defineStreamingMethod({
+    name: 'chatMove.transfer',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: ChatMoveTransferParams,
+    handler: (params, ctx, emit) =>
+      streamMove(ctx, emit, (signal) => transferStep(ctx, params, signal))
   }),
   defineMethod({
     name: 'chatMove.lock',
@@ -250,67 +259,6 @@ export const CHAT_MOVE_METHODS = [
           throw new Error('chat_move_failed')
         }
         return { ...identity, answer: final }
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.pack',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMovePackParams,
-    handler: ({ sessionId }, ctx) =>
-      forPerson(ctx, async () => {
-        const host = await requireInstalledStructuredHost(ctx, sessionId)
-        await checkSource(ctx, host, sessionId)
-        return packChat(
-          host.deps.journalDatabase,
-          sessionId,
-          await loadOrCreateHostInstallationId(getAppEnvironment().getPath('userData'))
-        )
-      })
-  }),
-  defineMethod({
-    name: 'chatMove.readChunk',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveReadParams,
-    handler: ({ file, offset }, ctx) =>
-      forPerson(ctx, async () =>
-        readChatChunk(
-          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
-          file,
-          offset
-        )
-      )
-  }),
-  defineMethod({
-    name: 'chatMove.stageChunk',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveStageParams,
-    handler: ({ file, offset, data }, ctx) =>
-      forPerson(ctx, async () =>
-        stageChatChunk(
-          (await requireInstalledStructuredHost(ctx)).deps.journalDatabase.stateDirectory,
-          file,
-          offset,
-          data
-        )
-      )
-  }),
-  defineMethod({
-    name: 'chatMove.discard',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: ChatMoveDiscardParams,
-    handler: ({ file }, ctx) =>
-      forPerson(ctx, async () => {
-        const { stateDirectory } = (await requireInstalledStructuredHost(ctx)).deps.journalDatabase
-        await discardChatFile(stateDirectory, file)
-        return {}
       })
   })
 ]

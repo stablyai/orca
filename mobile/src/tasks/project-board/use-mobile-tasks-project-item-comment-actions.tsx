@@ -8,7 +8,6 @@ import {
   githubProjectIssueUpdate,
   githubProjectPullRequestUpdate
 } from './mobile-task-project-board-operations'
-import { useProjectRowCommentPost } from './use-project-row-comment-post'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
 export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditorsModel) {
@@ -137,7 +136,5 @@ export function useMobileTasksProjectItemCommentActions(model: ProjectRowEditors
     ]
   )
 
-  const post = useProjectRowCommentPost(model)
-
-  return { mutateProjectRowIssueOrPr, ...post }
+  return { mutateProjectRowIssueOrPr }
 }

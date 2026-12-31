@@ -23,7 +23,7 @@ import type {
   KeybindingActionId,
   KeybindingInput,
   KeybindingOverrides
-} from '../../../../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import { appStoreActions } from '@/store/actions'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
