@@ -9,8 +9,10 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { isSecondarySidebarWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
+  PROJECTS_KEPT_HEIGHT,
   botsSection,
   isSectionOpen,
+  measureBotsMaxHeightBesideProjects,
   measureSidebarBotsMaxHeight,
   renderedHeight,
   sectionMinimum,
@@ -24,8 +26,6 @@ const DEFAULT_CAP = 0
 const SIZED_ATTRIBUTE = 'data-sidebar-section-sized'
 const KEEPS_PROJECTS_ATTRIBUTE = 'data-sidebar-threads-keeps-projects'
 const BOTS_KEEPS_PROJECTS_ATTRIBUTE = 'data-sidebar-bots-keeps-projects'
-/** Three rows of the Projects list (`min-h-30`). */
-const PROJECTS_KEPT_HEIGHT = 120
 
 const SPLIT_SELECTOR = '[data-sidebar-bots-split]'
 const SEARCH_HOLD_ATTRIBUTE = 'data-bots-search-hold'
@@ -48,6 +48,12 @@ function resizedHeightIsExact(section: HTMLElement): boolean {
   return (
     isThreads(section) || (visibleProjectsList(section) !== null && !isSecondarySidebarWindow())
   )
+}
+
+function measureResizeMaxHeight(section: HTMLElement): number {
+  return !isThreads(section) && resizedHeightIsExact(section)
+    ? measureBotsMaxHeightBesideProjects(section)
+    : measureSidebarBotsMaxHeight(section)
 }
 
 /** Whether Bots keeps the height a resize ends with: only if the Projects list still has its rows. */
@@ -339,7 +345,7 @@ export function SidebarSectionSplit({
       dragRef.current = startUserResize(section)
       return dragRef.current.height
     },
-    measureMaxSize: measureSidebarBotsMaxHeight,
+    measureMaxSize: measureResizeMaxHeight,
     applyRenderedSize,
     onResizeEnd: (movedTo) => {
       const start = dragRef.current
@@ -501,7 +507,7 @@ export function SidebarSectionSplit({
               startWidth: start.height,
               deltaSign: resizeDirection,
               minWidth: sectionMinimum(section),
-              maxWidth: measureSidebarBotsMaxHeight(section)
+              maxWidth: measureResizeMaxHeight(section)
             })
             if (nextHeight === start.height) {
               return
