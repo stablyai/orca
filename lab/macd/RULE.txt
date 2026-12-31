@@ -192,6 +192,8 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           failing file. One build only; if Apple refuses or stalls, stop and report.
           Build 52888716578 failed before signing, no Apple submission: actions/download-artifact crashed on an empty event file ("Unexpected end of JSON input") in desktop_template,
           so the draft was never made and every packaging job stopped waiting for it.
+          Attempt 2 (same run, allowed once): both chips signed, notarized and stapled, 2 submissions. Then "Confirm final template qualification" got "API rate limit exceeded for
+          installation" and the job deleted the draft with both apps. No build to test. SILENT doesn't need it (published v1.4.327 runs each commit's code), so it runs first.
 
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
