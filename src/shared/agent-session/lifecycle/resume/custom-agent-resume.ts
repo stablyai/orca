@@ -65,6 +65,17 @@ export function savedLaunchConfigOf(
   return id ? { agentArgs: '', agentEnv: { [CUSTOM_CLI_AGENT_ID_ENV]: id } } : launchConfig
 }
 
+/** A pane's launch, named by its status row when the launch itself names no custom agent: a terminal
+ *  that outlived the app may have neither its launch nor a saved record left. */
+export function launchConfigNamedByStatus(
+  launchConfig: SleepingAgentLaunchConfig | undefined,
+  agentType: string | undefined
+): SleepingAgentLaunchConfig | undefined {
+  return customAgentIdOfLaunch(launchConfig)
+    ? launchConfig
+    : savedLaunchConfigOf(agentType, launchConfig)
+}
+
 type ResumeLaunch = {
   agentCommand?: string | null
   agentEnv?: Record<string, string> | null

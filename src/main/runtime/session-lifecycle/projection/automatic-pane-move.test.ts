@@ -393,7 +393,8 @@ it('moves a custom agent on the selected account and its latest conversation, ne
   const agents = [
     agent('claude-work', { CLAUDE_CONFIG_DIR: '~/.claude-work' }),
     agent('claude-gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' }),
-    agent('claude-opus', {})
+    agent('claude-opus', {}),
+    agent('claude-outlived', { ANTHROPIC_AUTH_TOKEN: 'gateway-token' })
   ]
   syncCustomCliProcessConfigs(agents)
   try {
@@ -401,7 +402,8 @@ it('moves a custom agent on the selected account and its latest conversation, ne
     const panes = run([
       ['claude-work', '01', 'own-folder-job'],
       ['claude-gateway', '02', 'gateway-job'],
-      ['claude-opus', '03', 'conv-1']
+      ['claude-opus', '03', 'conv-1'],
+      ['claude-outlived', '04', 'outlived-job']
     ])
     for (const [index, config] of agents.entries()) {
       const { pty, row } = panes.entries[index]!
@@ -412,6 +414,8 @@ it('moves a custom agent on the selected account and its latest conversation, ne
       }
       row.agentType = config.id
     }
+    // A terminal that outlived the app: only its status row names the agent.
+    panes.entries[3]!.pty.launchConfig = null
     const firstMove = panes.wait()
     expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
     await firstMove

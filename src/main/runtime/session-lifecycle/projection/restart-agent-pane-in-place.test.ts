@@ -296,3 +296,44 @@ it('restarts a custom Claude agent that outlived the app on its own login, never
     ORCA_CUSTOM_CLI_AGENT_ID: 'claude-work'
   })
 })
+
+it('resumes a custom Claude agent that only its status row names with its own arguments and environment', async () => {
+  const { runtime, store } = runtimeWithSavedLayout(RUNNING, [{ ...savedTab, ptyId: RUNNING }])
+  const pty = runtime.parts.records.ptysById.get(RUNNING)!
+  const paneKey = `${TAB}:${LEAF}`
+  delete store.getWorkspaceSession().sleepingAgentSessionsByPaneKey![paneKey]
+  expect(pty.launchConfig ?? null).toBeNull()
+  syncCustomCliProcessConfigs([
+    {
+      id: 'claude-opus',
+      name: 'Claude Opus',
+      command: 'claude',
+      args: ['--model', 'opus'],
+      env: { FOO: 'bar' },
+      hookPreset: 'claude-hooks'
+    }
+  ])
+  vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockImplementation((key) =>
+    key === paneKey
+      ? [
+          {
+            state: 'done',
+            prompt: '',
+            agentType: 'claude-opus',
+            paneKey,
+            connectionId: null,
+            receivedAt: 1,
+            stateStartedAt: 1,
+            providerSession
+          }
+        ]
+      : []
+  )
+
+  const resumed = await runtime.parts.launches.paneRestartCommands.resolve(pty, {
+    agent: 'claude',
+    providerSession
+  })
+  expect(resumed?.command).toMatch(/^claude .*--model.*opus.*--resume.*conversation/)
+  expect(resumed?.env).toMatchObject({ FOO: 'bar', ORCA_CUSTOM_CLI_AGENT_ID: 'claude-opus' })
+})

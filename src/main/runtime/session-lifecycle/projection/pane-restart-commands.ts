@@ -1,7 +1,13 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { recordLaunchConfigForStatus } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
-import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  conversationAgentOf,
+  customAgentIdOfLaunch,
+  launchConfigNamedByStatus
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { localAgentHostPlatform } from '#shared/agent-launch/startup/agent-launch-runtime'
 import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
 import type { TerminalLaunches } from '../../terminal/launch/terminal-launches-contract'
@@ -15,6 +21,7 @@ type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspace
 type PaneRestartCommandsHost = {
   getStore(): RuntimeStore | null
   getSavedRecord(pty: RuntimePtyWorktreeRecord): SleepingAgentSessionRecord | undefined
+  getStatusRows(pty: RuntimePtyWorktreeRecord): readonly AgentStatusIpcPayload[]
   resolveLaunchScope(
     ...scope: Parameters<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>
   ): Promise<LaunchScope>
@@ -61,16 +68,31 @@ export class PaneRestartCommands {
             agentType: session.agent,
             providerSession
           })
+        const row =
+          providerSession &&
+          this.host
+            .getStatusRows(pty)
+            .find(
+              (candidate) =>
+                conversationAgentOf(candidate.agentType) === session.agent &&
+                agentProviderSessionsEqual(
+                  session.agent,
+                  candidate.providerSession,
+                  providerSession
+                )
+            )
         return providerSession
           ? this.host.resolveResumeCommand(workspace, {
               ...session,
               providerSession,
               // The pane may hold a later launch than the one that ran this conversation.
-              launchConfig:
+              launchConfig: launchConfigNamedByStatus(
                 (pty.launchConfig && pty.launchEvidence?.kind === 'held' && recorded) ||
-                pty.launchConfig ||
-                // Without its id, a custom agent would resume as plain Claude on another login.
-                (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined)
+                  pty.launchConfig ||
+                  // Without its id, a custom agent would resume as plain Claude on another login.
+                  (recorded && customAgentIdOfLaunch(recorded) ? recorded : undefined),
+                row?.agentType
+              )
             })
           : ((store &&
               resolveRecordedFreshAntigravityRestartCommand(

@@ -62,6 +62,10 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     this.paneRestartCommands = new PaneRestartCommands({
       getStore: () => host.store,
       getSavedRecord: (pty) => this.savedRecordOf(records.paneOfPty(pty).paneKey),
+      getStatusRows: (pty) => {
+        const { paneKey } = records.paneOfPty(pty)
+        return paneKey ? agents.getAgentStatusRowsForPane(paneKey) : []
+      },
       resolveLaunchScope: (...scope) => catalog.resolveTerminalWorkspaceLaunchScope(...scope),
       resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
       resolveFreshCommand: (workspace, agent) =>
