@@ -64,3 +64,11 @@ export function createSshCredentialDeclinedError(targetId: string, label: string
       : `SSH sign-in for ${label} ${SSH_SIGN_IN_CANCELLED_SUFFIX}`
   return Object.assign(new Error(message), { level: 'client-authentication' })
 }
+
+/** The terminal knows a pending sign-in by how this message ends, so nothing may be added to it. */
+export function isSshCredentialDeclinedError(error: Error): boolean {
+  return (
+    error.message.endsWith(SSH_SIGN_IN_AWAITED_SUFFIX) ||
+    error.message.endsWith(SSH_SIGN_IN_CANCELLED_SUFFIX)
+  )
+}

@@ -20,6 +20,7 @@ import {
   clearSshCredentialDeclined,
   isSshCredentialDeclined
 } from '../authentication/ssh-credential-decline'
+import { explainedSshConnectError } from '../connection/explained-ssh-connect-error'
 import type { SshConnection } from '../connection/ssh-connection'
 import { SshConnectionManager } from '../connection/ssh-connection-manager'
 import { createSystemSshAskpassBridge, type SystemSshAskpassBridge } from './system-ssh-askpass'
@@ -253,7 +254,11 @@ exit 255
     const refusedPrompts = 'password:\npassword:\npassword:\n'
     expect(prompts()).toBe(refusedPrompts)
 
-    await expect(manager.connect(target)).rejects.toThrow('needs you to sign in')
+    const refusal = await manager.connect(target).catch((error: unknown) => error)
+    expect(explainedSshConnectError(refusal)).toHaveProperty(
+      'message',
+      `${target.label} needs you to sign in. Reconnect to sign in.`
+    )
     expect(prompts()).toBe(refusedPrompts)
 
     // What an explicit Connect does first.
