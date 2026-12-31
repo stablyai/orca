@@ -8,10 +8,10 @@ import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session
 import type { AcpDeferredPermissionHooks } from './acp-live-permission-mode'
 
 export const DEFERRED_BASE_DELAY_MS = 5_000
-export const DEFERRED_SETTLED_DELAY_MS = 150
-export const DEFERRED_MAX_DELAY_MS = 30_000
-export const DEFERRED_MAX_ATTEMPTS = 6
-export const DEFERRED_MAX_SETTLED_TRIGGERS = 2
+const DEFERRED_SETTLED_DELAY_MS = 150
+const DEFERRED_MAX_DELAY_MS = 30_000
+const DEFERRED_MAX_ATTEMPTS = 6
+const DEFERRED_MAX_SETTLED_TRIGGERS = 2
 
 export type DeferredPermissionState = {
   mode: AgentChatPermissionMode
