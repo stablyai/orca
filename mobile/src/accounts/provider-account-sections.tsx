@@ -87,30 +87,24 @@ export function ProviderAccountSections({
     return null
   }
 
-  const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) => {
-    if (client) {
-      onPick(provider, accountId, async () => {
-        const pick = () => selectDataAccount.request(client, { provider, accountId })
-        selectDataAccount.interpret(await sendAccountPick(client, provider, pick))
-      })
-    }
-  }
-  const selectAntigravity = (accountId: string) => {
-    if (client) {
-      onPick(
-        'antigravity',
-        accountId,
-        async () => {
-          const next = await sendAccountPick(client, 'antigravity', () =>
-            requestAntigravitySelect(client, accountId)
-          )
-          accountSwitch.replaceAntigravity(next, latestStreamActiveId.current)
-          onToast(antigravitySwitchedMessage(t, next, accountId))
-        },
-        antigravitySwitchFailedTitle(t)
-      )
-    }
-  }
+  const selectManagedData = (provider: ManagedDataProvider, accountId: string | null) =>
+    onPick(provider, accountId, async (rpc) => {
+      const pick = () => selectDataAccount.request(rpc, { provider, accountId })
+      selectDataAccount.interpret(await sendAccountPick(rpc, provider, pick))
+    })
+  const selectAntigravity = (accountId: string) =>
+    onPick(
+      'antigravity',
+      accountId,
+      async (rpc) => {
+        const next = await sendAccountPick(rpc, 'antigravity', () =>
+          requestAntigravitySelect(rpc, accountId)
+        )
+        accountSwitch.replaceAntigravity(next, latestStreamActiveId.current)
+        onToast(antigravitySwitchedMessage(t, next, accountId))
+      },
+      antigravitySwitchFailedTitle(t)
+    )
 
   // Keep Antigravity in Other agents whenever the saved-account section does not render the live reading.
   const others = getOtherUsageProviders(snapshot).filter(

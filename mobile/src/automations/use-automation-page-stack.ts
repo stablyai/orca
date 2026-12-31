@@ -21,8 +21,8 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const [detailCovered, setDetailCovered] = useState(false)
   // Opened straight on a run, the run is the screen's own page and Back from it leaves.
   const [runRooted, setRunRooted] = useState(false)
-  // The automation last open was deleted.
-  const [dropped, setDropped] = useState(false)
+  // The automation last open, once the list lost it.
+  const [dropped, setDropped] = useState<string | null>(null)
   // Live view and version, updated on navigation start so late replies cannot mutate a left page.
   const view = useRef<StackView>('list')
   const version = useRef(0)
@@ -31,7 +31,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
     version.current++
     view.current = 'detail'
-    setDropped(false)
+    setDropped(null)
     setOpened(selected)
     setOpenedRun(null)
     runPager.forget()
@@ -74,7 +74,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   }
   /** The open automation was deleted: its page goes, or with the run over it once that is left. */
   function dropDetail() {
-    setDropped(true)
+    setDropped(opened?.automation.id ?? null)
     if (view.current !== 'run-over-detail') {
       closeDetail()
     }

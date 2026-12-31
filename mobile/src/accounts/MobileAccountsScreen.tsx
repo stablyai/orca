@@ -102,7 +102,7 @@ export function MobileAccountsScreen() {
     await refresh()
     setSwitched(false)
   }, [refresh])
-  const { picks, pick } = useAccountPicks(showSwitched, setNotice)
+  const { picks, pick } = useAccountPicks(client, showSwitched, setNotice)
   const [pulling, pull] = useAskedRefresh(refresh)
   const [asked, ask] = useAskedRefresh(refresh)
   const error = accounts.error ?? hostError
@@ -185,9 +185,9 @@ export function MobileAccountsScreen() {
   }, [hostId, t])
 
   const selectAccount = (provider: ProviderKey, accountId: string | null) => {
-    if (client && (provider !== 'codex' || snapshot?.rateLimits.codexTarget)) {
-      pick(provider, accountId, () =>
-        requestProviderAccountSelect(client, snapshot, provider, accountId)
+    if (provider !== 'codex' || snapshot?.rateLimits.codexTarget) {
+      pick(provider, accountId, (rpc) =>
+        requestProviderAccountSelect(rpc, snapshot, provider, accountId)
       )
     }
   }

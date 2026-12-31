@@ -136,7 +136,7 @@ export function AutomationManager(props: {
   const unlisted = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
     props.startOnRuns ? showRuns(row.automation.id) : startRun.open(row)
   )
-  const missing = unlisted || stack.dropped
+  const missing = unlisted || stack.dropped !== null
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
     editorOpen && editor !== null && !editor.row,
@@ -172,9 +172,14 @@ export function AutomationManager(props: {
   const row = opened && (listedRow ?? opened)
   // An automation deleted here or elsewhere takes its page with it.
   const gone = opened !== null && stack.listCovered && catalog.loaded && !listedRow
+  // A project on the move hides its automations for a while, and here no row opens one that is back.
+  const relisted =
+    onLeave && !opened && catalog.rows.find((entry) => entry.automation.id === stack.dropped)
   useEffect(() => {
     if (gone) {
       stack.dropDetail()
+    } else if (relisted) {
+      openDetail(relisted, false)
     }
   })
   // A server may be asleep until something of it is opened; an open editor reads for itself.
