@@ -23,6 +23,7 @@ import { GitFileRow } from '../changes/MobileSourceControlFileRows'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type Props = {
+  hostId: string
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
@@ -31,6 +32,8 @@ type Props = {
   onBack: () => void
   // Opens a file in the shared diff screen; rows stay inert when the host offers none.
   onOpenFile?: (filePath: string) => void
+  /** The finger is on this file's row. */
+  onPressInFile?: (filePath: string) => void
 }
 
 function isGitHubUrl(url: string): boolean {
@@ -42,13 +45,15 @@ function isGitHubUrl(url: string): boolean {
 }
 
 export function MobileCommitDetailPage({
+  hostId,
   client,
   connState,
   worktreeId,
   commit,
   bottomInset,
   onBack,
-  onOpenFile
+  onOpenFile,
+  onPressInFile
 }: Props) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -61,6 +66,7 @@ export function MobileCommitDetailPage({
     [commit, t, locale]
   )
   const { connected, files, webUrl, retryFiles } = useMobileCommitReads({
+    hostId,
     client,
     connState,
     worktreeId,
@@ -226,6 +232,7 @@ export function MobileCommitDetailPage({
                 removed={file.removed}
                 disabled={!onOpenFile}
                 onPage
+                onPressIn={() => onPressInFile?.(file.path)}
                 onPress={() => onOpenFile?.(file.path)}
                 accessibilityLabel={file.path}
               />
@@ -269,7 +276,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }

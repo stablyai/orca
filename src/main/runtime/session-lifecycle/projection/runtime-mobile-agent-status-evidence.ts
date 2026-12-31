@@ -8,7 +8,7 @@ import { terminalTitleBlocksExplicitAgentStatus } from '../../workspaces/process
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { publishedSessionFields } from './published-session-fields'
 
-export type HookTurnFacts = Pick<
+type HookTurnFacts = Pick<
   AgentStatusEntry,
   'state' | 'agentType' | 'mainAgent' | 'restoredUnconfirmed' | 'subagents' | 'workingMode'
 >

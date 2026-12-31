@@ -5,7 +5,7 @@ import {
   MobileNativeChatBotWaitsContext,
   MobileNativeChatInBotChatContext
 } from './mobile-native-chat-bot-identity'
-import { waitHostRead } from '../../../../src/shared/automations/automation-chat-row'
+import { waitHostRead } from '#shared/automations/automation-chat-row'
 import { useMobileBotChatIdentity } from './use-mobile-bot-chat-identity'
 import {
   MobileSlackMirrorContext,

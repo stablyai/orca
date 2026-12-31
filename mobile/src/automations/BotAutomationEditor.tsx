@@ -4,16 +4,13 @@ import { translate } from '../i18n/mobile-i18n'
 import { useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Zap } from 'lucide-react-native'
-import type { AutomationOwnerPrecondition } from '../../../src/shared/automations/ownership/automation-owner-precondition'
-import {
-  hostAnswersThreads,
-  type AutomationEventSource
-} from '../../../src/shared/automation-event-triggers'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
+import { hostAnswersThreads, type AutomationEventSource } from '#shared/automation-event-triggers'
 import {
   botEventsHaveThreads,
   missingBotResultsPlace
-} from '../../../src/shared/automations/bot-automation-target-edit'
-import type { BotAgent } from '../../../src/shared/bot-types'
+} from '#shared/automations/bot-automation-target-edit'
+import type { BotAgent } from '#shared/bot-types'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { FieldTextInput } from '../components/composer-input/FieldTextInput'
@@ -253,6 +250,7 @@ export function BotAutomationEditor(props: {
         ? {
             leading: {
               label: t('automations.mobile.cancel', 'Cancel'),
+              symbol: 'close',
               onPress: back,
               disabled: busy
             }
@@ -266,6 +264,7 @@ export function BotAutomationEditor(props: {
           })}
       trailing={{
         label: t('common.save', 'Save'),
+        symbol: 'check',
         onPress: () => void save(),
         disabled: disabled || !changed || !draft?.name.trim(),
         busy

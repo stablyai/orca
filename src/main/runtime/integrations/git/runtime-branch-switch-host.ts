@@ -30,7 +30,7 @@ type ObservedPane =
   | { kind: 'observed'; terminalHandle: string; processIncarnation: string }
   | { kind: 'unobserved' }
 
-export type BranchSwitchHostSources<P extends ConnectedPty> = {
+type BranchSwitchHostSources<P extends ConnectedPty> = {
   getStore: () => RuntimeStore | null
   readAgentRows: () => readonly AgentSwitchRow[]
   readAgentPaneRows: (paneKey: string) => readonly AgentSwitchRow[]

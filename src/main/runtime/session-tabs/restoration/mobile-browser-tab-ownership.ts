@@ -7,7 +7,7 @@ import { windowOwns } from '../person/person-workspace-target'
 import { isHeadlessBuiltPublication } from '../publication/mobile-session-snapshot-equality'
 import { basePublicationEpoch } from './mobile-session-publication-epoch'
 
-export type MobileBrowserTabOwnershipHost = {
+type MobileBrowserTabOwnershipHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   getAcceptedRendererSnapshot(worktreeId: string): AcceptedRendererMobileSnapshot | undefined
   hasAuthoritativeWindow(): boolean

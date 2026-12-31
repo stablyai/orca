@@ -4,8 +4,8 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Keyboard } from 'react-native'
 import { Plus } from 'lucide-react-native'
-import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import { botToolNameFrom, freeBotToolName } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -206,9 +206,15 @@ export function MobileMcpCustomServerPage(props: {
         <>
           <SheetHeader
             title={t('mcpServers.customServer', 'Custom server')}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel, disabled: saving }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: cancel,
+              disabled: saving
+            }}
             trailing={{
               label: t('mcpServers.addButton', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !typed || !props.online || missing !== undefined,
               busy: saving
