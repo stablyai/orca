@@ -10,7 +10,7 @@ import type { AppState } from '../../../types'
  * A renamed worktree's `${host}|${id}` or bare key under its new id, keeping the host prefix so host
  * twins never merge; any other key unchanged. With `hostId`, only that host's key changes.
  */
-export function renameHostQualifiedKey(
+function renameHostQualifiedKey(
   key: string,
   oldWorktreeId: string,
   newWorktreeId: string,

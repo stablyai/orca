@@ -7,7 +7,7 @@ import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
 } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { renameStrandedDrafts } from '@/lib/editor/unsaved-files/renamed-workspace-drafts'

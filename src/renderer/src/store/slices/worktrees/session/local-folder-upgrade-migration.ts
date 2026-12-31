@@ -314,6 +314,7 @@ export function buildLocalFolderUpgradeRenameState(
       patch[key] = next as AppState[K]
     }
   }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Object.keys of a literal typed with exactly these keys.
   for (const key of Object.keys(COPIED_PREFERENCES) as (keyof typeof COPIED_PREFERENCES)[]) {
     copyPreference(key)
   }
