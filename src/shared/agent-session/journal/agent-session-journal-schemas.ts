@@ -290,6 +290,7 @@ export const AgentJournalRenderItemSchema = z.object({
   recovered: z.literal(true).optional(),
   recoveredAt: z.number().optional(),
   turnScope: AgentJournalTurnScopeSchema.optional(),
+  completedToolTurnItemId: z.string().min(1).optional(),
   shortened: z.literal(true).optional(),
   ...AgentJournalProducerLinkageFields
 })

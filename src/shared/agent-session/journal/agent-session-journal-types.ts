@@ -394,6 +394,8 @@ export type AgentJournalRenderItem = AgentJournalProducerLinkage & {
   recoveredAt?: number
   /** Absent only from a host that predates it. */
   turnScope?: AgentJournalTurnScope
+  /** Most recent completion when a tool ID was reused or its running state replayed. */
+  completedToolTurnItemId?: string
   /** Set on the copy sent to a client when text in it was shortened to fit; never saved. The whole
    *  item comes from `agentSession.item`. A cut tool output or diff also says so in `truncated`. */
   shortened?: true

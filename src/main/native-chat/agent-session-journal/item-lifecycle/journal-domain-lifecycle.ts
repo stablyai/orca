@@ -207,7 +207,6 @@ export function applyJournalDomainLifecycle(
           result,
           commit.items[0]!,
           previous?.item,
-          mutation.turnScope,
           sequence,
           oversized ? 0 : index
         )

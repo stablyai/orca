@@ -251,7 +251,7 @@ export function applyJournalDomainItem(
     cards: [],
     inputChanged: false
   }
-  noteJournalToolCompletion(result, items[0]!, previous, scope, sequence)
+  noteJournalToolCompletion(result, items[0]!, previous, sequence)
   if (tombstone) {
     db.prepare(
       'DELETE FROM journal_item_tombstones WHERE session_id=? AND epoch=? AND item_id=?'

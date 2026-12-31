@@ -805,7 +805,7 @@
         "on"
       ],
       "additionalProperties": false,
-      "description": "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      "description": "An event subscription. Requires `main`, the `trusted-worker` execution profile and `workspace:read` for workspace events, `agent:read` for agent status or `tool-outcomes:read` for chat tool outcomes. Editor events need no capability."
     },
     "HookContribution": {
       "type": "object",
@@ -1703,6 +1703,7 @@
             "workspace:read",
             "workspace:write",
             "agent:read",
+            "tool-outcomes:read",
             "agent:launch",
             "terminal:send",
             "terminal:read",
@@ -1722,6 +1723,7 @@
             "workspace:read": "1.4.160",
             "workspace:write": "1.4.248",
             "agent:read": "1.4.245",
+            "tool-outcomes:read": "1.4.329",
             "agent:launch": "1.4.248",
             "terminal:send": "1.4.160",
             "terminal:read": "1.4.248",

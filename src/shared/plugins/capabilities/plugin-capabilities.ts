@@ -17,6 +17,7 @@ export const PLUGIN_CAPABILITY_KINDS = [
   'workspace:read',
   'workspace:write',
   'agent:read',
+  'tool-outcomes:read',
   'agent:launch',
   'terminal:send',
   'terminal:read',
@@ -38,6 +39,7 @@ export const PLUGIN_CAPABILITY_SINCE: Record<PluginCapabilityKind, string> = {
   'workspace:read': PLUGIN_SCHEMA_SINCE_V1,
   'workspace:write': PLUGIN_HOST_ACTIONS_SINCE,
   'agent:read': PLUGIN_MANIFEST_V2_SINCE,
+  'tool-outcomes:read': '1.4.329',
   'agent:launch': PLUGIN_HOST_ACTIONS_SINCE,
   'terminal:send': PLUGIN_SCHEMA_SINCE_V1,
   'terminal:read': PLUGIN_HOST_ACTIONS_SINCE,
@@ -80,7 +82,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
     'Read your projects and workspaces (names, branches, paths and agent status) and the terminals in them, and get notified when they change',
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
-  'agent:read': 'Read agent status, chat tool outcomes and exit codes',
+  'agent:read': 'Get notified when agent status changes',
+  'tool-outcomes:read': 'Read chat tool outcomes and exit codes',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',

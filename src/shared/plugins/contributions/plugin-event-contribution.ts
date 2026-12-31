@@ -45,7 +45,7 @@ export const PLUGIN_EVENT_CAPABILITY: Record<PluginEventName, PluginCapabilityKi
   'workspace.created': 'workspace:read',
   'workspace.removed': 'workspace:read',
   'agent.status.changed': 'agent:read',
-  'agent.tool.completed': 'agent:read',
+  'agent.tool.completed': 'tool-outcomes:read',
   'workspace.changed': 'workspace:read',
   'editor.typography.changed': null
 }
@@ -70,7 +70,7 @@ export const pluginEventContributionSchema = z
   .meta({
     id: 'EventContribution',
     description:
-      "An event subscription. Requires `main`, the `trusted-worker` execution profile and the capability of the event's domain: `workspace:read` for workspace events, `agent:read` for agent events. Editor events need no capability."
+      'An event subscription. Requires `main`, the `trusted-worker` execution profile and `workspace:read` for workspace events, `agent:read` for agent status or `tool-outcomes:read` for chat tool outcomes. Editor events need no capability.'
   })
 
 export type PluginEventContribution = z.infer<typeof pluginEventContributionSchema>

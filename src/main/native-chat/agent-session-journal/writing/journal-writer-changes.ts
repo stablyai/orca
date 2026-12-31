@@ -13,6 +13,7 @@ import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
 import { SENT_SESSION_REQUEST_PRESENTATION } from '#shared/native-chat/transcript/events/sent-session-request'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { journalCompletedToolTurn } from '../projection/journal-item-fold'
 
 export type JournalPromptDispatch = {
   clientMessageId: string
@@ -52,7 +53,6 @@ export function noteJournalToolCompletion(
   result: Pick<JournalWriterPublication, 'toolCompletions'>,
   item: AgentJournalRenderItem,
   previous: AgentJournalRenderItem | undefined,
-  scope: AgentJournalRenderItem['turnScope'],
   sequence: number,
   index = 0
 ): void {
@@ -60,31 +60,27 @@ export function noteJournalToolCompletion(
   if (item.recovered || (body.kind !== 'tool-call' && body.kind !== 'diff')) {
     return
   }
-  const turnItemId = scope?.kind === 'turn' ? scope.turnItemId : undefined
-  const helperTurn = body.kind === 'tool-call' ? body.codexHelperTurnId : undefined
   const running =
     previous?.body.kind === 'tool-call' && previous.body.state === 'running'
       ? previous.body
       : undefined
-  // Providers may reuse a tool id on a later turn. The stored row keeps the original turn.
-  const newTurn =
-    helperTurn && previous?.body.kind === 'tool-call'
-      ? helperTurn !== previous.body.codexHelperTurnId
-      : turnItemId &&
-        previous?.turnScope?.kind === 'turn' &&
-        turnItemId !== previous.turnScope.turnItemId
-  if (previous && !running && !newTurn && previous.attempt === attempt) {
-    return
-  }
   const tool = body.kind === 'tool-call' ? body : running
   const outcome = body.kind === 'diff' ? 'completed' : (body.endedAs ?? body.state)
   if (!tool || outcome === 'running') {
     return
   }
+  const turnItemId = journalCompletedToolTurn(item)
+  if (previous && previous.attempt === attempt) {
+    const last = journalCompletedToolTurn(previous)
+    const repeated = turnItemId && last ? last === turnItemId : !running
+    if (repeated) {
+      return
+    }
+  }
   result.toolCompletions ??= []
   result.toolCompletions.push({
     itemId,
-    turnItemId: helperTurn ?? turnItemId,
+    turnItemId,
     attempt,
     sequence,
     index,

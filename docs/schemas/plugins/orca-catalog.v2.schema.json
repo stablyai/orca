@@ -349,7 +349,7 @@
               "notifications:show"
             ]
           ],
-          "maxItems": 15,
+          "maxItems": 16,
           "type": "array",
           "items": {
             "type": "string",
@@ -357,6 +357,7 @@
               "workspace:read",
               "workspace:write",
               "agent:read",
+              "tool-outcomes:read",
               "agent:launch",
               "terminal:send",
               "terminal:read",

@@ -29,7 +29,12 @@ export function pluginCapabilityDescription(
     case 'agent:read':
       return t(
         'auto.components.settings.PluginConsentDialog.capability.agentsRead',
-        'Read agent status, chat tool outcomes and exit codes'
+        'Get notified when agent status changes'
+      )
+    case 'tool-outcomes:read':
+      return t(
+        'components.plugins.permissions.readToolOutcomes',
+        'Read chat tool outcomes and exit codes'
       )
     case 'terminal:send':
       return t(

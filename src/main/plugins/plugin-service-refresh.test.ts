@@ -147,19 +147,69 @@ afterEach(async () => {
 })
 
 describe('PluginService refresh approval continuity', () => {
-  it('delivers only live tool outcomes to approved agent readers without disclosing chat content', async () => {
+  it('publishes a reused tool ID once per turn and attempt even after a running replay', async () => {
+    const { db, commitCommands, published } = messageFixture()
+    try {
+      const tool = (
+        turnItemId: string,
+        state: 'running' | 'completed',
+        attempt = 1
+      ): JournalWriterStep => ({
+        kind: 'item',
+        identity: { provider: 'orca', clientMessageId: 'reused' },
+        body: { kind: 'tool-call', name: 'shell', input: {}, state },
+        options: { fence: 1, attempt, turnScope: { kind: 'turn', turnItemId } },
+        reservedBytes: 4096
+      })
+      const steps = [
+        tool('first', 'completed'),
+        tool('second', 'completed'),
+        tool('second', 'completed'),
+        tool('second', 'running'),
+        tool('second', 'completed'),
+        tool('second', 'running', 2),
+        tool('second', 'completed', 2)
+      ]
+      await commitCommands([{ target, operation: { kind: 'steps', steps } }])
+      expect(
+        published[0].publication!.toolCompletions?.map((call) => [
+          call.turnItemId,
+          call.attempt,
+          call.sequence
+        ])
+      ).toEqual([
+        ['first', 1, 11],
+        ['second', 1, 12],
+        ['second', 2, 17]
+      ])
+    } finally {
+      db.close()
+    }
+  })
+
+  it('delivers only live tool outcomes to approved readers without disclosing chat content', async () => {
     const userDataPath = await createUserDataPath()
-    const alpha = await installPlugin(userDataPath, 'alpha')
-    const other = await installTestPlugin(
-      userDataPath,
-      { id: 'other', capabilities: [{ kind: 'workspace:read' }] },
-      {}
-    )
+    const panel = (id: string, kind: string, orca: string) =>
+      installTestPlugin(
+        userDataPath,
+        {
+          id,
+          engines: { orca },
+          capabilities: [{ kind }],
+          contributes: { panels: [{ id: 'example', title: 'Example', entry: 'panel.html' }] }
+        },
+        { 'panel.html': '<script>orca.on("agent.tool.completed", () => {})</script>' }
+      )
+    const alpha = await panel('alpha', 'tool-outcomes:read', '>=1.4.329')
+    const other = await panel('other', 'agent:read', '>=1.4.245')
     const consents: Record<string, string> = {
       [alpha.pluginKey]: alpha.consentFingerprint,
       [other.pluginKey]: other.consentFingerprint
     }
-    const service = createService(userDataPath, { getPluginConsents: () => consents })
+    const service = createService(userDataPath, {
+      hostVersion: '1.4.329',
+      getPluginConsents: () => consents
+    })
     const { db, commitCommands, published } = messageFixture()
     const forward = createPluginToolForwarder(service, { getWorktreeMeta: () => undefined })
     try {
@@ -253,6 +303,12 @@ describe('PluginService refresh approval continuity', () => {
           }
         }
       )
+      await service.panelBridge.open(
+        { id: 'other', surface: 'panel', contributionId: 'example' },
+        other.pluginKey,
+        () => {}
+      )
+      await service.panelBridge.subscribe(other.pluginKey, 'other', 'agent.status.changed')
       await expect(
         service.panelBridge.subscribe(other.pluginKey, 'other', 'agent.tool.completed')
       ).rejects.toMatchObject({ code: 'capability_denied' })
