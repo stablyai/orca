@@ -158,6 +158,10 @@ function trackerFor(client: StallClient) {
   return { base, t }
 }
 
+/** How many reads this computer still has to answer. */
+export const openHostRequests = (client: StallClient): number =>
+  trackers.get(baseOf(client))?.active.size ?? 0
+
 /** Tracks an in-flight read promise while returning the original promise to preserve delivery marks. */
 export function trackHostRequest<T>(client: StallClient, promise: Promise<T>): Promise<T> {
   if (trackedPromises.has(promise)) {
