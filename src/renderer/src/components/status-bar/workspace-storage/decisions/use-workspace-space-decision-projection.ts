@@ -91,8 +91,8 @@ export function useWorkspaceSpaceDecisionProjection(bindings: WorkspaceSpaceMana
         now: agentStatusNow
       })
       details.set(getWorkspaceSpaceWorktreeIdentity(worktree), detail)
-      const branch = detail.inspectedBranch
-      // The panel's git status can be newer than the store record, so an inspected branch wins.
+      // The panel's git status and scan can be newer than the store record, so their branch wins.
+      const branch = detail.inspectedBranch ?? worktree.branch
       const liveName =
         branch && worktreeRecord?.displayNameMode === 'automatic'
           ? branchName(branch)
