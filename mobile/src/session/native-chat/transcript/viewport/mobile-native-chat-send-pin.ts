@@ -1,3 +1,4 @@
+import { roomAround } from '../../../../components/motion/room-around'
 import { scrollEase, scrollEaseMs } from '../../../../components/motion/scroll-ease.web'
 import {
   newestUserRow,
@@ -167,8 +168,8 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     }
     room.key = found.key
     const { content } = room
-    const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - underComposer(s) - topPadding(content))}px`
+    const { above } = roomAround(found.el, content)
+    const next = `${Math.round(above + s.clientHeight - underComposer(s) - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
     }
