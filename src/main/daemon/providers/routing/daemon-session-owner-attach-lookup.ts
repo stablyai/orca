@@ -11,7 +11,7 @@ type DaemonAttachOwnerLookupOptions = Pick<
   'expectedIncarnationId' | 'expectedIncarnationIsAuthoritative' | 'signal'
 > & { sessionId: string }
 
-export type DaemonAttachOwnerLookupPort<T extends IPtyProvider> = {
+type DaemonAttachOwnerLookupPort<T extends IPtyProvider> = {
   timeoutMs: number
   inventory: () => Promise<OwnerInventory<T>>
   currentEpoch: () => number

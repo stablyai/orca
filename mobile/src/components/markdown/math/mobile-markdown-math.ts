@@ -185,7 +185,7 @@ function inlineMath(state: StateInline, silent: boolean): boolean {
   const body = src.slice(bodyStart, close)
   if (
     (opener === '$' &&
-      (rejectsSingleDollarClose(src[close - 1], src[close + 1]) || isDollarAmount(body))) ||
+      (rejectsSingleDollarClose(body, src, close, src[pos - 1]) || isDollarAmount(body))) ||
     isCitationBracketMath(opener, body)
   ) {
     return false

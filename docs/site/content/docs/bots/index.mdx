@@ -138,6 +138,8 @@ Add a connector from the bot's **Connectors** tab. Then people ask it where they
 - **GitHub:** a mention on an issue or pull request, as the bot's **How to ask** line shows.
 - **Linear:** `@Orca scout` on an issue (Linear mentions go through the Orca app), or the label `bot:scout`.
 
+In a direct message with a bot, send `!new` to start over. It does what `/clear` does in Orca: the bot forgets the conversation so far and keeps its memory. Send `!compact` to keep the chat but have the bot sum it up when it gets long. Where the app has threads, a thread is a chat of its own too.
+
 Slack needs a one-time App Configuration Token per workspace. Your workspace may also need an admin to approve the bot's app. [Connectors](/docs/bots/connectors#slack) walks through it.
 
 ## Decide who can ask

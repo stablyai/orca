@@ -48,7 +48,7 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   },
   sshBox: {
     backgroundColor: colors.sheetGroup,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     paddingHorizontal: LIST_ROW_PADDING,
     paddingVertical: spacing.md,
     gap: spacing.xs
@@ -89,7 +89,7 @@ export const newWorktreeFormStylesSheet = themedStyleSheet((colors) => ({
   sshConnectButton: {
     minHeight: 32,
     justifyContent: 'center',
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     borderWidth: 1,
     borderColor: colors.borderSubtle,
     paddingHorizontal: spacing.md

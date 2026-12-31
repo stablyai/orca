@@ -279,7 +279,7 @@ export function buildCustomCliStartupPlan(
   const launchConfig = buildSleepingAgentLaunchConfig({
     agentCommand: config.command,
     agentArgs: quotedArgs.join(' '),
-    agentEnv: config.env ?? {}
+    agentEnv: effectiveEnv
   })
 
   return {
