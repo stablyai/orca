@@ -31,7 +31,7 @@ type RetryClassification = Pick<
   'status' | 'connectionError' | 'reason' | 'rawMessage'
 >
 
-export type ParsedAntigravityTranscriptRetry = {
+type ParsedAntigravityTranscriptRetry = {
   attempt: number
   rawDetail: string
   createdAtMs: number
@@ -141,7 +141,7 @@ export function parseAntigravityTranscriptRetryBatch(
 }
 
 /** Looks up the matching `retrying in <delay>` record in `acp-server-*.log` for a transcript retry. */
-export function antigravityRetryDelayFromServerLog(
+function antigravityRetryDelayFromServerLog(
   text: string,
   target: Pick<ParsedAntigravityTranscriptRetry, 'attempt' | 'rawDetail' | 'createdAtMs'>
 ): { observedAt: number; delayMs: number } | undefined {
