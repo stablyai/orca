@@ -13,7 +13,7 @@ import {
 // Always arm both kernel (ECHOCTL or verbatim) and software readline projections; ECHO-clear cannot predict readline echoes.
 
 /** `owner`: a reply this PTY's owner produced itself; `relayed`: one a viewer sent in. */
-export type PtyReplySource = 'owner' | 'relayed'
+type PtyReplySource = 'owner' | 'relayed'
 
 type ExpectedEcho = {
   projections: readonly EchoProjection[]

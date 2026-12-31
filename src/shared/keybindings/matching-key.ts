@@ -227,25 +227,23 @@ export function resolveModifierToken(
 
 export function keybindingConflictIdentityForParsed(
   parsed: ParsedKeybinding,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  keyOverride?: string
 ): string {
   if (parsed.doubleTapModifier) {
     return `DoubleTap:${resolveModifierToken(parsed.doubleTapModifier, platform)}`
   }
+  const key = keyOverride ?? parsed.key
   const modifiers = platformModifiers(parsed, platform)
-  return [
-    modifiers.meta ? 'Meta' : '',
-    modifiers.control ? 'Control' : '',
-    modifiers.alt ? 'Alt' : '',
-    modifiers.shift && !isShiftAgnosticKeyToken(parsed.key) ? 'Shift' : '',
-    parsed.key
-  ].join('+')
+  return `${modifiers.meta ? 'Meta' : ''}+${modifiers.control ? 'Control' : ''}+${modifiers.alt ? 'Alt' : ''}+${modifiers.shift && !isShiftAgnosticKeyToken(key) ? 'Shift' : ''}+${key}`
 }
 
 export function getKeybindingConflictIdentity(binding: string, platform: NodeJS.Platform): string {
   const parsed = parseKeybinding(binding)
   return parsed ? keybindingConflictIdentityForParsed(parsed, platform) : binding
 }
+
+const DIGIT_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const
 
 export function keybindingConflictIdentities(
   actionId: KeybindingActionId,
@@ -260,7 +258,9 @@ export function keybindingConflictIdentities(
   if (!parsed || parsed.doubleTapModifier || !DIGIT_INDEX_KEY_PATTERN.test(parsed.key)) {
     return [exact]
   }
-  return Array.from({ length: 9 }, (_, index) =>
-    keybindingConflictIdentityForParsed({ ...parsed, key: String(index + 1) }, platform)
-  )
+  const results: string[] = []
+  for (let index = 0; index < DIGIT_KEYS.length; index += 1) {
+    results.push(keybindingConflictIdentityForParsed(parsed, platform, DIGIT_KEYS[index]))
+  }
+  return results
 }

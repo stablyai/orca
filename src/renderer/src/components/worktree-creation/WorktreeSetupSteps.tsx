@@ -1,11 +1,12 @@
 import React from 'react'
 import { Circle, CircleCheck, CircleX, Link2, Loader2, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { Collapse, CollapsePresence } from '@/components/ui/collapse'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { getComposerWorkspaceSetupLabels } from '../new-workspace/setup/workspace-setup-composer-copy'
 import { formatElapsedTime } from './worktree-creation-clock'
 import type { WorktreeSetupStep, WorktreeSetupStepId } from './worktree-setup-steps'
 
@@ -51,6 +52,7 @@ export function WorktreeSetupSteps({
   errorHelp,
   onRetry,
   onRepair,
+  onSkipSetup,
   onDismiss
 }: {
   steps: readonly WorktreeSetupStep[]
@@ -61,17 +63,12 @@ export function WorktreeSetupSteps({
   onRetry: () => void
   /** Set when the host refused this computer: Re-pair takes Retry's place. */
   onRepair?: () => void
+  /** Set when the host refused for a missing Run/Skip. */
+  onSkipSetup?: () => void
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const progressId = React.useId()
-  const [lastError, setLastError] = React.useState<{ error: string; help?: string } | null>(
-    error !== null ? { error, help: errorHelp } : null
-  )
-  if (error !== null && (lastError?.error !== error || lastError?.help !== errorHelp)) {
-    setLastError({ error, help: errorHelp })
-  }
-  const displayError = error !== null ? { error, help: errorHelp } : lastError
   return (
     <div className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground">
       <ol className="flex flex-col">
@@ -115,16 +112,21 @@ export function WorktreeSetupSteps({
           )
         })}
       </ol>
-      <Collapse open={error !== null}>
-        {displayError ? (
+      <CollapsePresence value={error}>
+        {(message) => (
           <div className="mt-1 flex flex-col gap-2 border-t border-border pt-2">
             <p aria-live="polite" className="break-words text-xs text-muted-foreground">
-              {displayError.error}
+              {message}
             </p>
-            {displayError.help ? (
-              <p className="break-words text-xs text-muted-foreground">{displayError.help}</p>
+            {errorHelp ? (
+              <p className="break-words text-xs text-muted-foreground">{errorHelp}</p>
             ) : null}
             <div className="flex items-center gap-1.5">
+              {onSkipSetup ? (
+                <Button type="button" variant="outline" size="xs" onClick={onSkipSetup}>
+                  {getComposerWorkspaceSetupLabels(t).kinds.setup.skipButtonLabel}
+                </Button>
+              ) : null}
               {onRepair ? (
                 <Button type="button" variant="outline" size="xs" onClick={onRepair}>
                   <Link2 />
@@ -141,8 +143,8 @@ export function WorktreeSetupSteps({
               </Button>
             </div>
           </div>
-        ) : null}
-      </Collapse>
+        )}
+      </CollapsePresence>
     </div>
   )
 }

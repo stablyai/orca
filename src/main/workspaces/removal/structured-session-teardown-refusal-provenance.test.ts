@@ -31,7 +31,7 @@ import { formatWorktreeRemovalError } from '../paths/worktree-logic'
 import { deleteLostContact } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   removeNestedWorktreePlanChildren,
-  withNestedPreservedBranches
+  withNestedBranchContext
 } from './nested-worktree-removal-plan'
 
 const STRICT = { force: false, allowUnverifiedPtyStop: false }
@@ -157,9 +157,11 @@ describe('structured-session teardown refusal provenance', () => {
 
   it("keeps proof only for the target's own refusal through nesting", async () => {
     const own = new StructuredSessionTeardownRefusedError(refusalMessage('/w/parent'), 'live')
-    const suffixed = withNestedPreservedBranches(own, [
-      { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
-    ])
+    const suffixed = withNestedBranchContext(own, {
+      nestedPreservedBranches: [
+        { worktreeId: 'repo-1::/w/parent/child', branchName: 'child', head: '1111111' }
+      ]
+    })
     if (!(suffixed instanceof StructuredSessionTeardownRefusedError)) {
       throw new Error('the suffix wrapper dropped the refusal class')
     }

@@ -75,7 +75,9 @@ export function withTerminalInputSequence(
           ? context.caller.deviceId
           : null
       const ptyId =
-        owner || closingOwner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
+        owner || closingOwner
+          ? runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
+          : null
       if (
         ptyId &&
         ((closingOwner && ledger.isClosing(ptyId, closingOwner)) ||

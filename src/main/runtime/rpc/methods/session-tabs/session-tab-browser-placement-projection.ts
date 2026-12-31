@@ -15,7 +15,7 @@ import {
   withoutSessionTabs
 } from '../../../../../shared/remote-runtime/session-graph/session-tabs-without'
 
-export function clientCanObserveClientHostedBrowserPages(
+function clientCanObserveClientHostedBrowserPages(
   clientCapabilities: readonly RuntimeCapability[] | undefined
 ): boolean {
   return clientCapabilities?.includes(BROWSER_CLIENT_HOST_RUNTIME_CAPABILITY) === true

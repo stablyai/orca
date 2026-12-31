@@ -1,5 +1,5 @@
 import { AlertCircle } from 'lucide-react'
-import type { DocPreviewNetworkBlocked } from '../../../../../shared/document-preview/doc-preview-scheme'
+import type { DocPreviewNetworkBlocked } from '#shared/document-preview/doc-preview-scheme'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'

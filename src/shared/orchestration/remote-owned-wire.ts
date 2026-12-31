@@ -50,7 +50,10 @@ export const RemoteOwnedWorkerMail = lazyZodSchema(() =>
       /** The message a reply answers; an older server omits it. */
       replyTo: z.string().nullable().optional()
     }),
-    dispatchId: z.string().min(1).nullable(),
+    dispatchId: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,128}$/)
+      .nullable(),
     taskId: z.string().min(1).nullable()
   })
 )
@@ -61,7 +64,7 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
   z.object({
     ...createHeader(),
     dispatch: z.object({
-      id: z.string().min(1),
+      id: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
       taskId: z.string().min(1),
       status: z.enum(['pending', 'dispatched', 'completed', 'failed', 'circuit_broken']),
       workerState: z.string().min(1).nullable(),

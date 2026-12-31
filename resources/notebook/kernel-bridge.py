@@ -64,11 +64,17 @@ def execute_all(client, codes):
         # allow_stdin=False: input() raises a clear error instead of reading Orca's command pipe.
         reply = client.execute_interactive(code, allow_stdin=False, output_hook=forward)
         content = reply["content"]
+        # `obj?` help comes in the reply, not as an output; like Jupyter, show the first page.
+        pages = [p for p in content.get("payload") or [] if p.get("source") == "page"]
+        if pages and content.get("status") == "ok":
+            page = {"data": pages[0].get("data", {}), "metadata": {}}
+            send({"type": "display_data", "content": page})
         send(
             {
                 "type": "done",
                 "status": content.get("status"),
-                "execution_count": content.get("execution_count"),
+                # Why: ipykernel repeats the last count for a blank cell; Jupyter leaves it unnumbered.
+                "execution_count": None if not code.strip() else content.get("execution_count"),
             }
         )
 

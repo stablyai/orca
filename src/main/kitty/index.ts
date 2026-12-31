@@ -17,11 +17,11 @@ const KITTY_IMPORTER: TerminalConfigImporter<KittyConfig> = {
   discover: findKittyConfigPaths,
   // Kitty reads one kitty.conf; anything else arrives through its include directives.
   load: ([entryPath = '']) => loadKittyConfig(entryPath, homedir()),
-  map: async (config) => mapKittyToOrca(config, platform() === 'darwin')
+  map: async (config) => mapKittyToOrca(config, platform())
 }
 
 export function previewKittyImport(
-  store: Store,
+  store: Pick<Store, 'getSettings'>,
   source?: unknown,
   webContents?: WebContents
 ): Promise<TerminalConfigImportPreview> {

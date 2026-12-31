@@ -1,4 +1,4 @@
-export type MobileEmulatorTabIntroVisibilityInput = {
+type MobileEmulatorTabIntroVisibilityInput = {
   persistedUIReady: boolean
   mobileEmulatorTabIntroDismissed: boolean
   mobileEmulatorEnabled: boolean

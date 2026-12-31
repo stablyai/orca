@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
-import { Collapse } from '@/components/ui/collapse'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useNativeChatOrcaStopView } from '../messages/notices/native-chat-orca-stop-context'
 import {
@@ -69,20 +68,6 @@ export function NativeChatUsageLimitDock({
 
   const leaving = nextState.phase === 'leaving'
   const shown = nextState.stop
-  // Animate live arrivals after an idle render, but keep already-active chats static on mount or scope switch.
-  const [arrivalState, setArrivalState] = useState({
-    scopeKey,
-    hadStop: shown !== null,
-    animateArrival: false
-  })
-  if (arrivalState.scopeKey !== scopeKey) {
-    setArrivalState({ scopeKey, hadStop: shown !== null, animateArrival: false })
-  } else if (shown !== null && !arrivalState.hadStop) {
-    setArrivalState({ scopeKey, hadStop: true, animateArrival: true })
-  } else if (shown === null && arrivalState.hadStop) {
-    setArrivalState({ scopeKey, hadStop: false, animateArrival: false })
-  }
-  const animateArrival = arrivalState.animateArrival
   // Apply `inert` only after focus has left the card/portal so a focused subtree is never inerted.
   const [inertApplied, setInertApplied] = useState(false)
   if (!leaving && inertApplied) {
@@ -138,13 +123,17 @@ export function NativeChatUsageLimitDock({
   const card = useMemo(
     () =>
       shown ? (
-        <UsageLimitDockCard
-          open={!leaving}
-          animateOnMount={animateArrival}
-          leaving={leaving}
-          inertApplied={inertApplied}
-          focusController={focusController}
-          onLeaveEnd={onAnimationEnd}
+        <div
+          ref={focusController?.bindCardElement}
+          data-native-chat-joined-card-instance={focusController?.instanceId}
+          className={
+            leaving
+              ? 'animate-out fade-out-0 fill-mode-forwards duration-150 motion-reduce:duration-0'
+              : undefined
+          }
+          inert={leaving && inertApplied ? true : undefined}
+          onFocus={leaving ? undefined : (event) => focusController?.markCardFocused(event.target)}
+          onAnimationEnd={leaving ? onAnimationEnd : undefined}
         >
           <NativeChatUsageLimitCard
             block={shown.block}
@@ -157,12 +146,11 @@ export function NativeChatUsageLimitDock({
             portalOwnerId={focusController?.instanceId}
             onSummary={handleSummary}
           />
-        </UsageLimitDockCard>
+        </div>
       ) : null,
     [
       shown,
       leaving,
-      animateArrival,
       inertApplied,
       agentName,
       model,
@@ -180,56 +168,5 @@ export function NativeChatUsageLimitDock({
       </p>
       <NativeChatDockJoinedCardProvider value={joined}>{children}</NativeChatDockJoinedCardProvider>
     </>
-  )
-}
-
-function UsageLimitDockCard({
-  open,
-  animateOnMount,
-  leaving,
-  inertApplied,
-  focusController,
-  onLeaveEnd,
-  children
-}: {
-  open: boolean
-  animateOnMount: boolean
-  leaving: boolean
-  inertApplied: boolean
-  focusController?: UsageLimitDockFocusController
-  onLeaveEnd: () => void
-  children: React.ReactNode
-}): React.JSX.Element {
-  const [ready, setReady] = useState(!animateOnMount)
-  useLayoutEffect(() => {
-    if (!ready) {
-      setReady(true)
-    }
-  }, [ready])
-  useEffect(() => {
-    if (!leaving) {
-      return
-    }
-    const timer = window.setTimeout(onLeaveEnd, 220)
-    return () => window.clearTimeout(timer)
-  }, [leaving, onLeaveEnd])
-  return (
-    <div
-      ref={focusController?.bindCardElement}
-      data-native-chat-joined-card-instance={focusController?.instanceId}
-      inert={leaving && inertApplied ? true : undefined}
-      onFocus={leaving ? undefined : (event) => focusController?.markCardFocused(event.target)}
-      onAnimationEnd={
-        leaving
-          ? (event) => {
-              if (event.animationName === 'collapsible-up') {
-                onLeaveEnd()
-              }
-            }
-          : undefined
-      }
-    >
-      <Collapse open={open && ready}>{children}</Collapse>
-    </div>
   )
 }

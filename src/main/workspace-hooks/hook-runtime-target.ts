@@ -1,5 +1,7 @@
 import { parseWslPath } from '../wsl/filesystem/unc-path-access'
-import { toLinuxPath } from '#shared/file-access/wsl-paths'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { settleWslAutomountRoot, wslAutomountRootFor } from '../wsl/filesystem/wsl-automount-root'
+import { assertWslDistroRunningForExec } from '../wsl/discovery/wsl-background-exec-gate'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 
 export type HookRuntimeTarget = {
@@ -27,23 +29,63 @@ export function getHookRuntimeTarget(
   return projectRuntime.wslDistro ? { wslDistro: projectRuntime.wslDistro } : undefined
 }
 
+export type HookWslContext = {
+  distro: string
+  root: string
+  toShellPath: (path: string) => string
+}
+
+export function hookWslDistro(cwd: string, target: HookRuntimeTarget | undefined) {
+  return parseWslPath(cwd)?.distro ?? target?.wslDistro?.trim()
+}
+
 export function getHookWslContext(
   cwd: string,
-  runtimeTarget?: HookRuntimeTarget
-): { distro: string | null; linuxPath: string } | null {
-  const pathInfo = parseWslPath(cwd)
-  if (pathInfo) {
-    return pathInfo
-  }
+  target: HookRuntimeTarget | undefined,
+  runnerPaths: readonly string[]
+) {
+  const distro = hookWslDistro(cwd, target)
+  return distro ? resolveHookWslPaths(distro, [cwd, ...runnerPaths]) : null
+}
 
-  const wslDistro = runtimeTarget?.wslDistro?.trim()
-  if (!wslDistro) {
-    return null
+export async function resolveHookWslPaths(
+  distro: string,
+  paths: readonly string[],
+  hookDeadline?: number
+): Promise<HookWslContext | null> {
+  if (paths.some((path) => /^[a-z]:[/\\]/i.test(path))) {
+    // Preparing a runner writes a file, so only an actual hook may start a stopped distro.
+    const controller = hookDeadline === undefined ? null : new AbortController()
+    const lookup = settleWslAutomountRoot(
+      distro,
+      controller
+        ? { signal: controller.signal }
+        : { admit: () => assertWslDistroRunningForExec(distro, { fresh: true }) }
+    )
+    if (lookup) {
+      const timer =
+        hookDeadline === undefined
+          ? undefined
+          : setTimeout(() => controller?.abort(), hookDeadline - Date.now())
+      try {
+        await lookup
+      } catch (error) {
+        if (controller?.signal.aborted) {
+          return null
+        }
+        console.warn(
+          `[hooks] ${String(error)}; using WSL mount root ${wslAutomountRootFor(distro)}`
+        )
+      } finally {
+        clearTimeout(timer)
+      }
+    }
   }
-
-  // Project runtime may route a Windows checkout through WSL; hooks need its Linux path.
+  const root = wslAutomountRootFor(distro)
   return {
-    distro: wslDistro,
-    linuxPath: toLinuxPath(cwd)
+    distro,
+    root,
+    toShellPath: (path) =>
+      windowsDrivePathToLinux(path, root) ?? parseWslPath(path)?.linuxPath ?? path
   }
 }

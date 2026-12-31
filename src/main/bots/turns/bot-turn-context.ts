@@ -1,5 +1,5 @@
 // A running bot chat hears of outside memory changes and receipts its own committed writes.
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { type BotMemoryTopics, readBotMemoryTopics } from '../soul-memory/bot-turn-memory-update'
 import { botListKey, botTurnListsUpdate, unknownBotLists } from './bot-turn-lists'
 import {
@@ -39,9 +39,9 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from '../soul-memory/bot-turn-end-memory'
-import type { BotAgent } from '../../../shared/bot-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { ChatAppSource } from '../../../shared/connectors/chat-app-registry'
+import type { BotAgent } from '#shared/bot-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { ChatAppSource } from '#shared/connectors/chat-app-registry'
 import type { BotRulesOwner } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'

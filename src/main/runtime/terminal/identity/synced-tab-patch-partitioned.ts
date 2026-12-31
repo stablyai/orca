@@ -5,7 +5,7 @@ import { diffJsonValues } from '#shared/workspace-layout/layout-cache-oracle-dif
 import {
   failMainLayoutCacheOracle,
   isMainLayoutCacheOracleEnabled
-} from '../surface/layout-cache-oracle-gate'
+} from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { patchPartitionedUnordered } from './leaf-record-patch-partitioned'
 import type { WorkspacePartitionedMap } from './workspace-partitioned-map'
 

@@ -3,8 +3,8 @@ import {
   FILE_WATCH_CHANNELS,
   FILESYSTEM_DROP_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
-} from '../../shared/backend/backend-filesystem-ipc-channels'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-filesystem-ipc-channels'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
 import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'
@@ -19,7 +19,8 @@ import {
 import { closeAllWatchers } from '../ipc/filesystem/watchers/filesystem-watcher-shutdown'
 import { createSenderScopedRequestCancellations } from '../ipc/renderer-requests/sender-scoped-request-cancellation'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { RuntimeAccountController } from '../runtime/agent-session/environment/runtime-account-controller'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { RuntimeWorkspacesPart } from '../runtime/workspaces/runtime-workspaces-part'
 import { setWorktreeWatcherRemoval } from '../workspaces/removal/worktree-watcher-removal'
 import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backend-core-ipc-host'
@@ -27,12 +28,12 @@ import { registerLazyBackendIpcGroup, resolveBackendSenderWindow } from './backe
 export type RegisterBackendFilesystemIpcOptions = {
   registrar: FilesystemIpcRegistrar
   store: Store
-  runtime?: Partial<
-    Pick<
-      OrcaRuntimeService,
-      'getCommitMessageAgentEnvironmentResolvers' | 'ensureStructuredAgentSessionHost'
-    >
-  > & { parts: { workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'> } }
+  runtime?: ChatHostRuntime & {
+    parts: {
+      host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      workspaces: Pick<RuntimeWorkspacesPart, 'beforeEditorSave'>
+    }
+  }
   callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }
 
@@ -61,7 +62,7 @@ export function registerBackendFilesystemIpcHandlers(
   const context = {
     ...createFilesystemHandlerContext(
       store,
-      runtime?.getCommitMessageAgentEnvironmentResolvers?.(),
+      runtime?.parts.host.accounts.getCommitMessageAgentEnvironment(),
       createSenderScopedRequestCancellations(),
       createSenderScopedRequestCancellations()
     ),
@@ -109,7 +110,7 @@ export function registerBackendFilesystemIpcHandlers(
       getActive: () => ({
         store,
         load: async () => {
-          if (!runtime?.ensureStructuredAgentSessionHost) {
+          if (!runtime) {
             return null
           }
           const [
@@ -120,7 +121,7 @@ export function registerBackendFilesystemIpcHandlers(
             import('../native-chat/agent-session-attachments/agent-session-attachment-store-registry')
           ])
           await ensureStructuredAgentSessionHostUnlessRefused(() =>
-            runtime.ensureStructuredAgentSessionHost!()
+            runtime.parts.chatHost.ensureStructuredAgentSessionHost()
           )
           return getAgentSessionAttachmentStore()
         }

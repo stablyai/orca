@@ -1,6 +1,5 @@
 // One chat in the Chats tab: one folded row; its chevron shows the workers it started, capped and stepped.
 import { Fragment } from 'react'
-import { Collapse } from '@/components/ui/collapse'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
@@ -34,6 +33,12 @@ import { BotChatTreeWorkerRow } from './BotChatTreeWorkerRow'
 import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
 import { openWorkspaceChatRow } from '../chats/bot-session-open'
 
+function replyStatus(t: ReturnType<typeof useTranslate>, chat: BotChatTreeChat): string {
+  return chat.waitsOnBackground
+    ? t('bots.activity.waitsOnBackground', 'Waiting on its background task')
+    : t('bots.chats.replying', 'Replying…')
+}
+
 /** A chat's second line in the picker, or just its preview when live state is shown elsewhere. */
 export function BotChatLine({
   bot,
@@ -55,7 +60,7 @@ export function BotChatLine({
     return <BotChatPreview bot={bot} chat={chat} hidePerson={hidePerson} />
   }
   if (chat.live === 'replying') {
-    return <>{t('bots.chats.replying', 'Replying…')}</>
+    return <>{replyStatus(t, chat)}</>
   }
   const place = botChatPlace(chat)
   if (stop && chat.live === 'idle') {
@@ -222,7 +227,7 @@ export function BotChatTreeGroup({
   const stop = stopIndex.bySession.get(chat.chatId)
   const status =
     chat.live === 'replying' ? (
-      t('bots.chats.replying', 'Replying…')
+      replyStatus(t, chat)
     ) : chat.live === 'needs-you' ? (
       <span className="text-agent-question-text">{t('bots.chats.waiting', 'Waiting for you')}</span>
     ) : stop ? (
@@ -327,7 +332,7 @@ export function BotChatTreeGroup({
           </span>
         </div>
       </BotChatContextMenu>
-      <Collapse open={open}>
+      {open ? (
         <div className="mb-1 ml-6 flex flex-col @max-[240px]:ml-3.5">
           {workers.map((worker) => (
             <BotChatTreeWorkerRow key={worker.key} bot={bot} worker={worker} chat={chatName} />
@@ -351,7 +356,7 @@ export function BotChatTreeGroup({
             className="py-1 pl-5 text-xs"
           />
         </div>
-      </Collapse>
+      ) : null}
     </div>
   )
 }

@@ -7,6 +7,10 @@ export type LinkedPromptSource = {
   kind: SmartWorkspaceNameSelection['kind']
 }
 
+const CJK = String.raw`[\p{scx=Han}\p{scx=Hiragana}\p{scx=Katakana}\p{scx=Hangul}\uFF01-\uFF60“”‘’…—]`
+// CJK text has no space before the #, nor after its number: `修复#12的问题` is past it. After any
+// other word the # is part of it, as in `C#`.
+const TYPED_SOURCE = new RegExp(String.raw`(?:^|\s|${CJK}(?!#\d+${CJK}))#([^\s#]{0,80})$`, 'u')
 const SOURCE_TOKEN = /^(?:[#!]\d+|[A-Z][A-Z\d]*-\d+)(?=\s|$)/
 
 type LinkedWorkItemIdentifiers = {
@@ -53,7 +57,15 @@ export function typedSourceQuery(
   text: string,
   at = text.length
 ): { from: number; query: string } | null {
-  // Include the preceding boundary so slicing never makes an embedded # look standalone.
-  const match = /(?:^|\s)#([^\s#]{0,80})$/.exec(text.slice(Math.max(0, at - 82), at))
-  return match ? { from: at - match[1].length - 1, query: match[1] } : null
+  // Include the preceding boundary so slicing never makes an embedded # look standalone. A character
+  // outside the basic plane takes two places: 80 in the query, one before the #.
+  const match = TYPED_SOURCE.exec(text.slice(Math.max(0, at - 163), at))
+  if (!match) {
+    return null
+  }
+  const from = at - match[1].length - 1
+  // In `https://example.com/文档#12` it is part of the address.
+  return /(?::\/\/|\bwww\.)\S*$/i.test(text.slice(Math.max(0, from - 2048), from))
+    ? null
+    : { from, query: match[1] }
 }

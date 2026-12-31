@@ -1,8 +1,8 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   HOST_LOST_EXIT_CAUSE,
   UNVERIFIED_PROCESS_EXIT_CODE
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { Store } from '../../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
@@ -34,9 +34,10 @@ function isSupersededAbsentOwner(owner: AbsentPaneOwner): boolean {
 /** Ends the dead process's in-memory state; its durable binding is the caller's to clear. */
 function releaseAbsentPaneProcess(
   runtime: OrcaRuntimeService | undefined,
-  owner: AbsentPaneOwner
+  owner: AbsentPaneOwner,
+  opts?: { keepAccount: true }
 ): void {
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     owner.ptyId,
     'replaced',
     owner.incarnationId ?? null
@@ -47,8 +48,8 @@ function releaseAbsentPaneProcess(
     paneRespawning: true
   })
   settleStop?.(true)
-  clearProviderPtyState(owner.ptyId)
-  runtime?.windowOwnership?.unbindPty(owner.ptyId)
+  clearProviderPtyState(owner.ptyId, opts)
+  runtime?.parts.window.windowOwnership?.unbindPty(owner.ptyId)
   ptyOwnership.delete(owner.ptyId)
 }
 
@@ -101,6 +102,7 @@ export function keepAbsentPaneBindingForSwap(
   if (!worktreeId || !store || isSupersededAbsentOwner(owner)) {
     return null
   }
-  releaseAbsentPaneProcess(runtime, owner)
+  // The saved account outlives a refused start; the committed one drops it.
+  releaseAbsentPaneProcess(runtime, owner, { keepAccount: true })
   return { ...absentPaneReplacement(worktreeId, connectionId, owner), dropsIncarnation: true }
 }

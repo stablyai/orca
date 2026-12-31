@@ -1,10 +1,7 @@
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../../project/groups/project-group-types'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId
-} from '../../execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
+import { createFolderProjectGroupLookup } from '../../folder-workspaces/folder-project-group-lookup'
 import { getFolderWorkspaceHostId } from '../../folder-workspaces/folder-workspace-host-id'
 import type { WorkspaceStatusDefinition } from '../../worktree/types'
 import {
@@ -42,26 +39,10 @@ export function getRenderableFolderWorkspaces(
         projectGroups: projectFilter.projectGroups ?? projectGroups
       })
     : folderWorkspaces
-  const projectGroupsById = new Map<string, ProjectGroup>()
-  const runtimeGroupsByHostAndId = new Map<string, ProjectGroup>()
-  for (const group of projectGroups) {
-    const hostId = getRepoExecutionHostId(group)
-    if (parseExecutionHostId(hostId)?.kind === 'runtime') {
-      runtimeGroupsByHostAndId.set(`${hostId}\0${group.id}`, group)
-      if (!projectGroupsById.has(group.id)) {
-        projectGroupsById.set(group.id, group)
-      }
-    } else {
-      projectGroupsById.set(group.id, group)
-    }
-  }
+  const projectGroupOf = createFolderProjectGroupLookup(projectGroups)
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of scopedFolders) {
-    const folderHost = parseExecutionHostId(folderWorkspace.executionHostId)
-    const projectGroup =
-      folderHost?.kind === 'runtime'
-        ? runtimeGroupsByHostAndId.get(`${folderHost.id}\0${folderWorkspace.projectGroupId}`)
-        : projectGroupsById.get(folderWorkspace.projectGroupId)
+    const projectGroup = projectGroupOf(folderWorkspace)
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {
       continue

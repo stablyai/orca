@@ -67,6 +67,9 @@ export function createXtermDevRebuildPlugin(root = process.cwd()): Plugin {
       })
     },
     configureServer(server) {
+      if (server.config.server.watch === null) {
+        return
+      }
       watchers = SOURCES.map((directory) =>
         watch(join(packageDir, directory), { recursive: true }, (_event, file) => {
           // The build writes `addons/*/lib`, which also reports the folders themselves.

@@ -1,10 +1,10 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitlab-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import {
   gitLabJobCanHaveTrace,
   gitLabJobTraceToCheckRunDetails
-} from '../../../../../../src/shared/source-control/checks/gitlab/gitlab-job-trace-check-details'
+} from '#shared/source-control/checks/gitlab/gitlab-job-trace-check-details'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { fetchPRCheckDetails } from '../../github-operations/github-pr-rpc'
 import type { GitHubPrRepoSlug } from '../../github-operations/github-pr-repo-slug'

@@ -32,6 +32,7 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
   const { compact = false } = props
   const preflightStatus = useAppStoreKey('preflightStatus')
   const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const preflightFailed = useAppStoreKey('preflightStatusError', (error) => error !== null)
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
 
   const state: GitHubSetupState = preflightStatusLoading
@@ -65,7 +66,9 @@ export function GitHubRow(props: { compact?: boolean } = {}): React.JSX.Element 
                 </IntegrationStatusPill>
               ) : (
                 <IntegrationStatusPill tone="neutral">
-                  {t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
+                  {preflightFailed && !preflightStatusLoading
+                    ? t('components.integrations.statusUnavailable', 'Unavailable')
+                    : t('auto.components.onboarding.IntegrationsStep.c1547656f0', 'Checking…')}
                 </IntegrationStatusPill>
               )}
             </div>

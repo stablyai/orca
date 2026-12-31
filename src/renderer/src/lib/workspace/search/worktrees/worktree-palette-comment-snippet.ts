@@ -1,4 +1,4 @@
-import type { MatchRange } from '../../../../../../shared/palette-match/normalized-text'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
 
 export function extractWorktreePaletteCommentSnippet(
   comment: string,

@@ -4,9 +4,9 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import { worktreeOwnerMatchesHost } from './workspace-catalog-owner-index'
 import { resolveUnstampedRecordHost } from './worktree-operation-catalog-route'
 import {

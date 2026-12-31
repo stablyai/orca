@@ -206,13 +206,15 @@ describe('who may change it from outside a chat', () => {
       {
         caller: LOCAL_CLI_RPC_CALLER,
         runtime: {
-          getOrchestrationDb: () => ({
-            dispatchLookup: {
-              getActiveDispatchForTerminal: (handle: string) =>
-                handle === 'term-worker' ? { id: 'ctx_1' } : undefined
-            }
-          }),
           parts: {
+            orchestration: {
+              getOrchestrationDb: () => ({
+                dispatchLookup: {
+                  getActiveDispatchForTerminal: (handle: string) =>
+                    handle === 'term-worker' ? { id: 'ctx_1' } : undefined
+                }
+              })
+            },
             records: {
               getTerminalHandleForPaneKey: () => null,
               teammateOfTerminalHandle: () => null

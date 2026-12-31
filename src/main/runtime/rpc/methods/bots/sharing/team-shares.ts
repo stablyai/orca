@@ -2,10 +2,12 @@
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
+  botShareUnemailed,
   withBotShareInvites,
   withBotShareRenewed,
-  withBotSharesEmailed
+  type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
 import {
   BotTeamSharesAdd,
@@ -29,30 +31,72 @@ function sharerOnly(context: RpcContext): void {
   requireTeamSharing()
 }
 
-/** Emails each invite and marks the ones that went out; the share reaches them in Orca either way. */
+// All of one press, for everyone in it: over before a paired computer gives up on the call (15 s).
+const PRESS_LIMIT_MS = 12_000
+// By share id: a press that meets another's send takes its result, never a second email.
+const sending = new Map<string, Promise<boolean>>()
+
+/** Emails each invite the cloud has by now, once, and marks each as it goes out. The rest wait for
+ *  Resend; the share reaches them in Orca either way. */
 async function emailInvites(
   context: RpcContext,
   bot: Bot,
-  invites: readonly { shareId: string; email: string }[]
+  invites: readonly BotShare[]
 ): Promise<{ bot: Bot; emailed: string[] }> {
+  const { records } = context.runtime.parts.bots
+  const cloud = context.runtime.parts.bots.getConnectorCloud()
+  const account = cloud?.signedInAccount() ?? null
+  const pressedAt = Date.now()
+  const limit = AbortSignal.timeout(PRESS_LIMIT_MS)
+  const held = await cloud?.sharesHeld(invites.map((invite) => invite.shareId))
   // One at a time: the cloud sends one invite per sharer at once and answers a second with 429.
+  // So nobody gains from sending side by side.
   const avatar = parseBotAvatar(bot.avatar)
   const mascot = avatar?.kind === 'mascot' ? avatar.id : undefined
   const emailed: string[] = []
   for (const invite of invites) {
-    const email = { to: invite.email, agentName: bot.name, ...(mascot ? { mascot } : {}) }
-    if (await sendBotInviteEmail(context.runtime.botCloudAuth, email)) {
+    // Read again before each: a send takes seconds, and by now it may be removed or answered.
+    const share = records
+      .list()
+      .find((entry) => entry.id === bot.id)
+      ?.shares?.find((entry) => entry.shareId === invite.shareId)
+    if (
+      limit.aborted ||
+      !held?.includes(invite.shareId) ||
+      cloud?.signedInAccount() !== account ||
+      !share ||
+      (share.kind === 'account' && (share.acceptedAt ?? share.declinedAt) !== undefined)
+    ) {
+      console.warn('[bots] invite email not sent', { step: 'share', reason: 'not-ready' })
+      continue
+    }
+    // Another press sent its first email meanwhile.
+    if (botShareUnemailed(invite) && !botShareUnemailed(share)) {
+      emailed.push(invite.shareId)
+      continue
+    }
+    const email = {
+      to: invite.email,
+      agentName: bot.name,
+      ...(mascot ? { mascot } : {}),
+      requestId: `${invite.shareId}-${pressedAt}`
+    }
+    let send = sending.get(invite.shareId)
+    if (!send) {
+      send = sendBotInviteEmail(context.runtime.parts.bots.botCloudAuth, email, limit)
+      sending.set(invite.shareId, send)
+      // Held until the mark is final: a change already under way can save over it.
+      void send
+        .then((sent) =>
+          sent ? records.shareEmailed(bot.id, invite.shareId, Date.now()) : undefined
+        )
+        .finally(() => sending.delete(invite.shareId))
+    }
+    if (await waitForPromiseWithSignal(send, limit).catch(() => false)) {
       emailed.push(invite.shareId)
     }
   }
-  if (emailed.length === 0) {
-    return { bot, emailed }
-  }
-  const at = Date.now()
-  const marked = await context.runtime.bots.update(bot.id, (saved) => ({
-    shares: withBotSharesEmailed(saved.shares ?? [], new Set(emailed), at)
-  }))
-  return { bot: marked, emailed }
+  return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
 }
 
 export const BOT_TEAM_SHARES_METHODS = [
@@ -66,7 +110,7 @@ export const BOT_TEAM_SHARES_METHODS = [
     handler: async ({ botId, emails }, context) => {
       sharerOnly(context)
       const minted = new Set<string>()
-      const saved = await context.runtime.bots.update(botId, (current) => ({
+      const saved = await context.runtime.parts.bots.records.update(botId, (current) => ({
         shares: withBotShareInvites(current.shares ?? [], emails, () => {
           const shareId = randomUUID()
           minted.add(shareId)
@@ -90,13 +134,14 @@ export const BOT_TEAM_SHARES_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesResend,
-    handler: async ({ botId, shareId }, context) => {
+    handler: async ({ botId, shareId, emailOnly }, context) => {
       sharerOnly(context)
-      const saved = context.runtime.bots.list().find((entry) => entry.id === botId)
+      const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       const invite = saved?.shares?.find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
-      if (saved && invite?.kind === 'account' && invite.declinedAt !== undefined) {
-        const bot = await context.runtime.bots.update(botId, (current) => ({
+      const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
+      if (saved && declined && !emailOnly) {
+        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
           shares: [
             ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
               shareId: randomUUID(),
@@ -106,7 +151,11 @@ export const BOT_TEAM_SHARES_METHODS = [
         }))
         return { bot, emailed: false }
       }
-      if (!saved || invite?.kind !== 'invite') {
+      // An account that answered, or was mailed, has nothing left to resend.
+      const settled =
+        declined ||
+        (invite?.kind === 'account' && (invite.acceptedAt !== undefined || !invite.unemailed))
+      if (!saved || !invite || settled) {
         throw new InvalidArgumentError('That invite is no longer on the share list.')
       }
       const { bot, emailed } = await emailInvites(context, saved, [invite])
@@ -123,12 +172,12 @@ export const BOT_TEAM_SHARES_METHODS = [
       sharerOnly(context)
       const bot = await removeBotShare(
         {
-          update: (id, edit) => context.runtime.bots.update(id, edit),
-          devices: context.runtime.botShareDevices,
+          update: (id, edit) => context.runtime.parts.bots.records.update(id, edit),
+          devices: context.runtime.parts.host.botShareDevices,
           automations: {
-            list: () => context.runtime.listAutomationsForScope().automations,
+            list: () => context.runtime.parts.commands.automations.listForScope().automations,
             pause: async (ids) => {
-              const results = await context.runtime.updateAutomations(
+              const results = await context.runtime.parts.commands.automations.updateMany(
                 ids.map((id) => ({ id, updates: { enabled: false } }))
               )
               for (const result of results) {

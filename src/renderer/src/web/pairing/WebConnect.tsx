@@ -1,4 +1,5 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { cleanPastedPairingCode } from '#shared/remote-runtime/pairing/pasted-pairing-code'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Cable, Loader2, Server, ShieldAlert, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -23,12 +24,14 @@ type WebConnectProps = {
   initialPairingInput: string | null
   /** The link points at a different server than the saved one; wait for the user to connect. */
   confirmReplacingSavedServer?: boolean
+  canKeepSavedServer: boolean
   onConnected: () => void
 }
 
 export default function WebConnect({
   initialPairingInput,
   confirmReplacingSavedServer = false,
+  canKeepSavedServer,
   onConnected
 }: WebConnectProps): React.JSX.Element {
   const t = useTranslate()
@@ -39,10 +42,20 @@ export default function WebConnect({
   const [pairingCode, setPairingCode] = useState(initialPairingInput ?? '')
   const [error, setError] = useState<string | null>(null)
   const [connecting, setConnecting] = useState(false)
-  const parsedOffer = useMemo(() => parseWebPairingInput(pairingCode), [pairingCode])
+  const parsedOffer = useMemo(
+    () => parseWebPairingInput(cleanPastedPairingCode(pairingCode)),
+    [pairingCode]
+  )
   const autoConnectAttempted = useRef(false)
+  const pendingClient = useRef<WebRuntimeClient | null>(null)
   const sessionGuidance = webSessionPairingGuidance(readWebDeviceKeySupport(), t)
   const replacedEnvironment = confirmReplacingSavedServer ? existingEnvironment : null
+
+  const stopConnecting = (): void => {
+    pendingClient.current?.close()
+    pendingClient.current = null
+    setConnecting(false)
+  }
 
   const connect = async (): Promise<void> => {
     setError(null)
@@ -80,8 +93,13 @@ export default function WebConnect({
       previousEnvironment: existingEnvironment
     })
     const client = new WebRuntimeClient(pairedRuntimeConnectionFromOffer(parsedOffer))
+    pendingClient.current = client
     try {
-      const response = await client.call('status.get', undefined, { timeoutMs: 15_000 })
+      const response = await client.call('status.get', undefined, { totalTimeoutMs: 15_000 })
+      // A reply can arrive after Keep or Clear has dismissed this attempt.
+      if (pendingClient.current !== client) {
+        return
+      }
       if (!response.ok) {
         throw new Error(response.error.message)
       }
@@ -103,15 +121,17 @@ export default function WebConnect({
       })
       onConnected()
     } catch (err) {
-      setError(errorMessage(err))
+      if (pendingClient.current === client) {
+        setError(errorMessage(err))
+      }
     } finally {
-      client.close()
-      setConnecting(false)
+      if (pendingClient.current === client) {
+        stopConnecting()
+      }
     }
   }
 
-  // Why: a deep-linked offer that reaches this screen either has mobile scope
-  // or unknown legacy scope; run the same connect path to reject/probe it.
+  // Check deep links here before replacing a saved server, unless confirmation is required.
   const autoConnect = useEffectEvent(() => void connect())
   useEffect(() => {
     if (
@@ -126,7 +146,13 @@ export default function WebConnect({
     autoConnect()
   }, [confirmReplacingSavedServer, initialPairingInput, parsedOffer])
 
+  const keep = (): void => {
+    stopConnecting()
+    onConnected()
+  }
+
   const clear = (): void => {
+    stopConnecting()
     clearStoredWebRuntimeEnvironment()
     setPairingCode('')
     setError(null)
@@ -214,8 +240,8 @@ export default function WebConnect({
         )}
 
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-          {replacedEnvironment ? (
-            <Button type="button" variant="outline" onClick={onConnected}>
+          {existingEnvironment && canKeepSavedServer ? (
+            <Button type="button" variant="outline" onClick={keep}>
               {t('auto.web.WebConnect.keepSavedServer', 'Keep saved server')}
             </Button>
           ) : (

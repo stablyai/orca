@@ -2,13 +2,13 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
-import { filterProjectGroupsForVisibleHosts } from '../../../../src/shared/sidebar-list/hosts/host-filtering'
-import type { ProjectSectionModel } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
-import { getLogicalRepoOrderRankById } from '../../../../src/shared/sidebar-list/sections/project-section-order'
-import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
-import type { ServedProjectSections } from '../../../../src/shared/sidebar-list/catalog/project-section-catalog-schema'
+} from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
+import type { ProjectSectionModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
+import type { ServedProjectSections } from '#shared/sidebar-list/catalog/project-section-catalog-schema'
 import type { SectionRepo } from '../workspace-list/workspace-list-types'
 import type { MobileFolderProjectCatalog } from '../workspace-list/workspace-row-filtering'
 

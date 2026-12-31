@@ -25,6 +25,14 @@ import { BotItemsStore } from './bot-items-store'
 import { deleteAutomationRecordingCancelledWait } from '../automations/bot-wait-cancel'
 import { waitEndEffects, type WaitEndRuntime } from '../automations/bot-waits'
 
+type WaitCancelRuntime = Parameters<typeof deleteAutomationRecordingCancelledWait>[0]
+type HostRuntime = WaitEndRuntime & WaitCancelRuntime
+type HostAutomations = HostRuntime['parts']['commands']['automations']
+
+const withCalls = ({ parts }: HostRuntime, calls: Partial<HostAutomations>): HostRuntime => ({
+  parts: { ...parts, commands: { automations: { ...parts.commands.automations, ...calls } } }
+})
+
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: {
@@ -79,8 +87,9 @@ describe('a linked automation ending', () => {
   })
 
   /** The host's calls, on the real store; `waitEnded` writes the items store as the host does. */
-  function runtime(): WaitEndRuntime &
-    Parameters<typeof deleteAutomationRecordingCancelledWait>[0] {
+  function runtime(
+    inAutomationLane: WaitCancelRuntime['parts']['bots']['inAutomationLane'] = (_id, run) => run()
+  ): HostRuntime {
     const show = (id: string) => {
       const found = store.listAutomations().find((automation) => automation.id === id)
       if (!found) {
@@ -94,16 +103,22 @@ describe('a linked automation ending', () => {
       return { removed: true, id }
     }
     return {
-      showAutomation: show,
-      listAutomationRuns: (id?: string) => store.listAutomationRuns(id),
-      deleteAutomation: remove,
-      removeEndedWait: remove,
-      bots: { update: async () => undefined },
-      openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] }),
-      inAutomationLane: (_id, operation) => operation(),
-      botItems: {
-        waitEnded: async (ended) => {
-          items.waitEnded(ended)
+      parts: {
+        commands: {
+          automations: {
+            show,
+            listRuns: (id?: string) => store.listAutomationRuns(id),
+            delete: remove,
+            removeEndedWait: remove
+          }
+        },
+        bots: {
+          inAutomationLane,
+          botItems: { waitEnded: async (ended) => void items.waitEnded(ended) },
+          records: { update: async () => undefined }
+        },
+        host: {
+          openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] })
         }
       }
     }
@@ -290,7 +305,7 @@ describe('a linked automation ending', () => {
         available: () => true
       }
     })
-    const base = runtime()
+    const base = runtime((id, operation) => service.runInAutomationLane(id, operation))
     let inFlight = 0
     let maxConcurrent = 0
     let deleteCalls = 0
@@ -311,13 +326,7 @@ describe('a linked automation ending', () => {
       store.deleteAutomation(id)
       return { removed: true, id }
     }
-    const racingRuntime: WaitEndRuntime &
-      Parameters<typeof deleteAutomationRecordingCancelledWait>[0] = {
-      ...base,
-      inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation),
-      deleteAutomation: gatedRemove,
-      removeEndedWait: gatedRemove
-    }
+    const racingRuntime = withCalls(base, { delete: gatedRemove, removeEndedWait: gatedRemove })
     service.once = waitEndEffects(racingRuntime, async () => undefined)
     service.start()
 
@@ -413,23 +422,21 @@ describe('a linked automation ending', () => {
         completion: Promise.resolve({ status: 'completed' as const, outputSnapshot: null })
       }))
       const service = botService(launch)
-      const base = runtime()
+      const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
       service.start()
       try {
         await vi.advanceTimersByTimeAsync(2 * TICK_MS)
         await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
 
         const removed = deleteAutomationRecordingCancelledWait(
-          {
-            ...base,
-            inAutomationLane: (id, operation) => service.runAutomationRemoval(id, operation),
-            deleteAutomation: async (id) => {
+          withCalls(base, {
+            delete: async (id) => {
               if (removal === 'refused') {
                 throw new Error('owner changed')
               }
-              return await base.deleteAutomation(id)
+              return await base.parts.commands.automations.delete(id)
             }
-          },
+          }),
           automation.id,
           undefined
         ).catch(() => null)
@@ -447,6 +454,37 @@ describe('a linked automation ending', () => {
       }
     }
   )
+
+  it('aborts an in-flight precheck only after removal deletes the automation', async () => {
+    let signal: AbortSignal | undefined
+    const pending = Promise.withResolvers<null>()
+    precheck.run.mockImplementation((args: { signal?: AbortSignal }) => {
+      signal = args.signal
+      return pending.promise
+    })
+    const automation = watch(Date.now() + TICK_MS)
+    store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
+    const service = botService(() => Promise.reject(new Error('unexpected launch')))
+    const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
+    const remove = (calls: Partial<HostAutomations>) =>
+      deleteAutomationRecordingCancelledWait(withCalls(base, calls), automation.id, undefined)
+    service.start()
+    try {
+      await vi.advanceTimersByTimeAsync(2 * TICK_MS)
+      await vi.waitFor(() => expect(precheck.run).toHaveBeenCalledTimes(1))
+      await expect(
+        remove({ delete: () => Promise.reject(new Error('owner changed')) })
+      ).rejects.toThrow('owner changed')
+      expect(signal?.aborted).toBe(false)
+      await remove({})
+      expect(signal?.aborted).toBe(true)
+    } finally {
+      service.stop()
+      pending.resolve(null)
+      await service.runInAutomationLane(automation.id, async () => undefined)
+      precheck.run.mockReset()
+    }
+  })
 
   it('preserves a wait and retries after a skipped refusal when an event send fails transiently before starting a turn', async () => {
     const automation = watch(Date.now() + 2 * HOUR)

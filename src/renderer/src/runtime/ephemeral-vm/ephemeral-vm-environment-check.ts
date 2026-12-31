@@ -7,12 +7,12 @@ import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibilit
 import type {
   EnvironmentDoctorCheck,
   EnvironmentDoctorResult
-} from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-types'
+} from '#shared/workspace-setup/environment-doctor/environment-doctor-types'
 import {
   ENVIRONMENT_DOCTOR_METHOD,
   ENVIRONMENT_DOCTOR_RUNTIME_CAPABILITY
-} from '../../../../shared/workspace-setup/environment-doctor/environment-doctor-runtime'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/workspace-setup/environment-doctor/environment-doctor-runtime'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   awaitVmEnvironmentCheckDecision,
   beginVmEnvironmentCheckRun,
@@ -44,7 +44,7 @@ async function runVmEnvironmentCheck(
 ): Promise<EnvironmentDoctorResult> {
   const signal = beginVmEnvironmentCheckRun(creationId)
   try {
-    return await callRuntimeRpc<EnvironmentDoctorResult>(
+    return await callRuntimeRpc(
       { kind: 'environment', environmentId },
       ENVIRONMENT_DOCTOR_METHOD,
       { path },

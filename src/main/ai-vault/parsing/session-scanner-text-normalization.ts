@@ -156,9 +156,16 @@ function contentItemText(item: unknown): string | null {
 
 // Whole blocks only, so a prompt that quotes one of these tags keeps its words.
 export function isEditorContextBlock(text: string): boolean {
-  return EDITOR_CONTEXT_BLOCKS.some(
-    ({ opening, closeTag }) => text.startsWith(opening) && text.trimEnd().endsWith(closeTag)
-  )
+  if (text.length === 0 || text.charCodeAt(0) !== 60) {
+    return false
+  }
+  for (let i = 0; i < EDITOR_CONTEXT_BLOCKS.length; i += 1) {
+    const block = EDITOR_CONTEXT_BLOCKS[i]
+    if (text.startsWith(block.opening)) {
+      return text.trimEnd().endsWith(block.closeTag)
+    }
+  }
+  return false
 }
 
 function nonBlankString(value: unknown): string | null {
@@ -256,7 +263,8 @@ function hiddenTextBlockAt(
     return null
   }
   const nameStart = index + 1
-  for (const block of HIDDEN_TEXT_BLOCKS) {
+  for (let i = 0; i < HIDDEN_TEXT_BLOCKS.length; i += 1) {
+    const block = HIDDEN_TEXT_BLOCKS[i]
     if (
       startsWithIgnoreCase(value, block.name, nameStart) &&
       isTagBoundary(value.charCodeAt(nameStart + block.name.length))
@@ -305,8 +313,28 @@ function indexOfIgnoreCase(
   endIndex: number
 ): number {
   const lastStart = Math.min(value.length, endIndex, value.length - search.length + 1)
+  if (fromIndex >= lastStart) {
+    return -1
+  }
+  const firstCode = search.charCodeAt(0)
+  // Jump directly with native indexOf when the leading character is case-invariant (e.g. '<' in closing tags).
+  if (firstCode < 65 || (firstCode > 90 && firstCode < 97) || firstCode > 122) {
+    const lead = search[0]
+    let index = value.indexOf(lead, fromIndex)
+    while (index !== -1 && index < lastStart) {
+      if (startsWithIgnoreCase(value, search, index)) {
+        return index
+      }
+      index = value.indexOf(lead, index + 1)
+    }
+    return -1
+  }
+  const firstLower = toLowerAscii(firstCode)
   for (let index = fromIndex; index < lastStart; index += 1) {
-    if (startsWithIgnoreCase(value, search, index)) {
+    if (
+      toLowerAscii(value.charCodeAt(index)) === firstLower &&
+      startsWithIgnoreCase(value, search, index)
+    ) {
       return index
     }
   }

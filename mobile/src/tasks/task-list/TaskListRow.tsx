@@ -2,13 +2,15 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { taskKindLabel } from '../item-detail/mobile-tasks-item-comments'
-import { formatUpdatedAt, taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
+import { taskStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
 import { taskItemStateGlyph } from '../item-detail/mobile-tasks-item-state-glyph'
+import { useTaskAge } from '../item-detail/use-task-age'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspace } from '../task-workspaces/task-workspaces'
 import { getLinearPriorityLabel } from '../hosted-review/mobile-tasks-hosted-review'
@@ -23,6 +25,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
   item: TaskItem
   section?: TaskSection
   workspace: TaskWorkspace | null
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  readAhead: (item: TaskItem) => void
   onPress: (item: TaskItem) => void
 }) {
   const { item, workspace } = props
@@ -32,7 +36,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
   const glyph = taskItemStateGlyph(item, colors)
   const line = taskRowLine(item, { workspace, section: props.section }, t, colors)
   const priority = taskPriority(item)
-  const age = formatUpdatedAt(new Date(taskOpenedAt(item)).toISOString(), t)
+  const pressReadAhead = usePressReadAhead(() => props.readAhead(item))
+  const age = useTaskAge(new Date(taskOpenedAt(item)).toISOString())
   return (
     <Pressable
       accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
@@ -48,6 +53,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
       ]
         .filter(Boolean)
         .join(', ')}
+      {...pressReadAhead}
       onPress={() => props.onPress(item)}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
     >

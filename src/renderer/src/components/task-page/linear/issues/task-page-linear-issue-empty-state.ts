@@ -1,9 +1,9 @@
 import {
   isEmptyLinearIssueAttributeFilter,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 
-export type LinearIssueEmptyKind =
+type LinearIssueEmptyKind =
   | 'context'
   | 'search'
   | 'server-attribute-filter'

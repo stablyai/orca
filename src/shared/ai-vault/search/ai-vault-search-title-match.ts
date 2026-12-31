@@ -4,6 +4,8 @@ import { splitAiVaultSearchQuery } from './ai-vault-search-query-operators'
 const WORD_CHARACTER = /[\p{L}\p{N}\p{M}]/u
 // Punctuation typed around a word ("security?", "(legal)") is not part of it; c++ and c# keep theirs.
 const TERM_EDGES = /^[^\p{L}\p{N}\p{M}+#]+|[^\p{L}\p{N}\p{M}+#]+$/gu
+const SEPARATORS = /[^\p{L}\p{N}\p{M}+#]+/u
+const ALL_SEPARATORS = new RegExp(SEPARATORS, 'gu')
 // Scripts written without spaces between words: every position starts a word.
 const UNSPACED_SCRIPT =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
@@ -14,7 +16,7 @@ export type AiVaultSearchNamedSession = { agent: string; sessionId: string; fit?
 export const AI_VAULT_SEARCH_NAMED_SESSIONS_MAX = 512
 
 /** The query's free-text words, folded; a title matches when it has every one at a word start. */
-export function aiVaultTitleSearchTerms(query: string): string[] {
+function aiVaultTitleSearchTerms(query: string): string[] {
   return titleSearchTerms(splitAiVaultSearchQuery(query).terms)
 }
 
@@ -47,7 +49,7 @@ export const AI_VAULT_TITLE_FIT = { none: 0, words: 1, start: 2, whole: 3 } as c
 export type AiVaultTitleFit = (typeof AI_VAULT_TITLE_FIT)[keyof typeof AI_VAULT_TITLE_FIT]
 
 /** A query as titles are graded against it: the terms a title must start words with, and the words in the order typed, repeats kept, so "go go" is the whole of "go go", not of "go". */
-export type AiVaultTitleQuery = { terms: string[]; typed: string[] }
+type AiVaultTitleQuery = { terms: string[]; typed: string[] }
 
 export function aiVaultTitleQuery(query: string): AiVaultTitleQuery {
   const split = splitAiVaultSearchQuery(query).terms
@@ -86,10 +88,7 @@ export function closerAiVaultTitleFit(
 }
 
 function titleWords(text: string): string[] {
-  return text
-    .split(/\s+/u)
-    .map((word) => word.replace(TERM_EDGES, ''))
-    .filter(Boolean)
+  return text.split(SEPARATORS).filter(Boolean)
 }
 
 export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {
@@ -100,7 +99,11 @@ export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]
   return terms.every((term) => startsWordIn(folded, term))
 }
 
-function startsWordIn(text: string, term: string): boolean {
+function startsWordIn(title: string, word: string): boolean {
+  // The title index reads any punctuation as a space; terms it cannot look up stay literal, as the SQL prefilter is.
+  const spaced = SEPARATORS.test(word) && aiVaultTitleTermStartsWords(word)
+  const text = spaced ? title.replace(ALL_SEPARATORS, ' ') : title
+  const term = spaced ? word.replace(ALL_SEPARATORS, ' ') : word
   const first = String.fromCodePoint(term.codePointAt(0)!)
   // "ai" finds "AI Elements", not "Email".
   const anywhere = !WORD_CHARACTER.test(first) || UNSPACED_SCRIPT.test(first)
@@ -109,7 +112,12 @@ function startsWordIn(text: string, term: string): boolean {
       return true
     }
     const before = codePointBefore(text, at)
-    if (!WORD_CHARACTER.test(before) || UNSPACED_SCRIPT.test(before)) {
+    if (
+      !WORD_CHARACTER.test(before) ||
+      UNSPACED_SCRIPT.test(before) ||
+      before === 'ー' ||
+      before === 'ｰ'
+    ) {
       return true
     }
   }

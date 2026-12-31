@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto'
-import { session, type Session } from 'electron'
+import { net, session, type Session } from 'electron'
 import type { MainHttpClient, MainHttpFetchInit } from '../network/http-client'
 import { hasElectronProxyCredentialsForSession } from '../network/electron-proxy-credentials'
 import {
   applyProxySettingsToSession,
   getProxySessionApplicationReadiness
 } from '../network/proxy-settings'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { fetchWithElectronClientRequest } from './electron-client-request-fetch'
 
 function isHttpUrl(url: string): boolean {
@@ -43,11 +43,11 @@ async function fetchFromSession(
       (await hasConfiguredProxyCredentials(proxySession, requestInit.signal ?? undefined)))
   beforeSend?.()
   if (useClientRequest) {
-    return fetchWithElectronClientRequest(
-      new Request(url, requestInit),
+    return fetchWithElectronClientRequest(new Request(url, requestInit), {
+      request: (options) => net.request(options),
       proxySession,
-      requestInit.credentials
-    )
+      credentialsMode: requestInit.credentials
+    })
   }
   return proxySession.fetch(url, requestInit)
 }
@@ -131,6 +131,7 @@ async function fetchFromPartition(
 
 /** Chromium honors proxy/TLS state without ambient cookies; read defaultSession per call because it throws before app readiness. */
 export const electronHttpClient: MainHttpClient = {
+  request: (options) => net.request(options),
   fetch: fetchFromDefaultSession,
   appliesConfiguredProxy: true,
   fetchThroughProxy,

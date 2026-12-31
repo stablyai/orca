@@ -61,7 +61,20 @@ export function syncSourcePill(
     }
   }
   dispatch(pillsToText(editor.state, SOURCE_NODE, (node) => node.attrs.token === linked?.token))
-  if (linked && !hasSourcePill(editor.state.doc)) {
+  if (linked && hasSourcePill(editor.state.doc)) {
+    const tr = editor.state.tr
+    editor.state.doc.descendants((node, pos) => {
+      if (
+        node.type.name === SOURCE_NODE &&
+        (node.attrs.title !== linked.title || node.attrs.kind !== linked.kind)
+      ) {
+        tr.setNodeMarkup(pos, undefined, linked)
+      }
+    })
+    if (tr.docChanged) {
+      dispatch(tr)
+    }
+  } else if (linked) {
     dispatch(pillLinkedText(editor.state, linked))
   }
 }
