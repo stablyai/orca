@@ -495,8 +495,9 @@ it.each<[string, Record<string, unknown>[], joined?: Record<string, unknown>]>([
     ? [...turns, { ...message('j', joined), turnScope: { kind: 'turn' as const, turnItemId } }]
     : turns
   expect((await withHome(RANGER_THREAD)).home).toBe('lea')
-  // Not certain enough to refuse a command.
-  expect(await run('bots.memory.forget')).toBe('ran')
+  // Refused only when it is certain that it is a Member's turn alone.
+  const alone = joined === undefined
+  expect(await run('bots.memory.forget')).toEqual(alone ? REFUSED : 'ran')
 })
 
 it('puts no automation in a group room in a turn a Member has a part in', async () => {
