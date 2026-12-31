@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES } from '#shared/file-preview/raster-image-preview-limits'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'

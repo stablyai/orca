@@ -43,6 +43,7 @@ import { useMobileUsageLimitLookback } from '../transcript/ingestion/use-mobile-
 import { mobileStructuredAgentSessionWorking } from './mobile-structured-agent-session-working'
 import { mobileLiveTextViewer } from './mobile-live-text-viewer'
 import { takeNamedChatPage } from './named-chat-read'
+import { useStreamedTextPace } from './use-streamed-text-pace'
 import {
   reduceStructuredChatState,
   noteChatTranscript,
@@ -53,9 +54,6 @@ import {
 import { useStoredChatTranscript } from '../transcript/persistence/use-stored-chat-transcript'
 
 const MAX_RETAINED_SESSION_STATES = 32
-
-/** Match desktop's 48ms coalesce window; mobile text reveal already interpolates smoothly at 30fps over 180ms. */
-const STREAMED_TEXT_COALESCE_MS = 48
 
 export function useMobileStructuredAgentState(
   args: {
@@ -109,6 +107,7 @@ export function useMobileStructuredAgentState(
     turnSettled: liveRead && !mobileStructuredAgentSessionWorking(state)
   })
   const { phase: olderPages, load: loadOlderPages, supersede } = useMobileOlderPageLoader()
+  const textPace = useStreamedTextPace(state)
   const stateRef = useRef(state)
   useLayoutEffect(() => {
     stateRef.current = state
@@ -119,6 +118,7 @@ export function useMobileStructuredAgentState(
       if (!sessionKey) {
         return
       }
+      textPace.applied(action.type === 'event')
       setSessionStates((current) => {
         const previous =
           current.get(sessionKey) ??
@@ -141,7 +141,7 @@ export function useMobileStructuredAgentState(
         return updated
       })
     },
-    [sessionKey]
+    [sessionKey, textPace]
   )
   useEffect(() => {
     supersede()
@@ -206,7 +206,7 @@ export function useMobileStructuredAgentState(
         () => ended,
         promptSuggestionGate.onOpen
       ),
-      coalesce: { ms: STREAMED_TEXT_COALESCE_MS },
+      coalesce: { ms: textPace.ms },
       textAppend: hold.cached
         ? (hold.cached.textAppend ?? undefined)
         : hold.capabilities!.then((caps) => caps.textAppend),
@@ -234,7 +234,8 @@ export function useMobileStructuredAgentState(
     sessionId,
     sessionKey,
     showsPromptSuggestions,
-    supersede
+    supersede,
+    textPace
   ])
 
   const loadEarlier = useCallback(

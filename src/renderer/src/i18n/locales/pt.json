@@ -4082,6 +4082,7 @@
       "memoryAlreadySaved": "Essa informação já está na memória.",
       "memoryNoFact": "Escreva algumas palavras primeiro.",
       "fileChangedOnDisk": "{{file}} alterado no disco.",
+      "soulEditKept": "Sua edição foi mantida. Abra Alma novamente para salvá-la.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
       "agentModelDescription": "Aplica-se a chats de bots e automações. Home Chats e grupos existentes são atualizados na próxima mensagem.",
