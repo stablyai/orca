@@ -270,11 +270,7 @@ export function resolveWorkspaceSpaceTreemapZoomWorktreeId(
 ): string | null {
   return currentIdentity &&
     rows.some(
-      (row) =>
-        getWorkspaceSpaceWorktreeIdentity(row) === currentIdentity &&
-        row.status === 'ok' &&
-        // Saved scans drop folder details; zooming such a row would render an empty treemap.
-        row.topLevelItems.length > 0
+      (row) => getWorkspaceSpaceWorktreeIdentity(row) === currentIdentity && row.status === 'ok'
     )
     ? currentIdentity
     : null
