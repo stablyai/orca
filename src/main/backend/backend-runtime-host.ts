@@ -396,7 +396,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         return null
       }
       if (method === SERVER_CALL) {
-        return invokeServerCall(config.paths.userData, control, params, signal)
+        return invokeServerCall(config.paths.userData, control, params, signal, args.incarnation)
       }
       if (method === BACKEND_PROFILE_OWNER) {
         backendTelemetry?.onProfileOwnerChanged(params)

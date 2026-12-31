@@ -1,3 +1,4 @@
+import { isRecord } from '#shared/validation/record'
 import { SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server-calls'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -14,34 +15,48 @@ import {
 import { runtimeEnvironmentRevisionFailure } from '../runtime/environments/requests/runtime-environment-revision-guard'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
+const rangeMethods = new Set([
+  'files.readDocPreviewChunk',
+  'files.readTerminalArtifactChunk',
+  'files.readChunk'
+])
+
 export async function invokeServerCall(
   root: string,
   control: BackendPortRpc,
   params: unknown,
-  signal: AbortSignal
+  signal: AbortSignal,
+  incarnation: string
 ): Promise<unknown> {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control peer can send this method, never a document.
   const request = params as ServerRequest
   const { selector } = request
-  if (request.op === 'revision') {
-    return readRegisteredPairingRevision(selector)
-  }
   if (request.op === 'call') {
+    if (request.incarnation !== undefined && request.incarnation !== incarnation) {
+      throw new Error('The backend restarted.')
+    }
     if (
       !parseRelayedWslHostEnvironmentId(selector) &&
       isRuntimeEnvironmentManuallyDisconnected(selector)
     ) {
       throw new Error(runtimeEnvironmentManualDisconnectReason(selector))
     }
-    const { method, params, timeoutMs, revision, background, wake, wakeBudget, personAsked } =
-      request
-    return callRuntimeEnvironment(root, selector, method, params, timeoutMs, revision, undefined, {
-      signal,
-      background,
-      wake,
-      wakeBudget,
-      personAsked
+    const { method, params, timeoutMs, options } = request
+    const revision = request.revision ?? (await readRegisteredPairingRevision(selector))
+    signal.throwIfAborted()
+    const call = [root, selector, method, params, timeoutMs] as const
+    const response = await callRuntimeEnvironment(...call, revision, undefined, {
+      ...options,
+      signal
     })
+    if (response.ok && rangeMethods.has(method)) {
+      if (!isRecord(response.result) || typeof response.result.contentBase64 !== 'string') {
+        throw new Error('The paired machine returned an unreadable file chunk.')
+      }
+      const { contentBase64, ...metadata } = response.result
+      response.result = { ...metadata, bytes: Buffer.from(contentBase64, 'base64') }
+    }
+    return { response, revision, incarnation }
   }
   return streamDownload(root, control, request, signal)
 }
@@ -69,6 +84,7 @@ async function streamDownload(
       throw new Error(changed.error.message)
     }
     lifetime.throwIfAborted()
+    const pinned = environment.pairingRevision ?? environment.createdAt
     const opened = subscribeRuntimeEnvironment(
       root,
       selector,
@@ -78,7 +94,7 @@ async function streamDownload(
       {
         onEvent(event) {
           void control
-            .call(SERVER_EVENT, { id, event }, lifetime)
+            .call(SERVER_EVENT, { id, event, revision: pinned }, lifetime)
             .then(async (ack) => {
               if (
                 event.type === 'binary' &&

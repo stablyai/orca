@@ -57,8 +57,8 @@ export async function copyBrowserServerDownloadHere(
   args: BrowserServerDownloadCopyArgs,
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
-  const { environmentId, copyId } = args
-  let { expectedEnvironmentPairingRevision } = args
+  const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
+  const pairing = { revision: expectedEnvironmentPairingRevision }
   // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
   // offer; the host itself has none, so the copy and its release never go to the host.
   const machineId =
@@ -96,8 +96,7 @@ export async function copyBrowserServerDownloadHere(
     // A copy id names a file only on the pairing that sent it.
     let subscribe = subscribeRuntimeEnvironment
     if (desktopServerCalls) {
-      expectedEnvironmentPairingRevision ??= await desktopServerCalls.revision(machineId, signal)
-      subscribe = desktopServerCalls.subscribe.bind(null, expectedEnvironmentPairingRevision)
+      subscribe = desktopServerCalls.subscribe.bind(null, pairing)
     } else {
       const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
       const changed = runtimeEnvironmentRevisionFailure(
@@ -295,19 +294,19 @@ export async function copyBrowserServerDownloadHere(
     await handle?.close().catch(() => {})
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
-      if (!desktopServerCalls || expectedEnvironmentPairingRevision !== undefined) {
-        // The server need not hold a copy nobody will finish.
-        void (desktopServerCalls?.call ?? callRuntimeEnvironment)(
-          getRuntimeEnvironmentRegistryRoot(),
-          machineId,
-          'browser.releaseDownloadCopy',
-          withBrowserPaneUiRuntimeRpcSource({ copyId }),
-          COPY_RELEASE_TIMEOUT_MS,
-          expectedEnvironmentPairingRevision,
-          undefined,
-          { background: true }
-        ).catch(() => {})
-      }
+    }
+    if (!saved && (!desktopServerCalls || pairing.revision !== undefined)) {
+      // The server need not hold a copy nobody will finish.
+      void (desktopServerCalls?.call ?? callRuntimeEnvironment)(
+        getRuntimeEnvironmentRegistryRoot(),
+        machineId,
+        'browser.releaseDownloadCopy',
+        withBrowserPaneUiRuntimeRpcSource({ copyId }),
+        COPY_RELEASE_TIMEOUT_MS,
+        pairing.revision,
+        undefined,
+        { background: true }
+      ).catch(() => {})
     }
   }
 }
