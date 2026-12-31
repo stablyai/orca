@@ -1,10 +1,13 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import Database from '../../../sqlite/sync-database'
+import { buildJournalDeferredIndexes } from '../../../native-chat/agent-session-journal/database/journal-deferred-indexes'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
+import { ensureJournalLookupIndexes } from '../../../native-chat/agent-session-journal/database/journal-submission-window-indexes'
 import {
   ORCA_JOURNAL_DISCOVERY_PAGE_SIZE,
   readOrcaJournalDiscoveryRows
@@ -77,7 +80,7 @@ function seedMultiPageJournal(dbPath: string, totalChats: number): void {
 }
 
 describe('readOrcaJournalDiscoveryRows keyset paging', () => {
-  it('pages across more than 256 chats and matches an unbounded single-page scan', () => {
+  it('pages across multiple discovery pages and matches an unbounded single-page scan', () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-page-'))
     tempDirs.push(dir)
     const dbPath = join(dir, 'agent-session-domain.db')
@@ -107,5 +110,108 @@ describe('readOrcaJournalDiscoveryRows keyset paging', () => {
     expect(smallSnapshots.length).toBeGreaterThan(defaultSnapshots.length)
     expect(defaultPaged.rows).toEqual(unbounded.rows)
     expect(smallPaged.rows).toEqual(unbounded.rows)
+  })
+
+  it('uses journal_items_send_place on upgraded DBs and journal_items_root_chat_message once deferred indexes build', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-journal-discover-plan-'))
+    tempDirs.push(dir)
+    const dbPath = join(dir, 'agent-session-domain.db')
+    seedMultiPageJournal(dbPath, 40)
+
+    const captureDiscoveryPlan = (): string => {
+      const prepare = vi.spyOn(Database.prototype, 'prepare')
+      let queries: string[] = []
+      try {
+        readOrcaJournalDiscoveryRows({ dbPath })
+        queries = prepare.mock.calls
+          .map(([sql]) => sql)
+          .filter((sql) => sql.includes('FROM agent_session_records'))
+      } finally {
+        prepare.mockRestore()
+      }
+      expect(queries).toHaveLength(1)
+      const inspect = new Database(dbPath, { readonly: true })
+      try {
+        const plan = inspect
+          .prepare(`EXPLAIN QUERY PLAN ${queries[0]}`)
+          .all('', LOCAL_EXECUTION_HOST_ID, ORCA_JOURNAL_DISCOVERY_PAGE_SIZE)
+        return plan.map((row) => String(row.detail)).join('\n')
+      } finally {
+        inspect.close()
+      }
+    }
+
+    const upgraded = new Database(dbPath)
+    try {
+      ensureJournalLookupIndexes(upgraded, false)
+      // Add tool-call-only and subagent-only chats to prove they stay excluded under both plans.
+      const base = agentSessionRecordFixture()
+      const addSession = (
+        sessionId: string,
+        item: { root: number; kind: string; role: string | null }
+      ) => {
+        upgraded
+          .prepare('INSERT INTO agent_session_records(session_id, record_json) VALUES (?, ?)')
+          .run(
+            sessionId,
+            JSON.stringify({
+              ...base,
+              sessionId,
+              provider: 'devin',
+              location: {
+                executionHostId: 'local',
+                wslDistro: null,
+                workspaceId: '/repo/ws-extra',
+                workspaceKind: 'git-worktree'
+              }
+            })
+          )
+        upgraded
+          .prepare(
+            'INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence, last_activity_at) VALUES (?, ?, ?, 2, 1, 1000)'
+          )
+          .run(sessionId, '/repo/ws-extra', 'epoch-1')
+        upgraded
+          .prepare(
+            `INSERT INTO journal_items(
+              session_id, epoch, item_id, ordinal, revision, sequence, sequence_index,
+              owner_fence, hidden, root, kind, message_role, context_clear, payload_json
+            ) VALUES (?, 'epoch-1', 'i1', 1, 1, 1, 0, 1, 0, ?, ?, ?, 0, '{}')`
+          )
+          .run(sessionId, item.root, item.kind, item.role)
+      }
+      addSession('session-extra-tool-only', { root: 1, kind: 'tool-call', role: null })
+      addSession('session-extra-subagent-only', { root: 0, kind: 'message', role: 'user' })
+      // Malformed record_json must be skipped cleanly without throwing in json_extract.
+      upgraded
+        .prepare('INSERT INTO agent_session_records(session_id, record_json) VALUES (?, ?)')
+        .run('session-extra-malformed', '{broken json')
+      upgraded
+        .prepare(
+          'INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, highest_fence, last_activity_at) VALUES (?, ?, ?, 2, 1, 1000)'
+        )
+        .run('session-extra-malformed', '/repo/ws-extra', 'epoch-1')
+      // Mirror v1->v2 upgrade statistics captured BEFORE deferred indexes exist.
+      upgraded.exec('PRAGMA analysis_limit = 400; PRAGMA optimize = 0x10002;')
+    } finally {
+      upgraded.close()
+    }
+    expect(captureDiscoveryPlan()).toContain('journal_items_send_place')
+    const upgradedRows = readOrcaJournalDiscoveryRows({ dbPath }).rows.map((r) => r.sessionId)
+    expect(upgradedRows).not.toContain('session-extra-tool-only')
+    expect(upgradedRows).not.toContain('session-extra-subagent-only')
+    expect(upgradedRows).not.toContain('session-extra-malformed')
+
+    const withDeferred = new Database(dbPath)
+    try {
+      expect(buildJournalDeferredIndexes(withDeferred)).toBe(true)
+    } finally {
+      withDeferred.close()
+    }
+    // Even with stale sqlite_stat1 (no post-build ANALYZE), discovery must pin the deferred index.
+    expect(captureDiscoveryPlan()).toContain('journal_items_root_chat_message')
+    expect(readOrcaJournalDiscoveryRows({ dbPath }).rows.map((r) => r.sessionId)).toEqual(
+      upgradedRows
+    )
   })
 })

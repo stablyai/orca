@@ -85,7 +85,6 @@ index.ts NativeCrashEntry
 index.ts parseMobileWebShellLoadState
 jira-issue-workspace-edit-fixture.tsx saveTitle
 jira-issue-workspace-edit-fixture.tsx selectSource
-journal-deferred-indexes.ts buildJournalDeferredIndexes
 journal-outcome-format-1.ts OutcomeFormat1DeclaresEveryKey
 journal-outcome-format-2.ts OutcomeFormat2DeclaresNativeKeys
 journal-outcome-format-3.ts OutcomeFormat3DeclaresPauseKeys

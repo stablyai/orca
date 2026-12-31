@@ -76,6 +76,11 @@ export const JOURNAL_QUEUE_CONSUMED_AS_INDEX = `CREATE INDEX IF NOT EXISTS journ
 export const AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX = `CREATE INDEX IF NOT EXISTS agent_session_attachment_claims_session
   ON agent_session_attachment_claims(session_id, upload_id);`
 
+/** Root user/assistant messages indexed by sequence so AI Vault discovery avoids walking tool calls and diffs. */
+export const JOURNAL_ITEMS_ROOT_CHAT_MESSAGE_INDEX = `CREATE INDEX IF NOT EXISTS journal_items_root_chat_message
+  ON journal_items(session_id, epoch, sequence)
+  WHERE hidden=0 AND root=1 AND kind='message' AND message_role IN ('user','assistant');`
+
 // No user_version change: older builds never name these indexes, and SQLite keeps them current on
 // every write. They let a window through one turn find its sends without visiting every send.
 const JOURNAL_BASELINE_LOOKUP_INDEXES = `
@@ -104,6 +109,7 @@ ${JOURNAL_ITEMS_USAGE_LIMIT_STATUS_INDEX}
 ${JOURNAL_ITEMS_TURN_WORK_POSITION_INDEX}
 ${JOURNAL_ITEMS_PREDICTION_DENIED_STATUS_INDEX}
 ${AGENT_SESSION_ATTACHMENT_CLAIMS_SESSION_INDEX}
+${JOURNAL_ITEMS_ROOT_CHAT_MESSAGE_INDEX}
 CREATE INDEX IF NOT EXISTS journal_items_root_turn_position
   ON journal_items(session_id, epoch, sequence, sequence_index, ordinal, item_id) WHERE ${OPENER_TURN_ROW_SQL};
 CREATE INDEX IF NOT EXISTS journal_items_outline_source

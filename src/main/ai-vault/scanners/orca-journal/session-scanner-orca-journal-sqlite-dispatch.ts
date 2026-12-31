@@ -8,6 +8,7 @@ import {
   JOURNAL_BUSY_TIMEOUT_MS,
   journalDatabaseHoldsAgentSessions
 } from '../../../native-chat/agent-session-journal/database/journal-database-saved-chats'
+import { hasJournalLookupIndex } from '../../../native-chat/agent-session-journal/database/journal-sql-index-presence'
 import { JOURNAL_READ_SNAPSHOT_SLOW_MS } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import Database from '../../../sqlite/sync-database'
@@ -27,7 +28,7 @@ import { captureOrcaJournalSqliteSession } from './session-scanner-orca-journal-
 import { parseOrcaJournalSqliteSession } from './session-scanner-orca-journal-sqlite-read'
 
 const FORGOTTEN_CHAT_PREFIX = 'journal.forgotten-chat:'
-export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 256
+export const ORCA_JOURNAL_DISCOVERY_PAGE_SIZE = 64
 
 export function readOrcaJournalDiscoveryRows(args: {
   dbPath: string
@@ -53,9 +54,18 @@ export function readOrcaJournalDiscoveryRows(args: {
           return []
         }
         const hasMeta = tableExists(db, 'agent_session_store_meta')
+        const hasRootChatMessageIndex = hasJournalLookupIndex(db, 'journal_items_root_chat_message')
         const forgottenFilter = hasMeta
           ? `AND NOT EXISTS (SELECT 1 FROM agent_session_store_meta m WHERE m.key = '${FORGOTTEN_CHAT_PREFIX}' || r.session_id)`
           : ''
+        // Pin the deferred covering index when present so stale sqlite_stat1 from earlier upgrades
+        // does not keep falling back to journal_items_send_place; otherwise unlock send_place.
+        const itemsSource = hasRootChatMessageIndex
+          ? 'journal_items AS i INDEXED BY journal_items_root_chat_message'
+          : 'journal_items AS i'
+        const sendPlaceFilter = hasRootChatMessageIndex
+          ? ''
+          : "AND (i.kind IS NULL OR i.kind NOT IN ('tool-call', 'diff'))"
         // Page by session_id keyset so each statement releases its WAL read snapshot between pages.
         const statement = db.prepare(`
           SELECT
@@ -76,12 +86,14 @@ export function readOrcaJournalDiscoveryRows(args: {
             AND c.epoch IS NOT NULL
             AND c.last_sequence > 0
             AND json_valid(r.record_json)
+            AND (CASE WHEN json_valid(r.record_json) THEN json_extract(r.record_json, '$.location.executionHostId') END) = ?
             ${forgottenFilter}
             AND EXISTS (
-              SELECT 1 FROM journal_items AS i
+              SELECT 1 FROM ${itemsSource}
               WHERE i.session_id = r.session_id
                 AND i.epoch = c.epoch
                 AND i.hidden = 0
+                ${sendPlaceFilter}
                 AND i.root = 1
                 AND i.kind = 'message'
                 AND i.message_role IN ('user', 'assistant')
@@ -105,7 +117,7 @@ export function readOrcaJournalDiscoveryRows(args: {
           const startedAt = performance.now()
           let page: unknown[]
           try {
-            page = statement.all(afterSessionId, pageSize)
+            page = statement.all(afterSessionId, LOCAL_EXECUTION_HOST_ID, pageSize)
           } finally {
             args.onSnapshot?.(performance.now() - startedAt)
           }
