@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type * as DeviceStoreValueCodec from '../../device-store/device-store-value-codec'
 
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
@@ -12,7 +13,7 @@ vi.mock('./kept-server-bot-store', async () => await import('./kept-server-bot-s
 
 const encCount = vi.hoisted(() => ({ n: 0 }))
 vi.mock('../../device-store/device-store-value-codec', async (orig) => {
-  const m = await orig<typeof import('../../device-store/device-store-value-codec')>()
+  const m = await orig<typeof DeviceStoreValueCodec>()
   return {
     ...m,
     encodeDeviceStoreValue: (v: unknown, l?: Parameters<typeof m.encodeDeviceStoreValue>[1]) => (
