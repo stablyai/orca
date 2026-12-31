@@ -2341,7 +2341,11 @@
     "projects": {
       "showCheckouts": "显示 {{name}} 的检出目录",
       "scripts": "脚本",
-      "overviewDescription": "选择项目以编辑仓库、密钥、钩子和工作区默认值。"
+      "overviewDescription": "选择项目以编辑仓库、密钥、钩子和工作区默认值。",
+      "checkoutsOnMachines": "{{count}} 个检出：{{machines}}",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "另外 {{count}} 台机器",
+      "thisComputer": "这台电脑"
     },
     "project": {
       "header": {
@@ -28555,7 +28559,8 @@
     "sessionType": "会话类型",
     "showAllSessions": "显示所有会话",
     "subagentSessions": "子智能体会话",
-    "taskAssigned": "已指派任务"
+    "taskAssigned": "已指派任务",
+    "childSessions_one": "{{count}} 个子会话"
   },
   "common": {
     "new": "新建",
@@ -31037,7 +31042,8 @@
       "tooLargeDetailsStep": "其中大部分是工作区详情，例如笔记和评审评论。请每次少移动一些项目，或先删除不再需要的工作区",
       "tooLargeTabsStep": "请每次少移动一些项目，或先关闭未使用的标签页并清除旧的终端历史记录",
       "tooLargeStep": "请每次少移动一些项目",
-      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口"
+      "notMainWindow": "移到 WSL 主机的操作需要在 Orca 的主窗口中开始。如果此项目在独立窗口中打开，请先将它移回主窗口",
+      "tooLargeProjects_one": "这 {{count}} 个项目的已保存状态过大，无法一次移动（{{size}}，上限为 {{limit}}）。"
     },
     "step": {
       "preparing": "准备中",
@@ -31180,7 +31186,9 @@
       "showChats_one": "显示聊天",
       "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
       "showChats_other": "显示聊天",
-      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。",
+      "autoMovedPartNoticeNext_one": "下次你离开时，Orca 会尝试移动其余 {{count}} 个项目。",
+      "unlistedWorkspaces_one": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",
@@ -37559,7 +37567,8 @@
       "woke": "暂缓结束",
       "section": "已暂缓",
       "wokeFrom": "暂缓已结束",
-      "quarterHour": "15 分钟"
+      "quarterHour": "15 分钟",
+      "forHours_one": "{{count}} 小时"
     }
   },
   "repoBaseRefPicker": {
@@ -37628,7 +37637,8 @@
       "gitTooOld": "此项目有工作区位于其 WSL 发行版内。要将它们移到 Windows 驱动器，Orca 需要 Git for Windows 2.33 或更高版本，而此电脑上的版本为 {{version}}。请更新 Git for Windows，然后重新检查",
       "onWindowsGit_other": "此项目有 {{count}} 个工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们。Orca 可以在你的 Windows 驱动器上重新创建它们。旧文件夹会保留在磁盘上；Orca 不会删除其中的任何内容",
       "driveBlocked": "Git for Windows 还无法接管你 Windows 驱动器上的这些工作区，因此无法移动任何内容：",
-      "onDrive": "这些工作区已经位于你的 Windows 驱动器上。移动时会切换到 Git for Windows：{{paths}}"
+      "onDrive": "这些工作区已经位于你的 Windows 驱动器上。移动时会切换到 Git for Windows：{{paths}}",
+      "onWindowsGit_one": "此项目有 {{count}} 个工作区位于 {{distro}} 中，Git for Windows 无法在那里使用它们。Orca 可以在你的 Windows 驱动器上重新创建它们。旧文件夹会保留在磁盘上；Orca 不会删除其中的任何内容"
     },
     "failed": "Orca 无法移动这些工作区",
     "confirm": {
@@ -37859,7 +37869,9 @@
       "copyFailed": "无法复制步骤",
       "copied": "已复制",
       "copySteps": "复制步骤",
-      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送"
+      "notSent": "{{host}} 上的 Orca 已更新，但任务未发送，请检查任务输入框下方的选项后再发送",
+      "disconnects_one": "该主机上的 Orca 会重启，已打开的 {{count}} 个终端可能会短暂断开连接",
+      "firstDisconnects_one": "{{host}} 上的 {{count}} 个终端可能会断开连接"
     },
     "alwaysStartNew": "始终从新工作区开始？",
     "alwaysStartLast": "始终从上次工作区开始？"
