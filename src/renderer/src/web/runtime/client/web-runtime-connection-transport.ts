@@ -34,6 +34,8 @@ import { errorMessage } from '../../../../../shared/errors/error-message'
 const RECONNECT_DELAYS_MS = [500, 1000, 2000, 4000, 8000, 15_000]
 const RESUME_RECONNECT_JITTER_MS = 250
 const RESUME_BURST_MS = 1_000
+const LATE_EXCHANGE_IDLE_WAIT_MS = 15_000
+const LATE_EXCHANGE_IDLE_POLL_MS = 250
 
 export class WebRuntimeConnectionTransport {
   ws: WebSocket | null = null
@@ -143,6 +145,22 @@ export class WebRuntimeConnectionTransport {
         this.handleSocketClosed(socket)
       }
     }
+    // Why wait: an exchange that ends after its deadline finds this socket live with requests in flight.
+    const onceIdle = (
+      run: () => void,
+      waitUntil = Date.now() + LATE_EXCHANGE_IDLE_WAIT_MS
+    ): void => {
+      if (
+        this.ws === socket &&
+        this.state === 'connected' &&
+        this.requestRegistry.pending.size > 0 &&
+        Date.now() < waitUntil
+      ) {
+        this.timers.arm('handshake', LATE_EXCHANGE_IDLE_POLL_MS, () => onceIdle(run, waitUntil))
+        return
+      }
+      run()
+    }
     const goLive = (): void => {
       this.timers.clear('handshake')
       this.reconnectAttempt = 0
@@ -162,6 +180,7 @@ export class WebRuntimeConnectionTransport {
             beginMigration: begin,
             call,
             reconnect: reconnect(true),
+            onceIdle,
             goLive: goLiveIfWaiting,
             // Replaces the handshake deadline, which would close this socket.
             goLiveAfter: (delayMs) => this.timers.arm('handshake', delayMs, goLiveIfWaiting)

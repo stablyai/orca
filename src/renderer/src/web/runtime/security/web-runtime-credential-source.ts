@@ -42,6 +42,8 @@ export type WebRuntimeCredentialSource = {
   deviceRevoked(deviceId: string): Promise<boolean>
   /** The host will take `replacement`; true once it is stored, so signing in with it is safe. */
   linkExchanged?(replacement: string): boolean
+  /** Another tab traded the link for a token other than `deviceToken`; the next plan signs in with it. */
+  replacedElsewhere?(deviceToken: string): boolean
   /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */
   tryV2Token?: boolean
 }

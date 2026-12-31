@@ -36,8 +36,8 @@ export type StoredWebRuntimeEnvironment = Omit<PublicKnownRuntimeEnvironment, 'e
 export type WebLinkExchange = { deviceToken: string; accepted?: true }
 
 const ENVIRONMENT_STORAGE_KEY = 'orca.web.runtimeEnvironment.v1'
-// Why its own key: a stale tab's whole-environment write must never undo an accepted exchange.
-const LINK_EXCHANGE_STORAGE_KEY = 'orca.web.pairingLinkExchange.v1'
+// Why its own keys, one pair per link: no save of an environment, and no later proposal, can undo an accepted exchange.
+const LINK_EXCHANGE_STORAGE_PREFIX = 'orca.web.pairingLinkExchange.'
 
 // Why memory: a session-only pairing's code must not outlive the page (#17399).
 let sessionEnvironment: StoredWebRuntimeEnvironment | null = null
@@ -92,7 +92,7 @@ export function saveStoredWebRuntimeEnvironment(environment: StoredWebRuntimeEnv
     sessionEnvironment = environment
     // Why: a new session pairing replaces whatever older pairing (and its code) was stored.
     window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
-    window.localStorage.removeItem(LINK_EXCHANGE_STORAGE_KEY)
+    removeStoredLinkExchanges(null)
     return
   }
   sessionEnvironment = null
@@ -101,14 +101,11 @@ export function saveStoredWebRuntimeEnvironment(environment: StoredWebRuntimeEnv
   if (stored?.id === environment.id && pairingRevision(stored) > pairingRevision(environment)) {
     return
   }
-  const exchange = readStoredLinkExchange(environment)
-  if (!exchange) {
-    // Why: a token traded for another pairing's link must not outlive that pairing.
-    window.localStorage.removeItem(LINK_EXCHANGE_STORAGE_KEY)
-  }
+  // Why: a token traded for another link must not outlive that pairing.
+  removeStoredLinkExchanges(environment)
   window.localStorage.setItem(
     ENVIRONMENT_STORAGE_KEY,
-    JSON.stringify(keepReplacedTokens(environment, stored, exchange))
+    JSON.stringify(keepReplacedTokens(environment, stored, readStoredLinkExchange(environment)))
   )
 }
 
@@ -142,79 +139,86 @@ function keepReplacedTokens(
   }
 }
 
-/** What any tab stored for this same pairing; null for every other pairing. */
-export function readStoredLinkExchange(
-  environment: Pick<StoredWebRuntimeEnvironment, 'id' | 'pairingRevision' | 'createdAt'>
-): WebLinkExchange | null {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(LINK_EXCHANGE_STORAGE_KEY) ?? 'null')
-    if (
-      parsed?.environmentId !== environment.id ||
-      parsed.pairingRevision !== pairingRevision(environment) ||
-      typeof parsed.deviceToken !== 'string' ||
-      !parsed.deviceToken
-    ) {
-      return null
-    }
-    return {
-      deviceToken: parsed.deviceToken,
-      ...(parsed.accepted === true ? { accepted: true as const } : {})
-    }
-  } catch {
+type LinkIdentity = Pick<StoredWebRuntimeEnvironment, 'pairedDeviceId' | 'endpoints'>
+
+// Why the host's device, not the environment: every tab that opened one link shares its record, whatever it saved.
+function linkExchangeKeys(environment: LinkIdentity): { accepted: string; pending: string } | null {
+  const hostKey = environment.endpoints[0]?.publicKeyB64
+  if (!environment.pairedDeviceId || !hostKey) {
     return null
+  }
+  const link = `${hostKey}:${environment.pairedDeviceId}`
+  return {
+    accepted: `${LINK_EXCHANGE_STORAGE_PREFIX}accepted:${link}`,
+    pending: `${LINK_EXCHANGE_STORAGE_PREFIX}pending:${link}`
   }
 }
 
+/** What any tab stored for the link this environment was paired with. */
+export function readStoredLinkExchange(environment: LinkIdentity): WebLinkExchange | null {
+  const keys = linkExchangeKeys(environment)
+  if (!keys) {
+    return null
+  }
+  const accepted = window.localStorage.getItem(keys.accepted)
+  if (accepted) {
+    return { deviceToken: accepted, accepted: true }
+  }
+  const pending = window.localStorage.getItem(keys.pending)
+  return pending ? { deviceToken: pending } : null
+}
+
 /** Once accepted, the environment stores the new token in place of the link's. */
-export function saveStoredLinkExchange(
-  environment: StoredWebRuntimeEnvironment,
-  exchange: WebLinkExchange
-): void {
-  const stored = readStoredPairing(environment)
-  // Why: an old tab must not replace the record of the pairing that replaced its own.
-  if (!stored) {
+export function saveStoredLinkExchange(environment: LinkIdentity, exchange: WebLinkExchange): void {
+  const keys = linkExchangeKeys(environment)
+  if (!keys) {
     return
   }
-  window.localStorage.setItem(
-    LINK_EXCHANGE_STORAGE_KEY,
-    JSON.stringify({
-      environmentId: stored.id,
-      pairingRevision: pairingRevision(stored),
-      ...exchange
-    })
-  )
-  if (exchange.accepted) {
+  if (!exchange.accepted) {
+    window.localStorage.setItem(keys.pending, exchange.deviceToken)
+    return
+  }
+  window.localStorage.setItem(keys.accepted, exchange.deviceToken)
+  window.localStorage.removeItem(keys.pending)
+  const stored = readStoredWebRuntimeEnvironment()
+  if (stored && linkExchangeKeys(stored)?.accepted === keys.accepted) {
     saveStoredWebRuntimeEnvironment(stored)
   }
 }
 
-function readStoredPairing(
-  environment: StoredWebRuntimeEnvironment
-): StoredWebRuntimeEnvironment | null {
-  const stored = readStoredWebRuntimeEnvironment()
-  return stored?.id === environment.id && pairingRevision(stored) === pairingRevision(environment)
-    ? stored
-    : null
+/** Removes every link's records except those of `keep`. */
+function removeStoredLinkExchanges(keep: LinkIdentity | null): void {
+  const kept = keep ? linkExchangeKeys(keep) : null
+  for (let index = window.localStorage.length - 1; index >= 0; index -= 1) {
+    const key = window.localStorage.key(index)
+    if (
+      key?.startsWith(LINK_EXCHANGE_STORAGE_PREFIX) &&
+      key !== kept?.accepted &&
+      key !== kept?.pending
+    ) {
+      window.localStorage.removeItem(key)
+    }
+  }
 }
 
 // A background reply from an old tab must never select its server again.
 // Explicit pairing still uses saveStoredWebRuntimeEnvironment directly.
 function persistCurrentPairingUpdate(next: StoredWebRuntimeEnvironment): void {
-  if (readStoredPairing(next)) {
-    saveStoredWebRuntimeEnvironment(next)
+  const stored = readStoredWebRuntimeEnvironment()
+  if (!stored || stored.id !== next.id || pairingRevision(stored) !== pairingRevision(next)) {
+    return
   }
+  saveStoredWebRuntimeEnvironment(next)
 }
 
-function pairingRevision(
-  environment: Pick<StoredWebRuntimeEnvironment, 'pairingRevision' | 'createdAt'>
-): number {
+function pairingRevision(environment: StoredWebRuntimeEnvironment): number {
   return environment.pairingRevision ?? environment.createdAt
 }
 
 export function clearStoredWebRuntimeEnvironment(): void {
   sessionEnvironment = null
   window.localStorage.removeItem(ENVIRONMENT_STORAGE_KEY)
-  window.localStorage.removeItem(LINK_EXCHANGE_STORAGE_KEY)
+  removeStoredLinkExchanges(null)
 }
 
 export function createStoredWebRuntimeEnvironment(args: {

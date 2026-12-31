@@ -74,7 +74,7 @@ export type DeviceEntry = {
   exchangeTokenHash?: string
   // First sign-in with a ticket; exchange is offered only shortly after it.
   ticketFirstSeenAt?: number
-  // A plain-http browser re-registers a session-only key from this link on each page load.
+  // A browser that cannot keep its key re-registers a session-only key from this link on each page load.
   servesSessionBrowsers?: true
   // Minted by `orca pair` in a terminal this paired client opened; revoking that client revokes this.
   createdByDeviceId?: string

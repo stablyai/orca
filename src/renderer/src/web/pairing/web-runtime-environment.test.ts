@@ -38,7 +38,11 @@ beforeEach(() => {
     localStorage: {
       getItem: (key: string) => map.get(key) ?? null,
       setItem: (key: string, value: string) => map.set(key, value),
-      removeItem: (key: string) => map.delete(key)
+      removeItem: (key: string) => map.delete(key),
+      key: (index: number) => Array.from(map.keys())[index] ?? null,
+      get length() {
+        return map.size
+      }
     }
   })
 })
@@ -67,18 +71,16 @@ it('keeps the new pairing when the old tab finishes device key migration', () =>
 })
 
 // The host already retired the link, so signing in with it again would lock this browser out.
-it('keeps the token traded for a link when an old tab saves late', () => {
-  const paired = env('paired')
+it('keeps the token traded for a link whatever is saved for that link afterwards', () => {
+  const paired = { ...env('paired'), pairedDeviceId: 'device' }
   save(paired)
   exchanged(paired, { deviceToken: 'own', accepted: true })
-  save(paired)
+  exchanged(paired, { deviceToken: 'late proposal' })
   update(paired, 'late')
+  // A second tab that opened the same link saves it again under a newer revision.
+  save({ ...paired, pairingRevision: 2 })
   expect(read()?.endpoints[0]?.deviceToken).toBe('own')
   expect(exchange(paired)).toEqual({ deviceToken: 'own', accepted: true })
-  const rePaired = { ...paired, pairingRevision: 2 }
-  save(rePaired)
-  expect(read()?.endpoints[0]?.deviceToken).toBe('fixture')
-  expect(exchange(rePaired)).toBeNull()
 })
 
 it('does not resurrect a forgotten pairing on a late reply', () => {

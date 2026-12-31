@@ -136,6 +136,8 @@ export class WebRuntimeConnectionAuth {
     beginMigration: () => void
     call: (method: string, params?: unknown) => Promise<RuntimeRpcResponse<unknown>>
     reconnect: () => void
+    /** Runs at once unless this socket is live with requests in flight; then when they end, or after a bound. */
+    onceIdle: (run: () => void) => void
     /** No-op unless this socket is still waiting to go live. */
     goLive: () => void
     goLiveAfter: (delayMs: number) => void
@@ -145,11 +147,24 @@ export class WebRuntimeConnectionAuth {
       args.beginMigration()
       // Why its own deadline: the link already signed in, so a slow exchange must not close or hold the socket.
       args.goLiveAfter(LINK_EXCHANGE_DEADLINE_MS)
-      void exchangeWebPairingLink({
-        replacement: plan.replacement,
-        source: this.credential,
-        call: args.call
-      }).then((outcome) => (outcome === 'exchanged' ? args.reconnect() : args.goLive()))
+      const { replacement } = plan
+      void exchangeWebPairingLink({ replacement, source: this.credential, call: args.call }).then(
+        (accepted) => {
+          if (!accepted) {
+            args.goLive()
+            return
+          }
+          // Why stored only now: the host closes this socket once any dial signs in with the stored token.
+          args.onceIdle(() => {
+            if (this.credential.linkExchanged?.(replacement)) {
+              args.reconnect()
+              return
+            }
+            this.credential.migrationUnavailable()
+            args.goLive()
+          })
+        }
+      )
       return true
     }
     if (plan?.kind !== 'migrate') {
@@ -173,6 +188,13 @@ export class WebRuntimeConnectionAuth {
       reply.errorCode === 'bad_auth' &&
       this.tokenFraming.sentTokenOverV2 &&
       this.tokenFraming.noteV2Refused()
+    ) {
+      return { kind: 'retry' }
+    }
+    // Why once at most: the redial signs in with the stored token, which then equals the refused one.
+    if (
+      this.plan?.kind === 'legacy-token' &&
+      this.credential.replacedElsewhere?.(this.plan.deviceToken)
     ) {
       return { kind: 'retry' }
     }

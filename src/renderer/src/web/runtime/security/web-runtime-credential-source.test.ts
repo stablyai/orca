@@ -1,6 +1,8 @@
 import { webcrypto } from 'node:crypto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { WebLinkExchange } from '../../pairing/web-runtime-environment'
 import { createMemoryWebDeviceKeyStore, type WebDeviceKeyStore } from './web-device-key-store'
+import { linkExchangeCredentialSource } from './web-link-exchange'
 import {
   createWebRuntimeCredentialSource,
   withWebRuntimeAuthPlan,
@@ -76,4 +78,19 @@ describe('a migrated pairing whose code is already forgotten', () => {
     }
     expect(await openWith(sourceFor({ store, ...pairing }))).toBe('retry-later')
   })
+})
+
+// The host retired the link for this token, so a dial with the link would end this page's access.
+it('keeps a traded token when pairing another link in another tab removes its record', () => {
+  let stored: WebLinkExchange | null = null
+  const source = linkExchangeCredentialSource({
+    linkToken: 'link',
+    read: () => stored,
+    save: (exchange) => {
+      stored = exchange
+    }
+  })
+  expect(source.linkExchanged?.('own')).toBe(true)
+  stored = null
+  expect(source.nextPlan(true)).toEqual({ kind: 'legacy-token', deviceToken: 'own' })
 })
