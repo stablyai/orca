@@ -33,7 +33,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
           'DEFAULT_RATE = 0.1\n\ndef discount(total): return total * DEFAULT_RATE',
         '/repo/discount.py': 'REDUCED_RATE = 0.15'
       }
-      const resolve = () =>
+      const resolve = (moduleFile = 'discount.py') =>
         resolveSymbolDefinitions(
           {
             worktreePath: '/repo',
@@ -48,7 +48,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
             disableWorkspaceSearch: true
           },
           {
-            listDir: async () => [{ name: 'discount.py', isDirectory: false }],
+            listDir: async () => [{ name: moduleFile, isDirectory: false }],
             pathsExist: async (paths) => paths.map((path) => path in files),
             readFile: async (path) => (files[path] ? { content: files[path] } : null),
             searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
@@ -66,6 +66,10 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       clearDefinitionResolutionCache()
       files['/repo/__init__.py'] = 'def helper():\n    from .legacy import discount'
       expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+
+      // A case-insensitive stat can still see discount.py when only Discount.py exists.
+      clearDefinitionResolutionCache()
+      expect(await resolve('Discount.py')).toEqual([])
 
       // A stub alone must not shadow the real source module.
       clearDefinitionResolutionCache()
@@ -365,6 +369,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/other.py': 'def open_report(): pass\n'
     }
     const host: DefinitionSearchHost = {
+      listDir: async (dir) =>
+        dir === '/repo/tools' ? [{ name: 'formatters.py', isDirectory: false }] : [],
       searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
       readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null),
       pathsExist: async (paths) => paths.map((path) => path in files)

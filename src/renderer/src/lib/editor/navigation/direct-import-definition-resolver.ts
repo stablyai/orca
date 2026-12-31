@@ -202,12 +202,18 @@ export async function resolveDirectImportDefinitions(
       const subSpecifier = localImport.specifier.endsWith('.')
         ? `${localImport.specifier}${localImport.importedName}`
         : `${localImport.specifier}.${localImport.importedName}`
-      const subTarget = await resolveSpecifierFrom(relativePath, subSpecifier)
-      if (signal?.aborted) {
-        return []
-      }
-      if (subTarget) {
-        return [toModuleStartTarget(subTarget)]
+      const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+        relativePath,
+        subSpecifier,
+        'python'
+      ).filter((path) => /\.pyi?$/.test(path))
+      const submodules = await resolvePythonFromImport(
+        { candidates: [], importedName: localImport.importedName, pythonSubmoduleCandidates },
+        params,
+        null
+      )
+      if (signal?.aborted || submodules.length > 0) {
+        return submodules
       }
     }
   }
