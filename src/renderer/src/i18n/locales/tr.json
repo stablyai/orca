@@ -4852,15 +4852,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Dosyadan…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
-              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Dosyadan…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
               "undecryptableKeyring_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyring_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "secretToolMissing": "secret-tool yüklü olmadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. libsecret-tools paketini (veya dağıtımınızdaki eşdeğerini) yükleyip tekrar içe aktarın.",
               "cookieKeyLocked": "Sistem anahtarlığına erişim kilitli olduğu veya reddedildiği için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Oturum açma anahtarlığınızın kilidini açın, istenirse erişime izin verin ve tekrar içe aktarın.",
-              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Dosyadan…” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
+              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Dışa aktarılan dosya” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
               "otherUndecryptableCookies_one": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "otherUndecryptableCookies_other": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "undecryptableUnknown_one": "{{value0}} çerez çözülemedi ve atlandı. Kaynak tarayıcıyı tamamen kapatıp içe aktarmayı tekrar deneyin.",
@@ -7424,7 +7424,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk alanı analizi",
             "ae20d0ffc2": "Kapat",
-            "38c282a2c4": "Analizör buradan doğrudan açılır. Daha sonra sol alttaki araç kutusu menüsünden Alan Analizörü'nü seçerek de açabilirsiniz."
+            "38c282a2c4": "Analizör buradan doğrudan açılır. Daha sonra durum çubuğundan da açabilirsiniz: Kaynak Yöneticisi > Temizlik > Alan."
           },
           "zcode": {
             "missing": {
@@ -11207,7 +11207,7 @@
         "AppearancePane": {
           "b707773a0d": "Pencereyi kapattığınızda Orca tepside çalışmaya devam eder. Linux'ta tepsi algılanmazsa Orca küçültülür.",
           "0cd9b8228f": "Dock'ta ve pencere değiştiricide görünür.",
-          "61d842eca0": "Orca Mobile, kenar çubuğundan gizlendiğinde Araç kutusunda kalır.",
+          "61d842eca0": "Orca Mobile, kenar çubuğundan gizlendiğinde Ayarlar > Mobil bölümünde kalır.",
           "dc29f3cc0d": "Kenar Çubuğu",
           "ef89200c1f": "bir terminal bölmesinde değilken.",
           "fd89b5487c": "Açık",
@@ -11624,7 +11624,7 @@
           "3f6892f307": "Açık",
           "5195f0b9ef": "Zengin düzenleyicide yazım hatalarını ve önerilerini gösterin.",
           "9b18de6eea": "Yatay kaydırma gerektirmek yerine dosya düzenleyicilerinde uzun satırları kaydırın.",
-          "collapseUnchangedDescription": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. Tüm değişiklikleri görüntüle, değişmeyen satırları her zaman daraltır.",
+          "collapseUnchangedDescription": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. “Tümünü görüntüle”, değişmeyen satırları her zaman daraltır.",
           "a37865966c": "Dosyaları otomatik kaydet",
           "8b3f8e6b83": "Markdown İnceleme Notları",
           "89ba15b474": "Otomatik Kaydetme Gecikmesi",
@@ -13920,7 +13920,7 @@
             "4497e2e2bb": "Zengin düzenleyicide yazım hatalarını ve önerilerini gösterin.",
             "005be5c699": "Dosya düzenleyicilerinde yatay kaydırma gerektirmek yerine uzun satırları kaydırın.",
             "editorFontFamilyDesc": "Düzenleyiciler, fark görünümleri ve Markdown kodu için geçerlidir. Terminal yazı tipini kullanmak için boş bırakın.",
-            "collapseUnchangedDesc": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. Tüm değişiklikleri görüntüle, değişmeyen satırları her zaman daraltır.",
+            "collapseUnchangedDesc": "Değişiklikleri çevrelerindeki satırlarla gösterin. Gizli satırları gerektiğinde genişletin. “Tümünü görüntüle”, değişmeyen satırları her zaman daraltır.",
             "collapseUnchangedKw": "daralt",
             "hideUnchangedKw": "değişmeyeni gizle",
             "foldKw": "katla",
@@ -21488,7 +21488,7 @@
             "756bfc25c9": "Aç",
             "09a9489aa5": "Göster",
             "2a4c4b8e1f": "Kopyala",
-            "fileUrlUnsupported": "Bu tarayıcı sekmesi yerel dosyaları açamaz. Bunun yerine dosyada \"Önizlemeyi Yana Aç\" seçeneğini kullanın.",
+            "fileUrlUnsupported": "Bu tarayıcı sekmesi yerel dosyaları açamaz. Bunun yerine dosyada \"Orca Browser'da Aç\" seçeneğini kullanın.",
             "addToDictionary": "Sözlüğe ekle",
             "undo": "Geri al",
             "redo": "Yinele",
@@ -28217,7 +28217,7 @@
         "agentCannotGenerateBranchName": "\"{{agent}}\" ajanı Kaynak Kontrolü AI branch adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateChatName": "\"{{agent}}\" ajanı sohbet adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "noModelForAgent": "{{label}} için kullanılabilir model yok.",
-        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git → Yapay Zekâ Destekli Commit Mesajları bölümünde bir komut ekleyin.",
+        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git ve inceleme → Kaynak Kontrolü AI varsayılanları bölümünde bir komut ekleyin.",
         "planAgentUnsupported": "\"{{agent}}\" ajanı yapay zekâ destekli commit mesajlarını desteklemiyor.",
         "planModelUnavailable": "\"{{model}}\" modeli {{label}} için kullanılamıyor.",
         "planModelWithoutThinking": "\"{{model}}\" modeli düşünme çabası düzeyini desteklemiyor.",
@@ -28385,9 +28385,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Bu ana makinedeki gerekli gizli bilgiler kontrol edilemedi",
-      "missingTitle": "{{count}} gerekli gizli bilgi bağlanmamış",
-      "failedTitle": "{{count}} gerekli gizli bilgi çözümlenemedi",
-      "attentionTitle": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "missingTitle_one": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "missingTitle_other": "{{count}} gerekli gizli bilgi bağlanmamış",
+      "failedTitle_one": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "failedTitle_other": "{{count}} gerekli gizli bilgi çözümlenemedi",
+      "attentionTitle_one": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
+      "attentionTitle_other": "{{count}} gerekli gizli bilgi dikkat gerektiriyor",
       "configure": "Yapılandır"
     }
   },
@@ -30653,14 +30656,14 @@
       "selfPairingCode": "Bu eşleştirme kodu bu Orca örneğinin kendisi içindir. Kodu diğer bilgisayarda oluşturun.",
       "managedDeployment": "Orca bu sunucuyu sizin için bir SSH sunucusunda çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. Hizmetten çıkarmak için `orca environment stop --environment <name> --yes` komutunu çalıştırın ya da Ayarlar > SSH sunucularınızda Orca bölümünü kullanın; SSH sunucusu artık yoksa `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
       "wslHostDeployment": "Orca bu sunucuyu sizin için bir WSL dağıtımında çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. WSL ana makinesini Orca'da kaldırın ya da dağıtımıyla iletişim kurmadan kaldırmak için `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
-      "sshAccessChangePending": "Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden yeniden deneyin veya iptal edin.",
-      "sshAccessLinked": "Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden bu sunucunun SSH erişimi bağlantısını kaldırın.",
+      "sshAccessChangePending": "Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden yeniden deneyin veya iptal edin.",
+      "sshAccessLinked": "Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden bu sunucunun menüsünü açın, \"SSH bağlantı yolu…\" öğesini, ardından \"SSH kullanmayı bırak\" öğesini seçin.",
       "alreadyPairedCloudWorkspace": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Devam ettirildiğinde sunucuyu yeniden eşleştiren bir bulut çalışma alanına ait.",
       "alreadyPairedCloudIdentity": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bulut çalışma alanının sunucusu bu sunucunun kimliğini yeniden kullandığı için kaydedilmedi.",
       "alreadyPairedWslHost": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Orca bu sunucuyu bir WSL ana makinesi olarak yönetir; bu nedenle eşleştirmesi burada değiştirilemez.",
       "alreadyPairedManagedDeployment": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Orca bu sunucuyu sizin için bir SSH sunucusunda çalıştırır; eşleştirmesi burada değiştirilemez veya kaldırılamaz. Hizmetten çıkarmak için `orca environment stop --environment <name> --yes` komutunu çalıştırın ya da Ayarlar > SSH sunucularınızda Orca bölümünü kullanın; SSH sunucusu artık yoksa `orca environment forget --environment <name> --yes` komutunu çalıştırın.",
-      "alreadyPairedSshAccessChangePending": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden yeniden deneyin veya iptal edin.",
-      "alreadyPairedSshAccessLinked": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları > Eşleştirilmiş sunucular için SSH erişimi bölümünden bu sunucunun SSH erişimi bağlantısını kaldırın.",
+      "alreadyPairedSshAccessChangePending": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bu sunucunun SSH erişimi değişikliği tamamlanamadı. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden yeniden deneyin veya iptal edin.",
+      "alreadyPairedSshAccessLinked": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Eşleştirmesini değiştirmeden veya sunucuyu kaldırmadan önce Ayarlar > Uzak Orca Sunucuları bölümünden bu sunucunun menüsünü açın, \"SSH bağlantı yolu…\" öğesini, ardından \"SSH kullanmayı bırak\" öğesini seçin.",
       "alreadyPairedAddAgain": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş. Bağlantısını güncellemek için Ayarlar > Uzak Orca Sunucuları bölümünden yeniden ekleyin.",
       "alreadyPairedUnreadable": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş, ancak sunucunun kayıtlı ayarları Orca'nın bu sürümünde okunamıyor.",
       "nameTaken": "\"{{name}}\" adlı bir sunucu zaten var.",
@@ -34182,7 +34185,7 @@
       "groupBotGone": "Seçilen bir bot artık kullanılamıyor.",
       "groupLocalOnly": "Gruplar şu an yalnızca bu yerel ana bilgisayardaki botları destekliyor.",
       "groupChanged": "Grup değişti. Bu iletişim kutusunu yeniden açıp tekrar deneyin.",
-      "groupReplierGone": "Oda yanıtları bölümünde mevcut bir üye seçin.",
+      "groupReplierGone": "“Yanıtlar:” bölümünde mevcut bir üye seçin.",
       "groupEmptyBeforeThread": "Tüm botlar bu gruptan ayrıldı. Bir ileti dizisi başlatmadan önce bir bot ekleyin.",
       "groupNeedsLocalBot": "Bu grubun bu bilgisayarda en az bir bota ihtiyacı var.",
       "groupNameTaken": "{{name}} zaten bu grupta. Bahsetmelerin karışmaması için üyelerin farklı adları olmalı.",
@@ -35527,11 +35530,11 @@
       "connection": {
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
-        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantıyı kesin.",
+        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Botlar › Discord bölümünden bağlantıyı kesin.",
         "removeTeammateNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir.",
         "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Orca, {{server}} sunucusunun hesabınızla bağlantısını keser ve başka bir Orca hesabı hâlâ kullanıyorsa Discord'da kalır.",
         "removeConfirm": "Kaldır",
-        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
+        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Botlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
         "finishSetup": "Kurulumu tamamla",
         "unlinked": "{{server}} sunucusunda yanıt vermek için Discord hesabınızı bağlayın.",
         "notInstalled": "Orca, {{server}} sunucusunda yüklü değil.",
@@ -35565,7 +35568,7 @@
         "yourDefaultHere": "Bu sunucudaki varsayılanınız",
         "serverDefaultLabel": "{{server}} sunucusundaki varsayılanınız",
         "linkFromApp": "Discord'u {{host}} ile eşleştirilmiş bir bilgisayardaki Orca'dan bağlayın.",
-        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Hesaplar › Bağlı hesaplar bölümünden Discord'u ekleyin."
+        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Orca Hesabı › Bağlı hesaplar bölümünden Discord'u ekleyin."
       },
       "signOut": {
         "title": "Discord'da @{{username}} oturumu kapatılsın mı?",
@@ -36358,12 +36361,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",
-    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > SSH bölümünden değiştirebilirsiniz.",
+    "description": "Bu SSH sunucusundaki ajanlar, sunucunun çalışma alanlarındaki Orca tarayıcı sekmelerini açıp kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bunu Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden değiştirebilirsiniz.",
     "stop": "Durdur",
     "disallow": "İzin verme",
     "stopped": "{{host}}, Orca yeniden başlatılana kadar tarayıcı sekmelerini kontrol etmeyecek.",
-    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > SSH bölümünden yeniden açabilirsiniz.",
-    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > SSH bölümünden kapatın."
+    "disallowed": "{{host}} artık tarayıcı sekmelerini kontrol edemez. Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden yeniden açabilirsiniz.",
+    "failed": "{{host}} durdurulamadı. Tarayıcı kontrolünü Ayarlar > Uzak ana makineler > SSH Sunucuları bölümünden kapatın."
   },
   "macosUpdateRequirement": {
     "title": "Orca güncellemeleri artık macOS {{macos}} gerektiriyor",

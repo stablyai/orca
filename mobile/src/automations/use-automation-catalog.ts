@@ -29,9 +29,10 @@ import {
   automationUpdateRefusal
 } from './automation-error'
 import { useRowsWithPausedBots } from './use-paused-automation-bots'
+import { automationCatalogStorage } from './automation-catalog-storage'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-type AutomationCatalog = {
+export type AutomationCatalog = {
   rows: MobileAutomationRow[]
   capabilities: readonly string[]
   // The connection the rows were read on.
@@ -60,7 +61,7 @@ async function readAutomationCatalog(
 }
 
 const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
-  family: 'automation.list',
+  ...automationCatalogStorage,
   fetch: (client) => readAutomationCatalog(client),
   // Mounts revalidate: events missed while no screen held the router never marked it stale.
   staleTime: 0,
@@ -311,8 +312,9 @@ export function useStartOnAutomation(
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
 ): boolean {
-  // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
-  const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  // A list from an earlier visit or launch may predate the automation, so only a read since this opened settles it.
+  const [openedAt] = useState(() => Date.now())
+  const ask = useRef(automationId ? { id: automationId, after: openedAt } : null)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
@@ -320,7 +322,7 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    if (found || catalog.revision >= pending.after) {
       ask.current = null
       if (found) {
         open(found)

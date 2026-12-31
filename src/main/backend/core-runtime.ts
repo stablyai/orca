@@ -52,7 +52,11 @@ export type BackendCoreHost = {
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): (runtime: OrcaRuntimeService) => void
   desktopPairing?: typeof desktopPairing
-  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
+  startDesktopConnections?(
+    runtime: OrcaRuntimeService,
+    store: Store,
+    connectorLifetime: AbortSignal
+  ): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
@@ -61,6 +65,11 @@ export type BackendCoreHost = {
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
   getAutomationTelemetryTick?(): (() => unknown) | undefined
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
