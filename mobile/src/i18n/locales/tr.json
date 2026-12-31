@@ -145,7 +145,8 @@
     },
     "resume": {
       "hostConnectionChanged": "Cihaz bağlantısı değişti. İleti dizisini sürdürmeyi yeniden deneyin.",
-      "metadataFailed": "Çalışma alanı meta verileri yüklenemedi."
+      "metadataFailed": "Çalışma alanı meta verileri yüklenemedi.",
+      "oldFolder": "Bu ileti dizisi {{folder}} içinde çalıştı ve çalışma alanı o zamandan beri taşınmış olabilir. Sürdürmek için bilgisayarınızdaki Orca’yı kullanın."
     },
     "interrupted": {
       "failed": "Kesintiye uğrayan sohbetler sürdürülemedi.",
@@ -4310,6 +4311,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} hesabı kaldırıldı",
+      "removedDetail": "Bu terminalin konuşması da onunla birlikte silindi.",
+      "unreadable": "{{agent}} hesabı okunamadı",
+      "tryAgain": "Tekrar dene"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Klavyeyi gizle",
       "sendKey": "{{label}} gönder",
@@ -5176,7 +5183,7 @@
       "tapToFocusPane": "{{title}}, odaklamak için dokunun"
     },
     "structuredOpen": {
-      "worktreeDeleted": "Çalışma ağacı silindi.",
+      "worktreeDeleted": "Worktree silindi.",
       "projectRemoved": "Proje Orca’dan kaldırıldı.",
       "folderWorkspaceRemoved": "Klasör çalışma alanı kaldırıldı.",
       "goneGeneric": "Ajanın sohbeti artık bu sunucuda olmadığı için burada yeniden açılamıyor.",
@@ -6842,7 +6849,7 @@
       "existingHint": "Yeni commitler bu branch'e eklenir.",
       "newHint": "Yeni bir yerel branch oluştur",
       "newName": "Yeni branch adı",
-      "title": "Bu çalışma ağacı için branch"
+      "title": "Bu worktree için branch"
     },
     "activity": {
       "permission": "İzin gerekiyor"
@@ -10927,6 +10934,15 @@
   },
   "whatsNew": {
     "title": "Yenilikler",
-    "page": "Sayfa {{number}}/{{count}}"
+    "page": "Sayfa {{number}}/{{count}}",
+    "threads": {
+      "listTitle": "İleti dizileri artık telefonunuzda",
+      "listBody": "Tüm bilgisayarlardaki tüm sohbetler tek listede. Sizi bekleyenler en üstte.",
+      "doneTitle": "Bitirdiğinizde kaydırın",
+      "doneBody": "Bir ileti dizisini tamamlandı olarak işaretlemek ve sekmesini kapatmak için sola kaydırın. Bunun üzerinde deneyin.",
+      "snoozeTitle": "Sonrası için erteleyin",
+      "snoozeBody": "Seçtiğiniz saatte, size ihtiyaç duyarsa daha erken döner.",
+      "open": "İleti dizilerini aç"
+    }
   }
 }

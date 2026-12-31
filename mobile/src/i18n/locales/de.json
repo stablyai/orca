@@ -217,7 +217,8 @@
     },
     "resume": {
       "hostConnectionChanged": "Die Host-Verbindung hat sich geändert. Fortsetzen erneut versuchen.",
-      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden."
+      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden.",
+      "oldFolder": "Dieser Thread lief in {{folder}}, und sein Arbeitsbereich ist seitdem möglicherweise umgezogen. Um ihn fortzusetzen, nutze Orca auf deinem Computer."
     },
     "interrupted": {
       "failed": "Die unterbrochenen Chats konnten nicht fortgesetzt werden.",
@@ -4382,6 +4383,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}}-Konto entfernt",
+      "removedDetail": "Die Unterhaltung dieses Terminals wurde mit ihm gelöscht.",
+      "unreadable": "Das {{agent}}-Konto konnte nicht gelesen werden",
+      "tryAgain": "Erneut versuchen"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Tastatur ausblenden",
       "sendKey": "{{label}} senden",
@@ -10927,6 +10934,15 @@
   },
   "whatsNew": {
     "title": "Neuigkeiten",
-    "page": "Seite {{number}} von {{count}}"
+    "page": "Seite {{number}} von {{count}}",
+    "threads": {
+      "listTitle": "Threads, jetzt auf deinem Handy",
+      "listBody": "Alle Chats von allen Computern in einer Liste. Was dich braucht, steht oben.",
+      "doneTitle": "Wische, wenn du fertig bist",
+      "doneBody": "Wische einen Thread nach links, um ihn als erledigt zu markieren und seinen Tab zu schließen. Probier es hier aus.",
+      "snoozeTitle": "Für später zurückstellen",
+      "snoozeBody": "Er kommt zur gewählten Zeit zurück oder früher, wenn er dich braucht.",
+      "open": "Threads öffnen"
+    }
   }
 }

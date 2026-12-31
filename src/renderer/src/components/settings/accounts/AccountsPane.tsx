@@ -37,6 +37,7 @@ import { createAccountsPaneRunners, createRetryTarget } from './accounts-pane-ac
 import { renderAccountsLocationSection } from './scope/accounts-pane-location-section'
 import { isSystemDefaultActive } from './scope/system-default-lanes'
 import { renderClaudeAccountsSection } from './claude/accounts-pane-claude-section'
+import { useCodexPendingLoginUrl } from './codex/use-codex-pending-login-url'
 import { renderCodexAccountsSection } from './codex/accounts-pane-codex-section'
 import { renderGeminiAccountsSection } from './providers/accounts-pane-gemini-section'
 import { renderOpenCodeAccountsSection } from './providers/accounts-pane-opencode-section'
@@ -277,6 +278,7 @@ export function AccountsPane({
     runClaudeAccountAction,
     codexAccounts,
     codexAction,
+    codexLoginUrl: useCodexPendingLoginUrl(!isRemoteAccountScope),
     visibleCodexAccounts,
     systemCodexActive:
       roster.codexAccountsLoaded &&

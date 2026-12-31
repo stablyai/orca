@@ -26,6 +26,7 @@ import type {
 import { pickQuickWorkspaceAgent } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
@@ -120,6 +121,7 @@ export function useComposerQuickAgent(
     choicePending
   )
   const projectId = noProject.active ? null : cardProps.selectedProjectId
+  const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
   const hostId = agentRows?.target.workspace.executionHostId
   const repoId = agentRows?.target.workspace.repoId
   const original = quickAgentPick?.target
@@ -169,6 +171,10 @@ export function useComposerQuickAgent(
       return undefined
     }
     const { agent, surface, draft, launch } = quickAgentPick
+    // A VM has no host to compare yet; provisioning checks whether it can open the picked surface.
+    if (startsVm && !target) {
+      return { agent, surface }
+    }
     if (!target || (!pickIsForTarget && !pickIsForHost)) {
       return { agent }
     }
@@ -191,7 +197,7 @@ export function useComposerQuickAgent(
       draft: pickIsForTarget ? draft : pickerDraftForOtherProject(draft),
       launch: pickIsForTarget ? inputs : pickerInputsForOtherProject(inputs)
     }
-  }, [quickAgentPick, target, pickIsForTarget, pickIsForHost])
+  }, [quickAgentPick, startsVm, target, pickIsForTarget, pickIsForHost])
   const activePick = scopedPick?.agent === quickAgent ? scopedPick : undefined
   // A pick from another host drops its surface, but a custom agent only runs as a chat.
   const quickAgentSurface =
@@ -200,6 +206,12 @@ export function useComposerQuickAgent(
   const readPickerInputs = useCallback(
     (): ReturnType<typeof quickWorkspacePickerInputs> => activePick?.launch ?? {},
     [activePick]
+  )
+  const { choice } = launchSelection
+  const rememberPick = useCallback(
+    (chatModel: string | undefined) =>
+      rememberNewChatPick(choice, activePick?.launch?.launchInputs, chatModel),
+    [activePick, choice]
   )
 
   const handleQuickAgentChange = useCallback(
@@ -246,6 +258,7 @@ export function useComposerQuickAgent(
     chipAgentIds,
     pickerDraft: activePick?.draft,
     readPickerInputs,
+    rememberPick,
     launchSelection,
     handleQuickAgentChange,
     agentSurfaceRows: agentRows

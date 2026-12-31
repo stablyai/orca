@@ -13,7 +13,7 @@ import {
   assertOwnedHostCodexManagedHomePath,
   isMissingManagedCodexHome,
   MISSING_MANAGED_HOME_MESSAGE,
-  readOwnedHostCodexManagedHome
+  readHostCodexManagedHomeVerdict
 } from './host-codex-managed-home-ownership'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
@@ -83,8 +83,8 @@ export class CodexManagedHomePath {
     return answer.trim() === 'absent'
   }
 
-  readHostOwnership(candidatePath: string, expectedAccountId: string): Promise<string | null> {
-    return readOwnedHostCodexManagedHome({
+  readHostVerdict(candidatePath: string, expectedAccountId: string) {
+    return readHostCodexManagedHomeVerdict({
       candidatePath,
       managedAccountsRoot: join(getAppEnvironment().getPath('userData'), 'codex-accounts'),
       systemCodexHomePath: getSystemCodexHomePath(),
