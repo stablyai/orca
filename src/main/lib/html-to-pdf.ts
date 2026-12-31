@@ -31,6 +31,8 @@ const A4_WIDTH_IN = 8.27
 const A4_HEIGHT_IN = 11.69
 const PAGE_MARGIN_IN = 0.75
 const PDF_MAX_PAGE_HEIGHT_IN = 200
+// The first fit plus four corrections, enough for 200 columns.
+const MAX_TABLE_FIT_ROUNDS = 5
 
 // Printing shrinks an overflowing document only so far, then drops what is still past the page edge.
 const FIT_WIDE_TABLES_SCRIPT = `
@@ -44,15 +46,34 @@ const FIT_WIDE_TABLES_SCRIPT = `
     .map((table) => {
       const { paddingLeft, paddingRight } = getComputedStyle(table.parentElement)
       const room = table.parentElement.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
-      return { table, room, width: table.getBoundingClientRect().width }
+      return { table, room, width: table.getBoundingClientRect().width, zoom: 1 }
     })
     .filter(({ room, width }) => width > room + 1)
-  document.body.style.width = ''
-  wide.forEach(({ table, room, width }) => {
+  wide.forEach(({ table, width }) => {
     table.style.width = width + 'px'
-    // Two pixels keep the outer border, which does not scale, on the page.
-    table.style.zoom = String((room - 2) / width)
   })
+  // Borders print at least one CSS pixel wide but can be thinner on a dense screen, so measure at density 1.
+  const density = window.devicePixelRatio
+  if (wide.length > 0) document.documentElement.style.zoom = String(1 / density)
+  // Borders do not shrink with the text, so one step leaves a table with many columns too wide.
+  let tooWide = wide
+  for (let round = 0; round < ${MAX_TABLE_FIT_ROUNDS} && tooWide.length > 0; round += 1) {
+    tooWide.forEach((entry) => {
+      // Two pixels of slack keep the outer border on the page.
+      entry.zoom *= (entry.room - 2) / entry.width
+      entry.table.style.zoom = String(entry.zoom)
+    })
+    tooWide.forEach((entry) => {
+      entry.width = entry.table.getBoundingClientRect().width * density
+    })
+    tooWide = tooWide.filter(({ room, width }) => width > room - 1)
+  }
+  wide.forEach(({ table, zoom }) => {
+    // Zoom scales the margin too; this keeps the 1em gap that EXPORT_CSS gives every table.
+    table.style.marginBottom = 1 / zoom + 'em'
+  })
+  document.documentElement.style.zoom = ''
+  document.body.style.width = ''
 })()
 `
 
