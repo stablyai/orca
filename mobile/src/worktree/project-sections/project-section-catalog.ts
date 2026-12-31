@@ -4,7 +4,10 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { ProjectGroup } from '#shared/project/groups/project-group-types'
-import { filterProjectGroupsForVisibleHosts } from '#shared/sidebar-list/hosts/host-filtering'
+import {
+  filterProjectGroupsForVisibleHosts,
+  getProjectGroupExecutionHostIdForRows
+} from '#shared/sidebar-list/hosts/host-filtering'
 import type { ProjectSectionModel } from '#shared/sidebar-list/sections/project-section-grouping'
 import { getLogicalRepoOrderRankById } from '#shared/sidebar-list/sections/project-section-order'
 import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
@@ -42,7 +45,8 @@ export function buildProjectSectionCatalog(
   /** The host's own groups (projectGroup.list), for a desktop whose catalog carries none. */
   hostProjectGroups: readonly ProjectGroup[],
   visibleHostIds: readonly ExecutionHostId[] | null,
-  projectOrderBy: ProjectOrderBy | null
+  projectOrderBy: ProjectOrderBy | null,
+  unlistedHostIds: readonly string[] = []
 ): ProjectSectionCatalog {
   const shown = (repos: readonly SectionRepo[]) =>
     visibleHostIds
@@ -70,10 +74,14 @@ export function buildProjectSectionCatalog(
     visibleHostIds ? new Set(visibleHostIds) : null,
     LOCAL_EXECUTION_HOST_ID
   )
+  const unlisted = new Set(unlistedHostIds)
   return {
     repos: shown(repos),
     grouping: { projects: served.projects, projectHostSetups: served.setups },
-    projectGroups,
+    projectGroups: projectGroups.filter(
+      (group) =>
+        !unlisted.has(getProjectGroupExecutionHostIdForRows(group, LOCAL_EXECUTION_HOST_ID))
+    ),
     // Why: served repos come in the sidebar's header order, cross-host manual order included.
     repoOrder: getLogicalRepoOrderRankById(served.repos.map((repo) => repo.id)),
     projectOrderBy: projectOrderBy ?? served.projectOrderBy
