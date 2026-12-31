@@ -284,7 +284,7 @@ it('refuses a worktree.rm whose approved archive script is no longer in orca.yam
     })
     expect(reply).toMatchObject({
       ok: false,
-      error: { message: expect.stringContaining('Archive script changed after it was approved') }
+      error: { message: expect.stringContaining('orca.yaml changed after you approved it') }
     })
     expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
   } finally {

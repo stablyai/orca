@@ -9,7 +9,6 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { isPairedHookTrustPairing } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
@@ -68,9 +67,7 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const pairedTrustPairing = isPairedHookTrustPairing(modalData.pairedTrustPairing)
     ? modalData.pairedTrustPairing
     : undefined
-  const previouslyApproved =
-    modalData.skippedSetupReview === 'changed-archive' ||
-    (versionOnly && modalData.previouslyApproved === true)
+  const previouslyApproved = versionOnly && modalData.previouslyApproved === true
   const reviewCopy =
     modalData.skippedSetupReview === 'created-branch'
       ? getCreatedBranchCopy(t)
@@ -84,7 +81,6 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
     modalData.skippedSetupReview === 'deleted-archive' ||
     modalData.skippedSetupReview === 'settings'
   const onResolve = typeof modalData.onResolve === 'function' ? modalData.onResolve : null
-  const onDismissed = modalData[MODAL_DISMISSED_KEY]
 
   const resolveAndClose = useCallback(
     (decision: 'run' | 'trust' | 'skip') => {
@@ -123,13 +119,10 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const handleOpenChange = useCallback(
     (open: boolean) => {
       if (!open) {
-        if (typeof onDismissed === 'function') {
-          onDismissed()
-        }
         resolveAndClose('skip')
       }
     },
-    [onDismissed, resolveAndClose]
+    [resolveAndClose]
   )
 
   return (

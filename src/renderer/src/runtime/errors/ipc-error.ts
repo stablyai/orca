@@ -8,6 +8,7 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '#shared/agent-launch/choices/opencode-model-refusals'
+import { ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -31,6 +32,14 @@ export function isIpcInvokeRejection(message: string): boolean {
 }
 
 export function localizeWorktreeRemovalWarning(error: string, t: Translate = translate): string {
+  if (error.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
+    const changed = t(
+      'worktree.archiveTrust.changedKept',
+      "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+    )
+    // The host can append branches that nested deletions kept.
+    return changed + error.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
+  }
   if (!error.startsWith(PARTIAL_WORKTREE_REMOVAL_WARNING)) {
     return error
   }

@@ -67,9 +67,7 @@ export function createCompleteWorktreeRemoval(
     deleteMark,
     branchCleanup,
     deleteStateKey,
-    confirmed,
-    outcome,
-    archiveChangedSinceApproval
+    outcome
   }) => {
     const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
       outcome && Object.assign(outcome, patch)
@@ -78,15 +76,15 @@ export function createCompleteWorktreeRemoval(
     const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
     const captureCheckout = () =>
       captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
-    const confirmedCheckout = (confirmed.checkout ??= captureCheckout())
+    // Captured before the question, so its answer cannot approve a replacement.
+    const confirmedCheckout = captureCheckout()
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
       get,
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      runtimeEnvironmentId,
-      archiveChangedSinceApproval
+      runtimeEnvironmentId
     )
     setOut({ phase: 'removal_dispatch' })
 

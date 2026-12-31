@@ -174,7 +174,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(ran).toMatchObject({ status: 'fulfilled', value: { archiveHookRan: true } })
       expect(refused).toMatchObject({
         status: 'rejected',
-        reason: { message: expect.stringContaining('Archive script changed after it was approved') }
+        reason: { message: expect.stringContaining('orca.yaml changed after you approved it') }
       })
       expect(await readFile(log, 'utf8')).toBe('first\n')
       expect([existsSync(one), existsSync(two)]).toEqual([false, true])

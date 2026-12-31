@@ -109,15 +109,13 @@ export function confirmCreatedWorktreeSetupContent(
   })
 }
 
-/** Prompt to review and approve a repo's orca.yaml script from a post-delete toast or settings, or when it changed before a delete ran it. */
+/** Prompt to review and approve a repo's orca.yaml script from a post-delete toast or settings. */
 export function reviewOrcaYamlApproval(
   getState: () => AppState,
   repoId: string,
   scriptKind: 'setup' | 'archive',
   hostId?: ExecutionHostId,
-  review:
-    | Extract<SkippedSetupReview, 'deleted-archive' | 'settings'>
-    | 'changed-archive' = 'settings',
+  review: Extract<SkippedSetupReview, 'deleted-archive' | 'settings'> = 'settings',
   runtimeOwnerEnvironmentId?: string | null,
   signal?: AbortSignal
 ): Promise<HookTrustApproval> {

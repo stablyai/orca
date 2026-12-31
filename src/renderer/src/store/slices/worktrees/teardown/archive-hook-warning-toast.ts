@@ -21,7 +21,6 @@ import {
   type WorkspaceHookOwner
 } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import { getArchiveHookChangedKeptError } from './archive-hook-changed-retry'
 
 type ArchiveRemovalResult = Pick<
   RemoveWorktreeResult,
@@ -245,9 +244,7 @@ export async function prepareWorktreeArchiveHookRemoval(
   repoId: string,
   hostId: ExecutionHostId | undefined,
   forgetLocalOnly: boolean,
-  runtimeEnvironmentId?: string | null,
-  /** The host refused the script approved before: ask about the new one. */
-  changedSinceApproval = false
+  runtimeEnvironmentId?: string | null
 ): Promise<{
   skipArchive: boolean
   approvedArchiveHash: string | undefined
@@ -255,24 +252,7 @@ export async function prepareWorktreeArchiveHookRemoval(
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
-    : changedSinceApproval
-      ? await reviewOrcaYamlApproval(
-          get,
-          repoId,
-          'archive',
-          hostId,
-          'changed-archive',
-          runtimeEnvironmentId
-        )
-      : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
-  // Only "Don't run" deletes without the new script; an unanswered question keeps the workspace.
-  if (
-    changedSinceApproval &&
-    archiveApproval.decision === 'skip' &&
-    (archiveApproval.skipReason !== 'declined' || archiveApproval.dismissed)
-  ) {
-    throw new Error(getArchiveHookChangedKeptError())
-  }
+    : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
   return {
     skipArchive: archiveApproval.decision === 'skip',
     // Whole-project trust covers later versions too, so there is nothing to compare.

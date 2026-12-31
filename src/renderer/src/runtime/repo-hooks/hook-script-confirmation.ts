@@ -81,8 +81,6 @@ export type HookTrustApproval = {
   /** Existing desktop project trust must remain revocable for unpinned automations. */
   projectSetupApproved?: true
   skipReason?: HookTrustSkipReason
-  /** The question was closed or replaced rather than answered with "Don't run". */
-  dismissed?: true
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
   /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
@@ -148,7 +146,7 @@ export async function confirmScriptContent(
   hostId?: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   signal?: AbortSignal,
-  skippedSetupReview?: SkippedSetupReview | 'changed-archive',
+  skippedSetupReview?: SkippedSetupReview,
   context: HookTrustContext = 'workspace',
   inspectedHostId: ExecutionHostId | undefined = hostId,
   effectiveTrustedOrcaHooks?: PersistedTrustedOrcaHooks,
@@ -233,7 +231,6 @@ export async function confirmScriptContent(
   const previouslyApproved = versionOnly && existingHashes.length > 0
 
   let cancelledByAbort = false
-  let dismissed = false
   const { decision, persistence } = await new Promise<ModalDecisionResolution>((resolve) => {
     let settled = false
     const settle = (
@@ -272,20 +269,13 @@ export async function confirmScriptContent(
       ...(sharedFolder ? { sharedFolder } : {}),
       ...(skippedSetupReview ? { skippedSetupReview } : {}),
       onResolve: settle,
-      [MODAL_DISMISSED_KEY]: () => {
-        // Closing the dialog after an answer calls this too.
-        dismissed ||= !settled
-        settle('skip')
-      }
+      [MODAL_DISMISSED_KEY]: () => settle('skip')
     })
   })
   if (decision === 'skip') {
-    return {
-      ...skipHookApproval(cancelledByAbort || isCancelled() ? 'cancelled' : 'declined', {
-        hasSharedScript: true
-      }),
-      ...(dismissed ? { dismissed: true as const } : {})
-    }
+    return skipHookApproval(cancelledByAbort || isCancelled() ? 'cancelled' : 'declined', {
+      hasSharedScript: true
+    })
   }
   if (pairedHost && (!pairing || !pairing.isCurrent())) {
     return skipHookApproval('inspection-failed')

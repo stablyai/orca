@@ -11,13 +11,11 @@ import {
 import { wslBridgeOfflineRefusalDistro } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
 import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
-import { askOnceMoreWhenArchiveHookChanged } from './archive-hook-changed-retry'
 import { getWorktreeDeleteStateKey } from './worktree-delete-state'
 import { holdConfirmedDiscards } from './removed-workspace-unsaved-files'
 import { resolveWorktreeRemovalPreference } from './worktree-removal-preference'
 import type * as wo from '@/diagnostics/telemetry/workflow-outcomes'
 import type * as branches from './preserved-branch-cleanup-target'
-import type { captureRemovalCheckout } from './host-qualified-worktree-removal-completion'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeDeleteState } from './worktree-delete-state-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -37,10 +35,7 @@ export type AdmittedWorktreeRemoval = Pick<
     current: () => boolean
     claim?: ReturnType<typeof branches.suspendPreservedBranchCleanup>
   }
-  /** Captured before the first question, so no answer can approve a replacement. */
-  confirmed: { checkout?: ReturnType<typeof captureRemovalCheckout> }
   outcome?: wo.RemovalOutcome
-  archiveChangedSinceApproval?: boolean
 }
 export type CompleteWorktreeRemoval = (
   removal: AdmittedWorktreeRemoval
@@ -112,32 +107,23 @@ export function createRemoveWorktree(
       deleteStateByWorktreeId: { ...s.deleteStateByWorktreeId, [deleteStateKey]: deleteMark }
     }))
     const outcome: wo.RemovalOutcome = { archive: 'none_reported', phase: 'archive_preparation' }
-    const confirmed: AdmittedWorktreeRemoval['confirmed'] = {}
     const releaseDiscards = holdConfirmedDiscards(options?.confirmedDiscards)
 
     try {
-      const result = await askOnceMoreWhenArchiveHookChanged((archiveChangedSinceApproval) => {
-        // A refused claim cannot own the second attempt's branch cleanup.
-        branchCleanup.claim?.dispose()
-        branchCleanup.claim = undefined
-        return completeRemoval({
-          worktreeId,
-          requiredExecutionHostId,
-          options,
-          policy,
-          removalRoute,
-          hostId,
-          removalGenerationGuard,
-          sameIdSurvivingHostId,
-          deleteMark,
-          branchCleanup,
-          deleteStateKey,
-          confirmed,
-          outcome,
-          archiveChangedSinceApproval
-        })
-        // Nested worktrees may be gone already, so the approved list no longer fits a second attempt.
-      }, !options?.approvedNestedWorktrees)
+      const result = await completeRemoval({
+        worktreeId,
+        requiredExecutionHostId,
+        options,
+        policy,
+        removalRoute,
+        hostId,
+        removalGenerationGuard,
+        sameIdSurvivingHostId,
+        deleteMark,
+        branchCleanup,
+        deleteStateKey,
+        outcome
+      })
       if (trackOutcome && result.ok) {
         emitDelete(true, get, (m, t) =>
           m.recordDeleteResult(t, options, policy.options, outcome, result)

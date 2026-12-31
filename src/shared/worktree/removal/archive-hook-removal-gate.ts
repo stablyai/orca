@@ -81,13 +81,9 @@ export function isArchiveHookRemovalError(error: string): boolean {
   return error.includes(ARCHIVE_HOOK_FAILED_REMOVAL_PREFIX)
 }
 
-// Matched by text on the client: Electron forwards only an error's message.
+// Clients recognize this text at the start of the error to translate it.
 export const ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR =
-  'Archive script changed after it was approved, so it did not run and this workspace was kept. Delete it again to review the new script.'
-
-export function isArchiveHookChangedError(error: string): boolean {
-  return error.includes(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)
-}
+  "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
 
 /** Shape both the local and the SSH archive runners answer with. */
 export type ArchiveHookRunResult = {
