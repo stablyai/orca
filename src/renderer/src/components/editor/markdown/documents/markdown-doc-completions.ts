@@ -36,6 +36,9 @@ type CompletionEntry = MarkdownDocCompletionMatch & {
 // Monaco filterText, and sort order are built once per listing instead of on every keystroke.
 const completionEntriesByDocuments = new WeakMap<readonly MarkdownDocument[], CompletionEntry[]>()
 
+// Pin en like the host listings (markdown-document-paths) so the dropdown order survives the client locale.
+const completionPathCollator = new Intl.Collator('en')
+
 function getCompletionEntries(documents: readonly MarkdownDocument[]): CompletionEntry[] {
   let entries = completionEntriesByDocuments.get(documents)
   if (!entries) {
@@ -61,7 +64,9 @@ function getCompletionEntries(documents: readonly MarkdownDocument[]): Completio
               : `${document.name} ${composedDisplayName}`
         }
       })
-      .sort((a, b) => a.document.relativePath.localeCompare(b.document.relativePath))
+      .sort((a, b) =>
+        completionPathCollator.compare(a.document.relativePath, b.document.relativePath)
+      )
     completionEntriesByDocuments.set(documents, entries)
   }
   return entries
