@@ -286,7 +286,13 @@ function applyTranscriptLine(
     return null
   }
   const decoded = antigravityDecoder.decodeAntigravityTranscriptRecord(parsedRecord)
-  if (!decoded || (decoded.message.role !== 'user' && decoded.message.role !== 'assistant')) {
+  if (!decoded) {
+    if (antigravityDecoder.isAntigravityFailedAttemptRecord(parsedRecord)) {
+      turnOverlay.recordTranscriptContentlessFailedAttempt(overlay)
+    }
+    return null
+  }
+  if (decoded.message.role !== 'user' && decoded.message.role !== 'assistant') {
     return null
   }
   const rawText = antigravityDecoder.rawAntigravityTranscriptText(parsedRecord, decoded.message)
