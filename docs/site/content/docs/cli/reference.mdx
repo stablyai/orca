@@ -277,7 +277,7 @@ close returns a failing `unverifiable` result rather than claiming the processes
 
 By default, `terminal read` returns the accumulated output stream with terminal escapes stripped. Programs that redraw lines can therefore appear as stacked fragments. Use `--screen` when you need the currently rendered frame; the response's `source` identifies `stream`, `screen`, or `screen-unavailable`. Screen reads have no history to page, so `--screen` and `--cursor` are mutually exclusive.
 
-For long output, use cursor reads. Save `nextCursor` from one stream read, then pass it back with `--cursor` to fetch only new output. These reads return complete lines. A last line that has not ended yet, such as a question that waits for an answer, is in `unfinishedLine`.
+For long output, use cursor reads. Save `nextCursor` from one stream read, then pass it back with `--cursor` to fetch only new output. These reads return complete lines. A last line that has not ended yet, such as a question that waits for an answer, is in `unfinishedLine`. Of a long line it holds `…` and at most the last 300 characters.
 
 ## Installed agents
 

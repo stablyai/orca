@@ -49,14 +49,14 @@ function trimTerminalPreviewToCharacterBudget(
   return { tail, limited: true, omittedLineCount, slicedFirstLine }
 }
 
-/** Cut before a word: a secret without its beginning would not be recognized and masked. */
+/** A long line is cut before a word: a secret without its beginning would not be recognized and masked. */
 function endOfUnfinishedLine(line: string): string {
   if (line.length <= MAX_PREVIEW_CHARS) {
     return line
   }
   const end = line.slice(-MAX_PREVIEW_CHARS)
   const space = end.search(/\s\S/)
-  return space === -1 ? '' : end.slice(space + 1)
+  return `…${space === -1 ? '' : end.slice(space + 1)}`
 }
 
 export function readTerminalTail(args: {

@@ -237,7 +237,7 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   /** After a cursor read up to the end: a last line that has not ended yet, such as a question that waits
-   *  for an answer, or the end of a long one. `tail` gets the line once it is complete. */
+   *  for an answer, or `…` and the end of a long one. `tail` gets the line once it is complete. */
   unfinishedLine?: string
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted.
