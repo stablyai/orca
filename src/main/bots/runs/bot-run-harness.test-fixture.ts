@@ -11,7 +11,10 @@ import {
   keptClaudeTurn
 } from '../../claude/relay/claude-kept-turn'
 import { claudePromptUuidForSubmission } from '../../claude/structured/lifecycle/claude-structured-session-id'
-import { restartedClaudeReplay } from '../../claude/structured/turns/claude-replay-turn-resolution.test-fixture'
+import {
+  restartedClaudeReplay,
+  sentClaudeReplay
+} from '../../claude/structured/turns/claude-replay-turn-resolution.test-fixture'
 import { claudeTurnLifecycleIdentity } from '../../claude/structured/turns/claude-turn-lifecycle-item'
 import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
@@ -62,7 +65,7 @@ export function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude'
   let emitSub: (event: Record<string, unknown>) => void = () => {}
 
   let translator = openRunTranslator(journal, sessionId)
-  // Sends from before a restart, which only Claude's frames can place.
+  // Sends that only Claude's frames can place.
   let replay: ReturnType<typeof restartedClaudeReplay> | undefined
 
   cleanups.push(() => {
@@ -184,6 +187,18 @@ export function createRunHarness(provider: 'claude' | 'codex' | 'acp' = 'claude'
     stopClock: (stopped: boolean) => (clockStopped = stopped),
     promptUuid: (id: string) =>
       claudePromptUuidForSubmission(sessionId, agentJournalSubmissionKey(id)),
+    /** Leaves placing this handed-over send to Claude's frames, as without a restart. */
+    awaitEcho: (clientMessageId: string) => {
+      replay = sentClaudeReplay({
+        providerSessionId: CLAUDE_SESSION,
+        translator,
+        clientMessageId,
+        sentUuid: claudePromptUuidForSubmission(
+          sessionId,
+          agentJournalSubmissionKey(clientMessageId)
+        )
+      })
+    },
     backgroundCount: () => statusFeed.backgroundWork.read(sessionId).count,
     readsCount: () => operationReads,
     launchSubagentTurn: (id: string, turn1Text: string) => {

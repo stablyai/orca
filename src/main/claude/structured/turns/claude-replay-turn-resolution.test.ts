@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest'
 import { resolveClaudeReplayTurn } from './claude-replay-turn-resolution'
 import {
+  retireWaiter,
   seedRetiredClaudeDispatchWaiters,
   waitForReplay
 } from '../dispatch/claude-structured-dispatch-waiters'
@@ -364,4 +365,80 @@ it('never reports prompts a Stop dropped as delivered when they were sent before
   }
   resolveClaudeReplayTurn(session, stopped, (outcome) => settled.push(outcome))
   expect(settled).toEqual([])
+})
+
+const running = { ...idle, state: 'running' }
+const init = { type: 'system', subtype: 'init', session_id: SESSION }
+const result = { type: 'result', subtype: 'success', session_id: SESSION }
+
+/** Sends Orca gave up on, sent before a restart or not, with Claude's late echo of each. */
+function givenUpSends(restarted: boolean) {
+  const sessionId = 'orca_session_id:00000000-0000-4000-8000-000000001389'
+  const session = replaySession()
+  const settled: ClaudeLateDispatchOutcome[] = []
+  const receive = (frame: Record<string, unknown>) =>
+    resolveClaudeReplayTurn(session, frame, (outcome) => settled.push(outcome))
+  const uuidOf = (id: string) =>
+    claudePromptUuidForSubmission(sessionId, agentJournalSubmissionKey(id))
+  const send = (id: string) => waitForReplay(session, false, uuidOf(id), '', id, 100)
+  return {
+    settled,
+    receive,
+    send,
+    giveUp: (id: string) =>
+      restarted
+        ? seedRetiredClaudeDispatchWaiters(session, sessionId, [
+            { clientMessageId: id, requestedAt: 100 }
+          ])
+        : retireWaiter(session, send(id).waiter),
+    echo: (id: string) =>
+      receive({
+        type: 'user',
+        isReplay: true,
+        message: { role: 'user', content: [{ type: 'text', text: id }] },
+        parent_tool_use_id: null,
+        session_id: SESSION,
+        uuid: uuidOf(id)
+      })
+  }
+}
+
+// A turn opened for an echo between cycles never ends, so the chat stays busy and queued messages wait.
+it.each([
+  { restarted: false, cli: 'reports idle', rests: idle, starts: [running, init] },
+  { restarted: true, cli: 'reports idle', rests: idle, starts: [running, init] },
+  { restarted: false, cli: 'only sends results', rests: result, starts: [init] },
+  { restarted: true, cli: 'only sends results', rests: result, starts: [init] }
+])(
+  'opens a turn for a late echo only once Claude is in a cycle (restarted: $restarted, CLI $cli)',
+  ({ restarted, rests, starts }) => {
+    const { settled, receive, giveUp, echo } = givenUpSends(restarted)
+    giveUp('done')
+    giveUp('read later')
+    receive(rests)
+    expect(echo('done')).toBeNull()
+    expect(settled).toMatchObject([{ clientMessageId: 'done', providerIdentity: {} }])
+    starts.forEach(receive)
+    expect(echo('read later')).toMatchObject({ clientMessageId: 'read later' })
+  }
+)
+
+it('opens a turn for a new message echoed before its cycle starts', () => {
+  const { receive, send, echo } = givenUpSends(false)
+  receive(idle)
+  send('new')
+  expect(echo('new')).toMatchObject({ clientMessageId: 'new' })
+})
+
+it('opens a turn for a late echo once background work brings Claude back, whatever its subagents send', () => {
+  const { receive, giveUp, echo } = givenUpSends(false)
+  giveUp('done')
+  giveUp('read later')
+  receive(result)
+  receive({ ...init, parent_tool_use_id: 'toolu_background' })
+  expect(echo('done')).toBeNull()
+  receive({ type: 'system', subtype: 'task_notification', session_id: SESSION })
+  receive(init)
+  receive({ ...result, parent_tool_use_id: 'toolu_background' })
+  expect(echo('read later')).toMatchObject({ clientMessageId: 'read later' })
 })

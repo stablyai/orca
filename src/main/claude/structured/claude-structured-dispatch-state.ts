@@ -35,8 +35,6 @@ export type ClaudeDispatchWaiter = {
   openTurnIdAtSend?: string | null
   /** Settled with no echo (failed write, child exit, doubt after start); a replay may name it. */
   retired?: boolean
-  /** Sent before Orca restarted, so the turn it opens was never seen. */
-  beforeRestart?: true
   /** The CLI's last non-terminal `command_lifecycle` state for this send; in memory only. */
   commandLifecycle?: 'queued' | 'started'
   /** Sent as Claude's rename command; only its started window carries the user's new title. */

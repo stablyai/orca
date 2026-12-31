@@ -209,6 +209,8 @@ export type ClaudeSession = ClaudeHeldSendState & {
   dispatchSequence: number
   /** Latest dispatch Claude echoed or answered; stdin is ordered, so it has read every earlier one. */
   latestReadDispatchSequence: number
+  /** Claude said it is idle, or ended a cycle, and has not begun another; unset before it says. */
+  betweenCycles?: boolean
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number

@@ -759,6 +759,34 @@ describe('automation runs with late Claude background work', () => {
     expect(await postedBy(watchRun(h, send))).not.toContain('Your salary is 1.')
   })
 
+  it("never posts a private answer when the run's own work ends as the agent reads a message Orca had given up on", async () => {
+    vi.useFakeTimers()
+    const h = createRunHarness()
+    const run = watchRun(h, h.openRunPrompt())
+    launch(h, 'own')
+    h.frame(assistantText('started', 'Started scan.'))
+    h.frame(successResult('r-run'))
+    hand(h, 'joined-1')
+    h.awaitEcho('joined-1')
+    const uuid = h.promptUuid('joined-1')
+    const state = (value: string) => ({
+      type: 'system',
+      subtype: 'session_state_changed',
+      state: value,
+      uuid: `state-${value}`
+    })
+    h.frame({ type: 'command_lifecycle', command_uuid: uuid, state: 'started', uuid: 'started' })
+    h.frame(state('idle'))
+    h.frame(state('running'))
+    h.frame({ type: 'system', subtype: 'init', uuid: 'read-cycle' })
+    h.frame({ ...echo(uuid), isReplay: true })
+    h.frame(taskNotif('tn-own', 'bash_own', 'toolu_own'))
+    h.frame(assistantText('reply', 'Your salary is 1.'))
+    h.frame(successResult('r-joined'))
+    h.notifyTurnEnd()
+    expect(await postedBy(run)).not.toContain('Your salary is 1.')
+  })
+
   it('never posts work started for a second message that only the result names', async () => {
     const { h, send } = sendPrivateMessage()
     hand(h, 'joined-2')

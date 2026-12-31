@@ -2,7 +2,7 @@ import {
   observeClaudeCommandLifecycle,
   releaseClaudeDispatchesUnansweredAtIdle
 } from './claude-command-lifecycle'
-import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
+import { claudeBetweenCycles, claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
 import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import {
@@ -37,6 +37,7 @@ export function resolveClaudeReplayTurn(
     observeClaudeCommandLifecycle(session, message, onSettledLate)
     return null
   }
+  session.betweenCycles = claudeBetweenCycles(message) ?? session.betweenCycles
   if (claudeSessionStateEndsTurn(message)) {
     releaseClaudeDispatchesUnansweredAtIdle(session, onSettledLate)
     return null
@@ -272,8 +273,8 @@ function settleWaiter(
   }
 }
 
-/** A send whose echo comes late joins an open turn like any other. Only one sent before a restart
- *  can open its own: Claude is done with the rest, so no end would come for that turn. */
+/** A send whose echo comes late opens or joins a turn like any other, unless Claude is between
+ *  cycles: it is done with that send, so no end would come for the turn. */
 function settleRetiredDispatch(
   session: ClaudeSession,
   waiter: ClaudeDispatchWaiter,
@@ -285,7 +286,7 @@ function settleRetiredDispatch(
   forgetRetiredWaiter(session, waiter)
   if (isUserReplay) {
     const origin = settleLiveDispatch(session, waiter, uuid, true, onSettledLate)
-    return waiter.beforeRestart ? origin : null
+    return session.betweenCycles ? null : origin
   }
   if (wasRead || waiter.acceptsResult) {
     settleWaiter(session, waiter, uuid, onSettledLate, answeredTurnFor(session, waiter))
