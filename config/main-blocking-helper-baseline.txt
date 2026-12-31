@@ -810,7 +810,7 @@
 7 src/main/orcad/runtime-launch/orcad-profile-preflight.ts # disposable preflight child only: a staging preflight records the startup qualification around its full check
 3 src/main/orcad/runtime-launch/windows-breakaway-launcher.ts
 6 src/main/orcad/serve-startup/orcad-cli-launcher.ts
-3 src/main/orcad/serve-startup/orcad-command-startup.ts
+2 src/main/orcad/serve-startup/orcad-command-startup.ts
 2 src/main/orcad/serve-startup/orcad-ws-port-policy.ts
 3 src/main/orcad/updates/orcad-remote-updater-staging.ts # user-started update staging and its collector only, never startup or a poll: charged for installOrcadBundle (held-fence token file) and the per-generation daemon probes, and the activation lock around the Bun pair record
 1 src/main/persistence/atomic-snapshot-writer.ts # quit-time writeSync: renameFileWithWindowsRetry replaces bare renameSync (main-sync-fs 6 -> 5)
@@ -1526,8 +1526,8 @@
 3 src/main/startup/linux-display/xvfb-xauthority.ts # one-shot pre-ready Linux Xvfb Xauthority setup and teardown
 1 src/main/startup/linux-runtime/linux-dev-shm-policy.ts
 4 src/main/startup/linux-runtime/linux-realtime-scheduling-guard.ts
-1 src/main/startup/main-process-ipc-bootstrap.ts
 2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
+1 src/main/startup/main-process-ipc-bootstrap.ts
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
 10 src/main/startup/main-process-ready-backend.ts # one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode

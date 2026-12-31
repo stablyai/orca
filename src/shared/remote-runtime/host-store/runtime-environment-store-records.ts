@@ -14,6 +14,12 @@ import {
   type RemoteServerPairingFailureCode,
   type RemoteServerPairingFailureFields
 } from '../pairing/remote-server-pairing-failure-copy'
+import {
+  setEnvironmentStoreWarningSink,
+  warnUnreadableEnvironmentState
+} from './runtime-environment-store-warning'
+
+export { setEnvironmentStoreWarningSink, warnUnreadableEnvironmentState }
 
 const ENVIRONMENTS_FILE = 'orca-environments.json'
 export const MAX_RUNTIME_ENVIRONMENT_STORE_FILE_BYTES = 1024 * 1024
@@ -167,19 +173,4 @@ export function backUpBlankEnvironmentStore(userDataPath: string): void {
   copyFileSync(path, backupPath, constants.COPYFILE_EXCL)
   hardenExistingSecureFile(backupPath)
   warnUnreadableEnvironmentState(`${path} held no data; kept a copy at ${backupPath}.`)
-}
-
-const warned = new Set<string>()
-let warningSink = (message: string): void => console.warn(`[runtime-environments] ${message}`)
-export function setEnvironmentStoreWarningSink(sink: (message: string) => void): void {
-  warningSink = sink
-}
-
-/** Logs once per distinct message so per-round-trip reads do not flood the log. */
-export function warnUnreadableEnvironmentState(message: string): void {
-  if (warned.has(message)) {
-    return
-  }
-  warned.add(message)
-  warningSink(message)
 }

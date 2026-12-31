@@ -26,6 +26,14 @@ import { launchProviderOwnerOnWorker } from './worker-provider-owner-launch'
 import { PROVIDER_BOOTSTRAP_DEADLINE_MS } from './provider-bootstrap-status'
 import { OWNERSHIP_PROOF_WINDOW_MS } from './provider-ownership-launch-proof'
 import { spawnWorkerReadyNow } from '../worker-thread-child-process/worker-thread-child-process'
+import {
+  getPrepareProviderOwnerScope,
+  getProviderOwnerScope,
+  installProviderOwnerScope,
+  type ProviderOwnerScope
+} from './provider-owner-scope'
+
+export { installProviderOwnerScope, type ProviderOwnerScope }
 
 const WORKER_START_BUDGET_MS = PROVIDER_BOOTSTRAP_DEADLINE_MS - OWNERSHIP_PROOF_WINDOW_MS - 1_000
 
@@ -33,27 +41,11 @@ export type ProviderProcessSpawner = (spec: ProcessSpec) => ChildProcess
 
 let hostRoute: ProviderHostRoute | null = null
 
-type ProviderOwnerLaunch = { file: string; args: string[]; env: Record<string, string> }
-export type ProviderOwnerScope = (
-  file: string,
-  args: string[],
-  env: Record<string, string>
-) => ProviderOwnerLaunch
-let ownerScope: ProviderOwnerScope | null = null
-type PrepareOwnerScope = (env: NodeJS.ProcessEnv) => Promise<ProviderOwnerScope | undefined> | null
-let prepareOwnerScope: PrepareOwnerScope | undefined
-
-/** Linux hosts install the terminal slice here so native owners leave the app's and daemon's cgroup. */
-export function installProviderOwnerScope(
-  wrap: ProviderOwnerScope | null,
-  prepare?: PrepareOwnerScope
-): void {
-  ownerScope = wrap
-  prepareOwnerScope = prepare
-}
-
 /** Only the owner launch changes; the child keeps the original spec for errors and teardown. */
-function scopedOwnerSpec(spec: ProviderSpawnSpec, wrap = ownerScope): ProviderSpawnSpec {
+function scopedOwnerSpec(
+  spec: ProviderSpawnSpec,
+  wrap = getProviderOwnerScope()
+): ProviderSpawnSpec {
   if (!wrap) {
     return spec
   }
@@ -109,7 +101,7 @@ function spawnChild(
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
-    const scopeReady = prepareOwnerScope?.(spec.env)
+    const scopeReady = getPrepareProviderOwnerScope()?.(spec.env)
     if (scopeReady) {
       const signal = getHostDaemonLaunchSignal()
       const prepared = withTimeout(

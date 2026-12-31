@@ -19,7 +19,7 @@ import type { AgentSessionOrcaStopCause } from '#shared/agent-session/lifecycle/
 import {
   AGENT_SESSION_RESUME_TRIGGERS,
   type AgentSessionResumeTrigger
-} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-triggers'
 
 const RUNTIMES_DIRECTORY = 'agent-session-runtimes'
 // Retain enough history to attribute owners from recent restarts.

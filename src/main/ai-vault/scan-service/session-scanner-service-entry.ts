@@ -5,15 +5,16 @@ import { requestSessionSearchRoots } from './session-scanner-service-root-reques
 import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { AiVaultScanWork } from '#shared/ai-vault/scanning/ai-vault-scan-progress'
+import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { trackAiVaultScanProgress } from '../scan-lifecycle/ai-vault-scan-progress'
-import { runScanReportingProgress } from './session-scanner-service-partial-stream'
-import { readAiVaultFirstUserPrompt } from '../prompts/session-first-user-prompt-read'
+import type { runScanReportingProgress as runScanReportingProgressFn } from './session-scanner-service-partial-stream'
+import type { readAiVaultFirstUserPrompt as readAiVaultFirstUserPromptFn } from '../prompts/session-first-user-prompt-read'
 import {
   flushSessionParseCachePersist,
   initSessionParseCachePersistence
 } from '../parse-cache/session-parse-cache-persistence'
 import { invalidateSessionParseCacheEntry } from '../parse-cache/session-parse-cache-store'
-import { SessionScannerServiceSearch } from './session-scanner-service-search'
+import type { SessionScannerServiceSearch } from './session-scanner-service-search'
 import {
   sendAiVaultServiceResult,
   SessionScannerIdleMemoryTrim
@@ -26,21 +27,22 @@ import {
   type AiVaultServiceChildMessage,
   type AiVaultServiceParentMessage,
   type AiVaultServiceRequest,
-  type AiVaultServiceResultValue
+  type AiVaultServiceResultValue,
+  type AiVaultSessionSearchInit
 } from './session-scanner-service-protocol'
-import {
-  readAiVaultSessionTitlesFromFiles,
-  type CachedAiVaultSessionTitle
+import type {
+  CachedAiVaultSessionTitle,
+  readAiVaultSessionTitlesFromFiles as readAiVaultSessionTitlesFromFilesFn
 } from '../session-titles/session-title-file-reader'
-import { resolveHostReadableAiVaultTitleRequests } from '../session-titles/session-title-request-paths'
-import {
-  closeOpenCodeWslReaders,
-  mergeOpenCodeWslReaders
+import type { resolveHostReadableAiVaultTitleRequests as resolveHostReadableAiVaultTitleRequestsFn } from '../session-titles/session-title-request-paths'
+import type {
+  closeOpenCodeWslReaders as closeOpenCodeWslReadersFn,
+  mergeOpenCodeWslReaders as mergeOpenCodeWslReadersFn
 } from '../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client'
-import { listLocalAiVaultSubagentSessions } from './session-subagent-reader'
-import {
-  noteWslDistroMayHaveStopped,
-  noteWslDistroWoken
+import type { listLocalAiVaultSubagentSessions as listLocalAiVaultSubagentSessionsFn } from './session-subagent-reader'
+import type {
+  noteWslDistroMayHaveStopped as noteWslDistroMayHaveStoppedFn,
+  noteWslDistroWoken as noteWslDistroWokenFn
 } from '../../wsl/discovery/wsl-background-distro-gate'
 
 if (!process.send) {
@@ -59,6 +61,20 @@ setActiveSink({
   close() {}
 })
 
+type SearchRequest = Extract<
+  AiVaultServiceRequest,
+  { operation: 'searchSessions' | 'searchStatus' | 'searchReconcile' | 'searchClear' }
+>
+
+function isSearchRequest(request: AiVaultServiceRequest): request is SearchRequest {
+  return (
+    request.operation === 'searchSessions' ||
+    request.operation === 'searchStatus' ||
+    request.operation === 'searchReconcile' ||
+    request.operation === 'searchClear'
+  )
+}
+
 const controllers = new Map<number, AbortController>()
 const cancelled = new Set<number>()
 const pending = new Set<number>()
@@ -66,21 +82,166 @@ const titleIndex = new Map<string, CachedAiVaultSessionTitle>()
 let titleIndexGeneration = 0
 const invalidatedPaths = new Set<string>()
 const idleTrim = new SessionScannerIdleMemoryTrim()
+let sessionSearchInstance: SessionScannerServiceSearch | null = null
+let sessionSearchLoading: Promise<SessionScannerServiceSearch> | null = null
+let searchApplyQueue: Promise<void> = Promise.resolve()
+let searchApplyPending = 0
 const canTrimIdleMemory = (): boolean =>
-  !shuttingDown && controllers.size === 0 && sessionSearch.isIdle
-const sessionSearch = new SessionScannerServiceSearch(
-  requestSessionSearchRoots,
-  ({ idle, status, epoch }) => {
-    send({ type: 'searchState', idle, status, epoch })
-    if (!idle) {
-      idleTrim.clear()
-      return
+  !shuttingDown &&
+  controllers.size === 0 &&
+  searchApplyPending === 0 &&
+  (sessionSearchInstance?.isIdle ?? true)
+
+function ensureSessionSearch(): Promise<SessionScannerServiceSearch> {
+  if (sessionSearchInstance) {
+    return Promise.resolve(sessionSearchInstance)
+  }
+  if (!sessionSearchLoading) {
+    sessionSearchLoading = import('./session-scanner-service-search')
+      .then(({ SessionScannerServiceSearch }) => {
+        sessionSearchInstance = new SessionScannerServiceSearch(
+          requestSessionSearchRoots,
+          ({ idle, status, epoch }) => {
+            send({ type: 'searchState', idle, status, epoch })
+            if (!idle) {
+              idleTrim.clear()
+              return
+            }
+            if (canTrimIdleMemory()) {
+              idleTrim.schedule(canTrimIdleMemory)
+            }
+          }
+        )
+        return sessionSearchInstance
+      })
+      .catch((error: unknown) => {
+        sessionSearchLoading = null
+        throw error
+      })
+  }
+  return sessionSearchLoading
+}
+
+function enqueueSessionSearchApply(init: AiVaultSessionSearchInit): void {
+  searchApplyPending++
+  searchApplyQueue = searchApplyQueue
+    .then(async () => {
+      if (shuttingDown) {
+        return
+      }
+      const search = await ensureSessionSearch()
+      if (shuttingDown) {
+        return
+      }
+      void search.apply(init)
+    })
+    .catch((error: unknown) => {
+      console.warn('[ai-vault-search]', error)
+    })
+    .finally(() => {
+      searchApplyPending--
+    })
+}
+
+let cachedRunScanReportingProgress: typeof runScanReportingProgressFn | undefined
+let cachedReadTitles: typeof readAiVaultSessionTitlesFromFilesFn | undefined
+let cachedResolveTitleRequests: typeof resolveHostReadableAiVaultTitleRequestsFn | undefined
+let cachedListSubagents: typeof listLocalAiVaultSubagentSessionsFn | undefined
+let cachedReadFirstPrompt: typeof readAiVaultFirstUserPromptFn | undefined
+let cachedOpenCodeWslReaders:
+  | {
+      closeOpenCodeWslReaders: typeof closeOpenCodeWslReadersFn
+      mergeOpenCodeWslReaders: typeof mergeOpenCodeWslReadersFn
     }
-    if (canTrimIdleMemory()) {
-      idleTrim.schedule(canTrimIdleMemory)
+  | undefined
+let cachedWslDistroGate:
+  | {
+      noteWslDistroMayHaveStopped: typeof noteWslDistroMayHaveStoppedFn
+      noteWslDistroWoken: typeof noteWslDistroWokenFn
+    }
+  | undefined
+let wslDistroNoteQueue: Promise<void> = Promise.resolve()
+
+async function loadOpenCodeWslReaders(): Promise<{
+  closeOpenCodeWslReaders: typeof closeOpenCodeWslReadersFn
+  mergeOpenCodeWslReaders: typeof mergeOpenCodeWslReadersFn
+}> {
+  if (cachedOpenCodeWslReaders) {
+    return cachedOpenCodeWslReaders
+  }
+  const mod =
+    await import('../scanners/opencode/reader-transport/session-scanner-opencode-wsl-client')
+  cachedOpenCodeWslReaders = {
+    closeOpenCodeWslReaders: mod.closeOpenCodeWslReaders,
+    mergeOpenCodeWslReaders: mod.mergeOpenCodeWslReaders
+  }
+  return cachedOpenCodeWslReaders
+}
+
+async function ensureOpenCodeWslReadersPreloadedOnWindows(): Promise<void> {
+  if (process.platform === 'win32' && !cachedOpenCodeWslReaders) {
+    await loadOpenCodeWslReaders()
+  }
+}
+
+function enqueueWslDistroNote(kind: 'stopped' | 'woken', distro: string, shellExit: boolean): void {
+  wslDistroNoteQueue = wslDistroNoteQueue
+    .then(async () => {
+      if (!cachedWslDistroGate) {
+        const mod = await import('../../wsl/discovery/wsl-background-distro-gate')
+        cachedWslDistroGate = {
+          noteWslDistroMayHaveStopped: mod.noteWslDistroMayHaveStopped,
+          noteWslDistroWoken: mod.noteWslDistroWoken
+        }
+      }
+      if (kind === 'stopped') {
+        cachedWslDistroGate.noteWslDistroMayHaveStopped(distro, { shellExit })
+      } else {
+        cachedWslDistroGate.noteWslDistroWoken(distro)
+      }
+    })
+    .catch((error: unknown) => {
+      console.warn('[ai-vault] wslDistroNote failed:', error)
+    })
+}
+
+async function loadRunScanReportingProgress(): Promise<typeof runScanReportingProgressFn> {
+  return (cachedRunScanReportingProgress ??= (
+    await import('./session-scanner-service-partial-stream')
+  ).runScanReportingProgress)
+}
+
+async function loadTitleReaders(): Promise<{
+  readAiVaultSessionTitlesFromFiles: typeof readAiVaultSessionTitlesFromFilesFn
+  resolveHostReadableAiVaultTitleRequests: typeof resolveHostReadableAiVaultTitleRequestsFn
+}> {
+  if (cachedReadTitles && cachedResolveTitleRequests) {
+    return {
+      readAiVaultSessionTitlesFromFiles: cachedReadTitles,
+      resolveHostReadableAiVaultTitleRequests: cachedResolveTitleRequests
     }
   }
-)
+  const [readerMod, pathMod] = await Promise.all([
+    import('../session-titles/session-title-file-reader'),
+    import('../session-titles/session-title-request-paths')
+  ])
+  cachedReadTitles = readerMod.readAiVaultSessionTitlesFromFiles
+  cachedResolveTitleRequests = pathMod.resolveHostReadableAiVaultTitleRequests
+  return {
+    readAiVaultSessionTitlesFromFiles: cachedReadTitles,
+    resolveHostReadableAiVaultTitleRequests: cachedResolveTitleRequests
+  }
+}
+
+async function loadListSubagents(): Promise<typeof listLocalAiVaultSubagentSessionsFn> {
+  return (cachedListSubagents ??= (await import('./session-subagent-reader'))
+    .listLocalAiVaultSubagentSessions)
+}
+
+async function loadReadFirstPrompt(): Promise<typeof readAiVaultFirstUserPromptFn> {
+  return (cachedReadFirstPrompt ??= (await import('../prompts/session-first-user-prompt-read'))
+    .readAiVaultFirstUserPrompt)
+}
 let initialized = false
 let shuttingDown = false
 let cacheLane = Promise.resolve()
@@ -146,14 +307,28 @@ async function computeRequest(
   request: AiVaultServiceRequest,
   signal: AbortSignal
 ): Promise<AiVaultServiceResultValue> {
-  if (sessionSearch.handles(request)) {
-    return await sessionSearch.execute(request, signal)
+  await wslDistroNoteQueue
+  if (isSearchRequest(request)) {
+    await searchApplyQueue
+    if (shuttingDown || signal.aborted) {
+      throw createAiVaultScanCancelledError()
+    }
+    const search = await ensureSessionSearch()
+    if (shuttingDown || signal.aborted) {
+      throw createAiVaultScanCancelledError()
+    }
+    return await search.execute(request, signal)
   }
   const onProgress = (work: AiVaultScanWork) => send({ type: 'progress', id: request.id, work })
   if (request.operation === 'titles') {
-    if (request.wslOpenCodeReaders) {
-      mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
+    if (signal.aborted) {
+      return { operation: 'titles', value: { titles: [] } }
     }
+    if (request.wslOpenCodeReaders) {
+      ;(await loadOpenCodeWslReaders()).mergeOpenCodeWslReaders(request.wslOpenCodeReaders)
+    }
+    const { readAiVaultSessionTitlesFromFiles, resolveHostReadableAiVaultTitleRequests } =
+      await loadTitleReaders()
     const requests = await resolveHostReadableAiVaultTitleRequests(request.requests, signal)
     const stopProgress = trackAiVaultScanProgress(signal, onProgress)
     try {
@@ -173,14 +348,26 @@ async function computeRequest(
   }
   // These readers ignore the abort signal; OPERATIONS_IGNORING_CANCEL in the deadline module relies on it.
   if (request.operation === 'subagents') {
+    const listLocalAiVaultSubagentSessions = await loadListSubagents()
     return {
       operation: 'subagents',
       value: await listLocalAiVaultSubagentSessions(request.request)
     }
   }
   if (request.operation === 'firstPrompt') {
+    const [readAiVaultFirstUserPrompt] = await Promise.all([
+      loadReadFirstPrompt(),
+      ensureOpenCodeWslReadersPreloadedOnWindows()
+    ])
     return { operation: 'firstPrompt', value: await readAiVaultFirstUserPrompt(request.request) }
   }
+  if (signal.aborted) {
+    throw createAiVaultScanCancelledError()
+  }
+  const [runScanReportingProgress] = await Promise.all([
+    loadRunScanReportingProgress(),
+    ensureOpenCodeWslReadersPreloadedOnWindows()
+  ])
   const startedAt = performance.now()
   const { result, work, pages } = await runScanReportingProgress({
     options: request.options,
@@ -219,7 +406,7 @@ function queueRequest(request: AiVaultServiceRequest): void {
   idleTrim.clear()
   pending.add(request.id)
   // Why: search deadlines and cancellation start at admission, independent of the interactive lane.
-  if (sessionSearch.handles(request)) {
+  if (isSearchRequest(request)) {
     void handleRequest(request)
     return
   }
@@ -239,9 +426,17 @@ async function shutdown(): Promise<void> {
   for (const controller of controllers.values()) {
     controller.abort()
   }
-  await sessionSearch.close()
-  await Promise.allSettled([cacheLane, interactiveLane])
-  await Promise.all([flushSessionParseCachePersist(), closeOpenCodeWslReaders()])
+  await Promise.allSettled([searchApplyQueue, sessionSearchLoading])
+  if (sessionSearchInstance) {
+    await sessionSearchInstance.close().catch(() => {})
+  }
+  await Promise.allSettled([cacheLane, interactiveLane, wslDistroNoteQueue])
+  await Promise.allSettled([
+    flushSessionParseCachePersist(),
+    cachedOpenCodeWslReaders
+      ? cachedOpenCodeWslReaders.closeOpenCodeWslReaders()
+      : Promise.resolve()
+  ])
   if (process.connected) {
     process.disconnect?.()
   }
@@ -265,7 +460,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
       }
     }
     if (raw.sessionSearch) {
-      sessionSearch.apply(raw.sessionSearch)
+      enqueueSessionSearchApply(raw.sessionSearch)
     }
     send({ type: 'ready', protocol: AI_VAULT_SERVICE_PROTOCOL_VERSION, pid: process.pid })
     return
@@ -300,7 +495,7 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     return
   }
   if (raw?.type === 'sessionSearch') {
-    sessionSearch.apply(raw.init)
+    enqueueSessionSearchApply(raw.init)
     return
   }
   if (raw?.type === 'shutdown') {
@@ -308,11 +503,11 @@ process.on('message', (raw: AiVaultServiceParentMessage) => {
     return
   }
   if (raw?.type === 'wslDistroNote' && typeof raw.distro === 'string') {
-    if (raw.kind === 'stopped') {
-      noteWslDistroMayHaveStopped(raw.distro, { shellExit: raw.shellExit === true })
-    } else {
-      noteWslDistroWoken(raw.distro)
-    }
+    enqueueWslDistroNote(
+      raw.kind === 'stopped' ? 'stopped' : 'woken',
+      raw.distro,
+      raw.shellExit === true
+    )
     return
   }
   if (isAiVaultServiceRequest(raw)) {

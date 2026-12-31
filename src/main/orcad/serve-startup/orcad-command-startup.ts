@@ -11,12 +11,10 @@ import {
   type OrcadShutdownTrigger
 } from '../host-lifecycle/orcad-lifecycle'
 import { installOrcadProcessErrorGuards } from '../host-lifecycle/orcad-process-error-guards'
-import { installOrcadStopRequestListeners } from '../host-lifecycle/managed-stop/orcad-stop-request-listener'
-import { prepareOrcadManagedStop } from '../host-lifecycle/managed-stop/orcad-managed-stop-admission'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from '../host-lifecycle/managed-stop/orcad-stop-deadlines'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { stopOrcadAfterStartup } from '../host-lifecycle/orcad-stop-after-startup'
 import { takeOrcadSupervisorChannel } from '../host-lifecycle/orcad-supervisor-channel'
-import { bindOrcadIdleShutdown } from '../host-lifecycle/idle-exit/orcad-managed-idle-exit-host'
 
 export type OrcadLaunch = {
   /** A supervisor that performs cutovers holds this server's IPC channel. */
@@ -79,6 +77,18 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<void
   const requestShutdown = installOrcadShutdownSignals(() => stopOrcadAfterStartup(startup))
   shutdownTrigger = requestShutdown
   const handle = await startup
+  const [
+    { installOrcadStopRequestListeners },
+    { prepareOrcadManagedStop },
+    { bindOrcadIdleShutdown }
+  ] = await Promise.all([
+    import('../host-lifecycle/managed-stop/orcad-stop-request-listener'),
+    import('../host-lifecycle/managed-stop/orcad-managed-stop-admission'),
+    import('../host-lifecycle/idle-exit/orcad-managed-idle-exit-host')
+  ])
+  if (isHostShuttingDown()) {
+    return
+  }
   // Stop requests must name the runtime/instance established by startup.
   installOrcadStopRequestListeners(
     (managedStop) =>

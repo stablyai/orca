@@ -7,7 +7,7 @@ import {
   readEnvironmentRegistryFile,
   invalidateEnvironmentStoreObservation
 } from './runtime-environment-store-observation'
-import { warnUnreadableEnvironmentState } from './runtime-environment-store-records'
+import { warnUnreadableEnvironmentState } from './runtime-environment-store-warning'
 import {
   getPreferredLoopbackRuntimePort,
   getPreferredPairingOffer,

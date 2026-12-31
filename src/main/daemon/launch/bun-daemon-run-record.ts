@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { isRecord } from '#shared/validation/record'
 import { getSystem32ExePath } from '../../windows/windows-command-paths'
-import { assignHostProcessToKillOnCloseJob } from '../../windows/windows-pty-job'
 
 const PREFIX = 'bun-daemon-run-'
 const SUFFIX = '.json'
@@ -100,7 +99,7 @@ export type BunDaemonRunRecord = {
   /** Resolves once a crash would be noticed. */
   saved: Promise<void>
   /** Windows only, once the daemon is ready. */
-  addSignIn: () => void
+  addSignIn: (assignHostJob?: () => void) => void
   /** Synchronous, because a stop can leave the daemon no time for more. */
   end: () => void
 }
@@ -140,14 +139,14 @@ export function startBunDaemonRun(
   const saved = save()
   return {
     saved,
-    addSignIn: () => {
-      if (process.platform !== 'win32') {
+    addSignIn: (assignHostJob?: () => void) => {
+      if (process.platform !== 'win32' || ended) {
         return
       }
       // Bun's first child puts this process in a kill-on-close job that can't be released. Unless ours exists first, the terminal host joins both and an update ends every terminal.
-      assignHostProcessToKillOnCloseJob()
+      assignHostJob?.()
       void Promise.all([readWindowsLogonId(), saved]).then(([windowsLogonId]) =>
-        windowsLogonId ? save({ windowsLogonId }) : undefined
+        !ended && windowsLogonId ? save({ windowsLogonId }) : undefined
       )
     },
     end: () => {

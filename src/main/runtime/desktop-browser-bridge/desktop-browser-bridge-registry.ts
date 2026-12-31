@@ -33,7 +33,6 @@ import {
 } from './desktop-browser-bridge-routing-state'
 export {
   isDesktopBrowserBridgeHostEnabled,
-  isManagedDesktopBrowserBridgeHostEnv,
   setDesktopBrowserBridgeHostEnabled,
   type DesktopBrowserBridgeForward
 } from './desktop-browser-bridge-host-state'

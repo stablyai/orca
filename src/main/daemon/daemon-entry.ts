@@ -1,17 +1,20 @@
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
-import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
 import {
   configureDetachedRustPtyHost,
   shutdownSharedRustPtyHostClient,
   warmDetachedRustPtyHost
 } from '../pty/rust-pty-host/pty-backend'
-import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
+import {
+  createDaemonFileLog,
+  createNoopDaemonFileLog,
+  type DaemonFileLog
+} from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
 import {
@@ -27,7 +30,7 @@ import {
   prepareMacosTccLoginShell,
   probeMacosLoginSessionAlive
 } from '../providers/shell-launch/macos/tcc-login-shell'
-import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
+import type { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-session-death-watch'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import {
   readCurrentDaemonReadyIdentity,
@@ -41,19 +44,72 @@ import {
   setTerminalScopeHost,
   wrapProviderOwnerInTerminalScope
 } from './process-scopes/terminal-scopes-runtime'
-import { installProviderOwnerScope } from '../provider-process/provider-process-spawn'
+import { installProviderOwnerScope } from '../provider-process/provider-owner-scope'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
 } from './pty-subprocess/daemon-native-pty-exception'
 import { startDaemonScopeDeathWatch } from './process-scopes/daemon-scope-death-watch'
 import { holdWindowsParentProcess } from '../windows/windows-host-job'
+import { assignHostProcessToKillOnCloseJob } from '../windows/windows-pty-job'
 import { isWindowsProcessTableAvailable } from '../windows/windows-process-table'
-import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 import { startIdleMallocTrim } from '../memory/idle-malloc-trim'
 import { sendProcessIpcMessage } from '#shared/runtime/process-ipc'
+
+async function createMacosLoginDeathWatch(options: {
+  daemonLog: DaemonFileLog
+  probeLoginSession: typeof probeMacosLoginSessionAlive
+  readResolverHealth: typeof readCurrentProcessMacSystemResolverHealth
+  onRetire: (details: Record<string, unknown>) => void
+}): Promise<MacosLoginSessionDeathWatch> {
+  // Inject verdicts for e2e: fabricating macOS audit-session death requires privileged PAM teardown.
+  const e2eProbeFile = process.env.ORCA_E2E_LOGIN_SESSION_PROBE_FILE
+  const readE2eVerdict = async (): Promise<string> => {
+    try {
+      return (await readFile(e2eProbeFile as string, 'utf8')).trim()
+    } catch {
+      return ''
+    }
+  }
+  const { MacosLoginSessionDeathWatch } =
+    await import('./process-scopes/macos-login-session-death-watch')
+  return new MacosLoginSessionDeathWatch({
+    probeLoginSession: e2eProbeFile
+      ? async () => {
+          const verdict = await readE2eVerdict()
+          if (verdict === 'alive') {
+            return { ok: true, conclusive: true, reason: 'accepted' }
+          }
+          if (verdict === 'dead') {
+            return { ok: false, conclusive: true, reason: 'rejected' }
+          }
+          return { ok: false, conclusive: false, reason: 'timeout' }
+        }
+      : options.probeLoginSession,
+    readResolverHealth: e2eProbeFile
+      ? async () => {
+          const verdict = await readE2eVerdict()
+          return verdict === 'dead' || verdict === 'hang' ? 'unhealthy' : 'healthy'
+        }
+      : options.readResolverHealth,
+    ...(e2eProbeFile
+      ? {
+          timing: {
+            periodicProbeMs: 2_000,
+            rejectionRecheckMs: 500,
+            minimumRejectionSpanMs: 2_000,
+            ptyExitDebounceMs: 200,
+            clientActivityMinGapMs: 1_000,
+            minProbeGapMs: 100
+          }
+        }
+      : {}),
+    log: options.daemonLog,
+    onRetire: options.onRetire
+  })
+}
 
 async function main(): Promise<void> {
   bootstrapHostProcess('daemon-entry')
@@ -76,7 +132,13 @@ async function main(): Promise<void> {
   } = parseArgs(process.argv.slice(2))
   const startedAtMs = Date.now() - process.uptime() * 1000
   // Keep the extracted AppImage generation alive after its launcher exits.
-  void leaseAppImageGenerationForCurrentProcess()
+  if (process.platform === 'linux') {
+    void import('../cli/appimage/appimage-generation-lease')
+      .then(({ leaseAppImageGenerationForCurrentProcess }) =>
+        leaseAppImageGenerationForCurrentProcess()
+      )
+      .catch(() => {})
+  }
   // The boot id lets a later boot read this record as gone even when another process reuses its pid.
   const [readyIdentity, bootId] = await Promise.all([
     readCurrentDaemonReadyIdentity(startedAtMs),
@@ -177,59 +239,21 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown('SIGTERM'))
   process.on('SIGINT', () => void shutdown('SIGINT'))
 
-  // Inject verdicts for e2e: fabricating macOS audit-session death requires privileged PAM teardown.
-  const e2eProbeFile = process.env.ORCA_E2E_LOGIN_SESSION_PROBE_FILE
-  const readE2eVerdict = (): string => {
-    try {
-      return readFileSync(e2eProbeFile as string, 'utf8').trim()
-    } catch {
-      return ''
-    }
+  if (loginSessionWatch && process.platform === 'darwin') {
+    deathWatch = await createMacosLoginDeathWatch({
+      daemonLog,
+      probeLoginSession: probeMacosLoginSessionAlive,
+      readResolverHealth: readCurrentProcessMacSystemResolverHealth,
+      onRetire: (details) => {
+        shuttingDown = true
+        daemonLog.log('login-session-dead-retire', details)
+        daemon?.recordOrderlyExit()
+        bunRun?.end()
+        // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
+        process.exit(1)
+      }
+    })
   }
-  deathWatch =
-    loginSessionWatch && process.platform === 'darwin'
-      ? new MacosLoginSessionDeathWatch({
-          probeLoginSession: e2eProbeFile
-            ? async () => {
-                const verdict = readE2eVerdict()
-                if (verdict === 'alive') {
-                  return { ok: true, conclusive: true, reason: 'accepted' }
-                }
-                if (verdict === 'dead') {
-                  return { ok: false, conclusive: true, reason: 'rejected' }
-                }
-                return { ok: false, conclusive: false, reason: 'timeout' }
-              }
-            : probeMacosLoginSessionAlive,
-          readResolverHealth: e2eProbeFile
-            ? async () => {
-                const verdict = readE2eVerdict()
-                return verdict === 'dead' || verdict === 'hang' ? 'unhealthy' : 'healthy'
-              }
-            : readCurrentProcessMacSystemResolverHealth,
-          ...(e2eProbeFile
-            ? {
-                timing: {
-                  periodicProbeMs: 2_000,
-                  rejectionRecheckMs: 500,
-                  minimumRejectionSpanMs: 2_000,
-                  ptyExitDebounceMs: 200,
-                  clientActivityMinGapMs: 1_000,
-                  minProbeGapMs: 100
-                }
-              }
-            : {}),
-          log: daemonLog,
-          onRetire: (details) => {
-            shuttingDown = true
-            daemonLog.log('login-session-dead-retire', details)
-            daemon?.recordOrderlyExit()
-            bunRun?.end()
-            // Skip PTY teardown so replacement daemons cold-restore scrollback from unclean session metadata.
-            process.exit(1)
-          }
-        })
-      : null
 
   daemon = await startDaemon({
     socketPath,
@@ -321,8 +345,12 @@ async function main(): Promise<void> {
     // Warm the scoped detached Rust PTY host and bound slice off the first-terminal path.
     void warmDetachedRustPtyHost()
   }
-  warmWindowsConptyOnce()
-  bunRun?.addSignIn()
+  if (process.platform === 'win32') {
+    void import('./pty-subprocess/windows-conpty-warmup')
+      .then(({ warmWindowsConptyOnce }) => warmWindowsConptyOnce())
+      .catch(() => {})
+  }
+  bunRun?.addSignIn(assignHostProcessToKillOnCloseJob)
   startIdleMallocTrim()
   // Log native-addon availability without stderr and pay dlopen cost before the first teardown.
   if (process.platform === 'win32') {

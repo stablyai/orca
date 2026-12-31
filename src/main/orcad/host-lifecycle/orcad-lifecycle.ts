@@ -1,4 +1,4 @@
-import { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
+import type { agentSessionRecordStoreHostServing } from '../../runtime/agent-session/records/agent-session-record-store-serving'
 import { closeEnvironmentStore } from '../../../shared/remote-runtime/host-store/runtime-environment-store-worker-client'
 import { worktreeRemovalLifetime } from '../../workspaces/removal/worktree-removal-lifetime'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
@@ -6,13 +6,12 @@ import { markHostShuttingDown } from '../../host/host-shutdown-state'
 import {
   isManagedDesktopBrowserBridgeHostEnv,
   setDesktopBrowserBridgeHostEnabled
-} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-registry'
-import { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
+} from '../../runtime/desktop-browser-bridge/desktop-browser-bridge-host-state'
+import type { startOrcadBrowserProvider } from '../browser-providers/orcad-browser-startup'
 import { BackendServiceLifetime } from '../../backend/service-composition'
 import type { BackendServiceCleanup } from '../../backend/service-composition'
 import type { OrcadManagedStopInstance } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { acquireOrcadInstanceLock } from '../instance-lock/orcad-instance-lock'
-import { endedContainerLockNonce } from '../instance-lock/orcad-lock-holder-socket'
 import {
   markOrcadRunFailed,
   orcadRunFailed,
@@ -180,10 +179,15 @@ export async function startOrcadAgentSessionRecordStoreOpen(
   maintenanceAfter: Promise<void>
   serving: (runtime: Parameters<typeof agentSessionRecordStoreHostServing>[0]) => void
 }> {
-  const { startLocalAgentSessionRecordStoreOpen, localAgentSessionRecordStoreLocation } =
-    await import('../../runtime/agent-session/records/local-agent-session-record-store-startup-open')
-  const { collectLocalSavedStructuredAgentSessionIds: collectIds } =
-    await import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration')
+  const [
+    { startLocalAgentSessionRecordStoreOpen, localAgentSessionRecordStoreLocation },
+    { collectLocalSavedStructuredAgentSessionIds: collectIds },
+    { agentSessionRecordStoreHostServing: notifyHostServing }
+  ] = await Promise.all([
+    import('../../runtime/agent-session/records/local-agent-session-record-store-startup-open'),
+    import('../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'),
+    import('../../runtime/agent-session/records/agent-session-record-store-serving')
+  ])
   const serving = Promise.withResolvers<void>()
   const bots = () => profileStore?.getBots() ?? []
   const location = localAgentSessionRecordStoreLocation(collectIds(profileStore), bots)
@@ -192,7 +196,7 @@ export async function startOrcadAgentSessionRecordStoreOpen(
     maintenanceAfter: serving.promise,
     serving: (runtime) => {
       serving.resolve()
-      agentSessionRecordStoreHostServing(runtime)
+      notifyHostServing(runtime)
     }
   }
 }
@@ -260,7 +264,12 @@ export async function startOrcadWithHost<T extends object>(
   runQuitHandlers: () => void | Promise<void>,
   checkpoint: () => Promise<void> = async () => {}
 ): Promise<T & { stop(): Promise<void>; instance: OrcadManagedStopInstance }> {
-  const endedNonce = await endedContainerLockNonce(userDataPath)
+  const endedNonce =
+    process.platform === 'linux'
+      ? await (
+          await import('../instance-lock/orcad-lock-holder-socket')
+        ).endedContainerLockNonce(userDataPath)
+      : null
   const instanceLock = acquireOrcadInstanceLock(userDataPath, {
     reclaimConfirmed: (record, role) => role === 'holder' && record.nonce === endedNonce,
     // Yield the data root to the process that took its lock; supervisors stand by on this code.
@@ -288,7 +297,9 @@ export async function startOrcadWithHost<T extends object>(
     async (registerCleanup) => {
       admission = await admitOrcadToProfile(() => acquireProfileStateRuntimeAdmission(userDataPath))
       // Browser authorization UI must not block RPC readiness.
-      browserProvider = startOrcadBrowserProvider({ userDataPath })
+      const { startOrcadBrowserProvider: launchBrowserProvider } =
+        await import('../browser-providers/orcad-browser-startup')
+      browserProvider = launchBrowserProvider({ userDataPath })
       // Only managed SSH hosts have opted-in desktop bridges; WSL and user-started hosts route to paired page hosts.
       setDesktopBrowserBridgeHostEnabled(isManagedDesktopBrowserBridgeHostEnv())
       return { ...(await start(registerCleanup)), instance }

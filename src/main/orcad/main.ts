@@ -42,7 +42,15 @@ function failStartup(error: unknown): void {
 // A resolved plain-Node module graph proves the build guard; skip probes, ports and data-root locks.
 if (process.argv.includes('--orcad-smoke-load-check')) {
   // Activation and one-shot modes load lazily; load them here so the guard still covers their graph.
-  void Promise.all([loadServeModules(), import('./runtime-launch/windows-breakaway-launcher')])
+  void Promise.all([
+    loadServeModules(),
+    import('./runtime-launch/windows-breakaway-launcher'),
+    import('./host-lifecycle/managed-stop/orcad-stop-request-listener'),
+    import('./host-lifecycle/managed-stop/orcad-managed-stop-admission'),
+    import('./browser-providers/orcad-browser-startup'),
+    import('./instance-lock/orcad-lock-holder-socket'),
+    import('../runtime/agent-session/records/agent-session-record-store-serving')
+  ])
     .then(() => import('../backend/core-runtime-activation'))
     .then(() => process.exit(0), failStartup)
 } else if (process.argv[2] === '--orcad-structured-provider-load-check') {

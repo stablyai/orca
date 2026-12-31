@@ -14,7 +14,7 @@ import {
 import { spawnWorkerThread } from '../../../main/worker-threads/worker-thread-spawn'
 import { isWslHostsServing } from '../wsl-hosts/wsl-host-internal-gate'
 import { reportSecurePathHardening } from '../../secure-storage/secure-path-hardening-report'
-import { warnUnreadableEnvironmentState } from './runtime-environment-store-records'
+import { warnUnreadableEnvironmentState } from './runtime-environment-store-warning'
 import { deserializeEnvironmentStoreError } from './runtime-environment-store-worker-errors'
 import type {
   EnvironmentStoreCommand,
