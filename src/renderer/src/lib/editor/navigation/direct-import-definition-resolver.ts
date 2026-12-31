@@ -1,5 +1,6 @@
 import { resolveThroughBarrelReexports } from './barrel-reexport-resolver'
 import {
+  buildRelativeImportCandidates,
   isModuleFileExactlyOnDisk,
   isModuleFilePath,
   joinWorktreePath,
@@ -69,6 +70,11 @@ export async function resolveDirectImportDefinitions(
     host
   } = params
   const allowAliasImports = family === 'ecmascript'
+  const followPythonReexport =
+    !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+      ? (reexport: ResolveDirectImportParams) =>
+          resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
+      : null
   const importText =
     importStatementsText ??
     (family === 'python' ? stripPythonTripleQuotedStrings(sourceText) : sourceText)
@@ -101,6 +107,23 @@ export async function resolveDirectImportDefinitions(
     }
     if (resolvedImport && localImport.isNamespace) {
       return [toModuleStartTarget(resolvedImport)]
+    }
+    if (
+      family === 'python' &&
+      !params.passive &&
+      resolvedImport?.relativePath.endsWith('/__init__.pyi')
+    ) {
+      const { importedName } = localImport
+      const pythonSubmoduleCandidates = buildRelativeImportCandidates(
+        resolvedImport.relativePath,
+        `.${importedName}`,
+        'python'
+      ).filter((path) => /\.pyi?$/.test(path))
+      return resolvePythonFromImport(
+        { candidates: [resolvedImport.relativePath], importedName, pythonSubmoduleCandidates },
+        params,
+        followPythonReexport
+      )
     }
     const targetGrammar = resolvedImport ? resolveGrammarForFile(resolvedImport.relativePath) : null
     let targetContent: string | null = null
@@ -207,9 +230,7 @@ export async function resolveDirectImportDefinitions(
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
-              ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
-              : null
+            followPythonReexport
           )
         : await resolveLanguageImportCandidates(langImport, params)
     if (signal?.aborted || langHits.length > 0) {

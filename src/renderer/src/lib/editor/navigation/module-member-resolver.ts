@@ -2,6 +2,7 @@ import {
   resolveDirectImportDefinitions,
   type ResolveDirectImportParams
 } from './direct-import-definition-resolver'
+import { PYTHON_PACKAGE_INIT_PATH } from './import-candidate-paths'
 import type { ModuleQualifier } from './module-qualifier'
 import { scanSameFileDefinitions } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
@@ -31,7 +32,7 @@ export async function resolveModuleMember(
     return []
   }
   const file = module.relativePath.slice(module.relativePath.lastIndexOf('/') + 1)
-  const stem = file === '__init__.py' ? '' : file.replace(/\.pyi?$/, '')
+  const stem = PYTHON_PACKAGE_INIT_PATH.test(file) ? '' : file.replace(/\.pyi?$/, '')
   return resolveDirectImportDefinitions({
     ...params,
     relativePath: module.relativePath,
