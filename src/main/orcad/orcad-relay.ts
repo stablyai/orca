@@ -1,5 +1,8 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
-import type { MobileRelayStatus } from '#shared/remote-runtime/relay/mobile-relay-status'
+import type {
+  MobileRelayStatus,
+  MobileRelayStatusPublisher
+} from '#shared/remote-runtime/relay/mobile-relay-status'
 import {
   installRelayHost,
   type RelayHost,
@@ -11,7 +14,11 @@ import type { BackendServiceCleanup } from '../backend/service-composition'
 export type RelayNetwork = Pick<RelayHostOptions, 'whenNetworkReady' | 'proxySession'>
 
 export type OrcadRelay = Pick<RelayHost, 'accountChanged' | 'signOutStarted' | 'stop'> & {
-  start: (rpc: OrcaRuntimeRpcServer, network?: RelayNetwork) => void
+  start: (
+    rpc: OrcaRuntimeRpcServer,
+    network?: RelayNetwork,
+    publishStatus?: MobileRelayStatusPublisher
+  ) => void
 }
 
 /**
@@ -39,7 +46,7 @@ export function createOrcadRelay(
     signOutStarted: () => host?.signOutStarted(),
     // Call after RPC starts and automations register their cleanups: cleanups run newest first, so
     // the fence comes before both.
-    start: (rpc, network) => {
+    start: (rpc, network, publishStatus) => {
       const app = getAppEnvironment()
       const started = install({
         runtimeRpc: rpc,
@@ -48,13 +55,14 @@ export function createOrcadRelay(
         whenNetworkReady: network?.whenNetworkReady ?? Promise.resolve(),
         proxySession: network?.proxySession,
         isFenced: () => stopping,
-        // No window shows it; the log is where an operator looks.
-        onStatus: (status) => {
-          if (status !== lastStatus) {
-            lastStatus = status
-            console.error(`[orcad] relay ${status}`)
-          }
-        }
+        onStatus:
+          publishStatus ??
+          ((status) => {
+            if (status !== lastStatus) {
+              lastStatus = status
+              console.error(`[orcad] relay ${status}`)
+            }
+          })
       })
       host = started
       registerCleanup(() => {

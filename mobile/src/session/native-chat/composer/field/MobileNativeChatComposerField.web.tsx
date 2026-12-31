@@ -175,6 +175,10 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
     const taken = focused && document.activeElement !== view.dom
     if (!composition.resetting && !taken) {
       if (focused) {
+        // A sheet's focus trap has taken the focus back already; asking again would go round forever.
+        if (document.activeElement !== view.dom) {
+          return false
+        }
         // Register with RN Web so Keyboard.dismiss() blurs this contenteditable field too.
         TextInput.State?.focusTextInput?.(asTextInput(view.dom))
         props.onFocus?.()
