@@ -25,7 +25,7 @@ export type HighlightableCodeBlockTarget = {
   readonly readCode: () => string
 }
 
-export type MarkdownCodeCssHighlightController = {
+type MarkdownCodeCssHighlightController = {
   /** Recompute visible ranges immediately (e.g. after mount, content update, or ProseMirror edit). */
   syncNow: (force?: boolean) => void
   /** Coalesce a sync into the next animation frame (e.g. on scroll or resize). */

@@ -1,7 +1,7 @@
 // Add a tool from the phone: pasting a server URL or start command is the whole job, and the host
 // reads it as the desktop's Add a tool does (bots.tools.add with its source).
 import { useState, type ReactNode } from 'react'
-import { botToolNameFrom, freeBotToolName } from '../../../../src/shared/bot-tools'
+import { botToolNameFrom, freeBotToolName } from '#shared/bot-tools'
 import { ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { TextField } from '../../components/composer-input/TextField'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -65,9 +65,15 @@ export function MobileBotAddToolPage(props: {
       <SheetHeader
         title={t('bots.tools.add', 'Add a tool')}
         subtitle={`${botAgentLabel(props.bot.agent)} · ${props.hostName}`}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onCancel, disabled: saving }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onCancel,
+          disabled: saving
+        }}
         trailing={{
           label: t('bots.tools.addButton', 'Add'),
+          symbol: 'check',
           onPress: add,
           disabled: !typed || !props.online,
           busy: saving

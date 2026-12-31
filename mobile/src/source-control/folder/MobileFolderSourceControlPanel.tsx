@@ -4,6 +4,7 @@ import { ScrollView, View } from 'react-native'
 import { GitBranch } from 'lucide-react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
@@ -61,8 +62,16 @@ export function MobileFolderSourceControlPanel({
     }, [])
   )
   const observing = focused && !pageOpen
-  const { folder, worktrees, desktopCapabilities, serverHosts, connState, loadError, refetch } =
-    useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
+  const {
+    folder,
+    worktrees,
+    desktopCapabilities,
+    serverHosts,
+    connState,
+    readAt,
+    loadError,
+    refetch
+  } = useMobileFolderAttachedWorktrees(hostId, folderWorktreeId, observing)
   // In a server's scope these are the server's own; otherwise the desktop's.
   const folderHostGates = useOptionalHostProtocolGates()
   const forceReconnect = useForceReconnect()
@@ -112,6 +121,7 @@ export function MobileFolderSourceControlPanel({
       onBack={() => router.back()}
       onClose={onClose}
       onRefresh={refresh}
+      grouped
     />
   )
   const retry = connectionRetryAction({
@@ -170,15 +180,15 @@ export function MobileFolderSourceControlPanel({
       </ScrollView>
     )
   const main = (
-    <View style={sourceControlStyles.container}>
+    <View style={[sourceControlStyles.container, styles.page]}>
       {embedded ? (
-        <View style={sourceControlStyles.header}>{header}</View>
+        <View style={styles.page}>{header}</View>
       ) : (
-        <SafeAreaView style={sourceControlStyles.header} edges={['top']}>
+        <SafeAreaView style={styles.page} edges={['top']}>
           {header}
         </SafeAreaView>
       )}
-      {/* Every state shares the sheet surface the cards sit on, as the phone's option sheets do. */}
+      <RouteOfflineBanner hasData={folder != null} asOf={readAt} />
       <View style={styles.body}>{body}</View>
       {createFlow.toastElement}
       {createFlow.composerElement}
@@ -216,10 +226,9 @@ export function MobileFolderSourceControlPanel({
 }
 
 const stylesThemedSheet = themedStyleSheet((colors) => ({
-  body: {
-    flex: 1,
-    backgroundColor: colors.sheetSurface
-  },
+  // One surface from the bar down, which the cards sit on, like the pull request page's.
+  page: { backgroundColor: colors.groupedPage },
+  body: { flex: 1 },
   list: {
     padding: spacing.lg,
     gap: spacing.sm

@@ -63,7 +63,7 @@ export async function attachBrowserHostWithInitialAdmissionRetry(
   )
 }
 
-export function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
+function isBrowserHostAdmissionCapacityError(error: unknown): boolean {
   return toRemoteRuntimeClientErrorLike(error).code === 'runtime_busy'
 }
 

@@ -1,7 +1,7 @@
 import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { NativeChatTurnEvidence } from '../../../../native-chat/transcript-decoding/transcript-turn-evidence'
 
-export type LocalTranscriptReadSuccess = {
+type LocalTranscriptReadSuccess = {
   ok: true
   filePath: string
   sourceFingerprint: string

@@ -5,8 +5,8 @@ import {
   applyWindowPageLimit,
   deriveAdvertisedTotalPages,
   resolveEmptyPageOutcome
-} from '../../../../src/shared/work-items/work-item-empty-page'
-import { hasRepoWithFullPage } from '../../../../src/shared/work-items/work-item-pagination'
+} from '#shared/work-items/work-item-empty-page'
+import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
 import { githubRowsPerRepo } from './github-task-order'
@@ -53,6 +53,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
     setLinearConnectState,
     setLinearConnected,
     setRetryingGithubSourceRepoPaths,
+    setShowFilterSheet,
     setShowLinearConnect,
     setVisibleProviders,
     taskUiReady,
@@ -111,6 +112,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
         setLinearConnectState('idle')
         setLinearConnectError('')
         setShowLinearConnect(false)
+        setShowFilterSheet(false)
         setError(err.message)
         return
       }

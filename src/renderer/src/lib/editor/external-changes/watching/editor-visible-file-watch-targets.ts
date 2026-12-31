@@ -23,7 +23,7 @@ import {
 } from './editor-external-watch-target-rows'
 
 /** The hook subscribes to these same fields: the layout on screen plus every field owner resolution reads. */
-export type VisibleFileWatchState = Pick<
+type VisibleFileWatchState = Pick<
   AppState,
   | (typeof workspaceOwnerKeys)[number]
   | 'openFiles'
@@ -42,10 +42,10 @@ export type VisibleFileWatchTarget = EditorExternalWatchTarget & {
 }
 
 /** Whether a link watch already reports this tab's changes, so it needs no watch of its own. */
-export type LinkWatchCoverage = (file: OpenFile) => boolean
+type LinkWatchCoverage = (file: OpenFile) => boolean
 
 /** One target per document, keyed by workspace, path and access so each keeps its own reads. */
-export function getVisibleFileWatchKey(target: VisibleFileWatchTarget): string {
+function getVisibleFileWatchKey(target: VisibleFileWatchTarget): string {
   return JSON.stringify([
     target.worktreeId,
     normalizeRuntimePathForComparison(target.documentPath),

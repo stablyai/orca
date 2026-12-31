@@ -242,6 +242,22 @@ export const BackendRuntimeJiraImageResultSchema = lazyZodSchema(() =>
 )
 export type BackendRuntimeJiraImageResult = z.infer<typeof BackendRuntimeJiraImageResultSchema>
 
+export const DesktopMetricsSchema = lazyZodSchema(() =>
+  z.object({
+    mainPid: z.number().int().positive(),
+    browserPids: z.array(z.number().int().positive()),
+    metrics: z
+      .array(
+        z.object({
+          pid: z.number().int().positive(),
+          type: z.string(),
+          cpu: z.object({ percentCPUUsage: z.number() })
+        })
+      )
+      .nonempty()
+  })
+)
+
 export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     NotificationEventSchema,
@@ -251,6 +267,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    z.object({ op: z.literal('appMetrics') }),
     z.object({ op: z.literal('desktopAway') }),
     z.object({
       op: z.literal('uninstall'),
@@ -282,6 +299,11 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       url: z.string(),
       consoleOrigin: z.string().optional()
     }),
+    z.object({
+      op: z.literal('deviceClipboard'),
+      text: z.string(),
+      expectedChangeCount: z.number().int().nonnegative().optional()
+    }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
@@ -304,10 +326,17 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({
+      op: z.literal('runtimeRpcStartFailure'),
+      message: z.string(),
+      code: z.string().nullable()
+    }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
+    z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
     z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
+    z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
     z.object({ op: z.literal('profileSaveDelay'), delayed: z.boolean() }),
     z.object({
       op: z.literal('window'),

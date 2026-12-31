@@ -2,8 +2,8 @@
 // file, Move, Remove), shows the host's answer at once, and says it applies to new sessions with a
 // Restart action once the host can count the terminals still on the old list.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BotToolInput } from '../../../src/shared/bot-tools'
-import { mcpMoveRemovesFrom, type McpFileAgent } from '../../../src/shared/mcp-servers/mcp-servers'
+import type { BotToolInput } from '#shared/bot-tools'
+import { mcpMoveRemovesFrom, type McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { useOptimisticSwitches } from '../components/controls/use-optimistic-switches'
 import type { Translate } from '../i18n/mobile-i18n'
@@ -35,6 +35,7 @@ type McpConfirm = {
   title: string
   message: string
   confirmLabel: string
+  cancelLabel?: string
   destructive?: boolean
   onConfirm: () => void
 }
@@ -84,9 +85,9 @@ export function useMcpServerActions(args: {
     tail: Promise<unknown>
     out: number
     saved: boolean
-    failed: boolean
+    failureUntil: number
     say?: ReturnType<typeof setTimeout>
-  }>({ tail: Promise.resolve(), out: 0, saved: false, failed: false })
+  }>({ tail: Promise.resolve(), out: 0, saved: false, failureUntil: 0 })
   useEffect(() => {
     const queue = writes.current
     return () => clearTimeout(queue.say)
@@ -104,21 +105,17 @@ export function useMcpServerActions(args: {
           queue.saved = true
           applyServer(answer.server)
         } else {
-          queue.failed = true
+          queue.failureUntil = Date.now() + FAILURE_SHOWN_MS
         }
         // Several changes in a row say it once, after the last, and never over why one failed.
-        if (queue.out === 0) {
-          const { saved, failed } = queue
-          queue.failed = false
-          if (saved) {
-            queue.say = setTimeout(
-              () => {
-                queue.saved = false
-                void sayApplies()
-              },
-              failed ? FAILURE_SHOWN_MS : 0
-            )
-          }
+        if (queue.out === 0 && queue.saved) {
+          queue.say = setTimeout(
+            () => {
+              queue.saved = false
+              void sayApplies()
+            },
+            Math.max(queue.failureUntil - Date.now(), 0)
+          )
         }
         return answer !== null
       })
@@ -320,6 +317,7 @@ export function useMcpServerActions(args: {
 
   return {
     confirm,
+    ask: setConfirm,
     closeConfirm: () => setConfirm(null),
     /** What each switch shows: the last tap until the computer answers it. */
     agentOn: (server: PhoneMcpServer, agent: string) =>
