@@ -1,5 +1,6 @@
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { trackArithmetic } from './terminal-quick-command-arithmetic'
+import { joinCmdLines } from './terminal-quick-command-cmd'
 import {
   ENDS_WITH_ESCAPE_RE,
   findHereDocumentEnd,
@@ -478,6 +479,9 @@ export function joinShellLines(
   keepQuotedLineBreaks = false,
   keepsBacktickBreaks = false
 ): string {
+  if (hostPlatform === 'win32' && shellFamily === 'cmd') {
+    return joinCmdLines(rawLines)
+  }
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
   const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'

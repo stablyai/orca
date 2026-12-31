@@ -540,13 +540,113 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
       'echo kept ^',
       '# tail'
     ],
-    'docker run -d  -p 8080:80  nginx; echo ab; echo ^^; echo "a ^; echo ^"c d^"; echo kept ^'
+    'docker run -d  -p 8080:80  nginx& echo ab& echo ^^& echo "a ^& echo ^"c d^"& echo kept ^'
   ],
   [
-    'cmd.exe on Windows keeps trailing `#` text intact',
+    'cmd.exe on Windows keeps trailing `#` text intact and separates commands with `&`',
     'cmd',
     ['echo a # b', 'dir'],
-    'echo a # b; dir'
+    'echo a # b& dir'
+  ],
+  [
+    'cmd.exe strips full-line and inline rem/:: comments without stripping quoted or escaped ones',
+    'cmd',
+    [
+      'rem install deps',
+      '@REM check version',
+      ':: build',
+      'rem note ^',
+      'echo one & rem inline note',
+      'echo two && :: inline colon',
+      'echo "a & rem b"',
+      'echo a ^& rem b',
+      'remove_file'
+    ],
+    'echo one& echo two& echo "a & rem b"& echo a ^& rem b& remove_file'
+  ],
+  [
+    'cmd.exe treats `&` and `|` as operators using `^` escapes, not `;` or `\\`',
+    'cmd',
+    [
+      'set NODE_ENV=test',
+      'echo a;',
+      'echo C:\\&',
+      'echo after-bs',
+      'echo a ^&',
+      'echo after-esc',
+      'echo kept ^',
+      '# comment',
+      'echo after-caret',
+      'echo hello (',
+      'echo (a) else (',
+      'echo after-paren'
+    ],
+    'set NODE_ENV=test& echo a;& echo C:\\& echo after-bs& echo a ^&& echo after-esc& echo kept ^ & echo after-caret& echo hello (& echo (a) else (& echo after-paren'
+  ],
+  [
+    'cmd.exe joins parenthesized if/else and for blocks and isolates compound statements before later commands',
+    'cmd',
+    [
+      'if exist package.json (',
+      '  rem run checks',
+      '  npm ci',
+      '  npm test',
+      ') else (',
+      '  echo missing',
+      ')',
+      'for %i in (a b) do (',
+      '  echo %i',
+      ')',
+      'for /f "tokens=1" %i in ("hello world") do (',
+      '  echo %i',
+      ')',
+      'if not exist build mkdir build',
+      'if exist C:\\Windows echo (hi)',
+      'echo done'
+    ],
+    '(if exist package.json (npm ci& npm test) else (echo missing))& (for %i in (a b) do (echo %i))& (for /f "tokens=1" %i in ("hello world") do (echo %i))& (if not exist build mkdir build)& if exist C:\\Windows echo (hi)& echo done'
+  ],
+  [
+    'cmd.exe handles else-if chains, comment-only blocks, ||/if rem bodies, and nested if/else before sibling lines',
+    'cmd',
+    [
+      'if exist a (',
+      '  echo a',
+      ') else if exist b (',
+      '  echo b',
+      ') else (',
+      '  echo c',
+      ')',
+      'if not exist foo (',
+      '  rem nothing',
+      ')',
+      'npm test || rem ignore',
+      'if exist foo rem skip',
+      'if exist C:\\Windows (',
+      '  if exist C:\\NoSuch (',
+      '    echo 2',
+      '  ) else echo 3',
+      '  echo 4',
+      ')',
+      'echo done'
+    ],
+    '(if exist a (echo a) else if exist b (echo b) else (echo c))& (if not exist foo (call ))& npm test || (call )& (if exist foo (call ))& (if exist C:\\Windows ((if exist C:\\NoSuch (echo 2) else echo 3)& echo 4))& echo done'
+  ],
+  [
+    'cmd.exe leaves parenthesized rem intact, wraps chained && if/for, and pops spaced closing parens',
+    'cmd',
+    [
+      'if exist foo (echo a & rem note) else (echo b)',
+      'if exist a (if exist b rem skip)',
+      'cd build && if not exist logs mkdir logs',
+      'cd apps && for /d %d in (*) do echo %d',
+      'if exist C:\\Windows (',
+      '  if exist C:\\Windows\\System32 (',
+      '    echo nested',
+      '  ) )',
+      'echo done'
+    ],
+    '(if exist foo (echo a & rem note) else (echo b))& (if exist a (if exist b rem skip))& (cd build && if not exist logs mkdir logs)& (cd apps && for /d %d in (*) do echo %d)& (if exist C:\\Windows (if exist C:\\Windows\\System32 (echo nested)))& echo done'
   ]
 ])('joins a Windows saved script: %s', (_name, shellFamily, lines, expected) => {
   const { command } = flattenTerminalQuickCommand(
@@ -605,7 +705,7 @@ it('strips a trailing `#` comment only when the shell supports `#` comments', ()
     ).command
   expect(run(undefined)).toBe('echo a # b; dir')
   expect(run('win32')).toBe('echo a # b; dir')
-  expect(run('win32', 'cmd')).toBe('echo a # b; dir')
+  expect(run('win32', 'cmd')).toBe('echo a # b& dir')
   expect(run('win32', 'powershell')).toBe('echo a; dir')
   expect(run('win32', 'posix')).toBe('echo a; dir')
   expect(run('linux')).toBe('echo a; dir')
