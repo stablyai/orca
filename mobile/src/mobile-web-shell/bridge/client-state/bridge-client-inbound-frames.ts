@@ -18,9 +18,9 @@ import {
   BRIDGE_BACK_SWIPE_FRAME,
   type BridgeBackSwipe
 } from '../native-capabilities/bridge-back-swipe'
-import type { ConnectorLinkDeepLink } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkDeepLink } from '#shared/connectors/connector-return-link-url'
 
-export type BridgeInboundFramePort = {
+type BridgeInboundFramePort = {
   requests: BridgeClientRequests
   subscriptions: BridgeClientSubscriptions
   report: (diagnostic: BridgeRpcClientDiagnostic) => void

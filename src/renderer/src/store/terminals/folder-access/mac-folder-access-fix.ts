@@ -7,10 +7,10 @@ import type { PtyManagementFolderAccessMismatch } from '../../../../../preload/a
 export const FOLDER_ACCESS_MISMATCH_NOTICE_ID = 'mac-daemon-folder-access-mismatch'
 
 /** retired allows re-notice after restart/reconnect-blip takedown; user-dismissed is final for this session. Missing scopes were never shown. */
-export type FolderAccessNoticePhase = 'visible' | 'retired' | 'dismissed'
+type FolderAccessNoticePhase = 'visible' | 'retired' | 'dismissed'
 
 /** At most one, because sonner keeps a single toast under the notice's id. */
-export function visibleNoticeScope(
+function visibleNoticeScope(
   noticePhaseByScope: ReadonlyMap<string, FolderAccessNoticePhase>
 ): string | null {
   for (const [daemonScope, phase] of noticePhaseByScope) {

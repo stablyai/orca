@@ -6,7 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 
-export const JIRA_ISSUE_KEY_CASING_KEYWORDS = [
+const JIRA_ISSUE_KEY_CASING_KEYWORDS = [
   'jira',
   'issue key',
   'branch naming',
@@ -14,11 +14,11 @@ export const JIRA_ISSUE_KEY_CASING_KEYWORDS = [
   'lowercase'
 ]
 
-export function getJiraIssueKeyCasingTitle(t: Translate = translate): string {
+function getJiraIssueKeyCasingTitle(t: Translate = translate): string {
   return t('auto.components.settings.GitPane.8cdbaf4b03', 'Jira issue key case')
 }
 
-export function getJiraIssueKeyCasingDescription(t: Translate = translate): string {
+function getJiraIssueKeyCasingDescription(t: Translate = translate): string {
   return t(
     'auto.components.settings.GitPane.jiraIssueKeyCasingDescription',
     'Choose PROJ-123 or proj-123 in suggested workspace and branch names. Existing and manually entered names stay unchanged.'

@@ -33,11 +33,18 @@ export async function loadGitHistoryRefs(
     cwd
   )
   const search = query?.toLowerCase()
+  const searchFullName = /^(?:refs|heads|remotes|tags)\//.test(search ?? '')
   const rows = stdout
     .split('\0\n')
     .filter(Boolean)
     .map((line) => line.split('\0'))
-    .filter((row) => !search || row[5]?.toLowerCase().includes(search))
+    .filter((row) => {
+      if (!search) {
+        return true
+      }
+      const name = searchFullName ? row[5] : row[5]?.replace(/^refs\/(?:heads|remotes|tags)\//, '')
+      return name?.toLowerCase().includes(search)
+    })
   const nested = rows.filter((row) => !row[4] && row[3] === 'tag')
   const peeled = new Map<string, string>()
   if (nested.length) {

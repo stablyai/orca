@@ -1,15 +1,15 @@
-import { hostReadsTokenCapabilities } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+import { hostReadsTokenCapabilities } from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
-import { publicKeyFromBase64 } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
-import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { publicKeyFromBase64 } from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
+import { parseRemoteRuntimeJsonText } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
   isDeviceProofB64,
   verifyDeviceProof
-} from '../../../../../shared/remote-runtime/pairing/device-key-proof'
+} from '#shared/remote-runtime/pairing/device-key-proof'
 import {
   parseTeammateViewAuth,
   type TeammateViewAuth
-} from '../../../../../shared/remote-runtime/pairing/teammate-view-auth'
+} from '#shared/remote-runtime/pairing/teammate-view-auth'
 
 export type ClassifiedE2EEAuth =
   | {

@@ -1,27 +1,27 @@
 import type { AppState } from '@/store/types'
 import { findIndexedRepoOwnerForHost, resolveIndexedRepoOwner } from './repo-owner-index'
 import { resolveIndexedWorktreeOwner } from './worktree-runtime-owner-index'
-import { resolveWorktreeExecutionHost } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
+import { resolveWorktreeExecutionHost } from '#shared/execution-host/worktree-execution-host-resolution'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { getFolderWorkspaceConnectionId } from './folder-workspace-connection'
-import { findFolderWorkspaceCandidateRepos } from '../../../../../shared/folder-workspaces/folder-workspace-execution-host'
+import { findFolderWorkspaceCandidateRepos } from '#shared/folder-workspaces/folder-workspace-execution-host'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { resolveQualifiedIndexedFolderWorkspace } from '@/store/workspaces/catalog/folder-workspace-record-index'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveQualifiedWorktreeExecutionOwner } from './qualified-worktree-execution-owner'
 
 type ConnectionOwnerState = Pick<

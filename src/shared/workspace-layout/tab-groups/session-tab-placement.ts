@@ -1,8 +1,8 @@
 /** Call-local neighbors survive an anchor retiring while creation is awaited. */
-export type CapturedSessionTabPlacement = { preceding: string[]; following: string[] }
+type CapturedSessionTabPlacement = { preceding: string[]; following: string[] }
 
 /** Apply only insertion to current order, keeping unrelated concurrent edits. */
-export function placeSessionTabAtCapture(
+function placeSessionTabAtCapture(
   order: readonly string[],
   createdId: string,
   captured: CapturedSessionTabPlacement
@@ -21,7 +21,7 @@ export function placeSessionTabAtCapture(
   return next
 }
 
-export type SessionTabPlacementOptions = {
+type SessionTabPlacementOptions = {
   afterParentGroup?: boolean
   captured?: CapturedSessionTabPlacement
 }

@@ -29,7 +29,13 @@ const FILES = {
   'src/runtime.ts': `export const load = () => import('./target')\nif (false) {\n  import('./both')\n}\nif (process.env.NODE_ENV === 'test') {\n  import('./folder')\n}`,
   'src/requires.ts': `import kept = require('./both')\nimport { b } from './folder'\nexport const load = () => (require as Function)('./target')`,
   'src/outside-list.ts': `import '../lib/chained'`,
-  'lib/chained.ts': `import '../src/target'`
+  'lib/chained.ts': `import '../src/target'`,
+  'src/main/index.ts': `import { createRequire } from 'node:module'
+    const load = createRequire(import.meta.url)
+    load('./shared-work')`,
+  'src/main/imessage/imessage-worker-entry.ts': `import '../shared-work'; import '../private-work'`,
+  'src/main/shared-work.ts': 'export const work = true',
+  'src/main/private-work.ts': 'export const work = false'
 }
 const EXPECTED = {
   'src/static.ts': ['src/target.ts', 'src/both.tsx', 'src/folder/index.ts', 'src/target.ts'],
@@ -49,6 +55,7 @@ const SCANNED = Object.keys(EXPECTED).filter((file) => file.startsWith('src/'))
 let root
 beforeAll(() => {
   root = mkdtempSync(path.join(tmpdir(), 'main-blocking-graph-'))
+  execFileSync('git', ['init', '-q'], { cwd: root, windowsHide: true })
   for (const [file, contents] of Object.entries(FILES)) {
     mkdirSync(path.dirname(path.join(root, file)), { recursive: true })
     writeFileSync(path.join(root, file), contents)
@@ -60,27 +67,36 @@ const require = createRequire(import.meta.url)
 const bunManifest = require.resolve('bun/package.json')
 // Node has no Bun.Transpiler, so there every edge comes from esbuild.
 const RUNTIMES = [
-  ['Node', process.execPath, ['--input-type=module', '-e']],
+  [
+    'Node',
+    process.env.ORCA_TEST_NODE_EXECUTABLE ?? process.execPath,
+    ['--input-type=module', '-e']
+  ],
   ['Bun', path.join(path.dirname(bunManifest), require(bunManifest).bin.bun), ['-e']]
 ]
 
 function graphUnder(program, evalArgs, files) {
   const script = `
     const { collectImportGraph } = await import(${JSON.stringify(new URL('repo-import-graph.mjs', import.meta.url).href)})
-    console.log(JSON.stringify([...(await collectImportGraph(process.cwd(), ${JSON.stringify(files)}))]))`
+    const graph = await collectImportGraph(process.cwd(), ${JSON.stringify(files)})
+    const { readEventLoopSources } = await import(${JSON.stringify(new URL('main-blocking-import-graph.mjs', import.meta.url).href)})
+    const sources = await readEventLoopSources(process.cwd(), ['src/main'])
+    console.log(JSON.stringify({ graph: [...graph], guarded: [...sources.keys()] }))`
   const output = execFileSync(program, [...evalArgs, script], {
     cwd: root,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'pipe']
   })
-  return new Map(JSON.parse(output))
+  return JSON.parse(output)
 }
 
 const edgesOf = (graph) =>
   Object.fromEntries(Object.keys(EXPECTED).map((file) => [file, graph.get(file)]))
 
 it.each(RUNTIMES)('gives the same edges under %s', (_name, program, evalArgs) => {
-  expect(edgesOf(graphUnder(program, evalArgs, SCANNED))).toEqual(EXPECTED)
+  const { graph, guarded } = graphUnder(program, evalArgs, SCANNED)
+  expect(edgesOf(new Map(graph))).toEqual(EXPECTED)
+  expect(guarded).toEqual(['src/main/index.ts', 'src/main/shared-work.ts'])
 })
 
 it.each(RUNTIMES)(

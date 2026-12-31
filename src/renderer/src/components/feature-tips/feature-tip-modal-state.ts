@@ -1,11 +1,11 @@
-import type { FeatureInteractionState } from '../../../../shared/feature-education/interactions/feature-interactions'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
 import {
   FEATURE_TIPS,
   isFeatureTipId,
   type FeatureTip,
   type FeatureTipSeenId
-} from '../../../../shared/feature-education/feature-tips'
-import type { ChatUiLaunchTipVariant } from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+} from '#shared/feature-education/feature-tips'
+import type { ChatUiLaunchTipVariant } from '#shared/feature-education/chat-ui-launch-tip-audience'
 import {
   botsTipAudience,
   getPendingFeatureTips,

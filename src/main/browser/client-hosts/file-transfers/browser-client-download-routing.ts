@@ -1,4 +1,4 @@
-import type { BrowserDownloadFinishedEvent } from '../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 
 export class BrowserClientDownloadCommitUnconfirmed extends Error {}
 export class BrowserClientDownloadCanceled extends Error {}
@@ -37,7 +37,7 @@ export type BrowserClientDownloadRouter = {
   route(input: BrowserClientDownloadRouteInput): BrowserClientDownloadRouteOutcome
 }
 
-export type BrowserClientDownloadDecision =
+type BrowserClientDownloadDecision =
   | { kind: 'remote'; route: BrowserClientDownloadRoute }
   /** Ordinary guest or a legacy host without the file channel. */
   | { kind: 'local' }

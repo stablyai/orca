@@ -75,21 +75,21 @@ export function useMobileNativeChatInputLease(args: {
 
 const INPUT_LOCK_SETTLE_MS = 600
 
-// Settle subscribed/end together so dead PTYs cannot flash the composer enabled.
+// A reason shows once it has lasted: a dead PTY's subscribed/end cannot flash the composer enabled, and a
+// chat that is back within the settle never says it waits.
 export function useSettledMobileNativeChatInputLock(
   reason: MobileNativeChatInputLockReason | null | undefined
 ): MobileNativeChatInputLockReason | null {
-  const rawLockReason = reason ?? null
-  const rawLockHeld = rawLockReason !== null
-  const [lockHeld, setLockHeld] = useState(false)
+  const raw = reason ?? null
+  const [settled, setSettled] = useState<MobileNativeChatInputLockReason | null>(null)
   useEffect(() => {
-    if (rawLockHeld === lockHeld) {
+    if (raw === settled) {
       return
     }
-    const timer = setTimeout(() => setLockHeld(rawLockHeld), INPUT_LOCK_SETTLE_MS)
+    const timer = setTimeout(() => setSettled(raw), INPUT_LOCK_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [lockHeld, rawLockHeld])
-  return lockHeld ? (rawLockReason ?? 'waiting') : null
+  }, [raw, settled])
+  return settled
 }
 
 export function mobileNativeChatComposerPlaceholder(

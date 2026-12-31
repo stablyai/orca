@@ -2,8 +2,8 @@
 // another network type) gets each host an immediate Relay dial, at most one per handoff and never
 // ahead of a director Retry-After; a repeated report of the same network changes nothing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { RelayDirectorHttpError } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { RelayDirectorHttpError } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   createStableLogicalRpcClient,
   type StableLogicalRpcClient

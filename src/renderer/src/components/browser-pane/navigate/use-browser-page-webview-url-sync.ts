@@ -7,9 +7,9 @@ import { useAppStore } from '@/store/index'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../shared/browser/navigation/browser-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
-import { normalizeBrowserGuestSrc } from '../../../../../shared/browser/extensions/browser-extension-url'
+} from '#shared/browser/navigation/browser-url'
+import { ORCA_BROWSER_BLANK_URL } from '#shared/browser/browser-blank-page'
+import { normalizeBrowserGuestSrc } from '#shared/browser/extensions/browser-extension-url'
 import {
   applyBrowserPageViewportLayout,
   syncBrowserPageChromeInset

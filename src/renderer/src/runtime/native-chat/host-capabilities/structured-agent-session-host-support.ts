@@ -2,27 +2,27 @@ import {
   AGENT_SESSION_CONTINUATION_CONTEXT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY,
   AGENT_SESSION_ITEM_DETAIL_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   STRUCTURED_AGENT_SESSION_CLI_SOURCE_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_RENAME_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+} from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   AGENT_SESSION_PROMPT_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-stop-capabilities'
 import {
   AGENT_SESSION_CREATE_OPTIONS_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY
-} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 import {
   readLocalRuntimeCapabilitiesOrUnknown,
   ensureLocalRuntimeCapabilities
 } from '../../hosts/capabilities/local-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeCapability } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { StructuredAgentSessionHostCapabilityState } from '../../../../../shared/agent-session/capabilities/structured-agent-session-host-capability'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
+import type { StructuredAgentSessionHostCapabilityState } from '#shared/agent-session/capabilities/structured-agent-session-host-capability'
 
 /** Read a capability through the runtime's existing status cache. A failed/unknown
  *  probe is treated as legacy so a newer call is never made before the host has
@@ -38,11 +38,19 @@ export async function structuredAgentSessionHostSupports(
  *  answered without the capability, for a decision an unverified host must not pass. */
 export async function structuredAgentSessionHostCapabilityState(
   target: RuntimeClientTarget,
-  capability: RuntimeCapability
+  capability: RuntimeCapability,
+  /** Nobody waits for it, so asking does not count as use of an idle host. */
+  background?: boolean
 ): Promise<StructuredAgentSessionHostCapabilityState> {
   try {
     if (target.kind !== 'local') {
-      const supported = await runtimeEnvironmentSupportsCapability(target.environmentId, capability)
+      const supported = await runtimeEnvironmentSupportsCapability(
+        target.environmentId,
+        capability,
+        undefined,
+        undefined,
+        background
+      )
       return supported ? 'supported' : 'unsupported'
     }
     const capabilities =

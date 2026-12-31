@@ -1,0 +1,80 @@
+name: Publish WSL hosts policy
+
+# Maintainer-only publisher for the policies in config/wsl-hosts-policy, which running Windows apps download. Starting it is a dry run unless `action` says publish. Use GITHUB_TOKEN so release-policy accepts bot-authored prereleases; token-created releases do not trigger workflows until manual edits.
+# Never create these releases by hand, not even in an emergency: release-policy deletes them.
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'dry-run changes nothing; publish puts the policy live for every app of the channel. Use only this workflow: a release made by a person with these tags gets deleted'
+        required: true
+        type: choice
+        default: dry-run
+        options:
+          - dry-run
+          - publish
+      policy:
+        description: 'bridge-online: back at the next launch; bridge-online-now: back in the running app, stops automatic moves; block: also no new hosts or moves; undo: the app decides again'
+        required: true
+        type: choice
+        options:
+          - bridge-online
+          - bridge-online-now
+          - block
+          - undo
+      channel:
+        description: 'stable: released versions; next: rc, hourly and adhoc builds'
+        required: true
+        type: choice
+        options:
+          - stable
+          - next
+          - both
+      revision:
+        description: 'Today (UTC) as YYYYMMDD plus two digits, e.g. 2026123001; must be higher than the published one'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: wsl-hosts-policy-publish
+  cancel-in-progress: false
+
+env:
+  POLICY: ${{ inputs.policy }}
+  CHANNEL: ${{ inputs.channel }}
+  REVISION: ${{ inputs.revision }}
+
+jobs:
+  dry-run:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.action == 'dry-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Check the policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node_modules/.bin/bun config/scripts/release/wsl-hosts-policy/publish-wsl-hosts-policy.mjs dry-run "$POLICY" "$CHANNEL" "$REVISION"
+
+  publish:
+    if: github.repository == 'stablyai/orca' && github.ref == 'refs/heads/main' && inputs.action == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+      - name: Publish the policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node_modules/.bin/bun config/scripts/release/wsl-hosts-policy/publish-wsl-hosts-policy.mjs publish "$POLICY" "$CHANNEL" "$REVISION"

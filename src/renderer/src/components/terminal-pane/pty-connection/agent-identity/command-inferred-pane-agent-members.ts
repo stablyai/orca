@@ -1,9 +1,6 @@
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentCompletionStatusSnapshot } from '../../agent-completion/agent-completion-coordinator-types'
-import type { TerminalAgent } from '../../../../../../shared/agent-status/identity/terminal-agent'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 export type CommandInferredPaneAgent = {
   commandInferredPaneAgent: TerminalAgent | null

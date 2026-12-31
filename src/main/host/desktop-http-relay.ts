@@ -4,21 +4,20 @@ import {
   DesktopTelemetryHttpFetchParamsSchema,
   isTextualContentType,
   type DesktopHttpFetchResult
-} from '../../shared/backend/desktop-http-contract'
+} from '#shared/backend/desktop-http-contract'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'
+import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   applyElectronProxySettings,
   ensureElectronProxyFromEnvironment
 } from '../network/proxy-settings'
 
 let savedProxyApplied: Promise<boolean> = Promise.resolve(true)
-let savedProxySettings: NetworkProxySettings | null = null
 let savedProxyAppliedForRun: Promise<boolean> | null = null
 let savedProxySettingsForRun: NetworkProxySettings | null = null
 let savedProxyRetryInFlight: Promise<boolean> | null = null
@@ -36,7 +35,6 @@ export function beginSavedProxyWaitForBackendRun(): void {
 
 /** Applies the backend's saved proxy; relayed requests wait for it and fail closed on setup failure. */
 export function applySavedProxySettings(settings: NetworkProxySettings): Promise<boolean> {
-  savedProxySettings = settings
   savedProxySettingsForRun = settings
   const applied = applyElectronProxySettings(settings).then(
     (result) => {
@@ -123,8 +121,8 @@ export async function relayDesktopHttpFetch(
   const params = DesktopHttpFetchParamsSchema.parse(rawParams)
   const lastApply = savedProxyApplied
   // One shared retry per failed apply, so a transient failure recovers without a backend restart.
-  if (!(await lastApply) && savedProxyApplied === lastApply && savedProxySettings) {
-    void applySavedProxySettings(savedProxySettings)
+  if (!(await lastApply) && savedProxyApplied === lastApply && savedProxySettingsForRun) {
+    void applySavedProxySettings(savedProxySettingsForRun)
   }
   if (!(await savedProxyApplied)) {
     throw new Error('Orca could not apply the saved network proxy. Try again after it reconnects.')
