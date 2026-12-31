@@ -64,6 +64,15 @@ describe('typedBrowsePath', () => {
     expect(typedBrowsePath(raw, '/srv/app', pathFlavor)).toBe(expected)
   })
 
+  it('reads a Windows path pasted with "Copy as path" quotes, on a Windows host only', () => {
+    expect(typedBrowsePath('"C:\\Program Files\\App"', null, 'win32')).toBe(
+      'C:\\Program Files\\App'
+    )
+    expect(typedBrowsePath('"C:/me"', '/srv', 'posix')).toBe('/srv/"C:/me"')
+    expect(typedBrowsePath('"C:\\me', 'D:\\', 'win32')).toBe('D:\\"C:\\me')
+    expect(typedBrowsePath('C:\\me\\Program ', null, 'win32')).toBe('C:\\me\\Program /')
+  })
+
   it('does not guess a relative folder before the current one is known', () => {
     expect(typedBrowsePath('src/app', null, 'posix')).toBeNull()
     expect(typedBrowsePath('~/proj', null, 'posix')).toBe('~/proj')

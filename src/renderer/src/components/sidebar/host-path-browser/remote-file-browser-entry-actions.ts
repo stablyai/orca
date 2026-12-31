@@ -8,6 +8,7 @@ import {
   matchComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 
 export type DirEntry = {
   name: string
@@ -104,8 +105,10 @@ export function parsePathInput(
     return { mode: 'path', base: 'cwd', committedSegments: ['..'], trailingFilter: '' }
   }
 
+  // Explorer's "Copy as path" adds quotes. Unquoted text skips the helper, which also trims spaces.
+  const typed = raw.trim().startsWith('"') ? withoutPastedWindowsPathWrapping(raw) : raw
   // Windows hosts separate on either slash; POSIX hosts keep backslash as a filename character.
-  const path = pathFlavor === 'win32' ? raw.replaceAll('\\', '/') : raw
+  const path = pathFlavor === 'win32' ? typed.replaceAll('\\', '/') : raw
   let base: 'root' | 'home' | 'cwd' | 'drive'
   let driveRoot: string | undefined
   let remainder: string
