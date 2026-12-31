@@ -1,15 +1,23 @@
+import { randomUUID } from 'node:crypto'
 import { ensurePRWatchTables } from '../../../github/pr-watch/pr-watch-tables'
 import {
+  closeSync,
+  constants,
+  copyFileSync,
   existsSync,
+  fsyncSync,
   linkSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readlinkSync,
   realpathSync,
+  renameSync,
   rmSync,
-  statSync
+  statSync,
+  unlinkSync
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import Database from '../../../sqlite/sync-database'
@@ -38,6 +46,8 @@ import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { JournalSqlWriteVolumeDatabase } from './journal-sql-write-volume-database'
 
+const INITIALIZER_DIRECTORY = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/
+
 /** Run once on the writer worker, before opening its steady-state writable connection. */
 export async function initializeJournalDomainDatabase(stateDirectory: string): Promise<string> {
   const destination = journalDomainDatabasePath(stateDirectory)
@@ -51,6 +61,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     absorbOlderOrcaWrites(stateDirectory, destination)
     return destination
   }
+  removeStuckInitializerLink(stateDirectory, destination)
   refuseMissingLinkTarget(destination)
   const temporary = mkdtempSync(join(stateDirectory, `.journal-domain-import-${process.pid}-`))
   try {
@@ -71,6 +82,7 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
     } finally {
       db.close()
     }
+    let published = true
     try {
       // Publish complete metadata without replacing another initializer's result.
       linkSync(filename, destination)
@@ -78,6 +90,11 @@ export async function initializeJournalDomainDatabase(stateDirectory: string): P
       if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
         throw error
       }
+      published = false
+    }
+    // Where hard links are emulated as symlinks, the link dangles once the temporary folder is removed.
+    if (published && lstatSync(destination).isSymbolicLink()) {
+      publishSnapshotCopy(filename, destination)
     }
     return destination
   } finally {
@@ -121,6 +138,54 @@ function refuseMissingLinkTarget(destination: string): void {
   }
 }
 
+/** Replaces the symlink at `destination` with a complete copy of `snapshot`, never writing the final name directly. */
+function publishSnapshotCopy(snapshot: string, destination: string): void {
+  // Same folder, so the rename is atomic and stays on one filesystem.
+  const staged = `${destination}.${process.pid}-${randomUUID()}.tmp`
+  try {
+    // A closed database leaves no WAL; a non-empty one holds rows a copy of the main file would miss.
+    if (statSync(`${snapshot}-wal`, { throwIfNoEntry: false })?.size) {
+      throw new Error('chat initialization left unfolded WAL; refusing a partial copy')
+    }
+    // COPYFILE_EXCL: never overwrite a file we did not just create.
+    copyFileSync(snapshot, staged, constants.COPYFILE_EXCL)
+    fsyncFile(staged)
+    renameSync(staged, destination)
+  } catch (error) {
+    rmSync(staged, { force: true })
+    throw error
+  }
+}
+
+function fsyncFile(path: string): void {
+  const fd = openSync(path, 'r+')
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+
+/** Removes only a link an interrupted start left into its own, now missing, temporary folder. */
+function removeStuckInitializerLink(stateDirectory: string, destination: string): void {
+  if (
+    statSync(destination, { throwIfNoEntry: false }) ||
+    !lstatSync(destination, { throwIfNoEntry: false })?.isSymbolicLink()
+  ) {
+    return
+  }
+  const folder = dirname(resolve(dirname(destination), readlinkSync(destination)))
+  if (
+    dirname(folder) !== resolve(stateDirectory) ||
+    !INITIALIZER_DIRECTORY.test(basename(folder)) ||
+    lstatSync(folder, { throwIfNoEntry: false })
+  ) {
+    return
+  }
+  unlinkSync(destination)
+  console.warn('[agent-session-journal] removed a chat database link left by an interrupted start')
+}
+
 /** Keep prepared statements in a child frame so they are unreachable before `db.close()` finalizes under Bun. */
 function writeJournalInitMetaAndCheckpoint(
   db: ReturnType<typeof openJournalDomainDatabase>['db'],
@@ -158,7 +223,7 @@ function absorbOlderOrcaWrites(stateDirectory: string, destination: string): voi
 /** Only recognized dead-PID initializers are ours to discard; live and unknown owners stay. */
 function removeAbandonedInitializers(directory: string): void {
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const match = /^\.journal-domain-import-([1-9][0-9]*)-[A-Za-z0-9]{6}$/.exec(entry.name)
+    const match = INITIALIZER_DIRECTORY.exec(entry.name)
     if (!entry.isDirectory() || !match) {
       continue
     }
