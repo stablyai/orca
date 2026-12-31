@@ -126,8 +126,14 @@ export class WslPaneBootIdentity {
     const key = distroKey(distro)
     let bootId = this.byDistro.get(key)
     if (!bootId) {
-      bootId = this.read(distro)
-      this.byDistro.set(key, bootId)
+      const pending = this.read(distro).then((id) => {
+        if (id === null && this.byDistro.get(key) === pending) {
+          this.byDistro.delete(key)
+        }
+        return id
+      })
+      bootId = pending
+      this.byDistro.set(key, pending)
     }
     return bootId
   }

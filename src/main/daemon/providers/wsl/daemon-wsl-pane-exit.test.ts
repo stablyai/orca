@@ -47,6 +47,36 @@ async function settle<T>(promise: Promise<T>): Promise<T> {
   return promise
 }
 
+describe('WslPaneBootIdentity', () => {
+  it('retries a failed spawn boot ID read for a later pane', async () => {
+    let isRunning = false
+    let bootId = 'boot-a'
+    const readBootId = vi.fn(async () => bootId)
+    const identity = new WslPaneBootIdentity({
+      isRunning: async () => isRunning,
+      readBootId
+    })
+
+    identity.noteSpawn('session-1', distro)
+    expect(await identity.rebootedSinceSpawn('session-1', distro)).toBe(false)
+    expect(readBootId).not.toHaveBeenCalled()
+
+    isRunning = true
+    identity.noteSpawn('session-2', distro)
+    await vi.waitFor(() => expect(readBootId).toHaveBeenCalledTimes(1))
+    identity.noteSpawn('session-3', distro)
+
+    bootId = 'boot-b'
+    expect(
+      await Promise.all([
+        identity.rebootedSinceSpawn('session-2', distro),
+        identity.rebootedSinceSpawn('session-3', distro)
+      ])
+    ).toEqual([true, true])
+    expect(readBootId).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('classifyWslPaneExit', () => {
   it('never execs for a boot id while a terminating distro is still listed', async () => {
     const { identity, readBootId, exitAt } = await exitedPane()
