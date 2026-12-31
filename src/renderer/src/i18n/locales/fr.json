@@ -25300,7 +25300,8 @@
         "rewindStays": "Les messages déjà dans Slack y restent.",
         "switch": "Publier ce chat dans Slack",
         "tooltipOff": "Vos messages restent dans Orca",
-        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack"
+        "tooltipOn": "Vos messages et les réponses envoyées par {{bot}} sont aussi publiés dans ce fil Slack",
+        "changeFailed": "Impossible de modifier l’option de publication dans Slack. Réessayez."
       },
       "typedBy": {
         "anotherComputer": "un autre ordinateur",

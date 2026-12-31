@@ -71,7 +71,8 @@ export function createBackendRuntimeControl(args: {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 } {
@@ -90,7 +91,7 @@ export function createBackendRuntimeControl(args: {
   } = args
 
   return {
-    async invokeControl(method, params, signal, binding) {
+    async invokeControl(method, params, signal, binding, ports) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -126,13 +127,18 @@ export function createBackendRuntimeControl(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+            isDictationChannel(invoke.channel))
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
+          if (
+            !owner ||
+            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            invoke.channel === 'speech:feedAudio'
+          ) {
             throw new Error('The document has ended.')
           }
-          return coreIpcHost.invoke(invoke, signal, owner)
+          return coreIpcHost.invoke(invoke, signal, owner, ports)
         }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (
@@ -207,4 +213,13 @@ export function createBackendRuntimeControl(args: {
       return invokeHostUsageAnalytics({ method, params })
     }
   }
+}
+
+function isDictationChannel(channel: string): boolean {
+  return (
+    channel === 'speech:startDictation' ||
+    channel === 'speech:stopDictation' ||
+    channel === 'speech:cancelDictation' ||
+    channel === 'speech:feedAudio'
+  )
 }
