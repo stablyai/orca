@@ -4,6 +4,7 @@ import { join, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { pathInsidePluginRoot } from '../../../shared/plugins/artifacts/plugin-root-containment'
 import type { PluginDeclarativeNode } from '../../../shared/plugins/declarative/plugin-declarative-catalog'
 import { parsePluginDeclarativeTree } from '../../../shared/plugins/declarative/plugin-declarative-tree'
@@ -39,25 +40,27 @@ export type PluginPanelCheck = {
   warnings: string[]
 }
 
-const checkReportSchema = z.array(
-  z.object({
-    panel: z.string(),
-    entry: z.string(),
-    scenario: z.string().optional(),
-    elements: z.number(),
-    summary: z.array(z.string()).default([]),
-    tree: z.unknown().optional(),
-    // Re-validated below; the child only hands back what the kit already validated.
-    drawnTree: z.unknown().optional(),
-    issues: z.array(
-      z.object({
-        kind: z.enum(['plugin', 'refused']),
-        message: z.string(),
-        stack: z.string().optional()
-      })
-    ),
-    warnings: z.array(z.string())
-  })
+const checkReportSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      panel: z.string(),
+      entry: z.string(),
+      scenario: z.string().optional(),
+      elements: z.number(),
+      summary: z.array(z.string()).default([]),
+      tree: z.unknown().optional(),
+      // Re-validated below; the child only hands back what the kit already validated.
+      drawnTree: z.unknown().optional(),
+      issues: z.array(
+        z.object({
+          kind: z.enum(['plugin', 'refused']),
+          message: z.string(),
+          stack: z.string().optional()
+        })
+      ),
+      warnings: z.array(z.string())
+    })
+  )
 )
 
 /** The first stack frame inside the plugin folder, as `path:line:column`. */
@@ -236,11 +239,13 @@ export async function readPluginCheckScenarioNames(
   return only.scenarios
 }
 
-const scenarioListSchema = z.array(
-  z.object({
-    scenarios: z.array(z.string()),
-    issues: z.array(z.object({ message: z.string() }))
-  })
+const scenarioListSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      scenarios: z.array(z.string()),
+      issues: z.array(z.object({ message: z.string() }))
+    })
+  )
 )
 
 /** Renders every components panel once per scenario against a stand-in host, in a Node process;
@@ -281,14 +286,27 @@ export async function checkPluginPanels(
   )
   // Stacks name real paths (macOS /var is /private/var).
   const realDir = realpathSync(dir)
-  return reported.map(({ drawnTree, ...check }) => {
-    const drawn = drawnTree === undefined ? undefined : parsePluginDeclarativeTree(drawnTree)
-    return {
-      ...check,
-      ...(drawn ? { drawnTree: drawn.ok ? drawn.tree : null } : {}),
+  return reported.map((check) => {
+    const drawn =
+      check.drawnTree === undefined ? undefined : parsePluginDeclarativeTree(check.drawnTree)
+    const result: PluginPanelCheck = {
+      panel: check.panel,
+      entry: check.entry,
+      elements: check.elements,
+      summary: check.summary,
       issues: pluginPanelCheckIssues(realDir, check.issues),
       warnings: [...new Set(check.warnings)]
     }
+    if (check.scenario !== undefined) {
+      result.scenario = check.scenario
+    }
+    if (check.tree !== undefined) {
+      result.tree = check.tree
+    }
+    if (drawn) {
+      result.drawnTree = drawn.ok ? drawn.tree : null
+    }
+    return result
   })
 }
 

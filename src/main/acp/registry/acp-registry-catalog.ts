@@ -2,7 +2,7 @@
 
 import { z } from 'zod'
 import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema, unwrapLazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import {
   BUILT_IN_ACP_REGISTRY_AGENTS,
   type AcpRegistryCatalogEntry,
@@ -61,9 +61,9 @@ const registryAgentSchema = lazyZodSchema(() =>
     website: httpsUrlSchema().optional(),
     icon: httpsUrlSchema().optional(),
     distribution: z.object({
-      binary: z.record(z.string(), binaryTargetSchema).optional(),
-      npx: packageDistributionSchema.optional(),
-      uvx: packageDistributionSchema.optional()
+      binary: z.record(z.string(), unwrapLazyZodSchema(binaryTargetSchema)).optional(),
+      npx: unwrapLazyZodSchema(packageDistributionSchema).optional(),
+      uvx: unwrapLazyZodSchema(packageDistributionSchema).optional()
     })
   })
 )

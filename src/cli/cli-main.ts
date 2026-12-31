@@ -10,7 +10,6 @@ import {
 } from './arguments/args'
 import { specPaths } from './discovery/command-spec'
 import { readOrcaCliVersion } from './cli-version'
-import { dispatch } from './dispatch/dispatch'
 import {
   resolveEnvironmentSelectorForStore,
   resolveHostFlagEnvironmentId
@@ -25,19 +24,10 @@ import {
 import { cliErrorCode, reportCliError } from './output/cli-error'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
-import { printHelp } from './discovery/help'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import type { RuntimeClient } from './runtime/client'
 import { COMMAND_SPECS } from './specs'
-import { resolveOrchestrationCliExecutable } from './orchestration/recovery/orchestration-recovery-command'
-import { refuseConflictingSessionCallerFlags } from './orchestration/identity/session-caller-flags'
-import { dropBorrowedPaneIdentity } from './runtime/claude-background-caller'
-import {
-  adoptSessionToolCaller,
-  isInertAntigravityMcpConnect,
-  tradeSessionToolToken
-} from './runtime/session-tool-caller'
 import { ignoresRemoteSelection } from './dispatch/remote-selection-scope'
 import {
   isLocalEnvironmentSelector,
@@ -50,7 +40,18 @@ import {
   useInlineEnvironmentStoreForCli
 } from '../shared/remote-runtime/host-store/runtime-environment-store-execution'
 
-const COMMAND_PATHS = COMMAND_SPECS.flatMap((spec) => specPaths(spec))
+let cachedCommandPaths: string[][] | null = null
+function getCommandPaths(): string[][] {
+  return (cachedCommandPaths ??= COMMAND_SPECS.flatMap((spec) => specPaths(spec)))
+}
+
+async function loadDispatch() {
+  return (await import('./dispatch/dispatch.js')).dispatch
+}
+
+async function loadPrintHelp() {
+  return (await import('./discovery/help.js')).printHelp
+}
 
 // Defer the runtime graph until after help and validation; await it to keep ctx.client synchronous.
 async function loadRuntimeClientClass(): Promise<typeof RuntimeClient> {
@@ -85,7 +86,7 @@ export async function runCliMain(
   }
   if (argv[0] === 'claude-teams') {
     if (argv.length === 2 && (argv[1] === '--help' || argv[1] === '-h')) {
-      printHelp(COMMAND_SPECS, ['claude-teams'])
+      ;(await loadPrintHelp())(COMMAND_SPECS, ['claude-teams'])
       return
     }
     await runClaudeTeams(argv.slice(1), cwd)
@@ -96,11 +97,11 @@ export async function runCliMain(
     argv.length === 1 && /^https?:\/\//i.test(argv[0]) ? ['open-url', '--url', argv[0]] : argv
   const parsed = normalizeCommandPositionals(
     COMMAND_SPECS,
-    parseArgs(commandArgv, COMMAND_PATHS, COMMAND_SPECS)
+    parseArgs(commandArgv, getCommandPaths(), COMMAND_SPECS)
   )
   const helpPath = resolveHelpPath(parsed) ?? (parsed.commandPath.length === 0 ? [] : null)
   if (helpPath !== null) {
-    printHelp(COMMAND_SPECS, helpPath)
+    ;(await loadPrintHelp())(COMMAND_SPECS, helpPath)
     const invalid =
       helpPath.length === 0
         ? [...parsed.flags.entries()].some(
@@ -120,7 +121,7 @@ export async function runCliMain(
     !findCommandSpec(COMMAND_SPECS, parsed.commandPath) &&
     isCommandGroup(COMMAND_SPECS, parsed.commandPath)
   ) {
-    printHelp(COMMAND_SPECS, parsed.commandPath)
+    ;(await loadPrintHelp())(COMMAND_SPECS, parsed.commandPath)
     return
   }
   const json = parsed.flags.has('json')
@@ -131,7 +132,8 @@ export async function runCliMain(
   try {
     // Report invalid commands before runtime lookup can mask them with connection errors.
     validateCommandAndFlags(COMMAND_SPECS, parsed)
-    if (isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
+    const preflight = await import('./cli-command-preflight.js')
+    if (preflight.isInertAntigravityMcpConnect(parsed.commandPath, parsed.flags, process.env)) {
       const { serveNoTools } = await import('../main/mcp-servers/agent-files/mcp-connect-bridge.js')
       await serveNoTools(readOrcaCliVersion() ?? '0.0.0')
       process.exitCode = 0
@@ -140,16 +142,16 @@ export async function runCliMain(
     configureExecutable?.(parsed.commandPath)
     const commandSpec = findCommandSpec(COMMAND_SPECS, parsed.commandPath)
     // A local client only: the token names a session on this host.
-    await adoptSessionToolCaller(process.env, async (token) =>
-      tradeSessionToolToken(await loadLocalRuntimeClient(), token)
+    await preflight.adoptSessionToolCaller(process.env, async (token) =>
+      preflight.tradeSessionToolToken(await loadLocalRuntimeClient(), token)
     )
     // Every client below uses the default profile; a foreign pane handle must not reach it.
     if (process.env.ORCA_TERMINAL_HANDLE) {
       const fence = await import('./runtime/connection/runtime-source-fence.js')
       fence.dropForeignTerminalHandle(process.env)
     }
-    await dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
-    refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
+    await preflight.dropBorrowedPaneIdentity(process.env, loadLocalRuntimeClient)
+    preflight.refuseConflictingSessionCallerFlags(commandSpec, parsed.flags)
     await refuseLocalManagementSelector(parsed.commandPath, parsed.flags)
     const RuntimeClientClass = await loadRuntimeClientClass()
     // `--on` runs on the caller's own Orca, which reaches that server; an inherited selection never reroutes it.
@@ -211,6 +213,7 @@ export async function runCliMain(
     const remoteEnvironment = hostEnvironmentId ?? storeEnvironment?.selector ?? suppressed
     const pairingDefault = remoteEnvironment === undefined ? undefined : null
     const remotePairingCode = typeof pairingCode === 'string' ? pairingCode : pairingDefault
+    const dispatch = await loadDispatch()
     let client: RuntimeClient | undefined
     await dispatch(parsed.commandPath, {
       flags: parsed.flags,
@@ -221,7 +224,7 @@ export async function runCliMain(
           undefined,
           remotePairingCode,
           remoteEnvironment,
-          resolveOrchestrationCliExecutable(),
+          preflight.resolveOrchestrationCliExecutable(),
           argv,
           storeEnvironment !== null
         )
@@ -296,7 +299,7 @@ function runsOnCallersOrca(
 async function runClaudeTeams(argv: string[], cwd: string): Promise<void> {
   try {
     // Forward Claude Code arguments verbatim so new flags work without Orca changes.
-    const client = await loadLocalRuntimeClient()
+    const [client, dispatch] = await Promise.all([loadLocalRuntimeClient(), loadDispatch()])
     await dispatch(['claude-teams'], {
       flags: new Map(),
       client,

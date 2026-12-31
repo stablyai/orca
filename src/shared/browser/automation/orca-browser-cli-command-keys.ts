@@ -1,0 +1,106 @@
+/** The browser CLI's command keys per handler group. Kept apart from the CLI's
+ *  lazy handler imports and command parsers so the CLI dispatcher, renderer, and mobile can read them cheaply. */
+export const ORCA_BROWSER_CLI_COMMAND_KEYS = {
+  'browser-extension': ['extension list', 'extension reload'],
+  'browser-identity': ['browser identity get', 'browser identity set'],
+  'browser-nav': [
+    'snapshot',
+    'screenshot',
+    'goto',
+    'back',
+    'reload',
+    'forward',
+    'eval',
+    'scroll',
+    'wait',
+    'pdf',
+    'full-screenshot'
+  ],
+  'browser-interact': [
+    'click',
+    'dblclick',
+    'fill',
+    'type',
+    'select',
+    'check',
+    'uncheck',
+    'focus',
+    'clear',
+    'select-all',
+    'keypress',
+    'hover',
+    'drag',
+    'upload',
+    'scrollintoview',
+    'get',
+    'is',
+    'inserttext',
+    'mouse click',
+    'mouse move',
+    'mouse down',
+    'mouse up',
+    'mouse wheel',
+    'find',
+    'download',
+    'highlight'
+  ],
+  'browser-tab': [
+    'open-url',
+    'tab list',
+    'tab show',
+    'tab annotations',
+    'tab current',
+    'tab switch',
+    'tab create',
+    'tab close',
+    'exec'
+  ],
+  'browser-profile': [
+    'tab profile list',
+    'tab profile create',
+    'tab profile delete',
+    'tab profile set-default',
+    'tab profile set',
+    'tab profile show',
+    'tab profile use-default',
+    'tab profile clone'
+  ],
+  'browser-cookie': [
+    'cookie get',
+    'cookie set',
+    'cookie delete',
+    'cookie sources',
+    'cookie import',
+    'cookie refresh'
+  ],
+  'browser-capture': [
+    'intercept enable',
+    'intercept disable',
+    'intercept list',
+    'capture start',
+    'capture stop',
+    'console',
+    'network'
+  ],
+  'browser-env': [
+    'viewport',
+    'geolocation',
+    'set device',
+    'set offline',
+    'set headers',
+    'set credentials',
+    'set media',
+    'clipboard read',
+    'clipboard write',
+    'dialog accept',
+    'dialog dismiss'
+  ],
+  'browser-storage': [
+    'storage local get',
+    'storage local set',
+    'storage local clear',
+    'storage session get',
+    'storage session set',
+    'storage session clear'
+  ]
+} as const satisfies Record<string, readonly string[]>

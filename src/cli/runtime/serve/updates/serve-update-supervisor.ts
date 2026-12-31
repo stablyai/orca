@@ -92,7 +92,13 @@ export async function superviseForegroundServe(
         : null
     )
     const decision = decideAfterServeChildExit({
-      exit: { ...result, childPid: child.pid },
+      exit: {
+        code: result.code,
+        signal: result.signal,
+        readiness: result.readiness,
+        signalWasForwarded: result.signalWasForwarded,
+        childPid: child.pid
+      },
       expectedHandoff,
       handoff:
         result.readiness === 'failed' || (expectedHandoff && result.readiness !== 'verified')

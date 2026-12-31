@@ -19,20 +19,22 @@ const singleLine = (max: number) =>
     .max(max)
     .refine((value) => !value.includes('\0') && !/[\r\n]/.test(value), 'must be one line')
 
-const permissionModeValue = singleLine(128)
-  .transform((value) => value.trim())
-  .refine((value) => value.length > 0, 'must not be empty')
+const permissionModeValue = () =>
+  singleLine(128)
+    .transform((value) => value.trim())
+    .refine((value) => value.length > 0, 'must not be empty')
 
-export const customAcpAgentPermissionModesSchema = lazyZodSchema(() =>
-  z
+export const customAcpAgentPermissionModesSchema = lazyZodSchema(() => {
+  const modeValue = permissionModeValue()
+  return z
     .object({
-      ask: permissionModeValue,
-      'accept-edits': permissionModeValue.optional(),
-      auto: permissionModeValue.optional(),
-      'full-access': permissionModeValue.optional()
+      ask: modeValue,
+      'accept-edits': modeValue.optional(),
+      auto: modeValue.optional(),
+      'full-access': modeValue.optional()
     })
     .strict()
-)
+})
 
 export type CustomAcpAgentPermissionModes = z.output<typeof customAcpAgentPermissionModesSchema>
 

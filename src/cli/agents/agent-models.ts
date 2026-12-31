@@ -1,6 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import { readAgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
@@ -31,10 +32,12 @@ import {
 import { parseCliAgent } from './agent-launch-request'
 import { readInstalledAgents } from './installed-agents'
 
-const CatalogHostStatus = z.object({
-  runtimeId: z.string(),
-  capabilities: z.array(z.string()).optional()
-})
+const CatalogHostStatus = lazyZodSchema(() =>
+  z.object({
+    runtimeId: z.string(),
+    capabilities: z.array(z.string()).optional()
+  })
+)
 
 type CatalogMethod = 'agentSession.modelCatalog' | 'preflight.agentModels'
 

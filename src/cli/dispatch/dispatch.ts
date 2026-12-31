@@ -29,11 +29,15 @@ function buildRoutes(groups: readonly HandlerGroup[]): Map<string, HandlerGroup>
   return table
 }
 
-const ROUTES = buildRoutes(HANDLER_GROUPS)
+let routes: Map<string, HandlerGroup> | null = null
+
+function getRoutes(): Map<string, HandlerGroup> {
+  return (routes ??= buildRoutes(HANDLER_GROUPS))
+}
 
 export async function dispatch(commandPath: string[], ctx: HandlerContext): Promise<void> {
   const key = commandPath.join(' ')
-  const group = ROUTES.get(key)
+  const group = getRoutes().get(key)
   if (!group) {
     throw new RuntimeClientError('invalid_argument', `Unknown command: ${key}`)
   }

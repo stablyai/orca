@@ -34,6 +34,20 @@ export {
   resolveAntigravityManagedTimeoutSeconds
 } from './hook-timeout-policy'
 
+function setOwnDataProperty(target: Record<string, unknown>, key: string, value: unknown): void {
+  // User-editable hooks.json may contain `"__proto__"`; define it as an inert own data property.
+  if (key === '__proto__') {
+    Object.defineProperty(target, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true
+    })
+  } else {
+    target[key] = value
+  }
+}
+
 export function getBundle(config: HooksConfig): Record<string, unknown> {
   const existing = config[ANTIGRAVITY_HOOK_BUNDLE_NAME]
   return isPlainRecord(existing) ? { ...existing } : {}
@@ -111,29 +125,23 @@ function cleanEventDefinitions(
           args: directArgs,
           hooks: rawEntry?.hooksField
         })
-    const nextDefinition: Record<string, unknown> = { ...base }
-    let altRemoved = false
-    if (hasNoCustomArgs(directArgs?.value)) {
-      for (const altKey of ['bash', 'powershell'] as const) {
-        if (
-          typeof nextDefinition[altKey] === 'string' &&
-          isManagedCommand(nextDefinition[altKey])
-        ) {
-          delete nextDefinition[altKey]
-          altRemoved = true
-        }
+    const stripAlt = hasNoCustomArgs(directArgs?.value)
+    const dropBash = stripAlt && typeof base.bash === 'string' && isManagedCommand(base.bash)
+    const dropPowershell =
+      stripAlt && typeof base.powershell === 'string' && isManagedCommand(base.powershell)
+    const altRemoved = dropBash || dropPowershell
+    const dropHooks = Boolean(activeHooks && nextHooks !== undefined && nestedRemoved)
+    const nextDefinition: Record<string, unknown> = {}
+    for (const key of Object.keys(base)) {
+      if ((dropBash && key === 'bash') || (dropPowershell && key === 'powershell')) {
+        continue
       }
+      if (dropHooks && key.toLowerCase() === 'hooks') {
+        continue
+      }
+      setOwnDataProperty(nextDefinition, key, base[key])
     }
-    if (activeHooks && nextHooks !== undefined && nestedRemoved) {
-      for (const key of Object.keys(nextDefinition)) {
-        if (key.toLowerCase() === 'hooks') {
-          delete nextDefinition[key]
-        }
-      }
-      if (nextHooks.length > 0) {
-        nextDefinition[activeHooks.key] = nextHooks
-      }
-    } else if (activeHooks && nextHooks !== undefined) {
+    if (activeHooks && nextHooks !== undefined && (!nestedRemoved || nextHooks.length > 0)) {
       nextDefinition[activeHooks.key] = nextHooks
     }
 
@@ -171,18 +179,18 @@ function removeManagedCommandsFromBundle(
   isManagedCommand: ManagedCommandPredicate,
   rawIndex?: RawBundleFieldIndex
 ): { bundle: Record<string, unknown>; removed: boolean } {
-  const next = { ...bundle }
+  const next: Record<string, unknown> = {}
   let removed = false
-  for (const [eventName, definitions] of Object.entries(next)) {
+  for (const eventName of Object.keys(bundle)) {
+    const definitions = bundle[eventName]
     if (!Array.isArray(definitions)) {
+      setOwnDataProperty(next, eventName, definitions)
       continue
     }
     const result = cleanEventDefinitions(definitions, rawIndex?.get(eventName), isManagedCommand)
     removed ||= result.removed
-    if (result.cleaned.length === 0) {
-      delete next[eventName]
-    } else {
-      next[eventName] = result.cleaned
+    if (result.cleaned.length > 0) {
+      setOwnDataProperty(next, eventName, result.cleaned)
     }
   }
   return { bundle: next, removed }

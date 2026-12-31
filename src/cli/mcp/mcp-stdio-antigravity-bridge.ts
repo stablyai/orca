@@ -16,6 +16,7 @@ const MAX_SERVER_LINE_BYTES = 16 * 1024 * 1024
 const MAX_CLIENT_INSPECT_BYTES = 16 * 1024
 const MAX_PENDING_IDS = 1_024
 const OVERSIZED_SAMPLE_BYTES = 512
+const EMPTY_BUFFER = Buffer.alloc(0)
 
 const appendTailSample = (prev: Buffer, chunk: Buffer): Buffer =>
   Buffer.from(
@@ -35,13 +36,19 @@ type LineFrameHandlers = {
 
 /** O(n) doubling-slab raw-byte line framer: keeps one Buffer regardless of chunk fragmentation. */
 class RawLineFramer {
-  private buf: Buffer | null = null
-  private len = 0
-  private oversized = false
-  private oversizedHead: Buffer = Buffer.alloc(0)
-  private oversizedTail: Buffer = Buffer.alloc(0)
+  private buf: Buffer | null
+  private len: number
+  private oversized: boolean
+  private oversizedHead: Buffer
+  private oversizedTail: Buffer
 
-  constructor(private readonly maxLineBytes: number) {}
+  constructor(private readonly maxLineBytes: number) {
+    this.buf = null
+    this.len = 0
+    this.oversized = false
+    this.oversizedHead = EMPTY_BUFFER
+    this.oversizedTail = EMPTY_BUFFER
+  }
 
   get hasPending(): boolean {
     return this.len > 0 || this.oversized
@@ -67,7 +74,7 @@ class RawLineFramer {
   private beginOversized(extra: Buffer, onOversized?: (raw: Buffer) => void): void {
     const buffered = this.buf && this.len > 0 ? this.buf.subarray(0, this.len) : null
     this.oversizedHead = Buffer.from((buffered ?? extra).subarray(0, OVERSIZED_SAMPLE_BYTES))
-    this.oversizedTail = appendTailSample(Buffer.alloc(0), extra)
+    this.oversizedTail = appendTailSample(EMPTY_BUFFER, extra)
     if (buffered) {
       onOversized?.(buffered)
     }
@@ -78,8 +85,8 @@ class RawLineFramer {
 
   private finishOversized(onOversizedLineEnd?: (head: Buffer, tail: Buffer) => void): void {
     onOversizedLineEnd?.(this.oversizedHead, this.oversizedTail)
-    this.oversizedHead = Buffer.alloc(0)
-    this.oversizedTail = Buffer.alloc(0)
+    this.oversizedHead = EMPTY_BUFFER
+    this.oversizedTail = EMPTY_BUFFER
   }
 
   push(chunk: Buffer, handlers: LineFrameHandlers): void {
@@ -135,40 +142,44 @@ class RawLineFramer {
     }
     const tail = this.buf!.subarray(0, this.len)
     this.clear()
-    onLine(tail, Buffer.alloc(0))
+    onLine(tail, EMPTY_BUFFER)
   }
 
   clear(): void {
     this.buf = null
     this.len = 0
     this.oversized = false
-    this.oversizedHead = Buffer.alloc(0)
-    this.oversizedTail = Buffer.alloc(0)
+    this.oversizedHead = EMPTY_BUFFER
+    this.oversizedTail = EMPTY_BUFFER
   }
 }
 
 /** Single-listener backpressure writer for one `(source, sink)` direction; notifies on broken sink. */
 class BackpressureWriter {
-  private draining = false
-  private detached = false
-  private readonly onDrain = (): void => {
-    this.draining = false
-    if (!this.detached && !this.source.destroyed) {
-      this.source.resume()
-    }
-  }
-  private readonly onSinkBroken = (): void => {
-    if (!this.detached) {
-      this.detach()
-      this.onBroken?.()
-    }
-  }
+  private draining: boolean
+  private detached: boolean
+  private readonly onDrain: () => void
+  private readonly onSinkBroken: () => void
 
   constructor(
     private readonly source: Readable,
     private readonly sink: Writable,
     private readonly onBroken?: () => void
   ) {
+    this.draining = false
+    this.detached = false
+    this.onDrain = (): void => {
+      this.draining = false
+      if (!this.detached && !this.source.destroyed) {
+        this.source.resume()
+      }
+    }
+    this.onSinkBroken = (): void => {
+      if (!this.detached) {
+        this.detach()
+        this.onBroken?.()
+      }
+    }
     this.sink.on('error', this.onSinkBroken).on('close', this.onSinkBroken)
   }
 
@@ -237,20 +248,19 @@ function transformServerLine(
   newline: Buffer,
   pendingIds: Set<string | number>
 ): Buffer {
-  const passthrough = () => (newline.length > 0 ? Buffer.concat([line, newline]) : line)
   if (pendingIds.size === 0) {
-    return passthrough()
+    return newline.length > 0 ? Buffer.concat([line, newline]) : line
   }
   let parsed: unknown
   try {
     parsed = JSON.parse(line.toString('utf8'))
   } catch {
-    return passthrough()
+    return newline.length > 0 ? Buffer.concat([line, newline]) : line
   }
   const matched = takeMatchedResponseIds(parsed, pendingIds)
   const normalized = matched.size > 0 ? normalizeMcpToolsListMessage(parsed, matched) : parsed
   if (normalized === parsed) {
-    return passthrough()
+    return newline.length > 0 ? Buffer.concat([line, newline]) : line
   }
   const suffix = line.at(-1) === 0x0d && newline.length === 1 ? '\r\n' : newline.toString('utf8')
   return Buffer.from(`${JSON.stringify(normalized)}${suffix}`, 'utf8')
@@ -291,10 +301,11 @@ export function attachStdioAntigravityBridge(streams: StdioBridgeStreams): () =>
     onBrokenSink?.()
   })
   const onClientLine = (line: Buffer): void => trackClientLine(line, pendingIds)
+  const clientHandlers: LineFrameHandlers = { onLine: onClientLine }
   const onClientData = (raw: Buffer | string): void => {
     const chunk = typeof raw === 'string' ? Buffer.from(raw, 'utf8') : raw
     toChild.write(chunk)
-    inFramer.push(chunk, { onLine: onClientLine })
+    inFramer.push(chunk, clientHandlers)
   }
   const onClientEnd = (): void => {
     inFramer.finish(onClientLine)

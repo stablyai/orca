@@ -2,6 +2,7 @@
 // host checks.
 import { access } from 'node:fs/promises'
 import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { BotItemStatus } from '../../shared/bots/items/bot-items'
 import { terminalWorkerTargetOfRef } from '../../shared/bots/items/bot-item-terminal-ref'
 import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/items/bot-item-version-capability'
@@ -34,7 +35,9 @@ import { formatBotItemList, formatBotItemShow, formatBotItemWrite } from './bot-
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 
 type Flags = HandlerContext['flags']
-const ItemVersionHostStatus = z.object({ capabilities: z.array(z.string()).optional() })
+const ItemVersionHostStatus = lazyZodSchema(() =>
+  z.object({ capabilities: z.array(z.string()).optional() })
+)
 
 function statusFlag(value: string): BotItemStatus {
   const known = botItemStatusFromCli(value)
