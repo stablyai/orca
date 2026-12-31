@@ -50,6 +50,7 @@ import {
 } from './diagnostics/shell-page-fault-record'
 import { usePeerBoundPageRoute } from './routing/use-peer-bound-page-route'
 import { isStandaloneSessionHref } from '../navigation/host-stack-navigation'
+import { repeatsLastPush } from '../navigation/repeated-push'
 import { nativeSessionReturn, nativeStackReturn } from './routing/native-stack-return'
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { overlayPageRouteHostId } from '../new-workspace/overlay-page-route'
@@ -210,7 +211,11 @@ export function MobileWebShellScreen({
     }
     const launcherHostId = overlayPageRouteHostId(href)
     if (launcherHostId !== null) {
-      return void router.push(newWorkspaceOverlayHref([launcherHostId], { overHost: true }))
+      // Unlike a screen already on the stack, below, a second launcher would open over the first.
+      if (!repeatsLastPush(href)) {
+        router.push(newWorkspaceOverlayHref([launcherHostId], { overHost: true }))
+      }
+      return
     }
     // Return to an existing screen rather than pushing a duplicate over the live one.
     const rootState = navigationContainer.getRootState()
