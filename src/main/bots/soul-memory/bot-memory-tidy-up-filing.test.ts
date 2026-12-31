@@ -101,6 +101,22 @@ describe('nightly memory tidy-up that names lines by their number', () => {
   })
 
   it.each([
+    ['unchanged', '- 2026-01-02 [L1]', true],
+    ['new', '- 2026-12-31 [L1]', false],
+    ['new, with words after it', '- 2026-12-31 [L12] pump sensor ID', false]
+  ])('reads a dated line as a fact, also when its words start like a number: %s', (...given) => {
+    const [, line, had] = given
+    const old = '- 2026-01-01 Old release steps\n'
+    const memory = had ? `${old}${line}\n` : old
+    const index = `${old}${line}\n`
+    const checked = checkTidyUpDraft(memory, { index, topics: new Map(), replaced: [] })
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    expect(applyBotMemoryChange(memory, checked.plan.change)).toBe(index)
+  })
+
+  it.each([
     ['used twice', '[L3]'],
     ['past the end', '[L99]'],
     ['of a line in a code block', '[L6]'],
