@@ -160,10 +160,11 @@ it('escape', async () => {
     const text = `start\r\nhello ${escape}${after}`
     const begin = text.indexOf(escape)
     if (process.env.ONLY && !new RegExp(process.env.ONLY).test(kind)) continue
-    if (process.env.SHARD && Object.keys(ESCAPES).indexOf(kind) % 4 !== Number(process.env.SHARD) - 1) continue
     // Between every two characters of a string's start and end; its middle is all alike.
     const cuts = Array.from({ length: escape.length }, (_, i) => i + 1).filter((i) => i < 9 || i > escape.length - 5)
     for (const at of cuts) {
+      // Every case leaves memory behind, and all in one process took more than a CI machine has.
+      if (process.env.SHARD && (Object.keys(ESCAPES).indexOf(kind) * 5 + at) % 14 !== Number(process.env.SHARD) - 1) continue
       const from = begin + at
       const rest = text.slice(from)
       const left = escape.length - at

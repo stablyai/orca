@@ -23,6 +23,16 @@ async function run() {
       return { ...s, unsubscribe: () => s.close() }
     }
   }
+  const write = terminal.write.bind(terminal)
+  Object.assign(count, { asked: 0, parsed: 0, last: [], waits: 0 })
+  ;(terminal as any).write = (d: any, c: any) => {
+    count.asked += d.length
+    count.last = [...count.last, [Date.now(), d.length, String(d).slice(-30)]].slice(-4)
+    write(d, () => {
+      count.parsed += d.length
+      c?.()
+    })
+  }
   const p = createPtyOutputProcessor({ onTitleChange() {}, onBell() {} } as any)
   const cb: any = {
     onData: (d: string, m: any) => {
@@ -66,6 +76,7 @@ async function run() {
     const rows: string[] = []
     for (let y = b.baseY; y < b.baseY + 24; y++)
       rows.push(b.getLine(y)?.translateToString(true) ?? '')
+    count.base = [b.baseY, b.cursorY, b.length, b.viewportY]
     writeFileSync(outFile!, JSON.stringify({ at: Date.now(), ...count, rows }))
   }, 500)
   console.log('subscribed')

@@ -8,7 +8,10 @@
     "main": "3124cb73373065aba2bcd56c7e9d43fcae88efd8",
     "ours": "2ad6b4c669f6d77a6e2c38a7d9f0a2f52a0a4ddb"
   },
-  "buildRun": "",
-  "rows": ["plain-fast 5 0", "plain-slow 5 0", "rich-slow 5 1000", "rich-fast 5 1000"],
-  "runs": 3
+  "buildRun": "52988816041",
+  "rows": ["rich-fast 5 1000"],
+  "runs": 1,
+  "runtimes": ["bun"],
+  "secs": 15,
+  "idle": 12
 }

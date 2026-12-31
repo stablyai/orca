@@ -10,12 +10,17 @@ permissions:
 jobs:
   plan:
     runs-on: ubuntu-slim
-    outputs: { builds: '${{ steps.m.outputs.builds }}', rows: '${{ steps.m.outputs.rows }}' }
+    outputs:
+      {
+        builds: '${{ steps.m.outputs.builds }}',
+        runtimes: '${{ steps.m.outputs.runtimes }}',
+        rows: '${{ steps.m.outputs.rows }}'
+      }
     steps:
       - uses: actions/checkout@v6
         with: { sparse-checkout: lab, persist-credentials: false }
       - id: m
-        run: jq -r '"builds=\(if .buildRun == "" then [.commits|keys[]] else [] end|tojson)", "rows=\(.rows|tojson)"' lab/mem.json >> "$GITHUB_OUTPUT"
+        run: jq -r '"builds=\(if .buildRun == "" then [.commits|keys[]] else [] end|tojson)", "rows=\(.rows|tojson)", "runtimes=\(.runtimes|tojson)"' lab/mem.json >> "$GITHUB_OUTPUT"
   build:
     needs: plan
     if: needs.plan.outputs.builds != '[]'
@@ -89,7 +94,11 @@ jobs:
       {
         fail-fast: false,
         max-parallel: 8,
-        matrix: { row: '${{ fromJSON(needs.plan.outputs.rows) }}', runtime: [node, bun] }
+        matrix:
+          {
+            row: '${{ fromJSON(needs.plan.outputs.rows) }}',
+            runtime: '${{ fromJSON(needs.plan.outputs.runtimes) }}'
+          }
       }
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -125,6 +134,7 @@ jobs:
       - name: Flood, then idle, the builds in turn
         run: |
           set -euo pipefail
+          export SECS=$(jq .secs lab/mem.json) IDLE=$(jq .idle lab/mem.json)
           read -r name rate delay <<< "$ROW"; kind=${name%-*}; bad=0
           # 40 Mbit/s and 50 ms there and back; the server and the app talk over this device only.
           if [[ "$name" == *-slow ]]; then sudo tc qdisc add dev lo root netem delay 25ms rate 40mbit limit 10000; tc qdisc show dev lo | tee "$OUT/link.txt"; fi

@@ -56,7 +56,9 @@ jobs:
         run: |
           set -o pipefail
           python3 lab/seeds/units.py "$SET" "$COUNT" "$JOB" > "$OUT/units-$JOB.jsonl"; test -s "$OUT/units-$JOB.jsonl"
+          (while sleep 15; do echo "$(date +%T) $(free -m | awk '/Mem:/{print "free for use", $7, "MB of", $2}')"; done | tee "$OUT/memory-$JOB.txt") & watch=$!
           status=0; tr '\n' '\0' < "$OUT/units-$JOB.jsonl" | xargs -0 -P 4 -I{} python3 lab/seeds/run-unit.py {} | tee "$OUT/result-$JOB.txt" || status=$?
+          kill $watch
           for f in $(grep ^FAIL "$OUT/result-$JOB.txt" | awk '{print $3}'); do tail -30 "$OUT/chain-$f.out"; done
           [ "$(grep -c ^OK "$OUT/result-$JOB.txt")" = "$(wc -l < "$OUT/units-$JOB.jsonl")" ]; exit $status
       - if: always()

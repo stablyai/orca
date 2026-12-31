@@ -52,7 +52,8 @@ const procs = () =>
         const cmd = fs.readFileSync(`/proc/${p}/cmdline`, 'utf8').replaceAll('\0', ' ').trim()
         const exe = fs.readlinkSync(`/proc/${p}/exe`)
         if (!exe.startsWith(install) && !cmd.includes(install)) return []
-        if (+p === process.pid) return []
+        // `timeout` has the install among its arguments too.
+        if (+p === process.pid || +p === process.ppid) return []
         const pss = +(
           /^Pss:\s+(\d+)/m.exec(fs.readFileSync(`/proc/${p}/smaps_rollup`, 'utf8'))?.[1] ?? 0
         )
