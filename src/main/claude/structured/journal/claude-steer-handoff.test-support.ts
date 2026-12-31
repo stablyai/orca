@@ -20,7 +20,7 @@ const SESSION = '00000000-0000-4000-8000-00000000c1a1'
 
 const root = { session_id: SESSION, parent_tool_use_id: null }
 
-export type KeptClaudeHarnessState = {
+type KeptClaudeHarnessState = {
   items: AgentJournalRenderItem[]
   submissions: Pick<AgentJournalSubmission, 'clientMessageId' | 'dispatchState'>[]
   unansweredSends: ClaudeUnansweredSend[]
