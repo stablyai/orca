@@ -139,5 +139,14 @@ describe('resolveSegmentStep', () => {
       type: 'descend',
       name: 'Bob\u2019s'
     })
+
+    const decomposedStraight = { name: "Cafe\u0301's", isDirectory: true }
+    const decomposedCurly = { name: 'Cafe\u0301\u2019s', isDirectory: true }
+    expect(
+      resolveSegmentStep("Caf\u00e9's", '/srv', [decomposedCurly, decomposedStraight])
+    ).toEqual({
+      type: 'descend',
+      name: "Cafe\u0301's"
+    })
   })
 })
