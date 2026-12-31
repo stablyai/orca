@@ -23,7 +23,11 @@ const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
-const TERMINAL_LINE_HASH_FRAGMENT_STICKY = new RegExp(TERMINAL_LINE_HASH_FRAGMENT, 'uy')
+// The numbers after a path (`#L10`, `", line 12, column 5`), but none at the row end, before a letter or in another name.
+const LOCATION_AFTER_PATH_STICKY = new RegExp(
+  String.raw`${TERMINAL_LINE_HASH_FRAGMENT}(?!$)|(?:[^\p{N}.#\\/]*\d+(?![\p{L}\p{N}_]|$))+`,
+  'uy'
+)
 
 export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
@@ -152,17 +156,18 @@ export function getHardWrappedPathPrefix(
     : null
 }
 
-/** Keeps a closing row whole for the joined line reader unless a `#L` fragment continues on the next soft-wrapped row. */
-export function withHardWrappedLineHashFragment(
+/** Extends a closing row's path prefix over the text after it, where tools print the line (`", line 12`, `#L10`). */
+export function withHardWrappedRowRest(
   row: HardWrappedPathFragmentRow,
   prefix: HardWrappedPathFragmentRow,
   nextLine: TerminalLinkBufferLine | undefined
 ): HardWrappedPathFragmentRow {
-  TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex = prefix.text.length
-  if (!TERMINAL_LINE_HASH_FRAGMENT_STICKY.test(row.text)) {
-    return row.text.startsWith(`${prefix.text}#`) && nextLine?.isWrapped ? prefix : row
+  if (!nextLine?.isWrapped) {
+    return row
   }
-  const fragmentEnd = TERMINAL_LINE_HASH_FRAGMENT_STICKY.lastIndex
-  // Why: a fragment at the row end may go on in a soft-wrapped next row (`#L10` + `abc)`).
-  return fragmentEnd === row.text.length && nextLine?.isWrapped ? prefix : row
+  // Why: the soft-wrapped next row may continue the last number (`line 33` + `9`) or name another path's line.
+  LOCATION_AFTER_PATH_STICKY.lastIndex = prefix.text.length
+  return LOCATION_AFTER_PATH_STICKY.test(row.text)
+    ? sliceHardWrappedPathFragmentRow(row, 0, LOCATION_AFTER_PATH_STICKY.lastIndex)
+    : prefix
 }

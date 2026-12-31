@@ -95,3 +95,27 @@ it.each([
     }
   }
 )
+
+it.each([
+  ['app.py", line 339, in create', 10, 1, 339],
+  // A number, word or other path at the row edge goes on in the next soft-wrapped row.
+  ['app.py", line 339, in some_function_with_a_long_name', 10, 1, 339],
+  ['app.py", line 12345678901234567890', 10, 1, null],
+  ['on.tsx#L10 and then text that goes on in another row', 10, 1, 10],
+  ['app.py", line 339 see /tmp/very/lo/n.ts line 12 x', 28, 2, 12]
+])('reads the line of the path in wrapped %s at %i,%i', async (output, x, y, line) => {
+  const terminal = new Terminal({ cols: 40, rows: 5, allowProposedApi: true })
+  try {
+    const text = `  File "/home/dev/projects/longer/src/${output}`
+    await new Promise<void>((resolve) => terminal.write(text, resolve))
+    const { links } = findTerminalFileLinksAtBufferPosition(
+      terminal.buffer.active,
+      { x, y },
+      terminal.cols
+    )
+    // A click uses the first of several equal paths.
+    expect(links[0]).toMatchObject({ line })
+  } finally {
+    terminal.dispose()
+  }
+})

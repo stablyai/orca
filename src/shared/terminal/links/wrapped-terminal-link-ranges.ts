@@ -10,7 +10,7 @@ import {
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
-  withHardWrappedLineHashFragment,
+  withHardWrappedRowRest,
   type HardWrappedPathFragmentRow
 } from './hard-wrapped-terminal-path-fragments'
 import type {
@@ -346,9 +346,9 @@ export function buildHardWrappedPathLogicalLineCandidates(
       const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
         const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
-        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.
+        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but the text after it can still name the path's line.
         const nextLine = buffer.getLine(sourceRow.y + 1)
-        const closingRow = withHardWrappedLineHashFragment(sourceRow.row, finalPrefix, nextLine)
+        const closingRow = withHardWrappedRowRest(sourceRow.row, finalPrefix, nextLine)
         boundaryRows.push(toWrappedLogicalRow(closingRow, sourceRow.y, boundaryText.length))
         boundaryText += closingRow.text
         if (sourceRow.y >= currentY && canClosePath) {
