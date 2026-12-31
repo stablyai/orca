@@ -1,4 +1,6 @@
 import React, { useCallback } from 'react'
+import { githubReviewWorkItem } from '@/lib/workspace/references/github-review-work-item'
+import { appStoreActions } from '@/store/actions'
 import { openChecksPanelHostedReviewUrl } from './checks-panel-hosted-review-click-routing'
 import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
 import type { GitHubPRStackMapNavigationModifiers } from '../../hosted-review/provider-actions/GitHubPRStackMap'
@@ -21,7 +23,7 @@ export function useChecksPanelCheckAndReviewActions(
   >
 ) {
   const { workspace, review } = groups
-  const { activeWorktreeId } = workspace
+  const { activeWorktreeId, repo } = workspace
   const { activeReview } = review
   const { isFixingChecksWithAI, handleFixChecksWithAI } = useFixChecksWithAI(groups)
   const refreshLinkedGitHubPullRequest = useLinkedGitHubPullRequestRefresh(groups)
@@ -40,6 +42,16 @@ export function useChecksPanelCheckAndReviewActions(
     },
     [activeReview, activeWorktreeId]
   )
+
+  const reviewItem = githubReviewWorkItem(activeReview, repo)
+  const handleOpenReviewInOrca = reviewItem
+    ? () =>
+        appStoreActions.openTaskPage({
+          taskSource: 'github',
+          preselectedRepoId: reviewItem.repoId,
+          openGitHubWorkItem: reviewItem
+        })
+    : undefined
 
   const handleOpenStackPR = useCallback(
     (url: string, modifiers: GitHubPRStackMapNavigationModifiers) => {
@@ -65,6 +77,7 @@ export function useChecksPanelCheckAndReviewActions(
     handleFixChecksWithAI,
     refreshLinkedGitHubPullRequest,
     handleOpenPR,
+    handleOpenReviewInOrca,
     handleOpenStackPR,
     handleUnlinkReview,
     handleLinkAnotherReview,

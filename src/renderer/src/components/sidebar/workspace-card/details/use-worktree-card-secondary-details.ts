@@ -5,6 +5,7 @@ import type { WorkspaceAttachment } from '../../../../../../shared/worktree/type
 import type { WorkspaceAttachmentMutation } from '../../../../../../shared/workspace-attachments/workspace-attachment-mutation'
 import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
 import { buildWorkspaceAttachmentEdits } from '@/lib/workspace/references/worktree-attachment-editing'
+import { githubReviewWorkItem } from '@/lib/workspace/references/github-review-work-item'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import {
   getReadonlyWorkspaceAttachments,
@@ -134,23 +135,15 @@ export function useWorktreeCardSecondaryDetails({
   const handleOpenReviewInOrca = useCallback(
     (e: React.MouseEvent, review: WorktreeCardPrDisplay | null = hoverReview) => {
       e.stopPropagation()
-      if (!repo || !review?.url || review.provider !== 'github') {
+      const item = githubReviewWorkItem(review, repo)
+      if (!item) {
         return
       }
-      const item: GitHubWorkItem = {
-        id: review.url,
-        type: 'pr',
-        number: review.number,
-        title: review.title,
-        state: review.state ?? 'open',
-        url: review.url,
-        labels: [],
-        updatedAt: 'updatedAt' in review ? review.updatedAt : new Date().toISOString(),
-        author: null,
-        headSha: 'headSha' in review ? review.headSha : undefined,
-        repoId: repo.id
-      }
-      openTaskPage({ taskSource: 'github', preselectedRepoId: repo.id, openGitHubWorkItem: item })
+      openTaskPage({
+        taskSource: 'github',
+        preselectedRepoId: item.repoId,
+        openGitHubWorkItem: item
+      })
     },
     [hoverReview, openTaskPage, repo]
   )
