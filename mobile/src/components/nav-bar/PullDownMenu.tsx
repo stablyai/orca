@@ -21,6 +21,7 @@ import { Check } from 'lucide-react-native'
 import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
+import { BACKDROP_BUTTON } from '../bottom-drawer/bottom-drawer-styles'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
@@ -244,7 +245,7 @@ export function PullDownMenu({
   const content = (
     <>
       <Pressable
-        style={StyleSheet.absoluteFill}
+        style={BACKDROP_BUTTON}
         onPress={onClose}
         disabled={!visible}
         accessibilityRole="button"
