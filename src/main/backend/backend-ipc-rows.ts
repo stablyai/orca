@@ -10,10 +10,12 @@ import type {
 } from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendPluginHandlers } from './backend-plugins-ipc-registration'
 import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendSpeech } from './backend-desktop-groups-ipc-registration'
 import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
@@ -26,6 +28,7 @@ import {
 } from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
+import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
 import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
@@ -100,6 +103,9 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  if (services.plugins) {
+    registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
+  }
   registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
@@ -137,7 +143,9 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerBackendSpeech(ipcOptions)
   registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
+  registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
@@ -171,7 +179,14 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(windowHost.dispose)
   await windowHost.installed
-  registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerCleanup(
+    registerBackendDesktopCoreCalls({
+      ...ipcOptions,
+      notifyHost: async (snapshot) => {
+        await callHost(snapshot)
+      }
+    })
+  )
   registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(

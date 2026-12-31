@@ -8,6 +8,7 @@ import { triggerError, triggerSelection } from '../../../platform/haptics/haptic
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
+import { formatDiffCommentsForTyping } from '../review-notes/mobile-diff-comments'
 import {
   reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
@@ -38,7 +39,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<unknown>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
@@ -137,7 +138,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         const accepted = await sendReviewTerminalText(
           client,
-          { terminal, text: formatDiffComments(comments) },
+          { terminal, text: formatDiffCommentsForTyping(comments) },
           sendFailed
         )
         if (!accepted) {
