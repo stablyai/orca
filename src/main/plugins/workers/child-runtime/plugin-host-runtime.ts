@@ -38,7 +38,8 @@ import {
 } from '../../../../shared/plugins/workers/plugin-worker-hooks'
 import {
   createPluginWorkerApiTables,
-  createPluginWorkerOrcaApi
+  createPluginWorkerOrcaApi,
+  type PluginWorkerOrcaApi
 } from '../../../../shared/plugins/workers/plugin-worker-orca-api'
 import {
   answerWorkerTaskSourceRequest,
@@ -48,6 +49,7 @@ import {
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { createPluginWorkerPendingHostCalls } from './plugin-worker-pending-host-calls'
 import { createPluginWorkerChat, type PluginWorkerChat } from './plugin-worker-chat'
+import { isWrongCode } from './plugin-wrong-code'
 
 type PluginWorkerRuntimeOptions = {
   send: (message: PluginEnvelope) => void
@@ -80,6 +82,7 @@ export function createPluginWorkerRuntime(
   const runningCommands = new Map<number, AbortController>()
   const activeHookSignal = new AsyncLocalStorage<AbortSignal>()
   let initialized = false
+  let cannotLoad = false
   let shuttingDown = false
   let deactivate: (() => unknown) | null = null
   let chat: PluginWorkerChat | null = null
@@ -117,7 +120,12 @@ export function createPluginWorkerRuntime(
     // File URLs support Windows ESM imports; split either separator for cross-platform manifests.
     const entryUrl = pathToFileURL(join(input.pluginRoot, ...input.mainEntry.split(/[\\/]/))).href
     await options.prepareModuleLoading?.(input.pluginRoot)
-    const module: unknown = await importModule(entryUrl)
+    const module: unknown = await importModule(entryUrl).catch((error: unknown) => {
+      cannotLoad = isWrongCode(error)
+      throw error
+    })
+    // What it exports does not change by itself either.
+    cannotLoad = true
     const activate = readExport(module, 'default')
     if (typeof activate !== 'function') {
       // Why name it: `export function activate` is the usual slip, and Orca never calls it.
@@ -131,7 +139,8 @@ export function createPluginWorkerRuntime(
     if (deactivateExport !== undefined && typeof deactivateExport !== 'function') {
       throw new Error(`plugin entry ${input.mainEntry} has a non-function deactivate export`)
     }
-    const orca = createPluginWorkerOrcaApi({
+    cannotLoad = false
+    const orca: PluginWorkerOrcaApi = createPluginWorkerOrcaApi({
       tables,
       hostCall: (method, params, callOptions) =>
         chat?.owns(method)
@@ -320,7 +329,7 @@ export function createPluginWorkerRuntime(
         }
       } catch (error) {
         // Failed activation cannot become ready; report and exit without waiting for the parent timeout.
-        send(pluginWorkerFatal(toWorkerErrorMessage(error)))
+        send(pluginWorkerFatal(toWorkerErrorMessage(error), cannotLoad))
         exit(1)
       }
     }

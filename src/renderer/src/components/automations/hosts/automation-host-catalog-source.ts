@@ -79,7 +79,7 @@ function toSshMirror(
 }
 
 /** A never-probed environment is loading, not down; only a failed probe proves unreachable. */
-export function runtimeAuthorityHealth(
+function runtimeAuthorityHealth(
   runtime: AutomationCatalogRuntimeSource
 ): AutomationAuthorityHealth {
   if (!runtime.status) {
@@ -89,9 +89,7 @@ export function runtimeAuthorityHealth(
 }
 
 /** Unknown capabilities remain optimistic; the scoped client checks before each query and fails closed. Inventing legacy support here would discard unprobed modern owners. */
-export function runtimeQuerySupport(
-  runtime: AutomationCatalogRuntimeSource
-): AutomationHostQuerySupport {
+function runtimeQuerySupport(runtime: AutomationCatalogRuntimeSource): AutomationHostQuerySupport {
   const capabilities = runtime.status?.status?.capabilities
   if (!capabilities) {
     return 'scoped'

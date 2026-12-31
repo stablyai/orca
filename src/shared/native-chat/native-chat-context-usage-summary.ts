@@ -3,6 +3,7 @@ import type { StructuredAgentContextUsage } from '../agent-session/conversation-
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
 export type NativeChatContextUsageSummary = {
+  reportedModel?: string
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
@@ -81,6 +82,7 @@ export function summarizeContextUsage(
   usage: StructuredAgentContextUsage
 ): NativeChatContextUsageSummary {
   return {
+    reportedModel: usage.reportedModel,
     usedTokens: usage.usedTokens,
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,

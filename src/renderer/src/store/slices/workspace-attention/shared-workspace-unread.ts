@@ -1,4 +1,4 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 /** Preserves this desktop's local unread flags and newer activity stamps on shared-bot catalog refreshes. */

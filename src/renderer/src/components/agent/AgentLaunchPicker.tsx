@@ -15,7 +15,7 @@ import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/ne
 import { useAgentPickerDraftScope } from './agent-launch-picker-drafts'
 import type { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import type { AgentPickerRailVariant } from './AgentPickerAgentRail'
-import { isAgentMenuZeroReady } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { isAgentMenuZeroReady } from '#shared/agent-launch/picker/agent-launch-picker-listing'
 import { AgentLaunchPickerTrigger } from './AgentLaunchPickerTriggerLabel'
 import { useAgentLaunchPickerTypedQuery } from './use-agent-launch-picker-typed-query'
 import type { AgentLaunchDefaultsFields } from './AgentLaunchDefaultsFields'
@@ -38,7 +38,7 @@ import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 const AGENT_LAUNCH_PICKER_SIDE_OFFSET = 4
 const AGENT_LAUNCH_PICKER_COLLISION_PADDING = 8
@@ -63,6 +63,7 @@ export const AgentLaunchPicker = memo(
     triggerLabel,
     triggerDetail,
     triggerIcon,
+    triggerNamesAgent,
     effort,
     chatModel,
     stepEffortRef,
@@ -104,6 +105,8 @@ export const AgentLaunchPicker = memo(
     /** In place of the agent's icon, with triggerLabel, for a choice that names no agent: the
      *  label reads muted, as a placeholder. */
     triggerIcon?: ReactNode
+    /** The triggerIcon is the picked agent's own, so the label is no placeholder. */
+    triggerNamesAgent?: boolean
     /** Model already resolved by the owning settings page, for the trigger summary only. */
     defaultModelLabel?: string
     /** The start page's model pill, for a box that becomes a chat: opens the flat model-and-bot picker
@@ -290,13 +293,16 @@ export const AgentLaunchPicker = memo(
           label: t('auto.components.agent.AgentCombobox.986f946354', 'Blank Terminal'),
           icon: <Terminal className="size-4" />,
           matches: agentPickerBlankTerminalMatches,
+          // A picked custom chat agent can be missing from the rows, which must not check this one.
+          checked: agent !== null && !tuiAgent ? false : undefined,
           isDefault: defaultAgent === 'blank',
           onSetDefault: onSetDefault ? () => onSetDefault('blank') : undefined,
           onSelect: onSelectBlankTerminal
         }
       : null
     const defaultChoice =
-      triggerLabel !== undefined && (!chip || Boolean(triggerIcon))
+      (agent !== null && !tuiAgent) ||
+      (triggerLabel !== undefined && (!chip || Boolean(triggerIcon)))
         ? null
         : (tuiAgent ?? (onSelectBlankTerminal ? 'blank' : null))
     return (
@@ -316,7 +322,7 @@ export const AgentLaunchPicker = memo(
             label={label}
             detail={detail}
             effortOf={{ agent, model: chatModel, effort }}
-            muted={Boolean(triggerIcon)}
+            muted={Boolean(triggerIcon) && !triggerNamesAgent}
             surface={surfaceAside}
             terminalBadge={terminalPill}
             isDefault={defaultChoice !== null && defaultAgent === defaultChoice}

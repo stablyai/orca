@@ -16,6 +16,7 @@ import {
   AGENT_HOOKS_REVIEW_BLOCKED_ERROR,
   createRuntimeAutomationRunTerminalObserver
 } from './observation/runtime-terminal-run-observer'
+import { readRunAgentShellReturn } from './observation/run-agent-shell-return'
 import { createRuntimeTerminalBlockedNotifier } from './observation/automation-run-owner-notice'
 import { bindBotAutomations, botAutomationServiceOptions } from './bot-automation-service-wiring'
 import { runtimeBotRunsNotLaunched } from '../bots/automations/bot-could-not-finish'
@@ -147,7 +148,19 @@ export function createRuntimeAutomationService(input: {
       agentCommandsForRun: (run) =>
         automationAgentCommands(
           store.listAutomations().find((entry) => entry.id === run.automationId)?.agentId
+        ),
+      readShellReturn: (run, handle) => {
+        const agent = store
+          .listAutomations()
+          .find((entry) => entry.id === run.automationId)?.agentId
+        return readRunAgentShellReturn(
+          runtime,
+          run,
+          handle,
+          isTuiAgent(agent) ? agent : null,
+          store.getSettings()
         )
+      }
     },
     createRuntimeTerminalBlockedNotifier(runtime, () => store.listAutomations())
   )

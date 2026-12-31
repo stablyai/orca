@@ -167,6 +167,7 @@ function useTaskPageGroups(): TaskPageGroups {
     activeLinearList
   })
   const linearListPage = useTaskPageLinearListProjection({
+    ...source,
     linearIssueList,
     linearView,
     linearProject,

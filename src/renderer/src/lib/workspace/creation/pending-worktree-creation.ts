@@ -9,7 +9,6 @@ import type {
   WorkspaceLinkedItem,
   WorkspaceStatus
 } from '../../../../../shared/worktree/types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
 import type {
   CreateSparseCheckoutRequest,
@@ -38,7 +37,7 @@ import type { AgentJournalSkillRef } from '../../../../../shared/agent-session/j
 /** Creation phases include renderer preflight, base fetch and worktree add; remote/runtime can skip git phases, while VM recipes provision before runtime creation. */
 export type WorktreeCreationPhase = 'preparing' | 'provisioning-vm' | 'fetching' | 'creating'
 
-export type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
+type WorktreeCreationProgressMode = 'stepped' | 'indeterminate'
 
 /** What every host answers a create whose project asks and that carries no choice; it has no code. */
 export const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'
@@ -68,6 +67,7 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
     sourceRepoId: string
     recipeId: string
     projectId: string
+    preferChat?: boolean
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
     approvedRecipeHash?: string
   }
@@ -106,7 +106,7 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
   linkedIssue?: number
   linkedPR?: number
   pushTarget?: GitPushTarget
-  agent: TuiAgent | null
+  agent: string | null
   /** The staging row can disappear before launch, so it cannot own chat input. */
   showChatWhilePreparing?: boolean
   /** Renderer-owned route decision captured at submit time and reused on retry. */
@@ -125,7 +125,7 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
       prompt?: string,
       delivery?: 'draft' | 'auto-submit',
       overrides?: {
-        agent?: TuiAgent | null
+        agent?: string | null
         launchInputs?: WorktreeCreationRequest['launchInputs']
       }
     ) => {
@@ -177,7 +177,7 @@ export type WorktreeCreationRequest = PluginTaskCreationRequestFields & {
   startPageDraft?: StartPageDraftLink
 }
 
-export type PendingVmEnvironmentCheck = {
+type PendingVmEnvironmentCheck = {
   /** `skipped`: the VM's server predates the checks. */
   status: 'running' | 'passed' | 'skipped' | 'failed'
   checks?: readonly EnvironmentDoctorCheck[]
@@ -190,8 +190,8 @@ export type PendingQueuedChatMessage = {
   skills?: readonly AgentJournalSkillRef[]
 }
 
-export type PendingCreationChatLaunchPick = {
-  agent: TuiAgent
+type PendingCreationChatLaunchPick = {
+  agent: string
   options?: Readonly<Record<string, string>>
 }
 
@@ -268,7 +268,7 @@ export function withPendingChatInput(
 /** Effective agent for a pending native chat creation, following any pre-launch harness pick. */
 export function pendingCreationChatAgent(
   entry: Pick<PendingWorktreeCreation, 'chatLaunchPick' | 'request'> | undefined
-): TuiAgent | null {
+): string | null {
   return entry?.chatLaunchPick?.agent ?? entry?.request.agent ?? null
 }
 

@@ -14,7 +14,6 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '../../../../../shared/agent-launch/startup/tui-agent-startup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { LinkedPluginTask } from '../../../../../shared/plugins/tasks/plugin-task-link'
 import type { AgentLaunchChoice } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
@@ -30,7 +29,7 @@ export function quickLaunchRoutes(
     choice,
     ...args
   }: Omit<AgentLaunchRouteArgs, 'agent'> & {
-    agent: TuiAgent | null
+    agent: string | null
     choice?: AgentLaunchChoice
   }
 ): Pick<AgentLaunchChoice, 'requestedSurface'> & {
@@ -90,7 +89,7 @@ export type QuickCreationRequestInput = {
   linkedIssue: number | null
   linkedPR: number | null
   pushTarget: GitPushTarget | undefined
-  agent: TuiAgent | null
+  agent: string | null
   agentLaunchRoute?: WorktreeCreationRequest['agentLaunchRoute']
   requestedSurface?: WorktreeCreationRequest['requestedSurface']
   canSwitchToChat?: boolean
@@ -137,6 +136,8 @@ export type QuickSubmitOptions = {
   /** Opens a form as this one was when Create was pressed. */
   openForm: () => void
   launchChoice?: AgentLaunchChoice
+  /** The pick or its default asks for a chat, even where no host exists yet to open it. */
+  preferChat?: boolean
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
   /** Draft typed into the agent after launch (not sent for folder-group targets). */

@@ -22,11 +22,11 @@ import {
 } from '../workspace-hooks/setup-runner-script-text'
 import { getSetupEnvVars } from '../workspace-hooks/setup-hook-env-vars'
 import { decodeShellOutputTail } from '../windows/windows-shell-output-decoding'
-import { gitCredentialPromptGuardEnv } from '../../shared/git/commands/git-credential-prompt-env'
+import { gitCredentialPromptGuardEnv } from '#shared/git/commands/git-credential-prompt-env'
 import { withCliRuntimeOnPathAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { pathEnvRelativeTo } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
-import { scriptDeclaresPosixShell } from '../../shared/workspace-setup/setup-script-shebang'
+import { scriptDeclaresPosixShell } from '#shared/workspace-setup/setup-script-shebang'
 import type { EnvironmentDoctorCommandResult, EnvironmentDoctorDeps } from './environment-doctor'
 
 const SETUP_TIMEOUT_MS = 30 * 60_000

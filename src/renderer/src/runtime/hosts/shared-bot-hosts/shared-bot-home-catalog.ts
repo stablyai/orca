@@ -5,12 +5,9 @@
 // missing, a bounded number of times per link, so a teammate is never left without their Home. A Home
 // restored before its share or agent list arrived moves to its live share's host once they do.
 import type { AppState } from '@/store/types'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import { parsePersonWorkspaceKey } from '../../../../../shared/workspace/identity/person-workspace-key'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parsePersonWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
@@ -38,7 +35,7 @@ type HomeCatalogStore = {
 /** Waits between reads while the host answers but the row is still missing; after the last, it
  *  waits for the link to come back or another workspace. Each is spread ±20% so teammates who
  *  reconnect together don't read together. */
-export const SHARED_HOME_RETRY_MS = [2_000, 5_000, 15_000, 30_000] as const
+const SHARED_HOME_RETRY_MS = [2_000, 5_000, 15_000, 30_000] as const
 const JITTER = 0.2
 
 /** The shared agent's host the active workspace's Home is on: its own Home there, or a view of a

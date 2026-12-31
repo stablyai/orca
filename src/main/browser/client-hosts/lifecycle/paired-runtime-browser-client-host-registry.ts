@@ -1,4 +1,4 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserClientHostIdleRelease } from './browser-client-host-idle-release'
 import { toError } from '#shared/errors/to-error'
 

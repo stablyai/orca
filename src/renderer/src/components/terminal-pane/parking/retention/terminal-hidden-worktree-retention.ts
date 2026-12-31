@@ -1,6 +1,6 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { isRemoteExecutionHostPtyId } from '../../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { PTY_SESSION_ID_SEPARATOR } from '../../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
+import { PTY_SESSION_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { terminalProviderHasAuthoritativeSnapshot } from '../../../terminal/provider-snapshots/terminal-provider-snapshot-capability'
 import {
@@ -10,11 +10,11 @@ import {
   type TerminalColdParkPolicyOverrides
 } from '@/store/terminals/parking/terminal-hidden-view-parking'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
 // Budget hidden worktrees by count and absolute TTL: measured pane heap grows with scrollback. Last-active exempts only the cap; unrestorable live tabs must remain mounted, and scrollback depth is unbounded, so force-park may free nothing.
-export const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 4
+const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 4
 export const TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS = 15 * 60_000
 
 export function createTerminalWorktreeTopologyProjection(
@@ -52,15 +52,20 @@ export function hasPendingRetentionSpawnWork(
 // Unrestorable live local PTYs keep their tab mounted through force-park; check every split, matching watcher coverage.
 export function isEvictionExemptTerminalPty(
   ptyId: string | null | undefined,
-  worktreeId: string
+  worktreeId: string,
+  allowsParking?: (ptyId: string) => boolean
 ): boolean {
-  return classifyEvictionExemptTerminalPty(ptyId, worktreeId) !== null
+  const route = classifyEvictionExemptTerminalPty(ptyId, worktreeId)
+  if (route === 'capability-unknown' && ptyId && allowsParking) {
+    return !allowsParking(ptyId)
+  }
+  return route !== null
 }
 
-export type EvictionExemptTerminalPtyRoute = 'fail-open' | 'foreign-worktree' | 'capability-unknown'
+type EvictionExemptTerminalPtyRoute = 'fail-open' | 'foreign-worktree' | 'capability-unknown'
 
 // Route counts distinguish daemon fail-open from unknown snapshot capability when all-exempt force-park frees nothing.
-export function classifyEvictionExemptTerminalPty(
+function classifyEvictionExemptTerminalPty(
   ptyId: string | null | undefined,
   worktreeId: string
 ): EvictionExemptTerminalPtyRoute | null {
@@ -77,7 +82,7 @@ export function classifyEvictionExemptTerminalPty(
   return terminalProviderHasAuthoritativeSnapshot(ptyId) ? null : 'capability-unknown'
 }
 
-export type EvictionExemptRouteCounts = {
+type EvictionExemptRouteCounts = {
   failOpen: number
   foreignWorktree: number
   capabilityUnknown: number

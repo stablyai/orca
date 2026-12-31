@@ -59,7 +59,7 @@ function readTrimmedRowSignature(
   return out
 }
 
-export function captureContextRows(grid: TerminalGridSnapshot): readonly string[] | null {
+function captureContextRows(grid: TerminalGridSnapshot): readonly string[] | null {
   if (!hasValidGridCoords(grid)) {
     return null
   }

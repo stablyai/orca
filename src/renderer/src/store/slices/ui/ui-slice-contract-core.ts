@@ -115,7 +115,7 @@ export type UiViewHistory =
   | 'artifacts'
   | 'mobile'
 
-export type DiffNotesSendMenuOpenRequest = {
+type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
   fileId: string
   tabId: string

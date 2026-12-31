@@ -12,7 +12,7 @@ export type BaseRebaseActions = {
   onRetryRebaseInspect: () => void
 }
 
-export type PausedRebase = Extract<BaseRebaseState, { kind: 'rebase_paused' }>
+type PausedRebase = Extract<BaseRebaseState, { kind: 'rebase_paused' }>
 
 /** Resolve-with-AI while conflicts remain, when AI actions are on; null when they are off. */
 export type OperationRowAi = { busy: boolean; onPress: () => void } | null
