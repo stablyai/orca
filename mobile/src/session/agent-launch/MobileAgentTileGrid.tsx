@@ -48,6 +48,7 @@ export function MobileAgentTileGrid({
                   <MobileAgentIcon
                     agentId={option.agent}
                     size={22}
+                    custom={option.custom}
                     iconUrl={option.iconUrl}
                     iconMonochrome={option.iconMonochrome}
                     label={option.label}

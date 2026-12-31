@@ -233,12 +233,13 @@ export function useMobileNewTabAgentOptions(args: {
       hasSettings: Boolean(settings.data),
       onWakeRelayedHost: wakeRelayedHost
     })
+  const includeCustomChat = Boolean(args.allowCustomChatAgents && args.allowChatOnly !== false)
   const registeredState = useMobileRegisteredAgentsState(
     client,
-    connected && structuredHost && open
+    connected && structuredHost && open,
+    { refreshOnReopen: includeCustomChat }
   )
   const registered = registeredState.rows
-  const includeCustomChat = Boolean(args.allowCustomChatAgents && args.allowChatOnly !== false)
   const listed = useMemo(
     () =>
       loadState === 'loaded' && detected?.kind === 'detected'

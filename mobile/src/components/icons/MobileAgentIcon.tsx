@@ -130,17 +130,33 @@ function CustomAgentUrlIcon({
 export function MobileAgentIcon({
   agentId,
   size = 16,
+  custom,
   iconUrl,
   iconMonochrome,
   label: explicitLabel
 }: {
   agentId: string
   size?: number
+  custom?: boolean
   iconUrl?: string
   iconMonochrome?: boolean
   label?: string
 }) {
   const colors = useMobileColors()
+  if (custom) {
+    const customLabel = explicitLabel?.trim() || formatAgentTypeLabel(agentId)
+    const fallbackLetter = customLabel.charAt(0).toUpperCase()
+    return iconUrl ? (
+      <CustomAgentUrlIcon
+        iconUrl={iconUrl}
+        iconMonochrome={iconMonochrome}
+        fallbackLetter={fallbackLetter}
+        size={size}
+      />
+    ) : (
+      <AgentLetterIcon letter={fallbackLetter} size={size} />
+    )
+  }
   if (agentId === 'claude' || agentId === 'claude-agent-teams') {
     return <ClaudeIcon size={size} />
   }

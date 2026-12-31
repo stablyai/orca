@@ -60,6 +60,7 @@ async function launchCustomChatInWorkspace(
     agentLabel?: string
     clientMutationId: string
     reportCreateFailure: (reason: string) => void
+    isCurrent: () => boolean
   }
 ): Promise<CreateOutcome> {
   const { activeSessionTabId, sessionTabsRef } = scope.tabState
@@ -99,9 +100,11 @@ async function launchCustomChatInWorkspace(
     args.reportCreateFailure(structured.message)
     return 'reported-failure'
   }
-  scope.creation.setCreateError(structured.message)
-  triggerError()
-  scope.feedback.showToast(structured.message, 1800)
+  if (args.isCurrent()) {
+    scope.creation.setCreateError(structured.message)
+    triggerError()
+    scope.feedback.showToast(structured.message, 1800)
+  }
   return 'reported-failure'
 }
 
@@ -171,7 +174,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
 
     setCreating(true)
     setCreateError('')
-    const endPendingTab = sourceFork ? null : showPendingTerminal(scope, clientMutationId, agent)
+    const agentLabel = options?.agentLabel
+    const endPendingTab = sourceFork
+      ? null
+      : showPendingTerminal(scope, clientMutationId, agent, agentLabel)
     triggerSelection()
 
     try {
@@ -179,9 +185,10 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         const outcome = await launchCustomChatInWorkspace(scope, {
           client,
           agent,
-          agentLabel: options?.agentLabel,
+          agentLabel,
           clientMutationId,
-          reportCreateFailure
+          reportCreateFailure,
+          isCurrent
         })
         return sourceOutcome(outcome)
       }
