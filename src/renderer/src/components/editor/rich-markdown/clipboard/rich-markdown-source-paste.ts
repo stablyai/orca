@@ -9,13 +9,14 @@ import {
   getMarkdownRichModeUnsupportedReason,
   KNOWN_MARKDOWN_HTML_TAG_NAMES,
   stripMarkdownCode
-} from '@/components/editor/markdown/render-mode/markdown-rich-mode'
-import { ORDERED_LIST_MARKER_PATTERN } from '@/components/editor/rich-markdown/lists/rich-markdown-ordered-list-lines'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
-import type { RichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+} from '../../markdown/render-mode/markdown-rich-mode'
+import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
+import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
+import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { APP_MENU_PASTE_EVENT } from '@/lib/clipboard/menu/app-menu-paste'
-import { isClipboardTextTooLargeError } from '../../../../shared/clipboard/clipboard-text'
-import { splitTableCells } from '../../../../shared/markdown/markdown-plain-text'
+import { isClipboardTextTooLargeError } from '#shared/clipboard/clipboard-text'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
+import { splitTableCells } from '#shared/markdown/markdown-plain-text'
 
 // A list, heading, quote, fence, table or <details> at the start of a line, or a link anywhere.
 const MARKDOWN =
@@ -34,8 +35,10 @@ const INLINE_MARKERS = /[*~<]+|(?<!\w)_|_(?!\w)/g
 // Keeps those scans of all texts, and the ones that write them back, within a 16 ms frame.
 const MAX_MARKER_SCAN = 400_000
 
+export type RichMarkdownSourcePaste = ReturnType<typeof createRichMarkdownSourcePaste>
+
 /** Editor handlers that insert pasted Markdown as Markdown; "Paste as plain text" stays literal. */
-function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
+function createRichMarkdownSourcePaste(codec: RichMarkdownEditorCodec) {
   let plain = false
   return {
     editorProps: {
@@ -49,7 +52,16 @@ function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
         return false
       }
     },
-    handlePaste: (editor: Editor | null, view: EditorView, event: ClipboardEvent): boolean => {
+    // A note has paste handlers ahead of this one, which can leave the last paste's mode behind.
+    startPaste: (): void => {
+      plain = false
+    },
+    handlePaste: (
+      editor: Editor | null,
+      view: EditorView,
+      event: ClipboardEvent,
+      intoFile = false
+    ): boolean => {
       const isPlainPaste = plain
       plain = false
       const clipboard = event.clipboardData
@@ -62,9 +74,11 @@ function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
       if (!isMarkdownFile && clipboard.getData('text/html')) {
         return false
       }
-      const slice = parsePastedMarkdown(editor, codec, text)
+      // Read as text, the front matter of a pasted file would become a rule and a heading.
+      const hasFrontMatter = intoFile && extractFrontMatter(text) !== null
+      const slice = hasFrontMatter ? null : parsePastedMarkdown(editor, codec, text)
       if (!slice) {
-        return isMarkdownFile ? view.pasteText(text) : false
+        return isMarkdownFile && !intoFile ? view.pasteText(text) : false
       }
       // Without the uiEvent meta, paste rules leave the parsed text alone (an escaped \*, say).
       view.dispatch(view.state.tr.replaceSelection(slice).scrollIntoView().setMeta('paste', true))
@@ -73,19 +87,22 @@ function createGitHubMarkdownPaste(codec: RichMarkdownEditorCodec) {
   }
 }
 
-export function useGitHubMarkdownPaste(
+export function useRichMarkdownSourcePaste(
   codec: RichMarkdownEditorCodec,
-  editorRef: RefObject<Editor | null>
+  editorRef: RefObject<Editor | null>,
+  pasteLargeText?: (editor: Editor, text: string) => boolean
 ) {
-  const [markdownPaste] = useState(() => createGitHubMarkdownPaste(codec))
+  const [markdownPaste] = useState(() => createRichMarkdownSourcePaste(codec))
   // The menu's "Paste as plain text" holds no Shift, so its native paste event looks like a normal one.
   useEffect(() => {
     const onMenuPaste = (event: Event): void => {
-      const view = editorRef.current?.view
+      const editor = editorRef.current
+      const view = editor?.view
       if (
         event.defaultPrevented ||
         !(event instanceof CustomEvent) ||
         event.detail !== 'paste-and-match-style' ||
+        !editor ||
         !view?.hasFocus()
       ) {
         return
@@ -93,7 +110,7 @@ export function useGitHubMarkdownPaste(
       event.preventDefault()
       void window.api.ui.readClipboardText().then(
         (text) => {
-          if (text && !view.isDestroyed && view.editable) {
+          if (text && !view.isDestroyed && view.editable && !pasteLargeText?.(editor, text)) {
             view.pasteText(text)
           }
         },
@@ -108,7 +125,7 @@ export function useGitHubMarkdownPaste(
     }
     window.addEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
     return () => window.removeEventListener(APP_MENU_PASTE_EVENT, onMenuPaste)
-  }, [editorRef])
+  }, [editorRef, pasteLargeText])
   return markdownPaste
 }
 
