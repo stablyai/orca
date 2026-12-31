@@ -88,7 +88,7 @@ export type AgentSessionProviderSwitchFields = {
   /** The confirmed Home agent and the saved bot setup it can override. */
   confirmedHomeKey?: string
   defaultSwitchDismissedAt?: number
-  /** A first turn can lack a saved model. Its later explicit pick must outlive the divider. */
+  /** A person's latest model choice. Unlike the pending change, it outlives the divider. */
   lastModelPick?: AgentSessionPendingModelChange
   pendingModelChange?: AgentSessionPendingModelChange
 }

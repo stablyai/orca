@@ -533,25 +533,29 @@ it('keeps group mail queued across a model switch until an unconfirmed continue 
   expect(send).toHaveBeenCalledTimes(1)
 })
 
-it('releases group mail shortly after its known reset passes without a fresh reading or external handoff', async () => {
-  const chat = await manualPickChat({
-    sessionId: 'bot-group-member-reset',
-    reset: NOW + 60_000,
-    read: true
-  })
-  const mail = await chat.queueAgent('group follow-up', mailNotice())
-  const stale = reading(100, NOW + 55_000, NOW + 60_000)
+it("keeps the hold when the chat's model changes without a person's pick", async () => {
+  const sessionId = 'bot-group-member-unpicked'
+  const chat = await manualPickChat({ sessionId, read: true, model: 'old-model' })
+  const mail = await chat.queueAgent('wait for the reset', mailNotice())
+  const stillHeld = async (offset: number) => {
+    await chat.pass(offset, null)
+    expect(await chat.host.readUsageLimitContinue(sessionId)).toMatchObject({ state: 'scheduled' })
+    expect(await chat.current.handoff(mail)).toBeUndefined()
+  }
 
-  await chat.pass(50_000, stale)
-  expect(await chat.hostContinues()).toEqual([])
-  expect(await chat.current.handoff(mail)).toBeUndefined()
-  expect((await publishedQueue(chat.host, 'bot-group-member-reset')).messages).toEqual([
-    expect.objectContaining({ messageId: mail, limitHeld: true })
-  ])
-  await eventually(async () => {
-    await chat.pass(85_000, stale)
-    expect((await chat.current.handoff(mail))?.handedOverAt).toBeDefined()
+  await chat.current.store.replaceSessionOptions({
+    sessionId,
+    fence: chat.fence(),
+    options: { model: 'reported-model' },
+    now: NOW + 1_000
   })
+  await stillHeld(5_000)
+
+  await switchUsageLimitedChatModel(chat.current, sessionId, 'agent-model', NOW + 6_000, {
+    kind: 'session',
+    sessionId: 'another-agent'
+  })
+  await stillHeld(10_000)
 })
 
 const MINUTE = 60_000

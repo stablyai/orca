@@ -32,7 +32,7 @@ export type UsageLimitAccountHold = {
   bootstrapSince?: { reset: number; at: number }
 }
 
-export const GRACE_MS = 15_000
+const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
 const REFUSAL_RECHECK_MS = 60_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000

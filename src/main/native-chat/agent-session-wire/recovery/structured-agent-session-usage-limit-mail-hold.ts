@@ -36,19 +36,16 @@ export function createUsageLimitMailHold(
       const live = attempts.get(id)
       const attempt = live?.identity === key ? live : undefined
       // An unconfirmed final send may already have started the continuation.
-      if (attempt?.unconfirmed) {
-        return false
-      }
       const sessionClear = () =>
-        record !== null &&
-        record.location.executionHostId === store.hostId &&
+        !attempt?.unconfirmed &&
+        record?.location.executionHostId === store.hostId &&
         isUsageLimitChatOpen(store, id) &&
         !usageLimitAsleep(auto, record)
       const guardsClear = () =>
         sessionClear() && usageLimitAttributionBindingHolds(id, context.deps, binding)
-      // A cut from a model the chat left holds nothing; its mail runs on the new model.
-      if (cutPredatesModelSwitch(record, cut)) {
-        return sessionClear()
+      // The person left the limited model: mail gets its try on the new one.
+      if (cutPredatesModelSwitch(record, cut) && sessionClear()) {
+        return true
       }
       const { turnEndedAt, resetsAt = 0 } = cut
       // No continue comes for a limit that names no reset or ended over a day ago: its mail gets one

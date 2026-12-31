@@ -2,9 +2,8 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { AUTO_CONTINUE_GRACE_MS } from '#shared/bots/core/bot-usage-limit-stop'
 import type { AgentSessionUsageLimitContinue } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { UsageLimitAccountVerdict } from './structured-agent-session-usage-limit-account-types'
-import { GRACE_MS } from './structured-agent-session-usage-limit-account-verdict'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import type { HostUsageLimitCut, SwitchReset } from './structured-agent-session-usage-limit-chain'
+import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 
 /** A usage-limited chat's continue as the host publishes it on the status summary. */
 export function publishedUsageLimitContinue(
@@ -26,7 +25,7 @@ export function publishedUsageLimitContinue(
 /** Whatever kept Orca's continue from coming, a group stops waiting for it a while after the reset. */
 export function groupWaitOver(
   id: string,
-  cut: HostUsageLimitCut & SwitchReset & { resetsAt: number },
+  cut: HostUsageLimitCut & { resetsAt: number },
   holds: UsageLimitAccountHolds,
   now: number
 ): boolean {
@@ -34,6 +33,5 @@ export function groupWaitOver(
     return false
   }
   const { unknownReset, resetsAt } = holds.verdict(id, cut, now)
-  const grace = cut.resetFromSwitch ? AUTO_CONTINUE_GRACE_MS : GRACE_MS
-  return now > Math.max(cut.resetsAt, unknownReset ? 0 : resetsAt) + grace
+  return now > Math.max(cut.resetsAt, unknownReset ? 0 : resetsAt) + AUTO_CONTINUE_GRACE_MS
 }

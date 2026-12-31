@@ -8,8 +8,7 @@ import {
   readMigratedSavedUsageLimitCut,
   readSavedUsageLimitSweepCut,
   readUsageLimitCandidateSessions,
-  type HostUsageLimitCut,
-  type SwitchReset
+  type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
 import { createUsageLimitMailHold } from './structured-agent-session-usage-limit-mail-hold'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
@@ -41,7 +40,7 @@ export type UsageLimitSweepDeps = UsageLimitContinueDeps & {
   updateMailHold?: (
     id: string,
     saved: HostUsageLimitCut,
-    cut: HostUsageLimitCut & SwitchReset,
+    cut: HostUsageLimitCut,
     holds: UsageLimitAccountHolds,
     attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
   ) => UsageLimitMailHoldWake | undefined

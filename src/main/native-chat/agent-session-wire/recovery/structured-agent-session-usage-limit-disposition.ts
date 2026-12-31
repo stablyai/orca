@@ -46,28 +46,23 @@ export function cutPredatesProviderSwitch(
   )
 }
 
-type ModelState = Pick<AgentSessionRecord, 'options' | 'pendingModelChange' | 'lastModelPick'>
+type ModelState = Pick<AgentSessionRecord, 'options' | 'lastModelPick'>
 
-/** True when a cut came from a model the chat has since switched away from. */
+/** True once a person moved the chat off the model that hit the limit. A one-off message model, a
+ *  reported default or an agent's own change leaves no pick, so the limit still holds. */
 export function cutPredatesModelSwitch(
   record: ModelState | null | undefined,
-  cut: Pick<HostUsageLimitCut, 'model' | 'turnEndedAt'> | null | undefined
+  cut: Pick<HostUsageLimitCut, 'model' | 'turnStartedAt' | 'turnEndedAt'> | null | undefined
 ): boolean {
   const model = record?.options?.model
-  if (!cut || model === undefined) {
-    return false
-  }
-  if (cut.model !== undefined) {
-    return model !== cut.model
-  }
-  // A first run can report its default after admission. Only a later explicit change
-  // away from that default (or an unknown model) supersedes a model-less cut.
-  const change = record?.lastModelPick ?? record?.pendingModelChange
+  const pick = record?.lastModelPick
+  const since = cut?.turnStartedAt ?? cut?.turnEndedAt
   return (
-    change?.toModel === model &&
-    change.fromModel !== model &&
-    cut.turnEndedAt !== undefined &&
-    change.changedBy.at > cut.turnEndedAt
+    model !== undefined &&
+    since !== undefined &&
+    pick?.toModel === model &&
+    pick.changedBy.at > since &&
+    model !== (cut?.model ?? pick.fromModel)
   )
 }
 

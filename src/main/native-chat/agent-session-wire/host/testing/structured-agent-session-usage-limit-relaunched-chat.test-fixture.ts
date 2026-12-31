@@ -11,6 +11,7 @@ import { projectQueuedMessageCards } from '#shared/agent-session/view/structured
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { flushPendingModelChange } from '../../operations/structured-agent-session-target-selection'
 import { buildLaunchOptionsPatch } from '../../../../runtime/agent-session/records/agent-session-record-options'
+import type { AgentSessionChangeActor } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionUsageLimitWindow } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { usageLimitAccountSources } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import {
@@ -168,14 +169,15 @@ export async function switchUsageLimitedChatModel(
   current: QueuedMessageTestRig,
   sessionId: string,
   nextModel: string,
-  now: number
+  now: number,
+  by?: AgentSessionChangeActor
 ): Promise<void> {
   const record = current.store.getRecord(sessionId)!
   await current.store.replaceSessionOptions(
     await buildLaunchOptionsPatch(
       record,
       { ...record.options, model: nextModel },
-      { now, by: { at: now }, label: async (_agent, modelId) => modelId }
+      { now, by: { at: now, ...(by ? { by } : {}) }, label: async (_agent, modelId) => modelId }
     )
   )
   await current.host.usageLimitContinue.tick()

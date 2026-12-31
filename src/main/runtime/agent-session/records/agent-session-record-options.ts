@@ -17,14 +17,13 @@ export type LaunchOptionsStageTarget = {
   targetSelection: StructuredAgentSessionTargetSelection | null
 }
 
-// A divider may already have been consumed when the user switches back. Keep the
-// origin across consecutive choices, but start over once another turn intervenes.
+// Consecutive picks keep the model the last turn ran on, so picking it again undoes the switch.
 function modelPick(
   record: AgentSessionRecord,
   toModel: string | undefined,
   at: number
 ): AgentSessionPendingModelChange {
-  const prior = record.lastModelPick ?? record.pendingModelChange
+  const prior = record.lastModelPick
   const current = record.options?.model
   const fromModel =
     prior && prior.toModel === current && prior.changedBy.at > (record.lastTurn?.at ?? 0)
@@ -52,6 +51,7 @@ export function replaceAgentSessionRecordOptions(
   }
   if ('options' in replacement) {
     const { pendingModelChange: existingPending, ...rest } = record
+    const changedBy = replacement.pendingModelChange?.changedBy
     const nextPending =
       replacement.pendingModelChange === undefined
         ? existingPending
@@ -59,14 +59,8 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
-      ...(replacement.pendingModelChange
-        ? {
-            lastModelPick: modelPick(
-              record,
-              replacement.options.model,
-              replacement.pendingModelChange.changedBy.at
-            )
-          }
+      ...(changedBy && (!changedBy.by || changedBy.by.kind === 'device')
+        ? { lastModelPick: modelPick(record, replacement.options.model, changedBy.at) }
         : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
