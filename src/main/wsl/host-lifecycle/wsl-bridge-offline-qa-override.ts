@@ -2,7 +2,7 @@
 // resolution, and the release-policy reader this needs would pull fetch and file-write code in.
 import { releaseAssetPolicyChannelForAppVersion } from '../../remote-policies/release-asset-policy-live-update'
 
-export const WSL_BRIDGE_OFFLINE_QA_ENV = 'ORCA_QA_WSL_BRIDGE_OFFLINE'
+const WSL_BRIDGE_OFFLINE_QA_ENV = 'ORCA_QA_WSL_BRIDGE_OFFLINE'
 
 /** `on` or `off` on a prerelease build; null when unset, unreadable, or not allowed on this build. */
 export function wslBridgeOfflineQaOverride(

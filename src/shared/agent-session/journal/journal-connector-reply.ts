@@ -71,6 +71,12 @@ export type JournalConnectorReplyFill = JournalConnectorReplyKey & {
   acknowledged?: true
 }
 
+/** `turnStartedAt` of a fixed line of Orca's own, before any turn: it ends none, and shows as a system note. */
+export const SYSTEM_NOTE_TURN = 0
+
+export const isSystemNote = (fill: Pick<JournalConnectorReplyFill, 'turnStartedAt'>): boolean =>
+  fill.turnStartedAt === SYSTEM_NOTE_TURN
+
 /** A filled reply written directly into the outbox (e.g. a local connector's worker-report turn end). */
 export type JournalConnectorFilledReply = {
   account: string

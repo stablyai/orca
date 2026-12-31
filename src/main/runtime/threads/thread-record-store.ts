@@ -28,8 +28,29 @@ export class ThreadRecordStore {
 
   constructor(private readonly host: Pick<RuntimeHost, 'store' | 'requireStore'>) {}
 
+  /** While several are saved at once. */
+  private draft?: { records: ThreadRecords; floor: number }
+
+  /** Saves everything `run` puts in one write. */
+  batch(run: () => void): void {
+    const before = { records: this.records(), floor: this.floor() }
+    this.draft = before
+    try {
+      run()
+    } finally {
+      const { records, floor } = this.draft
+      this.draft = undefined
+      if (records !== before.records) {
+        this.save(records, floor)
+      }
+    }
+  }
+
   /** The same object until a record changes. */
   records(): ThreadRecords {
+    if (this.draft) {
+      return this.draft.records
+    }
     const { store } = this.host
     const saved = (store?.getActivityMarkRecords?.() ?? store?.getUI?.())?.threadRecords
     if (saved !== this.saved) {
@@ -43,9 +64,33 @@ export class ThreadRecordStore {
     const now = Date.now()
     const isSnoozed = (old: ThreadRecord) =>
       'until' in (this.snoozeState(old, undefined, now) ?? {})
+    const prior = findThreadRecord(this.records(), record)
+    const reopenedAt = Math.max(record.reopenedAt ?? 0, prior?.reopenedAt ?? 0)
+    const kept = reopenedAt ? { ...record, reopenedAt } : record
+    const { records, floor = 0 } = putThreadRecord(this.records(), kept, isSnoozed)
+    const next = Math.max(floor, this.floor())
+    if (this.draft) {
+      this.draft = { records, floor: next }
+    } else {
+      this.save(records, next)
+    }
+  }
+
+  private save(threadRecords: ThreadRecords, floor: number): void {
     this.host.store?.updateUI?.({
-      threadRecords: putThreadRecord(this.records(), record, isSnoozed)
+      threadRecords,
+      ...(floor > this.floor() ? { threadRecordsFloor: floor } : {})
     })
+  }
+
+  /** A thread no newer than this may have been dropped, or deleted, to make room. */
+  floor(): number {
+    if (this.draft) {
+      return this.draft.floor
+    }
+    const { store } = this.host
+    const saved = (store?.getActivityMarkRecords?.() ?? store?.getUI?.())?.threadRecordsFloor
+    return typeof saved === 'number' && Number.isFinite(saved) ? saved : 0
   }
 
   hasLook(thread: ThreadIdentity): boolean {
@@ -101,12 +146,13 @@ export class ThreadRecordStore {
   }
 
   /** Under the pane while the thread is open there, else under its own key. */
-  saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze): void {
+  /** `setAt`: when a desktop chose it, if not now. */
+  saveSnooze(thread: ThreadIdentity, isOpen: boolean, snooze: NewSnooze, setAt?: number): void {
     const store = this.host.requireStore()
     const key = thread.chat || isOpen ? thread.pane : threadKey(thread)
     const saved = this.savedSnooze(thread)
     this.keepOther(key, thread)
-    writeThreadSnooze(store, key, snooze, saved?.row.revision)
+    writeThreadSnooze(store, key, snooze, saved?.row.revision, setAt)
     if (saved && saved.key !== key && !('cleared' in saved.row)) {
       // What it replaces must not go on muting the pane it was saved under.
       const { until, revision, setAt, agent, provider } = saved.row
