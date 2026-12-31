@@ -159,7 +159,7 @@
 4 src/main/browser/extensions/profile-sessions/browser-extension-session-load.ts
 6 src/main/browser/extensions/profile-sessions/browser-extension-session-loader.ts
 10 src/main/browser/extensions/profile-storage/browser-extension-data-removal.ts
-8 src/main/browser/extensions/profile-storage/browser-extension-retired-profile-storage.ts
+4 src/main/browser/extensions/profile-storage/browser-extension-retired-profile-storage.ts
 1 src/main/browser/extensions/web-store/browser-extension-webstore-service.ts
 1 src/main/browser/guest-lifecycle/prompts/browser-system-dialogs.ts
 5 src/main/browser/identity/mode/browser-identity-mode-store.ts
