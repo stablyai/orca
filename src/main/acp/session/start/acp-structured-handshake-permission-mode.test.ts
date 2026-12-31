@@ -8,6 +8,7 @@ import { agentCliInstallationProblemOf } from '../../../native-chat/agent-launch
 import { AgentSessionAcquisitionRefusal } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { AcpLaunchSpec } from '../../launch/acp-launch-contract'
 import { acpAnswersRequests } from '../../launch/acp-launch-permission-modes'
+import { buildCustomAcpLaunchSpec } from '../../launch/custom-acp-launch-spec'
 import { AcpStructuredOptions } from '../../options/acp-structured-options'
 import { AcpAgentError } from '../../transport/acp-errors'
 import {
@@ -258,5 +259,182 @@ describe('a chat open while the agent runs a turn', () => {
       writeConfigIds: ['allow_all'],
       error: 'Internal error'
     })
+  })
+
+  it('matches an uncategorized custom ACP permission selector by configured values and retries session_busy', async () => {
+    const spec = buildCustomAcpLaunchSpec({
+      id: 'custom-strict',
+      name: 'Custom Strict',
+      command: 'custom-strict',
+      args: ['acp'],
+      permissionModes: {
+        ask: 'ask_always',
+        auto: 'ask_risky',
+        'full-access': 'always_allow'
+      }
+    })
+    const writes: { configId: string; value: string }[] = []
+    const configOptions = [
+      {
+        id: 'model',
+        name: 'Model',
+        category: 'model' as const,
+        type: 'select' as const,
+        currentValue: 'm1',
+        options: [{ value: 'm1', name: 'Model 1' }]
+      },
+      {
+        id: '_permissions',
+        name: 'Permissions',
+        type: 'select' as const,
+        currentValue: 'ask_always',
+        options: [
+          { value: 'ask_always', name: 'Ask Always' },
+          { value: 'ask_risky', name: 'Ask Risky' },
+          { value: 'always_allow', name: 'Always Allow' }
+        ]
+      }
+    ]
+    const connection = {
+      exited: false,
+      closed: false,
+      stderrTail: () => '',
+      initialize: async () => ({ protocolVersion: 1, agentCapabilities: { loadSession: true } }),
+      requestExtension: async () => {
+        throw new AcpAgentError(-32601, 'Method not found')
+      },
+      start: async (_params: unknown, accept: (started: unknown) => void) => {
+        const started = { kind: 'new', sessionId: 'custom-1', response: { configOptions } }
+        accept(started)
+        return started
+      },
+      setConfigOption: async (
+        configId: string,
+        value: string,
+        _meta?: unknown,
+        received?: (reply: { configOptions: typeof configOptions }) => void
+      ) => {
+        writes.push({ configId, value })
+        if (writes.length === 1) {
+          throw new AcpAgentError(-32901, 'The session is busy.', { reason: 'session_busy' })
+        }
+        const reply = {
+          configOptions: configOptions.map((option) =>
+            option.id === configId ? { ...option, currentValue: value } : option
+          )
+        }
+        received?.(reply)
+        return reply
+      }
+    }
+    const lane = {
+      dispose: () => {},
+      apply: () => {},
+      translator: { finishLoad: () => {}, contextModels: () => [] }
+    }
+    const options = new AcpStructuredOptions(spec.dialect)
+    const child = {
+      ended: false,
+      closeRequested: false,
+      journalClosed: null,
+      connection,
+      spec,
+      options,
+      permission: 'full-access' as const,
+      permissionModes: spec.permissionModeConfig?.values
+    }
+    const pending = initializeAcpStructuredSession(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the start ends at mintLinkId, reading only the members above.
+      {
+        acquire: {
+          identity: { sessionId: 'chat-custom' },
+          fence: 1,
+          permissionMode: 'full-access'
+        },
+        signal: new AbortController().signal,
+        deps: {
+          mintLinkId: () => {
+            throw new Error(OPENED)
+          }
+        },
+        launch: { spec, cwd: tmpdir(), env: {} },
+        connection,
+        options,
+        child,
+        abandoned: () => false,
+        lanes: { create: () => lane, clear: () => {}, finishLoad: () => null }
+      } as unknown as Parameters<typeof initializeAcpStructuredSession>[0]
+    )
+    const settled = pending.then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : error)
+    )
+    expect(await settled).toBe(OPENED)
+    expect(writes).toEqual([
+      { configId: '_permissions', value: 'always_allow' },
+      { configId: '_permissions', value: 'always_allow' }
+    ])
+    expect(options.reportedPermissionMode(child.permissionModes)).toBe('full-access')
+
+    // Two uncategorized selects offering the same values stay ambiguous and fall back to 'mode'.
+    const ambiguous = new AcpStructuredOptions(spec.dialect)
+    ambiguous.adoptSession({
+      configOptions: [
+        {
+          id: 'first',
+          name: 'First',
+          type: 'select',
+          currentValue: 'ask_always',
+          options: [
+            { value: 'ask_always', name: 'Ask' },
+            { value: 'always_allow', name: 'Allow' }
+          ]
+        },
+        {
+          id: 'second',
+          name: 'Second',
+          type: 'select',
+          currentValue: 'ask_always',
+          options: [
+            { value: 'ask_always', name: 'Ask' },
+            { value: 'always_allow', name: 'Allow' }
+          ]
+        }
+      ]
+    })
+    expect(ambiguous.permissionConfigId({ ask: 'ask_always', 'full-access': 'always_allow' })).toBe(
+      'mode'
+    )
+
+    // An uncategorized `mode` select follows a mode the agent switched to itself.
+    const switched = new AcpStructuredOptions(spec.dialect)
+    switched.adoptSession({
+      configOptions: [{ ...configOptions[1]!, id: 'mode' }]
+    })
+    switched.adoptCurrentMode('always_allow', child.permissionModes)
+    expect(switched.reportedPermissionMode(child.permissionModes)).toBe('full-access')
+
+    // A separate permission select ignores an interaction mode that shares one of its values.
+    const separate = new AcpStructuredOptions(spec.dialect)
+    separate.adoptSession({
+      configOptions: [{ ...configOptions[1]!, currentValue: 'always_allow' }]
+    })
+    separate.adoptCurrentMode('ask_always', child.permissionModes)
+    expect(separate.reportedPermissionMode(child.permissionModes)).toBe('full-access')
+
+    // One shared value must not make an unrelated select report the chat's permission.
+    const unrelated = new AcpStructuredOptions(spec.dialect)
+    unrelated.adoptSession({
+      configOptions: [
+        {
+          id: 'theme',
+          name: 'Theme',
+          type: 'select',
+          currentValue: 'default',
+          options: [{ value: 'default', name: 'Default' }]
+        }
+      ]
+    })
+    expect(unrelated.reportedPermissionMode({ ask: 'default', auto: 'auto' })).toBeNull()
   })
 })

@@ -22776,7 +22776,7 @@
         "3e8f5c2a91": "Rejeter",
         "7b4d9e1f2a": "Connectez-vous à nouveau en tant que {{value0}} pour restaurer le partage d'artefacts, Orca Relay et le partage de skills.",
         "5a1c8d3e6f": "Connectez-vous à nouveau pour restaurer le partage d'artefacts, Orca Relay et le partage de skills.",
-        "1f6b2c9d4e": "Ce que tu récupères",
+        "1f6b2c9d4e": "Ce que vous récupérez",
         "8d2e4f7a1b": "Partage d'artefacts",
         "2c9a5b6e8d": "Publiez des fichiers HTML et Markdown et gérez chaque lien partagé depuis Orca.",
         "6e3f1a9c5b": "Orca Relay",
@@ -25840,6 +25840,17 @@
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
+      },
+      "move": {
+        "continuesOn": "Se poursuit sur {{computer}}",
+        "connect": "Se connecter",
+        "tryAgain": "Réessayer",
+        "keepHere": "Garder ici",
+        "notThere": "Le chat n’est pas sur {{computer}}.",
+        "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
+        "movingTo": "Déplacement vers {{computer}}…",
+        "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
+        "deleted": "Ce chat a été supprimé sur {{computer}}."
       },
       "terminalInstall": {
         "installing": "Installation de {{agent}}",

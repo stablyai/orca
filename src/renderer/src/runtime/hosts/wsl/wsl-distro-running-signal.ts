@@ -3,18 +3,13 @@ import {
   isForwardedCoreDisconnect
 } from '../../../../../shared/backend/backend-document-ipc'
 
-const BACKEND_UNAVAILABLE_MESSAGE = /(?:^|:\s*)backend_unavailable(?:$|:)/
-
 /** True when a forwarded IPC read failed because the backend died before answering. */
 export function isBackendUnavailableError(error: unknown, forwardedOnly = false): boolean {
-  if (forwardedOnly) {
-    return error instanceof Error && isForwardedCoreDisconnect(error.message)
+  if (error instanceof Error && isForwardedCoreDisconnect(error.message)) {
+    return true
   }
   const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
-  return (
-    code === BACKEND_RUNTIME_UNAVAILABLE_CODE ||
-    (error instanceof Error && BACKEND_UNAVAILABLE_MESSAGE.test(error.message))
-  )
+  return !forwardedOnly && code === BACKEND_RUNTIME_UNAVAILABLE_CODE
 }
 
 const readyListeners = new Set<() => void>()
