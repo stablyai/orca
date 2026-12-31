@@ -29,7 +29,11 @@ import { runForEvent } from '../automation-trigger-runs'
 import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
 import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 
-async function setup(hops: number, onSwitch?: () => void, options?: { enabled?: boolean }) {
+async function setup(
+  hops: number,
+  onSwitch?: () => void,
+  options?: { enabled?: boolean; asleep?: () => boolean }
+) {
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
@@ -45,7 +49,7 @@ async function setup(hops: number, onSwitch?: () => void, options?: { enabled?: 
       isAccountSwitchingEnabled: () => true,
       isAutomaticAccountSwitchingOn: () => hops > 0,
       isEnabled: () => options?.enabled ?? true,
-      isWorkspaceAsleep: () => false,
+      isWorkspaceAsleep: () => options?.asleep?.() ?? false,
       subscribe: () => () => {},
       automaticSwitchAdapters: new Map([
         [
@@ -291,56 +295,78 @@ it('does not count a usage failure without auto-continue as a followed limit', a
 })
 
 const HOUR = 3_600_000
-const settledOrOpen = <T>(p: Promise<T>) =>
-  Promise.race([p, new Promise<'open'>((resolve) => setTimeout(() => resolve('open'), 150))])
+const settledOrOpen = <T>(p: Promise<T>, ms = 400) =>
+  Promise.race([p, new Promise<'open'>((resolve) => setTimeout(() => resolve('open'), ms))])
 
-it.each(['overdue', 'five refusals', 'unconfirmed send'] as const)(
-  'ends a waiting run once and promptly when the chat gives up (%s)',
-  async (reason) => {
-    const t = await setup(0)
-    try {
-      let wakes = 0
-      const stopWake = t.host.usageLimitContinue.onDispositionChange(() => {
-        wakes += 1
-      })
-      const end = t.bot()
-      await t.turn(t.id, 'a', 'limit', NOW + 500)
-      await t.host.usageLimitContinue.tick()
-      const wakesAfterFirstPass = wakes
-      await t.host.usageLimitContinue.tick()
-      await t.host.usageLimitContinue.tick()
-      // Unchanged waits must not wake listeners on every pass.
-      expect(wakes).toBe(wakesAfterFirstPass)
-      expect(await settledOrOpen(end)).toBe('open')
+it.each([
+  'overdue',
+  'overdue while asleep',
+  'overdue while paused',
+  'five refusals',
+  'unconfirmed send'
+] as const)('ends a waiting run once and promptly when the chat gives up (%s)', async (reason) => {
+  let asleep = false
+  let paused = false
+  const t = await setup(0, undefined, { asleep: () => asleep })
+  t.host.deps.chatPaused = () => paused
+  try {
+    let wakes = 0
+    const stopWake = t.host.usageLimitContinue.onDispositionChange(() => {
+      wakes += 1
+    })
+    const end = t.bot()
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    const wakesAfterFirstPass = wakes
+    await t.host.usageLimitContinue.tick()
+    await t.host.usageLimitContinue.tick()
+    // Unchanged waits must not wake listeners on every pass.
+    expect(wakes).toBe(wakesAfterFirstPass)
+    expect(await settledOrOpen(end)).toBe('open')
 
-      // oxlint-disable-next-line typescript/no-explicit-any -- test fault injection on continue send dep
-      const deps = (t.host.usageLimitContinue as any).deps
-      if (reason === 'overdue') {
-        t.clock(NOW + HOUR + 24 * HOUR + 60_000)
+    // oxlint-disable-next-line typescript/no-explicit-any -- test fault injection on continue send dep
+    const deps = (t.host.usageLimitContinue as any).deps
+    if (
+      reason === 'overdue' ||
+      reason === 'overdue while asleep' ||
+      reason === 'overdue while paused'
+    ) {
+      if (reason === 'overdue while asleep') {
+        asleep = true
         await t.host.usageLimitContinue.tick()
-      } else if (reason === 'five refusals') {
-        deps.send = async () => ({ ok: false, refusal: { code: 'x', message: 'no' } })
-        for (let i = 1; i <= 5; i++) {
-          t.clock(NOW + HOUR + i * 20 * 60_000)
-          await t.host.usageLimitContinue.tick()
-        }
-      } else {
-        deps.send = async () => {
-          throw new Error('lost')
-        }
-        t.clock(NOW + HOUR + 60_000)
+        expect(await settledOrOpen(end)).toBe('open')
+      } else if (reason === 'overdue while paused') {
+        paused = true
+        await t.host.usageLimitContinue.tick()
+        expect(await settledOrOpen(end)).toBe('open')
+      }
+      t.clock(NOW + HOUR + 24 * HOUR + 60_000)
+      await t.host.usageLimitContinue.tick()
+    } else if (reason === 'five refusals') {
+      deps.send = async () => ({ ok: false, refusal: { code: 'x', message: 'no' } })
+      for (let i = 1; i <= 5; i++) {
+        t.clock(NOW + HOUR + i * 20 * 60_000)
         await t.host.usageLimitContinue.tick()
       }
-      expect(await end).toMatchObject({ outcome: 'failure', followedLimit: 'wait' })
-      if (reason === 'overdue') {
-        expect(t.rig.dispatch).toHaveBeenCalledTimes(1)
+    } else {
+      deps.send = async () => {
+        throw new Error('lost')
       }
-      stopWake()
-    } finally {
-      await t.rig.dispose()
+      t.clock(NOW + HOUR + 60_000)
+      await t.host.usageLimitContinue.tick()
     }
+    expect(await settledOrOpen(end, 1000)).toMatchObject({
+      outcome: 'failure',
+      followedLimit: 'wait'
+    })
+    if (reason.startsWith('overdue')) {
+      expect(t.rig.dispatch).toHaveBeenCalledTimes(1)
+    }
+    stopWake()
+  } finally {
+    await t.rig.dispose()
   }
-)
+})
 
 it('rejoins a wait after restart, sends one continue, and returns its answer', async () => {
   const t = await setup(0)
@@ -501,9 +527,9 @@ it('starts a new run for an event during a limit wait instead of folding into th
       },
       runs: {
         foldEvent: async (
-          id: string,
-          ev: Parameters<typeof foldAutomationEvent>[2],
-          runId?: string
+          _id: string,
+          runId: string,
+          ev: Parameters<typeof foldAutomationEvent>[2]
         ) =>
           foldAutomationEvent(
             {
@@ -512,9 +538,8 @@ it('starts a new run for an event during a limit wait instead of folding into th
               recordManualRun: () => {},
               getWorkspaceDisplayName: () => null
             },
-            id,
-            ev,
-            runId
+            runId,
+            ev
           ),
         createRun: async (
           _auto: Automation,

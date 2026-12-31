@@ -280,7 +280,7 @@ async function admitEvent(
       active &&
       !(active.status === 'dispatched' && (await runWaitsAtLimit(active).catch(() => false)))
     ) {
-      folded = await ctx.runs.foldEvent(automationId, event, active.id)
+      folded = await ctx.runs.foldEvent(automationId, active.id, event)
     }
   }
   if (folded) {

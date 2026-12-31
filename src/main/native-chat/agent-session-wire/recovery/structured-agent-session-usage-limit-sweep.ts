@@ -88,7 +88,7 @@ export function retainUsageLimitShown(args: {
   onHidden?: (id: string) => void
   told: ReadonlySet<(sessionId?: string) => void>
   attempts: Map<string, send.UsageLimitTrackedAttempt>
-  owed?: Map<string, string>
+  owed?: Map<string, string | undefined>
   hasRecord: (id: string) => boolean
   retainables: readonly ({ retain(shown: ReadonlySet<string>): void } | undefined)[]
 }): Set<string> {
@@ -138,13 +138,17 @@ export async function runUsageLimitContinueSweep(args: {
   scopedIds?: ReadonlySet<string>
   onSwept?: (id: string) => void
   /** The cut Orca would still continue in each chat; a change wakes whoever waits for it. */
-  owed?: Map<string, string>
+  owed?: Map<string, string | undefined>
   onOwedChange?: (id: string) => void
   activeCut: (id: string, read: HostUsageLimitCut | null) => HostUsageLimitCut | null
   noteLimitReached?: (id: string, read: HostUsageLimitCut | null) => void
   noteLimitedCut: (id: string, read: HostUsageLimitCut | null) => void
   continuable: (id: string, cut: HostUsageLimitCut) => boolean
-  eligible: (id: string, cut: HostUsageLimitCut) => cut is send.UsageLimitContinueSendCut
+  eligible: (
+    id: string,
+    cut: HostUsageLimitCut,
+    schedulable?: boolean
+  ) => cut is send.UsageLimitContinueSendCut
   resetContinue?: NativeChatResetContinueTracker
   publishScheduled: () => Promise<void>
 }): Promise<'moved' | 'stale' | undefined> {
@@ -166,14 +170,10 @@ export async function runUsageLimitContinueSweep(args: {
   )
   const due: send.UsageLimitDueEntry[] = []
   const syncOwed = (id: string, next: string | undefined): void => {
-    if (!args.owed || args.owed.get(id) === next) {
+    if (!args.owed || (args.owed.has(id) && args.owed.get(id) === next)) {
       return
     }
-    if (next === undefined) {
-      args.owed.delete(id)
-    } else {
-      args.owed.set(id, next)
-    }
+    args.owed.set(id, next)
     args.onOwedChange?.(id)
   }
   for (const id of candidates) {
@@ -203,9 +203,10 @@ export async function runUsageLimitContinueSweep(args: {
     }
     args.noteLimitedCut(id, read?.signedOut || read?.switchOnly ? null : read)
     const cut = read && holds.withSwitchReset(id, read)
+    const cutId = cut ? attemptIdentity(cut) : undefined
     // A pending targeted send temporarily hides its cut until the journal settles it.
     const prior = attempts.get(id)
-    if (cut ? prior?.identity !== attemptIdentity(cut) : !prior?.targeted) {
+    if (cut ? prior?.identity !== cutId : !prior?.targeted) {
       attempts.delete(id)
     }
     const attempt = attempts.get(id)
@@ -217,7 +218,7 @@ export async function runUsageLimitContinueSweep(args: {
             const current = activeCut(id, await cold.read(id, true))
             if (
               !current ||
-              attemptIdentity(current) !== attemptIdentity(cut) ||
+              attemptIdentity(current) !== cutId ||
               !deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, current.turnEndedAt)
             ) {
               return
@@ -237,6 +238,15 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
+    const cancel = deps.host.store.getRecord(id)?.usageLimitContinueCancel
+    const schedulable = Boolean(
+      cut &&
+      disp.canRetryUsageLimitAttempt(attempt) &&
+      !disp.cancelsCut(cancel, cut) &&
+      holds.schedulable(id, cut, deps.now())
+    )
+    // Before the pause check: a paused or sleeping chat still gives up.
+    syncOwed(id, schedulable ? cutId : undefined)
     const retryAt =
       attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
     const paused = read !== null && deps.host.chatPaused?.(id) === true
@@ -273,10 +283,6 @@ export async function runUsageLimitContinueSweep(args: {
       continuable(id, { ...cut, chain: 0 })
     )
     const canTry = cont && disp.canRetryUsageLimitAttempt(attempt)
-    syncOwed(
-      id,
-      cut && canTry && holds.schedulable(id, cut, deps.now()) ? attemptIdentity(cut) : undefined
-    )
     if (read && (cont || chainLim)) {
       resetContinue?.observe(id, read, true)
     }
@@ -290,7 +296,7 @@ export async function runUsageLimitContinueSweep(args: {
     if (cut && canTry) {
       holds.askForRelaunchRoom(id, cut, deps.now())
     }
-    if (!cut || !canTry || !eligible(id, cut)) {
+    if (!cut || !canTry || !eligible(id, cut, schedulable)) {
       let gate: 'switch_pending' | 'not_eligible' | undefined
       const manual = () =>
         (gate ??=
