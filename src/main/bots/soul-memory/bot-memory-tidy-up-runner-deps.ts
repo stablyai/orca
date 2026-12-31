@@ -17,9 +17,8 @@ export type BotTidyUpRunnerDeps = {
   bots: () => readonly Bot[]
   store: Pick<BotLookAroundStore, 'get' | 'update'>
   /** The bot's chats with lines from its owner since `since`, newest first and only as many as the
-   *  prompt reads; never its looks or tidy-ups. `unread` names those left out as too large to read;
-   *  any other failed read rejects. */
-  newChats: (bot: Bot, since: number) => Promise<{ chats: TidyUpChat[]; unread: string[] }>
+   *  prompt reads; never its looks or tidy-ups. */
+  newChats: (bot: Bot, since: number) => Promise<TidyUpChat[]>
   /** Cuts expired chat-attachment store paths in the formatted prompt down to their file names. */
   stripExpiredAttachments?: (text: string) => Promise<string>
   /** Whether any of the bot's conversations is running a turn. */

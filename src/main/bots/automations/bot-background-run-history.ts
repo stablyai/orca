@@ -15,8 +15,6 @@ export type LookAroundRun = {
   /** The agent's usage limit ended it: never a failure toward turning it off, and no scheduled
    *  run starts before `resetsAt`, when known. */
   usageLimited?: LookUsageLimit
-  /** Chats a tidy-up left out as too large to read, by name. */
-  unreadChats?: string[]
   /** Started without a saved provider thread, so continuing its chat starts empty instead of resuming. */
   ephemeral?: true
 }
@@ -37,7 +35,7 @@ export function withBackgroundRun<S extends BackgroundRuns>(
   sessionId: string,
   now: number,
   max: number,
-  details: Pick<LookAroundRun, 'ephemeral' | 'scheduledAt' | 'unreadChats'> = {}
+  details: Pick<LookAroundRun, 'ephemeral' | 'scheduledAt'> = {}
 ): S {
   const entry: LookAroundRun = { sessionId, startedAt: now, ...details }
   const all: LookAroundRun[] = [...state.runs, entry]

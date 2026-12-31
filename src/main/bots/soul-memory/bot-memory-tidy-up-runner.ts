@@ -201,17 +201,17 @@ export class BotTidyUpRunner {
           console.warn('[bots] tidy-up could not read its chats', error)
           return null
         })
-      let found = await readChats()
-      // A failed read never skips a chat: the watermark stays and the failed run takes the night's slot.
-      if (found === null) {
+      let chats = await readChats()
+      // Unread chats are never skipped: the watermark stays and the failed run takes the night's slot.
+      if (chats === null) {
         stop(TIDY_UP_FAILURES.unreadChats)
         return
       }
-      if (found.chats.length === 0 && by === 'scheduled') {
+      if (chats.length === 0 && by === 'scheduled') {
         this.change(bot.id, (state) => ({ ...state, checkedAt: startedAt }))
         return
       }
-      chatCount = found.chats.length
+      chatCount = chats.length
       // Tidy now goes ahead of scheduled runs still waiting; only the run itself holds a slot.
       releaseSlot = await this.slots.take(bot.id, waiting)
       // Every read with the slot held is cut off at the run's limit: one that never settles ends
@@ -222,11 +222,11 @@ export class BotTidyUpRunner {
       // A Tidy now that waited reads again, so chats spoken while it waited are in it.
       if (waiting.now && this.deps.now() > readAt) {
         readAt = this.deps.now()
-        found = await reads.read(readChats())
-        if (found === null) {
+        chats = await reads.read(readChats())
+        if (chats === null) {
           return stop(TIDY_UP_FAILURES.unreadChats)
         }
-        chatCount = found.chats.length
+        chatCount = chats.length
       }
       const isCurrent = (): Bot | null => {
         const entry = this.deps.bots().find((candidate) => candidate.id === bot.id)
@@ -245,7 +245,6 @@ export class BotTidyUpRunner {
         return stop(TIDY_UP_FAILURES.notListLines)
       }
       const activeReads = reads
-      const { chats, unread } = found
       const stripChats = this.deps.stripExpiredAttachments
       // Strip expired upload paths only from the budgeted skills and chats so MEMORY.md stays verbatim.
       const format = await prepareTidyUpFormat({
@@ -265,7 +264,7 @@ export class BotTidyUpRunner {
       startedAt = this.deps.now()
       // Recorded before the session exists, so its launch already knows it gets no tools.
       this.change(bot.id, (state) =>
-        beginTidyUp((before = state), sessionId, startedAt, waiting.now ? null : current, unread)
+        beginTidyUp((before = state), sessionId, startedAt, waiting.now ? null : current)
       )
       begun = true
       watch = watchBackgroundRun(this.deps.power, sessionId)

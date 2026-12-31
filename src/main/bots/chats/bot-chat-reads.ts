@@ -185,27 +185,34 @@ export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
     messagesSince: async (sessionId, since) => {
-      const read = (from: Pick<JournalOperationWindowAnchors, 'observedSince' | 'latestTurns'>) =>
-        window(sessionId, { ...from, turnShape: true, withoutReasoning: true })
-      const unlessTooLarge = (error: unknown) => {
-        if (!isJournalReaderReplyLimitFailure(error)) {
-          throw error
-        }
-        return null
-      }
-      const all = await read({ observedSince: since }).catch(unlessTooLarge)
+      const read = (from: JournalOperationWindowAnchors) =>
+        window(sessionId, { ...from, turnShape: true, withoutReasoning: true }).catch(
+          (error: unknown) => {
+            if (!isJournalReaderReplyLimitFailure(error)) {
+              throw error
+            }
+            return null
+          }
+        )
+      const all = await read({ observedSince: since })
       if (all) {
         return all.snapshot
       }
       // Too much for one read: its newest turns, twice as many while they fit.
       let newest: AgentJournalSnapshot | null = null
       for (let turns = 1; ; turns *= 2) {
-        const more = await read({ latestTurns: turns }).catch(unlessTooLarge)
+        const more = await read({ latestTurns: turns })
         newest = more?.snapshot ?? newest
-        if (!more || more.complete) {
+        if (more?.complete) {
           return newest
         }
+        if (!more) {
+          break
+        }
       }
+      // The turn ahead comes along above, and may be the large one.
+      newest ??= (await read({ latestTurns: 1, withoutTurnAhead: true }))?.snapshot ?? null
+      return newest
     },
     turnItems: async (sessionId, turns, signal, takesOver, neverReached) => {
       if (turns.length === 0) {

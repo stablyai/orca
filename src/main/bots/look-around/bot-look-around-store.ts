@@ -46,7 +46,6 @@ const RunSchema = lazyZodSchema(() =>
     usageLimited: z
       .object({ resetsAt: z.number().optional(), accountId: z.string().max(200).optional() })
       .optional(),
-    unreadChats: z.array(z.string()).optional().catch(undefined),
     ephemeral: z.literal(true).optional()
   })
 )

@@ -65,10 +65,7 @@ function rig(count: number) {
         return result
       }
     },
-    newChats: async () => ({
-      chats: [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
-      unread: []
-    }),
+    newChats: async () => [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }],
     busy: () => false,
     memory: { change: unused, history: async () => [] },
     fs: files(async () => ''),
@@ -161,7 +158,7 @@ it('does not start a waited Tidy now when an owner chat began while it read its 
     if (bot.id === 'bot-2' && ++reads === 2) {
       ownerTurn = true
     }
-    return { chats: [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }], unread: [] }
+    return [{ title: null, lines: [{ by: 'owner', text: 'remember this' }] }]
   }
   const runner = new BotTidyUpRunner(deps)
   await runner.tick()

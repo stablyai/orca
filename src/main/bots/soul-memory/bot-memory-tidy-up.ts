@@ -230,13 +230,10 @@ export function beginTidyUp(
   state: BotTidyUpState,
   sessionId: string,
   now: number,
-  scheduled: Pick<Bot, 'tidyUp'> | null,
-  unread: readonly string[] = []
+  scheduled: Pick<Bot, 'tidyUp'> | null
 ): BotTidyUpState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS, {
-    ...(scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled).at) } : {}),
-    ...(unread.length > 0 ? { unreadChats: [...unread] } : {})
-  })
+  const slot = scheduled ? { scheduledAt: tidyUpSlot(now, botTidyUp(scheduled).at) } : {}
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, slot)
 }
 
 /** A tidy-up that applied moves the chats it read behind it, unless Orca cut new lines from its draft. */
