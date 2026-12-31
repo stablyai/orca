@@ -51,7 +51,7 @@ function extractMessages(raw: unknown): ZcodeMessageEntry[] {
   return result
 }
 
-export type ZcodeConversationCopyDeps = {
+type ZcodeConversationCopyDeps = {
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   resolveEnvironment: () => Promise<Record<string, string>>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
