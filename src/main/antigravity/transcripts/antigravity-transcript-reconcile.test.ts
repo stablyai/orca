@@ -637,6 +637,7 @@ it('imports a retried reply without the draft agy discarded and keeps other fail
   await harness.writeTranscript([
     agyUserLine(0, 'Pick a colour', 1),
     agyReplyLine(1, 'Looking.', 2),
+    agyFailedReplyLine(2, 'B', 3),
     agyFailedReplyLine(2, 'Bl', 3),
     agyErrorLine(3, DISCARDED, 4),
     agyReplyLine(4, 'Blue', 5),

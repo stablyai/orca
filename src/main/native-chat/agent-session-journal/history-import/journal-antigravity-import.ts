@@ -74,10 +74,16 @@ export async function prepareAntigravityImport(
     const collector = createAntigravityImportCollector(sessionId, retainedBytes)
     let decoded = 0
     // A failed step waits here, since the next record may discard it.
-    let failedStep: JournalReplacementItem | null = null
+    let failedStep: { recordId: string; item: JournalReplacementItem } | null = null
     const recordItem = (item: JournalReplacementItem) => {
       decoded++
       collector.recordItem(item)
+    }
+    const recordFailedStep = () => {
+      if (failedStep) {
+        recordItem(failedStep.item)
+      }
+      failedStep = null
     }
     const { consumedBytes, salvaged } = await readLegacyImportTranscript(
       { filePath, codex: false, signal },
@@ -91,15 +97,15 @@ export async function prepareAntigravityImport(
           failedStep = null
           return null
         }
-        if (failedStep && startsNextAntigravityAttempt(record)) {
-          recordItem(failedStep)
-          failedStep = null
+        const entry = decodeAntigravityTranscriptRecord(record)
+        // The same step written again replaces its earlier copy.
+        if (startsNextAntigravityAttempt(record) && entry?.recordId !== failedStep?.recordId) {
+          recordFailedStep()
         }
         if (isAntigravitySystemMessageRecord(record)) {
           collector.recordSystemMessage()
           return null
         }
-        const entry = decodeAntigravityTranscriptRecord(record)
         if (!entry) {
           return null
         }
@@ -114,16 +120,15 @@ export async function prepareAntigravityImport(
           limits
         )
         if (entry.failed) {
-          failedStep = item
+          failedStep = { recordId: entry.recordId, item }
         } else {
+          failedStep = null
           recordItem(item)
         }
         return null
       }
     )
-    if (failedStep) {
-      recordItem(failedStep)
-    }
+    recordFailedStep()
     prepared = {
       ok: true,
       items: collector.items(),
