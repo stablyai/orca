@@ -303,6 +303,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       url: z.string(),
       consoleOrigin: z.string().optional()
     }),
+    z.object({ op: z.literal('speechMicrophone') }),
+    z.object({ op: z.literal('speechLocale') }),
     z.object({
       op: z.literal('deviceClipboard'),
       text: z.string(),
