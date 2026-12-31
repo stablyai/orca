@@ -437,6 +437,8 @@ describe('endpoint profile launch env', () => {
       expect(chats.map((env) => env.ANTHROPIC_AUTH_TOKEN)).toEqual([undefined, undefined])
       rmSync(bindingsFile, { recursive: true })
       expect((await chatLaunch()).ANTHROPIC_AUTH_TOKEN).toBe(KEY)
+      const saved = () => JSON.parse(readFileSync(bindingsFile, 'utf8'))
+      expect(saved()['claude-chat-2']).toMatchObject({ profileId: id, keyed: true })
 
       // After a restart an unreadable store is not an empty one: no terminal reads as safe, a new
       // launch gets no key, and nothing writes over the saved bindings.
