@@ -91,8 +91,7 @@ async function runPlacement(isEnabled: () => boolean): Promise<'done' | 'cancell
     }
     // Windows can keep a just-exited program locked; each retry spares a newer copy.
     const rmIfUnchanged = async (path: string): Promise<void> => {
-      const current = await readFile(path).catch(() => null)
-      if (current?.equals(existing)) {
+      if ((await readFile(path)).equals(existing)) {
         await rm(path, { force: true })
       }
     }
@@ -145,7 +144,11 @@ async function runPlacement(isEnabled: () => boolean): Promise<'done' | 'cancell
     }
     return 'done'
   } finally {
-    await removeTree(stageDir).catch(() => undefined)
+    const removed = removeTree(stageDir).catch(() => undefined)
+    // A cancelled run must not hold up the next one while it waits for a lock.
+    if (isEnabled()) {
+      await removed
+    }
   }
 }
 
