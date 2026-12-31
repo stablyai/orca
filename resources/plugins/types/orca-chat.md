@@ -14,7 +14,7 @@ The manifest, `orca-plugin.json`. No capability is needed.
   "id": "my-chat",
   "name": "My Chat",
   "version": "0.1.0",
-  "engines": { "orca": ">=1.4.329" },
+  "engines": { "orca": ">=1.4.330" },
   "main": "main.ts",
   "contributes": {
     "chatApps": [

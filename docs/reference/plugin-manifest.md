@@ -47,7 +47,7 @@ Add `"$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schem
 | `contributes.settings` | [SettingContribution](#settingcontribution)[] | no | 1.4.246 | Settings Orca shows under the plugin in Settings; code reads them with `settings.get` (`settings:own`). At most 64. |
 | `contributes.statusBarItems` | [StatusBarItemContribution](#statusbaritemcontribution)[] | no | 1.4.248 | Items in the status bar; pressing one runs its `command`, and a worker changes them with `statusBar.update`. With `main`, the worker runs for as long as the plugin is enabled. At most 8. |
 | `contributes.mcpServers` | [McpServerContribution](#mcpservercontribution)[] | no | 1.4.276 | MCP servers Orca offers to the agents it launches on this host, listed under From plugins in Settings → MCP servers. At most 16. |
-| `contributes.chatApps` | [ChatAppContribution](#chatappcontribution)[] | no | 1.4.329 | Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change. |
+| `contributes.chatApps` | [ChatAppContribution](#chatappcontribution)[] | no | 1.4.330 | Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change. |
 | `contributes.agentHarnesses` | any[] | no | 1.4.245 | Reserved for coding-agent harness definitions; must be empty until their format is defined. |
 | `contributes.skills` | any[] | no | 1.4.245 | Reserved for agent skills; must be empty until their format is defined. |
 | `contributes.taskSources` | any[] | no | 1.4.245 | Reserved for task sources; must be empty until their format is defined. |
@@ -252,10 +252,10 @@ A chat app the worker connects to Orca. Requires `main` and the `trusted-worker`
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `id` | string | yes | 1.4.329 | Chat app id, unique in this plugin; `orca.chat.register` names it. Example: `"my-app"` |
-| `name` | string | yes | 1.4.329 | Name shown under Connectors. Example: `"My App"` |
-| `chatApi` | `"trial-2"` | yes | 1.4.329 | Version of the `orca/chat` types the plugin is written for. |
-| `fields` | [ChatAppField](#chatappfield)[] | no | 1.4.329 | What a person types in to connect. At most 16. |
+| `id` | string | yes | 1.4.330 | Chat app id, unique in this plugin; `orca.chat.register` names it. Example: `"my-app"` |
+| `name` | string | yes | 1.4.330 | Name shown under Connectors. Example: `"My App"` |
+| `chatApi` | `"trial-2"` | yes | 1.4.330 | Version of the `orca/chat` types the plugin is written for. |
+| `fields` | [ChatAppField](#chatappfield)[] | no | 1.4.330 | What a person types in to connect. At most 16. |
 
 ## ChatAppField
 
@@ -263,10 +263,10 @@ One box a person fills in to connect a chat app.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `key` | string | yes | 1.4.329 | Key under which the plugin reads the value. Example: `"token"` |
-| `title` | string | yes | 1.4.329 | Label of the box. Example: `"Access token"` |
-| `description` | string | no | 1.4.329 | Help text shown under the label. |
-| `secret` | boolean | no | 1.4.329 | Hide what is typed, for tokens and passwords. |
+| `key` | string | yes | 1.4.330 | Key under which the plugin reads the value. Example: `"token"` |
+| `title` | string | yes | 1.4.330 | Label of the box. Example: `"Access token"` |
+| `description` | string | no | 1.4.330 | Help text shown under the label. |
+| `secret` | boolean | no | 1.4.330 | Hide what is typed, for tokens and passwords. |
 
 ## Capability
 

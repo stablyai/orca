@@ -357,7 +357,7 @@
         },
         "chatApps": {
           "description": "Chat apps the worker connects, listed under Connectors. At most 8. Experimental: the format can still change.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "minItems": 1,
           "maxItems": 8,
           "type": "array",
@@ -1710,7 +1710,7 @@
           "maxLength": 64,
           "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
           "description": "Chat app id, unique in this plugin; `orca.chat.register` names it.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "examples": [
             "my-app"
           ]
@@ -1720,7 +1720,7 @@
           "minLength": 1,
           "maxLength": 120,
           "description": "Name shown under Connectors.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "examples": [
             "My App"
           ]
@@ -1728,7 +1728,7 @@
         "chatApi": {
           "const": "trial-2",
           "description": "Version of the `orca/chat` types the plugin is written for.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "type": [
             "number",
             "string"
@@ -1736,7 +1736,7 @@
         },
         "fields": {
           "description": "What a person types in to connect. At most 16.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "maxItems": 16,
           "type": "array",
           "items": {
@@ -1759,7 +1759,7 @@
           "type": "string",
           "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
           "description": "Key under which the plugin reads the value.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "examples": [
             "token"
           ]
@@ -1769,20 +1769,20 @@
           "minLength": 1,
           "maxLength": 120,
           "description": "Label of the box.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "examples": [
             "Access token"
           ]
         },
         "description": {
           "description": "Help text shown under the label.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "type": "string",
           "maxLength": 1000
         },
         "secret": {
           "description": "Hide what is typed, for tokens and passwords.",
-          "x-orca-since": "1.4.329",
+          "x-orca-since": "1.4.330",
           "type": "boolean"
         }
       },
