@@ -20,7 +20,7 @@ import {
   isAgentFallbackError,
   isAuthError,
   isGssapiOnlyDenial,
-  isPassphraseError
+  isMissingPassphraseError
 } from './reconnect/ssh-reconnect-error-classification'
 import { resolveWithSshG } from '../config/ssh-g-config-resolution'
 import { resolveEffectiveProxy } from '../system-transport/ssh-proxy-command'
@@ -141,7 +141,7 @@ export async function dialSsh(host: SshDialHost, connectGeneration: number): Pro
         signIn.isLastQuestionDeclined &&
         finalErr instanceof Error &&
         !isHostKeyVerificationError(finalErr) &&
-        (isAgentFallbackError(finalErr) || isPassphraseError(finalErr)) &&
+        (isAgentFallbackError(finalErr) || isMissingPassphraseError(finalErr)) &&
         !(isAuthError(finalErr) && hasUnreadableIdentityFile(skippedIdentityFiles))
       ) {
         throw createSshCredentialDeclinedError(target.id, target.label)
