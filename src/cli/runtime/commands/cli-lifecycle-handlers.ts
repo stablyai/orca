@@ -192,7 +192,7 @@ export const CORE_HANDLERS: Record<string, CommandHandler> = {
     reenterPackagedElectron()
     if (projectRoot && !recipeJson) {
       console.error(
-        `[serve] --project-root has no effect without --recipe-json. To add a project, run \`${resolveInvokedCliCommand()} repo add --path <folder>\` while the server runs.`
+        `[serve] --project-root has no effect without --recipe-json. To add a project, run \`${resolveInvokedCliCommand()} repo add --path <folder> --environment local\` while the server runs.`
       )
     }
     const { serveOrcaApp } = await import('../launch.js')
