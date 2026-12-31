@@ -14,7 +14,8 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 
 /** What a decision reads about a party (a taker key, or a linked worker's), read fresh by the caller. */
 export type QuestionPartyFacts = {
-  /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
+  /** Its lead turn runs, owes a queued send or left background work that may bring the answer, with
+   *  no person asked. Unreadable → false. */
   running(party: string): boolean
   /** Its turn waits on a person while it still reads this mailbox, so it may still
    *  answer what was asked there. Unreadable → false. */
