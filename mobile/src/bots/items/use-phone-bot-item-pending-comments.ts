@@ -34,6 +34,7 @@ export function usePhoneBotItemPendingComments({
   key,
   uid,
   events,
+  reading,
   hostName,
   showToast,
   draftKey,
@@ -44,6 +45,8 @@ export function usePhoneBotItemPendingComments({
   key: string
   uid: string
   events: readonly BotItemEvent[]
+  /** The item's first read is still out. */
+  reading: boolean
   hostName: string
   showToast: (message: string) => void
   /** The item's comment box draft, which a refused reply's words go back to. */
@@ -63,7 +66,7 @@ export function usePhoneBotItemPendingComments({
         name: botSharePersonName({ shareViewer }, shareViewer.accountId)
       }
     : undefined
-  return usePendingComments(key, events, {
+  const pending = usePendingComments(key, events, {
     post: async (entry) => {
       const outcome = client
         ? await commentOnBotItem(client, uid, botItemPendingCommentText(entry), {
@@ -105,4 +108,11 @@ export function usePhoneBotItemPendingComments({
     skipped,
     ...(person ? { person } : {})
   })
+  // Only that read tells whether the computer has one an earlier run of the app sent.
+  return reading
+    ? {
+        ...pending,
+        shown: pending.shown.map((entry) => (entry.returned ? { ...entry, failed: false } : entry))
+      }
+    : pending
 }

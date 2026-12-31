@@ -7,7 +7,6 @@ import { useOptionalHostProtocolGates } from '../../../components/host-connectio
 import { useHostUpdateToast } from '../../../host-update-notice/HostUpdateNotice'
 import { createMobileSessionTerminalCreateFeedback } from './mobile-session-terminal-create-feedback'
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
-import { terminalRecordsEqual } from '../inventory/mobile-terminal-records'
 import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
@@ -16,7 +15,6 @@ import {
   mobileChatForkRequestFailureMessage
 } from './mobile-chat-fork-create-feedback'
 import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs'
-import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-route-owner'
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
@@ -40,12 +38,11 @@ import {
   withLaunchReply,
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
-import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { findLostCreatedTerminal } from './lost-created-terminal'
+import { openCreatedTerminal } from './open-created-terminal'
 import { showPendingTerminal } from './pending-terminal-tab'
-import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
-import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
 import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
@@ -111,15 +108,11 @@ async function launchCustomChatInWorkspace(
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const { worktreeId } = scope.route
   const { client, hostCapabilities } = scope.connection
-  const { setTerminals, terminalsRef } = scope.terminalState
-  const { setSessionTabs, setActiveHandle, activeSessionTabId, setActiveSessionTabId } =
-    scope.tabState
+  const { activeSessionTabId, tabSwitchSeqRef } = scope.tabState
   const { setCreating, creatingTerminalRef, setCreateError } = scope.creation
   const { deviceTokenRef } = scope.connectionRefs
-  const { activeHandleRef, activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
+  const { pendingSelectionRef } = scope.selection
   const { scheduleDelayedAction, showToast } = scope.feedback
-  const { unsubscribeTerminal } = scope.subscriptions
-  const { subscribeToTerminal } = scope.terminalSubscriber
   const { fetchSessionTabs } = scope.tabReconciliation
   const captureCreateOwner = useMobileTerminalCreateRouteOwner(scope)
   const hostUpdate = useHostUpdateToast()
@@ -172,12 +165,19 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       .slice(2, 10)}`
     creatingTerminalRef.current = clientMutationId
 
+    const switchSeq = tabSwitchSeqRef.current
+    const sentAt = Date.now()
+    const openBefore = new Set(scope.tabState.sessionTabsRef.current.map((tab) => tab.id))
+
     setCreating(true)
     setCreateError('')
     const agentLabel = options?.agentLabel
-    const endPendingTab = sourceFork
-      ? null
-      : showPendingTerminal(scope, clientMutationId, agent, agentLabel)
+    const endPendingTab = showPendingTerminal(
+      scope,
+      clientMutationId,
+      agent ?? sourceFork?.agent,
+      agentLabel
+    )
     triggerSelection()
 
     try {
@@ -276,70 +276,27 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (forkMessage) {
         reportFork(forkMessage)
       }
-      // Unsubscribe the old terminal to arm restoration of its desktop dimensions.
-      const prev = activeHandleRef.current
-      if (prev) {
-        unsubscribeTerminal(prev)
-      }
       if (sourceFork || options?.terminalView) {
         scope.nativeChat.nativeChatController.setTabView(created.id, 'terminal')
       }
-      // Protect the new tab until host snapshots catch up or the pane can blank.
-      armCreatedSelection(
-        { pendingSelectionRef, sessionTabsRef: scope.tabState.sessionTabsRef },
-        created,
-        afterTabId
-      )
-      activeSessionTabTypeRef.current = 'terminal'
-      setActiveSessionTabId(created.id)
-      // Forks and older hosts need the host snapshot's order, including its pin partition.
-      if (hostSupportsGroupedPlacement && !sourceFork) {
-        setSessionTabs((prev) => {
-          if (!isCurrent()) {
-            return prev
-          }
-          if (prev.some((tab) => tab.id === created.id)) {
-            return prev
-          }
-          return placeCreatedSessionTab(prev, { ...created, isActive: true }, afterTabId, {
-            afterParentGroup: true
-          })
+      // Another tab opened while this one was being made stays in front, and keeps what is typed.
+      if (tabSwitchSeqRef.current === switchSeq) {
+        openCreatedTerminal(scope, created, {
+          afterTabId,
+          // Forks and older hosts need the host snapshot's order, including its pin partition.
+          placeInStrip: hostSupportsGroupedPlacement && !sourceFork,
+          isCurrent
         })
       }
-      if (typeof created.terminal === 'string') {
-        const createdHandle = created.terminal
-        activeHandleRef.current = createdHandle
-        setActiveHandle(createdHandle)
-        setTerminals((prev) => {
-          if (!isCurrent()) {
-            return prev
-          }
-          const existing = prev.find((terminal) => terminal.handle === createdHandle)
-          const createdTerminal: Terminal = {
-            handle: createdHandle,
-            title: created.title || existing?.title || terminalCreateCopy.terminalTitle(),
-            terminalTheme: created.terminalTheme ?? existing?.terminalTheme,
-            isActive: true
-          }
-          if (existing) {
-            const next = prev.map((terminal) =>
-              terminal.handle === createdHandle ? { ...terminal, ...createdTerminal } : terminal
-            )
-            terminalsRef.current = next
-            return terminalRecordsEqual(prev, next) ? prev : next
-          }
-          const next = [...prev, createdTerminal]
-          terminalsRef.current = next
-          return next
-        })
-        subscribeToTerminal(createdHandle, { intent: 'user' })
+      const createdHandle = created.terminal
+      if (typeof createdHandle === 'string') {
         if (options?.initialPrompt?.trim()) {
           void client
             .sendRequest(
               'terminal.send',
               buildTerminalSendParams({
                 terminal: createdHandle,
-                text: options.initialPrompt,
+                text: options.typedPrompt ?? options.initialPrompt,
                 enter: options.enter !== false,
                 deviceToken: deviceTokenRef.current
               })
@@ -368,11 +325,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         } else if (options?.successToast) {
           showToast(options.successToast)
         }
-      } else {
-        // Clear old pending handles when create returns none so WebView-ready cannot subscribe stale state.
-        clearPendingTerminalSelection(scope, created.id)
-        activeHandleRef.current = null
-        setActiveHandle(null)
       }
       scheduleDelayedAction(() => {
         if (isCurrent()) {
@@ -385,6 +337,16 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         reportFork(mobileChatForkRequestFailureMessage(agentName, error))
         return sourceOutcome('reported-failure')
       }
+      // A prompt still to be typed into it would be lost, so that one is reported.
+      const made = options?.initialPrompt
+        ? null
+        : await findLostCreatedTerminal(scope, { error, sentAt, openBefore, isCurrent })
+      if (made) {
+        if (tabSwitchSeqRef.current === switchSeq) {
+          scope.selection.switchSessionTabRef.current?.(made)
+        }
+        return sourceOutcome('created')
+      }
       reportCreateFailure(error instanceof Error ? error.message : '')
       return sourceOutcome('reported-failure')
     } finally {
@@ -395,7 +357,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
-      endPendingTab?.()
+      endPendingTab()
     }
   }
 

@@ -55,7 +55,9 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   frozen,
   onPick,
   onStopTabs,
+  onRowClosing,
   keepsRunningOnClose,
+  holdsUnsent,
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
@@ -67,8 +69,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onPick: (tab: MobileSessionTabSummary['tab']) => void
   /** Asks before a close that needs it. */
   onStopTabs: (stop: MobileSessionTabStop) => void
+  /** A row is about to fold away, and the ones below to slide up. */
+  onRowClosing: () => void
   /** Chats whose close only hides the tab (the host's `runsForBot`) skip the stop confirm. */
-  keepsRunningOnClose?: (tab: MobileSessionTabSummary['tab']) => boolean
+  keepsRunningOnClose: (tab: MobileSessionTabSummary['tab']) => boolean
+  /** Tabs with an unsent message ask before it is deleted. */
+  holdsUnsent: (tab: MobileSessionTabSummary['tab']) => boolean
   onCurrentLayout: (row: HostInstance) => void
 }) {
   const colors = useMobileColors()
@@ -116,11 +122,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         return
       }
       // Any pane still running asks first, whatever the split's most urgent state says.
-      const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose)
+      const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose, holdsUnsent)
       if (stop) {
         onStopTabs(stop)
         return
       }
+      onRowClosing()
       closingKeysRef.current.add(key)
       const ids = closing.map((row) => row.tab.id)
       const keys = [key, ...ids]
@@ -149,7 +156,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         })()
       }, CONTENT_RESIZE_MS)
     },
-    [handleCloseSessionTab, keepsRunningOnClose, onStopTabs]
+    [handleCloseSessionTab, holdsUnsent, keepsRunningOnClose, onRowClosing, onStopTabs]
   )
 
   // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.
@@ -248,7 +255,12 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       accessibilityRole="button"
       style={styles.closeFinished}
       onPress={() =>
-        onStopTabs({ tabs: finished.map((row) => row.tab), title: '', kind: 'finished' })
+        onStopTabs({
+          tabs: finished.map((row) => row.tab),
+          title: '',
+          kind: 'finished',
+          unsent: finished.some((row) => holdsUnsent(row.tab))
+        })
       }
     >
       {({ pressed }) => (

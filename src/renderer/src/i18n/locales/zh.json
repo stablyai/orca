@@ -2340,6 +2340,10 @@
     },
     "projects": {
       "showCheckouts": "显示 {{name}} 的检出目录",
+      "thisComputer": "此电脑",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "另有 {{count}} 台",
+      "checkoutsOnMachines": "{{count}} 个检出目录：{{machines}}",
       "scripts": "脚本",
       "overviewDescription": "选择项目以编辑仓库、密钥、钩子和工作区默认值。"
     },
@@ -24665,6 +24669,14 @@
       "movedProjectChat": {
         "text": "此项目已移到 {{distro}} 主机，因此新聊天会在那里开始",
         "open": "在那里新建聊天"
+      },
+      "terminalInstall": {
+        "installing": "正在安装 {{agent}}",
+        "terminal": "在终端中安装。",
+        "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
+        "website": "打开 {{agent}} 的网站。",
+        "orCheckCommand": "或检查设置 › 智能体中的命令",
+        "checkCommand": "检查设置 › 智能体中的命令"
       }
     },
     "tab": {

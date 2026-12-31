@@ -894,7 +894,9 @@
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
       "needAttention_one": "{{count}} workspace needs attention",
-      "needAttention_other": "{{count}} workspaces need attention"
+      "needAttention_other": "{{count}} workspaces need attention",
+      "severalNeedAttention_one": "{{count}} needs attention",
+      "severalNeedAttention_other": "{{count}} need attention"
     }
   },
   "pullRequest": {

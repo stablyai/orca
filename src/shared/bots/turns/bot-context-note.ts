@@ -5,7 +5,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
 
-const BOT_CONTEXT_NOTE_PRESENTATION = 'bot-context'
+export const BOT_CONTEXT_NOTE_PRESENTATION = 'bot-context'
 
 export type BotContextChange = 'soul' | 'memory'
 
