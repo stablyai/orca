@@ -122,7 +122,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
     }
   })
   const openAsk = (ask: FeedAsk) => {
-    setOpenedAsk(ask.key)
+    if (ask.kind !== 'agent' || !ask.row.offline) {
+      setOpenedAsk(ask.key)
+    }
     show(ask)
   }
   const besideFeed = useShownBeside()
