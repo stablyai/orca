@@ -503,6 +503,10 @@ REAL    Asked for by the coordinator, written before the run. How long does a re
           Window: Bun goes straight to the old screen, once after 0.35 s of an empty area. Node shows "Restoring terminal" for 2.0 to 5.7 s first, 10 of 10, never the old screen. "empty pane" is a moment
           between the picture and the page's answer: those pictures show "Restoring terminal" (Node) or are one look long. Nothing was typed while "Restoring terminal" stood there: the
           page has no terminal then to type into, so what a user types in that time isn't covered. "no window" also holds looks that failed.
+          RESULT Intel, Bun only, run 53047643448, job 164262130974, macOS 15.8.3 x64: 10 of 10 updates count, 160 checks passed and none failed. GitHub marks the job failed because uploading
+          the results failed afterwards (ENOTFOUND), so there are no pictures; the numbers are from the job's log. Not rerun. No line lost, 20 of 20 ran. codesign: none in 10 of 10.
+          From the launch until typing in the window runs: 9.8 9.6 8.3 7.8 7.9 s, median 8.3; with a chat 10.7 11.8 8.4 8.4 10.3, median 10.3. New service started after 3.4 to 5.0 s. Typing worked
+          0.04 to 0.37 s after the window had a terminal. "Restoring terminal" was never seen; 5 of 10 had an empty pane for 0.4 to 0.6 s before the old screen, and lines typed in it ran.
 
 OLDER   Added before any run, same request: #94591 (Retry looks again for older services) together with this PR. The older service is v1.4.313's (protocol 74, Node) with one
           terminal A, protocol 75 is Orca's own with one terminal B. "missed" = the older service's socket file is moved away while the app starts, and put back later.
