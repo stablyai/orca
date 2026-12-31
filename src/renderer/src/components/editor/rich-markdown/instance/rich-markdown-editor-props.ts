@@ -8,13 +8,18 @@ export type RichMarkdownEditorProps = {
   viewStateId: string
   content: string
   filePath: string
+  relativePath?: string
   worktreeId: string
   externalSshTargetId?: string
   runtimeEnvironmentId?: string | null
   /** The tab's captured owner; with the fields above it names the copy whose notes show. */
   operationProvenance?: EditorFileOperationProvenance
   scrollCacheKey: string
+  /** Admits empty-page title + starter templates when a newly created untitled page mounts empty. */
+  isEmptyUntitledPageCandidate?: boolean
   onContentChange: (content: string) => void
+  /** Applies a full document source string (including optional YAML frontmatter) bypassing stripped-body join. */
+  onApplyRawMarkdownDocument?: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => void
   onOpenDocLink?: (target: string) => void

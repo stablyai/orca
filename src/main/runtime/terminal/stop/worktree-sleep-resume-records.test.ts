@@ -53,12 +53,16 @@ const savedFirstSession: SleepingAgentSessionRecord = {
   launchConfig: FIRST_SETTINGS
 }
 
-function captureSleep(savedRecord: SleepingAgentSessionRecord | undefined) {
+function captureSleep(
+  savedRecord: SleepingAgentSessionRecord | undefined,
+  launch: PtyLaunchFacts = heldLaunch,
+  row = tokenlessRow
+) {
   return captureWorktreeSleepResumeRecords({
     worktreeId: WORKTREE_ID,
     paneKeysByPtyId: new Map([['pty-1', [PANE_KEY]]]),
-    launchByPtyId: new Map([['pty-1', heldLaunch]]),
-    readRowsForPane: () => [tokenlessRow],
+    launchByPtyId: new Map([['pty-1', launch]]),
+    readRowsForPane: () => [row],
     readSavedRecord: async () => savedRecord,
     checkAgentPresence: null,
     capturedAt: 30
@@ -73,6 +77,27 @@ it('keeps a tokenless row on its own saved settings while another launch is held
 it('uses the held launch settings for a tokenless row with no saved record', async () => {
   const capture = await captureSleep(undefined)
   expect(capture.get('pty-1')?.records[0]?.launchConfig).toEqual(SECOND_SETTINGS)
+})
+
+it('only keeps the account of the same conversation on host sleep without a held launch', async () => {
+  const agent = 'muse'
+  const saved = {
+    ...savedFirstSession,
+    agent,
+    launchConfig: {
+      agentArgs: '--trust-workspace',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a', OTHER: 'drop' }
+    }
+  } as const
+  const capture = await captureSleep(
+    saved,
+    { incarnationId: 'inc-2', launchEvidence: { kind: 'gone', incarnationId: 'inc-2' } },
+    { ...tokenlessRow, agentType: agent }
+  )
+  expect(capture.get('pty-1')?.records[0]?.launchConfig).toEqual({
+    agentArgs: '',
+    agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
+  })
 })
 
 afterEach(() => {
