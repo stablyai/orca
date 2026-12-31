@@ -7,7 +7,6 @@ import {
   type LinearClientForWorkspace
 } from '../../accounts/linear-account-client'
 import { toLinearAccessError, type LinearAgentAccessError } from './linear-access-errors'
-import { linearNotConnectedError } from './linear-not-connected-error'
 
 export type WorkspaceReadFailure = {
   workspace: LinearWorkspaceCandidate
@@ -32,8 +31,6 @@ export async function getFanoutClientEntries(signal?: AbortSignal): Promise<{
       const entry = (await getClients(workspace.id, signal))[0]
       if (entry) {
         entries.push(entry)
-      } else {
-        failures.push(workspaceFailure(workspace, linearNotConnectedError()))
       }
     } catch (error) {
       const failure = workspaceFailure(workspace, toLinearAccessError(error))

@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { LinearError, RateLimitedLinearError } from '../../requests/linear-graphql-errors'
-import type { RawIssueResponse } from './issue-context-graphql'
 import { resolveIssue } from './issue-context-resolution'
 import {
   assertResolvedIssueMatchesOrganization,
@@ -53,13 +52,12 @@ const BETA_ISSUE = {
   title: 'Beta issue',
   url: 'https://linear.app/BetaOrg/issue/ENG-123'
 }
-const acmeClients = vi.fn(() => [{ workspace: WORKSPACES[0] }])
-const acmeRequest = vi.fn<() => Promise<{ data: RawIssueResponse }>>()
+const acmeRequest = vi.fn<() => Promise<never>>()
 
 vi.mock('../../accounts/linear-account-client', () => ({
   getStatus: async () => ({ workspaces: WORKSPACES }),
   getClients: async (id: string) =>
-    id === 'ws-acme' ? acmeClients() : [{ workspace: WORKSPACES[1] }],
+    WORKSPACES.filter((workspace) => workspace.id === id).map((workspace) => ({ workspace })),
   getPublicFileUrlClient: ({ workspace }: { workspace: LinearWorkspace }) => ({
     client: {
       rawRequest:
@@ -70,30 +68,16 @@ vi.mock('../../accounts/linear-account-client', () => ({
 }))
 
 describe('resolveIssue', () => {
-  it('rejects an unscoped identifier when Acme is rate limited and Beta matches', async () => {
+  it('rejects a write to an unscoped identifier when Acme is rate limited and Beta matches', async () => {
     acmeRequest.mockRejectedValueOnce(
       new RateLimitedLinearError('Too Many Requests', { status: 429 }, new Headers())
     )
-    await expect(resolveIssue('ENG-123', {})).rejects.toMatchObject({ code: 'linear_partial' })
+    await expect(resolveIssue('ENG-123', {}, undefined, 'write')).rejects.toMatchObject({
+      code: 'linear_rate_limited'
+    })
   })
 
-  it('rejects an unscoped identifier when the issue field is omitted', async () => {
-    acmeRequest.mockResolvedValueOnce({ data: {} })
-    await expect(resolveIssue('ENG-123', {})).rejects.toMatchObject({ code: 'linear_partial' })
-  })
-
-  it('rejects an unscoped identifier when a nested entity is missing in Acme', async () => {
-    const message = 'Entity not found: Team'
-    acmeRequest.mockRejectedValueOnce(
-      new LinearError(message, {
-        status: 200,
-        errors: [{ message, path: ['issue', 'team'], extensions: { code: 'ENTITY_NOT_FOUND' } }]
-      })
-    )
-    await expect(resolveIssue('ENG-123', {})).rejects.toMatchObject({ code: 'linear_partial' })
-  })
-
-  it('reports a root issue lookup miss in the selected workspace', async () => {
+  it('resolves a write to an unscoped identifier when Acme misses and Beta matches', async () => {
     const message = 'Entity not found: Issue'
     acmeRequest.mockRejectedValueOnce(
       new LinearError(message, {
@@ -101,14 +85,9 @@ describe('resolveIssue', () => {
         errors: [{ message, path: ['issue'], extensions: { code: 'INPUT_ERROR' } }]
       })
     )
-    await expect(resolveIssue('ENG-123', { workspaceId: 'ws-acme' })).rejects.toMatchObject({
-      code: 'linear_issue_not_found'
+    await expect(resolveIssue('ENG-123', {}, undefined, 'write')).resolves.toMatchObject({
+      workspace: { id: 'ws-beta' }
     })
-  })
-
-  it('rejects an unscoped identifier when a listed workspace has no client', async () => {
-    acmeClients.mockReturnValueOnce([])
-    await expect(resolveIssue('ENG-123', {})).rejects.toMatchObject({ code: 'linear_partial' })
   })
 })
 

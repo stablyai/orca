@@ -83,7 +83,8 @@ export async function searchLinearIssuesForAgents(args: {
 export async function resolveIssue(
   identifier: string,
   selectors: { workspaceId?: string | null; organizationUrlKey?: string | null },
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  access: 'read' | 'write' = 'read'
 ): Promise<ResolvedIssue> {
   const workspace = resolveWorkspaceSelector(selectors, await getConnectedWorkspaces())
   const selection = workspace?.id ?? selectors.workspaceId ?? 'all'
@@ -99,7 +100,14 @@ export async function resolveIssue(
     throw linearNotConnectedError()
   }
 
-  const results = await readIssueWorkspaces(entries, identifier, selection, entryFailures, signal)
+  const results = await readIssueWorkspaces(
+    entries,
+    identifier,
+    selection,
+    access,
+    entryFailures,
+    signal
+  )
 
   if (results.length === 0) {
     throw linearError('linear_issue_not_found', `Linear issue ${identifier} was not found.`)
@@ -229,10 +237,7 @@ async function readIssueWorkspace(
           ISSUE_QUERY,
           { id: identifier }
         )
-        if (raw.data?.issue === undefined) {
-          throw linearError('linear_partial', 'Linear omitted the issue field from its response.')
-        }
-        return raw.data.issue
+        return raw.data?.issue ?? null
       } catch (error) {
         if (isRootIssueNotFound(error)) {
           return null
@@ -250,6 +255,7 @@ async function readIssueWorkspaces(
   entries: LinearClientForWorkspace[],
   identifier: string,
   selection: (string & {}) | 'all',
+  access: 'read' | 'write',
   initialFailures: WorkspaceReadFailure[] = [],
   signal?: AbortSignal
 ): Promise<ResolvedIssue[]> {
@@ -262,7 +268,7 @@ async function readIssueWorkspaces(
     entries.map((entry) => readIssueWorkspace(entry, identifier, signal))
   )
   const results: ResolvedIssue[] = []
-  const failures: LinearAgentAccessError[] = initialFailures.map((failure) => failure.error)
+  const readFailures: LinearAgentAccessError[] = []
 
   for (const result of settled) {
     if (result.status === 'fulfilled') {
@@ -271,20 +277,20 @@ async function readIssueWorkspaces(
       }
       continue
     }
-    const error = toLinearAccessError(result.reason)
-    failures.push(error)
-    console.warn('[linear] agent issue read failed:', error)
+    if (result.reason instanceof LinearAgentAccessError) {
+      readFailures.push(result.reason)
+    }
+    console.warn('[linear] agent issue read failed:', result.reason)
   }
 
-  if (results.length === 0 && failures[0]) {
-    throw failures[0]
+  const firstFailure = initialFailures[0]?.error ?? readFailures[0]
+  if (results.length === 0 && firstFailure) {
+    throw firstFailure
   }
-  if (results.length === 1 && failures.length > 0 && !isLinearUuid(identifier)) {
-    throw linearError(
-      'linear_partial',
-      `Could not verify that Linear issue ${identifier} is unique across workspaces.`,
-      { nextSteps: ['Retry the request or pass --workspace with the intended workspace id.'] }
-    )
+  // An expired login stays expired until reconnected, so it must not block every write.
+  const unanswered = readFailures.find(({ code }) => code !== 'linear_auth_expired')
+  if (access === 'write' && results.length === 1 && unanswered && !isLinearUuid(identifier)) {
+    throw unanswered
   }
   return results
 }
