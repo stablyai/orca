@@ -17,9 +17,13 @@ import { createTerminalPaneManagerOptions } from './terminal-pane-manager-option
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
+import { mountGetsFocus } from '../input/focus/mounted-pane-focus'
 import { cleanupTerminalPaneMount } from './terminal-pane-mount-cleanup'
 import type { UseTerminalPaneLifecycleDeps } from './terminal-pane-lifecycle-types'
 import type { TerminalPaneLifecycleRefs } from './use-terminal-pane-lifecycle-refs'
+
+// Tabs whose on-screen terminal is being replaced; its successor mounts in the same commit.
+const replacedTabIds = new Set<string>()
 
 export function useTerminalPaneMountLifecycle(
   deps: UseTerminalPaneLifecycleDeps,
@@ -52,14 +56,16 @@ export function useTerminalPaneMountLifecycle(
     let live = true
     let dispose: (() => void) | undefined
     const { tabId, worktreeId, cwd } = deps
+    const isRebuild = replacedTabIds.delete(tabId)
+    const readTab = () =>
+      getCachedTerminalTabForWorktree(useAppStore.getState().tabsByWorktree, worktreeId, tabId)
+    const generation = readTab()?.generation
     const isCurrent = (): boolean =>
       live &&
       latest.current.tabId === tabId &&
       latest.current.worktreeId === worktreeId &&
       latest.current.cwd === cwd &&
-      Boolean(
-        getCachedTerminalTabForWorktree(useAppStore.getState().tabsByWorktree, worktreeId, tabId)
-      )
+      Boolean(readTab())
     // Why: tabs mount from staggered microtasks; a pending Default-lane update makes every
     // store-driven SyncLane commit count toward React's nested-update limit (#185).
     // startTransition reports and swallows sync throws; rethrow so failures reach the boundary.
@@ -93,7 +99,8 @@ export function useTerminalPaneMountLifecycle(
         refs,
         mountFollowsTerminalPark,
         snapshots,
-        retainedInlineLayout
+        retainedInlineLayout,
+        isRebuild
       )
       if (current.managerRef.current) {
         setMount({ tabId, worktreeId, cwd, manager: current.managerRef.current, phase: 'ready' })
@@ -131,6 +138,10 @@ export function useTerminalPaneMountLifecycle(
       live = false
       retire?.()
       dispose?.()
+      const tab = readTab()
+      if (latest.current.isActive && tab && tab.generation !== generation) {
+        replacedTabIds.add(tabId)
+      }
     }
     // Each resource transaction follows the manager identity; the commit reads live preferences.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -146,7 +157,8 @@ function mountTerminalPane(
   refs: TerminalPaneLifecycleRefs,
   mountFollowsTerminalPark: boolean,
   snapshots: LocalScrollbackSnapshots,
-  retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current']
+  retainedInlineLayout: UseTerminalPaneLifecycleDeps['initialLayoutRef']['current'],
+  isRebuild: boolean
 ): (() => void) | undefined {
   const preparation = prepareTerminalPaneMount(
     deps,
@@ -205,10 +217,12 @@ function mountTerminalPane(
     window.__paneManagers = window.__paneManagers ?? new Map()
     window.__paneManagers.set(deps.tabId, manager)
   }
+  const takesFocus = mountGetsFocus(manager, deps.isActive, isRebuild)
   restoreTerminalPaneLayout({
     manager,
     deps,
-    ptyDeps
+    ptyDeps,
+    takesFocus
   })
 
   runBootstrapSplitInMain({
@@ -217,7 +231,7 @@ function mountTerminalPane(
     tabId: deps.tabId,
     ptyDeps,
     issueCommandSplit: deps.issueCommandSplit,
-    isActive: deps.isActive
+    isActive: takesFocus
   })
 
   if (deps.issueCommandSplit) {
