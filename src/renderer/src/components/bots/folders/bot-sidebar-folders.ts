@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { translate } from '@/i18n/i18n'
 import {
   sanitizeRepoIcon,
@@ -64,10 +65,6 @@ export function folderNameKey(name: string): string {
   return name.trim().normalize('NFKC').toLowerCase()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value)
-}
-
 export function readFolderLayout(raw: string | null): FolderLayout {
   return decodeFolderLayout(raw).layout
 }
@@ -81,14 +78,14 @@ export function decodeFolderLayout(raw: string | null): {
   }
   const value: unknown = JSON.parse(raw)
   const invalid = () => new Error(translate('bots.folders.invalid', 'Invalid bot folder'))
-  if (!isRecord(value) || !Array.isArray(value.folders)) {
+  if (!isPlainRecord(value) || !Array.isArray(value.folders)) {
     throw invalid()
   }
   const ids = new Set<string>()
   let hasInlineLinks = false
   let rootSlots: string | undefined
   const candidates = value.folders.map((item: unknown): BotFolder => {
-    if (!isRecord(item)) {
+    if (!isPlainRecord(item)) {
       throw invalid()
     }
     const { id, name, icon, color, folded } = item
