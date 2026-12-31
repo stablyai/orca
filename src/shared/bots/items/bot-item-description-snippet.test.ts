@@ -45,4 +45,25 @@ describe('botItemDescriptionSnippet', () => {
       'Add __init__.py to the package and move snapshots out of __tests__/ Guard the CLI with if __name__ == "__main__", this is Not Optional'
     )
   })
+
+  it('keeps marks that are text inside a line while cleaning real headings, tables and fences', () => {
+    const description = [
+      '# 1. Setup',
+      '| Plan | Price |',
+      '|---|---|',
+      '| Pro | $20 |',
+      '',
+      'match ## in a file',
+      '',
+      'type ``` to open a block'
+    ].join('\n')
+    expect(botItemDescriptionSnippet(description)).toBe(
+      '1. Setup Plan Price Pro $20 match ## in a file type ``` to open a block'
+    )
+    // The scan stops inside this code block, before its closing fence.
+    const long = ['Use ``` here', '```sh', 'pnpm build ## fast', 'pnpm test\n'.repeat(600), '```']
+    expect(botItemDescriptionSnippet(long.join('\n'))).toMatch(
+      /^Use ``` here pnpm build ## fast pnpm test pnpm test .*\u2026$/
+    )
+  })
 })

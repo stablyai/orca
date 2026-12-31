@@ -16,9 +16,11 @@ const BOT_ITEM_DESCRIPTION_SCAN_LENGTH = 4_096
 export function botItemDescriptionSnippet(text: string): string {
   // Stop at a line's end: a link cut in half would show its address.
   const scanEnd = text.indexOf('\n', BOT_ITEM_DESCRIPTION_SCAN_LENGTH)
-  let plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd))
+  let plain = markdownPlainText(scanEnd === -1 ? text : text.slice(0, scanEnd), {
+    isWholeSource: true
+  })
   if (scanEnd !== -1 && plain.length <= BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT) {
-    plain = markdownPlainText(text)
+    plain = markdownPlainText(text, { isWholeSource: true })
   }
   return clipAtWord(plain, BOT_ITEM_DESCRIPTION_SNIPPET_LIMIT)
 }
