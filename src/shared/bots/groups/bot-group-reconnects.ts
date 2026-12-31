@@ -39,10 +39,10 @@ function reconnectStep(message: NativeChatMessage): 'retry' | 'fallback' | null 
 
 // Group turns have no separate live retry line. Keep the newest card and its original Details.
 export function withLatestBotGroupReconnects(
-  rows: readonly NativeChatMessage[],
+  rows: NativeChatMessage[],
   items: readonly AgentJournalRenderItem[],
   agent: string
-): readonly NativeChatMessage[] {
+): NativeChatMessage[] {
   if (agent !== 'codex' || !rows.some(isNativeChatProviderRetryRow)) {
     return rows
   }
