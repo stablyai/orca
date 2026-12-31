@@ -1,6 +1,6 @@
 // Run the holder, fence, probe and steal scripts in /bin/sh against a real kernel lock.
 import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,8 +11,20 @@ import {
   installLockHolderCommand,
   installLockHolderExitedProbeCommand,
   installLockHolderUnmarkCommand,
+  installLockReleaseGate,
   parseInstallLockHolderExit
 } from './remote-install-lock-holder-commands'
+import {
+  ORCAD_FENCE_LOST_EXIT,
+  ORCAD_FENCE_LOST_MARKER,
+  posixOrcadFenceGuard,
+  runWithOrcadFence
+} from '../activation/orcad-activation-fence-scope'
+import {
+  captureOrcadStateSnapshotCommand,
+  parseOrcadSnapshotCapture
+} from '../host-state/orcad-state-snapshot'
+import { orcadLaunchCommand } from './orcad-remote-launch'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 const host = getRemoteHostPlatform('linux-x64')
@@ -152,6 +164,111 @@ describe.skipIf(!hasFlock)('flock-backed install lock, run for real', () => {
     const late = sh(`${installLockFenceStatement(lock, first)} echo RAN`)
     expect(late).toEqual({ code: 75, stdout: '' })
   })
+
+  it('prints the fence-lost marker and takes the lock before the token test on activation fences', async () => {
+    const lock = lockOwnedBy('t-first')
+    const holder = await holdLock(lock)
+    const guard = posixOrcadFenceGuard({ lockDir: lock, token: 't-first', flockBacked: true })
+    expect(sh(`${guard} echo RAN`)).toEqual({ code: 0, stdout: 'RAN' })
+    holder.stdin.end()
+    await exited(holder)
+    // Remove .holder-flock while .orca-fence-owner still names t-first: lock check runs first and prints marker.
+    rmSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME))
+    const missingHolder = sh(`${guard} echo RAN`)
+    expect(missingHolder).toEqual({ code: ORCAD_FENCE_LOST_EXIT, stdout: ORCAD_FENCE_LOST_MARKER })
+  })
+
+  it('stops holder attempts at once on a flock error instead of retrying as busy', async () => {
+    const lock = lockOwnedBy('t-first')
+    const fakeBin = mkdtempSync(join(tmpdir(), 'orca-fake-flock-'))
+    roots.push(fakeBin)
+    writeFileSync(
+      join(fakeBin, 'flock'),
+      '#!/bin/sh\necho "flock: operation not supported" >&2\nexit 1\n'
+    )
+    chmodSync(join(fakeBin, 'flock'), 0o755)
+    const startedAt = Date.now()
+    const result = sh(installLockHolderCommand(lock, first), {
+      ...process.env,
+      PATH: `${fakeBin}:${process.env.PATH ?? '/usr/bin:/bin'}`
+    })
+    expect(result).toEqual({ code: 0, stdout: '' })
+    expect(Date.now() - startedAt).toBeLessThan(2_000)
+    expect(readFileSync(join(lock, INSTALL_LOCK_HOLDER_FILENAME), 'utf8')).toBe('')
+  })
+
+  it('releases fd 7 immediately after a fenced state copy (heartbeat does not keep the lock)', async () => {
+    const lock = lockOwnedBy('t-first')
+    const root = mkdtempSync(join(tmpdir(), 'orca-snapshot-fd7-'))
+    roots.push(root)
+    const userDataDir = join(root, 'userdata')
+    const snapshotDir = join(root, 'snapshots', 'pre-1')
+    const baseDir = join(root, '.orca-remote')
+    mkdirSync(join(userDataDir, 'profiles'), { recursive: true })
+    writeFileSync(join(userDataDir, 'profiles', 'state.json'), '{"v":1}')
+    const holder = await holdLock(lock)
+    const fence = { lockDir: lock, token: 't-first', flockBacked: true }
+    const cmd = await runWithOrcadFence(fence, async () =>
+      captureOrcadStateSnapshotCommand(host, userDataDir, snapshotDir, baseDir)
+    )
+    const copy = sh(`${posixOrcadFenceGuard(fence)} ${cmd}`)
+    expect(copy.code).toBe(0)
+    expect(parseOrcadSnapshotCapture(copy.stdout)).toBe('captured')
+    holder.stdin.end()
+    await exited(holder)
+    const startedAt = Date.now()
+    expect(sh(installLockReleaseGate(lock, first))).toEqual({ code: 0, stdout: '' })
+    expect(Date.now() - startedAt).toBeLessThan(2_000)
+    expect(parseInstallLockHolderExit(probe(lock))).not.toBeNull()
+  })
+
+  it.each(['nohup', 'setsid'] as const)(
+    'does not let a launched server (%s) inherit fd 7',
+    async (detach) => {
+      const lock = lockOwnedBy('t-first')
+      const root = mkdtempSync(join(tmpdir(), `orca-launch-fd7-${detach}-`))
+      roots.push(root)
+      const slotDir = join(root, 'orcad-1.0.0')
+      const userDataDir = join(root, 'userdata')
+      mkdirSync(slotDir, { recursive: true })
+      mkdirSync(userDataDir, { recursive: true })
+      writeFileSync(join(slotDir, 'orcad.js'), 'setTimeout(() => {}, 30_000)\n')
+      const holder = await holdLock(lock)
+      const fence = { lockDir: lock, token: 't-first', flockBacked: true }
+      const launch = orcadLaunchCommand(
+        host,
+        {
+          remoteInstallDir: slotDir,
+          nodePath: process.execPath,
+          fullVersion: '1.0.0',
+          userDataDir,
+          bindHost: '127.0.0.1',
+          port: 0,
+          activationRoot: join(root, '.orcad-activation-transaction')
+        },
+        detach
+      )
+      const res = sh(`${posixOrcadFenceGuard(fence)} ${launch}`)
+      expect(res.code).toBe(0)
+      const pid = Number(readFileSync(join(slotDir, '.orcad-pid'), 'utf8').trim())
+      expect(Number.isInteger(pid) && pid > 0).toBe(true)
+      try {
+        // Server is still alive.
+        expect(() => process.kill(pid, 0)).not.toThrow()
+        holder.stdin.end()
+        await exited(holder)
+        // Lock must be free immediately even while the launched server keeps running.
+        expect(parseInstallLockHolderExit(probe(lock))).not.toBeNull()
+        expect(sh(installLockReleaseGate(lock, first))).toEqual({ code: 0, stdout: '' })
+      } finally {
+        try {
+          process.kill(pid, 'SIGKILL')
+        } catch {
+          // Already exited.
+        }
+      }
+    }
+  )
 
   it('lets only one of several concurrent contenders take a gone holder', async () => {
     const lock = lockOwnedBy('t-first')

@@ -1,4 +1,6 @@
 import type { RemoteInstallTransport } from './remote-install-transport'
+import { isSshOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
+import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import {
   execCommand,
@@ -32,14 +34,22 @@ export type InstallLockHolder = { lost: Promise<void>; release(): void }
 /** `fenceable`: the holder file exists in a lock this owner holds, so commands can still be fenced. */
 type InstallLockHolderStart = { holder: InstallLockHolder } | { holder: null; fenceable: boolean }
 
+type InstallLockHolderTransport = RemoteInstallTransport & {
+  readonly canRunConcurrentExecCommands?: () => boolean
+}
+
 /** Without a confirmed holder the lock is left unmarked, so contenders keep the age rules. */
 export async function startInstallLockHolder(
-  conn: RemoteInstallTransport,
+  conn: InstallLockHolderTransport,
   lockDir: string,
   owner: InstallLockOwnerFile,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options?: { probeConcurrentChannel?: boolean }
 ): Promise<InstallLockHolderStart> {
   signal?.throwIfAborted()
+  if (conn.canRunConcurrentExecCommands?.() === false) {
+    return { holder: null, fenceable: false }
+  }
   let channel: Awaited<ReturnType<RemoteInstallTransport['exec']>>
   try {
     channel = await conn.exec(installLockHolderCommand(lockDir, owner), { signal })
@@ -87,6 +97,7 @@ export async function startInstallLockHolder(
     })
   const close = (): void => {
     channel.off('data', onData)
+    channel.resume()
     channel.close()
   }
 
@@ -95,6 +106,32 @@ export async function startInstallLockHolder(
     close()
     signal?.throwIfAborted()
     return { holder: null, fenceable: false }
+  }
+  if (options?.probeConcurrentChannel) {
+    const ok = await execCommand(conn, ':', { wrapCommand: true, signal }).then(
+      () => !closed,
+      (error) => {
+        console.warn(
+          '[ssh] Second channel refused beside lock holder; keeping an unbacked lock',
+          error
+        )
+        return false
+      }
+    )
+    if (!ok) {
+      close()
+      if (!closed) {
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 1_000)
+          channel.once('close', () => {
+            clearTimeout(timer)
+            resolve()
+          })
+        })
+      }
+      signal?.throwIfAborted()
+      return { holder: null, fenceable: false }
+    }
   }
   channel.write(`${INSTALL_LOCK_HOLDER_MARK}\n`)
   if (!(await waitFor(INSTALL_LOCK_HOLDER_HELD))) {
@@ -146,4 +183,39 @@ export async function startInstallLockHolder(
       }
     }
   }
+}
+
+export function isLinuxSshLockHost(conn: OrcadHostTransport, host: RemoteHostPlatform): boolean {
+  const target = conn.getTarget?.()
+  return host.os === 'linux' && Boolean(target && isSshOrcadHostTarget(target))
+}
+
+/** Linux SSH: back the lock only when a second channel works; on holder loss, unmark and keep running. */
+export async function startSshInstallLockHolder(
+  target: {
+    conn: OrcadHostTransport & { readonly canRunConcurrentExecCommands?: () => boolean }
+    host: RemoteHostPlatform
+    signal?: AbortSignal
+  },
+  lockDir: string,
+  owner: InstallLockOwnerFile
+): Promise<InstallLockHolder | null> {
+  if (!isLinuxSshLockHost(target.conn, target.host)) {
+    return null
+  }
+  const { holder } = await startInstallLockHolder(target.conn, lockDir, owner, target.signal, {
+    probeConcurrentChannel: true
+  })
+  if (!holder) {
+    return null
+  }
+  void holder.lost.then(() =>
+    execCommand(target.conn, installLockHolderUnmarkCommand(lockDir, owner), {
+      wrapCommand: true,
+      signal: target.signal
+    }).catch((error: unknown) =>
+      console.warn('[ssh] Could not clear mark after install lock holder exited', error)
+    )
+  )
+  return holder
 }

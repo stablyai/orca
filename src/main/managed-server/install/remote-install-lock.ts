@@ -39,6 +39,8 @@ const INSTALL_LOCK_STALE_RECHECK_MS = 60_000
 const INSTALL_LOCK_TIMEOUT_MS = REMOTE_INSTALL_TIMEOUT_MS
 // A gone holder must read gone twice this far apart before takeover.
 const INSTALL_LOCK_HOLDER_PROBE_MS = 5_000
+// One extra poll past the second probe lets a zero-wait recovery confirm a gone holder once.
+const INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS = INSTALL_LOCK_HOLDER_PROBE_MS + INSTALL_LOCK_POLL_MS
 // A holder's step may outlive its timeout; leave room before takeover.
 export const INSTALL_LOCK_STALE_MS = 20 * 60_000
 export const INSTALL_LOCK_STALE_SECONDS = INSTALL_LOCK_STALE_MS / 1000
@@ -114,6 +116,8 @@ export async function acquireInstallLock(
     onWait?: (wait: InstallLockWait) => void
     /** POSIX: take over a flock-backed lock whose holder and fenced commands are all gone. */
     probeExitedHolder?: boolean
+    /** When `waitTimeoutMs === 0`, wait once (~6 s) to confirm a holder the first probe saw gone. */
+    waitToConfirmExitedHolder?: boolean
   }
 ): Promise<void> {
   const lockDir = joinRemotePath(host, remoteRelayDir, options?.lockName ?? RELAY_INSTALL_LOCK_NAME)
@@ -151,6 +155,7 @@ export async function acquireInstallLock(
   let lastAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
   let lastWaitLogAt = Number.NEGATIVE_INFINITY
   let lastHolderProbeAt = Number.NEGATIVE_INFINITY
+  let extendedForHolderConfirm = false
   const holderTakeover: HolderTakeoverState = { gone: null }
   const probedOwner =
     options?.probeExitedHolder && !isWindowsRemoteHost(host) ? options.owner : undefined
@@ -237,6 +242,15 @@ export async function acquireInstallLock(
         if (await keptAfterGcRecheck()) {
           return
         }
+      }
+      if (
+        !extendedForHolderConfirm &&
+        options?.waitToConfirmExitedHolder &&
+        waitTimeoutMs === 0 &&
+        holderTakeover.gone !== null
+      ) {
+        extendedForHolderConfirm = true
+        deadline = Math.max(deadline, Date.now() + INSTALL_LOCK_HOLDER_CONFIRM_WAIT_MS)
       }
       // After the first age report, every probe that flips the holder's state is reported at once.
       if (

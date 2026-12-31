@@ -94,7 +94,7 @@ function serializedStateMutationCommand(
         : ':;'
     } };`,
     'beat_fence;',
-    `( while sleep ${heartbeatSeconds} && kill -0 $$ 2>/dev/null; do beat_fence; done ) >/dev/null 2>&1 & beat=$!;`,
+    `( while sleep ${heartbeatSeconds} && kill -0 $$ 2>/dev/null; do beat_fence; done ) >/dev/null 2>&1 7>&- & beat=$!;`,
     // Reap quietly because gateways can merge job notices into verdict stdout.
     `trap 'kill "$beat" 2>/dev/null; wait "$beat" 2>/dev/null; rm -rf "$lock"' EXIT;`,
     script

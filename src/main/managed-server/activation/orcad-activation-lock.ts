@@ -9,6 +9,11 @@ import {
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 import { acquireInstallLock, RemoteInstallLockBusyError } from '../install/remote-install-lock'
 import {
+  isLinuxSshLockHost,
+  startSshInstallLockHolder,
+  type InstallLockHolder
+} from '../install/remote-install-lock-holder'
+import {
   orphanInstallLockCommand,
   probeInstallLockExistsCommand
 } from '../install/remote-install-lock-commands'
@@ -97,10 +102,12 @@ export async function withOrcadActivationLock<T>(
     }
     throw error
   }
-  const fence = activationFence(options, token)
+  let fence = activationFence(options, token)
+  let holder: InstallLockHolder | null = null
   let retainOnError = false
   let retain = false
   try {
+    ;({ fence, holder } = await startActivationHolder(options, fence))
     const result = await runWithOrcadFence(fence, () =>
       run({
         retainOnError: () => {
@@ -135,6 +142,8 @@ export async function withOrcadActivationLock<T>(
       })
     }
     throw error
+  } finally {
+    holder?.release()
   }
 }
 
@@ -145,6 +154,7 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
 ): Promise<T> {
   const lockRoot = orcadActivationTransactionRoot(options.host, options.remoteHome)
   const token = randomUUID()
+  const linuxSsh = isLinuxSshLockHost(options.conn, options.host)
   rememberHeldOrcadFence(token)
   // Takeover replaces the token so the predecessor can neither act nor release.
   await acquireInstallLock(options.conn, lockRoot, options.host, {
@@ -152,6 +162,7 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
     relayGcClaim: false,
     allowStaleTakeover: true,
     waitTimeoutMs: 0,
+    ...(linuxSsh ? { probeExitedHolder: true, waitToConfirmExitedHolder: true } : {}),
     owner: { fileName: ORCAD_FENCE_OWNER_FILENAME, token },
     exitedOwner: exitedOwnLockProof(options, {
       baseDir: orcadRemoteBaseDir(options.host, options.remoteHome),
@@ -163,10 +174,12 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
     }
     throw error
   })
-  const fence = activationFence(options, token)
+  let fence = activationFence(options, token)
+  let holder: InstallLockHolder | null = null
   let retain = false
   let result: T
   try {
+    ;({ fence, holder } = await startActivationHolder(options, fence))
     result = await runWithOrcadFence(fence, async () => {
       await adoptInterruptedJournal(options)
       return run({ retain: () => (retain = true) })
@@ -176,10 +189,24 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
     if (!isUnconfirmedSshCommandTermination(error)) {
       await orphanRetainedFence(options, fence).catch(() => undefined)
     }
+    holder?.release()
     throw error
   }
-  await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
+  try {
+    await (retain ? orphanRetainedFence(options, fence) : releaseActivationFence(options, fence))
+  } finally {
+    holder?.release()
+  }
   return result
+}
+
+async function startActivationHolder(
+  options: OrcadActivationLockOptions,
+  fence: OrcadFence
+): Promise<{ fence: OrcadFence; holder: InstallLockHolder | null }> {
+  const owner = { fileName: ORCAD_FENCE_OWNER_FILENAME, token: fence.token }
+  const holder = await startSshInstallLockHolder(options, fence.lockDir, owner)
+  return { fence: holder ? { ...fence, flockBacked: true } : fence, holder }
 }
 
 /** Adopt the journal into this generation so release recognizes it as owned. */

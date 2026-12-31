@@ -33,14 +33,15 @@ function ownerPath(lockDir: string, ownerFileName: string): string {
 }
 
 function lockLoop(fd: number, mode: '-s' | '-x', giveUp: string): string {
+  // Retry only silent "busy" (exit 1, no stderr); real flock errors stop at once.
   return (
-    `held_tries=0; until flock ${mode} -n ${fd} 2>/dev/null; do held_tries=$((held_tries + 1)); ` +
+    `held_tries=0; while :; do ` +
+    `held_err=$(LC_ALL=C flock ${mode} -n ${fd} 2>&1); held_rc=$?; ` +
+    `[ "$held_rc" -eq 0 ] && break; ` +
+    `if [ "$held_rc" -ne 1 ] || [ -n "$held_err" ]; then ${giveUp}; fi; ` +
+    `held_tries=$((held_tries + 1)); ` +
     `[ "$held_tries" -ge ${SHARED_LOCK_ATTEMPTS} ] && ${giveUp}; sleep 1; done;`
   )
-}
-
-function sharedLockLoop(fd: number): string {
-  return lockLoop(fd, '-s', `exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`)
 }
 
 /** Long-lived POSIX holder of a shared kernel lock inside `lockDir`, kept until its stdin closes.
@@ -57,7 +58,7 @@ export function installLockHolderCommand(lockDir: string, owner: InstallLockOwne
     `cd ${quotePosixShell(lockDir)} 2>/dev/null && ${ownsLock} || exit 0;`,
     'command -v flock >/dev/null 2>&1 || exit 0;',
     `${openPosixLockDescriptor(9, '>>', holder)} || exit 0;`,
-    sharedLockLoop(9).replace('exit 75', 'exit 0'),
+    lockLoop(9, '-s', 'exit 0'),
     // A filesystem that grants a second description an exclusive lock cannot prove anything.
     `if ( exec 8<${holder} && flock -x -n 8 ) 2>/dev/null; then exit 0; fi;`,
     `${ownsLock} || exit 0;`,
@@ -74,11 +75,15 @@ export function installLockHolderCommand(lockDir: string, owner: InstallLockOwne
 /** Prefix for every command an owner with a live holder runs: a shared lock on the holder file
  * that lasts the whole command (children included), then proof the lock still names `owner`.
  * A contender's exclusive lock therefore succeeds only once the holder and every command are gone. */
-export function installLockFenceStatement(lockDir: string, owner: InstallLockOwnerFile): string {
+export function installLockFenceStatement(
+  lockDir: string,
+  owner: InstallLockOwnerFile,
+  onDisplaced = `exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
+): string {
   return [
-    `${openPosixLockDescriptor(7, '<', quotePosixShell(holderPath(lockDir)))} || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`,
-    sharedLockLoop(7),
-    `[ "$(cat ${quotePosixShell(ownerPath(lockDir, owner.fileName))} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || exit ${INSTALL_LOCK_FENCE_EXIT_CODE};`
+    `${openPosixLockDescriptor(7, '<', quotePosixShell(holderPath(lockDir)))} || ${onDisplaced};`,
+    lockLoop(7, '-s', onDisplaced),
+    `[ "$(cat ${quotePosixShell(ownerPath(lockDir, owner.fileName))} 2>/dev/null)" = ${quotePosixShell(owner.token)} ] || ${onDisplaced};`
   ].join(' ')
 }
 

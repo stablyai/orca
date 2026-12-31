@@ -66,7 +66,8 @@ export async function execOrcadRemote(
   command: string,
   signal = target.signal,
   beforeDispatch?: () => void,
-  readOnly = false
+  readOnly = false,
+  holdFenceLock = !readOnly
 ): Promise<string> {
   const fence = currentOrcadFence()
   const run = (line: string): Promise<string> =>
@@ -82,7 +83,7 @@ export async function execOrcadRemote(
     }
     if (!isWindowsRemoteHost(target.host)) {
       beforeDispatch?.()
-      return await run(`${posixOrcadFenceGuard(fence)} ${command}`)
+      return await run(`${posixOrcadFenceGuard(fence, { lock: holdFenceLock })} ${command}`)
     }
     // Host ops check ownership internally; other commands need a preceding check.
     if (!command.includes(ORCAD_WINDOWS_FENCE_ARG) && target.remoteHome) {
@@ -168,7 +169,7 @@ export async function launchOrcadAndAwaitReadiness(
     )
   } else {
     const launchDetach = target.conn.orcadLaunchDetach ?? 'nohup'
-    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir)
+    const authSock = await prepareOrcadLaunchSshAuth(target, spec.userDataDir, execOrcadRemote)
     const launchCommand = orcadLaunchCommand(
       target.host,
       spec,
@@ -221,7 +222,11 @@ export async function launchOrcadAndAwaitReadiness(
     try {
       output = await execOrcadRemote(
         target,
-        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds)
+        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds),
+        target.signal,
+        undefined,
+        false,
+        false
       )
     } catch (error) {
       if (endsReadinessWait(error)) {
