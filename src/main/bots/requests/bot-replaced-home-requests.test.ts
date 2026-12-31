@@ -1,3 +1,9 @@
+import { watchBotHandoffLimits } from '../../runtime/agent-session/bots/bot-handoff-limits'
+import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   formatOrcaSessionAddress,
@@ -11,14 +17,22 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
-import { dropUnreadBotRequests } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
+import {
+  dropUnreadBotRequests,
+  settleBotRequestFailure
+} from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { handOverReplacedBotChatRuns } from '../chats/bot-chat-replacement'
 
 const OLD_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1301')
 const NEW_HOME = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c1302')
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handover reads only these fields.
-const bot = { id: 'helper', name: 'Helper', chatSessionId: OLD_HOME } as unknown as Bot
+const bot = {
+  id: 'helper',
+  name: 'Helper',
+  folderWorkspaceId: 'home',
+  chatSessionId: OLD_HOME
+} as unknown as Bot
 
 let db: OrchestrationDb
 let asker: string
@@ -110,6 +124,7 @@ beforeEach(() => {
 
 // Deliveries a test started read `db`, `home` and `cards`, so they end before the next test's.
 afterEach(async () => {
+  setStructuredAgentSessionHost(null)
   await Promise.all([OLD_HOME, NEW_HOME].map((id) => settled(id)))
   db.close()
 })
@@ -246,3 +261,167 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
   expect(db.botRequestOutcomes.getBotRequestOutcome(held)).toBe('dropped')
   expect(sends.map(({ sessionId }) => sessionId)).toEqual([OLD_HOME])
 })
+
+type Notice = 'held' | 'moved' | 'superseded' | number | undefined
+function limitedHandoff(ids: string[]) {
+  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff') }))
+  db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
+  const opener = {
+    itemId: 'mail',
+    body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
+  }
+  let notice: Notice = 'held'
+  const next = {
+    itemId: 'next',
+    body: {
+      kind: 'message',
+      role: 'user',
+      blocks: [{ type: 'text', text: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
+    }
+  }
+  let changed: ((sessionId?: string) => void) | undefined
+  const failure = {
+    sessionId: OLD_HOME,
+    kind: 'turn' as const,
+    agent: 'codex',
+    id: 'a',
+    outcome: 'failure' as const,
+    read: async () => ({
+      sessionId: OLD_HOME,
+      cursor: { epoch: 'e', sequence: 2 },
+      submissions: [],
+      items: [
+        {
+          itemId: 'a',
+          revision: 1,
+          sequence: 1,
+          observedAt: 1,
+          body: {
+            kind: 'turn' as const,
+            turnId: 'a',
+            state: 'completed' as const,
+            outcome: 'failure' as const
+          }
+        },
+        {
+          itemId: 'error',
+          revision: 1,
+          sequence: 2,
+          observedAt: 1,
+          turnScope: { kind: 'turn' as const, turnItemId: 'a' },
+          body: {
+            kind: 'status' as const,
+            ...agentSessionFailureWords(
+              agentSessionFailureFact('usageLimitReached', { usageLimit: {} }),
+              { surface: 'row' }
+            )
+          }
+        }
+      ]
+    })
+  }
+  const reads = {
+    turnAttribution: async (id: string) =>
+      id === 'a' ? { opener, messages: [opener] } : { opener: next, messages: [next] },
+    acceptedSendOfRow: async () => ({ continuesTurnItemId: 'a' }),
+    requestFailure: failure.read,
+    usageLimitSweepCut: async () => ({ turnItemId: 'a', chain: 0 })
+  }
+  const host = {
+    deps: {
+      store: {
+        listRecords: () => [],
+        getRecord: () => undefined,
+        listConversations: () => [],
+        getConversation: () => ({
+          provider: 'codex',
+          location: { workspaceId: folderWorkspaceKey('home') }
+        })
+      }
+    },
+    usageLimitContinue: {
+      onDispositionChange: (listener: () => void) => {
+        changed = listener
+        return () => {
+          changed = undefined
+        }
+      },
+      noticeAt: async () => notice,
+      disposition: async () => (notice === undefined ? 'ended' : 'pending')
+    },
+    journalReads: async () => reads,
+    readUsageLimitContinue: async () => undefined
+  }
+
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
+  setStructuredAgentSessionHost(host as never)
+  return {
+    fail: async (value: Notice, id = 'a') => {
+      notice = value
+      await settleBotRequestFailure(runtime, { ...failure, id })
+    },
+    end: (restart: boolean) => {
+      notice = undefined
+      if (restart) {
+        setStructuredAgentSessionHost(null)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restore the same mailbox host.
+        setStructuredAgentSessionHost(host as never)
+      } else {
+        changed?.(OLD_HOME)
+      }
+    }
+  }
+}
+it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {
+  const ids = ['msg_a', 'msg_b']
+  const { fail } = limitedHandoff(ids)
+  await fail('held')
+  await fail('moved')
+  expect(askerTold()).toEqual([])
+  expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([null, null])
+  db.botRequestOutcomes.recordBotAnswer(ids[0]!)
+  await fail(undefined, 'b')
+  expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+    'answered',
+    'unanswered'
+  ])
+  expect(askerTold()).toHaveLength(1)
+})
+it('drops a superseded limit before it closes the handoff', async () => {
+  const { fail } = limitedHandoff(['msg_old'])
+  await fail('superseded')
+  expect(askerTold()).toEqual([])
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_old')).toBeNull()
+})
+it('keeps a timed reset notice separate from the final result on repeated observations', async () => {
+  const id = 'msg_reset'
+  const { fail } = limitedHandoff([id])
+  await fail(1800000000000)
+  await fail(1800000000000)
+  expect(askerTold()).toHaveLength(1)
+  expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBeNull()
+  await fail(undefined)
+  expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBe('unanswered')
+  expect(askerTold()).toHaveLength(2)
+})
+it.each([false, true])(
+  'settles a cancelled hold once, including after a restart (%s)',
+  async (restart) => {
+    const { fail, end } = limitedHandoff(['msg_cancel'])
+    await fail('held')
+    expect(askerTold()).toEqual([])
+    const mailed = Promise.withResolvers<void>()
+    const stop = watchBotHandoffLimits(runtime, db)
+    try {
+      vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() =>
+        mailed.resolve()
+      )
+      end(restart)
+      await mailed.promise
+      expect(askerTold()).toHaveLength(1)
+      expect(db.botRequestOutcomes.getBotRequestOutcome('msg_cancel')).toBe('unanswered')
+    } finally {
+      stop()
+    }
+  }
+)

@@ -75,13 +75,17 @@ export function tellSender(
     settled()
     return true
   }
+  const pending = why === 'failed-continues' && record.purpose === 'handoff'
   return (
     deliverNotice(runtime, db, request, {
       body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
-      claim: () => db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
-      ends: true,
+      claim: () =>
+        pending
+          ? claimBotRequestHeldNotice(db, request.id)
+          : db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
+      ends: !pending,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
       // passively on the sender's card/room instead of waking the sender with mail.
       passiveLocally:

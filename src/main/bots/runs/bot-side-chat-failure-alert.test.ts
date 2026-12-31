@@ -376,7 +376,7 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
 })
 
 it.each(['refused', 'spent', 'new limit'])(
-  'reports a %s continuation once when the account walk ends',
+  'reports only the current failure when the next account is %s',
   async (kind) => {
     const root = writeTurn(SIDE, 'root', 'completed', 'failure')
     const itemId = kind === 'spent' ? writeTurn(SIDE, 'next', 'completed', 'failure') : root
@@ -403,6 +403,8 @@ it.each(['refused', 'spent', 'new limit'])(
     const failure = failedTurn(SIDE, itemId, { errorKind: 'usageLimitReached' })
     await settleBotRequestFailure(runtime(), failure)
     await settleBotRequestFailure(runtime(), failure)
-    expect(homeMail().map((m) => m.id)).toEqual([sideChatFailureAlertId(SIDE, failure)])
+    expect(homeMail().map((m) => m.id)).toEqual(
+      kind === 'new limit' ? [] : [sideChatFailureAlertId(SIDE, failure)]
+    )
   }
 )

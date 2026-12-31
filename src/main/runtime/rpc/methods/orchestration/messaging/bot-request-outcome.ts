@@ -61,7 +61,8 @@ export async function settleBotRequestTurn(
 /** A bot's request failed: the sender hears why, in the words its chat and worker escalations show. */
 export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
-  failure: StructuredAgentSessionRequestFailure
+  failure: StructuredAgentSessionRequestFailure,
+  recheckingHandoff = false
 ): Promise<void> {
   const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
@@ -74,30 +75,48 @@ export async function settleBotRequestFailure(
     return
   }
   const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
+  const host = getStructuredAgentSessionHost()
   const notice = limited
-    ? await getStructuredAgentSessionHost()
-        ?.usageLimitContinue?.noticeAt(failure.sessionId, failure.id)
-        .catch(() => undefined)
+    ? await host?.usageLimitContinue?.noticeAt(failure.sessionId, failure.id)
     : undefined
-  if (notice === 'moved') {
+  if (
+    notice === 'moved' ||
+    notice === 'superseded' ||
+    failure.turn?.superseded.aborted ||
+    error === null
+  ) {
+    return
+  }
+  if (recheckingHandoff) {
+    if (!host || !limited) {
+      return
+    }
+    const reads = await host.journalReads(failure.sessionId)
+    const cut = await reads.usageLimitSweepCut()
+    if ((cut?.signedOut?.turnItemId ?? cut?.turnItemId) !== failure.id) {
+      return
+    }
+  }
+  if (
+    notice === 'held' &&
+    (!recheckingHandoff ||
+      (await host?.usageLimitContinue.disposition(failure.sessionId, failure.id)) !== 'ended')
+  ) {
     return
   }
   const continues = limited
-    ? notice === 'held' || typeof notice === 'number'
+    ? typeof notice === 'number'
     : await continuesAfterUsageLimit(failure.sessionId)
   const why = continues ? 'failed-continues' : 'failed'
   const text =
-    notice === 'held'
-      ? 'Orca could not move this chat to another account yet. It is still trying.'
-      : typeof notice === 'number'
-        ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
-        : await failureNamingHostCap(
-            runtime.parts.orchestration.getOrchestrationDb(),
-            failure,
-            error
-          )
+    typeof notice === 'number'
+      ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
+      : await failureNamingHostCap(runtime.parts.orchestration.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
+  if (recheckingHandoff) {
+    return settleBotRequests(runtime, failure.sessionId, failure.id, { why, reason })
+  }
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
   // A send never handed to the agent never reached it: the request is still open, and Orca hands it
   // over again on the chat's next turn that starts (or its Retry card does), so its sender hears
