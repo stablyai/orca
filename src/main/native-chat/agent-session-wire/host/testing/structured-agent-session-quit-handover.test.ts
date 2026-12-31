@@ -235,8 +235,9 @@ describe('a message still being prepared for the agent', () => {
     'is never written or taken as sent after %s',
     async (end) => {
       rig = await createQueuedMessageTestRig({ restartable: true })
-      rig.adapter.admitsEverySend = () => true
       await rig.settleAccepted(await rig.workingSend(), 'warmup')
+      // Only now: the warm-up's stand-in never asks for admission, so it could be offered again.
+      rig.adapter.admitsEverySend = () => true
       const preparing = Promise.withResolvers<void>()
       const prepared = Promise.withResolvers<void>()
       const tried = Promise.withResolvers<void>()
