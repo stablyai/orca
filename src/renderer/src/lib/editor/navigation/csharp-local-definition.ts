@@ -1,0 +1,250 @@
+import type { Node } from '@vscode/tree-sitter-wasm'
+import { isInScope } from './lexical-name-scope'
+
+/** Resolve a value name at the cursor without advertising locals as definitions to other files. */
+export function findCSharpLocalDeclaration(user: Node | null): Node | null {
+  if (user?.type === 'implicit_parameter') {
+    return user
+  }
+  if (user?.type !== 'identifier' || !isValueName(user)) {
+    return null
+  }
+  // Each Node.parent lookup starts at the root, so collect the path once for deep expressions.
+  const ancestors: Node[] = []
+  let current = user.tree.rootNode
+  while (current.id !== user.id) {
+    const child = current.childWithDescendant(user)
+    if (!child) {
+      return null
+    }
+    ancestors.push(current)
+    current = child
+  }
+  const name = user.text
+  for (const parent of ancestors.toReversed()) {
+    if (parent.type === 'declaration_list' || parent.type === 'ERROR') {
+      break
+    }
+    const declared = visibleName(parent, current, name)
+    if (declared) {
+      return declared
+    }
+    current = parent
+  }
+  return null
+}
+
+function isValueName(user: Node): boolean {
+  const parent = user.parent
+  if (!parent || parent.childForFieldName('type')?.id === user.id) {
+    return false
+  }
+  if (parent.childForFieldName('name')?.id === user.id) {
+    return /^(?:parameter|parameter_list|catch_declaration|variable_declarator)$/.test(parent.type)
+  }
+  switch (parent.type) {
+    case 'generic_name':
+    case 'qualified_name':
+    case 'alias_qualified_name':
+    case 'type_argument_list':
+    case 'labeled_statement':
+    case 'goto_statement':
+    case 'attribute':
+    case 'constant_pattern':
+    case 'subpattern':
+      return false
+    case 'as_expression':
+      return parent.childForFieldName('left')?.id === user.id
+    case 'anonymous_object_creation_expression':
+    case 'with_initializer':
+      return user.nextSibling?.type !== '='
+    case 'assignment_expression':
+      // In new Item { price = price } only the second price can refer to a local.
+      return (
+        parent.parent?.type !== 'initializer_expression' || parent.firstNamedChild?.id !== user.id
+      )
+    default:
+      return true
+  }
+}
+
+function visibleName(parent: Node, from: Node, name: string): Node | null {
+  const isFrom = (field: string) => parent.childForFieldName(field)?.id === from.id
+  switch (parent.type) {
+    case 'method_declaration':
+    case 'constructor_declaration':
+    case 'indexer_declaration':
+    case 'operator_declaration':
+    case 'conversion_operator_declaration':
+    case 'local_function_statement':
+    case 'lambda_expression':
+    case 'anonymous_method_expression':
+      return isFrom('body') ||
+        isFrom('accessors') ||
+        from.type === 'constructor_initializer' ||
+        from.type === 'block'
+        ? findParameter(parent.childForFieldName('parameters'), name)
+        : null
+    case 'parameter':
+    case 'parameter_list':
+    case 'catch_declaration':
+      return isFrom('name') ? from : null
+    case 'catch_clause':
+      return from.type === 'catch_declaration'
+        ? null
+        : named(
+            parent.namedChildren.find((child) => child?.type === 'catch_declaration'),
+            name
+          )
+    case 'foreach_statement': {
+      const left = parent.childForFieldName('left')
+      return (isFrom('body') || isFrom('left')) && left?.text === name ? left : null
+    }
+    case 'for_statement':
+    case 'using_statement':
+    case 'fixed_statement':
+      return from.type === 'variable_declaration' ? null : findVariableInStatement(parent, name)
+    case 'variable_declaration':
+      return /^(?:local_declaration|for|using|fixed)_statement$/.test(parent.parent?.type ?? '')
+        ? findVariable(parent, name, from)
+        : null
+    case 'block':
+    case 'switch_section':
+    case 'compilation_unit':
+      if (parent.type === 'compilation_unit' && from.type !== 'global_statement') {
+        return null
+      }
+      for (const child of parent.namedChildren) {
+        if (child?.id === from.id) {
+          break
+        }
+        const statement = child?.type === 'global_statement' ? child.firstNamedChild : child
+        if (statement?.type === 'local_declaration_statement') {
+          const variable = findVariableInStatement(statement, name)
+          if (variable) {
+            return variable
+          }
+        }
+      }
+      return null
+    default:
+      return null
+  }
+}
+
+function named(node: Node | null | undefined, name: string): Node | null {
+  const identifier = node?.childForFieldName('name')
+  return identifier?.text === name ? identifier : null
+}
+
+function findParameter(parameters: Node | null, name: string): Node | null {
+  if (parameters?.type === 'implicit_parameter') {
+    return parameters.text === name ? parameters : null
+  }
+  for (const parameter of parameters?.namedChildren ?? []) {
+    const match = parameter?.type === 'parameter' && named(parameter, name)
+    if (match) {
+      return match
+    }
+  }
+  // A params array stores its name directly on the parameter list.
+  return named(parameters, name)
+}
+
+function findVariableInStatement(statement: Node, name: string): Node | null {
+  const declaration = statement.namedChildren.find(
+    (child) => child?.type === 'variable_declaration'
+  )
+  return declaration ? findVariable(declaration, name) : null
+}
+
+function findVariable(declaration: Node, name: string, until?: Node): Node | null {
+  for (const child of declaration.namedChildren) {
+    if (child?.type === 'variable_declarator') {
+      const match = named(child, name)
+      if (match) {
+        return match
+      }
+    }
+    if (child?.id === until?.id) {
+      break
+    }
+  }
+  return null
+}
+
+/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
+export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
+  if (user?.type !== 'identifier') {
+    return null
+  }
+  const reference = user.parent?.type === 'generic_name' ? user.parent : user
+  const parent = reference.parent
+  if (
+    parent?.type !== 'invocation_expression' &&
+    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+  ) {
+    return null
+  }
+
+  const byBlock = new Map<number, Node>()
+  let topLevel: Node | null = null
+  for (const name of names) {
+    const owner = name.parent?.parent
+    if (owner?.type === 'block') {
+      byBlock.set(owner.id, name)
+    } else if (owner?.type === 'global_statement') {
+      topLevel = name
+    }
+  }
+  for (let scope = parent.parent; scope; scope = scope.parent) {
+    // Top-level statements share a scope that does not extend into types in the same file.
+    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
+    if (!local) {
+      continue
+    }
+    // Variables and parameters cannot bind a name with explicit type arguments.
+    const statement = reference === user ? scope.childWithDescendant(user) : null
+    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+  }
+  return null
+}
+
+const CSHARP_BINDING_SCOPE =
+  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
+
+function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+  const symbol = user.text
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern'
+  ])
+  return bindings.some((binding) => {
+    if (!binding) {
+      return false
+    }
+    if (binding.type === 'foreach_statement') {
+      return (
+        binding.childForFieldName('left')?.text === symbol &&
+        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
+      )
+    }
+    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
+    if (name?.text !== symbol) {
+      return false
+    }
+    // A pattern or out variable may occur deep inside an expression in a sibling function.
+    for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
+        return isInScope(scope, user)
+      }
+    }
+    return false
+  })
+}
