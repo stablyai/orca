@@ -198,12 +198,17 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
           if (!seeded.has(sessionId)) {
             return method.handler(params, ctx)
           }
-          const direction = readStr(raw, 'direction') ?? 'tail'
-          const cursorSeq = readNum(asRecord(raw.cursor), 'sequence')
+          const rawDir = readStr(raw, 'direction') ?? 'tail'
+          const direction = rawDir === 'before' || rawDir === 'after' ? rawDir : 'tail'
+          const rawCursor = asRecord(raw.cursor)
+          const cursorEpoch = readStr(rawCursor, 'epoch')
+          const cursorSeq = readNum(rawCursor, 'sequence')
           const limit = readNum(raw, 'limit')
           const isBefore = direction === 'before'
+          const policy = getPolicy()
+          const useRealSizing = sessionId === atlasSessionId && policy.useRealHostSizing === true
           let part = 0
-          if (isBefore && sessionId === atlasSessionId) {
+          if (isBefore && sessionId === atlasSessionId && !useRealSizing) {
             const idx = [0, 1, 2].findIndex(
               (seg) => Number(journal.rowsBySegment(atlasSessionId, seg)[0]?.sequence) === cursorSeq
             )
@@ -213,8 +218,15 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
             part = idx + 1
           }
           const id = ++historyId
-          record('history.request', { id, sessionId, direction, part, anchor: cursorSeq ?? null })
-          const policy = getPolicy()
+          record('history.request', {
+            id,
+            sessionId,
+            direction,
+            part,
+            anchor: cursorSeq ?? null,
+            limit: limit ?? null,
+            realSizing: useRealSizing
+          })
           if (
             sessionId === atlasSessionId &&
             policy.gated &&
@@ -224,27 +236,52 @@ export function buildSlowChatRpcMethods(hooks: SlowChatMethodHooks): RpcAnyMetho
               hooks.onHistoryGate({ id, sessionId, direction, segment: part, release: resolve })
             )
           }
-          const useRealSizing =
-            !isBefore && sessionId === atlasSessionId && getPolicy().useRealHostSizing === true
-          const pageData = useRealSizing
-            ? journal.tailRows(sessionId, limit ?? 200)
-            : {
-                items: journal.rowsBySegment(sessionId, part),
-                hasOlder: sessionId === atlasSessionId && part < 3
+          const livePolicy = getPolicy()
+          if (useRealSizing) {
+            const cursor =
+              cursorEpoch !== undefined && cursorSeq !== undefined
+                ? { epoch: cursorEpoch, sequence: cursorSeq }
+                : undefined
+            const result = journal.readHistory({
+              sessionId,
+              direction,
+              ...(cursor ? { cursor } : {}),
+              ...(limit !== undefined ? { limit } : {})
+            })
+            record('history.reply', {
+              sessionId,
+              direction,
+              part,
+              count: result.page.items.length,
+              hasOlder: result.page.hasOlder,
+              realSizing: true
+            })
+            return {
+              ...result,
+              page: {
+                ...result.page,
+                fence: 1,
+                hostNow: Date.now(),
+                backgroundTasks: bgTasks(livePolicy.includeWorkerDockOnCurrent)
               }
+            }
+          }
+          const items = journal.rowsBySegment(sessionId, part)
+          const hasOlder = sessionId === atlasSessionId && part < 3
           record('history.reply', {
             sessionId,
             direction,
             part,
-            count: pageData.items.length,
-            realSizing: useRealSizing
+            count: items.length,
+            hasOlder,
+            realSizing: false
           })
           return buildHistoryReply(
             sessionId,
             direction,
-            pageData.items,
-            pageData.hasOlder,
-            sessionId === atlasSessionId && getPolicy().includeWorkerDockOnCurrent
+            items,
+            hasOlder,
+            sessionId === atlasSessionId && livePolicy.includeWorkerDockOnCurrent
           )
         }
       }
