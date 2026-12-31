@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import type { Repo } from '#shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
@@ -212,6 +213,13 @@ export function registerRepoCreationHandlers(
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
+      // Another add of the same project can finish during detection.
+      const lateWinner = store
+        .getRepos()
+        .find((r) => isTargetRepo(r) && getRepoKind(r) === repoKind)
+      if (lateWinner) {
+        return { repo: lateWinner }
+      }
       const repo: Repo = {
         id: randomUUID(),
         path: repoPath,

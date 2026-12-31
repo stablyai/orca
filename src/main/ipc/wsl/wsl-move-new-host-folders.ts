@@ -19,7 +19,7 @@ const CHECK_TIMEOUT_MS = 15_000
 
 // Paths go on stdin, one per line, so no count of them can outgrow the Windows command line.
 // `0` only when the system says there is no such path; `?` when it can't tell, as without access.
-export const WSL_FOLDERS_SCRIPT = `while IFS= read -r p; do
+const WSL_FOLDERS_SCRIPT = `while IFS= read -r p; do
   if [ -e "$p" ]; then echo 1; continue; fi
   case $(LC_ALL=C ls -d -- "$p" 2>&1) in
     *': No such file or directory') echo 0 ;;
@@ -54,7 +54,7 @@ function parseWslRealFolders(
 }
 
 /** The paths with this answer. Throws unless every path has an answer: cut-off output proves nothing. */
-export function parseWslFolders(
+function parseWslFolders(
   paths: readonly string[],
   output: string,
   wanted: '0' | '1'

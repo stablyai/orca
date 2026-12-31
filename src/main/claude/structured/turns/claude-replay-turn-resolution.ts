@@ -291,6 +291,7 @@ function recoverLateIdentity(
   if (!isUserReplay && !waiter.acceptsResult) {
     return
   }
+  waiter.settledUuid = uuid
   // Retired replays settle delivery without reopening turns.
   if (waiter.clientMessageId) {
     onSettledLate?.({

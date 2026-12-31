@@ -30,7 +30,9 @@ export function LocalPortDetailsDialog({
               : t('auto.components.right.sidebar.PortsPanel.d41a8241ec', 'Port')}
           </DialogTitle>
           <DialogDescription>
-            {port ? `${port.processName ?? 'Unknown process'} · ${addressForPort(port)}` : ''}
+            {port
+              ? `${port.processName ?? t('auto.components.right.sidebar.PortsPanel.unknownProcess', 'Unknown process')} · ${addressForPort(port)}`
+              : ''}
           </DialogDescription>
         </DialogHeader>
         {port && (
@@ -50,7 +52,11 @@ export function LocalPortDetailsDialog({
             <dt className="text-muted-foreground">
               {t('auto.components.right.sidebar.PortsPanel.b1ff94fa27', 'Protocol')}
             </dt>
-            <dd className="text-foreground">{port.protocol}</dd>
+            <dd className="text-foreground">
+              {port.protocol === 'unknown'
+                ? t('auto.components.right.sidebar.PortsPanel.3e13cb63ee', 'Unknown')
+                : port.protocol}
+            </dd>
             <dt className="text-muted-foreground">
               {t('auto.components.right.sidebar.PortsPanel.5dd86dcf2f', 'Process')}
             </dt>

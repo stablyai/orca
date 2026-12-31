@@ -19,7 +19,6 @@ import {
 } from '../acquisition/structured-agent-session-attach'
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
-import '../termination/structured-agent-session-dead-generation-settlement'
 import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
 import type {

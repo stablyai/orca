@@ -34,7 +34,7 @@ export type GitHubRepoExecution = {
   ghOptions: GitHubRepoExecOptions
 }
 
-/** Hosted mirror of getIssueOwnerRepo: issues prefer `upstream` over `origin`. */
+/** Issues are read from the `upstream` remote when it is on GitHub, else from origin or its stand-in. */
 export async function getIssueGitHubApiRepository(
   repoPath: string,
   connectionId?: string | null,

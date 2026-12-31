@@ -144,6 +144,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
               labels: details.item?.labels ?? actionItem.source.labels,
               assignees: details.assignees ?? [],
               headSha: details.headSha,
+              mergeMethodSettings: details.item.mergeMethodSettings,
               checks: details.checks ?? []
             },
             askedAt

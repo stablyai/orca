@@ -49,7 +49,7 @@ function getTrackedLimitedRuns(runtime: OrcaRuntimeService): Map<string, Map<str
   return byAutomation
 }
 
-export type BotAutomationSessionDependencies = {
+type BotAutomationSessionDependencies = {
   chats: Pick<ReturnType<typeof botChatSessions>, 'sendToChat' | 'sendToSession'>
   /** The session running one of the bot's chats that takes mail; null when it is gone. */
   chatTakingMail: (bot: Bot, chatId: string) => Promise<{ sessionId: string } | null>

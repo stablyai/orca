@@ -18,7 +18,7 @@ import {
 // big for it (EFBIG) is that file's problem, so it falls to the per-file check below.
 const STORE_REFUSES_WRITES = new Set(['ENOSPC', 'EDQUOT', 'EROFS'])
 
-export type ConversationCopy = {
+type ConversationCopy = {
   from: string
   targetDir: string
   name: string

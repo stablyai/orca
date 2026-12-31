@@ -186,7 +186,13 @@ export async function handleSetPluginSystemEnabledRpc(input: {
     enabled,
     owner: toggle.setEnabled,
     isCurrent: tracker.isCurrent,
-    promise: settle()
+    promise: toggle.flushPluginSettings
+      ? settle().then(async (result) => {
+          await toggle.flushPluginSettings?.()
+          tracker.assertCurrent(enabled)
+          return result
+        })
+      : settle()
   }
   activeToggleOperation = operation
   try {

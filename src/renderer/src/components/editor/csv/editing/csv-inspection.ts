@@ -1,4 +1,4 @@
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import type { CsvTableMutation, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
@@ -14,7 +14,7 @@ const GROUPED_NUMBER = /^[+-]?(?:[1-9]\d{0,2}(?:,\d{3})+|[1-9]\d?(?:,\d{2})+,\d{
 // Amounts that sorted by value before units could also follow: `-$5`, `12%`.
 const FORMATTED_NUMBER = /^[+-]?[$€£¥]?[+-]?[\d.,]+%?$/
 // How spreadsheets write amounts: `-$5`, `$-5`, `1 250,50 €`, `(75.00)`, `12 %`, `EUR 9`, `$  5.00`.
-const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
+const UNIT = String.raw`[\p{Sc}%]|zł|kr|Kč|CHF|CNY|CN¥|EUR|GBP|USD|(?:R|US|CA|A|AU|NZ|HK)\$`
 const SPACE = '[ \\u00a0\\u2009\\u202f]'
 const GROUPED_DIGITS = String.raw`\d{1,3}(?:(?:${SPACE}\d{3})+|(?:'\d{3})+|(?:’\d{3})+)(?:[.,]\d+)?`
 const AMOUNT = new RegExp(
@@ -175,12 +175,58 @@ function compareNumericColumn(
   }
 }
 
+/** One mark for each file row: edited or added rows stay in view until the filter changes.
+ *  Marks of another length are out of date, such as after another program changed the file. */
+export type CsvKeptRows = readonly boolean[]
+
+/** Rows are file rows: for an insert where they end up, for a delete where they were. */
+export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+  if (mutation.kind === 'cells') {
+    return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
+  }
+  if (mutation.kind === 'insert-rows') {
+    return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
+  }
+  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+}
+
+export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
+  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+}
+
+export function keepCsvRows(
+  previous: CsvKeptRows,
+  rowCount: number,
+  { kind, rows }: CsvRowChange
+): CsvKeptRows {
+  const kept =
+    previous.length === rowCount ? [...previous] : Array.from({ length: rowCount }, () => false)
+  if (kind === 'edit') {
+    for (const row of rows) {
+      kept[row] = true
+    }
+    return kept
+  }
+  const changed = new Set(rows)
+  if (kind === 'delete') {
+    return kept.filter((_, row) => !changed.has(row))
+  }
+  let from = 0
+  return Array.from(
+    { length: rowCount + changed.size },
+    (_, row) => changed.has(row) || kept[from++]!
+  )
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
   intlLocale?: string,
-  delimiter?: string
+  delimiter?: string,
+  kept: CsvKeptRows = []
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -190,6 +236,7 @@ export function csvInspectionRows(
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
+      (kept.length === rows.length && kept[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)

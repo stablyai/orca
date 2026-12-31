@@ -17,6 +17,7 @@ import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spokenPullRequest } from '../../source-control/review/pull-request/checks/pr-checks-presentation'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useTitleLine } from '../../theme/use-title-line'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
@@ -127,6 +128,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const sleeping = status !== null && !isWorktreeActive(item)
   const name = item.displayName || item.repo
   const prState = item.linkedPR?.state ?? ''
@@ -273,7 +275,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
               pressed && styles.pressed
             ]}
           >
-            <View style={styles.lane}>
+            <View style={[styles.lane, titleLine]}>
               <AgentSpinner
                 status={status}
                 workingMode={item.workingMode}
@@ -409,7 +411,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   dimmed: { opacity: 0.6 },
   lane: {
     width: LIST_LEADING_SLOT,
-    height: type.rowTitle.lineHeight,
     marginTop: 11,
     alignItems: 'center',
     justifyContent: 'center'

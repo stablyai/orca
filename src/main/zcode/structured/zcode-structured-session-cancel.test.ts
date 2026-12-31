@@ -46,6 +46,8 @@ async function openAdapter(settings?: Record<string, unknown>) {
         notify: noop,
         respond: (frameId, reply) => replies.push([frameId, reply]),
         respondWithError: noop,
+        pauseReading: noop,
+        resumeReading: noop,
         close: async () => true,
         forceClose: async () => true
       }

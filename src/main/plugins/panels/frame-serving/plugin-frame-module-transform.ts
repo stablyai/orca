@@ -24,7 +24,7 @@ const CACHE_MAX_CHARS = 64 * 1024 * 1024
 const TRANSIENT_RETRY = { minMs: 1_000, maxMs: 60_000 }
 
 /** A module whose evaluation throws, so the error names the file (and line) in the guest and logs. */
-export function pluginErrorModule(
+function pluginErrorModule(
   relativePath: string,
   message: string,
   at?: { line: number; column: number }

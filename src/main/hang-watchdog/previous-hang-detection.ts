@@ -166,7 +166,7 @@ function observationDetails(record: HangObservation, omitted: number): CrashRepo
   return details
 }
 
-export type PreviousHangDetection = {
+type PreviousHangDetection = {
   marker: HangDetectionMarker | null
   unrecoveredStall: HangObservation | null
 }

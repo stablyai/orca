@@ -7,7 +7,7 @@ import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { acpSelectChoices } from '../options/acp-select-choices'
+import { acpPermissionSelect, acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
@@ -138,7 +138,7 @@ export function resolveAcpPermissionModeSpec(
 
 /** Reconciles a version-gated permission selector against `initialize` and `configOptions`
  *  when pre-launch version probing was inconclusive or skipped for a kept agent. */
-export function reconcileAcpHandshakePermissionMode(input: {
+function reconcileAcpHandshakePermissionMode(input: {
   spec: AcpLaunchSpec
   launchVersion: string | undefined
   agentVersion: string | undefined
@@ -189,7 +189,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     autoUnavailableByPolicy?: boolean
   }
   options: {
-    hasPermissionConfigOption: () => boolean
+    hasPermissionConfigOption: (values?: Readonly<Partial<Record<string, string>>>) => boolean
     applied: Map<string, string>
   }
   launchVersion: string | undefined
@@ -203,7 +203,7 @@ export function reconcileAcpHandshakePermissionChild(input: {
     spec: input.child.spec,
     launchVersion: input.launchVersion,
     agentVersion: input.agentVersion,
-    hasPermissionSelector: input.options.hasPermissionConfigOption(),
+    hasPermissionSelector: input.options.hasPermissionConfigOption(input.child.permissionModes),
     wanted: input.wanted,
     kept: input.kept,
     allowAutoFallback: input.allowAutoFallback,
@@ -217,9 +217,14 @@ export function reconcileAcpHandshakePermissionChild(input: {
     (input.launchVersion && isValidAppVersion(input.launchVersion) ? input.launchVersion : null) ??
     (input.agentVersion && isValidAppVersion(input.agentVersion) ? input.agentVersion : null)
   const hadAutoMode = input.child.spec.permissionModeConfig?.values.auto !== undefined
+  const previousModes = input.child.permissionModes
   input.child.spec = reconciled
   input.child.permissionModes = undefined
-  if (hadAutoMode && knownVersion === null && !input.options.hasPermissionConfigOption()) {
+  if (
+    hadAutoMode &&
+    knownVersion === null &&
+    !input.options.hasPermissionConfigOption(previousModes)
+  ) {
     input.child.autoUnavailableByPolicy = true
   }
   if (input.child.permission === 'auto') {
@@ -249,8 +254,11 @@ export function resolveAcpTextTaskAskWrite(
     return null
   }
   const category = spec.dialect.permissionConfig?.category ?? 'mode'
-  const option = configOptions?.find(
-    (entry) => entry.category === category && entry.type === 'select'
+  const option = acpPermissionSelect(
+    configOptions ?? [],
+    category,
+    spec.dialect.permissionConfig?.defaultId,
+    config.values
   )
   return {
     configId: option?.id ?? spec.dialect.permissionConfig?.defaultId ?? 'mode',

@@ -1,6 +1,6 @@
 import { mainProcessState as state } from '../../startup/main-process-state'
 
-export type WindowOwnershipQuitHandler = {
+type WindowOwnershipQuitHandler = {
   freezeForQuit(): void
   resumeAfterQuitAborted(): void
 }

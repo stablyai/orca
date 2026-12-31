@@ -36,6 +36,10 @@ import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-setting
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
 import { keepBotWorkspacesCleanupOffForExistingProfiles } from './bot-workspaces-cleanup-cohort'
+import {
+  isActualPlainObject,
+  isReservedPrototypeKey
+} from '#shared/settings/desktop-settings-value-checks'
 
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { LoadedCohortMigrationOperations } from './loaded-cohort-migrations'
@@ -111,10 +115,13 @@ export class LoadedStateParsingOperations {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Legacy partial records enter the existing domain normalizers through this loader type.
           parsed = parsedInput as PersistedState
         }
-        if (parsed === undefined) {
+        if (!isActualPlainObject(parsed)) {
           throw new Error('Profile state startup snapshot is missing')
         }
         rawSavedProfile = parsed
+        parsed = copyLoadedRootForRepair(parsed, () => {
+          this.runtime.load.requestSave()
+        })
         parsed = this.cohorts.migrateCohortSeeds(parsed, true)
         // Freeze audience before defaults or migrations alter the saved Chat UI state.
         chatUiLaunchTipAudience = this.cohorts.captureChatUiLaunchTipAudience(rawSavedProfile)
@@ -314,6 +321,76 @@ export class LoadedStateParsingOperations {
     }))
     return migrated
   }
+}
+
+function copyPlainWithoutReservedKeys(
+  source: Record<string, unknown>,
+  markNeedsSave: () => void
+): Record<string, unknown> {
+  const copy: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(source)) {
+    if (isReservedPrototypeKey(key)) {
+      markNeedsSave()
+      continue
+    }
+    copy[key] = value
+  }
+  return copy
+}
+
+function guardEncryptedStringSlot(
+  container: Record<string, unknown>,
+  key: string,
+  fallback: string | null,
+  markNeedsSave: () => void
+): void {
+  if (!Object.hasOwn(container, key)) {
+    return
+  }
+  const value = container[key]
+  if (value === undefined || typeof value === 'string' || (fallback === null && value === null)) {
+    return
+  }
+  container[key] = fallback
+  markNeedsSave()
+}
+
+function copyLoadedRootForRepair(
+  raw: Record<string, unknown>,
+  markNeedsSave: () => void
+): LoadedProfileState {
+  const copy = copyPlainWithoutReservedKeys(raw, markNeedsSave)
+  if (Object.hasOwn(copy, 'settings') && copy.settings !== undefined) {
+    if (isActualPlainObject(copy.settings)) {
+      const settingsCopy = copyPlainWithoutReservedKeys(copy.settings, markNeedsSave)
+      if (
+        Object.hasOwn(settingsCopy, 'telemetry') &&
+        settingsCopy.telemetry !== undefined &&
+        !isActualPlainObject(settingsCopy.telemetry)
+      ) {
+        delete settingsCopy.telemetry
+        markNeedsSave()
+      }
+      guardEncryptedStringSlot(settingsCopy, 'opencodeSessionCookie', '', markNeedsSave)
+      guardEncryptedStringSlot(settingsCopy, 'httpProxyUrl', '', markNeedsSave)
+      copy.settings = settingsCopy
+    } else {
+      copy.settings = {}
+      markNeedsSave()
+    }
+  }
+  if (Object.hasOwn(copy, 'ui') && copy.ui !== undefined) {
+    if (isActualPlainObject(copy.ui)) {
+      const uiCopy = copyPlainWithoutReservedKeys(copy.ui, markNeedsSave)
+      guardEncryptedStringSlot(uiCopy, 'browserKagiSessionLink', null, markNeedsSave)
+      copy.ui = uiCopy
+    } else {
+      copy.ui = {}
+      markNeedsSave()
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Shallow repaired copy enters existing domain normalizers.
+  return copy as LoadedProfileState
 }
 
 function readStoredGitHubCache(

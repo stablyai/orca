@@ -82,7 +82,7 @@ const SNAPSHOT_CONTENT_FIELDS: readonly (keyof RuntimeMobileSessionTabsSnapshot)
   SNAPSHOT_VERSION_BUMP_FIELD_ROLES
 ).flatMap(([field, role]) => (role === 'content' && isSnapshotFieldKey(field) ? [field] : []))
 
-function isVersionOnlySnapshotBump(
+export function isVersionOnlySnapshotBump(
   previous: RuntimeMobileSessionTabsSnapshot | undefined,
   next: RuntimeMobileSessionTabsSnapshot
 ): boolean {

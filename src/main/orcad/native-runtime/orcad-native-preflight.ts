@@ -62,8 +62,7 @@ export function runOrcadNativePreflightVerdict(
   const verdict = check()
 
   if (verdict.status === 'ok') {
-    // Clear stale degradation when this process probes successfully again.
-    // a cause, and status.get must not keep reporting a degradation that no longer holds.
+    // An earlier failed probe may have left a cause, which status.get would keep reporting.
     setRuntimeTerminalUnavailableCause(null)
     return 'ok'
   }
@@ -82,9 +81,7 @@ export function runOrcadNativePreflightVerdict(
     return 'blocked'
   }
 
-  // Spawn faults permit other RPCs; inconclusive probes cannot justify refusing startup.
-  // host can still serve around; the second established nothing, and refusing to boot on
-  // an inconclusive probe would take down hosts that work.
+  // Start anyway: the rest of the server works without terminals, and an inconclusive probe proves no fault.
   warn(`orcad: ${formatNodePtyPreconditionReport(verdict, message)}`)
   return verdict.status
 }

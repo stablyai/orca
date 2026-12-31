@@ -7,12 +7,8 @@ import { isWorkspaceLinkedItemSourceContextMatch } from '#shared/workspace-attac
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 
-export const NullableWorkspaceLinkedItemSchema = lazyZodSchema(() =>
-  WorkspaceLinkedItemSchema.nullable()
-)
-export const NullableTaskSourceContextSchema = lazyZodSchema(() =>
-  TaskSourceContextSchema.nullable()
-)
+const NullableWorkspaceLinkedItemSchema = lazyZodSchema(() => WorkspaceLinkedItemSchema.nullable())
+const NullableTaskSourceContextSchema = lazyZodSchema(() => TaskSourceContextSchema.nullable())
 
 export function normalizeLinkedWorkItemFields<
   T extends {

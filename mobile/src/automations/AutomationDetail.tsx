@@ -13,7 +13,7 @@ import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { ListRow } from '../components/list/ListGroup'
 import type { AutomationHeaderBar } from './AutomationControls'
 import { automationNextRunShortLabel } from './automation-next-run-label'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../components/sheets/SheetPrimaryButton'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -115,20 +115,30 @@ export function AutomationDetail(props: {
           valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />
-        <ListRow
-          title={t('automations.mobile.project', 'Project')}
-          value={props.projectName ?? setup?.label ?? unavailable}
-          {...drill('where')}
-        />
-        <ListRow
-          title={t('automations.mobile.workspace', 'Workspace')}
-          value={
-            automation.workspaceMode === 'existing'
-              ? workspace?.displayName || unavailable
-              : t('automations.mobile.newEachRun', 'New each run')
-          }
-          {...drill('where')}
-        />
+        {automation.bot ? (
+          <ListRow
+            title={t('newWorkspace.launcher.bot', 'Bot')}
+            value={props.row.botName === null ? unavailable : props.row.botName}
+            {...drill('where')}
+          />
+        ) : (
+          <>
+            <ListRow
+              title={t('automations.mobile.project', 'Project')}
+              value={props.projectName ?? setup?.label ?? unavailable}
+              {...drill('where')}
+            />
+            <ListRow
+              title={t('automations.mobile.workspace', 'Workspace')}
+              value={
+                automation.workspaceMode === 'existing'
+                  ? workspace?.displayName || unavailable
+                  : t('automations.mobile.newEachRun', 'New each run')
+              }
+              {...drill('where')}
+            />
+          </>
+        )}
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>
         <ListRow
@@ -229,6 +239,7 @@ function AutomationDetailMenu(props: DetailMenuActions & { name: string }) {
     </>
   )
 }
+asNavBarButton(AutomationDetailMenu)
 
 /** Run now, the detail's one action, in the bar at the foot of the screen. */
 export function AutomationRunNowBar(props: { disabled: boolean; onRun: () => Promise<boolean> }) {

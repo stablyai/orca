@@ -181,7 +181,8 @@ export function retryFailedWorktreeRemoval(
       // Whoever forces this retry decides; without a choice the first request's protection stays.
       keepCompanionChanges:
         force === undefined ? original.keepCompanionChanges : keepCompanionChanges,
-      deleteBranch: deleteBranch ?? original.deleteBranch
+      deleteBranch: deleteBranch ?? original.deleteBranch,
+      requestedAt: Date.now()
     }
     const settlement = addPendingRemoval(record)
     const job = jobFor(record)

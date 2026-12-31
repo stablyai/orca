@@ -60,6 +60,7 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
 
   'orchestration inbox': async ({ flags, client, json }) => {
     const full = flags.has('full')
+    const id = getPresentStringFlag(flags, 'id')
     const run = getPresentStringFlag(flags, 'run')
     const pendingQuestions = flags.has('pending-questions')
     const terminalFlag = getPresentStringFlag(flags, 'terminal')
@@ -67,11 +68,18 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
       ? await resolveRecipientReference(client, terminalFlag, { flag: '--terminal' })
       : undefined
     const result = await client.call('orchestration.inbox', {
+      ...(id ? { id } : {}),
       limit: getOptionalPositiveIntegerValueFlag(flags, 'limit'),
       terminal,
       run,
       ...(pendingQuestions ? { pendingQuestions } : {})
     })
+    if (id && result.result.messages.some((message) => message.id !== id)) {
+      throw new RuntimeClientError(
+        'incompatible_runtime',
+        'This server ignores --id. Update Orca on it.'
+      )
+    }
     // Why: a server older than v1.4.257 (reachable via --environment) drops `run` and returns every Run's mail.
     if (run && result.result.messages.some((message) => message.run_id !== run)) {
       throw new RuntimeClientError(
@@ -135,16 +143,27 @@ function isShortId(value: unknown): boolean {
   return typeof value === 'string' && value.length <= 64
 }
 
-// inbox is history, not delivery: rows preview the body and keep only payload ids; check and --full print it whole.
+// inbox is history, not delivery: rows preview the body and keep of the payload only its ids, a report's
+// outcome and a question's options; check and --full print it whole.
 function inboxRowView(view: MessageView): MessageView {
   const { body, payload, ...rest } = view
-  const ids =
+  const kept =
     payload && typeof payload === 'object'
-      ? Object.entries(payload).filter(
-          ([key, value]) =>
-            /Ids?$/.test(key) &&
-            (isShortId(value) || (Array.isArray(value) && value.every(isShortId)))
-        )
+      ? Object.entries(payload).flatMap(([key, value]) => {
+          if (
+            key === 'options' &&
+            view.type === 'question' &&
+            Array.isArray(value) &&
+            value.length
+          ) {
+            const words = value.map((option) =>
+              previewBody(typeof option === 'string' ? option : JSON.stringify(option))
+            )
+            return [[key, words]]
+          }
+          const short = isShortId(value) || (Array.isArray(value) && value.every(isShortId))
+          return short && (/Ids?$/.test(key) || key === 'outcome') ? [[key, value]] : []
+        })
       : []
   return {
     ...rest,
@@ -153,7 +172,7 @@ function inboxRowView(view: MessageView): MessageView {
           body: previewBody(body)
         }
       : {}),
-    ...(ids.length ? { payload: Object.fromEntries(ids) } : {})
+    ...(kept.length ? { payload: Object.fromEntries(kept) } : {})
   }
 }
 

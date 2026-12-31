@@ -133,7 +133,7 @@ export function restoreKeptHostServer(targetId: string): SshConnectionState {
 }
 
 /** Publish the host connected with this status. */
-export function publishKeptHostServer(
+function publishKeptHostServer(
   targetId: string,
   managedServer: SshManagedServerStatus
 ): SshConnectionState {

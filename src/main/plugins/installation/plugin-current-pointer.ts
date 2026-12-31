@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { writePluginFileAtomically } from './plugin-atomic-file-write'
 
 export const PLUGIN_CURRENT_POINTER_FILENAME = 'current'
-export const PLUGIN_CURRENT_POINTER_MAX_BYTES = 128
+const PLUGIN_CURRENT_POINTER_MAX_BYTES = 128
 
 const PLUGIN_ROLLED_BACK_FROM_FILENAME = '.rolled-back-from'
 

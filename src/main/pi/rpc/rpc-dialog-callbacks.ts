@@ -27,8 +27,8 @@ const DECORATION = new Set([
 ])
 /** App dialog caps stay at half the daemon's (64 dialogs / 4 MiB) so an open dialog is never evicted behind the UI. */
 export const PI_RPC_MAX_DIALOG_BYTES = 512 * 1024
-export const PI_RPC_MAX_PENDING_DIALOGS = 32
-export const PI_RPC_MAX_PENDING_DIALOG_BYTES = 512 * 1024
+const PI_RPC_MAX_PENDING_DIALOGS = 32
+const PI_RPC_MAX_PENDING_DIALOG_BYTES = 512 * 1024
 
 export class PiRpcDialogCallbacks {
   private readonly pending = new Map<string, Callback>()

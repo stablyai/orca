@@ -23,6 +23,7 @@ import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useTitleLine } from '../theme/use-title-line'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { HostProfile } from '../host-catalog/host-profile'
 import { useHostDisplay } from '../host-descriptors/use-host-display'
@@ -152,6 +153,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const titleLine = useTitleLine()
   const { row } = props
   const { agent } = row.entry
   const desktop = useHostDisplay(props.host).title
@@ -240,6 +242,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             <View
               style={[
                 homeListStyles.status,
+                titleLine,
                 row.stale && homeListStyles.rowDisabled,
                 lone && styles.statusLone
               ]}

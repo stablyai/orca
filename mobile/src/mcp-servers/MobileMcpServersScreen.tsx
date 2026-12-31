@@ -70,6 +70,10 @@ export function MobileMcpServersScreen() {
     applyServer: data.applyServer,
     applyAgentFiles: data.applyAgentFiles,
     showToast: showActionToast,
+    showFailure: useCallback(
+      (text) => void showToast({ message: text, failure: true }),
+      [showToast]
+    ),
     t
   })
   const pager = useOptionPager<'server'>()
@@ -218,6 +222,7 @@ export function MobileMcpServersScreen() {
             list={data.list}
             agents={data.agents}
             agentsFailed={data.agentsFailed}
+            onRetryAgents={data.agentsReading ? null : data.retryAgents}
             workspaceNames={workspaceNames}
             online={online}
             banner={banner}
@@ -341,7 +346,7 @@ export function MobileMcpServersScreen() {
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  page: { flex: 1, backgroundColor: colors.sheetSurface },
+  page: { flex: 1, backgroundColor: colors.panelPage },
   // Out to the sheet's edges, so its pages slide the full width.
   sheet: { flex: 1, marginHorizontal: -layout.groupInset },
   scroll: { flex: 1 }

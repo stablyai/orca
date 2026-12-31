@@ -31,6 +31,9 @@ export type BotHostEntry = {
   threadReplies: boolean
   // Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say.
   webhooks: boolean | undefined
+  // Whether the host's Orca Cloud sends events of Teams; undefined until it answered the host, from an older
+  // host, and for a kept list.
+  teamsEvents: boolean | undefined
   // Whether Orca Cloud refused the host's sign-in, so nothing reaches its bots until it signs in again.
   connectorNeedsSignIn: boolean
   // The host's link to Orca Cloud as its bots.list says it; undefined from an older host, or without Orca Cloud.
@@ -60,6 +63,7 @@ export function emptyBotHostEntry(state: BotHostState): BotHostEntry {
     firstReadEnded: false,
     threadReplies: false,
     webhooks: undefined,
+    teamsEvents: undefined,
     connectorNeedsSignIn: false,
     connectorStatus: undefined,
     workIntro: undefined,
@@ -115,6 +119,7 @@ export function startingBotHostEntry(hostId: ExecutionHostId, state: BotHostStat
         firstReadEnded: false,
         threadReplies: kept.threadReplies,
         webhooks: kept.webhooks,
+        teamsEvents: undefined,
         connectorNeedsSignIn: kept.connectorNeedsSignIn,
         connectorStatus: kept.connectorStatus,
         workIntro: undefined,
@@ -155,6 +160,7 @@ export function botHostEntryFacts(entry: BotHostEntry): unknown[] {
     entry.firstReadEnded,
     entry.threadReplies,
     entry.webhooks,
+    entry.teamsEvents,
     entry.waits,
     entry.pairedServerAskBotIds,
     entry.needsYou,

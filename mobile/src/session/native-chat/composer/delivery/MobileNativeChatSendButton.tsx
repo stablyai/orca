@@ -124,7 +124,7 @@ export function MobileNativeChatSteerPreviewButton({
       }}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
     >
-      <Icon size={19} color={colors.bgBase} strokeWidth={2.4} />
+      <Icon size={19} color={colors.onAccent} strokeWidth={2.4} />
     </Pressable>
   )
 }

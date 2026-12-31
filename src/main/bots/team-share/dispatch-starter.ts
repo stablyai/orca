@@ -12,9 +12,9 @@ import { chatPersonOf, runStarter } from './chat-tab-person'
 /** The owner (`owner`), one teammate by account (`botHomeKey`: `account:<id>`), or a starter Orca
  *  cannot name (`no-one`): a worker chat with no Dispatch. A teammate of no agent here (their share
  *  gone) is no one in every Home. */
-export type DispatchStarter = string
+type DispatchStarter = string
 
-export type DispatchStarterSources = BotConversationActsForSources & {
+type DispatchStarterSources = BotConversationActsForSources & {
   parts: { records: Pick<TerminalRecordsPart, 'teammateOfTerminalHandle'> }
 }
 

@@ -7,6 +7,8 @@ import type {
   DiagnosticsStatusPayload
 } from '../../../../../preload/api/diagnostics/telemetry-api'
 import { Button } from '../../ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
@@ -109,6 +111,13 @@ export function PrivacyDiagnosticBundleControls({
   }
 
   if (bundle) {
+    const sendDisabled = !previewOpened || uploading
+    const sendBlockedReason = previewOpened
+      ? undefined
+      : t(
+          'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
+          'Open the review file first.'
+        )
     return (
       <>
         <Button
@@ -123,25 +132,37 @@ export function PrivacyDiagnosticBundleControls({
             'Open review file'
           )}
         </Button>
-        <Button
-          size="sm"
-          title={
-            previewOpened
-              ? undefined
-              : t(
-                  'auto.components.settings.PrivacyDiagnosticBundleControls.d8be621237',
-                  'Open the review file first.'
-                )
-          }
-          disabled={!previewOpened || uploading}
-          onClick={() => void onUpload()}
-        >
-          <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
-          {t(
-            'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
-            'Send to support'
-          )}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/* Disabled buttons drop pointer events and focus, so the wrapper carries the tooltip. */}
+            <span
+              className={cn(
+                'inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
+                sendDisabled && 'cursor-not-allowed'
+              )}
+              tabIndex={sendBlockedReason ? 0 : undefined}
+              aria-disabled={sendDisabled || undefined}
+            >
+              <Button
+                size="sm"
+                aria-description={sendBlockedReason}
+                disabled={sendDisabled}
+                onClick={() => void onUpload()}
+              >
+                <ActionIcon busy={uploading} icon={<UploadCloud className="size-3.5" />} />
+                {t(
+                  'auto.components.settings.PrivacyDiagnosticBundleControls.aca2c8a367',
+                  'Send to support'
+                )}
+              </Button>
+            </span>
+          </TooltipTrigger>
+          {sendBlockedReason ? (
+            <TooltipContent side="bottom" sideOffset={4}>
+              {sendBlockedReason}
+            </TooltipContent>
+          ) : null}
+        </Tooltip>
         <Button variant="ghost" size="sm" disabled={discarding} onClick={() => void onDiscard()}>
           <ActionIcon busy={discarding} icon={<X className="size-3.5" />} />
           {t('auto.components.settings.PrivacyDiagnosticBundleControls.a5acaffdb6', 'Discard')}

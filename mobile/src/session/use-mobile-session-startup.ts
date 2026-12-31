@@ -21,7 +21,6 @@ export function useMobileSessionStartup(
     | 'gestureQueues'
     | 'selection'
     | 'liveInput'
-    | 'deferredActions'
     | 'feedback'
     | 'subscriptions'
     | 'terminalList'
@@ -44,8 +43,6 @@ export function useMobileSessionStartup(
   const { readLastSessionTabs, watchLastSessionTabs, ensureSessionTabs } = scope.tabReconciliation
   const { setMarkdownDocs, setFileDocs } = scope.documents
   const { terminalGestureInputQueuesRef, terminalGestureInputInFlightRef } = scope.gestureQueues
-  const { sessionTabActionSheetKeyboardHideSubRef, sessionTabActionSheetRequestSeqRef } =
-    scope.deferredActions
   const { initializedHandlesRef, terminalDiagnosticsRef } = scope.streams
   const { terminalResume, clearTerminalCache } = scope.subscriptions
   const {
@@ -62,9 +59,6 @@ export function useMobileSessionStartup(
   const { fetchTerminals } = scope.terminalList
   useEffect(() => {
     // Reset reused-route state so the next workspace cannot inherit stale UI or snapshot gates.
-    sessionTabActionSheetRequestSeqRef.current += 1
-    sessionTabActionSheetKeyboardHideSubRef.current?.remove()
-    sessionTabActionSheetKeyboardHideSubRef.current = null
     clearTerminalCache()
     setSplitTerminalHandles(null)
     terminalPaneViewportsRef.current.clear()
@@ -113,8 +107,6 @@ export function useMobileSessionStartup(
     return () => {
       stopLateTabs?.()
       tabSwitchSeqRef.current += 1
-      sessionTabActionSheetRequestSeqRef.current += 1
-      sessionTabActionSheetKeyboardHideSubRef.current?.remove()
       clearPendingLiveInputCommit()
       clearDelayedActionTimers()
     }
