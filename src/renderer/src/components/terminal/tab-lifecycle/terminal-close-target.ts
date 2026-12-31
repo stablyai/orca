@@ -8,7 +8,7 @@ export type PrecomputedTerminalCloseState = {
   nextTerminalTabId: string | null
 }
 
-export type TerminalCloseTarget = {
+type TerminalCloseTarget = {
   worktreeId: string
   terminalTabId: string
 }

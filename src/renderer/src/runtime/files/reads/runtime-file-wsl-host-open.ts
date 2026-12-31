@@ -66,7 +66,7 @@ export function showWslHostFileOpenFailedToast(error: unknown, name: string): vo
 }
 
 /** The Start offer for a refused open, the same one the stopped terminal and chat cards make. */
-export function wslHostFileOpenToastAction(
+function wslHostFileOpenToastAction(
   error: unknown
 ): { label: string; onClick: () => void } | undefined {
   if (!(error instanceof WslHostFileOpenStoppedError)) {

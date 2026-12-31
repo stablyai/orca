@@ -11,8 +11,8 @@ vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
 )
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
 
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { buildOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { ensureJournalTextTailTable } from '../../../native-chat/agent-session-journal/database/journal-text-tail-schema'

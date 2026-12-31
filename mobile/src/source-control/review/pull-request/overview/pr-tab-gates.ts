@@ -1,17 +1,14 @@
-import { isCompletePRCheckOwner } from '../../../../../../src/shared/github/checks/complete-pr-check-owner'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../../../src/shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../../../../src/shared/gitlab/gitlab-types'
-import { groupPRComments } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
+import { groupPRComments } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
 import { checkNeedsAction, checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
@@ -55,11 +52,9 @@ export function buildPrGateRows(input: GateInput, t: Translate): PrGateRow[] {
           input.pr,
           input.gitlabApprovalState ?? null,
           input.gitlabReviewers ?? null,
-          details,
-          detailsLoading,
           t
         )
-      : approvalsGate(input.pr, details, detailsLoading, t),
+      : approvalsGate(input.pr, details, t),
     buildPrConflictsGate(input.pr, details?.item.baseRefName ?? null, provider, t)
   ]
 }
@@ -238,12 +233,7 @@ function threadsGate(
 }
 
 // GitHub does not report the required approval count, so the row counts approvals and lets reviewDecision decide the tone.
-function approvalsGate(
-  pr: PRInfo,
-  details: GitHubWorkItemDetails | null,
-  detailsLoading: boolean,
-  t: Translate
-): PrGateRow {
+function approvalsGate(pr: PRInfo, details: GitHubWorkItemDetails | null, t: Translate): PrGateRow {
   const base = { key: 'approvals', target: 'reviewers' } as const
   const decision = details?.item.reviewDecision ?? pr.reviewDecision ?? null
   const reviews = details?.item.latestReviews ?? []
@@ -285,17 +275,17 @@ function approvalsGate(
   }
   const title =
     approved.length === 0
-      ? t('pullRequest.gates.noApprovals', 'No approvals yet')
+      ? decision === 'APPROVED'
+        ? t('pullRequest.reviewersSection.approved', 'Approved')
+        : t('pullRequest.gates.noApprovals', 'No approvals yet')
       : approved.length === 1
         ? t('pullRequest.gates.approvals_one', '{{count}} approval', { count: approved.length })
         : t('pullRequest.gates.approvals_other', '{{count}} approvals', { count: approved.length })
   const tone: PrGateTone =
-    !details && detailsLoading
-      ? 'loading'
-      : decision === 'REVIEW_REQUIRED' || requested.length > 0
-        ? 'waiting'
-        : approved.length > 0 || decision === 'APPROVED'
-          ? 'passed'
-          : 'idle'
+    decision === 'REVIEW_REQUIRED' || requested.length > 0
+      ? 'waiting'
+      : approved.length > 0 || decision === 'APPROVED'
+        ? 'passed'
+        : 'idle'
   return { ...base, tone, title, subtitle: parts.length > 0 ? parts.join(' · ') : null }
 }

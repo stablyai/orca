@@ -2,7 +2,7 @@ import {
   abortSignalReason,
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import type {
   JournalDomainHistoryFrame,
   JournalDomainHistoryRequest,
@@ -34,7 +34,7 @@ type ReaderDispatch = (
 ) => Promise<JournalSqlReaderResult>
 
 /** Point reads with main-thread side effects or writer backfill loops stay uncoalesced. */
-export function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
+function isCoalescablePointRead(operation: JournalSqlPointRead['operation']): boolean {
   return (
     operation.kind !== 'codex-replies' &&
     operation.kind !== 'conversation-outline' &&
@@ -69,8 +69,15 @@ export class JournalSqlReaderCoalescing {
     if (operation.kind === 'point' && !isCoalescablePointRead(operation.request.operation)) {
       return dispatch(operation, { signal })
     }
+    // The first caller labels the shared read. Its name cannot affect the answer.
+    const key =
+      operation.kind === 'point' && operation.request.operation.kind === 'operation-window'
+        ? JSON.stringify(operation, (name, value: unknown) =>
+            name === 'caller' ? undefined : value
+          )
+        : JSON.stringify(operation)
     return this.request(
-      JSON.stringify(operation),
+      key,
       (readSignal, onPosted) => dispatch(operation, { signal: readSignal, onPosted }),
       signal
     )

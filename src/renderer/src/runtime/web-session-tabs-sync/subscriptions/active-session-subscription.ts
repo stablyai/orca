@@ -1,3 +1,4 @@
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isRuntimeSubscriptionReplayResponse } from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
@@ -297,10 +298,12 @@ export function installActiveSessionTabsSubscription({
       onUnsubscribeError: streamEvents.warnSessionTabsUnsubscribeFailed
     })
   ])
+  const releaseView = holdPairedTeammateView(activeWorktreeId)
   return Object.assign(
     () => {
       seeder.dispose()
       parking()
+      releaseView?.()
     },
     {
       restartEnded: () => parking.restartEnded(),

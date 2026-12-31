@@ -29,7 +29,7 @@ import {
   type WorkspaceOrigin
 } from './workspace-details-model'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
-import type { WorkspaceAttachmentLabelFormats } from '../../../../src/shared/workspace-attachments/workspace-attachments'
+import type { WorkspaceAttachmentLabelFormats } from '#shared/workspace-attachments/workspace-attachments'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 

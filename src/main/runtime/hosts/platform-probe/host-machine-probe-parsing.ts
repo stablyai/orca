@@ -87,7 +87,7 @@ export function parseWindowsComputerSystem(stdout: string): HostMachine | null {
   }
 }
 
-export type LinuxDmiFields = {
+type LinuxDmiFields = {
   chassisType: string | null
   productName: string | null
   productFamily: string | null

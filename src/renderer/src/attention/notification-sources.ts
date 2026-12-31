@@ -5,7 +5,7 @@ import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-settin
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 
-export type NotificationSourceCatalog = Pick<
+type NotificationSourceCatalog = Pick<
   AppState,
   'sshTargetLabels' | 'sshConnectionStates' | 'settings' | 'runtimeEnvironments'
 > & { runtimeStatusByEnvironmentId: RuntimeStatuses }

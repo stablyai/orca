@@ -8,7 +8,7 @@ import { hookLaneCanAnnouncePaneTurnEnd } from './agent-hook-completion-notifica
 import { hookTurnEndEvidence } from './agent-hook-turn-end-capability'
 
 /** Resolve hook authority for this agent’s end: identified announces via hooks, ambiguous retains title fallback. Title-only spins or quitting after an identified end do not end another hook turn. */
-export function hookLaneTurnEndEvidence(
+function hookLaneTurnEndEvidence(
   paneKey: string,
   ptyId: string | null | undefined,
   agent: TerminalAgent | null

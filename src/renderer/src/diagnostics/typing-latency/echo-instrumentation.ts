@@ -22,7 +22,7 @@ import type { ProbePane } from './pane-target'
 
 type Disposable = { dispose: () => void }
 
-export type PreventedKeystrokeDiscard = 'pending' | 'counted-unmatched' | null
+type PreventedKeystrokeDiscard = 'pending' | 'counted-unmatched' | null
 
 export type InstrumentedPane = {
   pane: ProbePane | null
