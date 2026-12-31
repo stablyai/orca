@@ -10,7 +10,6 @@ import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-
 type Listener = { receive(event: HostedEvent): unknown; lost(): void }
 const listeners = new Map<string, Listener>()
 let current: BackendPortRpc | undefined
-
 const changes = new Set<() => void>()
 export const hostedBrowserAvailability = {
   ready: () => !!current,
@@ -57,9 +56,7 @@ export function hostedBrowserDisconnected(control: BackendPortRpc): void {
   changes.forEach((wake) => wake())
   const previous = [...listeners.values()]
   listeners.clear()
-  for (const listener of previous) {
-    listener.lost()
-  }
+  previous.forEach((listener) => listener.lost())
 }
 
 export function hostedBrowserReady(control: BackendPortRpc): void {

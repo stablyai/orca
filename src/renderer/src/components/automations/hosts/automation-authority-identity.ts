@@ -1,5 +1,6 @@
 /** Read live pairing revisions/repo tables at use time; cached values can fence against a re-paired authority or a project that moved hosts. */
 
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { Repo } from '#shared/repository/repo-types'
 import type { LegacyAutomationPartitionContext } from '#shared/automations/ownership/automation-legacy-list-partition'
 import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
@@ -71,11 +72,11 @@ export function automationAuthorityPartitionContext(
   }
 }
 
-/** Read the saved runtime revision afresh to observe re-pairing; unknown environments return -1, which cannot match a real revision. */
+/** Read the saved runtime revision afresh to observe re-pairing, or a shared bot's host's, which is never saved; unknown environments return -1, which cannot match a real revision. */
 export function automationRuntimePairingRevision(
   environments: readonly { id: string; createdAt: number; pairingRevision?: number }[],
   environmentId: string
 ): number {
   const environment = environments.find((candidate) => candidate.id === environmentId)
-  return environment ? (environment.pairingRevision ?? environment.createdAt) : -1
+  return listedRuntimeEnvironmentRevision(environment, environmentId) ?? -1
 }

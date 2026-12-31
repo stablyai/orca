@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { View, BackHandler, Text } from 'react-native'
+import { StyleSheet, View, BackHandler, Text } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter } from 'expo-router'
 import { ChevronLeft, Laptop } from 'lucide-react-native'
@@ -9,7 +9,7 @@ import {
   resolvePairConfirmRouteState,
   type PairConfirmRouteState
 } from '../src/pairing/pair-confirm-state'
-import { radii, spacing, typography } from '../src/theme/mobile-theme'
+import { radii, spacing, typography, type } from '../src/theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { MobileStateView } from '../src/components/feedback/MobileStateView'
@@ -199,10 +199,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.lg
   },
   identityCard: {
-    backgroundColor: colors.bgPanel,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
-    borderWidth: 1,
+    backgroundColor: colors.translucentFill,
+    borderRadius: radii.group,
     overflow: 'hidden'
   },
   identityRow: {
@@ -210,17 +208,15 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.md,
-    paddingHorizontal: spacing.md,
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
   identityRowSeparated: {
     borderTopColor: colors.separator,
-    borderTopWidth: 1
+    borderTopWidth: StyleSheet.hairlineWidth
   },
-  identityLabel: {
-    color: colors.textSecondary,
-    fontSize: typography.metaSize
-  },
+  identityLabel: { ...type.rowSubtitle, color: colors.textSecondary },
   identityValue: {
     color: colors.textPrimary,
     flexShrink: 1,

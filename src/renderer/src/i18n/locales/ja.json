@@ -2340,6 +2340,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}} のチェックアウトを表示",
+      "thisComputer": "このコンピュータ",
+      "machineCheckoutCount": "{{name}}（{{count}}）",
+      "moreMachines": "ほか {{count}} 台",
+      "checkoutsOnMachines": "チェックアウト {{count}} 件: {{machines}}",
       "scripts": "スクリプト",
       "overviewDescription": "プロジェクトを選択して、リポジトリ、シークレット、フック、ワークスペースの既定値を編集します。"
     },
@@ -2590,19 +2594,6 @@
           "repack": "repack",
           "maintenance": "メンテナンス",
           "disk": "ディスク"
-        }
-      },
-      "macTerminalHostIdentity": {
-        "title": "ターミナルのローカルネットワーク接続を維持",
-        "description": "Orca のアップデートやクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなるのを防ぎます。",
-        "copy": "オフの場合、Orca のアップデートやターミナルサービスのクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなることがあります（「No route to host」）。オン・オフの変更は、ターミナルサービスを再起動すると適用されます。再起動すると実行中のセッションは終了します。Orca を終了するだけでは適用されません。",
-        "restartBanner": "変更を適用するには、ターミナルサービスを再起動してください。実行中のセッションは終了します。",
-        "restart": "ターミナルを再起動",
-        "kw": {
-          "localNetwork": "ローカルネットワーク",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "ターミナル"
         }
       },
       "unifiedSidebar": {
@@ -5380,7 +5371,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub はまだこの PR のマージステータスを計算中です",
+              "a80132573b": "GitHub はこの PR をマージできるか確認しています。再確認するには更新してください。",
               "f958920f3a": "確認中",
               "9bd983ce8f": "GitHub によると、この PR はマージ可能ですが、チェックはまだ実行中です",
               "4e2507176b": "保留中のチェック",
@@ -22487,6 +22478,7 @@
         "waitForBackgroundTasks": "バックグラウンドタスクが終わるまでお待ちください。",
         "messagesUnsettled": "以前に送信したメッセージはまだ確認されていません。",
         "settleEarlierMessage": "以前のメッセージが届くまで待つか、再試行してください。",
+        "botPaused": "このボットは一時停止中です。",
         "queueTooLarge": "キューで待機中のテキストが多すぎます。",
         "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
@@ -23369,6 +23361,8 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
+        "reportedFor": "{{model}} について最後に報告された使用量",
+        "unknownModel": "最後に報告された使用量（モデル不明）",
         "onDemand": "必要時に読み込み・使用量に含まず",
         "categories": {
           "systemPrompt": "システムプロンプト",
@@ -24375,7 +24369,8 @@
         "rewindStays": "Slack にすでにあるメッセージはそのまま残ります。",
         "switch": "このチャットを Slack に投稿",
         "tooltipOff": "あなたのメッセージは Orca 内にとどまります",
-        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます"
+        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。"
       },
       "typedBy": {
         "anotherComputer": "別のコンピュータ",
@@ -24780,6 +24775,14 @@
       "movedProjectChat": {
         "text": "このプロジェクトは {{distro}} ホストに移動したため、新規チャットはそこで開始されます。",
         "open": "そこで新規チャット"
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} をインストール中",
+        "terminal": "ターミナルでインストールします。",
+        "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+        "website": "{{agent}} のウェブサイトを開きます。",
+        "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+        "checkCommand": "設定 › Agent の「コマンド」を確認してください"
       }
     },
     "tab": {
@@ -37706,6 +37709,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "送信するには、元のコンピュータでのチャットに戻るか、bot へのメンションを削除してください。",
     "searchingFor": "「{{query}}」を検索中…",
     "chatWith": "{{name}} とチャット",
     "messageContact": "{{name}} にメッセージ",
@@ -37843,10 +37847,20 @@
     "description": "同じホスト上のワークスペースを選択してください。"
   },
   "pullRequestSidebar": {
+    "changes": "変更点",
     "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChanges": "変更されたファイルを読み込めませんでした",
     "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChangedFiles": "変更されたファイルを読み込み中",
     "loadingChecks": "チェックを読み込み中",
+    "noChangedFiles": "変更されたファイルはありません",
     "noChecksYet": "チェックはまだありません",
-    "openOnProvider": "{{provider}} で開く"
+    "openOnProvider": "{{provider}} で開く",
+    "retry": "再試行",
+    "statusChangeFailed": "ステータスを変更できませんでした",
+    "statusRefreshFailed": "ステータスを更新できませんでした",
+    "writePermissionDenied": "この {{review}} を変更する権限がありません。",
+    "writeUnreachable": "{{host}} に接続できません。",
+    "writeFailureDetails": "詳細"
   }
 }

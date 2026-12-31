@@ -22,7 +22,7 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from '../hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
-export type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
+type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
@@ -116,6 +116,28 @@ async function syncGroupSeats(
       host.queued.refresh(id)
     }
   }
+}
+
+/** Only the bot's group seats: a Home pick saves the bot's launch but leaves its other chats alone. */
+export function syncBotGroupSeats(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  committed: Pick<Bot, 'agent' | 'launch'>,
+  previousSetup: Pick<Bot, 'agent' | 'launch'>,
+  changedBy: AgentSessionChangeOrigin
+): Promise<void> {
+  return runKeyedSerializedOperation(launchSyncQueues, botId, async () => {
+    try {
+      const host = await requireStructuredHost(runtime).catch(() => null)
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
+      if (!host || bot?.agent !== committed.agent) {
+        return
+      }
+      await syncGroupSeats(runtime, host, botId, committed, previousSetup, changedBy)
+    } catch (error: unknown) {
+      console.warn("[bots] could not propagate a Home pick to bot's group seats", botId, error)
+    }
+  })
 }
 
 export function syncBotLaunchOptions(

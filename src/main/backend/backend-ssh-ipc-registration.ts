@@ -13,20 +13,24 @@ import { serverSubscriptionControls } from '../ipc/runtime-environments/subscrip
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { BackendDocumentDelivery, serverStreamEndpoint } from './backend-document-delivery'
+import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { SSH_TERMINAL_INPUT, SSH_TERMINAL_OUTPUT } from '#shared/backend/backend-ssh-ipc-channels'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   openServerSubscription,
   serverSubscriptionDependencies
 } from '../ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers'
-
 import { BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
 import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
 import { registerSshBrowseHandler } from '../ipc/ssh/ssh-browse'
-import { installSshBridgeBeforeReady } from '../ipc/ssh/ssh-connect-flow'
+import {
+  installSshBridgeBeforeReady,
+  registerSshTerminalHandlers
+} from '../ipc/ssh/ssh-connect-flow'
 import { submitCredential } from '../ipc/ssh/ssh-passphrase'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
 import { setNodeDistMirrorSettingReader } from '../node-runtime/node-dist-mirror-setting'
@@ -52,6 +56,7 @@ type BackendSshOptions = Pick<
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
   placementHost: PlacementHost
+  pages: BackendDocumentSenderLifecycle
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
   awaitAfterProfileSave: (pending: Promise<void>) => void
@@ -104,6 +109,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       if (!hasDocument()) {
         return false
       }
+      if (process.parentPort && SSH_TERMINAL_OUTPUT.some((c) => c === channel)) {
+        options.pages.broadcast(channel, [payload])
+        return true
+      }
       void sendBackendHostPush(hostSend, null, channel, [payload])
       return true
     },
@@ -147,6 +156,11 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     beforeReady: () => installSshBridgeBeforeReady(store, runtime)
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
+  registerSshTerminalHandlers(
+    registrar,
+    runtime,
+    process.parentPort ? (id) => options.pages.fullDelivery(id) : undefined
+  )
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
   registrar.handle(
     'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -215,7 +229,9 @@ export function withServerStreams(
   pages: BackendDocumentSenderLifecycle,
   runtime: OrcaRuntimeService,
   store: Store,
-  callHost: BackendSshOptions['callHost']
+  callHost: BackendSshOptions['callHost'],
+  coreIpcHost: Pick<BackendCoreIpcHost, 'notify'>,
+  feedSpeech: (sender: Electron.WebContents, args: unknown[]) => void
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
@@ -244,8 +260,18 @@ export function withServerStreams(
       pages.retire(binding)
     },
     onStream(binding, frame) {
-      if (frame.t === 'receipt') {
+      if (frame.t === 'ssh') {
+        const channel = SSH_TERMINAL_INPUT.find((c) => c === frame.c)
+        if (channel && binding.trust === 'full' && pages.delivery(binding)) {
+          coreIpcHost.notify({ channel, args: [frame.p], senderId: binding.webContentsId })
+        }
+      } else if (frame.t === 'receipt') {
         pages.delivery(binding)?.confirm(frame.p)
+      } else if (frame.t === 'speech') {
+        const sender = pages.deviceSender(binding)
+        if (sender && Array.isArray(frame.p)) {
+          feedSpeech(sender, frame.p)
+        }
       } else if (
         frame.c === 'terminalPreview:serverFrame' ||
         frame.c === 'terminalPreview:serverClose'

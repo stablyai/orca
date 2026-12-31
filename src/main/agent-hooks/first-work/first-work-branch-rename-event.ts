@@ -7,6 +7,8 @@ export type FirstWorkBranchRenameEvent = {
   /** Untrusted agent echo; use only as a fallback. */
   worktreeId: string | undefined
   tabId: string | undefined
+  /** The folder a chat is held to, wherever its tab is. */
+  launchDirectory?: string
   state: string
   prompt: string | undefined
   assistantMessage: string | undefined

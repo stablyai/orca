@@ -6,11 +6,11 @@ import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import type * as schema from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { track } from './client'
 
-export const RESET_CONTINUE_HELD_MS = 10 * 60_000
+const RESET_CONTINUE_HELD_MS = 10 * 60_000
 export type ResetContinueGate = 'sent' | 'ended' | schema.ResetContinueHeldReason
 type Gate = ResetContinueGate | (() => ResetContinueGate)
 
-export const bucketResetContinueMs = (ms: number): schema.ResetContinueBucket =>
+const bucketResetContinueMs = (ms: number): schema.ResetContinueBucket =>
   !Number.isFinite(ms) || ms < 60_000
     ? '<1m'
     : ms < 180_000
