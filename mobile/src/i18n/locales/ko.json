@@ -6232,6 +6232,7 @@
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
       "done": "완료",
+      "reset": "재설정",
       "repositories": "저장소",
       "sort": "정렬",
       "project": "프로젝트",

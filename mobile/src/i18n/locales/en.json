@@ -6604,6 +6604,7 @@
       "orderBy": "Order by",
       "title": "Filter & display",
       "done": "Done",
+      "reset": "Reset",
       "repositories": "Repositories",
       "sort": "Sort",
       "project": "Project",
