@@ -92,17 +92,22 @@ export function readActionRecipeInputValue(
 export function readActionRecipeInputValues(
   config: SourceControlAiSettings
 ): Record<SourceControlActionId, ActionRecipeDraftValue> {
-  const read = (id: SourceControlActionId) => readActionRecipeInputValue(config, id)
-  return {
-    commitMessage: read('commitMessage'),
-    pullRequest: read('pullRequest'),
-    branchName: read('branchName'),
-    fixCommitFailure: read('fixCommitFailure'),
-    fixPushFailure: read('fixPushFailure'),
-    fixChecks: read('fixChecks'),
-    resolveConflicts: read('resolveConflicts'),
-    resolveComments: read('resolveComments')
-  }
+  return Object.fromEntries(
+    SOURCE_CONTROL_ACTION_IDS.map((actionId) => [
+      actionId,
+      readActionRecipeInputValue(config, actionId)
+    ])
+  ) as Record<SourceControlActionId, ActionRecipeDraftValue>
+}
+
+/** The model menu passes '' for arguments that were never saved. */
+export function isSameActionRecipeDraft(
+  left: ActionRecipeDraftValue,
+  right: ActionRecipeDraftValue
+): boolean {
+  const serialize = (value: ActionRecipeDraftValue): string =>
+    JSON.stringify({ ...value, agentArgs: value.agentArgs ?? '' })
+  return serialize(left) === serialize(right)
 }
 
 export function serializeActionRecipeInputValues(
