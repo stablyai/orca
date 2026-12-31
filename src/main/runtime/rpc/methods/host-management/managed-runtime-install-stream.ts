@@ -18,23 +18,56 @@ type ManagedRuntimeInstallChoice = {
 
 const RUNNING_PHASES = new Set(['downloading', 'extracting', 'verifying', 'removing'])
 
+export function managedRuntimeSubscriptionId(
+  connectionId: string | undefined,
+  agent: string,
+  requestId?: string
+): string {
+  const frame = requestId ? `:${requestId}` : ''
+  return `managedRuntime:${connectionId ?? 'local'}:${agent}${frame}`
+}
+
 export async function streamManagedRuntimeInstall(
   agent: string,
   ctx: RpcContext,
-  emit: (state: ManagedRuntimeInstallState) => void,
+  emit: (frame: ManagedRuntimeInstallState | { type: 'end' }) => void,
   choice: ManagedRuntimeInstallChoice
 ): Promise<void> {
-  let installation = await choice.selected()
-  // A failed first read fails the subscribe; a later one keeps the client's last snapshot.
-  const first = await installation.status()
-  let shown = first.revision
-  const frame = ctx.requestId ? `:${ctx.requestId}` : ''
-  const subscriptionId = `managedRuntime:${ctx.connectionId ?? 'local'}:${agent}${frame}`
+  const subscriptionId = managedRuntimeSubscriptionId(ctx.connectionId, agent, ctx.requestId)
   let dispose = (): void => {}
-  const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => dispose())
+  let endOnRelease = true
+  // Register before awaits so an unsubscribe arriving during setup cancels before listeners attach.
+  const stream = bindStructuredAgentSessionStream(ctx, subscriptionId, () => {
+    dispose()
+    if (endOnRelease && !ctx.signal?.aborted) {
+      try {
+        emit({ type: 'end' })
+      } catch {
+        // The transport is gone; the host listeners above are already detached.
+      }
+    }
+  })
   if (stream.isClosed()) {
     return
   }
+  let installation: ManagedRuntimeInstallation
+  let first: ManagedRuntimeInstallState
+  try {
+    installation = await choice.selected()
+    if (stream.isClosed()) {
+      return
+    }
+    // A failed first read fails the subscribe; a later one keeps the client's last snapshot.
+    first = await installation.status()
+  } catch (error) {
+    endOnRelease = false
+    stream.close()
+    throw error
+  }
+  if (stream.isClosed()) {
+    return
+  }
+  let shown = first.revision
   let reading = false
   let again = false
   // One read at a time; revisions during it coalesce into one more read.

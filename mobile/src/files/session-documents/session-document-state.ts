@@ -13,6 +13,10 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** What saves sent when the connection took their answer: the file may hold one of them already. */
+      lostSaves?: readonly string[]
+      /** The editor's text that `content` saved in the file's own spelling; both open alike. */
+      savedFrom?: string
       /** The computer's file changed under these edits, so only Overwrite can save them. */
       conflict?: true
       /** Changes only on phone edits and saves, not host metadata updates. */

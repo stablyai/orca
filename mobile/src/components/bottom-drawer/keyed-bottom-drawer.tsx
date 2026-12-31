@@ -90,15 +90,24 @@ export function KeyedBottomDrawer<T>({
   const wantsHost = sheet !== null || next.presented !== null || next.released !== null
   useLayoutEffect(() => (holdHost && wantsHost ? holdHost() : undefined), [holdHost, wantsHost])
 
-  const presented = next.presented
+  const { presented, closing } = next
+  const live = presented === null || closing ? null : children(presented)
+  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
+  const shown = useRef(live)
+  useLayoutEffect(() => {
+    if (presented !== null && !closing) {
+      shown.current = live
+    }
+  })
   if (presented === null || host?.shown === false) {
     return null
   }
-  const content = children(presented)
+  // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
+  const content = closing ? shown.current : live
   return (
     <MountedBottomDrawer
       {...drawerProps}
-      visible={!next.closing}
+      visible={!closing}
       onClose={() => onClose(presented)}
       onHidden={handleHidden}
       onLeave={leavesOnceGone ? undefined : onLeave}

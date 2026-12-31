@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect } from 'react'
 import { Pressable, View } from 'react-native'
 import { Check, ChevronLeft, ChevronRight, MessageSquare, Plus, X } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -10,7 +10,7 @@ import { mobileDiffReviewStylesSheet } from './mobile-diff-review-screen-styles'
 import { canMarkMobileDiffReviewItemViewed } from './MobileDiffReviewFileSummary'
 import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { SECOND_TAP_MS } from '../../../components/motion/sheet-motion-values'
+import { useTapRest } from '../../../components/bottom-drawer/second-tap-guard'
 import { SheetPrimaryButton } from '../../../components/sheets/SheetPrimaryButton'
 
 type Props = {
@@ -23,16 +23,6 @@ type Props = {
   selection: LineRange | null
   onComment: () => void
   onClearSelection: () => void
-}
-
-/** Rests a bar's buttons for as long as a double tap takes. */
-function useTapRest() {
-  const until = useRef(0)
-  const rest = useCallback(() => {
-    until.current = performance.now() + SECOND_TAP_MS
-  }, [])
-  const isResting = useCallback(() => performance.now() < until.current, [])
-  return { rest, isResting }
 }
 
 export function MobileDiffReviewFooter({

@@ -1,3 +1,4 @@
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import {
   automationArgumentChoices,
@@ -155,6 +156,7 @@ async function launchChat(
                 kind: 'create-worktree',
                 create: {
                   repo: `id:${target.repo.id}`,
+                  repoHostId: getRepoExecutionHostId(target.repo),
                   ...buildHeadlessAutomationWorkspaceNaming(run, target.repo),
                   ...(automation.baseBranch ? { baseBranch: automation.baseBranch } : {}),
                   setupDecision: automation.setupDecision ?? 'skip',
