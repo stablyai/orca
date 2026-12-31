@@ -11,7 +11,10 @@ import {
 } from '../../../providers/accounts/automatic-account-switch'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { HostAccountMutationQueue } from '../../../providers/accounts/host-account-mutation-queue'
-import { createHostAutomaticSwitchAdapters } from '../../../runtime/agent-session/installation/automatic-switch-host-adapters'
+import {
+  createHostAutomaticSwitchAdapters,
+  type HostAutomaticSwitchAdapterDeps
+} from '../../../runtime/agent-session/installation/automatic-switch-host-adapters'
 import type * as telemetryClient from '../../../telemetry/client'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
@@ -412,20 +415,54 @@ it('treats a timed-out wait on an in-flight switch as waiting rather than a 60s 
     root,
     now: t0
   })
+  type HostAccountSelectionService = NonNullable<
+    ReturnType<HostAutomaticSwitchAdapterDeps['hostAccountSelection']>
+  >
+  const hostSelection = {
+    accountMutationIdle: () => true,
+    markAccountSignedOut: async () => {},
+    selectHostAccountIfIdle: async (id: string, beforeCommit: (ok: () => boolean) => void) => {
+      beforeCommit(() => true)
+      return { accounts: [], ...selectCodex(rig, id) }
+    }
+  } satisfies Pick<
+    HostAccountSelectionService,
+    'accountMutationIdle' | 'markAccountSignedOut' | 'selectHostAccountIfIdle'
+  >
+  const terminalRuntime: HostAutomaticSwitchAdapterDeps['terminalRuntime'] = {
+    ptysById: new Map(),
+    ptyController: () => null,
+    restartedClaudePanes: new Map(),
+    getClaudeSelectionEpoch: () => 0,
+    agyTerminalNotes: new Map(),
+    agyPanePlans: async () => {},
+    handleByPtyId: new Map(),
+    claudeAgentTeams: { holdsHandle: () => false },
+    accounts: { getClaudeAccountsSnapshot: () => ({ accounts: [], activeAccountId: null }) },
+    store: () => undefined,
+    isReattachedPty: () => false,
+    paneOfPty: () => ({ paneKey: null }),
+    listClaudePanes: () => [],
+    snapshotAgyHostPtys: () => [],
+    claudePaneOf: () => null,
+    getAgentStatusRowsForPane: () => [],
+    agyTerminalOf: () => null,
+    agyInFront: async () => false,
+    forgetAgyInvocation: () => {},
+    codexPaneAccount: () => null,
+    persistedPaneAccounts: {
+      match: () => ({ matched: false, hasRecord: false }),
+      note: () => {},
+      forget: () => {}
+    }
+  }
   const hostAdapter = createHostAutomaticSwitchAdapters({
     settings: rig.settings,
     isAgyHost: () => false,
     stateKey: (provider, extra) => rig.stateKey(provider, extra),
     cooldownKeys: (provider, at) => activeCooldownKeys(rig.settings(), provider, null, at),
-    hostAccountSelection: () =>
-      ({
-        accountMutationIdle: () => true,
-        markAccountSignedOut: async () => {},
-        selectHostAccountIfIdle: async (id: string, beforeCommit: (ok: () => boolean) => void) => {
-          beforeCommit(() => true)
-          return selectCodex(rig, id)
-        }
-      }) as never,
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: HostAutomaticSwitchAdapterDeps requires a class with private members; this test only exercises the three methods checked by satisfies above.
+    hostAccountSelection: () => hostSelection as unknown as HostAccountSelectionService,
     usageRateLimits: () => null,
     structuredAgentLaunchEnv: () => ({}),
     launchHome: async () => rig.home,
@@ -437,7 +474,7 @@ it('treats a timed-out wait on an in-flight switch as waiting rather than a 60s 
       flushPendingOrThrowAsync: async () => {}
     }),
     onAntigravityAccountSwitched: async () => ({}),
-    terminalRuntime: { persistedPaneAccounts: {} } as never
+    terminalRuntime
   }).get('codex')!
 
   const peer = hostAdapter.switch({

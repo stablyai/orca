@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { activeCooldownKeys } from '#shared/settings/account-fallback-cooldowns'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
@@ -19,7 +18,7 @@ import type { StructuredAgentSessionMutationContext } from '../operations/struct
 import { createAccountSwitchController } from './structured-agent-session-account-switch-controller'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
-import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { UsageLimitSweepSchedule } from './structured-agent-session-usage-limit-schedule'
 import { runUsageLimitContinueSweep } from './structured-agent-session-usage-limit-sweep'
 
@@ -85,7 +84,8 @@ export function createPauseSweepRig(
 ) {
   const root = options.root ?? DEFAULT_ROOT
   let now = options.now ?? 1_800_000_000_000
-  const baseSettings = getDefaultSettings(root)
+  const state = getDefaultPersistedState(root)
+  const baseSettings = state.settings
   baseSettings.automaticAccountSwitching = true
   let codexHomeA = join(root, 'codex-a')
   if (provider === 'codex') {
@@ -126,7 +126,6 @@ export function createPauseSweepRig(
       accounts: ['a', 'b'].map((id) => ({ id, email: `${id}@example.test`, updatedAt: now }))
     })
   }
-  const state = { settings: baseSettings, repos: [], ui: {} } as unknown as PersistedState
   const applySettings = (patch: Partial<GlobalSettings>) =>
     updateSettings(
       {
@@ -210,6 +209,10 @@ export function createPauseSweepRig(
     },
     providerHandleChain: options.providerHandleChain ?? []
   }
+  const logger = {
+    warn: (message: string) => void warnings.push(message),
+    error: () => {}
+  }
   const hostDeps = {
     store: {
       hostId: 'local',
@@ -221,7 +224,7 @@ export function createPauseSweepRig(
       listRecords: () => [record],
       getRecord: () => record
     },
-    logger: { warn: (message: string) => void warnings.push(message) },
+    logger,
     launchAccountHome: async () => activeHome(),
     usageLimitAutoContinue: {
       ...sources,
@@ -248,20 +251,20 @@ export function createPauseSweepRig(
     () => {}
   )
   const holds = new UsageLimitAccountHolds(async () => false, controller.isMoved)
-  const cold = {
-    has: () => true,
-    readUnread: async () => {},
-    readForSweep: async () => cut,
-    read: async () => cut,
-    noteLoaded: () => {},
-    retain: () => {},
-    clear: () => {}
-  } as unknown as UsageLimitColdCuts
+  const sessions = new Map([['s1', {}]])
+  const cold = new UsageLimitColdCuts({
+    sessions,
+    readSavedCut: async () => cut,
+    readLoadedCut: async () => cut,
+    logger,
+    now: () => now,
+    switchReset: (_id, read) => read
+  })
   const continued: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal sweep deps matching the controller test context.
   const sweepDeps = {
     host: hostDeps,
-    sessions: new Map([['s1', {}]]),
+    sessions,
     now: () => now,
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     publish: () => {},
@@ -275,7 +278,7 @@ export function createPauseSweepRig(
   const [attempts, restarts] = [new Map(), new Map()]
   let activeSweep: Promise<unknown> | undefined
   const schedule = new UsageLimitSweepSchedule({
-    store: hostDeps.store as unknown as UsageLimitSweepDeps['host']['store'],
+    store: sweepDeps.host.store,
     cold,
     unopenedRoots: undefined,
     warn: (error) => hostDeps.logger.warn(String(error)),
