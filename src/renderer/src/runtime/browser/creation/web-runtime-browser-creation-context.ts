@@ -36,7 +36,10 @@ import {
   matchesWebSessionIntentOwner
 } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { selectWebRuntimeSessionBrowserWorktree } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
-import type { BrowserClientHostPlacementPreference } from '#shared/browser/client-hosting/browser-client-host-placement'
+import type {
+  BrowserClientHostPlacementPreference,
+  BrowserPageCreationPlacement
+} from '#shared/browser/client-hosting/browser-client-host-placement'
 
 export type WebRuntimeBrowserCreationFailureInfo = {
   stage: 'prepare' | 'create' | 'materialize'
@@ -53,6 +56,15 @@ export function finishMaterialized(
   return true
 }
 
+/** An address and the profile it was seen in: they only travel together. */
+export type BrowserPageAddress = { url: string; profileId: string }
+
+export type WebRuntimeBrowserTarget = {
+  url: string | undefined
+  profileId: string | null | undefined
+  placement: BrowserPageCreationPlacement
+}
+
 export type CreateWebRuntimeSessionBrowserTabArgs = {
   worktreeId: string
   isCurrentRequest?: () => boolean
@@ -61,7 +73,7 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   url?: string
   profileId?: string | null
   /** Replaces `url` and `profileId` once known; the staged tab doesn't wait for it. Must not reject; not for `waitForRegistration`. */
-  shownPage?: Promise<{ url: string; profileId: string } | null>
+  shownPage?: Promise<BrowserPageAddress>
   targetGroupId?: string
   clientTargetGroupId?: string
   /** Client-only unified tab id the staged row follows; never sent to the host. */
@@ -89,8 +101,8 @@ export type WebRuntimeBrowserCreationContext = {
   shouldSelectWorktree: boolean
   provisionalPageId: string
   hostSupportsKnownPageId: boolean
-  /** The host puts every page it opens on a desktop in the Default profile. */
-  clientPagesTakeDefaultOnly: boolean
+  /** Without it the host opens pages on a desktop in the Default profile only. */
+  clientPagesTakeAnyProfile: boolean
   expectsClientHosting: boolean
   /** The server's frames draw this workspace: its main writes the tab before the page starts. */
   frameDrawn: boolean
@@ -134,9 +146,9 @@ export function createWebRuntimeBrowserCreationContext(
     shouldSelectWorktree: args.selectWorktree !== false,
     provisionalPageId,
     hostSupportsKnownPageId,
-    clientPagesTakeDefaultOnly:
-      hostStatus?.capabilities?.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) ===
-      false,
+    clientPagesTakeAnyProfile: advertisedCapabilities.includes(
+      BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY
+    ),
     expectsClientHosting,
     frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},
@@ -247,17 +259,29 @@ export function stageWebRuntimeBrowserCreation(context: WebRuntimeBrowserCreatio
   }
 }
 
+/** What the create asks for: a shown page keeps its profile, so it stays on a host that can't open that profile here. */
+export function resolveWebRuntimeBrowserTarget(
+  context: WebRuntimeBrowserCreationContext,
+  placement: BrowserPageCreationPlacement,
+  shown: BrowserPageAddress | null
+): WebRuntimeBrowserTarget {
+  const { url, profileId } = shown ?? context.args
+  const staysOnHost =
+    shown !== null && shown.profileId !== 'default' && !context.clientPagesTakeAnyProfile
+  return { url, profileId, placement: staysOnHost ? { kind: 'server' } : placement }
+}
+
 export function restageWebRuntimeBrowserCreation(
   context: WebRuntimeBrowserCreationContext,
-  clientHosted: boolean
+  target: WebRuntimeBrowserTarget
 ): void {
   if (context.staged) {
     context.staged = restageWebRuntimeBrowserTabHostingIntent(context.staged, {
       environmentId: context.environmentId,
       worktreeId: context.args.worktreeId,
       remotePageId: context.provisionalPageId,
-      clientHosted,
-      url: context.args.url
+      clientHosted: target.placement.kind === 'client',
+      url: target.url
     })
   }
 }

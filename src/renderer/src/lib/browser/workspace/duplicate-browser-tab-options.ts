@@ -1,13 +1,13 @@
+import type { BrowserPageAddress } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import type { AppState } from '@/store/types'
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 
 const SHOWN_PAGE_WAIT_MS = 2_000
-
-type BrowserPageAddress = { url: string; profileId: string }
 
 export function buildDuplicatedBrowserTabOptions(
   source: Pick<BrowserWorkspace, 'title' | 'sessionProfileId' | 'sessionPartition'>
@@ -43,7 +43,7 @@ export function readDuplicatedRemoteBrowserPage(
   >,
   worktreeId: string,
   environmentId: string
-): BrowserPageAddress & { shownPage?: Promise<BrowserPageAddress | null> } {
+): BrowserPageAddress & { shownPage?: Promise<BrowserPageAddress> } {
   const known = {
     url: source.url,
     profileId: resolveDuplicatedRemoteBrowserProfileId(state, source)
@@ -58,9 +58,23 @@ export function readDuplicatedRemoteBrowserPage(
     : !source.clientHost
   // A tab not shown since this desktop started has no handle and goes by the server's page id.
   const remotePageId = handle?.remotePageId ?? pageId
-  return isStreamed && remotePageId
-    ? { ...known, shownPage: readShownPage(environmentId, worktreeId, remotePageId) }
-    : known
+  if (!isStreamed || !remotePageId) {
+    return known
+  }
+  // Without an answer the known address may be of another profile; only all-Default tabs can't mix them up.
+  const profileId = [known.profileId, source.sessionProfileId].find((id) => id && id !== 'default')
+  const unanswered = profileId ? { url: 'about:blank', profileId } : known
+  return {
+    ...known,
+    shownPage: readShownPage(environmentId, worktreeId, remotePageId).then(
+      (shown) => shown ?? unanswered
+    )
+  }
+}
+
+/** A server refuses the rest from a desktop, such as file: and its own error pages. */
+function isOpenableUrl(url: string): boolean {
+  return isBlankBrowserUrl(url) || /^https?:/i.test(url)
 }
 
 /** Null when the server is slow, too old or can't say; the timer also covers waking the host, which the call's limit does not. */
@@ -77,8 +91,8 @@ function readShownPage(
   ).then(
     // Both or neither: an address must not open in a profile that belongs to another one.
     ({ tab: { url, profileId } }) =>
-      url && profileId && !url.startsWith('chrome-error:')
-        ? { url: redactKagiSessionToken(url), profileId }
+      profileId && isOpenableUrl(url)
+        ? { url: isBlankBrowserUrl(url) ? 'about:blank' : redactKagiSessionToken(url), profileId }
         : null,
     () => null
   )

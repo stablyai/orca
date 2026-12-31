@@ -7,6 +7,7 @@ import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-brows
 import {
   isStagedWebRuntimeBrowserTabLive,
   resolveStagedWebRuntimeBrowserTabGroupId,
+  showPageInStagedWebRuntimeBrowserTab,
   StagedWebRuntimeBrowserTabCancelledError
 } from './web-runtime-browser-tab-staging'
 import {
@@ -15,6 +16,7 @@ import {
   finishMaterialized,
   rehomeWebRuntimeBrowserCreation,
   resolveWebRuntimeBrowserClientTargetGroupId,
+  resolveWebRuntimeBrowserTarget,
   restageWebRuntimeBrowserCreation,
   stageWebRuntimeBrowserCreation
 } from './web-runtime-browser-creation-context'
@@ -107,17 +109,14 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    const page = (await args.shownPage) ?? args
+    const shown = (await args.shownPage) ?? null
+    const target = resolveWebRuntimeBrowserTarget(context, placement, shown)
     // Its own check covers a tab closed during this wait too.
     await awaitFrameDrawnTargetGroup(context, targetGroup)
-    restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
-    if (page !== args && context.staged?.clientHosted === false) {
-      // The tab was staged with the old address: show New Tab only if the new one is blank.
-      if (pendingInitialOpen.isRemoteBrowserInitialOpenUrl(page.url)) {
-        pendingInitialOpen.markRemoteBrowserPendingInitialOpen(context.staged.pageId)
-      } else {
-        pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(context.staged.pageId)
-      }
+    placement = target.placement
+    restageWebRuntimeBrowserCreation(context, target)
+    if (shown && context.staged) {
+      showPageInStagedWebRuntimeBrowserTab(context.staged, args.worktreeId, shown)
     }
     context.createAttempted = true
     const navigateAfterCreate =
@@ -127,14 +126,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
         method: 'browser.tabCreate',
         params: {
           worktree: toRuntimeWorktreeSelector(args.worktreeId),
-          url: navigateAfterCreate ? undefined : page.url,
+          url: navigateAfterCreate ? undefined : target.url,
           ...(context.hostSupportsKnownPageId ? { page: context.provisionalPageId } : {}),
           ...(placement.kind === 'client' ? { placement } : {}),
-          // Such a host refuses a streamed page's profile for a copy on this desktop.
-          profileId:
-            args.shownPage && placement.kind === 'client' && context.clientPagesTakeDefaultOnly
-              ? undefined
-              : (page.profileId ?? undefined),
+          profileId: target.profileId ?? undefined,
           activate: context.shouldFocusOnCreate,
           // Why: `activate` alone made every paired device — the host desktop included — jump to a
           // tab this client created. New hosts read `navigation`; old ones ignore it and keep

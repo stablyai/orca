@@ -1,5 +1,12 @@
 import { useAppStore } from '../../../store/index'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  findPage,
+  findWorkspace,
+  mirrorWorkspaceFromActivePage,
+  normalizeBrowserTitle,
+  normalizeUrl
+} from '@/store/slices/browser/pages/browser-page-records'
 import { errorMessage } from '#shared/errors/error-message'
 import { holdDrawnTabs } from '@/runtime/workspace-layout/intents/layout-owner-drawn-tab-holds'
 import {
@@ -200,6 +207,43 @@ export function restageWebRuntimeBrowserTabHostingIntent(
     markRemoteBrowserPendingInitialOpen(staged.pageId)
   }
   return { ...staged, clientHosted: args.clientHosted }
+}
+
+/** Moves a staged row to the page its create asks for: address and profile in one write, so a copy of it never mixes two pages. */
+export function showPageInStagedWebRuntimeBrowserTab(
+  staged: StagedWebRuntimeBrowserTab,
+  worktreeId: string,
+  shown: { url: string; profileId: string }
+): void {
+  const url = normalizeUrl(shown.url)
+  const title = normalizeBrowserTitle(undefined, url)
+  useAppStore.setState((state) => {
+    const page = findPage(state.browserPagesByWorkspace, staged.pageId)
+    const workspace = findWorkspace(state.browserTabsByWorktree, staged.workspaceId)
+    if (!page || !workspace) {
+      return state
+    }
+    const pages = [{ ...page, url, title }]
+    const tab = {
+      ...mirrorWorkspaceFromActivePage(workspace, pages),
+      sessionProfileId: shown.profileId
+    }
+    return {
+      browserPagesByWorkspace: { ...state.browserPagesByWorkspace, [workspace.id]: pages },
+      browserTabsByWorktree: {
+        ...state.browserTabsByWorktree,
+        [worktreeId]: (state.browserTabsByWorktree[worktreeId] ?? []).map((entry) =>
+          entry.id === workspace.id ? tab : entry
+        )
+      }
+    }
+  })
+  // The mark was set for the old address: New Tab shows only if the new one is blank.
+  if (!staged.clientHosted && isRemoteBrowserInitialOpenUrl(url)) {
+    markRemoteBrowserPendingInitialOpen(staged.pageId)
+  } else {
+    clearRemoteBrowserPendingInitialOpen(staged.pageId)
+  }
 }
 
 const stagedTabIds = (staged: Pick<StagedWebRuntimeBrowserTab, 'workspaceId' | 'tabId'>) => [
