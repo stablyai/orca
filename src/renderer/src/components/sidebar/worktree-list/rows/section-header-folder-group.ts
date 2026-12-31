@@ -1,6 +1,6 @@
-import type { GroupHeaderRow } from '../../../../../../shared/sidebar-list/row-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
+import type { GroupHeaderRow } from '#shared/sidebar-list/row-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { FolderWorkspacePathStatus } from '#shared/folder-workspaces/folder-workspace-path-status'
 import type { SectionHeaderRowContext } from './section-header-row-context'
 
 /** A project-group header backed by a folder on disk; null for repos and plain groups. */

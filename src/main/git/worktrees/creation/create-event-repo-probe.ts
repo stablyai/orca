@@ -1,10 +1,10 @@
 import { open, readFile, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { getErrorCode } from '../worktree-operation-options'
-import { parseWorktreePreparationOwnerPid } from '../../../../shared/worktree/creation/create-preparation'
+import { parseWorktreePreparationOwnerPid } from '#shared/worktree/creation/create-preparation'
 
 /** Existence only: the hook's content is never read. */
-export type PostCheckoutHookPresence = 'present' | 'absent' | 'custom_hooks_path' | 'unknown'
+type PostCheckoutHookPresence = 'present' | 'absent' | 'custom_hooks_path' | 'unknown'
 
 export type CreateEventRepoFacts = {
   postCheckoutHook: PostCheckoutHookPresence

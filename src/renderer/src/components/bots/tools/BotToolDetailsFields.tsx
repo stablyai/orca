@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { BOT_TOOL_NAME_PATTERN, BotToolUrl } from '../../../../../shared/bot-tools'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { BOT_TOOL_NAME_PATTERN, BotToolUrl } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -12,7 +12,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { BotToolSecretRows } from './BotToolSecretRows'
-import type { BotToolDraft } from '../../../../../shared/bots/tools/bot-tool-draft'
+import type { BotToolDraft } from '#shared/bots/tools/bot-tool-draft'
 
 export function BotToolDetailsFields({
   draft,

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { compareAgentJournalPositions } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
+import { compareAgentJournalPositions } from '#shared/agent-session/journal/agent-session-journal-position'
 import type { CodexHistoryJournalView } from './codex-history-journal-view'
 
 export function codexHelperSettlement(

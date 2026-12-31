@@ -6,7 +6,7 @@ export const CHAT_DEMO_MODEL = 'Opus'
 // Stands in for the file link so translations keep their own word order around it.
 const FILE_SLOT = '\u0001'
 
-export type ChatDemoToken = { text: string; link?: true }
+type ChatDemoToken = { text: string; link?: true }
 
 export type ChatDemoCopy = {
   tabTitle: string
@@ -110,7 +110,7 @@ const spread = (count: number, start: number, length: number): number[] =>
 const countUpTo = (times: readonly number[], at: number): number =>
   times.filter((time) => time <= at).length
 
-export type ChatDemoTimeline = {
+type ChatDemoTimeline = {
   frameAt: (at: number) => ChatDemoFrame
   /** The next moment the frame changes; the loop's end wraps to 0. */
   nextBeat: (at: number) => number

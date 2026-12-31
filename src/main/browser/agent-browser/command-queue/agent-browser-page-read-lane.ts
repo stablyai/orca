@@ -1,4 +1,4 @@
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 
 // A page read hauls the accessibility tree through the UI thread. Reads from many pages stacked
 // into stalls of hundreds of ms, and back to back they kept Orca's window busy most of the time (#60396).

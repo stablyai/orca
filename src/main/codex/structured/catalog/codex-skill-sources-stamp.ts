@@ -10,8 +10,8 @@ import {
 } from '../../configuration/homes/codex-home-paths'
 import { readCopiedResourceSource } from '../../configuration/homes/codex-managed-home-resource-copy-marker'
 import { parse as parseToml } from 'smol-toml'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 
 // Codex's skill loader scans this many levels deep.
 const CODEX_SKILL_SCAN_DEPTH = 6

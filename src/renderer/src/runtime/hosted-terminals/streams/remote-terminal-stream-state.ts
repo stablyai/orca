@@ -1,4 +1,4 @@
-import type { TerminalOutputCadence } from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+import type { TerminalOutputCadence } from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type { RemoteTerminalStreamWatchdog } from './recovery/remote-terminal-stream-watchdog'
 import type { RemoteRuntimeMultiplexedTerminalCallbacks } from './remote-terminal-stream-contracts'
 import type {

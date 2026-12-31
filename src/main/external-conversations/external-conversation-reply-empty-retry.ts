@@ -2,12 +2,12 @@ import { randomUUID } from 'node:crypto'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
-import { connectorReplyTurnOutcome } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { structuredAgentSessionMessageSendMutation } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { structuredAgentSessionMessageSendMutation } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { BOT_QUIET_MARKER } from '#shared/bot-quiet-result'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from './connector-post-attempts'
 import {

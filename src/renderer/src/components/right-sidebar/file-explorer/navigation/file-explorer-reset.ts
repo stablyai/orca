@@ -1,4 +1,4 @@
-import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { RightSidebarExplorerView } from '#shared/ui-chrome/ui-chrome-types'
 import { isMacProtectedWatchRoot } from '@/app-shell/platform/passive-macos-app-data-access'
 
 export function getVisibleFileExplorerWorktreePath({
@@ -31,7 +31,7 @@ export function getListeningFileExplorerWorktreePath({
     : null
 }
 
-export type FileExplorerResetDecision =
+type FileExplorerResetDecision =
   | { kind: 'workspace'; firstLoad: boolean }
   | { kind: 'policy' }
   | { kind: 'none' }

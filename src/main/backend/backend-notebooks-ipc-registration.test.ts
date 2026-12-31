@@ -69,7 +69,7 @@ vi.mock('../../../resources/notebook/kernel-bridge.py?asset&asarUnpack', () => (
   default: standInScriptPath
 }))
 
-import { BackendPortRpc, type BackendPort } from '../../shared/backend/backend-port-rpc'
+import { BackendPortRpc, type BackendPort } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -78,7 +78,7 @@ import {
   BackendRuntimeCoreIpcHostParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
   type BackendCoreIpcHostSendChannel
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import {
   closeTestStores,
   createStore,

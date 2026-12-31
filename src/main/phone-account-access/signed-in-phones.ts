@@ -1,6 +1,6 @@
 // What happens around a phone opened by sign-in: the person is told of it once, and once it is removed
 // here, or listed by Orca Cloud as ended, it may no longer open this computer.
-import { MAX_REMOVED_SESSIONS } from '../../shared/connector-computer-contract'
+import { MAX_REMOVED_SESSIONS } from '#shared/connector-computer-contract'
 import type { AccountPhone } from '../runtime/rpc/server/pairing/device-entry'
 import type { AccountPhonesStore } from './account-phones-store'
 
@@ -98,15 +98,13 @@ export class SignedInPhones {
     )
   }
 
-  /** Whether to show a notice of this phone: once per sign-in, though it may open this computer again. */
-  async announceOnce({ sessionId }: AccountPhone): Promise<boolean> {
+  /** Count the notice once per sign-in, only when a desktop listener received it. */
+  async announceOnce({ sessionId }: AccountPhone, tell: () => boolean): Promise<void> {
     const { store } = this.deps
     await store.load()
-    const first = !store.wasTold('announced', sessionId)
-    if (first) {
+    if (!store.wasTold('announced', sessionId) && tell()) {
       store.noteTold('announced', sessionId)
     }
-    return first
   }
 
   /** The sign-in service emails the person once per phone. Asked when the phone is let in, at most

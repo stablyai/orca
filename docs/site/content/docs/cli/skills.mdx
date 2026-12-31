@@ -54,14 +54,14 @@ Add `--json` when a script needs the guide as structured data; agents read the p
 
 ## Keep skills up to date
 
-Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **You've changed this copy**, or **A different skill already uses this name**. Orca never deletes a folder it did not create.
+Orca updates its own skills itself, with no `npx`, Git, Node or network. A copy counts as Orca's untouched copy when its folder holds only `SKILL.md` and that file matches a version Orca has shipped. Only those copies are rewritten, in place (the shared `~/.agents/skills/<name>` or a real folder in an agent's skills folder such as `~/.claude/skills/<name>`). Anything else is left alone and reported: **This copy differs from Orca's**, or **A different skill uses this name**. Orca never deletes a folder it did not create.
 
 When this Orca build ships a newer version of a skill you installed, the app:
 
 - Shows an **update available** nudge and badge. Update only touches locations that already hold the skill; it never adds the skill for another agent.
-- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Will update**, **Will link**, or **Left alone** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.orca-skill-backups/`, then puts Orca's copy in its place.
+- Opens **Update skills**, which lists every location and what Update does there: **No change**, **Update**, **Link**, or **Update skipped** with the reason. A copy left alone has a **Replace** choice (off by default); Replace first moves that copy to `~/.agents/.orca-skill-backups/`, then puts Orca's copy in its place.
 - Runs exactly the plan you reviewed: if a folder changed after you opened the dialog, that skill reports **Changed since you reviewed it** and nothing is written there.
-- Shows the result per skill, for example `Updated · 1 left alone: You've changed this copy`, and a status-bar segment while it runs.
+- Shows the result per skill, for example **Updated**, then **Update skipped: This copy differs from Orca's**, and a status-bar segment while it runs.
 
 This covers skills installed on this computer. The app does not check WSL projects, SSH hosts or paired Orca servers yet; run `orca skills update` there.
 
@@ -181,4 +181,4 @@ Any repo with a `skills/<name>/SKILL.md` file can be installed via `npx skills a
 
 ## MCP servers
 
-Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers**; new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).
+Model Context Protocol (MCP) servers expose external tools to compatible agents. Add them in **Settings → MCP servers** (**Settings → Skills & MCP** if your Orca has the Skills page); new sessions of the agents you choose get them. See [MCP servers](/docs/agents/mcp-servers).

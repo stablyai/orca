@@ -69,7 +69,11 @@ export function ThreadList({
     />
   )
   return (
-    <div ref={ref} className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1">
+    <div
+      ref={ref}
+      data-thread-workspaces=""
+      className="worktree-sidebar-scrollbar min-h-0 scroll-py-9 overflow-y-auto pl-1"
+    >
       <div ref={active}>{list(openOrder)}</div>
       <div
         className={cn(

@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { probeHostLiveTerminals } from '../../hosted-terminals/inventory/host-live-terminal-probe'
 import {
@@ -12,7 +12,7 @@ import type { WebSessionTabsSnapshotDecision } from '../tracking/tracking-decisi
 /** Proof that the store patch committed and its host evidence may be settled. */
 export type HostSessionMirrorSettle = () => void
 
-export type HostSessionMirrorPatchFrame = {
+type HostSessionMirrorPatchFrame = {
   source?: RuntimeMobileSessionTabsResult
   environmentId: string
   worktreeId: string

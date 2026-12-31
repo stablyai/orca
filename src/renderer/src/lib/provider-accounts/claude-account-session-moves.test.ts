@@ -1,3 +1,4 @@
+import { findClaudeWslSwitchSessions } from '../agent-session/accounts/claude/claude-wsl-switch-sessions'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
@@ -55,10 +56,11 @@ beforeEach(() => {
 
 it('restarts the idle terminals of the picked WSL distro, and only those, without asking', async () => {
   const LEAF = '11111111-1111-4111-8111-111111111111'
-  const names = ['idle', 'busy', 'moved', 'windows']
+  const names = ['idle', 'busy', 'moved', 'windows', 'shared']
   const row = (name: string) => ({
     paneKey: makePaneKey(name, LEAF),
     agentType: 'claude',
+    executionHost: name === 'shared' ? 'shared' : undefined,
     state: name === 'busy' ? 'working' : 'done',
     worktreeId: 'wt-1',
     tabId: name,
@@ -85,6 +87,18 @@ it('restarts the idle terminals of the picked WSL distro, and only those, withou
     )
   }
   useAppStore.setState(partial(state))
+  expect(
+    findClaudeWslSwitchSessions({
+      target: { runtime: 'wsl', wslDistro: 'Ubuntu' },
+      fromAccountId: 'prev',
+      toAccountId: 'next'
+    })
+  ).toMatchObject({
+    move: [{ ptyId: 'pty-idle' }, { ptyId: 'pty-busy' }],
+    behind: 0,
+    unchecked: 0,
+    elsewhere: 0
+  })
   await pick('wsl')
   await vi.waitFor(() =>
     expect(useAppStore.getState().pendingPaneAccountRestarts).toEqual({ 'pty-idle': 'claude' })

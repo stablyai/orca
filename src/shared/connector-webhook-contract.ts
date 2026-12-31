@@ -78,7 +78,7 @@ export const WEBHOOK_FILTER_LIMITS = {
 } as const
 
 export const WEBHOOK_WHERE_OPS = ['=', '!=', 'in', 'contains', 'exists', '!exists'] as const
-export type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
+type WebhookWhereOp = (typeof WEBHOOK_WHERE_OPS)[number]
 export type WebhookWhere = { path: string; op: WebhookWhereOp; values?: string[] }
 export type WebhookFilters = {
   where?: WebhookWhere[]
@@ -101,7 +101,7 @@ export type ConnectorWebhookTrigger = WebhookFilters & {
 }
 
 /** On a trigger delivery from a hook. */
-export const WebhookCallFields = lazyZodSchema(() =>
+const WebhookCallFields = lazyZodSchema(() =>
   z.object({
     callId: z.string().regex(WEBHOOK_CALL_ID_PATTERN),
     /** The hook's lifecycle generation at admission; this machine refuses one below its own. */
@@ -111,7 +111,7 @@ export const WebhookCallFields = lazyZodSchema(() =>
     sample: z.literal(true).optional()
   })
 )
-export type WebhookCallFields = z.infer<typeof WebhookCallFields>
+type WebhookCallFields = z.infer<typeof WebhookCallFields>
 
 export const WEBHOOK_NOTICE_CONDITIONS = ['refusal_burst', 'cap_reached'] as const
 export type WebhookNoticeCondition = (typeof WEBHOOK_NOTICE_CONDITIONS)[number]

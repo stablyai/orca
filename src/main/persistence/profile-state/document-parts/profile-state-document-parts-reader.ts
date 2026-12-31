@@ -4,7 +4,7 @@ import {
   PROFILE_STATE_SPLIT_DOMAIN_DEPTHS
 } from './profile-state-document-parts'
 import { readProfileStateSplitDocument, safeInteger } from './profile-state-document-parts-storage'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   ProfileStateDocumentCorruptionError,
   validateProfileStateDocumentRow,

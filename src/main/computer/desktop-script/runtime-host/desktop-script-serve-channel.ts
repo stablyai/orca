@@ -1,13 +1,13 @@
 import { StringDecoder } from 'node:string_decoder'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { PipedProcessSpawner, PipedProcessSpec } from '@orca/process-host/process-spec'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 
 /** UTF-16 units, not bytes — this bounds the buffer, it is not a payload contract. */
 const MAX_RESPONSE_CHARS = 20 * 1024 * 1024
 const MAX_STDERR_CHARS = 4096
 
-export type ServeChannelHandlers = {
+type ServeChannelHandlers = {
   onLine: (line: string) => void
   /** The helper is gone; detail carries the exit reason and its stderr tail. */
   onGone: (detail: string) => void

@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useMemo, useState } from 'react'
 import { Check } from 'lucide-react'
 import { GitHubLabelColorDot } from '@/components/github/github-label-chip'
@@ -9,8 +9,8 @@ import {
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
-import { getGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { EmptyProjectCell, ProjectLabelChip, ProjectUserChip } from './ProjectCellValueEditors'
 
 type RepositoryEditorProps = {
@@ -150,7 +150,7 @@ export function ProjectLabelsCell({
       <PopoverContent className="w-64" wheelScroll>
         <div className="popover-scroll-content scrollbar-sleek p-1">
           <RepositoryEditorState owner={owner} repo={repo} loading={metadata.loading} />
-          {owner && repo && !metadata.loading && metadata.data.length === 0 ? (
+          {owner && repo && !metadata.loading && !metadata.error && metadata.data.length === 0 ? (
             <div className="px-2 py-1 text-xs text-muted-foreground">
               {t(
                 'auto.components.github.project.ProjectCell.4b5b871da8',

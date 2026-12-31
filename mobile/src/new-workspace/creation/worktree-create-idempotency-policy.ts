@@ -2,7 +2,7 @@
 export const WORKTREE_CREATE_DEDUPE_TTL_LEGACY_HOST_MS = 60_000
 
 // Cap advertised support at the client’s tested ceiling.
-export const WORKTREE_CREATE_DEDUPE_TTL_CLIENT_CEILING_MS = 60_000
+const WORKTREE_CREATE_DEDUPE_TTL_CLIENT_CEILING_MS = 60_000
 
 // Leave time for replay to reach the host before its dedupe record expires.
 const WORKTREE_CREATE_REPLAY_FLIGHT_MARGIN_MS = 10_000

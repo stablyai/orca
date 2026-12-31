@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
+import { createPtyIpcSession } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
 import { updateHiddenRendererPtyClaim } from './hidden-transition'
 import {
@@ -50,7 +51,15 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         removeListener: () => {}
       }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      parts: {
+        output: {
+          getPtyOutputSequence: () => seq,
+          consumeLastPtyEscapeBoundary: () => undefined
+        },
+        views: {}
+      }
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,

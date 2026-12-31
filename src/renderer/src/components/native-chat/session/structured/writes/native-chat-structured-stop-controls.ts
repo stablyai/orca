@@ -1,10 +1,10 @@
-import { agentStopDisplayStatus } from '../../../../../../../shared/agent-status/lifecycle/agent-stop-display-status'
+import { agentStopDisplayStatus } from '#shared/agent-status/lifecycle/agent-stop-display-status'
 import type { useStructuredAgentSession } from '../use-structured-agent-session'
 import type { NativeChatAfterStopSend } from '../../../composer/submit/native-chat-composer-target'
 
 type StopController = Pick<
   ReturnType<typeof useStructuredAgentSession>,
-  'canStop' | 'stopPressed' | 'stop' | 'queuedMessages' | 'sendsQueue' | 'queueSendsNext'
+  'canStop' | 'turnId' | 'stopPressed' | 'stop' | 'queuedMessages' | 'sendsQueue' | 'queueSendsNext'
 >
 
 /** Bridge host Stopping with the local request; hold Stop only in flight so repeats can escalate, and queue sends for afterward. */
@@ -19,6 +19,7 @@ export function nativeChatStructuredStopControls(
     isStopping: boolean
     onStop: (() => void) | undefined
     escapeStops: boolean
+    turnId: string | null
     steerHead: (() => boolean) | undefined
     afterStop: NativeChatAfterStopSend | undefined
   }
@@ -39,6 +40,7 @@ export function nativeChatStructuredStopControls(
       onStop: controller.canStop ? () => void (stopInFlight || controller.stop()) : undefined,
       // A stray Escape (closing the New bot dialog, say) must not stop a new bot's first words.
       escapeStops: !(controller.canStop && kickoff?.live === true),
+      turnId: controller.turnId,
       steerHead: stopping ? undefined : controller.queuedMessages.steerHead,
       afterStop: stopping ? (controller.sendsQueue ? 'queue' : 'send') : undefined
     }

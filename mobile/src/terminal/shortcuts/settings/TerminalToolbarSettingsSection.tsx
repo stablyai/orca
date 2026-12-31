@@ -5,7 +5,8 @@ import { ListRow } from '../../../components/list/ListGroup'
 import { SwipeRowActions } from '../../../components/list/SwipeRowActions'
 import { DragReorderList } from '../../../components/reorder/DragReorderList'
 import { PickerModal, type PickerOption } from '../../../components/sheets/PickerModal'
-import { SettingsSection } from '../../../settings/settings-screen-frame'
+import { AutoHeight } from '../../../components/motion/AutoHeight'
+import { SettingsNote, SettingsSection } from '../../../settings/settings-screen-frame'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
@@ -97,15 +98,19 @@ function ToolbarSection({
       first
       title={t('components.terminalToolbarSettings.toolbar', 'Toolbar')}
       footer={
-        editing
-          ? t(
-              'components.terminalToolbarSettings.footerEditing',
-              'Mic and keyboard stay at the end.'
-            )
-          : t(
-              'components.terminalToolbarSettings.footer',
-              'Swipe an item left to remove it. Mic and keyboard stay at the end.'
-            )
+        <AutoHeight>
+          <SettingsNote>
+            {editing
+              ? t(
+                  'components.terminalToolbarSettings.footerEditing',
+                  'Mic and keyboard stay at the end.'
+                )
+              : t(
+                  'components.terminalToolbarSettings.footer',
+                  'Swipe an item left to remove it. Mic and keyboard stay at the end.'
+                )}
+          </SettingsNote>
+        </AutoHeight>
       }
     >
       {editing ? (
@@ -140,6 +145,7 @@ function ToolbarSection({
           return (
             <SwipeRowActions
               key={item.id}
+              trailingRemoves
               trailing={{
                 label: t('components.terminalShortcutSettings.remove', 'Remove'),
                 accessibilityLabel: t(
@@ -158,14 +164,12 @@ function ToolbarSection({
           )
         })
       )}
-      {editing ? null : (
-        <ListRow
-          key="addToToolbar"
-          title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
-          accent
-          onPress={() => setPickerOpen(true)}
-        />
-      )}
+      <ListRow
+        key="addToToolbar"
+        title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}
+        accent
+        onPress={() => setPickerOpen(true)}
+      />
       <PickerModal
         visible={pickerOpen}
         title={t('components.terminalToolbarSettings.addToToolbar', 'Add to toolbar')}

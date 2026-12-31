@@ -4,7 +4,7 @@ import type { HookDefinition } from '../agent-hooks/installation/configuration/h
 import { wrapWindowsDirectCmdHookCommand } from '../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import { getWindowsSystem32Path } from '../agent-hooks/installation/commands/windows-powershell-hook-launcher'
 import { getSystem32ExePath } from '../windows/windows-command-paths'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Copilot's native config keys: VS Code flags PascalCase keys as its deprecated Local hook format. */
 const COPILOT_EVENT_BY_CONFIG_KEY = {

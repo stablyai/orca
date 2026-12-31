@@ -1,8 +1,8 @@
 import { posix, win32 } from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
-import type { PackIndexMaintenanceOutcome } from '../../../../shared/git/maintenance/repo-pack-index-maintenance-policy'
-import type { RefMaintenanceSpan } from '../../../../shared/git/maintenance/repo-ref-maintenance-policy'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import type { PackIndexMaintenanceOutcome } from '#shared/git/maintenance/repo-pack-index-maintenance-policy'
+import type { RefMaintenanceSpan } from '#shared/git/maintenance/repo-ref-maintenance-policy'
 import {
   PACK_INDEX_TIMEOUT_MS,
   clearRepoPackIndexProbeCache,
@@ -23,6 +23,7 @@ import {
   isRepoPackRepackActive,
   verifyGitDirMatchesCommonDir
 } from './repo-pack-repack-store'
+import { reclaimOrphanedMaintenanceLock } from './orphaned-maintenance-lock'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { hasRelocatingGitEnv } from '../../source-control/resolve-git-dir'
@@ -165,6 +166,9 @@ export async function maintainRepoPackIndex(
       Date.now() - previous.writtenAt < PACK_INDEX_FORCE_REFRESH_MS
     ) {
       return outcome('unchanged')
+    }
+    if (args.canWrite() && (await reclaimOrphanedMaintenanceLock(commonDir))) {
+      span.setAttribute('git.orphaned_maintenance_lock_removed', true)
     }
     if (
       signal.aborted ||

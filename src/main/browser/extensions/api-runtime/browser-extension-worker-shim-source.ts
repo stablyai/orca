@@ -3,7 +3,7 @@ import { findBundledMainFile } from '../../bundled-main-file-path'
 import {
   BROWSER_EXTENSION_CONTENT_SCRIPT_FILE,
   BROWSER_EXTENSION_WORKER_SHIM_FILE
-} from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-worker-api'
 
 const scripts = new Map<string, string>()
 
