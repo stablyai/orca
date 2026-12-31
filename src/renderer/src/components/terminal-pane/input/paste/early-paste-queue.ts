@@ -248,7 +248,7 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       sending = false
       if (!accepted) {
         // With no terminal it is lost: kept, it would run late in the next one.
-        held = inner.isConnected() || inner.isHoldingInput?.() ? held : []
+        dropIf(!inner.isConnected() && !inner.isHoldingInput?.())
         deps.onRefused()
       }
     }
@@ -412,6 +412,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
         }
       : {}),
     isHoldingInput: () => isOpen() || inner.isHoldingInput?.() === true,
+    hasUndeliveredInput: () => isOpen() || inner.hasUndeliveredInput?.() === true,
     discardPreconnectInput() {
       takeHeld()
       inner.discardPreconnectInput?.()

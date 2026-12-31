@@ -66,7 +66,11 @@ export function createStartingShell(deps: ShellDeps, onReady: (markers: boolean)
       const output = outputTail + data
       outputTail = output.slice(1 - PASTE_MODE_ON.length)
       // Off last means the shell runs a command, such as an agent that turns paste mode on itself.
-      if (output.lastIndexOf(PASTE_MODE_ON) > output.lastIndexOf(PASTE_MODE_OFF)) {
+      // A pane that attached to a running shell can stay here, and `includes` is much cheaper on its output.
+      if (
+        output.includes(PASTE_MODE_ON) &&
+        output.lastIndexOf(PASTE_MODE_ON) > output.lastIndexOf(PASTE_MODE_OFF)
+      ) {
         onReady(true)
       }
     },
