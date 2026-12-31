@@ -127,6 +127,26 @@ type InlineLinkOptions = {
 }
 type LinkDestination = { urlEnd: number; close: number; isAngle: boolean; isSpaced: boolean }
 
+// Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
+function readAngleDestination(
+  text: string,
+  destStart: number,
+  options?: InlineLinkOptions
+): LinkDestination | undefined {
+  if (text.charCodeAt(destStart) !== 60) {
+    return undefined
+  }
+  const urlEnd = findAngleDestinationEnd(text, destStart, options?.previewLabels)
+  if (urlEnd === undefined) {
+    return undefined
+  }
+  let close: number | undefined = urlEnd
+  if (text[urlEnd] !== ')') {
+    close = options?.allowTitles ? titleClose(text, urlEnd) : undefined
+  }
+  return close === undefined ? undefined : { urlEnd, close, isAngle: true, isSpaced: false }
+}
+
 /** Reads where a link's URL and the link itself end. Ask in rising order, so searches resume. */
 function linkDestinationReader(
   text: string,
@@ -145,19 +165,9 @@ function linkDestinationReader(
         return { urlEnd: destStart, close, isAngle: false, isSpaced: false }
       }
     }
-    // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
-    const angleEnd =
-      text.charCodeAt(destStart) === 60
-        ? findAngleDestinationEnd(text, destStart, options?.previewLabels)
-        : undefined
-    if (angleEnd !== undefined) {
-      let angleClose: number | undefined = angleEnd
-      if (text[angleEnd] !== ')') {
-        angleClose = options?.allowTitles ? titleClose(text, angleEnd) : undefined
-      }
-      if (angleClose !== undefined) {
-        return { urlEnd: angleEnd, close: angleClose, isAngle: true, isSpaced: false }
-      }
+    const angle = readAngleDestination(text, destStart, options)
+    if (angle) {
+      return angle
     }
     // Why: destStart only grows, so the whitespace search resumes rather than rescans.
     if (stop < destStart) {
