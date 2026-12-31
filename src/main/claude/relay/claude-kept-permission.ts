@@ -1,7 +1,7 @@
 import type { PermissionMode } from '@anthropic-ai/claude-agent-sdk'
 import type { StructuredAgentSessionAdapter } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeSession } from '../structured/claude-structured-session-state'
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { claudePermissionModeFor } from '../structured/launch/claude-structured-permission-options'
 import {
   claudeInPlan,

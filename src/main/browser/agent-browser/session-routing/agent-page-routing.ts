@@ -1,4 +1,4 @@
-import { personPickWaits } from './person-pick-hold'
+import { personPickWaits, type PersonPick } from './person-pick-hold'
 
 /** Which page the agent's pageless commands go to, and the person's picks waiting to replace it. */
 export class AgentPageRouting {
@@ -7,6 +7,7 @@ export class AgentPageRouting {
   private globalPageId: string | null = null
   // A person's tab pick waiting for the agent's tab to go idle; the undefined key is the global target.
   private readonly heldPersonSelections = new Map<string | undefined, string>()
+  private readonly personPicks = new Map<string, PersonPick>()
   private readonly referencesByPage = new Map<
     string,
     { routes: Set<string>; held: Set<string | undefined> }
@@ -44,6 +45,9 @@ export class AgentPageRouting {
 
   // A person's pick never pulls an agent off the tab it is driving; it applies once that tab goes idle.
   selectForPerson(browserPageId: string, worktreeId?: string): void {
+    if (worktreeId) {
+      this.personPicks.set(worktreeId, { pageId: browserPageId, at: Date.now() })
+    }
     for (const key of routingKeys(worktreeId)) {
       if (personPickWaits(this.routedPage(key), browserPageId, this.isAgentUsingPage)) {
         this.hold(key, browserPageId)
@@ -52,6 +56,10 @@ export class AgentPageRouting {
         this.hold(key, null)
       }
     }
+  }
+
+  personPick(worktreeId: string): PersonPick | undefined {
+    return this.personPicks.get(worktreeId)
   }
 
   applyHeldPersonSelections(worktreeId?: string): void {

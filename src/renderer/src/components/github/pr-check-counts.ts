@@ -49,7 +49,7 @@ export function getOverallCheckCounts(
 }
 
 /** `tone` keys the caller's `CHECK_COLOR`/`CHECK_ICON` maps so styling stays with the surface. */
-export type PRCheckCountChip = {
+type PRCheckCountChip = {
   tone: 'success' | 'failure' | 'cancelled' | 'action_required' | 'pending' | 'neutral'
   label: string
 }

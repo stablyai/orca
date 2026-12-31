@@ -1,29 +1,29 @@
-import type { Worktree } from '../../../../shared/worktree/types'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
-import { folderLineageEdgeOf } from '../../../../shared/worktree/lineage/folder-lineage-parents'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { floatingWorkspaceToWorktree } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceRowKindFacts } from '../../../../shared/worktree/visibility/workspace-kinds'
-import { readWorkspaceReviewPR } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { UNCACHED_LINKED_PR_STATE } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { Worktree } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import { folderLineageEdgeOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { floatingWorkspaceToWorktree } from '#shared/workspace/identity/floating-workspace-worktree'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceRowKindFacts } from '#shared/worktree/visibility/workspace-kinds'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { withOwnerRepos } from '#shared/sidebar-list/feed-facts/workspace-rows'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/workspace/identity/workspace-scope'
+import { botOwnerOf, indexWorkspaceBots } from '../../../bots/workspaces/bot-workspace-place'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { folderWorkspacePsSummary, sortStampSummaryFields } from './folder-workspace-ps-summary'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
 
@@ -220,6 +220,8 @@ export function botHomeLookup(
   )
   const opts = {
     ownInstallationId,
+    // Built once: per row it costs bots x rows.
+    botIndex: store ? indexWorkspaceBots(store) : undefined,
     rowsByHostIdentity: new Map(worktrees.map((row) => [getWorktreeHostIdentity(row), row]))
   }
   return (key, worktree) => {

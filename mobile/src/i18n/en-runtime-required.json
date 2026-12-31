@@ -538,6 +538,9 @@
       "answeredCount_one": "You answered <answer>{{count}} question</answer>",
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
     },
+    "rewind": {
+      "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again."
+    },
     "subagentGroup": {
       "ran_one": "Ran {{count}} subagent",
       "ran_other": "Ran {{count}} subagents",
@@ -891,7 +894,9 @@
       "creatingSeveral_one": "Creating {{count}} workspace…",
       "creatingSeveral_other": "Creating {{count}} workspaces…",
       "needAttention_one": "{{count}} workspace needs attention",
-      "needAttention_other": "{{count}} workspaces need attention"
+      "needAttention_other": "{{count}} workspaces need attention",
+      "severalNeedAttention_one": "{{count}} needs attention",
+      "severalNeedAttention_other": "{{count}} need attention"
     }
   },
   "pullRequest": {
@@ -974,6 +979,8 @@
     "bulkTabClose": {
       "confirm_one": "Close {{count}} tab",
       "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them.",
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?"
     },
@@ -1043,8 +1050,6 @@
     "tabsSheet": {
       "closeFinishedTitle_one": "Close {{count}} finished tab?",
       "closeFinishedTitle_other": "Close {{count}} finished tabs?",
-      "closeFinished_one": "Close {{count}} finished tab",
-      "closeFinished_other": "Close {{count}} finished tabs",
       "panes_one": "{{count}} pane",
       "panes_other": "{{count}} panes"
     }
@@ -1144,19 +1149,11 @@
       "done": "Done",
       "title": "Filter & display"
     },
-    "githubProjectList": {
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields"
-    },
     "pickerProjection": {
       "repos_one": "{{count}} repo",
       "repos_other": "{{count}} repos",
       "sources_one": "{{count}} source",
       "sources_other": "{{count}} sources"
-    },
-    "projectComments": {
-      "comments_one": "{{count}} comment",
-      "comments_other": "{{count}} comments"
     },
     "providerViewProjection": {
       "teams_one": "{{count}} team",

@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_VERSION_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { ORCAD_VERSION_FILENAME } from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import {
   mayMoveOrcadToBun,
   orcadRuntimePairOf
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import { materializeOrcadArtifact } from '../../orcad/artifact-slots/orcad-artifact-materializer'
 import { readOrcadBunTemplate } from '../../orcad/artifact-slots/orcad-bun-template'
 import {

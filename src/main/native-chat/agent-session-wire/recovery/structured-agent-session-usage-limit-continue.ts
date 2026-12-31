@@ -31,6 +31,7 @@ import {
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
+  cancelsCut,
   isUsageLimitAttemptExhausted,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
@@ -288,7 +289,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     )
 
   switchHoldsEnd = (id: string, cut: HostUsageLimitCut | null | undefined) =>
-    cut && this.deps.host.adapter?.usageLimitWork?.(id) === 'schedule-or-workflow'
+    cut && this.deps.host.adapter?.usageLimitWork?.(id)?.schedule
       ? false
       : (this.deps.accountSwitch?.holdsEnd(id, this.activeCut(id, cut ?? null)) ?? false)
 
@@ -312,6 +313,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
     if (cut && !matchesUsageLimitReply(cut, turnItemId)) {
       return 'superseded'
+    }
+    if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
+      return undefined
     }
     if (verdict === 'held') {
       return 'held'

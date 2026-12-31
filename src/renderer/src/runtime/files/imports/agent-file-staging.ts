@@ -54,7 +54,7 @@ export type AgentFileStagingTarget = {
   expectedSshConnectionGeneration?: number
 }
 
-export type AgentFileStagingResult = {
+type AgentFileStagingResult = {
   staged: { sourcePath: string; hostPath: string }[]
   skipped: { sourcePath: string; reason: ImportSkipReason }[]
   failed: { sourcePath: string; reason: string }[]

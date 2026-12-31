@@ -7,7 +7,7 @@ import { MAX_SETUP_PROMPT_INSPECTION_CACHE_ENTRIES } from './setup-script-prompt
 import type { SetupScriptPromptState } from './setup-script-prompt-render-state'
 
 /** Revisiting an already-activated worktree re-inspects at most this often. */
-export const SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS = 30_000
+const SETUP_PROMPT_REVISIT_REVALIDATION_INTERVAL_MS = 30_000
 
 /** Reinspect external setup changes so stale setup prompts can clear without reopening the sidebar. */
 export function useSetupScriptPromptRevalidation(input: {

@@ -6,11 +6,16 @@ import type {
   LinearWorkflowState,
   LinearWorkspaceError,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/linear/workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import {
+  getClients,
+  isAuthError,
+  type LinearClientForWorkspace
+} from '../accounts/linear-account-client'
+import { getCredentialError } from '../accounts/linear-token-store'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -37,7 +42,6 @@ export async function listTeams(
         return teams
       } catch (error) {
         if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
           if (workspaceId !== 'all') {
             throw error
           }
@@ -57,31 +61,55 @@ export async function listTeams(
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** Reads again with the saved login that takes over when Linear refuses the workspace's API key. */
+async function fetchTeamsPastRefusedKey(
+  entry: LinearClientForWorkspace,
+  signal?: AbortSignal
+): Promise<LinearTeam[]> {
+  try {
+    return await fetchAllTeamsForWorkspace(entry, signal)
+  } catch (error) {
+    const [next] =
+      isAuthError(error) && 'apiKey' in entry.credential
+        ? await getClients(entry.workspace.id, signal)
+        : []
+    if (!next || 'apiKey' in next.credential) {
+      throw error
+    }
+    return fetchAllTeamsForWorkspace(next, signal)
+  }
+}
+
+/**
+ * An 'all' read skips workspaces already known to be refused; `authError` is their first refusal.
+ * A new refusal fails it, so a team key cannot silently match another workspace.
+ */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
   signal?: AbortSignal
-): Promise<LinearTeam[]> {
+): Promise<{ teams: LinearTeam[]; authError?: unknown }> {
   const entries = await getClients(workspaceId, signal)
-  if (entries.length === 0) {
-    return []
-  }
-
+  let authError: unknown
   const results = await Promise.all(
     entries.map(async (entry) => {
+      const knownRefused =
+        workspaceId === 'all' &&
+        (await getCredentialError(entry.workspace.id)) === LINEAR_AUTHENTICATION_ERROR
       await acquire(signal)
       try {
-        return await fetchAllTeamsForWorkspace(entry, signal)
+        return await fetchTeamsPastRefusedKey(entry, signal)
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
+        if (!knownRefused || !isAuthError(error)) {
+          throw error
         }
-        throw error
+        authError ??= error
+        return []
       } finally {
         release()
       }
     })
   )
-  return results.flat().sort((a, b) => a.name.localeCompare(b.name))
+  return { teams: results.flat().sort((a, b) => a.name.localeCompare(b.name)), authError }
 }
 
 export async function listTeamsForAgent(
@@ -98,9 +126,6 @@ export async function listTeamsForAgent(
       try {
         return { teams: await fetchAllTeamsForWorkspace(entry), error: null }
       } catch (error) {
-        if (isAuthError(error)) {
-          await clearToken(entry.workspace.id)
-        }
         return {
           teams: [],
           error: {
@@ -140,11 +165,7 @@ async function readTeamResource<T>(
     signal?.throwIfAborted()
     return await fetchAll(team, signal)
   } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-      throw error
-    }
-    if (!failureMessage) {
+    if (isAuthError(error) || !failureMessage) {
       throw error
     }
     console.warn(`[linear] ${failureMessage}:`, error)
@@ -217,11 +238,6 @@ export async function getViewerForWorkspaceOrThrow(
       displayName: viewer.displayName,
       avatarUrl: viewer.avatarUrl ?? undefined
     }
-  } catch (error) {
-    if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
-    }
-    throw error
   } finally {
     release()
   }

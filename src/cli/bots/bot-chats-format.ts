@@ -1,10 +1,10 @@
 // `orca bot chats` as text: each chat's id first (all `--chat` takes), then its title, when it was
 // last active, and its last exchange, as `orca worktree ps` shows an agent's.
 import { BOT_HOME_NAME } from '#shared/bots/chats/bot-home-of'
-import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '../../shared/bots/chats/bot-chat-row'
+import { BOT_CHAT_ID_PREFIX, type BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { botAddressArgument } from '../../shared/bot-roster'
-import { quotePosixDoubleQuotedUnlessPlain } from '../../shared/shell/launch/shell-argument-quoting'
+import { botAddressArgument } from '#shared/bot-roster'
+import { quotePosixDoubleQuotedUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { ago, oneLine } from '../workspaces/worktree-ps-format'
 
 type BotChatsResult = RpcResultByMethod['bots.chats']
