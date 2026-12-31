@@ -1,7 +1,10 @@
 import type { Command, Editor } from '@tiptap/react'
 import { Fragment, type Attrs, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
-import { readOrderedTaskListAttrs } from './rich-markdown-ordered-task-list'
+import {
+  continueChecklistNumbers,
+  readOrderedTaskListAttrs
+} from './rich-markdown-ordered-task-list'
 
 type ListItemTypeName = 'listItem' | 'taskItem'
 
@@ -54,13 +57,13 @@ const sinkListItem =
     if (!commands.sinkListItem(itemType)) {
       return false
     }
-    if (
-      range &&
-      readOrderedTaskListAttrs(range.parent.attrs).ordered &&
-      previous?.lastChild?.type !== range.parent.type
-    ) {
+    if (range && previous?.lastChild?.type !== range.parent.type) {
       const nestedListPos = tr.selection.$from.before(range.depth + 2)
-      tr.setNodeMarkup(nestedListPos, undefined, { ...range.parent.attrs, start: 1 })
+      if (readOrderedTaskListAttrs(range.parent.attrs).ordered) {
+        tr.setNodeMarkup(nestedListPos, undefined, { ...range.parent.attrs, start: 1 })
+      } else {
+        continueChecklistNumbers(tr, nestedListPos)
+      }
     }
     return true
   }

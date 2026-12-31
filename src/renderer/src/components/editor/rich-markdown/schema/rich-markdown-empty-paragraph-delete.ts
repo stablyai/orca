@@ -1,7 +1,10 @@
 import type { Editor } from '@tiptap/react'
 import { Fragment, type Node as PmNode, type Schema } from '@tiptap/pm/model'
 import { TextSelection, type Transaction } from '@tiptap/pm/state'
-import { areJoinableLists } from '../lists/rich-markdown-ordered-task-list'
+import {
+  areJoinableLists,
+  continueChecklistNumbers
+} from '../lists/rich-markdown-ordered-task-list'
 
 const BLOCKED_CONTAINER_TYPES = new Set(['listItem', 'taskItem', 'tableCell', 'tableHeader'])
 const PARAGRAPH_JOIN_NEIGHBOR_TYPES = new Set(['paragraph', 'heading'])
@@ -28,6 +31,7 @@ function joinListsAt(tr: Transaction, pos: number): boolean {
     !LIST_TYPES.has(nodeBefore.type.name) ||
     !areJoinableLists(nodeBefore, nodeAfter)
   ) {
+    continueChecklistNumbers(tr, pos)
     return false
   }
   tr.join(pos)

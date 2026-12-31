@@ -1,11 +1,17 @@
 import {
+  findParentNode,
   mergeAttributes,
   type MarkdownLexerConfiguration,
   type MarkdownToken,
   type MarkdownTokenizer
 } from '@tiptap/core'
 import { TaskList } from '@tiptap/extension-list'
-import { readOrderedTaskListAttrs, setTaskListNumbering } from './rich-markdown-ordered-task-list'
+import {
+  continueChecklistNumbers,
+  keepTicks,
+  readOrderedTaskListAttrs,
+  setTaskListNumbering
+} from './rich-markdown-ordered-task-list'
 
 const baseTokenizer = TaskList.config.markdownTokenizer as MarkdownTokenizer
 
@@ -160,11 +166,26 @@ export const RichMarkdownTaskList = TaskList.extend({
       ...this.parent?.(),
       // Why: the stock toggles lift the item out of a checklist and drop its tick. Inside one,
       // "Ordered list" switches the numbering and "Bullet list" removes it; ticks stay.
-      toggleOrderedList: () => (props) =>
-        setTaskListNumbering(props, 'toggle') ||
-        props.commands.toggleList('orderedList', 'listItem'),
+      toggleOrderedList: () => (props) => {
+        if (setTaskListNumbering(props, 'toggle')) {
+          return true
+        }
+        const { tr, dispatch, commands } = props
+        const docBefore = tr.doc
+        if (!commands.toggleList('orderedList', 'listItem')) {
+          return false
+        }
+        const list = findParentNode((node) => node.type.name === 'orderedList')(tr.selection)
+        // A list that was already there keeps its numbers.
+        if (dispatch && list && docBefore.nodeAt(list.pos)?.type !== list.node.type) {
+          continueChecklistNumbers(tr, list.pos)
+        }
+        return true
+      },
       toggleBulletList: () => (props) =>
-        setTaskListNumbering(props, false) || props.commands.toggleList('bulletList', 'listItem')
+        setTaskListNumbering(props, false) || props.commands.toggleList('bulletList', 'listItem'),
+      toggleTaskList: () => (props) =>
+        keepTicks(props, () => props.commands.toggleList('taskList', 'taskItem'))
     }
   }
 })

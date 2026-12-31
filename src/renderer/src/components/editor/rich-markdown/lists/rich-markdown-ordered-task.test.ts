@@ -4,6 +4,7 @@ import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-
 import { reconcileSerializedMarkdown } from '../document/rich-markdown-source-reconcile'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
+import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import {
   indentRichMarkdownListItem,
@@ -166,6 +167,31 @@ describe('numbered checklists', () => {
     expect(runAt(`- a\n\n${numbered}\n`, 'a', toggle)).toBe(`- [ ] a\n\n${numbered}`)
     expect(runAt(`${numbered}\n\na\n`, 'a', toggle)).toBe(`${numbered}\n\n- [ ] a`)
     expect(runAt('- a\n  1. [ ] b\n- c\n', 'a', toggle)).toBe('- [ ] a\n  1. [ ] b\n- [ ] c')
+  })
+
+  it('keeps nested ticks when the parent list becomes a checklist', () => {
+    const toggle = (editor: Editor): boolean => editor.commands.toggleTaskList()
+    const saved = '- [ ] pp\n  1. [x] bb\n  2. [ ] cc\n- [ ] qq'
+    expect(runAt('- pp\n  1. [x] bb\n  2. [ ] cc\n- qq\n', 'pp', toggle)).toBe(saved)
+    expect(runAt('1. pp\n   1. [x] bb\n   2. [ ] cc\n2. qq\n', 'qq', toggle)).toBe(saved)
+  })
+
+  it('continues the numbers of a checklist in the numbered list after it', () => {
+    const checklist = '1. [x] aa\n2. [ ] bb'
+    const toggle = (editor: Editor): boolean => editor.commands.toggleOrderedList()
+    expect(runAt(`${checklist}\n\nend\n`, 'end', toggle)).toBe(`${checklist}\n\n3. end`)
+    expect(
+      runAt('1. pp\n   1. [x] bb\n   2. [ ] cc\n2. qq\n', 'qq', indentRichMarkdownListItem)
+    ).toBe('1. pp\n   1. [x] bb\n   2. [ ] cc\n   3. qq')
+    const deleteGap = (editor: Editor): boolean => {
+      editor.view.dispatch(
+        editor.state.tr.delete(endOf(editor, 'gap') - 'gap'.length, endOf(editor, 'gap'))
+      )
+      return deleteAdjacentEmptyParagraph(editor, 'backward')
+    }
+    expect(runAt(`${checklist}\n\ngap\n\n1. zz\n2. yy\n`, 'gap', deleteGap)).toBe(
+      `${checklist}\n\n3. zz\n4. yy`
+    )
   })
 
   it('saves markers that are still text without escapes', () => {

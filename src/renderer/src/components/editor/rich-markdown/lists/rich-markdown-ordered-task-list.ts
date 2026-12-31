@@ -5,6 +5,7 @@ import {
   type MarkdownToken
 } from '@tiptap/core'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
+import type { Transaction } from '@tiptap/pm/state'
 
 export type OrderedTaskListAttrs = {
   ordered: boolean
@@ -39,6 +40,42 @@ export function areJoinableLists(
     readOrderedTaskListAttrs(before?.attrs).ordered ===
       readOrderedTaskListAttrs(after?.attrs).ordered
   )
+}
+
+/** A plain numbered list right after a numbered checklist continues its numbers, as one list would. */
+export function continueChecklistNumbers(tr: Transaction, listPos: number): void {
+  const { nodeBefore, nodeAfter } = tr.doc.resolve(listPos)
+  const { ordered, start } = readOrderedTaskListAttrs(nodeBefore?.attrs)
+  if (nodeBefore && ordered && nodeAfter?.type.name === 'orderedList') {
+    tr.setNodeAttribute(listPos, 'start', start + nodeBefore.childCount)
+  }
+}
+
+/** Tiptap rebuilds nested items without attributes when it converts a list, but reuses their paragraphs. */
+export function keepTicks({ state, tr, dispatch }: CommandProps, convert: () => boolean): boolean {
+  const list = findParentNode((node) => LIST_NODE_NAMES.has(node.type.name))(state.selection)
+  const tickedTexts = new Set<ProseMirrorNode | null>()
+  const root = list?.node ?? tr.doc
+  root.descendants((node) => {
+    if (node.type.name === 'taskItem' && node.attrs.checked) {
+      tickedTexts.add(node.firstChild)
+    }
+  })
+  if (!convert()) {
+    return false
+  }
+  if (dispatch && tickedTexts.size > 0) {
+    tr.doc.descendants((node, pos) => {
+      if (
+        node.type.name === 'taskItem' &&
+        !node.attrs.checked &&
+        tickedTexts.has(node.firstChild)
+      ) {
+        tr.setNodeAttribute(pos, 'checked', true)
+      }
+    })
+  }
+  return true
 }
 
 function orderedTaskItemToken(
