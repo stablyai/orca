@@ -10857,6 +10857,7 @@
     },
     "noComputer": {
       "message": "Orada {{email}} ile oturum açın, burada görünecektir.",
+      "useCode": "Görünmüyor mu? Orada Ayarlar → Mobil bölümündeki kodu tarayın.",
       "title": "Orca'yı\nbilgisayarınızda açın",
       "scan": "Bunun yerine QR kodunu tarayın",
       "waiting": "Bilgisayarınız bekleniyor"

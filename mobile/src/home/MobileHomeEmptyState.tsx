@@ -2,7 +2,7 @@ import { Clipboard, Laptop, ScanQrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { usePhoneAccountOn } from '../account/phone-account'
-import { isOneHeldBack, needsUpdate } from '../account/computers/account-computers'
+import { isOneHeldBack } from '../account/computers/account-computers'
 import { phoneComputers } from '../account/computers/phone-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import { AccountUnreachable } from '../account/screens/AccountUnreachable'
@@ -51,7 +51,6 @@ export function MobileHomeEmptyState(props: {
       <AccountNoComputer
         email={account.email}
         unreachable={problem === 'unreachable'}
-        updateNeeded={needsUpdate([], computers)}
         onScanCode={props.onScanCode}
         bottomInset={barSpace}
       />

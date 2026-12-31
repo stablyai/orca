@@ -35,6 +35,7 @@
     },
     "noComputer": {
       "message": "Entre lá como {{email}} e ele aparecerá aqui.",
+      "useCode": "Não apareceu? Escaneie o código que está lá em Configurações → Celular.",
       "title": "Abra o Orca no\nseu computador",
       "scan": "Em vez disso, leia o código QR",
       "waiting": "Aguardando seu computador"

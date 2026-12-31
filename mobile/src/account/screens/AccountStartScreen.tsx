@@ -8,6 +8,7 @@ import { useMotionState } from '../../components/motion/page-motion'
 import { EASE_OUT } from '../../components/motion/sheet-motion-values'
 import { NAV_BAR_HEIGHT } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { GetOrcaLine } from '../../home/GetOrcaLine'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from '../../home/tabs/MobileHomeTabHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
@@ -84,6 +85,7 @@ export function AccountStartScreen() {
                 label={t('account.signIn.title', 'Sign in to Orca')}
                 onPress={() => router.push('/sign-in')}
               />
+              <GetOrcaLine />
             </MotionView>
           </>
         )

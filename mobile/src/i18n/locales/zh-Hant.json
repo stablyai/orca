@@ -10853,6 +10853,7 @@
     },
     "noComputer": {
       "message": "在電腦上以 {{email}} 登入後，那台電腦就會顯示在這裡。",
+      "useCode": "沒有顯示？請掃描電腦上「設定」→「行動版」中的 QR Code。",
       "title": "在電腦上\n開啟 Orca",
       "scan": "改為掃描 QR Code",
       "waiting": "正在等待你的電腦"

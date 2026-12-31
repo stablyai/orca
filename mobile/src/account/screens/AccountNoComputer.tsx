@@ -1,12 +1,12 @@
 import { Laptop, ScanQrCode } from 'lucide-react-native'
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
+import { GetOrcaLine } from '../../home/GetOrcaLine'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { AccountButton } from './AccountButton'
 import { accountTextStylesSheet } from './account-text-styles'
-import { UpdateNeededText } from './UpdateNeededText'
 
 // Stands in for the email so it can be bold inside the sentence.
 const EMAIL_SLOT = '\uFFFC'
@@ -15,7 +15,6 @@ const EMAIL_SLOT = '\uFFFC'
 export function AccountNoComputer(props: {
   email: string
   unreachable: boolean
-  updateNeeded: boolean
   onScanCode: () => void
   /** What floats over the screen's foot, e.g. Home's tab bar. */
   bottomInset?: number
@@ -41,11 +40,13 @@ export function AccountNoComputer(props: {
           <Text style={styles.email}>{props.email}</Text>
           {after}
         </Text>
-        {props.updateNeeded ? (
-          <View style={styles.update}>
-            <UpdateNeededText style={[text.message, styles.updateText]} />
-          </View>
-        ) : null}
+        {/* A code also works with an older Orca and with a server, which never show up here. */}
+        <Text style={[text.message, styles.message]}>
+          {t(
+            'account.noComputer.useCode',
+            'Not showing up? Scan the code in Settings → Mobile there.'
+          )}
+        </Text>
         <ActivityIndicator
           accessibilityLabel={t('account.noComputer.waiting', 'Waiting for your computer')}
           size="small"
@@ -59,11 +60,13 @@ export function AccountNoComputer(props: {
         ) : null}
       </ScrollView>
       <View style={[styles.foot, { marginBottom: props.bottomInset ?? 0 }]}>
-        <SheetSecondaryButton
-          icon={ScanQrCode}
-          label={t('account.noComputer.scan', 'Scan QR code instead')}
+        <AccountButton
+          tone="primary"
+          icon={<ScanQrCode size={18} color={colors.onAccent} strokeWidth={2.2} />}
+          label={t('account.start.scan', 'Scan QR code')}
           onPress={props.onScanCode}
         />
+        <GetOrcaLine />
       </View>
     </>
   )
@@ -73,8 +76,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   content: { paddingHorizontal: spacing.lg, paddingTop: 72, paddingBottom: spacing.lg },
   title: { marginTop: spacing.xl },
   message: { maxWidth: 310 },
-  update: { marginTop: spacing.md },
-  updateText: { marginTop: 0 },
   email: { fontWeight: '600', color: colors.textPrimary },
   waiting: { alignSelf: 'flex-start', marginTop: spacing.xxl },
   foot: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }

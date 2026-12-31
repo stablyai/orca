@@ -3,8 +3,14 @@ import { subscribeConnectionRevival } from '../../diagnostics/connection/connect
 import type { HostCatalogEntry, HostProfile } from '../../host-catalog/host-profile'
 import { useAppScreenFocus } from '../../navigation/use-app-screen-focus'
 import { phoneAccount } from '../phone-account'
-import { loadHosts, peekHosts } from '../../host-catalog/host-store'
-import { canRemove, shownHosts, withAccountComputers, type HomeComputer } from './account-computers'
+import { loadHostCatalog, loadHosts, peekHosts } from '../../host-catalog/host-store'
+import {
+  canRemove,
+  isOneHeldBack,
+  shownHosts,
+  withAccountComputers,
+  type HomeComputer
+} from './account-computers'
 import { phoneComputers, type PhoneComputersState } from './phone-computers'
 
 // While there is none, the screen says it waits for one.
@@ -41,6 +47,15 @@ export function useHomeComputers(stored: HostCatalogEntry[]): HomeComputer[] {
   const state = usePhoneComputersState()
   const signInKey = useSignInKey()
   return useMemo(() => withAccountComputers(stored, state, signInKey), [stored, state, signInKey])
+}
+
+/** Right after signing in: the key of the phone's only computer, if it is on and not opened yet; else null. */
+export async function readOnlyComputer(): Promise<string | null> {
+  await phoneComputers.refresh()
+  const state = phoneComputers.getState()
+  const shown = withAccountComputers(await loadHostCatalog(), state, phoneAccount.signInKey())
+  const only = shown.length === 1 && !isOneHeldBack(shown, state) ? shown[0].unopened : undefined
+  return only?.online && !only.unavailable ? only.publicKey : null
 }
 
 /** Those of `hosts` that a person sees; `hosts` itself while sign-in is off. */

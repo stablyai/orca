@@ -34,6 +34,7 @@
     },
     "noComputer": {
       "message": "Connectez-vous-y en tant que {{email}} et votre ordinateur apparaîtra ici.",
+      "useCode": "Il n’apparaît pas ? Scannez le code qui s’y trouve dans Paramètres → Mobile.",
       "title": "Ouvrez Orca sur\nvotre ordinateur",
       "scan": "Scanner plutôt un QR code",
       "waiting": "En attente de votre ordinateur"
