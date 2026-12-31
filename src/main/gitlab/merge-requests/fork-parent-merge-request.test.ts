@@ -13,7 +13,7 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 
 let repoPath: string
 let isFork: boolean
-let reviews: { project: string; iid: number; state: string }[]
+let reviews: { project: string; iid: number; state: string; stateInDetail?: string }[]
 let parentFailure: string | null
 let asked: string[]
 
@@ -51,7 +51,8 @@ function answer(url: string): unknown {
   if (!row) {
     throw new Error('glab: 404 Not Found (HTTP 404)')
   }
-  return row
+  const stateInDetail = reviews.find((review) => review.iid === row.iid)?.stateInDetail
+  return { ...row, state: stateInDetail ?? row.state }
 }
 
 async function look(linked: number | null = null): Promise<{ found: string; asked: string[] }> {
@@ -100,6 +101,14 @@ it('shows an open merge request inside the fork without asking the parent', asyn
     found: 'me/orca !3 base release',
     asked: ['me/orca', 'me/orca list', 'me/orca !3']
   })
+})
+
+it('asks the parent when the open merge request of the fork turns out merged and hidden', async () => {
+  reviews = [
+    { project: 'me/orca', iid: 3, state: 'opened', stateInDetail: 'merged' },
+    { project: 'team/orca', iid: 7, state: 'opened' }
+  ]
+  expect((await look()).found).toBe('team/orca !7 base withheld')
 })
 
 it('finds the open merge request into the parent and withholds its base', async () => {

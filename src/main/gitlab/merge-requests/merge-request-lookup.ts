@@ -279,8 +279,9 @@ async function findInOriginOrParent(
 ): Promise<MRInfo | null> {
   const own = await discover(lookup)
   const readOwn = async () => own && (await readVisibleMergeRequest(lookup, own))
-  if (!parentPath || (own && isActiveGitLabReview(own))) {
-    return readOwn()
+  const ownFirst = !parentPath || (own && isActiveGitLabReview(own)) ? await readOwn() : null
+  if (!parentPath || ownFirst) {
+    return ownFirst
   }
   const parentLookup = inForkParent(lookup, parentPath)
   const inParent = await unlessRefused(discover(parentLookup))
