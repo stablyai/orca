@@ -89,6 +89,9 @@ export const BROWSER_COOKIE_AGENT_APPROVAL_RUNTIME_CAPABILITY =
 export const BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY =
   'browser.screencast.local-stream.v1' as const
 
+// Older hosts drop forcedColors/reset on browser.setMedia and lack browser.setTimezone.
+export const BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY = 'browser.page-emulation.v1' as const
+
 // Headless, identity, certificate trust, page zoom, site display, stop/hard reload, find in page, profile switch, audio mute and page prompts are host-conditional, so getStatus adds them itself.
 export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_EXPECT_URL_RUNTIME_CAPABILITY,
@@ -106,5 +109,6 @@ export const BROWSER_RUNTIME_CAPABILITIES = [
   BROWSER_CLIENT_FILE_CHANNEL_RUNTIME_CAPABILITY,
   BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
   BROWSER_NETWORK_TUNNEL_RUNTIME_CAPABILITY,
-  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY
+  BROWSER_NETWORK_EXECUTION_HOSTS_RUNTIME_CAPABILITY,
+  BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY
 ] as const

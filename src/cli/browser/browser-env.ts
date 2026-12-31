@@ -1,4 +1,10 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import {
+  parseBrowserSetMediaInput,
+  parseBrowserSetTimezoneInput,
+  usesExtendedMediaEmulation
+} from '#shared/browser/automation/browser-page-emulation'
+import { BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printBrowserResult } from './browser-result-output'
 import {
@@ -113,15 +119,60 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
     printBrowserResult(result, json, () => `HTTP auth credentials set for ${user}`)
   },
   'set media': async ({ flags, client, cwd, json }) => {
-    const colorScheme = getOptionalStringFlag(flags, 'color-scheme')
-    const reducedMotion = getOptionalStringFlag(flags, 'reduced-motion')
+    const reset = flags.has('reset')
+    const colorScheme = getOptionalStringFlagAllowingEmpty(flags, 'color-scheme')
+    const reducedMotion = getOptionalStringFlagAllowingEmpty(flags, 'reduced-motion')
+    const forcedColors = getOptionalStringFlagAllowingEmpty(flags, 'forced-colors')
+    const input = {
+      ...(colorScheme !== undefined ? { colorScheme } : {}),
+      ...(reducedMotion !== undefined ? { reducedMotion } : {}),
+      ...(forcedColors !== undefined ? { forcedColors } : {}),
+      ...(reset ? { reset: true } : {})
+    }
+    const parsed = parseBrowserSetMediaInput(input)
+    if (!parsed.ok) {
+      throw new RuntimeClientError('invalid_argument', parsed.message)
+    }
+    if (usesExtendedMediaEmulation(input)) {
+      const capabilities = (await client.call('status.get')).result.capabilities
+      if (!capabilities?.includes(BROWSER_PAGE_EMULATION_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca runtime does not support --forced-colors or media feature reset yet. Update Orca on it and try again.'
+        )
+      }
+    }
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<unknown>('browser.setMedia', {
-      colorScheme,
-      reducedMotion,
+    const result = await client.call<RpcResultByMethod['browser.setMedia']>('browser.setMedia', {
+      ...input,
       ...target
     })
-    printBrowserResult(result, json, () => 'Media preferences set')
+    printBrowserResult(result, json, () =>
+      parsed.patch.resetAll ? 'Media preferences reset' : 'Media preferences set'
+    )
+  },
+  'set timezone': async ({ flags, client, cwd, json }) => {
+    const reset = flags.has('reset')
+    const timezone = getOptionalStringFlagAllowingEmpty(flags, 'timezone')
+    const input = {
+      ...(timezone !== undefined ? { timezone } : {}),
+      ...(reset ? { reset: true } : {})
+    }
+    const parsed = parseBrowserSetTimezoneInput(input)
+    if (!parsed.ok) {
+      throw new RuntimeClientError('invalid_argument', parsed.message)
+    }
+    const target = await getBrowserCommandTarget(flags, cwd, client)
+    const result = await client.call<RpcResultByMethod['browser.setTimezone']>(
+      'browser.setTimezone',
+      {
+        ...input,
+        ...target
+      }
+    )
+    printBrowserResult(result, json, () =>
+      parsed.timezone === null ? 'Time zone reset' : `Time zone set to ${parsed.timezone}`
+    )
   },
   'clipboard read': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)

@@ -655,6 +655,10 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.setOffline': CALLERS_17,
   'browser.setSiteColorScheme': CALLERS_17,
   'browser.setSiteFitWidth': CALLERS_17,
+  'browser.setTimezone': {
+    phone: 'refused',
+    teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage', member: false }
+  },
   'browser.siteDisplay': CALLERS_17,
   'browser.snapshot': CALLERS_17,
   'browser.stop': CALLERS_18,

@@ -84,6 +84,7 @@ export class RuntimeBrowserCommands {
   readonly browserSetHeaders: RuntimeBrowserNetwork['browserSetHeaders']
   readonly browserSetCredentials: RuntimeBrowserNetwork['browserSetCredentials']
   readonly browserSetMedia: RuntimeBrowserNetwork['browserSetMedia']
+  readonly browserSetTimezone: RuntimeBrowserNetwork['browserSetTimezone']
   readonly browserDownload: RuntimeBrowserNetwork['browserDownload']
   readonly browserClipboardRead: RuntimeBrowserStorage['browserClipboardRead']
   readonly browserClipboardWrite: RuntimeBrowserStorage['browserClipboardWrite']
@@ -236,6 +237,7 @@ export class RuntimeBrowserCommands {
     this.browserSetHeaders = network.browserSetHeaders.bind(network)
     this.browserSetCredentials = network.browserSetCredentials.bind(network)
     this.browserSetMedia = network.browserSetMedia.bind(network)
+    this.browserSetTimezone = network.browserSetTimezone.bind(network)
     this.browserDownload = network.browserDownload.bind(network)
     this.browserClipboardRead = storage.browserClipboardRead.bind(storage)
     this.browserClipboardWrite = storage.browserClipboardWrite.bind(storage)

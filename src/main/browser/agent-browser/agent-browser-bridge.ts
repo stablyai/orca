@@ -245,6 +245,10 @@ export class AgentBrowserBridge {
     return this.parts.groups.emulation.setMedia(...args)
   }
 
+  setTimezone(...args: Parameters<Groups['emulation']['setTimezone']>) {
+    return this.parts.groups.emulation.setTimezone(...args)
+  }
+
   cookieGet(...args: Parameters<Groups['storage']['cookieGet']>) {
     return this.parts.groups.storage.cookieGet(...args)
   }

@@ -770,6 +770,8 @@ const ORCA_CLI_BROWSER_REFERENCE_MARKDOWN = [
   "eval --expression <js>           exec --command \"read\"              exec --command \"get text @e3\"",
   "dialog accept [--text <answer>]  dialog dismiss",
   "set device --name \"iPhone 15\"    viewport --width 390 --height 844 --scale 3 --mobile         viewport --reset",
+  "set media --forced-colors active|none|reset [--color-scheme dark|light|reset] [--reduced-motion reduce|no-preference|reset] | set media --reset",
+  "set timezone --timezone America/Los_Angeles                                                   set timezone --reset",
   "cookie get                       capture start                      console --limit 50        network --limit 50",
   "tab profile use-default",
   "```",

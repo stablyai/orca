@@ -301,6 +301,11 @@ export type BrowserGeolocationResult = {
   accuracy?: number
 }
 
+export type {
+  BrowserSetMediaResult,
+  BrowserSetTimezoneResult
+} from '../automation/browser-page-emulation'
+
 export type BrowserInterceptedRequest = {
   /** Older hosts omit it and send only `requestId`. */
   id?: string

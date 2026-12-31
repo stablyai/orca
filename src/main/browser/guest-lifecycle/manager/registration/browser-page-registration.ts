@@ -1,6 +1,7 @@
 import { isRetiredBrowserGuest, bindBrowserPageMemoryInvalidation } from '../../browser-page-memory'
 import { publishBrowserGuestMetadata } from '../../navigation/browser-guest-metadata'
 import { webContents } from 'electron'
+import { browserPageEmulation } from '../../../cdp/commands/browser-page-emulation'
 import { isWorkspaceDocPageId } from '../../../document-preview/doc-preview-guest-policy'
 import type { BrowserPageInputListeners } from '../browser-page-input-listeners'
 import { showBrowserPagePromptsAwaitingRegistration } from '../../prompts/browser-page-prompts'
@@ -130,6 +131,7 @@ export class BrowserPageRegistration {
     )
     this.deps.certificateTrust()?.onGuestRegistered(webContentsId, browserTabId)
     this.deps.siteDisplay()?.onGuestRegistered(guest, sessionProfileId ?? null)
+    void browserPageEmulation.onGuestRegistered(guest, browserTabId)
     // Earlier audio events had no page; this report also cues the renderer to re-apply a tab's mute.
     this.deps.audio.notifyAudioStateChanged(browserTabId, guest.isCurrentlyAudible())
     this.deps.memory.notify(browserTabId, guest)
@@ -177,6 +179,7 @@ export class BrowserPageRegistration {
     this.deps.certificateTrust()?.onGuestRegistered(webContentsId, browserPageId)
     // Saved site zoom and color scheme apply to every page of the profile, not only pane webviews.
     this.deps.siteDisplay()?.onGuestRegistered(guest, sessionProfileId ?? null)
+    void browserPageEmulation.onGuestRegistered(guest, browserPageId)
     if (this.deps.audio.isServerPageMuted(browserPageId)) {
       guest.setAudioMuted(true)
     }

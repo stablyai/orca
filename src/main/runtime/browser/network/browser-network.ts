@@ -8,6 +8,8 @@ import type {
   BrowserInterceptDisableResult,
   BrowserInterceptListResult,
   BrowserInterceptEnableResult,
+  BrowserSetMediaResult,
+  BrowserSetTimezoneResult,
   BrowserViewportResetResult,
   BrowserViewportResult
 } from '#shared/browser/runtime/runtime-browser-contracts'
@@ -189,12 +191,37 @@ export class RuntimeBrowserNetwork {
     params: {
       colorScheme?: string
       reducedMotion?: string
+      forcedColors?: string
+      reset?: boolean
     } & BrowserCommandTargetParams
-  ): Promise<unknown> {
+  ): Promise<BrowserSetMediaResult> {
+    const target = await this.targets.resolveBrowserCommandTarget(params)
+    return this.targets.requireAgentBrowserBridge().setMedia(
+      {
+        colorScheme: params.colorScheme,
+        reducedMotion: params.reducedMotion,
+        forcedColors: params.forcedColors,
+        reset: params.reset
+      },
+      target.worktreeId,
+      target.browserPageId
+    )
+  }
+
+  async browserSetTimezone(
+    params: {
+      timezone?: string
+      reset?: boolean
+    } & BrowserCommandTargetParams
+  ): Promise<BrowserSetTimezoneResult> {
     const target = await this.targets.resolveBrowserCommandTarget(params)
     return this.targets
       .requireAgentBrowserBridge()
-      .setMedia(params.colorScheme, params.reducedMotion, target.worktreeId, target.browserPageId)
+      .setTimezone(
+        { timezone: params.timezone, reset: params.reset },
+        target.worktreeId,
+        target.browserPageId
+      )
   }
 
   async browserDownload(

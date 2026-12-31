@@ -87,6 +87,7 @@ export const browserCommandArguments = {
   browserSetHeaders: 'data',
   browserSetCredentials: 'data',
   browserSetMedia: 'data',
+  browserSetTimezone: 'data',
   browserClipboardRead: 'data',
   browserClipboardWrite: 'data',
   browserDialogAccept: 'admit',

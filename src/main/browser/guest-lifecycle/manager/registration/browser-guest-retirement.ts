@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { browserPageEmulation } from '../../../cdp/commands/browser-page-emulation'
 import type { BrowserCertificateTrustController } from '../../../certificate-trust/browser-certificate-trust-controller'
 import { clearBrowserGuestUserAgentDemand } from '../../../identity/requests/browser-session-ua-demand'
 import type { BrowserSiteDisplayController } from '../../../site-settings/display/browser-site-display-controller'
@@ -62,6 +63,9 @@ export class BrowserGuestRetirement {
     )
     runBrowserGuestCleanupStep('site display', () =>
       this.deps.siteDisplay()?.onGuestRetired(guestWebContentsId)
+    )
+    runBrowserGuestCleanupStep('page emulation', () =>
+      browserPageEmulation.onGuestRetired(guestWebContentsId)
     )
     runBrowserGuestCleanupStep('policies', () => policyCleanup?.())
     runBrowserGuestCleanupStep('popup opener', () => {

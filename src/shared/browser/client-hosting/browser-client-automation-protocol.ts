@@ -9,6 +9,8 @@ export const BROWSER_CLIENT_EXPECT_URL_HOST_CAPABILITY = 'expect-url-v1' as cons
 // Older client hosts check expectUrl only before mouseClick's press, not before its release.
 export const BROWSER_CLIENT_MOUSE_CLICK_EXPECT_URL_HOST_CAPABILITY =
   'mouse-click-expect-url-v1' as const
+// Older client hosts fail lease parsing on browser.setTimezone and drop forcedColors/reset on browser.setMedia.
+export const BROWSER_CLIENT_PAGE_EMULATION_HOST_CAPABILITY = 'page-emulation-v1' as const
 const BROWSER_CLIENT_AUTOMATION_PARAMS_MAX_BYTES = 256 * 1024
 // Why: sized to a host's 1 MiB inbound frame, which sealing inflates by 4/3.
 export const BROWSER_CLIENT_AUTOMATION_RESULT_MAX_BYTES = 768 * 1024
@@ -72,6 +74,7 @@ const BROWSER_CLIENT_AUTOMATION_METHODS = [
   'browser.setHeaders',
   'browser.setCredentials',
   'browser.setMedia',
+  'browser.setTimezone',
   'browser.clipboardRead',
   'browser.clipboardWrite',
   'browser.dialogAccept',

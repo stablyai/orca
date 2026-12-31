@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   DESKTOP_BROWSER_BRIDGE_AMBIGUOUS_CODE,
+  DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
+  DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY,
+  DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
 } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -26,6 +29,7 @@ function createBridgeHarness(registry = new DesktopBrowserBridgeRegistry()) {
       declaredPeerKey?: string | (() => string | undefined)
       peerKeyMatchesInstanceId?: boolean
       enforcesExpectUrl?: boolean
+      capabilities?: readonly string[]
       respond?: (method: string) => unknown
     } = {}
   ) => {
@@ -52,7 +56,7 @@ function createBridgeHarness(registry = new DesktopBrowserBridgeRegistry()) {
           }
         : {}),
       enforcesExpectUrl: opts.enforcesExpectUrl,
-      capabilities: [],
+      capabilities: opts.capabilities ? [...opts.capabilities] : [],
       emit(event) {
         if (event.type !== 'request') {
           return
@@ -350,5 +354,35 @@ describe('routeDesktopBrowserBridgeRpc multi-desktop routing', () => {
     upgradedUnd.detach()
     siblingReconnected.detach()
     modernSibling.detach()
+  })
+
+  it('gates browser.setTimezone and extended browser.setMedia on the desktop page-emulation capability', async () => {
+    const { attach, route, ok, fails } = createBridgeHarness()
+    const legacy = attach('desktop-legacy', 'conn-legacy', {
+      capabilities: [DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY]
+    })
+    await fails(
+      route('browser.setTimezone', { ...WT, timezone: 'America/Los_Angeles' }),
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE
+    )
+    await fails(
+      route('browser.setMedia', { ...WT, forcedColors: 'active' }),
+      DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE
+    )
+    await ok(route('browser.setMedia', { ...WT, colorScheme: 'dark' }), 'conn-legacy')
+    legacy.detach()
+
+    const modern = attach('desktop-modern', 'conn-modern', {
+      capabilities: [
+        DESKTOP_BROWSER_BRIDGE_PAGE_TOOLS_CAPABILITY,
+        DESKTOP_BROWSER_BRIDGE_PAGE_EMULATION_CAPABILITY
+      ]
+    })
+    await ok(
+      route('browser.setTimezone', { ...WT, timezone: 'America/Los_Angeles' }),
+      'conn-modern'
+    )
+    await ok(route('browser.setMedia', { ...WT, forcedColors: 'active' }), 'conn-modern')
+    modern.detach()
   })
 })

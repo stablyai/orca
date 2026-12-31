@@ -405,12 +405,20 @@ orca browser pdf --worktree active --json
 
 Use `orca browser exec --command "<agent-browser command>" --json` only for browser actions that do not have a typed Orca command yet. Inside double quotes, `\"` is a literal quote, so put a value ending in a backslash in single quotes (for example, `'C:\my files\'`), double a trailing backslash before a closing double quote on desktop (`\\"`), or use a typed command such as `orca browser fill`.
 
-Browser device emulation:
+Browser device, media, and time zone emulation (per page, including headless tabs):
 
 ```bash
 orca browser set device --name "iPhone 12" --worktree active --json
+orca browser set media --page <browserPageId> --forced-colors active --json
+orca browser set media --page <browserPageId> --color-scheme dark --reduced-motion reduce --json
+orca browser set media --page <browserPageId> --forced-colors reset --json
+orca browser set media --page <browserPageId> --reset --json
+orca browser set timezone --page <browserPageId> --timezone America/Los_Angeles --json
+orca browser set timezone --page <browserPageId> --reset --json
 orca browser screenshot --worktree active --json
 ```
+
+`set media` composes `--color-scheme <dark|light|reset>`, `--reduced-motion <reduce|no-preference|reset>`, and `--forced-colors <active|none|reset>` on the target page without clobbering sibling media features, and `--reset` clears all media overrides. `set timezone` accepts IANA time zone IDs such as `America/Los_Angeles` or `UTC` and `--reset` restores the host default without affecting other tabs or the OS. Both persist across navigations and reloads until reset or tab close.
 
 ## Desktop computer use
 

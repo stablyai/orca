@@ -1,3 +1,4 @@
+import { browserPageEmulation } from '../../../cdp/commands/browser-page-emulation'
 import { isWorkspaceDocPageId } from '../../../document-preview/doc-preview-guest-policy'
 import { browserDownloadDestinationReservations } from '../../../downloads/browser-download-destination'
 import { disposeGrabModeStateForPage } from '../../../element-grab/browser-grab-mode-admission'
@@ -70,6 +71,7 @@ export class BrowserPageTeardown {
       closeBrowserMemoryPage(browserTabId)
       this.deps.audio.forgetPage(browserTabId)
       this.deps.records.closePage(browserTabId)
+      browserPageEmulation.onPageClosed(browserTabId)
     }
     const wcId = this.deps.guests.guestIdByPageId.get(browserTabId)
     // A freed window page's row drops its live fields once the mapping below is gone.
@@ -159,6 +161,7 @@ export class BrowserPageTeardown {
     this.deps.guests.clearBindings()
     this.deps.popups.clear()
     this.deps.records.clear()
+    browserPageEmulation.clear()
     this.deps.userAgents.clear()
     this.deps.navigations.clear()
     this.deps.guestEvents.clear()

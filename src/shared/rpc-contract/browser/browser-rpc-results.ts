@@ -59,6 +59,8 @@ import type {
   BrowserScrollResult,
   BrowserSelectAllResult,
   BrowserSelectResult,
+  BrowserSetMediaResult,
+  BrowserSetTimezoneResult,
   BrowserSnapshotResult,
   BrowserTabAnnotationsResult,
   BrowserTabCurrentResult,
@@ -146,8 +148,10 @@ export type BrowserRpcResults = {
   'browser.scroll': BrowserScrollResult
   'browser.select': BrowserSelectResult
   'browser.selectAll': BrowserSelectAllResult
+  'browser.setMedia': BrowserSetMediaResult
   'browser.setSiteColorScheme': BrowserPageSiteDisplay | null
   'browser.setSiteFitWidth': BrowserPageSiteDisplay | null
+  'browser.setTimezone': BrowserSetTimezoneResult
   'browser.siteDisplay': BrowserPageSiteDisplay | null
   'browser.snapshot': BrowserSnapshotResult
   'browser.tabAnnotations': BrowserTabAnnotationsResult
