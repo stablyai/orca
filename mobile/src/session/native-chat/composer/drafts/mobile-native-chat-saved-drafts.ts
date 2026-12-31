@@ -33,6 +33,8 @@ export type MobileNativeChatInFlightSend = {
   alternate?: true
   goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
+  /** A bot item's comment, which the item's page reads back. */
+  itemComment?: Readonly<Record<string, unknown>>
 }
 
 export type MobileNativeChatSavedTargetSelection = {
@@ -173,7 +175,8 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     ...(send.command === true ? { command: true } : {}),
     ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(isPlainRecord(send.itemComment) ? { itemComment: send.itemComment } : {})
   }
 }
 

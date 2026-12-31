@@ -10,6 +10,7 @@ import {
   type CustomAcpAgentPermissionModes
 } from '#shared/acp/custom-acp-agents'
 import { isValidCustomAcpHttpsUrl } from '#shared/acp/custom-acp-agent-icon'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 import type { Translate } from '@/i18n/use-translate'
 
 export type CustomAcpAgentFormState = {
@@ -126,7 +127,8 @@ export function parseCustomAcpAgentForm(
 ): { ok: true; data: CustomAcpAgentConfig } | { ok: false; error: string } {
   const name = form.name.trim()
   const id = derivedId
-  const command = form.command.trim()
+  // Compared with the saved command below, so read it the way the schema saves it.
+  const command = withoutPastedWindowsPathWrapping(form.command).trim()
   if (!name) {
     return {
       ok: false,
