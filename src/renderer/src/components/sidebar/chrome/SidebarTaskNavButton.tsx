@@ -15,6 +15,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoMap } from '@/store/repos/use-repository-catalog'
+import { useTaskProviderConnections } from '@/components/feature-wall/setup/integrations/use-integration-connection-status'
 import { useTranslate } from '@/i18n/use-translate'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
 import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-github-search'
@@ -81,9 +82,9 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const expectedPreflightContextKey = useAppStore((s) =>
     localPreflightContextKey(getLocalPreflightContext(s))
   )
-  const linearStatus = useAppStoreKey('linearStatus')
-  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   const checkLinearConnection = appStoreActions.checkLinearConnection
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const settings = useAppStoreKey('settings')
   const prefetchWorkItems = appStoreActions.prefetchWorkItems
   const activeRepoId = useAppStoreKey('activeRepoId')
   const landingTaskQuery = useAppStoreFields(['taskResumeState', 'settings'], (s) =>
@@ -94,19 +95,22 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     [rawVisibleTaskProviders]
   )
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
+  const taskProviderConnections = useTaskProviderConnections()
   const visibleTaskProviders = React.useMemo(
     () =>
       restoreAvailableDefaultTaskProvider(
         preferredVisibleTaskProviders,
         {
           gitlabInstalled: preflightStatusCurrent && preflightStatus?.glab?.installed === true,
-          linearConnected: linearStatus.connected === true
+          // Why: a Linear status from another runtime context is pending, not connected.
+          linearConnected: taskProviderConnections.linear === true,
+          connected: taskProviderConnections
         },
         defaultTaskSource
       ),
     [
       defaultTaskSource,
-      linearStatus.connected,
+      taskProviderConnections,
       preferredVisibleTaskProviders,
       preflightStatusCurrent,
       preflightStatus?.glab?.installed
@@ -121,14 +125,22 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
     if (!preflightStatusChecked || !preflightStatusCurrent) {
       void refreshPreflightStatus()
     }
-    if (!linearStatusChecked) {
+    if (taskProviderConnections.linear === undefined) {
       void checkLinearConnection()
     }
+    // Why: Jira hides once its status settles as disconnected; without a check its icon lingers.
+    if (taskProviderConnections.jira === undefined) {
+      void checkJiraConnection()
+    }
   }, [
+    checkJiraConnection,
     checkLinearConnection,
-    linearStatusChecked,
     preflightStatusChecked,
     preflightStatusCurrent,
+    // Why: a runtime switch drops pending checks, leaving both statuses undefined.
+    settings,
+    taskProviderConnections.jira,
+    taskProviderConnections.linear,
     refreshPreflightStatus
   ])
 
@@ -183,7 +195,7 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
             </span>
           </button>
           <span className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 can-hover:pointer-events-none can-hover:opacity-0 can-hover:group-hover:pointer-events-auto can-hover:group-hover:opacity-100 can-hover:group-has-[:focus-visible]:pointer-events-auto can-hover:group-has-[:focus-visible]:opacity-100">
-            {visibleTaskProviders.includes('github') ? (
+            {visibleTaskProviders.includes('github') && taskProviderConnections.github !== false ? (
               <TaskProviderShortcut
                 label={t('auto.components.sidebar.SidebarNav.0ccba862b8', 'Open GitHub tasks')}
                 onOpen={() => openTaskPage({ taskSource: 'github' })}

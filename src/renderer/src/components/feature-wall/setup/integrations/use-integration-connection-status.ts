@@ -1,3 +1,7 @@
+import { useShallow } from '@/store/shallow'
+import { selectTaskProviderConnections } from '@/store/task-provider-connections'
+import type { TaskProviderConnections } from '../../../../../../shared/work-items/task-providers'
+import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
@@ -241,4 +245,9 @@ export function useIntegrationConnectionStatus(): IntegrationConnectionStatus {
     jiraStatusContextKey,
     providerRuntimeContextKey
   })
+}
+
+/** Omit `repos` when no repo selection is in view; every git repo then counts. */
+export function useTaskProviderConnections(repos?: readonly Repo[]): TaskProviderConnections {
+  return useAppStore(useShallow((s) => selectTaskProviderConnections(s, repos)))
 }

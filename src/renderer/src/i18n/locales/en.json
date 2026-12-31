@@ -23223,6 +23223,11 @@
         "keyword-hooks": "hooks"
       },
       "task-page": {
+        "NoConnectedSource": {
+          "title": "Connect a task source",
+          "description": "Sign in to GitHub or GitLab, or connect Jira or Linear, to browse and start work from your tasks here.",
+          "action": "Open integrations"
+        },
         "checksPill": {
           "pipelinePassed": "Pipeline passed",
           "pipelineFailed": "Pipeline failed",

@@ -203,6 +203,7 @@
 1 src/renderer/src/runtime/hosts/observations/provider-runtime-context.ts
 2 src/renderer/src/runtime/hosts/observations/use-integration-provider-status-refresh.ts
 1 src/renderer/src/runtime/hosts/preflight/local-preflight-context.ts
+1 src/renderer/src/runtime/hosts/preflight/local-preflight-target.ts # preflight checks forge CLIs on the focused owner or default scope host; task sources compare repo runtimes against it
 1 src/renderer/src/runtime/hosts/selection/default-creation-host.ts # the sanctioned reader of the default host
 11 src/renderer/src/runtime/jira/runtime-jira-client.ts
 2 src/renderer/src/runtime/jira/runtime-jira-summary-client.ts
@@ -287,6 +288,7 @@
 3 src/renderer/src/store/slices/worktrees/metadata/worktree-lineage-host-merge.ts
 3 src/renderer/src/store/slices/worktrees/session/worktree-terminal-reference.ts
 1 src/renderer/src/store/slices/worktrees/worktree-deferred-actions.ts
+3 src/renderer/src/store/task-provider-connections.ts # provider sign-in checks are keyed by the focused runtime and local preflight context; an older context or a repo on another runtime reads as pending
 1 src/renderer/src/store/terminals/retirement/terminal-tab-close-providers.ts
 1 src/renderer/src/store/terminals/retirement/terminal-tab-retirement.ts
 1 src/renderer/src/store/terminals/tabs/creation/terminal-active-workspace-creation.ts
