@@ -8,6 +8,7 @@ import {
 } from '../../persistence-test-harness'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { rmSync, mkdtempSync } from 'node:fs'
+import type * as FsPromises from 'node:fs/promises'
 import { join } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
@@ -28,6 +29,15 @@ vi.mock('electron', () => ({
     decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8')
   }
 }))
+
+const heldLookups = vi.hoisted(() => new Map<string, Promise<string>>())
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof FsPromises>()
+  return {
+    ...actual,
+    realpath: (path: string) => heldLookups.get(path) ?? actual.realpath(path)
+  }
+})
 
 vi.mock('../../../telemetry/client', () => ({ track: vi.fn() }))
 
@@ -55,6 +65,7 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
 
   afterEach(async () => {
     vi.restoreAllMocks()
+    heldLookups.clear()
     await closeTestStores()
     rmSync(testState.dir, { recursive: true, force: true })
   })
@@ -115,6 +126,27 @@ describe('loading a corrupt workspace directory history (#14016)', () => {
       }
       expect(store.getSettings().workspaceDir).toBe('C:/Program Files/Orca Projects')
       expect(store.getSettings().workspaceDirHistory).toEqual(workspaceDirHistory)
+
+      const holdLookup = (path: string) => {
+        const { promise, resolve } = Promise.withResolvers<string>()
+        heldLookups.set(path, promise)
+        return () => resolve(path)
+      }
+      const releaseOlder = holdLookup('Z:\\older')
+      const older = save('Z:/older')
+      await save('D:/newer')
+      releaseOlder()
+      await older
+      expect(store.getSettings().workspaceDir).toBe('D:/newer')
+
+      const releaseValid = holdLookup('Z:\\valid')
+      const valid = save('Z:/valid')
+      await expect(save('C:/Program Files/Orca')).rejects.toThrow(
+        'workspace_directory_inside_installation'
+      )
+      releaseValid()
+      await valid
+      expect(store.getSettings().workspaceDir).toBe('Z:/valid')
     })
   })
 

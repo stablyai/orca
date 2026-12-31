@@ -51,10 +51,7 @@ function refuseInsideInstall(install: string, workspace: string): void {
   }
 }
 
-export async function assertWorkspaceOutsideInstall(
-  value: string | undefined,
-  saved: string
-): Promise<void> {
+async function assertWorkspaceOutsideInstall(value: string, saved: string): Promise<void> {
   const { workspaceDir } = normalizeWorkspaceDirSetting({ workspaceDir: value })
   if (!workspaceDir || workspaceDir === saved) {
     return
@@ -75,4 +72,18 @@ export async function assertWorkspaceOutsideInstall(
     resolveCreatePathAlias(paths.workspace)
   ])
   refuseInsideInstall(install, workspace)
+}
+
+let requested = 0
+let accepted = 0
+
+/** Throws for a directory inside the installation; false means a newer directory was already accepted. */
+export async function acceptWorkspaceDirectory(value: string, saved: string): Promise<boolean> {
+  const order = ++requested
+  await assertWorkspaceOutsideInstall(value, saved)
+  if (order < accepted) {
+    return false
+  }
+  accepted = order
+  return true
 }

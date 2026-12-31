@@ -45,7 +45,7 @@ import type {
   RuntimeHostDisplayLabelOverrides
 } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
-import { assertWorkspaceOutsideInstall } from '../../../persistence/applying-settings/workspace-directory-installation'
+import { acceptWorkspaceDirectory } from '../../../persistence/applying-settings/workspace-directory-installation'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
@@ -117,7 +117,8 @@ export class RuntimeClientSettingsController {
     }
   }
 
-  async update(updates: RuntimeClientSettingsUpdate) {
+  async update(requestedUpdates: RuntimeClientSettingsUpdate) {
+    const updates = { ...requestedUpdates }
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
     }
@@ -135,11 +136,11 @@ export class RuntimeClientSettingsController {
         throw new Error('Artifact sharing is turned off by your team.')
       }
     }
-    if (updates.workspaceDir !== undefined) {
-      await assertWorkspaceOutsideInstall(
-        updates.workspaceDir,
-        this.store.getSettings().workspaceDir
-      )
+    if (
+      updates.workspaceDir !== undefined &&
+      !(await acceptWorkspaceDirectory(updates.workspaceDir, this.store.getSettings().workspaceDir))
+    ) {
+      delete updates.workspaceDir
     }
     const heldProof = hookReconcile.pendingBirthProof()
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
