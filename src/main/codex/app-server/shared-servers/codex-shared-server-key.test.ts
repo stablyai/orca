@@ -22,23 +22,29 @@ describe('shared Codex server key', () => {
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-first' }))
       const first = await spec()
       // A second chat on the same legacy server would hold the first chat's writer after rotation.
-      expect(await codexNeedsOwnProviderServer(chat, '0.153.0', false)).toBe(true)
-      expect(await codexNeedsOwnProviderServer(chat, VERSION, true)).toBe(false)
+      const legacy = { ...chat, codexVersion: '0.153.0' }
+      expect(await codexNeedsOwnProviderServer(legacy)).toBe(true)
+      expect(await codexNeedsOwnProviderServer({ ...chat, codexVersion: VERSION })).toBe(false)
       expect(
-        await codexNeedsOwnProviderServer(
-          {
-            ...chat,
-            args: ['-c', 'thread_unload_delay_secs=30', 'app-server']
-          },
-          VERSION,
-          true
-        )
+        await codexNeedsOwnProviderServer({
+          ...chat,
+          args: ['-c', 'thread_unload_delay_secs=30', 'app-server'],
+          codexVersion: VERSION
+        })
       ).toBe(true)
       await writeFile(join(home, 'config.toml'), '[projects.example]\ntrust_level = "trusted"')
       expect((await spec()).key).toBe(first.key)
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-other' }))
       expect((await spec()).key).not.toBe(first.key)
-      expect(await codexNeedsOwnProviderServer(chat, '0.153.0', true)).toBe(true)
+      // A custom thread can already own a writer while auth.json is being replaced.
+      await writeFile(join(home, 'auth.json'), '{}')
+      const provider =
+        '[model_providers.custom]\nbase_url = "https://example.invalid/v1"\nrequires_openai_auth = true'
+      await writeFile(join(home, 'config.toml'), `model_provider = "custom"\n${provider}`)
+      expect(await codexNeedsOwnProviderServer(legacy)).toBe(true)
+      await writeFile(join(home, 'config.toml'), provider)
+      expect(await codexNeedsOwnProviderServer(legacy)).toBe(false)
+      expect(await codexNeedsOwnProviderServer({ ...legacy, resumeThreadId: 'saved' })).toBe(true)
     } finally {
       await rm(home, { recursive: true, force: true })
     }

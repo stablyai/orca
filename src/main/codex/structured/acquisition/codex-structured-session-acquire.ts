@@ -129,8 +129,7 @@ export async function acquireCodexStructuredSession(input: {
         ? await readCodexProviderSnapshot(launch.codexHome)
         : undefined
     const ownProviderServer =
-      deps.sharedServers?.() === true &&
-      (await codexNeedsOwnProviderServer(launch, launch.codexVersion ?? null, !!providerAtLaunch))
+      deps.sharedServers?.() === true && (await codexNeedsOwnProviderServer(launch))
     acquisitions.assertCurrent(sessionId, attempt)
     const startup = { attempt, signal: acquireInput.signal, start, ownProviderServer }
     const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)

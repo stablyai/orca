@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { isAbsolute } from 'node:path'
+import { parse as parseToml } from 'smol-toml'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
@@ -172,20 +173,28 @@ function launchHome(launch: CodexAppServerLaunch): string {
 /** A sibling lease can keep an unsubscribed writer locked for 30 minutes. Start each
  *  rotatable chat on its own process from the outset if release cannot unload the thread. */
 export async function codexNeedsOwnProviderServer(
-  launch: CodexAppServerLaunch,
-  codexVersion: string | null,
-  customProvider: boolean
+  launch: CodexAppServerLaunch & { codexVersion?: string; resumeThreadId?: string | null }
 ): Promise<boolean> {
-  if (canUnloadImmediately(launch.args, parseCodexCliVersion(codexVersion))) {
+  if (canUnloadImmediately(launch.args, parseCodexCliVersion(launch.codexVersion ?? null))) {
     return false
   }
-  if (customProvider) {
-    return true
-  }
+  const home = launchHome(launch)
   try {
-    return codexApiKeyDigest(await readCodexHomeFile(launchHome(launch), 'auth.json')) !== null
+    // Codex can open a thread before the file key exists. A saved thread may also
+    // use a configured provider other than today's default.
+    const [config, auth] = await Promise.all([
+      readCodexHomeFile(home, 'config.toml'),
+      readCodexHomeFile(home, 'auth.json')
+    ])
+    const { model_provider, model_providers } = parseToml(config)
+    return (
+      (model_provider !== undefined && model_provider !== 'openai') ||
+      (!!launch.resumeThreadId &&
+        Object.keys(model_providers ?? {}).some((id) => id !== 'openai')) ||
+      codexApiKeyDigest(auth) !== null
+    )
   } catch {
-    // An unreadable login might be a file key being replaced.
+    // Either file might be in the middle of a switch.
     return true
   }
 }
