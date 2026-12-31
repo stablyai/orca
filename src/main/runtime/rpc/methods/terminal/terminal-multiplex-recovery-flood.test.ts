@@ -3,6 +3,7 @@ import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-pr
 import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
 
 const SCREEN = 'the screen'
+const SCREEN_WITH_HISTORY = `history, ${SCREEN}`
 const nextTurn = () => new Promise((resolve) => setImmediate(resolve))
 
 async function openFlooded(whileImageIsTaken = '') {
@@ -12,13 +13,16 @@ async function openFlooded(whileImageIsTaken = '') {
   const stream = await connection.open(1)
   const { ingestion, output, screens } = runtime.parts
   const print = (text: string): void => void ingestion.onPtyData(stream.ptyId, text, Date.now())
-  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async () => {
-    const seq = output.outputSequences.of(stream.ptyId)
-    print(whileImageIsTaken)
-    return { data: SCREEN, cols: 80, rows: 24, seq, source: 'headless' }
-  })
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+    async (_id, opts) => {
+      const seq = output.outputSequences.of(stream.ptyId)
+      print(whileImageIsTaken)
+      const data = opts?.scrollbackRows ? SCREEN_WITH_HISTORY : SCREEN
+      return { data, cols: 80, rows: 24, seq, source: 'headless' }
+    }
+  )
   const images = (): number =>
-    events.filter((event) => Array.isArray(event) && event[1] === SCREEN).length
+    events.filter((event) => Array.isArray(event) && event[1] === SCREEN_WITH_HISTORY).length
   stream.ackPendingOutputOverflowed = true
   return { ...connection, stream, print, images }
 }
@@ -33,7 +37,7 @@ it('sends an image although more output comes in every turn than it reads', asyn
   expect(images()).toBe(1)
 })
 
-it('sends the next image when the viewer has the last one, not later and not before', async () => {
+it('sends the next image, with history, when the viewer has the last one, not later and not before', async () => {
   const { state, stream, receive, images } = await openFlooded('x'.repeat(300 * 1024))
   void state.sendAckRecoverySnapshot(stream)
   const settle = async (): Promise<void> => {

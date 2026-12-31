@@ -316,10 +316,8 @@ export function holdOutputLostAfterSnapshot(
 ): boolean {
   if (stream.droppedThroughSeq <= snapshotSeq) {
     stream.droppedThroughSeq = 0
-    stream.repeatsImage = false
     return false
   }
-  stream.repeatsImage = true
   // An image gets no ACK. The one for an empty frame behind it paces them, so a slow link does not queue them.
   connection.sendAckGatedOutput(stream, standInOutputFrame(''))
   stream.ackRecoveryAwaitedBytes = stream.ackInFlightBytes

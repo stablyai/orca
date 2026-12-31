@@ -51,7 +51,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     const imageBefore = stream.recoveryImage
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
-      const carriesHistory = !stream.repeatsImage && linkHasRoomForHistory(stream)
+      const carriesHistory = linkHasRoomForHistory(stream)
       const takeImage = () =>
         takeImageAndReadAhead(stream, () =>
           serializeBudgetedRequestedSnapshot(
