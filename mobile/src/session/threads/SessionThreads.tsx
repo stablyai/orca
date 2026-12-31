@@ -94,7 +94,7 @@ export function SessionThreads({
   )
   const { isStarting, isRecording, isProcessing } = controller.dictationControls.dictation
   const ownAsk = threads.some((row) => rowNeedsYou(row) && row.entry.agent.paneKey === openPaneKey)
-  const { asking, dismiss } = useNewlyWaiting({
+  const { asking, dismiss, keep } = useNewlyWaiting({
     threads,
     readAt,
     openPaneKey,
@@ -116,6 +116,7 @@ export function SessionThreads({
   const answer =
     (key: string): NeedsYouAnswer =>
     (says, send) => {
+      keep(key)
       const { undo } = holdNeedsYouAnswer(key, says, send)
       showToast({
         message: says,

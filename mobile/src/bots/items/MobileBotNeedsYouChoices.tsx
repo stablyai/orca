@@ -237,10 +237,12 @@ export function NeedsYouDecisionButtons({
               hitSlop={BUTTON_HIT_SLOP}
               disabled={disabled}
               accessibilityRole="button"
-              accessibilityLabel={t('bots.needs.actionFor', '{{action}}: {{title}}', {
-                action: choice.label,
-                title
-              })}
+              accessibilityLabel={[
+                t('bots.needs.actionFor', '{{action}}: {{title}}', { action: choice.label, title }),
+                large && choice.detail
+              ]
+                .filter(Boolean)
+                .join(', ')}
               style={({ pressed }) => [
                 styles.button,
                 large && styles.largeButton,

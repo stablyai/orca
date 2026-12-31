@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { rowNeedsYou, type AgentListRow } from '../../agents/agent-list-rows'
-import { isNeedsYouAskHidden } from '../../bots/items/needs-you-held-answers'
 import { HOST_LIST_POLL_MS } from '../../host-screen/catalog/host-list-queries'
 import { useRouteShown } from '../../navigation/route-shown'
 
@@ -25,10 +24,16 @@ export function useNewlyWaiting({
   readAt: number | null
   openPaneKey: string | undefined
   quiet: boolean
-}): { asking: AgentListRow | null; dismiss: () => void } {
+}): {
+  asking: AgentListRow | null
+  dismiss: () => void
+  /** It was answered here, so it stays the one that may still come back. */
+  keep: (key: string) => void
+} {
   const shown = useRouteShown()
   const [queue, setQueue] = useState<readonly string[]>([])
   const [up, setUp] = useState<string | null>(null)
+  const [kept, setKept] = useState<string | null>(null)
   const shownAt = useRef(Infinity)
   useEffect(() => {
     shownAt.current = shown ? Date.now() : Infinity
@@ -60,11 +65,11 @@ export function useNewlyWaiting({
   const waitsStill = queue.filter((key) => !isOver(key))
   if (waitsStill.length < queue.length) {
     setQueue(waitsStill)
-  } else if (up !== null && (isOver(up) || (quiet && !isNeedsYouAskHidden(up, null)))) {
+  } else if (up !== null && (isOver(up) || (quiet && up !== kept))) {
     setUp(null)
   } else if (up === null && !quiet && queue.length > 0) {
     setUp(queue[0] ?? null)
     setQueue(queue.slice(1))
   }
-  return { asking: quiet ? null : rowOf(up), dismiss: () => setUp(null) }
+  return { asking: quiet ? null : rowOf(up), dismiss: () => setUp(null), keep: setKept }
 }
