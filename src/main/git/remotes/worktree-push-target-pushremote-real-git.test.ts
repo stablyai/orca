@@ -76,6 +76,31 @@ it('treats a remote that only a branch pushRemote points to as still in use', as
   ])
 })
 
+it('keeps a preserved branch tracking a differently named fork branch during migration', async () => {
+  const { repoPath, git, execGit } = createRealGitRepo('orca-fork-upstream-')
+  git('symbolic-ref', 'HEAD', 'refs/heads/review')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--allow-empty', '-qm', 'init')
+  git('remote', 'add', 'pr-alice', '.')
+  git('config', 'remote.pr-alice.orca-created', 'true')
+  git('update-ref', 'refs/remotes/pr-alice/topic', 'HEAD')
+  git('update-ref', 'refs/remotes/pr-alice/spare', 'HEAD')
+  git('branch', '--set-upstream-to=pr-alice/topic')
+
+  await migrateForkRemoteRefspecsWithExec(
+    repoPath,
+    'repo',
+    { getAllWorktreeMeta: () => ({}) },
+    execGit
+  )
+
+  const upstream = await execGit(['rev-parse', '--symbolic-full-name', 'HEAD@{u}'], repoPath)
+  expect(upstream.stdout.trim()).toBe('refs/remotes/pr-alice/topic')
+  expect((await execGit(['branch', '-r'], repoPath)).stdout.trim()).toBe('pr-alice/topic')
+  await expect(getRemoteFetchRefspecs(execGit, repoPath, 'pr-alice')).resolves.not.toContain(
+    '+refs/heads/*:refs/remotes/pr-alice/*'
+  )
+})
+
 it('keeps the default push remote after its last review worktree is removed', async () => {
   const { repoPath, git, execGit } = createRealGitRepo('orca-push-default-')
   const remote = { remoteName: 'pr-alice', remoteUrl: 'https://github.com/alice/orca.git' }

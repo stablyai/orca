@@ -1,10 +1,12 @@
 // The sleeping WSL hosts New bot wakes on its own: at most once each, until the owner re-picks one.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user-start'
+import {
+  startWslHostAndReloadProjects,
+  wslHostStartFailedMessage
+} from '@/runtime/hosts/wsl/wsl-host-user-start'
 import {
   botWslMayAutoWake,
   botWslShowsWaking,
@@ -18,17 +20,6 @@ import {
 /** A wake main never finishes stops holding Create after this. */
 const WAKE_CAP_MS = 90_000
 const NONE: ReadonlyMap<string, BotWslWake> = new Map()
-
-function toastWakeFailed(environmentId: string): void {
-  const distro = useAppStore.getState().wslHostStatuses[environmentId]?.distro ?? environmentId
-  toast.error(
-    translate(
-      'components.native-chat.hostOutage.startFailed',
-      'Couldn’t start {{distro}}. Check it in Settings → Remote Orca Servers.',
-      { distro }
-    )
-  )
-}
 
 function withWake(
   wakes: ReadonlyMap<string, BotWslWake>,
@@ -60,7 +51,7 @@ export function useBotWslWakes(): {
 
   const apply = useCallback((environmentId: string, step: BotWslWakeStep): void => {
     if (step.toast) {
-      toastWakeFailed(environmentId)
+      toast.error(wslHostStartFailedMessage(environmentId))
     }
     if (step.refresh) {
       // Main finished a wake the connect call gave up on: record the host and reload its projects.

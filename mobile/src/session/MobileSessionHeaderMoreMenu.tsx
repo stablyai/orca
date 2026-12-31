@@ -12,7 +12,6 @@ import {
   RotateCw,
   SquareChevronRight
 } from 'lucide-react-native'
-import { useAgentViewSwitch, useSwitchInMenu } from './use-agent-view-switch'
 import { useAgentHistoryReadAhead } from '../agent-history/use-agent-history-read-ahead'
 import { MobileAgentSessionHistoryIcon } from '../agent-history/MobileAgentSessionHistoryIcon'
 import type { ActionSheetAction } from '../components/sheets/ActionSheetModal'
@@ -76,8 +75,6 @@ export type MobileSessionHeaderMoreMenuController = Pick<
   | 'markdownActions'
   | 'terminalWebview'
   | 'terminalInput'
-  | 'terminalSend'
-  | 'screenLayout'
   | 'terminalCreate'
   | 'contentCreate'
   | 'bulkClose'
@@ -110,8 +107,6 @@ export function MobileSessionHeaderMoreMenu({
   const { canSplitTerminals, terminalSplitActive } = controller.terminalWebview
   const { activeSessionTab } = controller.selection
   const { activeSessionTabId, sessionTabs } = controller.tabState
-  const switchInMenu = useSwitchInMenu(controller.screenLayout.canDockPanel)
-  const agentView = useAgentViewSwitch(controller)
   const readHistoryAhead = useAgentHistoryReadAhead(
     hostId,
     controller.connection.client,
@@ -170,16 +165,6 @@ export function MobileSessionHeaderMoreMenu({
       : null
   // Files, Source control and Checks live in the tabs sidebar.
   const workspace: ActionSheetAction[] = [
-    ...(switchInMenu && agentView
-      ? [
-          {
-            id: 'agentView',
-            label: agentView.label,
-            icon: agentView.icon,
-            onPress: agentView.switchView
-          }
-        ]
-      : []),
     ...(onShowTabs
       ? [
           {

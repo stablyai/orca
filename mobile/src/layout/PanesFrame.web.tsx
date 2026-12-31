@@ -19,7 +19,7 @@ export function PanesFrame({
   atList,
   folded = false,
   list,
-  onTouchScreen,
+  onUseScreen,
   children
 }: {
   wide: boolean
@@ -28,7 +28,8 @@ export function PanesFrame({
   /** The list is away, and the screen has the whole width. */
   folded?: boolean
   list: ReactNode
-  onTouchScreen?: () => void
+  /** A touch or a key in the screen. */
+  onUseScreen?: () => void
   children: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -55,7 +56,8 @@ export function PanesFrame({
         </PaneWidthContext>
       </View>
       <View
-        onTouchStart={onTouchScreen}
+        onTouchStart={onUseScreen}
+        onKeyDownCapture={onUseScreen}
         style={[
           styles.fill,
           wide && !folded && (hinge ? { marginLeft: hinge.end - hinge.start } : styles.divided),
