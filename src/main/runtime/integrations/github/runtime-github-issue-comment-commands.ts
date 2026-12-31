@@ -14,6 +14,7 @@ import {
 } from '../../../github/client/create/add-pr-review-comment'
 import { createIssue } from '../../../github/issues/issue-create'
 import { updateIssue } from '../../../github/issues/issue-update'
+import { announceClientGitHubWrite } from '../../../github/work-items/github-work-item-mutation-port'
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import type { GitHubAttachmentTarget } from '#shared/rpc-contract/github/github-attachment-params'
 import { uploadGitHubImage } from '../../../github/attachments/image-attachment-upload'
@@ -111,7 +112,7 @@ export class RuntimeGitHubIssueCommentCommands {
     ownerRepo?: GitHubOwnerRepo
   ): Promise<Awaited<ReturnType<typeof updateIssue>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return updateIssue(
+    const result = await updateIssue(
       repo.path,
       number,
       updates,
@@ -120,6 +121,8 @@ export class RuntimeGitHubIssueCommentCommands {
       repo.issueSourcePreference,
       ...(ownerRepo ? ([ownerRepo] as const) : ([] as const))
     )
+    announceClientGitHubWrite(repo, 'issue', number, result)
+    return result
   }
 
   async addRepoIssueComment(
@@ -130,7 +133,7 @@ export class RuntimeGitHubIssueCommentCommands {
     type?: 'issue' | 'pr'
   ): Promise<Awaited<ReturnType<typeof addIssueComment>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return addIssueComment(
+    const result = await addIssueComment(
       repo.path,
       number,
       body,
@@ -140,6 +143,8 @@ export class RuntimeGitHubIssueCommentCommands {
       // Why: the issue source selector only scopes issues; PR comments keep their resolution.
       type === 'pr' ? undefined : repo.issueSourcePreference
     )
+    announceClientGitHubWrite(repo, type ?? 'issue', number, result)
+    return result
   }
 
   async addRepoPRReviewComment(
@@ -147,12 +152,14 @@ export class RuntimeGitHubIssueCommentCommands {
     args: Omit<GitHubPRReviewCommentInput, 'repoPath'>
   ): Promise<Awaited<ReturnType<typeof addPRReviewComment>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return addPRReviewComment({
+    const result = await addPRReviewComment({
       repoPath: repo.path,
       connectionId: getRepoRoutingConnectionId(repo),
       localGitOptions: this.deps.getLocalGitArgs(repo)[0],
       ...args
     })
+    announceClientGitHubWrite(repo, 'pr', args.prNumber, result)
+    return result
   }
 
   async addRepoPRReviewCommentReply(
@@ -168,7 +175,7 @@ export class RuntimeGitHubIssueCommentCommands {
     }
   ): Promise<Awaited<ReturnType<typeof addPRReviewCommentReply>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return addPRReviewCommentReply({
+    const result = await addPRReviewCommentReply({
       repoPath: repo.path,
       prNumber: args.prNumber,
       commentId: args.commentId,
@@ -180,5 +187,7 @@ export class RuntimeGitHubIssueCommentCommands {
       prRepo: args.prRepo ?? null,
       localGitOptions: this.deps.getLocalGitArgs(repo)[0]
     })
+    announceClientGitHubWrite(repo, 'pr', args.prNumber, result)
+    return result
   }
 }

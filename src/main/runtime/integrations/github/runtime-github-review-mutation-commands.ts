@@ -19,6 +19,7 @@ import { setPRCommentReaction } from '../../../github/client/update/pr-comment-r
 import { setPRFileViewed } from '../../../github/client/update/pr-file-viewed'
 import { updatePRDetails, updatePRTitle } from '../../../github/client/update/pr-details'
 import { updatePRState } from '../../../github/client/update/pr-state'
+import { announceClientGitHubWrite } from '../../../github/work-items/github-work-item-mutation-port'
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 
 type LocalGitArgs = [] | [LocalProjectGhExecOptions]
@@ -123,7 +124,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof updatePRTitle>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return updatePRTitle(
+    const result = await updatePRTitle(
       repo.path,
       prNumber,
       title,
@@ -131,6 +132,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async updateRepoPRDetails(
@@ -140,7 +143,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof updatePRDetails>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return updatePRDetails(
+    const result = await updatePRDetails(
       repo.path,
       prNumber,
       updates,
@@ -148,6 +151,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async mergeRepoPR(
@@ -158,7 +163,7 @@ export class RuntimeGitHubReviewMutationCommands {
     expectedHeadSha?: string | null
   ): Promise<Awaited<ReturnType<typeof mergePR>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return mergePR(
+    const result = await mergePR(
       repo.path,
       prNumber,
       method,
@@ -167,6 +172,8 @@ export class RuntimeGitHubReviewMutationCommands {
       expectedHeadSha ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async setRepoPRAutoMerge(
@@ -177,7 +184,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof setPRAutoMerge>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return setPRAutoMerge(
+    const result = await setPRAutoMerge(
       repo.path,
       prNumber,
       enabled,
@@ -186,6 +193,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async markRepoPRReadyForReview(
@@ -194,13 +203,15 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof markPRReadyForReview>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return markPRReadyForReview(
+    const result = await markPRReadyForReview(
       repo.path,
       prNumber,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async markRepoPRDraft(
@@ -209,13 +220,15 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof markPRDraft>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return markPRDraft(
+    const result = await markPRDraft(
       repo.path,
       prNumber,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async updateRepoPRState(
@@ -225,7 +238,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof updatePRState>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return updatePRState(
+    const result = await updatePRState(
       repo.path,
       prNumber,
       updates,
@@ -233,6 +246,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async requestRepoPRReviewers(
@@ -242,7 +257,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof requestPRReviewers>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return requestPRReviewers(
+    const result = await requestPRReviewers(
       repo.path,
       prNumber,
       reviewers,
@@ -250,6 +265,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async removeRepoPRReviewers(
@@ -259,7 +276,7 @@ export class RuntimeGitHubReviewMutationCommands {
     prRepo?: GitHubOwnerRepo | null
   ): Promise<Awaited<ReturnType<typeof removePRReviewers>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return removePRReviewers(
+    const result = await removePRReviewers(
       repo.path,
       prNumber,
       reviewers,
@@ -267,6 +284,8 @@ export class RuntimeGitHubReviewMutationCommands {
       prRepo ?? null,
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', prNumber, result)
+    return result
   }
 
   async submitRepoPRReview(
@@ -274,11 +293,13 @@ export class RuntimeGitHubReviewMutationCommands {
     input: SubmitPRReviewInput
   ): Promise<Awaited<ReturnType<typeof submitPRReview>>> {
     const repo = await this.deps.resolveRepo(repoSelector)
-    return submitPRReview(
+    const result = await submitPRReview(
       repo.path,
       input,
       getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
+    announceClientGitHubWrite(repo, 'pr', input.prNumber, result)
+    return result
   }
 }
