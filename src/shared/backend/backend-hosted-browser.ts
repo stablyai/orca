@@ -35,5 +35,6 @@ export type HostedEvent = { id: string } & (
   | { op: 'response'; response: RuntimeRpcResponse<unknown> }
   | { op: 'error'; code: string; message: string }
   | { op: 'closed'; code?: number; reason?: string }
+  | { op: 'tunnel'; ready: boolean }
   | { op: 'unavailable'; message: string }
 )
