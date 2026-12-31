@@ -66,7 +66,7 @@ export const ROOT_HELP_TEXT_SECONDARY = [
   'Terminal Send Options:',
   '  --text <text>             Text to send to the terminal',
   '  --enter                   Append Enter after sending text',
-  '  --interrupt               Send as an interrupt-style input when supported',
+  '  --interrupt               Send Ctrl+C first, to stop what is running',
   '  --wait-submit <seconds>   Observe this accepted prompt without resending it',
   '  --retry-request <id>      Resume the same durable prompt request after an ambiguous transport failure',
   '',

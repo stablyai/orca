@@ -8,6 +8,7 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-input'
 import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
+import { TERMINAL_INTERRUPT } from './terminal-send-payload'
 import {
   WRITE_ACCEPTED,
   writeRefused,
@@ -94,14 +95,21 @@ export class RuntimeTerminalWriter {
   ): Promise<WriteSettlement | undefined> {
     // RPC/mobile text may be paste-sized; chunk for PTY/ConPTY without merging the suffix.
     const text = typeof action.text === 'string' ? action.text : ''
-    const hasSuffix = action.enter || action.interrupt
+    const interruptsOnly = action.interrupt && !text && !action.enter
+    if (action.interrupt && !interruptsOnly) {
+      const settlement = await this.writeChunks(ptyId, TERMINAL_INTERRUPT, options)
+      if (settlement && settlement.outcome !== 'accepted') {
+        return settlement
+      }
+      await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+    }
     if (text) {
       const settlement = await this.writeChunks(ptyId, text, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
       }
     }
-    if (hasSuffix) {
+    if (action.enter || interruptsOnly) {
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
@@ -135,7 +143,7 @@ export class RuntimeTerminalWriter {
       if (submitsPrompt && options.signal?.aborted) {
         throw new Error('request_aborted')
       }
-      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
+      const suffix = action.enter ? enter : TERMINAL_INTERRUPT
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
@@ -216,6 +224,9 @@ export class RuntimeTerminalWriter {
 // Why 20 s: a phone's terminal.send times out at 30 s and a lost reply is unknown delivery, so the
 // held Enter leaves room for the launch-composer wait and relay latency.
 const MAX_KEY_EVENT_BURST_SUBMIT_DELAY_MS = 20_000
+
+// The interrupted program can still read keys while it ends, and would take the text.
+const INTERRUPT_SETTLE_MS = 1_000
 
 function isSingleLine(text: string): boolean {
   return !text.includes('\n') && !text.includes('\r')
