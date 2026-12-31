@@ -9,6 +9,9 @@ import {
 import { getProvisionedRootCreateOptions } from '@/lib/workspace/creation/provisioned-root-create-options'
 import { releaseVmCreateCheckout } from '@/runtime/ephemeral-vm/vm-create-hidden-checkouts'
 import { formatWorkspaceCreateError } from '@/lib/workspace/creation/workspace-create-error-format'
+import { handOverCreatedWorktree } from '@/lib/workspace/creation/hand-over-created-worktree'
+import { translate } from '@/i18n/i18n'
+import { toast } from 'sonner'
 import type { CreatedWorktreeResult } from '@/store/slices/worktrees/create/worktree-create-payload'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveBackendDraftStartup } from '@/lib/workspace/creation/worktree-draft-startup-view-mode'
@@ -156,6 +159,20 @@ export async function executeWorktreeCreation(
   }
   // The VM's checkout is now this workspace (or its project), so the sidebar may list it.
   releaseVmCreateCheckout(creationId)
+  // The composer's bot pick is applied before the workspace appears under Projects, so the owner
+  // finds it under the bot exactly as if Hand to bot… had moved it after creation.
+  if (preparedRequest.handToBot) {
+    const handOver = await handOverCreatedWorktree(worktree, preparedRequest.handToBot)
+    if (!handOver.ok) {
+      toast.error(
+        translate(
+          'components.newWorkspace.handToBotFailed',
+          '{{name}} was created, but handing it to the bot failed. Use Hand to bot from its menu.',
+          { name: worktree.displayName }
+        )
+      )
+    }
+  }
   await attachEphemeralVmRuntimeToWorkspace(preparedRequest, worktree.id)
 
   // Remote/paired-server creates bypass local IPC claiming; claim into this workspace window before checking owner.

@@ -14,6 +14,7 @@ type NewWorkspaceComposerAgentSectionProps = Pick<
   | 'agentPickerDraft'
   | 'agentSetupDisabled'
   | 'onQuickAgentChange'
+  | 'handToBotPicker'
   | 'detectedAgentIds'
   | 'disabledTuiAgents'
   | 'onOpenAgentSettings'
@@ -34,6 +35,7 @@ export function NewWorkspaceComposerAgentSection({
   disabledTuiAgents,
   agentPickerDraft,
   agentSetupDisabled,
+  handToBotPicker,
   onQuickAgentChange,
   onOpenAgentSettings,
   createDisabled,
@@ -68,6 +70,8 @@ export function NewWorkspaceComposerAgentSection({
           onSetDefaultAgent={onSetDefaultAgent}
         />
       </div>
+
+      {handToBotPicker}
 
       <div className="!mb-2 flex items-center gap-2">
         <Button

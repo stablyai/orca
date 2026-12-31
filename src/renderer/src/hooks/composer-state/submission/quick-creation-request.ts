@@ -119,6 +119,7 @@ export type QuickCreationRequestInput = {
   quickTelemetry: AgentStartedTelemetry | null
   suppressTerminalFocusOnCompletion: boolean
   setupOnly: boolean
+  handToBot?: WorktreeCreationRequest['handToBot']
 }
 
 export type QuickSubmitOptions = {
@@ -137,6 +138,8 @@ export type QuickSubmitOptions = {
   launchChoice?: AgentLaunchChoice
   launchInputs?: WorktreeCreationRequest['launchInputs']
   legacyLaunchInputs?: WorktreeCreationRequest['legacyLaunchInputs']
+  /** The bot picked in the composer; the created worktree is handed to it. */
+  handToBot?: WorktreeCreationRequest['handToBot']
 }
 
 export function buildQuickCreationRequest(
@@ -172,6 +175,7 @@ export function buildQuickCreationRequest(
     setupDecision: input.setupDecision,
     ...(input.sparseCheckout ? { sparseCheckout: input.sparseCheckout } : {}),
     ...(input.telemetrySource ? { telemetrySource: input.telemetrySource } : {}),
+    ...(input.handToBot ? { handToBot: input.handToBot } : {}),
     ...(input.linkedIssue != null ? { linkedIssue: input.linkedIssue } : {}),
     ...(input.linkedPR != null ? { linkedPR: input.linkedPR } : {}),
     ...(input.pushTarget ? { pushTarget: input.pushTarget } : {}),

@@ -210,6 +210,7 @@ export function useQuickCreationExecution(
         setupDecision: effectiveSetupDecision,
         sparseCheckout,
         telemetrySource,
+        handToBot: options?.handToBot,
         linkedIssue: submitLinkedIssueNumber,
         linkedPR: submitLinkedPR,
         pushTarget: submitPushTarget,

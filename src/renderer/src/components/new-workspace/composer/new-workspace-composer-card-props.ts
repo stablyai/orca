@@ -110,6 +110,8 @@ export type NewWorkspaceComposerCardProps = {
   allowSmartNameAddProject?: boolean
   smartNameRepoSwitchTarget?: 'project' | 'task-source'
   primaryActionLabel: string
+  /** The dialog's optional Hand to bot picker, rendered below the agent picker. */
+  handToBotPicker?: React.ReactNode
   /** Unified sidebar: draws the same sections as the start page instead of the dialog's form. */
   startPage?: ComposerPageLayout
   projectLabel?: string

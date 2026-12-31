@@ -45,6 +45,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getFolderWorkspacePrimaryActionLabel } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { useComposerQuickAgent } from '../new-workspace/composer/use-composer-quick-agent'
+import { ComposerHandToBotPicker } from '../new-workspace/composer/ComposerHandToBotPicker'
+import type { HandToBotPick } from '@/lib/workspace/creation/hand-over-created-worktree'
 
 type ComposerBodyProps = {
   modalData: ComposerModalData
@@ -105,6 +107,7 @@ function useComposerLaunch(
     selectAddedProjectGroup
   } = composer
   const [openedInWorkspace] = useState(() => Boolean(useAppStore.getState().activeWorktreeId))
+  const [handToBot, setHandToBot] = useState<HandToBotPick | null>(null)
   const requestedProject = hasRequestedProject(modalData)
   // A bare request for a new workspace needs no project either; one without gets its own folder.
   const defaultToChat =
@@ -218,6 +221,7 @@ function useComposerLaunch(
       setupOnly: quickAgent === null && !terminalCommand,
       ...(terminalCommand ? { terminalCommand } : {}),
       launchChoice: launchSelection.choice,
+      handToBot: handToBot ?? undefined,
       ...createOptions,
       openForm,
       onLegacyPreparationFailure: (error) => {
@@ -247,6 +251,7 @@ function useComposerLaunch(
     quickAgent,
     terminalCommand,
     launchSelection.choice,
+    handToBot,
     submitQuick,
     readPickerInputs,
     readCreateOptions,
@@ -282,6 +287,8 @@ function useComposerLaunch(
     addingProject,
     folder,
     setFolder,
+    handToBot,
+    setHandToBot,
     runOn: noProject.runOn
   }
 }
@@ -328,7 +335,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   const [agentSettingsOpen, setAgentSettingsOpen] = useState(false)
   const agentSettingsMounted = useLatchedOpen(agentSettingsOpen)
   const agentSettingsInvoker = useRef<HTMLButtonElement | null>(null)
-  const { agent, typed, page, submission, addProject, addingProject, folder, setFolder, runOn } =
+  const { agent, typed, page, submission, addProject, addingProject, folder, setFolder, handToBot, setHandToBot, runOn } =
     useComposerLaunch(props, composer)
   // Placement depends on the form. Re-render before committing any workspace effects.
   if (preparingWorkspace !== !page.startsThread) {
@@ -448,6 +455,15 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
         createDisabled={createBlocked}
         agentSurfaceRows={agentSurfaceRows}
         primaryActionLabel={primaryActionLabel}
+        handToBotPicker={
+          renderPage || page.composerProps?.noProject?.selected ? undefined : (
+            <ComposerHandToBotPicker
+              value={handToBot}
+              onChange={setHandToBot}
+              targetHostId={composerExecutionHostId}
+            />
+          )
+        }
         onOpenAgentSettings={(invoker) => {
           agentSettingsInvoker.current = invoker
           setAgentSettingsOpen(true)
