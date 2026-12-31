@@ -636,6 +636,8 @@ async function nodeCases() {
     r.root(`kill ${holder}`)
   })
   const starts = () => appLog().split('Could not start the managed Orca server').length - 1
+  const CARD = process.env.PART === 'K'
+  const SAYS = { write: 'because Orca can’t write to its folder there. Give your account write access to it.', full: 'because the disk there is full. Free up space on it, then connect again.' }
   const blocked = (name, take, free, proof, file) =>
     one(name, async (n) => {
       const { daemonPid } = r.facts()
@@ -643,7 +645,7 @@ async function nodeCases() {
       const s = `${HOSTS}/orcad-${r.active()}`
       n.pid = r.facts().serverPid
       const was = installs(), rx = received(), tried = starts()
-      if (file) await watchCard()
+      if (file || CARD) await watchCard()
       r.root(`rm -rf '${s}${file ? `/${file}` : ''}'; ${take}; kill -9 ${n.pid}`)
       n.proof = hx('h1', proof, { ok: false })
       must(n.proof === 'refused', `VOID: still writable: ${n.proof}`)
@@ -657,7 +659,7 @@ async function nodeCases() {
       n.reinstalls = installs() - was
       n.mb = Math.round((received() - rx) / 1e4) / 100
       n.starts = starts() - tried
-      if (file) n.card = await cardSeen()
+      if (file || CARD) n.card = await cardSeen()
       n.warnings = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-40)
       n.left = r.root(`ls -A '${s}' 2>/dev/null | head; ls -A '${HOSTS}' | head -40`, { ok: false }).split('\n')
       n.proofAtEnd = hx('h1', proof, { ok: false })
@@ -669,15 +671,35 @@ async function nodeCases() {
       r.root(free)
       must(n.during.server === 'none', `a server ran: ${n.during.server}`)
       must(n.reinstalls <= 1, `${n.reinstalls} reinstalls`)
+      if (CARD) {
+        readable(n.card)
+        const last = n.card.seen.at(-1)[1], says = SAYS[/full/.test(name) ? 'full' : 'write']
+        must(last.includes(says) && /\bError\b/.test(last), `the card ends with: ${last}`)
+        must(!n.card.seen.some(([, t]) => /\.orca-remote|exit \d|Permission denied|ENOENT|No space/.test(t)), 'raw text on the card')
+        await sleep(15000)
+        n.cardAfterFree = (await cardSeen()).seen.at(-1)[1]
+      }
       n.back = {}
-      await ui.disconnect('h1')
-      n.back.connectMs = await ui.connect('h1', 300000)
+      if (CARD && !/full/.test(name)) {
+        // Nobody presses anything: the retries bring it back.
+        for (const t = Date.now(); Date.now() - t < 120000 && r.facts().server === 'none'; ) await sleep(2000)
+        must(r.facts().server === 'node', 'it did not come back by itself')
+      } else {
+        if (!CARD) await ui.disconnect('h1')
+        n.back.connectMs = await ui.connect('h1', 300000)
+      }
       await settle(n.back, [n.pid], 300000, any)
       must(!n.back.byHand, 'one connect by hand did not recover it')
       n.end = {}
       await ended(n.end, ['node'], name.replace(/[^a-z]+/gi, '-').slice(0, 20))
       must(n.end.daemonPid === daemonPid, 'another daemon')
       must(n.ticks > 0, 'the counter stopped')
+      if (CARD) {
+        await watchCard()
+        await sleep(20000)
+        n.cardAtEnd = (await cardSeen()).seen.at(-1)[1]
+        must(healthy(n.cardAtEnd) && !Object.values(SAYS).some((x) => n.cardAtEnd.includes(x)), `the card ends with: ${n.cardAtEnd}`)
+      }
     })
   const NOWRITE = [
     `stat -c %a '${HOSTS}' > /tmp/mode; chown root:root '${HOSTS}'; chmod 755 '${HOSTS}'`,
@@ -818,7 +840,7 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
-  if (!bunMode && /^[GHM]$/.test(part)) await nodeCases()
+  if (!bunMode && /^[GHKM]$/.test(part)) await nodeCases()
   if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
