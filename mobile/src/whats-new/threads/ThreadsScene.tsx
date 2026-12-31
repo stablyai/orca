@@ -86,7 +86,7 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
         ) : null}
       </LiftedPiece>
       <LiftedPiece
-        shown={page === 2 && snoozing}
+        shown={page === 2 && (snoozing || !moving)}
         top={104}
         width={330}
         radius={radii.sheet}
@@ -95,7 +95,7 @@ export function ThreadsScene({ page, moving, onTouched }: AnnouncementSceneProps
       >
         <SnoozeTimes title={sample.finished.row.title} choices={snooze.choices} picked={picked} />
       </LiftedPiece>
-      <SceneToast message={toast} />
+      <SceneToast message={page === 2 && !moving ? null : toast} />
     </>
   )
 }
