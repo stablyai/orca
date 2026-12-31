@@ -101,7 +101,9 @@ export function useStartBotGroupThread(
     }
     setStartingThread(true)
     try {
-      const result = groupNewThread.interpret(await groupNewThread.request(client, { groupId }))
+      const result = groupNewThread.interpret(
+        await groupNewThread.request(client, { groupId }, { failWhenDisconnected: true })
+      )
       openRoom(result.threadId)
     } catch (error) {
       setError(botErrorText(error))

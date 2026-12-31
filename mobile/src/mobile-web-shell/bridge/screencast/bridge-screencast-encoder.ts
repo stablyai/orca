@@ -24,7 +24,7 @@ export function bridgeScreencastBase64Length(imageByteLength: number): number {
 }
 
 // Prefer native libsodium JSI base64 on mobile (or native Uint8Array.toBase64 on V8/JSC) over a pure-JS char loop.
-function encodeBase64(bytes: Uint8Array): string {
+export function encodeBase64(bytes: Uint8Array): string {
   if (bytes.byteLength === 0) {
     return ''
   }
