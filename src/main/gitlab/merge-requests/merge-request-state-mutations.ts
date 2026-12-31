@@ -103,6 +103,8 @@ const GLAB_MR_AUTO_MERGE_SET =
 
 const MR_HEAD_MOVED_MERGE_ERROR =
   'This merge request changed since you loaded it. Refresh and review the latest commits before merging.'
+const MR_HEAD_UNCHECKED_MERGE_ERROR =
+  "Nothing was merged, because Orca couldn't check this merge request for newer commits. Try again."
 
 /** `expectedHeadSha`: the head the caller reviewed. GitLab refuses a merge or squash past it; a rebase checks it just before. */
 export async function mergeMR(
@@ -128,16 +130,28 @@ export async function mergeMR(
         // --rebase replaces the head before merging, so --sha would refuse it.
         const headFlag = expectedHeadSha && method !== 'rebase' ? ['--sha', expectedHeadSha] : []
         if (expectedHeadSha && method === 'rebase') {
-          const { stdout } = await glabExecFileAsync(
+          // A slow or repeated check could start the merge after the phone stopped waiting.
+          const mayMerge = await glabExecFileAsync(
             [
               'api',
               ...glabHostnameArgs(projectRef, repoPath, connectionId, localGitOptions),
               `projects/${encodedProject(projectRef.path)}/merge_requests/${iid}`
             ],
-            glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions)
+            {
+              ...glabProjectExecOptions(repoPath, projectRef, connectionId, localGitOptions),
+              timeout: 10_000,
+              idempotent: false
+            }
           )
-          const current: { sha?: string | null } = JSON.parse(stdout)
-          if (current.sha !== expectedHeadSha) {
+            .then(({ stdout }) => {
+              const { sha, state }: { sha?: string | null; state?: string } = JSON.parse(stdout)
+              // glab itself says "already merged".
+              return state === 'merged' || sha === expectedHeadSha
+            })
+            .catch((err: unknown) => {
+              throw new Error(`${MR_HEAD_UNCHECKED_MERGE_ERROR} (${errorMessage(err)})`)
+            })
+          if (!mayMerge) {
             return { ok: false, error: MR_HEAD_MOVED_MERGE_ERROR }
           }
         }
