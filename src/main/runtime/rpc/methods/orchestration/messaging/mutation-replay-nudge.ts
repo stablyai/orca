@@ -17,12 +17,12 @@ export function recordReceiptBeforeNudge<T>(
 }
 
 /** Same, but hands the nudge back so the caller can fire it after its enclosing transaction commits. */
-export function recordReceiptForPostCommitNudge<T>(
+export function recordReceiptForPostCommitNudge<T, N = void>(
   recordMutationReceipt: ((receipt: unknown) => void) | undefined,
   receipt: T,
-  nudge: () => void,
+  nudge: () => N,
   replayNudge: MutationReplayNudge | undefined = messageReplayNudge(receipt)
-): { receipt: T; nudge: () => void } {
+): { receipt: T; nudge: () => N } {
   recordMutationReceipt?.(replayNudge ? attachMutationReplayNudge(receipt, replayNudge) : receipt)
   return { receipt, nudge }
 }
@@ -57,13 +57,13 @@ export function replayMutationNudge(
 ): void {
   if (replayNudge.kind === 'federation') {
     if (replayNudge.environmentId !== undefined) {
-      runtime.ensureOrchestrationPeerMailRelay(replayNudge.environmentId)
+      runtime.parts.mail.ensureOrchestrationPeerMailRelay(replayNudge.environmentId)
     } else {
-      runtime.ensureOrchestrationFederationRelay(replayNudge.runId)
+      runtime.parts.orchestration.ensureOrchestrationFederationRelay(replayNudge.runId)
     }
     return
   }
   for (const target of replayNudge.targets) {
-    runtime.notifyMessageArrived(target.to, target.type)
+    runtime.parts.mail.notifyMessageArrived(target.to, target.type)
   }
 }

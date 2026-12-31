@@ -1,18 +1,17 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
 import { triggerError, triggerSelection } from '../../../platform/haptics/haptics'
-import { formatDiffComments } from '../../../../../src/shared/file-review/diff-comments-format'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
+import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
 import {
+  reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
-  reviewTerminalSendRun
+  sendReviewTerminalText
 } from '../terminal-delivery/mobile-review-terminal-operations'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { launchAgentWithPrompt } from '../agent-launch/pr-ai-triage-launch'
@@ -24,6 +23,7 @@ import { interpretOrThrowRefusalMessage } from '../../../transport/rpc/rpc-refus
 import { healMobileNativeChatStaleInput } from '../../../session/native-chat/composer/delivery/mobile-native-chat-stale-input'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheetIntents } from './mobile-diff-review-sheets'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 const NO_NOTES: readonly DiffComment[] = []
 
@@ -38,10 +38,7 @@ type SendActionsInput = {
     ReviewSheetIntents,
     'openSheet' | 'openSheetWhenIdle' | 'closeSheet' | 'updateSendSheet'
   >
-  saveCommentsAndReviewState: (
-    comments: DiffComment[],
-    reviewState: MobileDiffReviewState
-  ) => Promise<void>
+  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
 }
 
 export function useMobileDiffReviewSendActions(input: SendActionsInput) {
@@ -57,7 +54,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
     screenState,
     setActionError,
     sheets,
-    saveCommentsAndReviewState
+    saveReviewNotes
   } = input
   const { openSheet, openSheetWhenIdle, closeSheet, updateSendSheet } = sheets
 
@@ -95,10 +92,10 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       return
     }
     const nextComments = clearSentMobileDiffComments(screenState.comments)
-    await saveCommentsAndReviewState(nextComments, screenState.reviewState)
-  }, [saveCommentsAndReviewState, screenState])
+    await saveReviewNotes(nextComments)
+  }, [saveReviewNotes, screenState])
 
-  const markNotesSent = useMarkReviewNotesSent(screenState, saveCommentsAndReviewState)
+  const markNotesSent = useMarkReviewNotesSent(screenState, saveReviewNotes)
   const { claimNotes, releaseNotes } = useReviewNotesInFlight()
 
   // From the picker, a send closes it; a direct send has no picker and must not close one opened meanwhile.
@@ -118,21 +115,29 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       )
       try {
         if (!client || connState !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         triggerSelection()
         setActionError(translate('session.useDiffReviewSendActions.sending', 'Sending…'))
+        // Before the heal too: its keys would steer the question's menu, and Enter would answer it.
+        if (
+          hostCapabilities.includes(TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY) &&
+          (await reviewTerminalAwaitsAnswer(client, terminal))
+        ) {
+          throw new Error(
+            translate(
+              'session.writeNotice.promptPending',
+              'The agent is waiting for an answer to a question or approval.'
+            )
+          )
+        }
         // Heal by terminal handle so native-chat image leftovers cannot join review notes.
         if (!(await healMobileNativeChatStaleInput({ client, terminal, deviceToken: null }))) {
           throw new Error(sendFailed)
         }
-        const response = await reviewTerminalSendRun.request(client, {
-          terminal,
-          text: formatDiffComments(comments),
-          enter: true
-        })
-        const accepted = interpretOrThrowRefusalMessage(
-          () => reviewTerminalSendRun.interpret(response),
+        const accepted = await sendReviewTerminalText(
+          client,
+          { terminal, text: formatDiffComments(comments) },
           sendFailed
         )
         if (!accepted) {
@@ -156,7 +161,16 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       }
       setActionError(translate('session.useDiffReviewSendActions.notesSent', 'Review notes sent'))
     },
-    [claimNotes, client, connState, closeSheet, markNotesSent, releaseNotes, setActionError]
+    [
+      claimNotes,
+      client,
+      connState,
+      closeSheet,
+      hostCapabilities,
+      markNotesSent,
+      releaseNotes,
+      setActionError
+    ]
   )
 
   const createTerminalAndSend = useCallback(
@@ -166,7 +180,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       // Report instead of throwing because the sheet drops the promise.
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return
       }
       const comments = claimNotes(requested)
@@ -214,7 +228,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const openSendSheet = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+      setActionError(offlineRefusal())
       return
     }
     openSheet({ kind: 'send', load: { kind: 'loading' } })
@@ -227,7 +241,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         () => reviewTerminalListRead.interpret(response),
         translate(
           'session.useDiffReviewSendActions.loadSessionsFailed',
-          'Unable to load agent sessions'
+          'Unable to load agent threads'
         )
       )
       updateSendSheet({ kind: 'ready', terminals })
@@ -239,7 +253,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               ),
         terminals: []
       })
@@ -248,7 +262,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
 
   const loadTerminals = useCallback(async () => {
     if (!client || connState !== 'connected') {
-      throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+      throw new Error(offlineRefusal())
     }
     const response = await reviewTerminalListRead.request(client, {
       worktree: `id:${worktreeId}`
@@ -257,7 +271,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       () => reviewTerminalListRead.interpret(response),
       translate(
         'session.useDiffReviewSendActions.loadSessionsFailed',
-        'Unable to load agent sessions'
+        'Unable to load agent threads'
       )
     )
   }, [client, connState, worktreeId])
@@ -275,7 +289,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               )
         )
         return

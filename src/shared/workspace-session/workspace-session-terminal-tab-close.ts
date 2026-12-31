@@ -1,11 +1,11 @@
-import type {
-  Tab,
-  TabGroup,
-  TabGroupLayoutNode,
-  WorkspaceVisibleTabType
+import {
+  toVisibleTabType,
+  type Tab,
+  type TabGroup,
+  type TabGroupLayoutNode,
+  type WorkspaceVisibleTabType
 } from '../workspace-layout/tab-groups/tab-types'
 import type { WorkspaceSessionState } from './workspace-session-state-types'
-import { forgetDesktopRelayKeys } from './desktop-relay-ownership'
 
 export type WorkspaceSessionTerminalTabCloseResult = {
   session: WorkspaceSessionState
@@ -140,11 +140,13 @@ function deriveActiveSurface(
     }
   }
   if (activeUnified) {
+    // Chat and room tabs are not editor files: keep the remembered file and TAB_CONTENT_TRAITS' type.
+    const visibleType = toVisibleTabType(activeUnified.contentType)
     return {
       terminalTabId: terminalFallback,
       browserTabId: browserFallback,
-      fileId: activeUnified.entityId,
-      type: activeUnified.contentType === 'simulator' ? 'simulator' : 'editor'
+      fileId: visibleType === 'editor' ? activeUnified.entityId : fileFallback,
+      type: visibleType
     }
   }
   if (fileFallback) {
@@ -238,8 +240,7 @@ export function closeTerminalTabInWorkspaceSession(
   const nextLayout = pruneGroupLayout(session.tabGroupLayouts?.[worktreeId], validGroupIds)
 
   const next: WorkspaceSessionState = {
-    // A closed tab's relay id stays gone even if a window still sends it.
-    ...forgetDesktopRelayKeys(session, [tabId]),
+    ...session,
     tabsByWorktree: {
       ...session.tabsByWorktree,
       [worktreeId]: (session.tabsByWorktree[worktreeId] ?? []).filter((tab) => tab.id !== tabId)

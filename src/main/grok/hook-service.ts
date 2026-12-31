@@ -7,7 +7,7 @@ import type {
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
 import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
 import {
-  readHooksJson,
+  hooksJsonErrorStatus,
   readHooksJsonWithRaw
 } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
@@ -78,6 +78,8 @@ function notInstalledStatus(
   }
 }
 
+const PARSE_ERROR_DETAIL = 'Could not parse Grok hook config'
+
 export class GrokHookService {
   async refreshManagedScripts(): Promise<void> {
     await refreshManagedScriptIfPresent(getGrokManagedScriptPath(), getGrokManagedScript())
@@ -86,15 +88,9 @@ export class GrokHookService {
   getStatus(): AgentHookInstallStatus {
     const configPath = getConfigPath()
     const scriptPath = getGrokManagedScriptPath()
-    const config = readHooksJson(configPath)
+    const { config, unparsable } = readHooksJsonWithRaw(configPath)
     if (!config) {
-      return {
-        agent: 'grok',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Grok hook config'
-      }
+      return hooksJsonErrorStatus('grok', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     const command = getGrokManagedCommand(scriptPath)
@@ -134,15 +130,9 @@ export class GrokHookService {
     const configPath = getConfigPath()
     const scriptPath = getGrokManagedScriptPath()
     const snapshot = readHooksJsonWithRaw(configPath)
-    const config = snapshot.config
+    const { config, unparsable } = snapshot
     if (!config) {
-      return {
-        agent: 'grok',
-        state: 'error',
-        configPath,
-        managedHooksPresent: false,
-        detail: 'Could not parse Grok hook config'
-      }
+      return hooksJsonErrorStatus('grok', configPath, PARSE_ERROR_DETAIL, unparsable)
     }
 
     // Empty configs mean user opt-out unless explicitly re-enabled or matched to Orca's own symlink-cleanup marker.
@@ -210,7 +200,7 @@ export class GrokHookService {
     const snapshot = readHooksJsonWithRaw(configPath)
     const config = snapshot.config
     if (!config) {
-      return notInstalledStatus(configPath, 'Could not parse Grok hook config')
+      return hooksJsonErrorStatus('grok', configPath, PARSE_ERROR_DETAIL, snapshot.unparsable)
     }
     if (snapshot.raw === null) {
       return notInstalledStatus(configPath)
@@ -251,7 +241,7 @@ export class GrokHookService {
       if (ownsWindowsHook) {
         await releaseOwner()
       }
-      return notInstalledStatus(configPath, 'Could not parse Grok hook config')
+      return hooksJsonErrorStatus('grok', configPath, PARSE_ERROR_DETAIL, snapshot.unparsable)
     }
     if (snapshot.raw === null) {
       if (ownsWindowsHook) {

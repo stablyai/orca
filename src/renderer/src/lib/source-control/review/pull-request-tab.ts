@@ -1,84 +1,70 @@
 import { captureWorktreeOperationGenerationSnapshot } from '../../workspace/ownership/worktree-operation-generation'
 import {
-  findFirstIndexedWorktree,
-  findIndexedWorktreeOwnerForHost
-} from '../../workspace/ownership/worktree-runtime-owner-index'
-import { findIndexedRepoOwnerForHost } from '../../workspace/ownership/repo-owner-index'
-import {
-  resolveWorktreeOperationRoute,
-  resolveWorktreeOperationRouteForHost,
-  type WorktreeOperationRouteState
-} from '../../workspace/ownership/worktree-operation-route'
+  sourceControlTabRouteConflicts,
+  sourceControlTabScope,
+  type SourceControlTabState
+} from '../source-control-tab-scope'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import {
+  OWNER_FIELDS,
+  ACTIVE_OWNER_FIELDS
+} from '@/runtime/sync-runtime-graph/catalog-owner-equality'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
+import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { useChecksPanelTerminalWorktree } from '@/lib/source-control/checks/use-checks-panel-terminal-worktree'
 import {
-  useActiveWorktree,
-  useWorktreeById
-} from '@/store/workspaces/selection/use-selected-worktree'
-import { useChecksPanelTerminalWorktree } from '@/components/right-sidebar/checks-panel/refresh/use-checks-panel-terminal-worktree'
-import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
   pullRequestTabId,
   pullRequestTabWorktreeId
 } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { openWorkspaceEditorItem } from '@/store/slices/editor/tabs/workspace-editor-item'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import { getGitHubPRCacheKey } from '../../../../../shared/github/cache/github-cache-key'
-import { getWorktreeGitIdentityDisplay } from '../../../../../shared/worktree/row-display/git-identity-display'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 
-export {
-  buildRestoredPullRequestOpenFile,
-  PULL_REQUEST_TAB_ID_SUFFIX,
-  pullRequestTabId,
-  pullRequestTabWorktreeId
-}
+type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
 
-export type PullRequestTabFocusTarget = 'checks' | 'activity' | `check:${string}`
-
-export type OpenPullRequestTabOptions = {
+type OpenPullRequestTabOptions = {
   toSide?: boolean
   focus?: PullRequestTabFocusTarget
   resolveTargetGroupId?: () => string | undefined
   /** The workspace showing the tab, e.g. a folder workspace whose repo card owns this worktree. */
   placementWorkspaceId?: string
+  executionHostId?: ExecutionHostId
 }
-
-type PullRequestTabScopeState = WorktreeOperationRouteState &
-  Pick<AppState, 'repos' | 'worktreesByRepo'>
 
 export function pullRequestTabScope(
   worktreeId: string,
-  state: PullRequestTabScopeState = useAppStore.getState(),
+  state: SourceControlTabState = useAppStore.getState(),
   executionHostId?: ExecutionHostId
 ) {
-  const worktrees = selectWorktreesByRepo(state)
-  const route = executionHostId
-    ? resolveWorktreeOperationRouteForHost(state, worktreeId, executionHostId)
-    : resolveWorktreeOperationRoute(state, worktreeId)
-  if (!route || runtimeTargetForOwnerEnvironment(route.runtimeEnvironmentId).kind !== 'local') {
-    return null
-  }
-  const worktree = route.executionHostId
-    ? findIndexedWorktreeOwnerForHost(worktrees, worktreeId, route.executionHostId)
-    : findFirstIndexedWorktree(worktrees, worktreeId)
-  const repo =
-    worktree &&
-    route.executionHostId &&
-    findIndexedRepoOwnerForHost(state.repos, worktree.repoId, route.executionHostId)
-  return worktree && repo && repo.kind !== 'folder' ? { worktree, route, repo } : null
+  return selectPullRequestTabScope(state, worktreeId, executionHostId)
 }
 
-export function getPullRequestTabLabel(
+function selectPullRequestTabScope(
+  state: SourceControlTabState,
   worktreeId: string,
-  state: AppState = useAppStore.getState()
+  executionHostId?: ExecutionHostId
+) {
+  const scope = sourceControlTabScope(state, worktreeId, executionHostId)
+  if (
+    !scope?.repo ||
+    runtimeTargetForOwnerEnvironment(scope.route.runtimeEnvironmentId).kind !== 'local'
+  ) {
+    return null
+  }
+  return { ...scope, repo: scope.repo }
+}
+
+function getPullRequestTabLabel(
+  worktreeId: string,
+  state: AppState = useAppStore.getState(),
+  executionHostId?: ExecutionHostId
 ): string {
-  const scope = pullRequestTabScope(worktreeId, state)
+  const scope = pullRequestTabScope(worktreeId, state, executionHostId)
   if (scope) {
     const { worktree, repo } = scope
     const identity = getWorktreeGitIdentityDisplay(worktree)
@@ -126,14 +112,12 @@ export function getPullRequestTabLabel(
   return translate('pullRequestTab.title', 'Pull Request')
 }
 
-export type ChecksPanelHostOptions = {
+type ChecksPanelHostOptions = {
   worktreeId: string
   hostVisible: boolean
 }
 
 export type ChecksPanelHostTarget = {
-  rightSidebarOpen: boolean
-  rightSidebarTab: AppState['rightSidebarTab']
   isPanelVisible: boolean
   activeWorktree: ReturnType<typeof useActiveWorktree>
   activeWorktreeId: string | null
@@ -153,8 +137,6 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
     isSidebarOpen ? isPullRequestTabVisibleForWorktree(s, activeWorktreeId) : false
   )
   return {
-    rightSidebarOpen,
-    rightSidebarTab,
     isPanelVisible: isSidebarOpen && !hasVisiblePrTab,
     activeWorktree,
     activeWorktreeId
@@ -164,17 +146,27 @@ export function useSidebarChecksPanelHostTarget(): ChecksPanelHostTarget {
 export function usePinnedChecksPanelHostTarget(
   host: ChecksPanelHostOptions
 ): ChecksPanelHostTarget {
-  const activeWorktree = useWorktreeById(host.worktreeId)
+  const activeWorktree = useAppStoreFields(
+    [...OWNER_FIELDS, ...ACTIVE_OWNER_FIELDS, 'openFiles'],
+    (state) => {
+      const file = state.openFiles.find((entry) => entry.id === pullRequestTabId(host.worktreeId))
+      const executionHostId =
+        file?.operationProvenance?.generation.route.executionHostId ??
+        file?.sourceControlOwnerHostId
+      const scope = selectPullRequestTabScope(state, host.worktreeId, executionHostId ?? undefined)
+      return scope && (!file || !sourceControlTabRouteConflicts(file, scope))
+        ? scope.worktree
+        : null
+    }
+  )
   return {
-    rightSidebarOpen: false,
-    rightSidebarTab: 'checks',
     isPanelVisible: host.hostVisible,
     activeWorktree,
     activeWorktreeId: activeWorktree?.id ?? host.worktreeId
   }
 }
 
-export function isPullRequestTabVisibleForWorktree(
+function isPullRequestTabVisibleForWorktree(
   state: Pick<AppState, 'activeWorktreeId' | 'groupsByWorktree' | 'unifiedTabsByWorktree'>,
   worktreeId: string | null
 ): boolean {
@@ -217,7 +209,7 @@ export function openPullRequestTab(
   worktreeId: string,
   options: OpenPullRequestTabOptions = {}
 ): boolean {
-  const scope = pullRequestTabScope(worktreeId)
+  const scope = pullRequestTabScope(worktreeId, useAppStore.getState(), options.executionHostId)
   if (!scope) {
     return false
   }
@@ -226,12 +218,13 @@ export function openPullRequestTab(
     options.resolveTargetGroupId ??
     (options.toSide ? () => resolveSideSplitTargetGroupId(placementWorkspaceId) : undefined)
   const state = useAppStore.getState()
-  const existing = state.unifiedTabsByWorktree?.[worktreeId]?.find(
-    (tab) => tab.contentType === 'pull-request'
-  )
-  const id = existing?.entityId ?? pullRequestTabId(worktreeId)
-  const label = getPullRequestTabLabel(worktreeId, state)
-  if (state.openFiles.some((file) => file.id === id)) {
+  const id = pullRequestTabId(worktreeId)
+  const label = getPullRequestTabLabel(worktreeId, state, options.executionHostId)
+  const existing = state.openFiles.find((file) => file.id === id)
+  if (existing) {
+    if (sourceControlTabRouteConflicts(existing, scope)) {
+      return false
+    }
     const placementHasTab =
       state.unifiedTabsByWorktree?.[placementWorkspaceId]?.some(
         (tab) => tab.contentType === 'pull-request' && tab.entityId === id
@@ -255,6 +248,7 @@ export function openPullRequestTab(
       relativePath: label,
       worktreeId,
       runtimeEnvironmentId: scope.route.runtimeEnvironmentId,
+      sourceControlOwnerHostId: scope.route.executionHostId ?? undefined,
       language: 'plaintext',
       operationProvenance: {
         generation: captureWorktreeOperationGenerationSnapshot(scope.route),

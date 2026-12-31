@@ -10,7 +10,7 @@ import {
 } from './claude-relay-continuation'
 
 /** Recorded with each Claude relay; this build reattaches it. */
-export const CLAUDE_RELAY_AGENT = 'claude-code'
+const CLAUDE_RELAY_AGENT = 'claude-code'
 registerReattachableProviderRelayAgent(CLAUDE_RELAY_AGENT, { provider: 'claude' })
 
 const SESSION = [['session_id']]
@@ -18,11 +18,7 @@ const TASK = [['task_id']]
 const subtype = (is: string) => ({ path: ['subtype'], is })
 const state = (is: string) => ({ path: ['state'], is })
 
-/**
- * What the open app's idle stop counts for Claude: the running turn (from Claude's own session
- * state, closed by its result too) and every background task the agent reports, from its start
- * until its end, also after the turn. Keys: `turn` [session_id], `task` [task_id].
- */
+/** Count turns by session_id and background tasks by task_id, even after their turn ends. */
 export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
   agent: CLAUDE_RELAY_AGENT,
   ackFloor: claudeRelayAckFloor,
@@ -44,6 +40,15 @@ export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
       when: [subtype('session_state_changed'), state('idle')],
       key: [SESSION]
     },
+    // Queued turns can skip the running state, and older CLIs emit only the per-turn init.
+    {
+      group: 'turn',
+      name: 'command_lifecycle',
+      effect: 'start',
+      when: [state('started')],
+      key: [SESSION]
+    },
+    { group: 'turn', name: 'system', effect: 'start', when: [subtype('init')], key: [SESSION] },
     { group: 'turn', name: 'result', effect: 'end', key: [SESSION] },
     {
       group: 'task',

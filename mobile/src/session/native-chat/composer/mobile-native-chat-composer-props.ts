@@ -1,7 +1,7 @@
 import type { TextInputInstance } from 'react-native'
-import type { NativeChatSendFollowUp } from '../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { NativeChatSkillDiscoverySnapshot } from '../../../../../src/shared/native-chat/input/composer/native-chat-picker-items'
-import type { NativeChatContextUsageSummary } from '../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { NativeChatSkillDiscoverySnapshot } from '#shared/native-chat/input/composer/native-chat-picker-items'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { ComposerRoomMention } from './menus/MobileNativeChatComposerMenu'
 import type { MobileNativeChatSessionOptionPickersProps } from '../input/session-options/MobileNativeChatSessionOptionPickers'
 import type { PendingNativeChatImage } from './attachments/mobile-native-chat-image-attachment'
@@ -52,6 +52,7 @@ export type MobileNativeChatComposerProps = MobileNativeChatMicProps & {
   onRemoveAttachment?: (id: string) => void
   isAttaching?: boolean
   disabled?: boolean
+  readOnly?: boolean
   /** The desktop is out: typing and Send (which queues) still work; attaching and dictation can't. */
   offline?: boolean
   /** Only Send is unavailable; typing, dictation and attachments still edit the draft. */

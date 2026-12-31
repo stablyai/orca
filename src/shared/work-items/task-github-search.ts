@@ -1,9 +1,10 @@
 import { getTaskPresetQuery, isTaskViewPresetId } from './task-preset-query'
-import { hasExplicitTaskScope, parseTaskQuery } from './task-query'
+import { parseGitHubIssueOrPRLink } from '../github/repositories/links'
+import { hasExplicitTaskScope, parseTaskQuery, withTaskScope } from './task-query'
 import type { TaskResumeState, TaskViewPresetId } from '../ui-chrome/ui-chrome-types'
 export type GitHubTaskKind = 'issues' | 'prs'
 
-export function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: string): boolean {
+function isPRFocusedTaskView(preset: TaskViewPresetId | null, query: string): boolean {
   const parsed = parseTaskQuery(query)
   if (parsed.scope === 'issue') {
     return false
@@ -61,10 +62,15 @@ export function scopeGitHubTaskSearch(query: string, kind: GitHubTaskKind): stri
   if (!trimmed) {
     return getTaskPresetQuery(getDefaultPresetForGitHubTaskKind(kind))
   }
-  if (hasExplicitTaskScope(trimmed)) {
-    return trimmed
-  }
   const parsed = parseTaskQuery(trimmed)
-  const inferredKind = parsed.scope === 'pr' ? 'prs' : parsed.scope === 'issue' ? 'issues' : kind
+  if (hasExplicitTaskScope(trimmed)) {
+    // Naming both types reads both per repo, then truncates rows that never show; keep the selected type.
+    return parsed.scope === 'all'
+      ? withTaskScope(trimmed, kind === 'prs' ? 'pr' : 'issue')
+      : trimmed
+  }
+  const scope =
+    parsed.scope === 'all' ? parseGitHubIssueOrPRLink(parsed.freeText)?.type : parsed.scope
+  const inferredKind = scope === 'pr' ? 'prs' : scope === 'issue' ? 'issues' : kind
   return `${inferredKind === 'prs' ? 'is:pr' : 'is:issue'} ${trimmed}`
 }

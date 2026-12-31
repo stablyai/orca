@@ -1,7 +1,7 @@
 import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { DiscoveredGitRepoRoot } from '../../../../shared/project/source-control/multi-repo-source-control-types'
+import type { DiscoveredGitRepoRoot } from '#shared/project/source-control/multi-repo-source-control-types'
 import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 
 export type NestedGitDiscoveryOptions = {

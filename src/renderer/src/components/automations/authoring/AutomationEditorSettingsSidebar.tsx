@@ -1,13 +1,13 @@
-import type { AutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { AutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import { AutomationAgentLaunchPicker } from './AutomationAgentLaunchPicker'
 import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useTranslate } from '@/i18n/use-translate'
-import { isValidAutomationSchedule } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { isValidAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-parsing'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { AutomationMissedRunGraceField } from './AutomationMissedRunGraceField'
@@ -20,13 +20,14 @@ import { AutomationWorkspaceField } from './AutomationWorkspaceField'
 import { AutomationDestinationField } from './AutomationDestinationField'
 import type { AutomationCreateDestinationControl } from './use-automation-create-destination'
 import type { AutomationDraft } from './AutomationEditorDialog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { AutomationBotTargetFields } from './AutomationBotTargetFields'
 import { AutomationBotAgentField } from './AutomationBotAgentField'
 import { AutomationBotEventsField } from './AutomationBotEventsField'
 import { openBotHomeTab, useBotThreadReplies } from '@/lib/bot-catalog'
 import { isSameBot, type BotRef } from '@/lib/bot-hosts'
-import { botEventsHaveThreads } from '../../../../../shared/automations/bot-automation-target-edit'
+import { hostAnswersThreads } from '#shared/automation-event-triggers'
+import { botEventsHaveThreads } from '#shared/automations/bot-automation-target-edit'
 
 const SETTINGS_SIDEBAR_CLASS =
   'flex w-[320px] shrink-0 flex-col overflow-auto border-l border-border/50 bg-muted/20 px-5 py-5 scrollbar-sleek @max-[35rem]:w-full @max-[35rem]:overflow-visible @max-[35rem]:border-t @max-[35rem]:border-l-0'
@@ -45,6 +46,7 @@ type AutomationEditorSettingsSidebarProps = {
   repoMap: Map<string, Repo>
   worktrees: Worktree[]
   settings: GlobalSettings | null
+  workspaceInvalid: boolean
   attempted: boolean
   draft: AutomationDraft
   visibleAgents: AgentCatalogEntry[]
@@ -74,6 +76,7 @@ export function AutomationEditorSettingsSidebar({
   repoMap,
   worktrees,
   settings,
+  workspaceInvalid,
   attempted,
   draft,
   visibleAgents,
@@ -211,6 +214,7 @@ export function AutomationEditorSettingsSidebar({
           />
         ) : null}
         <AutomationBotTargetFields
+          attempted={attempted}
           target={botTarget}
           bot={targetBot}
           agentField={
@@ -222,7 +226,7 @@ export function AutomationEditorSettingsSidebar({
               />
             ) : null
           }
-          threadReplies={threadReplies}
+          threadReplies={threadReplies || hostAnswersThreads(saved?.on)}
           hasEventThread={botEventsHaveThreads(draft.eventsOnly === true, saved?.on ?? [])}
           onChange={(bot) => onDraftChange((current) => ({ ...current, bot }))}
         />
@@ -267,6 +271,7 @@ export function AutomationEditorSettingsSidebar({
         {targetPicker}
         <div className="mb-4">
           <AutomationWorkspaceField
+            invalid={workspaceInvalid}
             draft={draft}
             worktrees={worktrees}
             repoMap={repoMap}

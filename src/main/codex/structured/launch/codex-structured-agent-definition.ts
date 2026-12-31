@@ -1,5 +1,5 @@
 import type { DirectoryAccountAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import { CODEX_STRUCTURED_HANDLE_NAMESPACE } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { CODEX_STRUCTURED_HANDLE_NAMESPACE } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { managedAgentCli } from '../../../managed-agent-cli/managed-agent-cli-registry'
 
@@ -8,8 +8,10 @@ export const CODEX_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   handleTransport: CODEX_STRUCTURED_HANDLE_NAMESPACE.transport,
   accountHomeVariable: 'CODEX_HOME',
   managedRuntime: () => managedAgentCli('codex').available(),
-  // A resumed thread keeps the developer instructions it started with.
+  // A resumed thread keeps the developer instructions it started with until a compaction.
   instructionsEachStart: false,
+  // By default a finished subagent's result waits in the lead's mailbox without starting a turn.
+  wakesOnBackgroundExit: 'none',
   capabilities: {
     // A thread with legacy, unpaginated history narrows this to unsupported once it runs.
     rewind: true,

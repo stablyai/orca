@@ -1,13 +1,11 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs'
-import { resolveRealPathSync } from '../../../../shared/file-access/real-path-sync'
+import { resolveRealPathSync } from '#shared/file-access/real-path-sync'
 import { dirname, isAbsolute, join, relative } from 'node:path'
-import { normalizeRuntimePathSeparators } from '../../../../shared/file-access/cross-platform-path'
-import { resolveGitMetadataPath } from '../../../../shared/git/metadata/git-metadata-path'
-import { parseGitdirMarkerPayload } from '../../../../shared/git/metadata/gitdir-marker-payload'
+import { normalizeRuntimePathSeparators } from '#shared/file-access/cross-platform-path'
+import { resolveGitMetadataPath } from '#shared/git/metadata/git-metadata-path'
+import { parseGitdirMarkerPayload } from '#shared/git/metadata/gitdir-marker-payload'
 
-export type GitMarkerScanResult =
-  | { status: 'valid'; rootPath: string }
-  | { status: 'absent' | 'invalid' }
+type GitMarkerScanResult = { status: 'valid'; rootPath: string } | { status: 'absent' | 'invalid' }
 
 /** Filesystem fallback for genuine Git metadata when git cannot answer cleanly. */
 export function scanGitMarkerSync(path: string): GitMarkerScanResult {
@@ -43,7 +41,7 @@ function scanGitMarkerAncestorsSync(path: string): GitMarkerScanResult {
   return { status: 'absent' }
 }
 
-function ancestorDirectories(path: string): string[] {
+export function ancestorDirectories(path: string): string[] {
   const directories: string[] = []
   let current = path
   while (true) {

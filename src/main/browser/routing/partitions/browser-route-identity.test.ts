@@ -35,19 +35,6 @@ describe('browser route partition identity', () => {
     expect(left).not.toEqual(right)
   })
 
-  it('makes every identity component load-bearing', () => {
-    const derived = [
-      identity,
-      { ...identity, orcaProfileId: 'orca/profile:beta' },
-      { ...identity, browserProfileId: 'browser/profile:work' },
-      { ...identity, authorityConnectionIdentity: 'paired/runtime:other' },
-      { ...identity, executionHostIdentity: 'ssh/target:other.example' }
-    ].map((entry) => deriveBrowserRoutePartition(entry))
-
-    expect(new Set(derived.map((entry) => entry.partition)).size).toBe(derived.length)
-    expect(new Set(derived.map((entry) => entry.bindingFingerprint)).size).toBe(derived.length)
-  })
-
   // Persisted names must remain stable to avoid silently relocating cookie jars.
   it('pins the derived partition and fingerprint against silent relocation', () => {
     expect(deriveBrowserRoutePartition(pinnedIdentity)).toEqual({

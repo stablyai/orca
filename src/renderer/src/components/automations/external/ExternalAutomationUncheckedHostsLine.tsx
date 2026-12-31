@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
 import { MoreHorizontal } from 'lucide-react'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -172,19 +171,18 @@ export function ExternalAutomationUncheckedHostsLine({
           target={dialogHost.removal.target}
           // This line may lag the server catalog; only main's atomic host check is safe here.
           allowWorkspaceCleanup={false}
-          onCloseAutoFocus={(event) =>
-            restoreFocusOnClose(event, () => {
-              // ⋯ if it is still there, else this line's Retry, else the list's own fallback.
-              const target = [actionsRef.current, retryRef.current].find(
-                (control) => control?.isConnected
-              )
-              if (target) {
-                target.focus()
-              } else {
-                focusAutomationListFallback(focusFallbackRef.current)
-              }
-            })
-          }
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            // ⋯ if it is still there, else this line's Retry, else the list's own fallback.
+            const target = [actionsRef.current, retryRef.current].find(
+              (control) => control?.isConnected
+            )
+            if (target) {
+              target.focus()
+            } else {
+              focusAutomationListFallback(focusFallbackRef.current)
+            }
+          }}
         />
       ) : null}
     </>

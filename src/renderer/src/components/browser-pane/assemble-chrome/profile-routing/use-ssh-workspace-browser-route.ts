@@ -1,30 +1,29 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
-import type { PortForwardEntry } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useWorktreeHostConnection } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { resolveSshWorkspaceBrowserRouteEligibility } from '@/lib/browser/workspace/ssh-workspace-browser-route-eligibility'
-import type { BrowserLoadFailureRoute } from '../../../../../../shared/browser/navigation/browser-load-failure'
+import type { BrowserLoadFailureRoute } from '#shared/browser/navigation/browser-load-failure'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   sshWorkspaceBrowserRouteKey,
   verifiedPartitionByRoute
-} from './ssh-workspace-browser-verified-routes'
+} from '@/store/slices/browser/profiles/ssh-workspace-browser-verified-routes'
 import { appStoreActions } from '@/store/actions'
 
 export type SshWorkspaceBrowserRouteErrorKind = 'forwarding-blocked' | 'ssh-unavailable' | 'unknown'
 
-export type SshWorkspaceBrowserRouteState =
+type SshWorkspaceBrowserRouteState =
   | { kind: 'unrouted' }
   | { kind: 'preparing' }
   | { kind: 'ready'; partition: string; targetId: string; expectedSshTargetGeneration?: number }
   | { kind: 'error'; errorKind: SshWorkspaceBrowserRouteErrorKind; message: string }
 
-export function classifySshWorkspaceBrowserRouteError(
-  message: string
-): SshWorkspaceBrowserRouteErrorKind {
+function classifySshWorkspaceBrowserRouteError(message: string): SshWorkspaceBrowserRouteErrorKind {
   if (message.includes('browser_local_route_forwarding_blocked')) {
     return 'forwarding-blocked'
   }
@@ -37,7 +36,7 @@ export function classifySshWorkspaceBrowserRouteError(
   return 'unknown'
 }
 
-export function sshWorkspaceBrowserRouteErrorState(
+function sshWorkspaceBrowserRouteErrorState(
   error: unknown
 ): Extract<SshWorkspaceBrowserRouteState, { kind: 'error' }> {
   const message = readIpcErrorDetail(error) ?? String(error)
@@ -77,7 +76,9 @@ export function useSshWorkspaceBrowserRoute(
   tryWithoutProbe: () => void
   browseFromThisDevice: () => void
 } {
-  const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
+  const executionHostId = useAppStoreFields(workspaceOwnerKeys, (s) =>
+    getExecutionHostIdForWorktree(s, worktreeId)
+  )
   const browserSshWorkspaceRoutingEnabled = useAppStoreKey(
     'settings',
     (settings) => settings?.browserSshWorkspaceRoutingEnabled
@@ -273,7 +274,7 @@ export function useSshRoutedPagePortForwards(
 }
 
 /** Revoke persisted “Try anyway” on load failure so route hooks probe again and can explain blocked forwarding. */
-export function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void) | null {
+function useSshWorkspaceProbeSkipRecheck(worktreeId: string): (() => void) | null {
   const probeSkippedTargetIds = useAppStoreKey(
     'settings',
     (settings) => settings?.browserSshWorkspaceRoutingProbeSkippedTargetIds

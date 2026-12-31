@@ -1,18 +1,20 @@
-import type { AgentSessionTurnRetryActivity } from '../../../../shared/agent-session/agent-session-wire'
-import { normalizeOptionalField } from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
+import { normalizeOptionalField } from '#shared/agent-status/contracts/agent-status-field-normalization'
 import {
   NATIVE_CHAT_COMPACTING_ACTIVITY,
   formatNativeChatDuration
-} from '../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
+} from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import {
   readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
   readCodexErrorMessage,
   readCodexErrorWillRetry
 } from '../../../codex/app-server/codex-structured-thread-facts'
+import { isCodexConnectionFailure, isCodexServerOverloaded } from './codex-retry-details'
 import { mapProviderRetryTurnActivity, parseRetryAttemptRatio } from './provider-retry-activity'
+import { asPlainRecord } from '#shared/validation/plain-record'
 
-export const MAX_PROVIDER_ACTIVITY_LENGTH = 160
+const MAX_PROVIDER_ACTIVITY_LENGTH = 160
 
 type ActivityText = string | null | undefined
 
@@ -26,12 +28,6 @@ function textActivity(text: ActivityText): ProviderFrameActivityUpdate {
     return text
   }
   return { text }
-}
-
-function record(value: unknown): Record<string, unknown> | null {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : null
 }
 
 function stringField(source: Record<string, unknown> | null, key: string): string | null {
@@ -49,7 +45,7 @@ function reasoningHeadline(text: string | null | undefined): ActivityText {
   return /^\s*\*\*/.test(line) && !/\*\*.+\*\*/.test(line) ? undefined : line
 }
 
-export function providerActivityText(value: unknown): string | null {
+function providerActivityText(value: unknown): string | null {
   const normalized = normalizeOptionalField(value, MAX_PROVIDER_ACTIVITY_LENGTH + 1)
   if (!normalized) {
     return null
@@ -98,13 +94,13 @@ const CODEX_ITEM_ACTIVITY: Readonly<Record<string, string>> = {
   hookPrompt: 'Processing workspace guidance'
 }
 
-export function codexProviderFrameActivity(
+function codexProviderFrameActivity(
   method: string,
   payload: unknown,
   reasoningText?: string | null,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
-  const source = record(payload)
+  const source = asPlainRecord(payload)
   if (method === 'error') {
     if (!readCodexErrorWillRetry(payload)) {
       return null
@@ -120,6 +116,8 @@ export function codexProviderFrameActivity(
       error: info?.error,
       attempt: attempts?.attempt,
       maxAttempts: attempts?.maxAttempts,
+      serverOverloaded: additionalDetails !== null && isCodexServerOverloaded(additionalDetails),
+      connectionError: additionalDetails !== null && isCodexConnectionFailure(additionalDetails),
       observedAt,
       rawMessage: additionalDetails ?? (hasStatus ? undefined : message)
     })
@@ -134,7 +132,7 @@ export function codexProviderFrameActivity(
   if (method === 'item/reasoning/summaryPartAdded') {
     return null
   }
-  const item = record(source?.item)
+  const item = asPlainRecord(source?.item)
   const itemType = stringField(item, 'type')
   if (itemType === 'sleep') {
     if (method === 'item/completed') {
@@ -172,12 +170,12 @@ function isClaudeRetryClearingFrameKind(kind: string): boolean {
 }
 
 /** Claude status tokens add no useful narration; task prose belongs to spawned work. Compaction and provider retries explain a wait. */
-export function claudeProviderFrameActivity(
+function claudeProviderFrameActivity(
   kind: string,
   payload: unknown,
   observedAt?: number
 ): ProviderFrameActivityUpdate {
-  const source = record(payload)
+  const source = asPlainRecord(payload)
   if (kind === 'message:system:api_retry') {
     return mapProviderRetryTurnActivity({
       status: source?.error_status,
@@ -185,6 +183,7 @@ export function claudeProviderFrameActivity(
       attempt: source?.attempt,
       maxAttempts: source?.max_retries,
       delayMs: source?.retry_delay_ms,
+      connectionError: source?.error_status === null,
       observedAt,
       rawMessage: stringField(source, 'error_message') ?? stringField(source, 'message')
     })
@@ -246,10 +245,7 @@ export function createCodexProviderActivityReader(): (
   let complete = false
   let retrying = false
   const limit = MAX_PROVIDER_ACTIVITY_LENGTH * 2 + 16
-  const settle = (
-    method: string,
-    update: ProviderFrameActivityUpdate
-  ): ProviderFrameActivityUpdate => {
+  const settle = (method: string, update: ProviderFrameActivityUpdate) => {
     if (update !== undefined) {
       retrying = Boolean(update?.retry)
       return update
@@ -267,7 +263,7 @@ export function createCodexProviderActivityReader(): (
     ) {
       return settle(method, codexProviderFrameActivity(method, payload, undefined, observedAt))
     }
-    const source = record(payload)
+    const source = asPlainRecord(payload)
     if (!stringField(source, 'itemId')) {
       return settle(method, undefined)
     }

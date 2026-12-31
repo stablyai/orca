@@ -1,11 +1,11 @@
-import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../shared/terminal/input/terminal-input'
+import { isTerminalInputTooLargeWithDeferredMeasurement } from '#shared/terminal/input/terminal-input'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
+import { noteRuntimePtyAnswer } from './runtime-terminal-answer-watch'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
-import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
-import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import { captureOwnershipHeldInput } from '../../window-ownership/pty-ownership-release-hold'
 
 const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
@@ -59,7 +59,7 @@ function sendRuntimePtyInputWithinLimit(
     return true
   }
 
-  void callRuntimeRpc<{ send: RuntimeTerminalSend }>(
+  const accepted = callRuntimeRpc(
     owner.target,
     'terminal.send',
     { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
@@ -69,9 +69,10 @@ function sendRuntimePtyInputWithinLimit(
       if (result.send.accepted === true) {
         recordRuntimeTerminalInputForPtyId(ptyId)
       }
+      return result.send.accepted === true
     })
-    .catch(() => {
-      // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
-    })
+    // Mirror can retire handles while xterm flushes final input; next host snapshot reattaches.
+    .catch(() => false)
+  noteRuntimePtyAnswer(ptyId, accepted)
   return true
 }

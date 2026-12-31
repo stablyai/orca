@@ -24,7 +24,14 @@ export const ConnectorHelloResponse = lazyZodSchema(() =>
 )
 
 /** Where an Orca Cloud conversation comes from. */
-export const CONNECTOR_CLOUD_SOURCES = ['slack', 'discord', 'linear', 'github', 'webhook'] as const
+export const CONNECTOR_CLOUD_SOURCES = [
+  'slack',
+  'discord',
+  'teams',
+  'linear',
+  'github',
+  'webhook'
+] as const
 
 /** A thread; a webhook has none, only its calls' trigger deliveries. */
 export const ConnectorConversation = lazyZodSchema(() =>
@@ -123,7 +130,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       .object({
         ...DeliveryBase,
         kind: z.literal('answer'),
-        ...ConnectorAnswerFields
+        ...ConnectorAnswerFields,
+        asker: OptionalAsker,
+        askedAt: OptionalAskedAt
       })
       .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
     // A Stop names the turn it was pressed for (its turn-started `at`).
@@ -184,6 +193,7 @@ export const ConnectorPollResponse = lazyZodSchema(() =>
       .transform((entries) => entries.flatMap((entry) => Unsettled.safeParse(entry).data ?? []))
       .optional(),
     deliveries: z.array(z.unknown()),
+    refillItemAsks: z.literal(true).optional().catch(undefined),
     control: z.unknown().optional()
   })
 )

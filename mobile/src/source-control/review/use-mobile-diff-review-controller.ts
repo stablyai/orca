@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useReducer, useState } from 'react'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
@@ -11,9 +11,14 @@ import {
   type MobileDiffReviewQueueFilter
 } from './diff-state/mobile-diff-review-queue'
 import { useMobileDiffReviewSelection } from './diff-state/use-mobile-diff-review-selection'
+import { buildMobileDiffIdentity } from './diff-state/mobile-diff-review-state'
 import type { MobileDiffReviewInitialTarget } from './diff-state/mobile-diff-review-positioning'
 import { useMobileDiffReviewSnapshot } from './diff-loading/use-mobile-diff-review-snapshot'
 import { useMobileDiffReviewDiffLoading } from './diff-loading/use-mobile-diff-review-diff-loading'
+import { reviewDiffOpenKey } from './diff-loading/mobile-diff-review-open-intent'
+import { noteUserOpen } from '../../query/user-open-intent'
+import { withStagingMoves } from '../changes/staging-moves'
+import { useStagingQueue } from '../changes/use-staging-queue'
 import { canOpenMobileBranchCompareDiff } from '../branches/mobile-branch-compare'
 import {
   NO_REVIEW_SHEETS,
@@ -25,11 +30,12 @@ import { resolveMobileAgentLaunchAvailability } from '../../session/agent-launch
 import { useMobilePrSidebarController } from './pull-request/use-mobile-pr-sidebar-controller'
 import { useMobileDiffReviewGitHub } from './diff-actions/use-mobile-diff-review-github'
 import { mobileDiffReviewThreadsForItem } from './diff-actions/mobile-diff-review-github'
-import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-comments'
+import { mobileDiffReviewNotesForItem } from './review-notes/mobile-diff-review-notes-for-item'
 import { useMobileDiffReviewNoteDraft } from './review-notes/use-mobile-diff-review-note-draft'
 import { workspaceDraftRowKey } from '../../drafts/durable-draft-rows'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import type { LineRange } from './diff-screen/MobileDiffReviewLines'
+import { useActionError } from '../../query/offline-refusal'
 
 const NO_COMMENTS: readonly DiffComment[] = []
 
@@ -49,8 +55,7 @@ type ControllerInput = {
   /** A line of the tapped file to scroll to once, e.g. from a review thread's "Open in diff". */
   initialLine?: number | null
   onOpenSession: () => void
-  /** Null on the page, where the shell owns the connection. */
-  onReconnect: ((hostId: string) => void | Promise<void>) | null
+  onReconnect: (hostId: string) => Promise<void>
 }
 
 export function useMobileDiffReviewController(input: ControllerInput) {
@@ -82,10 +87,11 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     openSheet: sheetIntents.openSheet
   })
   const { composerBody, setComposerBody } = noteDraft
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useActionError(connState === 'connected')
   const [busyAction, setBusyAction] = useState<string | null>(null)
+  const staging = useStagingQueue(hostId, client, worktreeId)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
-  const { screenState, setScreenState, statusRevision, target, loadReviewData } =
+  const { screenState, setScreenState, review, statusRevision, readAt, target, loadReviewData } =
     useMobileDiffReviewSnapshot({
       client,
       connState,
@@ -97,11 +103,8 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     })
 
   // Use git.status for PR head identity; branchCompare’s base ref is not the head.
-  const prSidebarBranch = screenState.kind === 'ready' ? (screenState.status.branch ?? null) : null
-  const prSidebarHeadSha =
-    screenState.kind === 'ready'
-      ? (screenState.status.head ?? screenState.branchCompare?.summary.headOid ?? null)
-      : null
+  const prSidebarBranch = review?.status.branch ?? null
+  const prSidebarHeadSha = review?.status.head ?? review?.branchCompare?.summary.headOid ?? null
   const prSidebar = useMobilePrSidebarController({
     hostId,
     client,
@@ -117,35 +120,46 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     connState,
     worktreeId,
     filter,
-    screenState,
+    review,
     prSidebar,
     setActionError
   })
 
   const queue = useMemo(() => {
-    if (screenState.kind !== 'ready') {
+    if (!review) {
       return []
     }
     const branchEntries =
-      screenState.branchCompare && canOpenMobileBranchCompareDiff(screenState.branchCompare.summary)
-        ? (screenState.branchCompare.entries ?? [])
+      review.branchCompare && canOpenMobileBranchCompareDiff(review.branchCompare.summary)
+        ? (review.branchCompare.entries ?? [])
         : []
     const built = buildMobileDiffReviewQueue({
       worktreeId,
-      statusEntries: screenState.status.entries,
+      statusEntries: withStagingMoves(review.status.entries, staging.moves),
       branchEntries,
-      branchHeadOid: screenState.branchCompare?.summary.headOid,
-      branchMergeBase: screenState.branchCompare?.summary.mergeBase,
-      commitEntries: screenState.commit?.entries,
-      comments: screenState.comments,
-      reviewState: screenState.reviewState
+      branchHeadOid: review.branchCompare?.summary.headOid,
+      branchMergeBase: review.branchCompare?.summary.mergeBase,
+      commitEntries: review.commit?.entries,
+      comments: review.comments,
+      reviewState: review.reviewState
     })
     return applyViewed(built)
-  }, [applyViewed, screenState, worktreeId])
+  }, [applyViewed, review, staging.moves, worktreeId])
 
   const filteredQueue = useMemo(() => filterMobileDiffReviewQueue(queue, filter), [filter, queue])
+  const notePick = useCallback(() => {
+    // A pick made offline is spent, so the reconnect's read stays passive.
+    if (client && connState === 'connected') {
+      noteUserOpen(reviewDiffOpenKey(worktreeId))
+    }
+  }, [client, connState, worktreeId])
   const { currentIndex, currentItem, selectIndex, selectKey, moveSelection } =
-    useMobileDiffReviewSelection(filteredQueue, initialTarget)
+    useMobileDiffReviewSelection(
+      filteredQueue,
+      initialTarget,
+      screenState.kind === 'ready',
+      notePick
+    )
   const reviewedCount = useMemo(
     () => filteredQueue.filter((item) => item.isReviewed).length,
     [filteredQueue]
@@ -161,9 +175,19 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     currentItem,
     filteredQueue,
     currentIndex,
-    screenState,
+    review,
     statusRevision
   })
+
+  const unstagedDiffContent = diffState.kind === 'ready' ? diffState.unstagedDiffContent : undefined
+  // Hashed lazily, once per fetched text, only when a note needs the id.
+  const readUnstagedDiffContentId = useMemo(() => {
+    if (!unstagedDiffContent) {
+      return undefined
+    }
+    let contentId: string | undefined
+    return () => (contentId ??= buildMobileDiffIdentity(unstagedDiffContent))
+  }, [unstagedDiffContent])
 
   // Lines picked in the loaded diff; another file or a reload of this one starts with none.
   const loadedLines = diffState.kind === 'ready' ? diffState.lines : null
@@ -186,10 +210,14 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     []
   )
 
-  const comments = screenState.kind === 'ready' ? screenState.comments : NO_COMMENTS
+  const comments = review?.comments ?? NO_COMMENTS
+  const noteContent =
+    diffState.kind === 'too-large' && currentItem?.scope === 'unstaged'
+      ? 'too-large'
+      : readUnstagedDiffContentId
   const { commentsByLine, staleCommentIds } = useMemo(
-    () => mobileDiffReviewNotesForItem(comments, currentItem),
-    [comments, currentItem]
+    () => mobileDiffReviewNotesForItem(comments, currentItem, noteContent),
+    [comments, currentItem, noteContent]
   )
 
   const interactions = useMobileDiffReviewInteractions({
@@ -199,7 +227,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     hostId,
     worktreeId,
     screenState,
+    branch: review?.status.branch,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -211,6 +241,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     moveSelection,
     remoteViewed: setRemoteViewed,
     noteDraft,
+    staging,
     setActionError,
     setBusyAction,
     sheets: sheetIntents,
@@ -227,6 +258,7 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     prSidebarIsGithubRepo: prSidebar.prSidebarIsGithubRepo && commitOid === null,
     prSidebarIsSupportedRepo: prSidebar.prSidebarIsSupportedRepo && commitOid === null,
     ...sheetIntents,
+    readAt,
     agentLaunchAvailability: resolveMobileAgentLaunchAvailability({
       hostCapabilities,
       statusPending: hostStatusPending,
@@ -250,11 +282,16 @@ export function useMobileDiffReviewController(input: ControllerInput) {
         : null,
     clearScrollToLine,
     actionError,
+    closeActionError: () => setActionError(null),
+    stagingError: staging.failureText,
+    stagingErrorLead: staging.failureLead,
+    closeStagingError: staging.clearFailure,
     busyAction,
     commentsByLine,
     composerBody,
     currentIndex,
     currentItem,
+    openingTarget: screenState.kind === 'ready' ? null : initialTarget,
     diffState,
     fileNotes: commentsByLine.get(0) ?? [],
     lineSelection,

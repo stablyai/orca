@@ -1,17 +1,18 @@
 import { existsSync } from 'node:fs'
 import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
-import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
+import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace-state'
 import {
   createInitialHomeProject,
   discardInitialHomeProject
 } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
+import { ProfileLoadFindings } from '../../persistence/loading-store/profile-loading/profile-load-findings'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
-import '../../persistence/profile-state/database/profile-state-database'
 import { isSqliteAvailable } from '../../sqlite/sync-database'
 import { migrateProfileStateToSqlite } from '../../persistence/profile-state/startup/profile-state-migration'
 import {
@@ -20,11 +21,20 @@ import {
   getProfileUserDataPath
 } from '../profile-storage-paths'
 
+type ProfileCreatorSettings = Pick<
+  GlobalSettings,
+  | 'workspaceBoardAvailable'
+  | 'skillsPageAvailable'
+  | 'experimentalUnifiedSidebar'
+  | 'unifiedSidebarView'
+> &
+  Pick<PersistedState['ui'], 'groupBy'>
+
 export async function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
   userDataPath = getProfileUserDataPath(),
-  creator?: Pick<GlobalSettings, 'workspaceBoardAvailable'>
+  creator?: ProfileCreatorSettings
 ): Promise<void> {
   if (!isSqliteAvailable()) {
     throw new Error('Creating profile state requires the bundled Orca runtime.')
@@ -37,7 +47,7 @@ export async function initializeNewOrcaProfileState(
       return
     }
     const defaults = getDefaultPersistedState(homedir())
-    const cohorts = new LoadedCohortMigrationOperations({ loadNeedsSave: false })
+    const cohorts = new LoadedCohortMigrationOperations({ load: new ProfileLoadFindings() })
     // Inherited consent belongs to an install that already existed, so its milestone cohort is not fresh.
     const initial = cohorts.migrateCohortSeeds(
       telemetry
@@ -46,7 +56,11 @@ export async function initializeNewOrcaProfileState(
               ...defaults,
               settings: {
                 ...defaults.settings,
-                telemetry: { ...telemetry, protectedMilestones: { installCohort: 'existing' } }
+                telemetry: {
+                  ...telemetry,
+                  sidebarChoices: undefined,
+                  protectedMilestones: { installCohort: 'existing' }
+                }
               }
             },
             true
@@ -55,11 +69,16 @@ export async function initializeNewOrcaProfileState(
       false
     )
     const seeded = cohorts.seedDeleteOrcaChatsWithWorkspace(
-      cohorts.seedWorktreeCardStyle(inheritWorkspaceBoard(initial, creator), undefined),
+      cohorts.seedWorktreeCardStyle(inheritCreatorViews(initial, creator), undefined),
       undefined
     )
-    const home = await createInitialHomeProject()
-    const initialState = home ? createInitialFolderWorkspaceState(seeded, home) : seeded
+    // The classic sidebar doesn't list threads without a project, so it opens in one.
+    const home =
+      seeded.settings.experimentalUnifiedSidebar === true
+        ? undefined
+        : await createInitialHomeProject()
+    const grouped = creator ? { ...seeded, ui: { ...seeded.ui, groupBy: creator.groupBy } } : seeded
+    const initialState = home ? createInitialHomeWorkspaceState(grouped, home) : grouped
     let migrated: ReturnType<typeof migrateProfileStateToSqlite>
     try {
       migrated = migrateProfileStateToSqlite({
@@ -92,13 +111,22 @@ function isMissing(path: string): Promise<boolean> {
   )
 }
 
-/** A person who already has the Workspace board keeps it in each profile they create. */
-function inheritWorkspaceBoard<T extends { settings: GlobalSettings }>(
+/** Existing users keep their pages and sidebar in each profile they create. */
+function inheritCreatorViews<T extends { settings: GlobalSettings }>(
   state: T,
-  creator: Pick<GlobalSettings, 'workspaceBoardAvailable'> | undefined
+  creator: ProfileCreatorSettings | undefined
 ): T {
-  if (creator === undefined || !isWorkspaceBoardAvailable(creator)) {
+  if (!creator) {
     return state
   }
-  return { ...state, settings: { ...state.settings, workspaceBoardAvailable: true } }
+  return {
+    ...state,
+    settings: {
+      ...state.settings,
+      workspaceBoardAvailable: isWorkspaceBoardAvailable(creator),
+      skillsPageAvailable: creator.skillsPageAvailable === true,
+      experimentalUnifiedSidebar: creator.experimentalUnifiedSidebar,
+      unifiedSidebarView: creator.unifiedSidebarView
+    }
+  }
 }

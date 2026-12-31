@@ -17,11 +17,8 @@ import {
   TriangleAlert,
   Wrench
 } from 'lucide-react-native'
-import { allMemory, pickedOf } from '../../../../src/shared/bots/bot-share-pick-lists'
-import {
-  pickedSkillNames,
-  unpackableSkills
-} from '../../../../src/shared/bots/bot-share-skill-picks'
+import { allMemory, pickedOf } from '#shared/bots/sharing/bot-share-pick-lists'
+import { pickedSkillNames, unpackableSkills } from '#shared/bots/sharing/bot-share-skill-picks'
 import { MobileSwitch } from '../../components/controls/MobileSwitch'
 import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { ListRow } from '../../components/list/ListGroup'
@@ -32,11 +29,12 @@ import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { MobileBotTextButton } from '../MobileBotTextButton'
+import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import { botShareCheckSummary, botShareLines } from './bot-share-copy'
 import type { useHostOrcaSignIn } from './use-host-orca-sign-in'
 import type { PhoneShareLinkState } from './use-phone-bot-share-link'
 import { uniqueEvents, type ShareContext, type ShareList } from './mobile-share-pages'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 export type Phase = { kind: 'idle' } | { kind: 'busy' } | { kind: 'done'; updated: boolean }
 /** "2 of 3", or every name when all are picked. */
@@ -46,7 +44,7 @@ function partValue(
   t: ReturnType<typeof useMobileTranslation>
 ) {
   return picked.length === all && all > 0
-    ? picked.join(', ')
+    ? [...new Set(picked)].join(', ')
     : t('bots.share.countOf', '{{picked}} of {{all}}', { picked: picked.length, all })
 }
 
@@ -115,7 +113,7 @@ export function ShareOverview(props: {
         <ListRow
           leading={icon(Brain)}
           title={t('bots.share.includeMemory', 'Include memory')}
-          accessory={<LoadingSpinner size={16} color={colors.textMuted} />}
+          accessory={<WaitSpinner color={colors.textMuted} />}
         />
       </SettingsSection>
     )

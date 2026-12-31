@@ -1,9 +1,9 @@
 // Include unlisted current models without inferred capabilities, for both live and resting reads.
 
-import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { unlistedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 
 export type StructuredAgentSessionOptionProjection = {
@@ -14,6 +14,8 @@ export type StructuredAgentSessionOptionProjection = {
 export type StructuredAgentSessionLiveOptions = AgentSessionOptionsResult & {
   /** Child/request-scoped actual or raw future intent; never serialized as a callback. */
   projectCurrent?: (saved: Readonly<Record<string, string>>) => AgentSessionOptionsResult['current']
+  /** The saved input for which this child reported a different live model. */
+  answeringFor?: string
   catalogListing?: AgentModelCatalogLiveListing
   /** The running CLI cannot change effort mid-chat, whatever its catalog lists. */
   effortFixed?: true
@@ -84,7 +86,11 @@ export function confirmedCurrentOptions(
   confirmed = reported.confirmed
 ): AgentSessionOptionsResult['current']['confirmed'] {
   return confirmed?.filter((key) =>
-    key === 'model' || key === 'effort' || key === 'fastMode' || key === 'serviceTier'
+    key === 'model' ||
+    key === 'effort' ||
+    key === 'ultracode' ||
+    key === 'fastMode' ||
+    key === 'serviceTier'
       ? current[key] === reported[key]
       : false
   )

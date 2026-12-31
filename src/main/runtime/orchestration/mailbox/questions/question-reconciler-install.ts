@@ -9,8 +9,10 @@ import {
 import type { AgentPaneChange } from '../../../../agent-hooks/observations/agent-transition-detector'
 import type { QuestionPartyReads } from './question-party-facts'
 import {
+  chatMayAnswerAfterPerson,
   chatTurnRunning,
-  type ChatStateReader
+  type ChatStateReader,
+  type ObservedChatStateReader
 } from '../../../../native-chat/agent-session-wire/observations/chat-turn-running'
 
 export type QuestionReconcilerInstall = Omit<
@@ -26,6 +28,7 @@ export type QuestionReconcilerInstall = Omit<
   ): ReturnType<QuestionReconcilerDeps['notices']>
   terminalOfPty(ptyId: string): string | null
   terminalOfPane(paneKey: string): string | null
+  subscribePtys(listener: (ptyId: string | null) => void): () => void
   subscribePanes(listener: (change: AgentPaneChange) => void): () => void
 }
 
@@ -34,8 +37,15 @@ export function installQuestionReconciler(
   install: QuestionReconcilerInstall
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
-  let readChat: ChatStateReader | null = null
-  const readChatNow: ChatStateReader = async (sessionId) => (await readChat?.(sessionId)) ?? null
+  let readChat: ObservedChatStateReader | null = null
+  const readChatNow: ChatStateReader = async (sessionId) => {
+    const state = (await readChat?.(sessionId)) ?? null
+    if (state !== 'overtaken') {
+      return state
+    }
+    reconciler.chatReadOvertaken(sessionId)
+    return null
+  }
   const reconciler = new QuestionReconciler(db, {
     ...install,
     notices: (taker, messageIds) => install.notices(taker, messageIds, readChatNow),
@@ -44,7 +54,10 @@ export function installQuestionReconciler(
       // The chat's journal now, never its last event: a take can commit just before its turn shows.
       chatRunning: async (sessionId) => {
         const state = await readChatNow(sessionId)
-        return state ? chatTurnRunning(state) : null
+        if (!state) {
+          return null
+        }
+        return chatMayAnswerAfterPerson(state) ? 'awaits-person' : chatTurnRunning(state)
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
@@ -66,11 +79,13 @@ export function installQuestionReconciler(
     // A new host reads the chats and sender records an earlier decision couldn't.
     reconciler.decideAll()
   })
+  const stopPtys = install.subscribePtys((ptyId) => reconciler.ptyChanged(ptyId))
   const stopPanes = install.subscribePanes((change) => {
     const phase = change.kind === 'moved' ? change.to : change.phase
     if (reconciler.watching()) {
       const party = terminalParty(install.terminalOfPane(change.paneKey))
       reconciler.terminalChanged(party, phase === 'working')
+      reconciler.paneChanged(change.paneKey, party)
     }
   })
   // A chat taker is decided once a chat host can read it; until then it would read as stopped.
@@ -82,6 +97,7 @@ export function installQuestionReconciler(
     stop: () => {
       stopEdges()
       stopPanes()
+      stopPtys()
       stopHost()
       stopChats?.()
     }

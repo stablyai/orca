@@ -5,15 +5,14 @@ import type {
   BrowserExtensionActionResult,
   BrowserExtensionListResult,
   InstalledBrowserExtension
-} from '../../../shared/browser/extensions/browser-extension-types'
+} from '#shared/browser/extensions/browser-extension-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { openBrowserExtensionOptionsPage } from './tabs-and-windows/browser-extension-options-page'
 import { getBrowserExtensionInstallStore } from './installation/browser-extension-install-store'
 import { reloadBrowserExtensionWhereEnabled } from './profile-sessions/browser-extension-profile-reload'
-import {
-  readBrowserExtensionIconDataUrl,
-  readBrowserExtensionManifest
-} from './installation/browser-extension-manifest'
+import { readBrowserExtensionIconDataUrl } from './installation/browser-extension-manifest'
+import { readBrowserExtensionManifestViaWorker } from './installation/browser-extension-manifest-client'
 import {
   getBrowserExtensionSessionForProfile,
   listBrowserExtensionSessions,
@@ -75,7 +74,7 @@ async function settle(action: () => Promise<void>): Promise<BrowserExtensionActi
     await action()
     return { ok: true }
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : String(error) }
+    return { ok: false, error: errorMessage(error) }
   }
 }
 
@@ -209,7 +208,7 @@ export function reloadUnpackedBrowserExtension(
       if (installed?.source !== 'unpacked') {
         throw new Error('Only unpacked extensions can be reloaded')
       }
-      const summary = await readBrowserExtensionManifest(installed.path)
+      const summary = await readBrowserExtensionManifestViaWorker(installed.path, 'reload')
       const record: InstalledBrowserExtension = {
         ...installed,
         name: summary.name,
@@ -236,7 +235,7 @@ export function addUnpackedBrowserExtension(
     if (!isAbsolute(directory)) {
       throw new Error('Choose an extension folder')
     }
-    const summary = await readBrowserExtensionManifest(directory)
+    const summary = await readBrowserExtensionManifestViaWorker(directory)
     const extensionId = await browserExtensionIdForUnpackedFolder(directory)
     // Why the lock: a removal finishing mid-load would be undone by the save below.
     await withBrowserExtensionLock(extensionId, async () => {

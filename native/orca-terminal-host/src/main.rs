@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod mac_responsibility;
 mod process_inspect;
 mod pty_session;
 mod server;
@@ -1025,6 +1027,8 @@ fn main() {
     let mut listen_endpoint: Option<String> = None;
     let mut token_file: Option<PathBuf> = None;
     let mut pid_file: Option<PathBuf> = None;
+    #[cfg(target_os = "macos")]
+    let mut own_terminal_identity = false;
     let mut idle_timeout_ms: u64 = DEFAULT_IDLE_TIMEOUT_MS;
     let mut crash_orphan_ttl_ms: u64 = DEFAULT_CRASH_ORPHAN_TTL_MS;
 
@@ -1037,6 +1041,8 @@ fn main() {
             }
             "--kill-on-close-job" => kill_on_close_job_mode = Some(true),
             "--strict-kill-on-close-job" => kill_on_close_job_mode = Some(false),
+            #[cfg(target_os = "macos")]
+            "--own-terminal-identity" => own_terminal_identity = true,
             "--listen" => listen_endpoint = args.next(),
             "--token-file" => token_file = args.next().map(PathBuf::from),
             "--pid-file" => pid_file = args.next().map(PathBuf::from),
@@ -1082,6 +1088,10 @@ fn main() {
             eprintln!("orca-terminal-host: --listen requires --token-file");
             std::process::exit(1);
         };
+        #[cfg(target_os = "macos")]
+        if own_terminal_identity {
+            mac_responsibility::take_responsibility_for_terminals();
+        }
         run_server(ServerCliConfig {
             endpoint,
             token_file: token_path,

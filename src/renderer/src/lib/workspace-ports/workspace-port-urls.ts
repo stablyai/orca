@@ -1,9 +1,6 @@
-import type {
-  PortForwardEntry,
-  EnrichedDetectedPort
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import type { WorkspacePort } from '../../../../shared/workspace/ports/workspace-ports'
-import { portForwardKey } from '@/components/right-sidebar/ports/port-forward-remote-host'
+import type { PortForwardEntry, EnrichedDetectedPort } from '#shared/remote-runtime/ssh/ssh-types'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
+import { portForwardKey } from '@/lib/workspace-ports/port-forward-remote-host'
 
 const HTTPS_PORTS = new Set([443, 8443])
 const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '0.0.0.0', '::'])
@@ -27,6 +24,12 @@ export function addressForPort(port: WorkspacePort): string {
     }
   }
   return `${hostForLocalAction(port.connectHost)}:${port.port}`
+}
+
+/** The displayed address plus the default port 80 or 443 that URL.host leaves out. */
+export function copyAddressForPort(port: WorkspacePort): string {
+  const address = addressForPort(port)
+  return /:\d+$/.test(address) ? address : `${address}:${port.port}`
 }
 
 export function browserUrlForPort(port: WorkspacePort): string {
@@ -81,9 +84,37 @@ function advertisedProtocolForPort(port: AdvertisedPortUrlFields): 'http' | 'htt
   return HTTPS_PORTS.has(port.remotePort) ? 'https' : 'http'
 }
 
-export function browserUrlForPortForwardEntry(entry: PortForwardEntry): string {
-  // Older enriched rows can lack advertisedProtocol; derive once to keep labels/open actions consistent.
-  const protocol = advertisedProtocolForPort(entry)
+// A paired forward carries no scheme. Match its server listener before guessing from the port.
+function pairedForwardProtocol(
+  entry: PortForwardEntry,
+  ports?: readonly WorkspacePort[]
+): 'http' | 'https' | undefined {
+  if (!ports || entry.advertisedProtocol || entry.advertisedUrl) {
+    return undefined
+  }
+  const { remoteHost, remotePort } = entry
+  let scheme: 'http' | 'https' | undefined
+  for (const { port, connectHost, protocol } of ports) {
+    if (port !== remotePort || !LOOPBACK_HOSTS.has(connectHost)) {
+      continue
+    }
+    if (remoteHost !== 'localhost' && connectHost !== 'localhost' && remoteHost !== connectHost) {
+      continue
+    }
+    // IPv4 and IPv6 can serve different applications on the same port.
+    if ((protocol !== 'http' && protocol !== 'https') || (scheme && scheme !== protocol)) {
+      return undefined
+    }
+    scheme = protocol
+  }
+  return scheme
+}
+
+export function browserUrlForPortForwardEntry(
+  entry: PortForwardEntry,
+  pairedPorts?: readonly WorkspacePort[]
+): string {
+  const protocol = pairedForwardProtocol(entry, pairedPorts) ?? advertisedProtocolForPort(entry)
   const host = customHostFromAdvertised(entry.advertisedUrl) ?? '127.0.0.1'
   return `${protocol}://${host}:${entry.localPort}`
 }
@@ -144,7 +175,8 @@ export function forwardedTargetForRemoteUrl(
 }
 
 export function addressForPortForwardEntry(entry: PortForwardEntry): string {
-  return new URL(browserUrlForPortForwardEntry(entry)).host
+  const { hostname } = new URL(browserUrlForPortForwardEntry(entry))
+  return `${hostname}:${entry.localPort}`
 }
 
 export function advertisedBrowserUrlForForwardedRow(entry: PortForwardEntry): string | null {

@@ -5,12 +5,12 @@ import {
   BROWSER_PASSKEY_REQUEST_PENDING_CHANNEL,
   type BrowserPasskeyRequestChangedEvent,
   type BrowserPasskeyRequestNotice
-} from '../../../shared/browser/prompts/browser-passkey-request'
-import type { BrowserPasskeyRequest } from '../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/prompts/browser-passkey-request'
+import type { BrowserPasskeyRequest } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserPasskeyPendingGuestIndex } from './browser-passkey-guest-index'
 import { BrowserPasskeyNoticeThrottle } from './browser-passkey-notice-throttle'
 
-export type BrowserPasskeyRendererContext = {
+type BrowserPasskeyRendererContext = {
   browserPageId: string
   renderer: WebContents
 }
@@ -298,10 +298,11 @@ export function cancelBrowserPasskeyRequestsForPage(
   }
   flushPendingNoticeSync(browserPageId)
   const published = publishedByPageId.get(browserPageId)
-  if (requestId !== undefined) {
-    if (!published || published.renderer.id !== sender.id || published.requestId !== requestId) {
-      return false
-    }
+  if (
+    requestId !== undefined &&
+    (!published || published.renderer.id !== sender.id || published.requestId !== requestId)
+  ) {
+    return false
   }
   let cancelled = false
   let ownedBySender = published?.renderer.id === sender.id

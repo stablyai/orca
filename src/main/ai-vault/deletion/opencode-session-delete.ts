@@ -3,14 +3,15 @@ import { dirname, isAbsolute, posix, resolve } from 'node:path'
 import type {
   AiVaultDatabaseRowAgent,
   AiVaultDeleteSessionResult
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
 import { managedOpenCodeAccountDataDirs } from '../../opencode/accounts/opencode-managed-account-data-dirs'
 import {
   resolveOpenCodeDataDirectory,
@@ -182,8 +183,6 @@ async function wslDatabaseExistence(
       ? 'exists'
       : { error: 'OpenCode database path is not a file.' }
   } catch (error) {
-    return isENOENT(error)
-      ? 'missing'
-      : { error: error instanceof Error ? error.message : String(error) }
+    return isENOENT(error) ? 'missing' : { error: errorMessage(error) }
   }
 }

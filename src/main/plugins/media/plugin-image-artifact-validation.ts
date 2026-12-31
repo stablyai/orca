@@ -1,11 +1,12 @@
-import type { PluginManifest } from '../../../shared/plugins/manifest/plugin-manifest'
-import { readPluginImageHeader } from '../../../shared/plugins/images/plugin-image-format'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { readPluginImageHeader } from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   PLUGIN_IMAGES_TOTAL_MAX_BYTES,
   pluginImageRuleError,
   type PluginImageKind
-} from '../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The images a format 2 manifest declares, each with the URL slot it is served under and the
  *  rules it must meet. Editor and new-file icons follow the plugin icon's rules. */
@@ -62,7 +63,7 @@ export async function validatePluginImageArtifacts(
     } catch (error) {
       return {
         ok: false,
-        error: `${image.kind} ${image.path}: ${error instanceof Error ? error.message : String(error)}`
+        error: `${image.kind} ${image.path}: ${errorMessage(error)}`
       }
     }
   }

@@ -44,7 +44,7 @@ export function removeTabGroupLayoutLeaf(
   return { ...root, first, second }
 }
 
-export type HeadlessTabGroupMoveResult = {
+type HeadlessTabGroupMoveResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode | null
 }
@@ -91,7 +91,7 @@ export function buildHeadlessTabGroupMove(args: {
   return { groups, layout }
 }
 
-export type HeadlessTabGroupSplitResult = {
+type HeadlessTabGroupSplitResult = {
   groups: LayoutGroup[]
   layout: TabGroupLayoutNode
   newGroupId: string

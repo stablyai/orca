@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { SettingsSubsectionHeader } from '@/components/settings/form-controls/SettingsFormControls'
 import {
   SETTINGS_GROUP_BLOCK_CLASS,
@@ -12,18 +12,18 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { botDiscordCalls } from '@/lib/bot-connector-host-calls'
 import { refreshBotDiscord, useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
-import { botDiscordServers } from '../../../../../shared/bot-types'
+import { botDiscordServers } from '#shared/bot-types'
 import {
   BOT_DISCORD_GUILD_IN_USE,
   discordGlobalDefaultBot,
   discordGuildDefaultBot
-} from '../../../../../shared/connector-bot-discord-contract'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+} from '#shared/connector-bot-discord-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
-export const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
+const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
   view.status === 'failed'
     ? count > 0
     : view.status === 'ready' &&
@@ -189,7 +189,7 @@ export function DiscordAccountSettings(p: {
               )
             : t(
                 'bots.discord.account.unlinked',
-                'Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account.'
+                'Add Discord from Connectors or Settings › Orca Account › Linked accounts to link your account.'
               )}
         </p>
       )}

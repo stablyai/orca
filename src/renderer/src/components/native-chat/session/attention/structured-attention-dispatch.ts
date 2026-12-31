@@ -1,4 +1,5 @@
 /** Use host journal facts instead of PTY inference, sharing neutral unread/delivery policy; unknown outcomes and already-read prompts stay quiet. */
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   notificationExecutionHostForOwner,
   notificationWorkspaceExecutionHostForOwner,
@@ -11,6 +12,7 @@ import type {
   AgentSessionTurnCompletion
 } from '../../../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import {
+  agentSessionAttentionAssistantMessage,
   agentSessionAttentionKey,
   agentSessionAttentionNews,
   structuredAttentionOrigin,
@@ -22,23 +24,25 @@ import {
   readAgentAttentionNotificationSound
 } from '@/attention/agent-attention-notification-delivery'
 import { useAppStore } from '@/store'
+import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
-import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { isOwnBotHome } from '../../../../../../shared/bots/bot-home-of'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
+import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { isOwnBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
+import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
   isBotSpawnedNewsMuted
-} from '../../../../../../shared/bots/bot-spawned-agent-mute'
+} from '../../../../../../shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace
@@ -54,11 +58,8 @@ import {
   isSlackThreadSession,
   isTablessBotChatNews
 } from './structured-attention-bot-context'
-import {
-  isSharedBotHost,
-  sharedBotHostFor
-} from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { StructuredTab } from '../status/structured-agent-session-tabs'
+import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function dispatchStructuredTurnCompletionAttention(
@@ -90,6 +91,24 @@ export function dispatchStructuredPromptAttention(
     readFrontiers,
     options
   )
+}
+
+function structuredNewsThread(
+  edge: AgentSessionAttentionEdge,
+  statusSummary: AgentSessionStatusSummary | undefined,
+  sentAt: number | undefined,
+  readOrchestration: () => ReturnType<typeof canonicalOrchestrationForRow>
+) {
+  const requests = chatNotificationRequests(edge, statusSummary)
+  return {
+    faultAt:
+      edge.type === 'completion'
+        ? (edge.completion.requestSettledAt ?? edge.completion.completedAt)
+        : undefined,
+    sentAt,
+    requests,
+    dispatch: requests?.length ? readOrchestration()?.dispatchId : undefined
+  }
 }
 
 function dispatchStructuredAttention(
@@ -140,7 +159,10 @@ function dispatchStructuredAttention(
   const statusSummary = subscriptionTarget
     ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
     : undefined
-  const rawLastAssistantMessage = statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  const rawLastAssistantMessage = agentSessionAttentionAssistantMessage(
+    edge,
+    statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
+  )
   const isBotSession = botHome !== null || isBotGroupMemberSession(sessionId) || matchedBot !== null
   if (
     isBotSession &&
@@ -198,6 +220,18 @@ function dispatchStructuredAttention(
     ? 'Home'
     : readStructuredChatTabName(tab, state)
   const sound = readAgentAttentionNotificationSound(state.settings ?? {})
+  const personSentAt = statusSummary?.personSentAt ?? row?.personSentAt
+  const thread = structuredNewsThread(edge, statusSummary, personSentAt, readOrchestration)
+  // A snoozed thread is out of sight until it wakes, so it leaves no unread either.
+  if (
+    isSnoozedFinish(paneKey, news.agentState, news.outcome, {
+      workspace: decision.delivery.workspaceId,
+      host: botHostId,
+      ...thread
+    })
+  ) {
+    return
+  }
   applyAgentAttention(decision, {
     // A prompt the user has already seen earns no unread marker, only its alert.
     unread: (unread) => {
@@ -232,11 +266,8 @@ function dispatchStructuredAttention(
           notificationId: attentionKey,
           attentionKey,
           structuredOrigin: origin,
-          // Local hosts already pushed their phones; shared-agent phone pushes are not forwarded here.
-          ...(subscriptionTarget?.kind === 'local' ||
-          (subscriptionTarget !== undefined && sharedBotHostFor(subscriptionTarget) !== null)
-            ? { mobileDeliveredByHost: true }
-            : {}),
+          // Local hosts already pushed their phones; paired servers and shared agents forward from this desktop.
+          ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
           ...(edge.type === 'prompt' &&
           alertsWhileViewed &&
           (readPrompt().viewed ||
@@ -253,6 +284,7 @@ function dispatchStructuredAttention(
           isActiveWorktree: request.workspaceIsActive,
           ...(row?.agentType ? { agentType: row.agentType } : {}),
           agentState: news.agentState,
+          thread,
           ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
           ...(edge.type === 'completion' && edge.completion.failure
             ? { agentFailure: edge.completion.failure }

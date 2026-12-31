@@ -1,10 +1,15 @@
 import { type BigIntStats, type Dirent, readdirSync, rmdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { MERGE_PENDING_SUFFIX } from '../../../filesystem/merged-directory-link'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { rolloutTwinPath } from '../rollouts/codex-rollout-compressed-twin'
-import { lstatOrNull, removeEmptyFolders } from './codex-account-copy-checks'
+import {
+  hasNoLinkBelowHome,
+  isInsideHome,
+  lstatOrNull,
+  removeEmptyFolders
+} from './codex-account-copy-checks'
 
 // Sync file calls on purpose: this runs on the copies cleanup's own worker thread.
 
@@ -26,7 +31,7 @@ export type CopyRoot = { root: string; storeFolder: string }
  * Where sharing left the home's own copies of rollouts that ~/.codex already had. A folder that
  * can't be looked at is reported through `onUnreadable` and left out.
  */
-export function listCopyRoots(
+function listCopyRoots(
   accountHome: string,
   storeHome: string,
   onUnreadable: (folder: string) => void
@@ -56,7 +61,7 @@ export function copyRootFor(accountHome: string, storeHome: string, name: string
   return match ? { root: join(accountHome, top), storeFolder: join(storeHome, match[1]) } : null
 }
 
-export type WalkedCopy = { root: CopyRoot; copy: string }
+type WalkedCopy = { root: CopyRoot; copy: string }
 /** `failed`: folders that couldn't be listed and were skipped. `cut`: stopped before the end. */
 export type WalkStop = { failed: number; cut: boolean }
 
@@ -143,8 +148,13 @@ export function removeEmptiedCopyFolders(accountHome: string, folders: string[])
   for (const folder of folders) {
     const parts = folder.split('/').filter((part) => part !== '' && part !== '..')
     for (let depth = parts.length; depth > 0; depth -= 1) {
+      const path = join(accountHome, ...parts.slice(0, depth))
       try {
-        rmdirSync(join(accountHome, ...parts.slice(0, depth)))
+        // A folder swapped for a link since the move would send the removal outside the home.
+        if (!hasNoLinkBelowHome(accountHome, path) || !isInsideHome(accountHome, path)) {
+          break
+        }
+        rmdirSync(path)
       } catch {
         // Not empty, or held: it and its parents stay.
         break

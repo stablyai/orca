@@ -1,9 +1,8 @@
 import { worktreeSenderWindow } from './backend-worktree-visibility'
 import { windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
-import { BrowserWindow, ipcMain, webContents, type WebContents } from 'electron'
+import { BrowserWindow, ipcMain, type WebContents } from 'electron'
 import {
-  isCatalogBroadcast,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
@@ -14,31 +13,34 @@ import {
   backendRuntimeUnavailableResponse,
   type BackendRuntimeCallParams,
   type JiraImageGrantSnapshot
-} from '../../../shared/backend/backend-runtime-contract'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/backend/backend-runtime-contract'
+import type { BackendPortRpcCallOptions } from '#shared/backend/backend-port-rpc'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
-import { handleDesktopHostAction } from './backend-desktop-host-actions'
-import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
-import {
-  broadcastGitHubWorkItemMutation,
-  parseGitHubWorkItemMutation
-} from '../source-control/github-work-item-mutation-events'
-import { routeAgentStatusHostSend } from './backend-core-ipc-forwarding'
-import { DesktopRuntimeSenderLifecycle } from './desktop-runtime-sender-lifecycle'
+import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-abort'
+import { handleDesktopHostAction, routeBackendHostSend } from './backend-desktop-host-actions'
+import { DesktopRuntimeSenderLifecycle } from '../../window/desktop-runtime-sender-lifecycle'
 
 export type BackendRuntimeControlClient = {
   callRuntimeControl(
     method: string,
     params: unknown,
     signal?: AbortSignal,
-    options?: { idleExempt?: boolean }
+    options?: BackendPortRpcCallOptions
   ): Promise<unknown>
+  readRuntimeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown>
+  readonly rendererSenders?: DesktopRuntimeSenderLifecycle
 }
 
 export type BackendRuntimeForwarder = {
   register(): void
   onCatalogConnectionChanged(connected: boolean): boolean
-  handleRuntimeControl(method: string, params: unknown): Promise<unknown>
+  handleRuntimeControl(method: string, params: unknown, signal?: AbortSignal): Promise<unknown>
   noteAiVaultScanProgress(scanKey: string, active: boolean): void
   clearActiveAiVaultScanProgress(): void
   advancePRRefreshSequenceEpoch(): void
@@ -53,17 +55,9 @@ type ActiveStream = {
   deliver: (response: RuntimeRpcResponse<unknown>) => void
 }
 
-const SENDER_ONLY_HOST_SEND_CHANNELS = new Set([
-  'ownership:createdElsewhere',
-  'repos:clone-progress',
-  'projectGroups:scanNestedProgress',
-  'workspaceCleanup:scanProgress',
-  'workspaceSpace:progress'
-])
-
 /**
  * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
- * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
+ * to the backend utility process with a single `backend_unavailable` error contract.
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
@@ -85,14 +79,19 @@ export function createBackendRuntimeForwarder(
       }
     }
   }
-  const senders = new DesktopRuntimeSenderLifecycle(
-    { cleanupSubscriptionsForConnection: () => {} },
-    (connectionId, senderId) => {
-      void backend
-        .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, { connectionId, senderId })
-        .catch(() => {})
-    }
-  )
+  const senders =
+    backend.rendererSenders ??
+    new DesktopRuntimeSenderLifecycle(
+      { cleanupForConnection: () => {} },
+      (connectionId, senderId) => {
+        void backend
+          .callRuntimeControl(BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD, {
+            connectionId,
+            senderId
+          })
+          .catch(() => {})
+      }
+    )
 
   const releaseStream = (
     streamKey: string,
@@ -123,17 +122,31 @@ export function createBackendRuntimeForwarder(
           if (event.senderFrame !== event.sender.mainFrame) {
             throw new Error('Runtime RPC call must originate from the current main frame')
           }
+          if (event.sender.isDestroyed()) {
+            return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          }
+          const lifetime = abortWhenRendererGone(event.sender)
           try {
-            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
-            return (await backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, {
+            const params = {
               method: args.method,
               params: args.params,
+              senderId: event.sender.id,
               connectionId: senders.connectionIdFor(event.sender),
               windowKey: windowOfSender(event.sender)?.windowKey,
               ...(args.orchestration ? { orchestration: args.orchestration } : {})
-            })) as RuntimeRpcResponse<unknown>
+            }
+            const response =
+              args.method === 'session.tabs.listAll' && !args.orchestration
+                ? backend.readRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, lifetime.signal)
+                : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
+                    waitSignal: lifetime.signal
+                  })
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
+            return (await response) as RuntimeRpcResponse<unknown>
           } catch {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
+          } finally {
+            lifetime.dispose()
           }
         }
       )
@@ -179,6 +192,7 @@ export function createBackendRuntimeForwarder(
             .callRuntimeControl(
               BACKEND_RUNTIME_SUBSCRIBE_METHOD,
               {
+                senderId: sender.id,
                 subscriptionId,
                 windowKey,
                 method: args.method,
@@ -206,63 +220,41 @@ export function createBackendRuntimeForwarder(
       })
     },
 
-    async handleRuntimeControl(method: string, params: unknown): Promise<unknown> {
+    async handleRuntimeControl(
+      method: string,
+      params: unknown,
+      signal?: AbortSignal
+    ): Promise<unknown> {
       if (method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) {
         const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse(params)
         if (parsed.op !== 'send') {
-          return handleDesktopHostAction(parsed, onJiraGrants)
+          return handleDesktopHostAction(parsed, onJiraGrants, signal)
         }
-        if (parsed.channel === 'gh:prRefreshEvent') {
-          const rawEvent = parsed.args[0]
-          let eventToSend = rawEvent
-          if (
-            typeof rawEvent === 'object' &&
-            rawEvent !== null &&
-            'sequence' in rawEvent &&
-            typeof rawEvent.sequence === 'number' &&
-            Number.isFinite(rawEvent.sequence)
-          ) {
-            const sequence = prRefreshSequenceOffset + rawEvent.sequence
-            highestPrRefreshSequence = Math.max(highestPrRefreshSequence, sequence)
-            eventToSend = { ...rawEvent, sequence }
-          }
-          electronPRRefreshRenderer.sendToTrustedUI(parsed.channel, eventToSend)
+        if (
+          parsed.documentId &&
+          (parsed.senderId === null ||
+            senders.currentDocumentId(parsed.senderId) !== parsed.documentId)
+        ) {
           return null
         }
-        if (parsed.channel === 'gh:workItemMutated') {
-          const mutation = parseGitHubWorkItemMutation(parsed.args[0])
-          if (mutation) {
-            broadcastGitHubWorkItemMutation(mutation, parsed.senderId ?? undefined)
+        routeBackendHostSend(parsed, {
+          broadcastToWindows,
+          noteAiVaultScanProgress,
+          translatePRRefreshEvent: (rawEvent) => {
+            if (
+              typeof rawEvent === 'object' &&
+              rawEvent !== null &&
+              'sequence' in rawEvent &&
+              typeof rawEvent.sequence === 'number' &&
+              Number.isFinite(rawEvent.sequence)
+            ) {
+              const sequence = prRefreshSequenceOffset + rawEvent.sequence
+              highestPrRefreshSequence = Math.max(highestPrRefreshSequence, sequence)
+              return { ...rawEvent, sequence }
+            }
+            return rawEvent
           }
-          return null
-        }
-        if (isCatalogBroadcast(parsed.channel)) {
-          sendToAllFullWindows(parsed.channel, ...parsed.args)
-          return null
-        }
-        if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {
-          return null
-        }
-        if (parsed.channel === 'aiVault:scanProgress') {
-          const update = parsed.args[0]
-          if (
-            typeof update === 'object' &&
-            update !== null &&
-            'scanKey' in update &&
-            typeof update.scanKey === 'string' &&
-            'progress' in update
-          ) {
-            noteAiVaultScanProgress(update.scanKey, update.progress !== null)
-          }
-        }
-        if (parsed.senderId !== null) {
-          const target = webContents.fromId(parsed.senderId)
-          if (target) {
-            sendToSenderWindow(target, parsed.channel, ...parsed.args)
-          }
-        } else if (!SENDER_ONLY_HOST_SEND_CHANNELS.has(parsed.channel)) {
-          broadcastToWindows(parsed.channel, parsed.args)
-        }
+        })
         return null
       }
       if (method !== BACKEND_RUNTIME_STREAM_EVENT_METHOD) {
@@ -283,6 +275,8 @@ export function createBackendRuntimeForwarder(
       }
       if (reconnect) {
         sendToAllFullWindows('repos:changed')
+        sendToAllFullWindows('bots:changed', {})
+        sendToAllFullWindows('automations:changed', {})
       }
       return reconnect
     },

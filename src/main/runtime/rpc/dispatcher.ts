@@ -3,6 +3,7 @@ import { afterRequestWrites } from '../../persistence/request-write-scope'
 import {
   isStreamingMethod,
   type RpcAnyMethodDeclaration,
+  type RpcContext,
   type RpcEnvelopeMeta,
   type RpcMethod,
   type RpcRequest,
@@ -21,9 +22,12 @@ import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-s
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
+import { activeRpcDesktopBridgeRequester } from '../desktop-browser-bridge/desktop-browser-bridge-requester'
+import { dispatchInAgentTab } from './dispatch/agent-tab-dispatch'
 import { admitRpcRequest } from './dispatch/rpc-request-admission-prologue'
 import { resolveOrcadFeatureRequirement, rpcMethodFeatureWait } from './startup/orcad-readiness'
 import { LazyRpcMethodLoader, type LazyRpcMethodGroup } from './lazy-rpc-method-group'
+import { trackOrchestrationRequest } from '../orchestration/pending-orchestration-requests'
 import { traceTrackedRpcCall } from '../../observability/slow-rpc-trace'
 
 export type DispatcherOptions = {
@@ -98,7 +102,9 @@ export class RpcDispatcher {
         await featureWait
       }
       options?.beforeInvoke?.()
-      return successResponse(request.id, meta, await this.invokeUnary(admission, options))
+      const invocation = this.invokeUnary(admission, options)
+      const result = await trackOrchestrationRequest(request.method, invocation)
+      return successResponse(request.id, meta, result)
     } catch (error) {
       options?.onHandlerError?.(error)
       if (probeEmulator) {
@@ -137,26 +143,27 @@ export class RpcDispatcher {
       return
     }
     const { method, request, params, caller } = admission
+    const signals = [options?.signal, options?.connectionSignal]
     const featureWait = rpcMethodFeatureWait(
       resolveOrcadFeatureRequirement(method.requires, params),
-      [options?.signal, options?.connectionSignal]
+      signals
     )
-    if (featureWait) {
-      try {
+    try {
+      if (featureWait) {
         await featureWait
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
+      }
+      if (!isStreamingMethod(method)) {
+        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
+        const response = await traceTrackedRpcCall(trace, async () => {
+          const invocation = this.invokeUnary({ method, request, params, caller }, options)
+          const result = await trackOrchestrationRequest(request.method, invocation)
+          return successResponse(request.id, meta, result)
+        })
+        reply(response)
         return
       }
-    }
-
-    if (!isStreamingMethod(method)) {
-      try {
-        const result = await this.invokeUnary({ method, request, params, caller }, options)
-        reply(successResponse(request.id, meta, result))
-      } catch (error) {
-        reply(mapDispatcherError(request, meta, error))
-      }
+    } catch (error) {
+      reply(mapDispatcherError(request, meta, error))
       return
     }
 
@@ -207,27 +214,43 @@ export class RpcDispatcher {
   }
 
   private async invokeUnary(
-    { request, method, params, caller }: AdmittedUnaryCall,
+    call: AdmittedUnaryCall,
     options: RpcDispatchStreamingOptions | undefined
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
+    const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
-    // Runtime test fakes may omit client-hosted browser routing.
-    const clientHostedBrowser = await (runtime.routeClientHostedBrowserRpc?.(
+    return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
+      this.invokeRouted({ ...call, params: routedParams }, context)
+    )
+  }
+
+  private async invokeRouted(
+    { request, method, params, caller }: AdmittedUnaryCall,
+    context: RpcContext
+  ): Promise<unknown> {
+    const { runtime } = this
+    const { browserRpcRouting } = runtime.parts.browser
+    const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,
       params,
       context.caller
-    ) ?? { handled: false as const })
+    )
     if (clientHostedBrowser.handled) {
       const { result } = clientHostedBrowser
       recordRuntimeFeatureInteraction(runtime, request.method, result, undefined, request.params)
       return result
     }
-    const desktopBrowser = await (runtime.routeDesktopBrowserBridgeRpc?.(
+    const desktopBrowser = await browserRpcRouting.routeToDesktopBridge(
       request.method,
       params,
-      context
-    ) ?? { handled: false as const })
+      request.orchestrationCompatibilityEvidence
+        ? {
+            ...context,
+            orchestrationCompatibilityEvidence: request.orchestrationCompatibilityEvidence
+          }
+        : context
+    )
     if (desktopBrowser.handled) {
       return desktopBrowser.result
     }
@@ -292,13 +315,14 @@ export class RpcDispatcher {
           context.deviceSelf?.clientInstanceId(),
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
-            MOBILE_TASK_FILE_METHODS.has(request.method)
+            MOBILE_TASK_FILE_METHODS.has(request.method),
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
         )
       }
     )
     if (request.method.startsWith('orchestration.')) {
       queueMicrotask(() => {
-        void runtime.refreshAgentSenderAssociations?.().catch((error) => {
+        void runtime.parts.tabs.refreshAgentSenderAssociations().catch((error) => {
           console.warn('[runtime] Sender identity publication failed', error)
         })
       })
@@ -308,6 +332,6 @@ export class RpcDispatcher {
   }
 
   private meta(): RpcEnvelopeMeta {
-    return { runtimeId: this.runtime.getRuntimeId() }
+    return { runtimeId: this.runtime.parts.host.getRuntimeId() }
   }
 }
