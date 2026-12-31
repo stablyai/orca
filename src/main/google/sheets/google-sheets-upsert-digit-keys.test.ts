@@ -57,8 +57,10 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
         }
       }
       const raw = new URL(write.url).searchParams.get('valueInputOption') === 'RAW'
-      const blank = rows.findIndex((row) => row.length === 0)
-      const end = blank === -1 || !write.url.includes('!A1:append') ? rows.length : blank
+      // The last row the range reaches; A:A has no row number, so it reaches the bottom.
+      const reach = Number(/(\d+):append/.exec(write.url)?.[1] ?? rows.length)
+      const blank = rows.findIndex((row, index) => index >= reach - 1 && row.length === 0)
+      const end = blank === -1 ? rows.length : blank
       const updatedRange = `People!A${end + 1}`
       rows.splice(
         end,
