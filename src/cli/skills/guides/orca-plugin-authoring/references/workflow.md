@@ -251,9 +251,9 @@ test('answers the panel and notifies on blocked agents', async () => {
 - `emit` delivers only events `contributes.events` lists, checks the payload and waits for every
   handler. `request(name, input, { panel })` is a panel's `plugin.request` answered by
   `orca.panels.handle`. The `posts` list records all `post` calls and accepted `postWithReceipt`
-  messages. The simulated open panel has id `test-panel`. `orca/testing` measures the original
-  value directly. If a payload repeats references to the same object, V8 and structured JSON
-  serialization can give the host different object counts.
+  messages. The simulated open panel has id `test-panel`. `orca/testing` measures the structured
+  clone that `postWithReceipt` sends. For repeated references to the same object, V8 and
+  structured JSON serialization can give the host different object counts.
 - `command(id, args)` runs a registered command. `logs` holds `orca.log` lines and `refusals` lists
   the host calls Orca would refuse (assert `[]`). `deactivate()` runs the module's `deactivate`.
 - Seed storage, settings and secrets with `mockHost({ storage, settings, secrets })` as `{ host }`;

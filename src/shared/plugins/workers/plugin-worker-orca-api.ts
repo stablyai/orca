@@ -232,9 +232,16 @@ export function createPluginWorkerOrcaApi(input: {
         if (!target.success || !pluginBridgeNameSchema.safeParse(event).success) {
           return { status: 'refused', reason: 'invalid_params' }
         }
+        let snapshot: unknown
+        try {
+          // Send the snapshot so JSON IPC cannot drop fields or read plugin getters again.
+          snapshot = structuredClone(payload ?? null)
+        } catch {
+          return { status: 'refused', reason: 'unsupported' }
+        }
         try {
           const receipt = pluginPanelPostReceiptSchema.safeParse(
-            await input.postWithReceipt({ event, payload: payload ?? null, ...target.data })
+            await input.postWithReceipt({ event, payload: snapshot, ...target.data })
           )
           return receipt.success ? receipt.data : { status: 'unknown' }
         } catch {

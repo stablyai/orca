@@ -1,11 +1,13 @@
 import { expect, it } from 'vitest'
+import { pluginWorkerPanelPostSchema } from '#shared/plugins/workers/plugin-panel-bridge-protocol'
 import {
   createPluginWorkerApiTables,
   createPluginWorkerOrcaApi
 } from '#shared/plugins/workers/plugin-worker-orca-api'
+import { parseStructuredJson, stringifyStructuredJson } from '#shared/runtime/structured-json-codec'
 import { PluginPanelBridge } from './plugin-panel-bridge'
 
-it('does not broadcast a private post when a JavaScript worker mistypes the panel target', async () => {
+function openPanels() {
   const bridge = new PluginPanelBridge({
     findApprovedPlugin: () => null,
     grantedCapabilities: () => [],
@@ -27,9 +29,18 @@ it('does not broadcast a private post when a JavaScript worker mistypes the pane
     hostCall: () => Promise.resolve(null),
     log: () => {},
     postToPanels: (post) => bridge.onWorkerPost('test.plugin', post),
-    postWithReceipt: (post) => Promise.resolve(bridge.onWorkerPost('test.plugin', post))
+    postWithReceipt: async (post) => {
+      const message = pluginWorkerPanelPostSchema.parse(
+        parseStructuredJson(stringifyStructuredJson(post))
+      )
+      return bridge.onWorkerPost('test.plugin', message)
+    }
   })
+  return { panels, received, bridge }
+}
 
+it('does not broadcast a private post when a JavaScript worker mistypes the panel target', async () => {
+  const { panels, received, bridge } = openPanels()
   for (const target of ['one', { panelId: 'one' }, {}, null]) {
     // @ts-expect-error JavaScript plugins can supply the wrong options shape.
     const receipt = await panels.postWithReceipt('board.changed', 'private', target)
@@ -45,5 +56,27 @@ it('does not broadcast a private post when a JavaScript worker mistypes the pane
     ['one', 'public'],
     ['two', 'public']
   ])
+  bridge.dispose()
+})
+
+it('refuses a whole post before JSON IPC can silently drop a field', async () => {
+  const { panels, received, bridge } = openPanels()
+  const target = { panel: 'one' }
+  for (const value of [() => 1, Symbol('revision')]) {
+    expect(await panels.postWithReceipt('board.changed', { value }, target)).toEqual({
+      status: 'refused',
+      reason: 'unsupported'
+    })
+  }
+  let revision = 0
+  const payload = {
+    get revision() {
+      return ++revision
+    }
+  }
+  expect(await panels.postWithReceipt('board.changed', payload, target)).toEqual({
+    status: 'accepted'
+  })
+  expect(received).toEqual([['one', { revision: 1 }]])
   bridge.dispose()
 })

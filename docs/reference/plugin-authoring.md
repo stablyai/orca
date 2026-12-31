@@ -310,6 +310,11 @@ For a host decision, a request handler can use
 Omit the third argument to broadcast. A bare id or a misspelled option returns `invalid_params`
 without sending anything. On older Orca, check `typeof orca.panels?.postWithReceipt === 'function'`.
 
+`postWithReceipt` takes a structured clone of the payload before sending it. If cloning fails,
+for example because a field contains a function or symbol, it returns
+`{ status: 'refused', reason: 'unsupported' }` without sending the post or spending rate budget.
+The clone reads getters once and represents Node buffers as `Uint8Array` values.
+
 Before Orca loads the panel bridge, `postWithReceipt` returns `no_panel` and neither method spends
 rate budget. Once loaded, both methods share the same per-plugin budget. Oversized posts and
 posts with no matching open panel count toward it.
