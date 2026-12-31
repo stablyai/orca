@@ -206,10 +206,7 @@ export function BotWorkspaceChatRoom({
     picker.selfId !== null
   )
   // Bots a draft names show as they are now, room or not: deleted, paused or renamed.
-  const mentionTargets = useBotMentionTargets(
-    hostId,
-    workspaceId !== undefined ? { hostLabels, localLabel } : undefined
-  )
+  const mentionTargets = useBotMentionTargets(hostId, { hostLabels, localLabel })
   const chatTitle = useBotChatMentionTitle(hostId)
   // Keyed by the names so transcript markdown keeps its extension across polls.
   const key = room?.mentions.map((mention) => mention.name).join('\n') ?? ''
