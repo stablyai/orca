@@ -28,6 +28,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import { reading } from './structured-agent-session-usage-limit-relaunched-chat.test-fixture'
 
 const RESET = NOW + 60_000
 let rig: QueuedMessageTestRig | undefined
@@ -511,8 +512,8 @@ it('does not auto-continue a limit without a reset time after more than 24 hours
 
   // Move to the next account and simulate a restart 5 days later.
   selected = 'acct-b'
-  await rig.crashRestartHostFromDisk()
   clock = NOW + 5 * 24 * 60 * 60 * 1000
+  await rig.crashRestartHostFromDisk()
   await rig.host.conversation(SESSION)
   for (let i = 0; i < 6; i++) {
     clock += 10_000
@@ -524,3 +525,107 @@ it('does not auto-continue a limit without a reset time after more than 24 hours
   }
   expect(rig.dispatch).not.toHaveBeenCalled()
 })
+
+it.each(['auto-room', 'hand-pick-follows', 'hand-pick-move-all'] as const)(
+  'still continues a limit without a reset time when an account becomes usable 25 hours later without a restart (%s)',
+  async (mode) => {
+    let clock = NOW
+    let selected = 'acct-a'
+    let room = false
+    let manualAt: number | undefined
+    const home = () => ({ variable: 'CODEX_HOME' as const, path: `/tmp/${selected}` })
+    rig = await createQueuedMessageTestRig({
+      restartable: true,
+      now: () => clock,
+      accountKey: () => selected,
+      acquiredAccountHome: home,
+      probeOwner: async () => ({ outcome: 'pid-absent' as const }),
+      attach: { accountHome: home() },
+      hostDeps: { launchAccountHome: async () => home() },
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isAccountSwitchingEnabled: () => true,
+        isAutomaticAccountSwitchingOn: () => mode === 'auto-room',
+        followsPickedAccount: () => mode === 'hand-pick-follows',
+        manualSwitchAt: () => manualAt ?? 0,
+        accountUsage: async () => ({
+          scope: selected,
+          account: {
+            key: selected,
+            read: () => reading(room ? 0 : 100, clock, clock + 3600_000),
+            refresh: () => true
+          }
+        }),
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        accountWitness: () => selected,
+        launchAccountId: () => selected,
+        automaticSwitchAdapters:
+          mode === 'auto-room'
+            ? new Map([
+                [
+                  'codex',
+                  {
+                    provider: 'codex',
+                    label: 'Codex',
+                    after: () => NOW - 1,
+                    idle: () => true,
+                    stateKey: () => `${selected}:${room}`,
+                    switch: async ({ cuts, commitAtCut }) => {
+                      if (!room) {
+                        return { reasons: [{ cut: cuts[0], reason: 'all-cooling-down' as const }] }
+                      }
+                      return commitAtCut(cuts[0], async () => {
+                        selected = 'acct-b'
+                        return { ...cuts[0], movedTo: 'acct-b' }
+                      })
+                    }
+                  }
+                ]
+              ])
+            : undefined
+      }
+    })
+    const { host, store } = rig
+    await eventually(() =>
+      expect(host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase).toBe('ready')
+    )
+    await store.setSessionTabVisibility(SESSION, true)
+    const { journal } = await host.conversation(SESSION)
+    const fence = store.getRecord(SESSION)!.lease.runtimeFence
+    await appendUsageLimitedTurn(journal, { fence, resetsAt: null, at: NOW })
+
+    const tick = async (n = 4) => {
+      for (let i = 0; i < n; i++) {
+        clock += 10_000
+        await rig!.host.usageLimitContinue.tick()
+        await new Promise((r) => setTimeout(r, 40))
+        if (rig!.host.collaboratorsForTests().sessions.get(SESSION)?.child?.phase === 'starting') {
+          rig!.proveOpen()
+        }
+      }
+    }
+
+    await tick(2)
+    expect(selected).toBe('acct-a')
+    expect(rig.dispatch).not.toHaveBeenCalled()
+
+    clock = NOW + 25 * 3600_000
+    room = true
+    if (mode !== 'auto-room') {
+      selected = 'acct-b'
+      manualAt = clock
+      if (mode === 'hand-pick-move-all') {
+        await host.usageLimitContinue.selected.enqueue({
+          provider: 'codex',
+          switchedAt: clock,
+          current: () => true,
+          usable: () => true
+        })
+      }
+    }
+    await tick(6)
+    expect(selected).toBe('acct-b')
+    expect(rig.dispatch).toHaveBeenCalledTimes(1)
+  }
+)

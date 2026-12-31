@@ -70,6 +70,7 @@ export class UsageLimitAccountHolds {
   private readonly providers = new Map<string, AgentSessionRecord['provider']>()
   private readonly demands = new Map<string, AccountQuotaDemand>()
   private readonly movedSince = new Map<string, UsageLimitAccountMove>()
+  private readonly unmoved = new Map<string, string>()
   private readonly savedAccounts = new UsageLimitSavedAccountResets()
   private readonly relaunched = new UsageLimitRelaunchedCuts()
   private launchHomes = new Map<string, Promise<AgentSessionAccountHome | null>>()
@@ -78,7 +79,8 @@ export class UsageLimitAccountHolds {
 
   constructor(
     private readonly agentHasOpenWork?: UsageLimitContinueDeps['agentHasOpenWork'],
-    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean
+    private isMoved?: (id: string, cut: Parameters<typeof cutRefForMovedCheck>[0]) => boolean,
+    private readonly startedAt = Number.NEGATIVE_INFINITY
   ) {}
 
   beginPass(now = Date.now()): void {
@@ -193,10 +195,19 @@ export class UsageLimitAccountHolds {
       this.demands.set(id, demand)
     }
     const cut = switchFreeIdentity(limited)
+    const endedAt = Math.max(limited.turnEndedAt ?? 0, limited.signedOut?.at ?? 0)
+    if (!movedTo) {
+      this.unmoved.set(id, cut)
+    }
+    const live =
+      this.unmoved.get(id) === cut ||
+      endedAt > this.startedAt ||
+      this.isMoved?.(id, cutRefForMovedCheck(limited)) === true ||
+      (record ? (auto?.manualSwitchAt?.(record.provider) ?? 0) >= this.startedAt : false)
     noteAccountMove(this.movedSince, id, {
       cut,
       to: movedTo,
-      now: Math.max(now, limited.turnEndedAt ?? now),
+      now: live || !endedAt ? Math.max(now, limited.turnEndedAt ?? now) : endedAt,
       savedMove,
       selected,
       group: demand ?? group,
@@ -241,8 +252,8 @@ export class UsageLimitAccountHolds {
     return holds
   }
   private caches(): Map<string, unknown>[] {
-    const { holds, scopes, bindings, providers, demands, movedSince } = this
-    return [holds, scopes, bindings, providers, demands, movedSince]
+    const { holds, scopes, bindings, providers, demands, movedSince, unmoved } = this
+    return [holds, scopes, bindings, providers, demands, movedSince, unmoved]
   }
   retain(shown: ReadonlySet<string>): void {
     this.caches().forEach((c) => [...c.keys()].forEach((id) => !shown.has(id) && c.delete(id)))
