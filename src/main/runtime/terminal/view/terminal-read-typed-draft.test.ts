@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
+import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
 
 const FRAME = '─'.repeat(80)
 
@@ -59,8 +60,11 @@ it('reads a draft whole, past a prompt sign copied into it, or not at all', asyn
     const hiddenRows = `─── ↓ 5 more ${'─'.repeat(67)}`
     await emulator.write(`${FRAME}\r\n❯ first\r\n  second\x1b7\r\n${hiddenRows}\x1b8`)
     const scrolled = projectTerminalVisibleLines(emulator)
-    expect(scrolled.draft).toBeUndefined()
+    expect(scrolled).not.toHaveProperty('draft')
+    expect(scrolled).not.toHaveProperty('composerDraft')
     expect(scrolled.lines).toContain('❯ first')
+    // Mail still waits where only the daemon's snapshot shows it.
+    expect(providerVisibleScreenHasComposerDraft(scrolled, 'claude', false, true)).toBe(true)
     expect(readTerminalComposerTypedText(emulator.getCursorLineContext())).toBeNull()
   } finally {
     emulator.dispose()

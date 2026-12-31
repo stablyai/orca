@@ -219,6 +219,8 @@ export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tai
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
+  /** The composer holds a draft too tall to show whole, so both draft fields are left out. */
+  composerScrolled?: boolean
 }
 
 export type RuntimeTerminalRead = {

@@ -272,10 +272,12 @@ function isClaudePrompt(
   context: TerminalCursorContext,
   index: number,
   closedByFrame: boolean,
+  scrolled: boolean,
   typedOnly: boolean
 ): boolean {
   const top = context.rows[index - 1] ?? ''
-  const cursorOnPromptRow = index === context.rows.length - 1 && !ROWS_HIDDEN_ABOVE.test(top)
+  // Placeholders and suggestions fit the box, so text in a scrolled one is a draft wherever the cursor is.
+  const cursorOnPromptRow = index === context.rows.length - 1 && !scrolled
   return (
     (COMPOSER_FRAME_LINE.test(top) ||
       (closedByFrame && COMPOSER_TOP_FRAME_PREFIX.test(top.trimStart()))) &&
@@ -312,10 +314,12 @@ function detectTerminalComposer(
     frameIndex += 1
   }
   const closedByFrame = frameIndex === bottomFrame
+  const hiddenBelow = closedByFrame && ROWS_HIDDEN_BELOW.test(context.rowsBelow[bottomFrame] ?? '')
   for (let index = cursorIndex; index >= 0; index -= 1) {
     const row = context.rows[index] ?? ''
     const shell = shellPromptGlyph(context, index, closedByFrame)
     const hiddenAbove = closedByFrame && ROWS_HIDDEN_ABOVE.test(context.rows[index - 1] ?? '')
+    const scrolled = hiddenAbove || hiddenBelow
     const matched = shell ?? (hiddenAbove ? '❯' : row.match(/^\s*([\u276F\u203A\u00BB])/)?.[1])
     const glyph = (['❯', '›', '»'] as const).find((candidate) => candidate === matched)
     // Why the walk goes on otherwise: a line of the draft can start with a prompt sign too, as a command
@@ -323,12 +327,13 @@ function detectTerminalComposer(
     if (
       glyph &&
       (glyph === '❯'
-        ? isClaudePrompt(context, index, closedByFrame, typedOnly)
+        ? isClaudePrompt(context, index, closedByFrame, scrolled, typedOnly)
         : isCodexPrompt(context, index, codexFooterIndex, frameIndex, typedOnly))
     ) {
       // Typed-only reads already drop dim placeholders; undimmed text that matches one is the user's.
       // Shell mode shows none, so there it is part of the command.
-      const placeholder = !typedOnly && !shell && isStockPlaceholder(afterCursor, continuationRows)
+      const placeholder =
+        !typedOnly && !shell && !scrolled && isStockPlaceholder(afterCursor, continuationRows)
       if (placeholder) {
         afterCursor = ''
         continuationRows = []
@@ -373,7 +378,6 @@ function detectTerminalComposer(
         .trim()
       // Why a lone `!` counts: whatever Orca adds after it runs as a shell command.
       const text = shell ? `!${typed}` : typed
-      const scrolled = hiddenAbove || ROWS_HIDDEN_BELOW.test(context.rowsBelow[bottomFrame] ?? '')
       if (!text && !placeholder && !typedOnly && !scrolled) {
         return null
       }

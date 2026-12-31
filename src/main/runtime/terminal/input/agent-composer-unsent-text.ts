@@ -80,7 +80,10 @@ export function composerDraftCursor(
 
 /** `agentComposerHoldsUnsentText` for a provider snapshot, which has no live cursor context; null when it can't tell. */
 export function providerScreenHoldsUnsentText(
-  screen: Pick<RuntimeVisibleTerminalState, 'lines' | 'draft' | 'composerDraft'> | null,
+  screen: Pick<
+    RuntimeVisibleTerminalState,
+    'lines' | 'draft' | 'composerDraft' | 'composerScrolled'
+  > | null,
   agent: TerminalAgent | null,
   isAntigravity: boolean
 ): boolean | null {
@@ -89,6 +92,9 @@ export function providerScreenHoldsUnsentText(
   }
   if (isAntigravity) {
     return providerVisibleScreenHasComposerDraft(screen, agent, true, false)
+  }
+  if (screen.composerScrolled) {
+    return true
   }
   const holds =
     agent === 'minimax-code' ? miniMaxCodeProjectedDraftHolds(screen.draft) : Boolean(screen.draft)

@@ -34,26 +34,23 @@ function projectComposer(
   options?: TerminalGridReadOptions
 ): {
   region: TerminalComposerDraft | null
-  painted: string | undefined
+  scrolled: boolean
   typed: string | undefined
   pane: TerminalPaneColumns | undefined
 } {
   const context = emulator.getCursorLineContext(undefined, options)
   const composer =
     detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
-  // Why not part of a draft: a client sizes its clear by `draft`, and would leave the hidden rows behind.
-  const region = composer?.scrolled ? null : composer
+  // Why not part of a draft: a client sizes its clear by `draft` and would leave the hidden rows behind,
+  // and a check before Enter would take that part for the whole.
+  const scrolled = composer?.scrolled === true
+  const region = scrolled ? null : composer
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
   const typed =
     region &&
     (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context) ?? region.text)
-  return {
-    region,
-    painted: composer?.text,
-    typed: typed || undefined,
-    pane: context?.paneColumns
-  }
+  return { region, scrolled, typed: typed || undefined, pane: context?.paneColumns }
 }
 
 export function projectTerminalRows(
@@ -117,16 +114,18 @@ export function projectTerminalVisibleLines(
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
   composerDraft?: string
+  composerScrolled?: boolean
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, painted, typed, pane } = projectComposer(emulator, options)
+  const { region, scrolled, typed, pane } = projectComposer(emulator, options)
   if (region) {
     blankComposerRows(emulator, visible, region, pane)
   }
   return {
     ...projectTerminalRows(visible),
     ...(typed ? { draft: typed } : {}),
-    ...(painted === undefined ? {} : { composerDraft: painted })
+    ...(region ? { composerDraft: region.text } : {}),
+    ...(scrolled ? { composerScrolled: true } : {})
   }
 }
 
