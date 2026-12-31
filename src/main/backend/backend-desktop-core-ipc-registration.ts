@@ -58,6 +58,15 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         toggleAppearanceSetting(store, req.args.key)
         return true
       }
+      if (req.call === 'verifyLocalEditorSave') {
+        const { resolveLocalFileRequestPath } =
+          await import('../filesystem/access/local-file-access-resolution')
+        const { localFileHasSavedBytes } =
+          await import('../filesystem/local-file-io/local-disk-bytes-replace')
+        const access = req.args.userFile ? { kind: 'user-file' } : undefined
+        const path = await resolveLocalFileRequestPath(req.args.path, access, store)
+        return localFileHasSavedBytes(path, req.args.sha256)
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')

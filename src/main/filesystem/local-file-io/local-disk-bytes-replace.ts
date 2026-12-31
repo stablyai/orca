@@ -47,6 +47,14 @@ async function byteWriteConflict(
   }
 }
 
+export async function localFileHasSavedBytes(
+  path: string,
+  expectedSha256: string
+): Promise<boolean> {
+  const target = await realpath(windowsFsPath(path))
+  return (await byteWriteConflict(target, { expectedSha256 })) === null
+}
+
 /** A dangling link's target when its folder exists; otherwise the requested path. */
 async function missingFileWriteTarget(filePath: string): Promise<string | null> {
   const target = await followLocalFileSymlinks(filePath)
