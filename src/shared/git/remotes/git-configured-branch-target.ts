@@ -6,7 +6,7 @@ type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
 type RemoteTrackingRefExists = (remoteName: string, branchName: string) => Promise<boolean>
 
-export type ConfiguredBranchRemoteUpstream = {
+type ConfiguredBranchRemoteUpstream = {
   upstreamName: string
   remoteName: string
   branchName: string

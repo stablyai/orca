@@ -269,7 +269,8 @@ export function createOpenFileMutations(
             ? {
                 ...f,
                 isUntitled: undefined,
-                deleteUntouchedOnClose: undefined
+                deleteUntouchedOnClose: undefined,
+                newlyCreatedUntitled: undefined
               }
             : f
         )

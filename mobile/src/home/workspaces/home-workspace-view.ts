@@ -1,4 +1,4 @@
-import { WORKSPACE_ROW_FILTER_KEYS } from '../../../../src/shared/workspace-view/workspace-row-filters'
+import { WORKSPACE_ROW_FILTER_KEYS } from '#shared/workspace-view/workspace-row-filters'
 import { createStoredSetting } from '../../storage/create-stored-setting'
 import {
   applyDesktopViewSettings,
@@ -9,7 +9,7 @@ import {
   type MobileViewState,
   type WorkspaceViewSettings
 } from '../../worktree/workspace-list/workspace-view-settings'
-import { isStringArray } from '../../../../src/shared/validation/string-array'
+import { isStringArray } from '#shared/validation/string-array'
 
 /** Home's workspace view: the desktop list's options, kept on this phone and never sent to a desktop. */
 export type HomeWorkspaceView = Readonly<{

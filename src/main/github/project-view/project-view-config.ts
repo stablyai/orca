@@ -4,10 +4,10 @@ import type {
   GitHubProjectSort,
   GitHubProjectView,
   GitHubProjectViewLayout
-} from '../../../shared/github/projects/project-types'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
-import { githubProjectHost } from '../../../shared/github/projects/project-identity'
-import { isDefaultGitHubHost } from '../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/projects/project-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import { isDefaultGitHubHost } from '#shared/github/repositories/repository-identity-key'
 import { driftError, extractGraphqlErrors } from './project-error-classification'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql, type GraphqlVars } from './project-graphql'

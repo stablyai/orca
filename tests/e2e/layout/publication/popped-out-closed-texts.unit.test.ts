@@ -8,19 +8,16 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../../src/shared/orca-profiles/constants'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../../src/shared/window-ownership/window-claims'
-import type { WorkspaceShare } from '../../../../src/shared/window-ownership/window-group-claims'
-import type { WorkspaceLayoutChangeFrame } from '../../../../src/shared/workspace-layout/published-layout/workspace-layout-stream-frames'
-import { pureClientDraftTabKey } from '../../../../src/shared/workspace-session/pure-client-desktop-overlay'
-import type { WorkspaceSessionState } from '../../../../src/shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/constants'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { WorkspaceShare } from '#shared/window-ownership/window-group-claims'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { Store } from '../../../../src/main/persistence/loading-store/store'
 import { WorkspaceLayoutStream } from '../../../../src/main/runtime/terminal/surface/workspace-layout-stream'
 import { RemoteServerLayoutCache } from '../../../../src/main/runtime/workspace-layout/remote-server-layout-cache'

@@ -6,7 +6,7 @@ const REFRESH_MS = 60 * 60_000
 // Callers join one lookup, so it has its own deadline: no caller's signal may end it for the rest.
 const LOOKUP_DEADLINE_MS = 60_000
 
-export type HourlyLookup<T> = {
+type HourlyLookup<T> = {
   /** The last value a lookup answered, or undefined before one has. */
   latest: () => T | undefined
   latestWithFreshness: () => { value: T | undefined; fresh: boolean }

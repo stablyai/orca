@@ -1,5 +1,5 @@
-import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+import type { SharedBotPhoneRequest } from '#shared/bots/sharing/bot-share-phone'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { watchPhoneSharedAgents } from '../../bots/shared-agents/phone-shared-agent-watch'
 import { phoneSharedAgents } from '../../bots/shared-agents/phone-shared-agents'
 import { routeSharedAgentCalls } from '../../bots/shared-agents/shared-agent-call-routing'

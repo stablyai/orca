@@ -24,6 +24,34 @@ const group: Pick<BotGroup, 'members' | 'replyMode'> = {
 }
 
 it.each([
+  ['@[Alice](https://example.org) added a label', 'bot-bob', false],
+  ['@[Alice](https://example.org "Profile") added a label', 'bot-bob', false],
+  ["@[Alice](http://example.org 'Profile') added a label", 'bot-bob', false],
+  ['@[Bob](https://example.org/a(b) (Profile)) ask @Alice', 'bot-alice', true],
+  ['@[Bob](https://example.org/a(b)) ask @Alice', 'bot-alice', true]
+])('treats an @ before a Markdown profile link as prose: %j', (text, recipient, addressed) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual({ ids: [recipient], addressed })
+  expect(botGroupPostReach(text, 0, group, bots).audience).toEqual([recipient])
+})
+
+it.each([
+  [
+    '@[Alice](https://example.org\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  [
+    '@[Alice](https://example.org\r\n"Profile") added a label',
+    { ids: ['bot-bob'], addressed: false }
+  ],
+  ['@[Alice](https://example.org\n\n) added a label', 'invalid'],
+  ['@[Alice](https://example.org\r\n \r\n) added a label', 'invalid'],
+  ['@[Alice](<https://example.org>\n\n"Profile") added a label', 'invalid'],
+  ['@[Alice](https://example.org "Pro\n\nfile") added a label', 'invalid']
+])('ends a Markdown profile link at a blank line: %j', (text, audience) => {
+  expect(botGroupDraftAudience(text, group, bots)).toEqual(audience)
+})
+
+it.each([
   ['https://x.org/@Alice', false],
   ['https://x.org/search?q=ping+@Alice', false],
   [String.raw`@Bob check {"message":"Say \"@everyone hello\" now"}`, false],
@@ -121,8 +149,27 @@ it('reads a double-backtick span as code and names beside it as mentions', async
 it.each([
   '````\nrun this:\n```\n@everyone hi\n````\n@Alice over to you',
   '````\n```\n@everyone\n`````\n@Alice over to you',
-  '```\n@everyone\n``` @Alice over to you'
-])('ends a backtick fence only at a run as long as its opener: %j', (text) => {
+  '```\n@everyone\n``` @Alice over to you',
+  '@Alice please check this sample\n```js\nconst fence = "```";\n// @everyone hi\n```',
+  '```js\n// ```\n```\n@Alice check',
+  '```js\r\n// ```\r\n```\r\n@Alice check',
+  // The room renders these as code or a quote, but people type them and mean the name.
+  '```js\nconst x = 1``` @Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```\n@Alice go\n```js\n@Bob\n```',
+  '```js\nconst x = 1```@Alice go\n```js\n@Bob\n```',
+  '````js\nconst x = "````";\n@Alice go\n```',
+  '```js\nfoo()```, @Alice please fix\n\n```js\n@Bob\n```',
+  '```js\nfoo()```: broken\n\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nfoo()```\n```\n@Bob\n```\n@Alice please fix',
+  '```js\nconst fence = "```";\n```\n```md\nUse ``` to open a block\n```\n@Alice please fix',
+  '```\nfoo()```\n```\nbar()```\n@Alice please fix',
+  '```\nfoo()```\n```\n// @everyone hi```\n@Alice go',
+  '```js\nfoo()```\n```\nx\n```\n```\nbar()```\n@Alice go',
+  '> the build is red\n@Alice please look',
+  '~~~ @Bob ~~~\n@Alice go',
+  'it`s broken @Alice\nisn`t it',
+  '- > log line\n@Alice check'
+])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
   expect(botGroupDraftAudience(text, room, bots)).toEqual({ ids: ['bot-alice'], addressed: true })

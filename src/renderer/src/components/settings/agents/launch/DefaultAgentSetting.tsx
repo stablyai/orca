@@ -21,7 +21,7 @@ import {
 } from './default-agent-select-value'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type DefaultAgentSettingProps = {
+type DefaultAgentSettingProps = {
   value: GlobalSettings['defaultTuiAgent'] | undefined
   loading?: boolean
   agents: readonly AgentCatalogEntry[]

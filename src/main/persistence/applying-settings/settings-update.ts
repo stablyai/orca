@@ -69,6 +69,8 @@ export function updateSettings(
   if (
     Object.keys(updates).length === 1 &&
     (('providerAccountOrder' in updates && sanitizedUpdates.providerAccountOrder === undefined) ||
+      ('automaticAccountSwitchingByProvider' in updates &&
+        sanitizedUpdates.automaticAccountSwitchingByProvider === undefined) ||
       ('pausedAccounts' in updates && sanitizedUpdates.pausedAccounts === undefined))
   ) {
     return operations.state.settings

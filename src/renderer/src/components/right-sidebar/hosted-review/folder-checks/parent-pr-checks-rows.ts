@@ -1,23 +1,24 @@
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { hostedReviewInfoFromGitHubPRInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-github'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { hostedReviewInfoFromGitHubPRInfo } from '#shared/source-control/hosted-review/hosted-review-github'
 import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import { getWorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { getGitHubRepoCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { getGitHubRepoCacheKey } from '#shared/github/cache/github-cache-key'
 import {
   getHostedReviewCacheKey,
   linkedReviewHintKey
 } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { prChecksCacheSuffix } from '@/store/github/cache/cache-identity'
+import { checksPanelAsyncResultKey } from '../../checks-panel/refresh/checks-panel-async-result-key'
 import { isStaleMergedGitHubReviewForHead } from '@/store/slices/hosted-review/hosted-review-cache-state'
 import {
   PARENT_PR_CHECKS_GROUP_LABELS,
@@ -68,9 +69,7 @@ export function buildParentPrChecksRows(
   )
 }
 
-export function summarizeParentPrChecksRows(
-  rows: readonly ParentPrChecksRow[]
-): ParentPrChecksSummary {
+function summarizeParentPrChecksRows(rows: readonly ParentPrChecksRow[]): ParentPrChecksSummary {
   return {
     attached: rows.length,
     knownReview: rows.filter((row) => row.reviewLabel !== null && row.status !== 'noReview').length,
@@ -141,7 +140,13 @@ function buildParentPrChecksRow(
 
   return {
     id: getWorktreeHostIdentity(args.worktree),
-    refreshIdentity,
+    checkDetailsContextKey: checksPanelAsyncResultKey(
+      refreshIdentity,
+      branch ?? '',
+      review?.number ?? null,
+      review?.githubRepository,
+      review?.headSha
+    ),
     worktree: args.worktree,
     repo: args.repo,
     branch,

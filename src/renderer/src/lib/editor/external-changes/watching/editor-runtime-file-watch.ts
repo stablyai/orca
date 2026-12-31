@@ -1,4 +1,4 @@
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import { subscribeRuntimeFileChanges } from '@/runtime/files/watching/runtime-file-watch-client'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { onRuntimeEnvironmentsRetired } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -13,7 +13,7 @@ export function subscribeEditorRuntimeFileWatch(
   target: EditorExternalWatchTarget & { runtimeEnvironmentId: string },
   onPayload: (payload: FsChangedPayload) => void,
   onError: (error: unknown) => void,
-  onCatchUp: () => void
+  onCatchUp: (hostReturned: boolean) => void
 ): () => void {
   let disposed = false
   let attempt = 0
@@ -66,7 +66,7 @@ export function subscribeEditorRuntimeFileWatch(
       }
       installPending = false
       if (catchUp) {
-        onCatchUp()
+        onCatchUp(false)
       }
     }
     const fail = (error: unknown): void => {
@@ -104,7 +104,7 @@ export function subscribeEditorRuntimeFileWatch(
         unsubscribe = stop
         if (acceptancePending) {
           acceptancePending = false
-          onCatchUp()
+          onCatchUp(recovering)
         }
       })
       .catch(fail)

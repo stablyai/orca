@@ -2,7 +2,7 @@
  *  verified; the renderer never loads a plugin or catalog image from anywhere else. */
 export const PLUGIN_IMAGE_SCHEME = 'orca-plugin-image'
 
-export type PluginImageReference =
+type PluginImageReference =
   /** Bytes main verified and cached by hash (catalog images, preview images). */
   | { kind: 'sha'; sha256: string }
   /** An image an installed plugin declares, pinned to the installed content hash. */

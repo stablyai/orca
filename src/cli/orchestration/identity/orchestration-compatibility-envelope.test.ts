@@ -3,7 +3,7 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_ID_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_INCARNATION_ENV,
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
-} from '../../../shared/orchestration/orchestration-compatibility-evidence'
+} from '#shared/orchestration/orchestration-compatibility-evidence'
 import { OrchestrationRequestEvidence } from './orchestration-compatibility-envelope'
 
 const CHAT = '55555555-5555-4555-8555-555555555555'
