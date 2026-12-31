@@ -38,7 +38,7 @@ export function enforceScopedSource(
 ): void {
   if (source) {
     const refusal =
-      wrongSourceRefusal(source, ref, { explicitOnly: verb === 'find' }) ??
+      wrongSourceRefusal(source, ref, { findsNames: verb === 'find' }) ??
       wrongSourceRefusal(source, workspace, { explicitOnly: true })
     if (refusal !== null) {
       throw new ConnectorActError(refusal.code, refusal.message)

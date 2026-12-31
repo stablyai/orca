@@ -92,7 +92,7 @@ function isCoreNonAttachVerb(verb: string): verb is CoreNonAttachVerb {
 function refuseWrongSource(
   source: ChatAppSource,
   input: string | undefined,
-  options?: { explicitOnly: boolean }
+  options?: { findsNames: boolean }
 ): void {
   const refusal = wrongSourceRefusal(source, input, options)
   if (refusal !== null) {
@@ -246,7 +246,7 @@ export function createChatAppHandlers<ExtraVerb extends string = never>(
         ? reg.refOf(verb, flags, refFlag)
         : getRequiredStringFlag(flags, refFlag)
       // find takes a name, and a channel may be called ENG-42.
-      refuseWrongSource(reg.source, ref, { explicitOnly: verb === 'find' })
+      refuseWrongSource(reg.source, ref, { findsNames: verb === 'find' })
       const out = getPresentStringFlag(flags, 'out')
       const args = reg.actionArgs
         ? await reg.actionArgs(verb, flags, cwd)
