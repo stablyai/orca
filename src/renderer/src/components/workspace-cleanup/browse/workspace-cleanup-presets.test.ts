@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { needsWorkspaceCleanupRemovalApproval } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { needsWorkspaceCleanupRemovalApproval } from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { DAY, FACET_NOW, makeFacetCandidate } from '../query/workspace-cleanup-facet.test.fixture'
 import {
   buildWorkspaceCleanupPickRows,

@@ -23,7 +23,7 @@ export type JiraInputSearchResult = {
 }
 
 /** Jira's reason when it rejected the request as malformed (HTTP 400); null for other failures. */
-export function getJiraBadRequestReason(error: unknown): string | null {
+function getJiraBadRequestReason(error: unknown): string | null {
   const status = error instanceof Error ? parseJiraStatusError(error.message) : null
   return status?.code === 400 ? status.details : null
 }

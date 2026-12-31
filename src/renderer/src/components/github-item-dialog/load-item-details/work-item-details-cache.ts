@@ -1,19 +1,19 @@
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFileViewedState
-} from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubDescriptionSaved } from '../../../../../shared/work-items/issue-mutation-types'
+} from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubDescriptionSaved } from '#shared/work-items/issue-mutation-types'
 import { onGitHubWorkItemDetailsCacheMutation } from '@/lib/work-items/github/github-work-item-details-cache-events'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { omitUndefinedValues } from '#shared/rpc-contract/client-ui/ui-update-value-tolerance-params'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
@@ -24,6 +24,7 @@ export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
+  /** 0 when the next open must read again, e.g. after a failed read or a posted comment. */
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
@@ -216,7 +217,7 @@ export function patchCachedPRChecks(
       checks,
       item: refreshedOwner ? projectPRCheckOwner(refreshedOwner, refreshedItem) : refreshedItem
     },
-    fetchedAt: Date.now(),
+    fetchedAt: prev.fetchedAt && Date.now(),
     // Why: checks read for a newer push would otherwise stay beside the old push's details.
     rereadOwed: headMoved ? true : prev.rereadOwed,
     error: undefined,
@@ -238,7 +239,7 @@ export function patchCachedPRReviewRequests(
       ...prev.details,
       item: { ...prev.details.item, reviewRequests }
     },
-    fetchedAt: Date.now(),
+    fetchedAt: prev.fetchedAt && Date.now(),
     error: undefined,
     errorCode: undefined
   })
@@ -252,7 +253,7 @@ export function markUserActionWorkItemDetailsRead(
   userActionDetailsReads.add(read)
 }
 
-// An issue's saved body drops `pending` so a read started before it settles superseded.
+// A saved body drops `pending` so a read started before it settles superseded.
 // A retired ordinary read owes one replacement; a retired Refresh read is retried by its own loop.
 export function patchCachedWorkItemBody(
   cacheKey: string,
@@ -263,14 +264,13 @@ export function patchCachedWorkItemBody(
   if (!prev?.details) {
     return
   }
-  const supersedesRead = prev.details.item.type === 'issue'
   const retiresOrdinaryRead =
-    supersedesRead && prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
+    prev.pending !== undefined && !userActionDetailsReads.has(prev.pending)
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, body, ...representation },
-    fetchedAt: Date.now(),
-    pending: supersedesRead ? undefined : prev.pending,
+    fetchedAt: prev.fetchedAt && Date.now(),
+    pending: undefined,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
     error: undefined,
     errorCode: undefined

@@ -1,6 +1,4 @@
-export type ComposerSubmitSettlement<T> =
-  | { status: 'completed'; value: T }
-  | { status: 'cancelled' }
+type ComposerSubmitSettlement<T> = { status: 'completed'; value: T } | { status: 'cancelled' }
 
 export async function settleComposerSubmit<T>(
   promise: Promise<T>,

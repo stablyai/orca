@@ -18,7 +18,7 @@ function botById(context: RpcContext, botId: string) {
   return bot
 }
 
-export function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView {
+function botTidyUpView(context: RpcContext, botId: string): BotTidyUpView {
   const bot = botById(context, botId)
   const { runtime } = context
   const setting = botTidyUp(bot)

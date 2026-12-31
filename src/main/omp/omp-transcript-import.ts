@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { resolveOmpSessionsDir } from '../ai-vault/scanners/omp/omp-session-root'
 import { directoryTranscriptImport } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { findOmpSessionByCwd } from './omp-session-cwd-lookup'

@@ -9,7 +9,7 @@ import {
   HOST_INSTALLATION_FILENAME,
   loadOrCreateHostInstallationId
 } from './hosts/platform-probe/host-descriptor'
-import { writeDurableSecureJsonFile } from '../../shared/secure-storage/secure-file'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import {
   ensureHostInstanceIdentity,
   hostInstanceIdFromEnv,

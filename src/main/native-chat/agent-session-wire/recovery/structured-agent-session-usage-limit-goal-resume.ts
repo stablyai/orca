@@ -1,10 +1,17 @@
 import { createHash } from 'node:crypto'
+import { dispatchWasWithdrawn } from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+import { STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS } from '../startup/structured-agent-session-startup-attempt-contract'
+import { CHILD_EVICTION_TIMEOUT_MS } from '../termination/structured-agent-session-host-teardown'
 import { structuredAgentSessionPayloadFingerprint } from '../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-session/thread-goals/agent-session-thread-goal-wire'
 import { readBackgroundStartHold } from '../../../runtime/agent-session/records/agent-session-background-start-hold'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { refuseThreadGoalUnsupported } from '../operations/structured-agent-session-thread-goal'
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  ContinueStartReport,
+  UsageLimitContinueDeps
+} from './structured-agent-session-usage-limit-continue-deps'
 
 type GoalHost = Pick<
   StructuredAgentSessionHost,
@@ -13,7 +20,9 @@ type GoalHost = Pick<
 type UsageLimitDistroReads = Pick<GoalHost['deps'], 'store' | 'resolveWorkspacePath' | 'logger'>
 type JournalReads = Awaited<ReturnType<StructuredAgentSessionHost['journalReads']>>
 
-const CONTINUE_TURN_WAIT_MS = 30_000
+const GOAL_WAIT_MS = 30_000
+// Delivery may retire the old child before the new startup clock begins.
+const START_WAIT_MS = CHILD_EVICTION_TIMEOUT_MS + STRUCTURED_AGENT_SESSION_STARTUP_CEILING_MS
 
 const CALLER = { callerKey: 'trusted-local:usage-limit-continue' }
 // Codex re-reads the goal in the change's lane, so a pause that landed first is kept.
@@ -33,39 +42,53 @@ export function usageLimitContinueHostCalls(
     distroAsleep: async (id) =>
       (await readBackgroundStartHold(reads, id, 'usage-limit-continue')) !== null,
     send: (params) => host.send(CALLER, params),
-    resumeStoppedGoal: (id, continueId) =>
-      resumeUsageLimitedThreadGoal(host, id, continueId, now()).catch((error: unknown) =>
+    resumeStoppedGoal: (id, continueId, report) =>
+      resumeUsageLimitedThreadGoal(host, id, continueId, now(), report).catch((error: unknown) => {
         host.deps.logger.warn('resuming the usage-limited goal failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
           error
         })
-      )
+      })
   }
 }
 
-/** Whether the continue's turn starts running within 30 s; false once the continue is refused. As
- *  the reference does, the goal activates on the started turn, whose row trails the send's acceptance. */
+// Goal resume and start confirmation share one observer and one active deadline.
 function continueTurnRuns(
   host: GoalHost,
   sessionId: string,
   continueId: string,
-  reads: JournalReads
+  reads: JournalReads,
+  resume: boolean,
+  report?: ContinueStartReport
 ): Promise<boolean> {
   return new Promise((resolve) => {
     let release = (): void => {}
     let settled = false
     let checking = false
     let recheck = false
-    const finish = (runs: boolean): void => {
+    const finish = (result: Parameters<ContinueStartReport>[0] = 'start_unconfirmed'): void => {
       if (!settled) {
         settled = true
         clearTimeout(timer)
         release()
-        resolve(runs)
+        report?.(result)
+        report = undefined
+        resolve(false)
       }
     }
-    const timer = setTimeout(() => finish(false), CONTINUE_TURN_WAIT_MS)
+    const endGoalWait = (): void => {
+      resume = false
+      resolve(false)
+      if (!report) {
+        return finish()
+      }
+      timer = setTimeout(() => finish(), START_WAIT_MS - GOAL_WAIT_MS)
+      timer.unref?.()
+    }
+    let timer = resume
+      ? setTimeout(endGoalWait, GOAL_WAIT_MS)
+      : setTimeout(() => finish(), START_WAIT_MS)
     timer.unref?.()
     // One read pair at a time; commits landing meanwhile fold into one more check.
     const check = async (): Promise<void> => {
@@ -77,28 +100,89 @@ function continueTurnRuns(
       try {
         do {
           recheck = false
-          const state = (await reads.submission(continueId))?.dispatchState
-          if (state !== 'pending' && state !== 'accepted') {
-            return finish(false)
+          const send = await reads.submission(continueId)
+          if (send?.dispatchState === 'rejected') {
+            return finish(dispatchWasWithdrawn(send) ? 'not_continued' : 'failed_other')
           }
-          if (state === 'accepted' && (await reads.runningTurn({ root: true })) !== null) {
-            return finish(true)
+          if (!send || send.dispatchState === 'unknown') {
+            return finish()
+          }
+          if (send.dispatchState === 'accepted') {
+            // A running root resumes the goal even when another message opened it.
+            if (resume && (await reads.runningTurn({ root: true }))) {
+              resume = false
+              resolve(true)
+            }
+            if (report) {
+              const turn = await reads.newestTurn().catch(() => null)
+              if (
+                turn?.userItemId &&
+                (turn.userItemId === agentJournalSubmissionKey(continueId) ||
+                  turn.userItemId === send.providerItemId)
+              ) {
+                report?.('turn_started')
+                report = undefined
+              }
+            }
+            if (!resume && !report) {
+              return finish()
+            }
           }
         } while (recheck && !settled)
       } catch {
-        finish(false)
+        finish()
       } finally {
         checking = false
       }
     }
     release = host.observeConversationPublications(sessionId, {
-      next: () => void check(),
-      error: () => finish(false)
+      next: ({ kind, commit }) => {
+        if (kind === 'end') {
+          return finish()
+        }
+        const publication = commit?.publication
+        if (
+          resume ||
+          kind === 'reset' ||
+          publication?.resetPrompts ||
+          publication?.promptDispatches?.some((d) => d.clientMessageId === continueId) ||
+          publication?.items.some((item) => item.body.kind === 'turn')
+        ) {
+          void check()
+        }
+      },
+      error: () => finish()
     })
     if (settled) {
       release()
     }
   })
+}
+
+async function waitForGoalResume(
+  host: GoalHost,
+  sessionId: string,
+  continueId: string,
+  report?: ContinueStartReport
+) {
+  const { store, adapter, agents } = host.deps
+  const record = store.getRecord(sessionId)
+  if (!record) {
+    return report?.('start_unconfirmed')
+  }
+  const supported = !refuseThreadGoalUnsupported(adapter, agents, record.provider)
+  if (!supported && !report) {
+    return
+  }
+  const { reads } = (await host.conversation(sessionId)).journal
+  const resume = supported && (await reads.threadGoalSource()).goal?.status === 'usageLimited'
+  if (!resume && !report) {
+    return
+  }
+  if (!(await continueTurnRuns(host, sessionId, continueId, reads, resume, report))) {
+    return
+  }
+  return record
 }
 
 /** After an accepted automatic continue, restarts the goal the usage limit stopped, as Codex's own
@@ -107,18 +191,16 @@ async function resumeUsageLimitedThreadGoal(
   host: GoalHost,
   sessionId: string,
   continueId: string,
-  now: number
+  now: number,
+  report?: ContinueStartReport
 ): Promise<void> {
-  const { store, adapter, agents, logger } = host.deps
-  const record = store.getRecord(sessionId)
-  if (!record || refuseThreadGoalUnsupported(adapter, agents, record.provider)) {
-    return
-  }
-  const { reads } = (await host.conversation(sessionId)).journal
-  if (
-    (await reads.threadGoalSource()).goal?.status !== 'usageLimited' ||
-    !(await continueTurnRuns(host, sessionId, continueId, reads))
-  ) {
+  const record = await waitForGoalResume(host, sessionId, continueId, report).catch(
+    (error: unknown) => {
+      report?.('start_unconfirmed')
+      throw error
+    }
+  )
+  if (!record) {
     return
   }
   // Entropy names the continue, so each accepted continue owns one goal operation.
@@ -137,7 +219,7 @@ async function resumeUsageLimitedThreadGoal(
     change: ACTIVE
   })
   if (!result.ok) {
-    logger.warn('resuming the usage-limited goal failed', {
+    host.deps.logger.warn('resuming the usage-limited goal failed', {
       scope: 'usage-limit-continue',
       sessionId,
       refusal: result.refusal

@@ -2,7 +2,7 @@
 import type { PairedServerListItem } from '../../rpc-contract/paired-server-asks-params'
 import type { PairedServerHostRead } from './paired-server-host-match'
 
-export const PAIRED_SERVER_HOST_STALE_MS = 60_000
+const PAIRED_SERVER_HOST_STALE_MS = 60_000
 
 export type PairedServerHostStoreEntry<Meta = undefined> = {
   read: PairedServerHostRead
@@ -11,7 +11,7 @@ export type PairedServerHostStoreEntry<Meta = undefined> = {
   meta?: Meta
 }
 
-export type PairedServerHostReadOutput<Meta = undefined> = {
+type PairedServerHostReadOutput<Meta = undefined> = {
   read: PairedServerHostRead
   complete?: boolean
   meta?: Meta
@@ -26,7 +26,7 @@ type RequestOptions = { fresh?: boolean; wanted?: () => boolean; flightKey?: str
 type Flight = { p: Promise<void>; ws: (() => boolean)[]; ok: boolean; fk?: string; sup?: boolean }
 type Again<M> = { readHost: ReadHostFn<M>; wanted?: () => boolean; fk?: string }
 
-export type PairedServerHostStore<HostKey extends string, Meta = undefined> = {
+type PairedServerHostStore<HostKey extends string, Meta = undefined> = {
   request(hostKey: HostKey, readHost: ReadHostFn<Meta>, options?: RequestOptions): Promise<void>
   updateServerAccess(
     hostKey: HostKey,

@@ -29,7 +29,7 @@ const DISCONNECTED: MobileJiraConnection = {
   unavailableReason: null
 }
 
-export function extractJiraConnection(result: unknown): MobileJiraConnection {
+function extractJiraConnection(result: unknown): MobileJiraConnection {
   const decoded = jiraConnectionStatusSchema.safeParse(result)
   if (!decoded.success) {
     return {

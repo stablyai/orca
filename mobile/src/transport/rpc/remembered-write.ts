@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../src/shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import { CLIENT_WRITE_REFUSED } from '../../../../src/shared/rpc-contract/client-writes/client-write-params'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { isLogicalClientCutoverError } from '../connection/logical-client-cutover-error'

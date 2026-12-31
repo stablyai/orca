@@ -2,7 +2,7 @@ import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../git/command-runner/
 import { gitOptionsForWorktree } from '../git/command-runner/git-runtime-options'
 import { createLocalGitObjectQuarantine } from '../git/objects/local-git-object-quarantine'
 import { withLocalGitCapabilityCacheForExecution } from '../git/command-runner/host-routing/git-capability-state'
-import { isUnsupportedMergeTreeWriteTreeError } from '../../shared/git/branches/git-merge-tree-capability'
+import { isUnsupportedMergeTreeWriteTreeError } from '#shared/git/branches/git-merge-tree-capability'
 import { MergedReviewMembershipMemo } from './merged-review-membership-memo'
 import type { HostedReviewLocalGitOptions } from './hosted-review-git-options'
 

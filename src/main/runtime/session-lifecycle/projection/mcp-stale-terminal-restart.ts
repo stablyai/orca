@@ -1,16 +1,16 @@
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { ClaudeRunningPaneMoves } from './claude-running-pane-account-move'
-import type { ClaudeRateLimitAccountsState } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { normalizeMcpAgentId } from '../../../../shared/mcp-servers/mcp-servers'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { normalizeMcpAgentId } from '#shared/mcp-servers/mcp-servers'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { terminalMcpPanes } from '../../../mcp-servers/terminal/terminal-mcp-panes'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -29,7 +29,7 @@ const STALE_CHECKS_AT_ONCE = 2
 // Each restart stops one terminal and starts its replacement; a few at a time keeps the host responsive.
 const RESTARTS_AT_ONCE = 3
 
-export type McpStaleTerminalsHost = {
+type McpStaleTerminalsHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   readClaudeAccounts(): Promise<ClaudeRateLimitAccountsState | undefined>
   claudeRestartNoteOf(
@@ -328,7 +328,7 @@ export class McpStaleTerminals {
               now !== pane.fingerprint
             )
           },
-          // Sync guard after the final await (including liveElsewhere) right before stopAndWait.
+          // Checked again right before the stop: the pane can change during the awaits above.
           (current) =>
             current.launchEvidence?.kind !== 'gone' &&
             !this.panes.isAgentTeamsLead(current.ptyId) &&

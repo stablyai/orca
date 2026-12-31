@@ -94,9 +94,9 @@ export function sendsTo(bot: string, purpose: 'question' | 'handoff'): TurnCheck
   }
 }
 
-/** The owner already reads the answer on its card, so the reply doesn't repeat it. */
-export function restatesNot(fact: RegExp): TurnCheck {
-  return (turn) => (fact.test(turn.reply) ? ['restated the answer the card shows'] : [])
+/** The answer's card is folded, so the owner hears the result in the reply. */
+export function tellsResult(result: RegExp): TurnCheck {
+  return (turn) => (result.test(turn.reply) ? [] : ['never told the owner the result'])
 }
 
 /** A handoff the other bot read but hasn't answered is still its job, not a refusal. */

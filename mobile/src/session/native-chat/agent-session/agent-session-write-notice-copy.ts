@@ -46,7 +46,7 @@ const baseSentencesByTranslator = new WeakMap<
 >()
 
 /** Every write-notice sentence for this translator, built on first use. */
-export function mobileWriteNoticeSentences(
+function mobileWriteNoticeSentences(
   t: Translate
 ): Record<AgentSessionWriteNoticeSentence, () => string> {
   let sentences = baseSentencesByTranslator.get(t)
@@ -220,6 +220,7 @@ function baseWriteNoticeSentences(
         'session.writeNotice.pendingWork',
         'Wait for pending work and messages to finish before using this command.'
       ),
+    botPaused: () => t('session.writeNotice.botPaused', 'This bot is paused.'),
     queueTooLarge: () =>
       t('session.writeNotice.queueTooLarge', 'Too much text is waiting in the queue.'),
     shrinkQueue: () =>

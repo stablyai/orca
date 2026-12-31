@@ -1,7 +1,7 @@
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 
-/** Captures Grok's auth.json fingerprint before reads so self-refreshes are absorbed without swallowing concurrent logins. */
+/** Captures Grok's auth.json fingerprint before reading so concurrent login changes remain detectable. */
 export async function fetchGrokUsageWithCredentialWatch(
   signal: AbortSignal,
   watchCredential: (signal: AbortSignal) => Promise<void>,
@@ -23,9 +23,5 @@ export async function fetchGrokUsageWithCredentialWatch(
   }
   const authReadResult = readGrokAuthSession()
   onAuthConfigured(authReadResult.status === 'ok')
-  return fetchGrokRateLimits({
-    signal,
-    authReadResult,
-    onBeforeAuthReread: () => watchCredential(signal)
-  })
+  return fetchGrokRateLimits({ signal, authReadResult })
 }

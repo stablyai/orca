@@ -1,19 +1,29 @@
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import {
   getPreparedQuickOpenFiles,
-  isQuickOpenQueryTooLarge
+  isQuickOpenQueryTooLarge,
+  lowerQuickOpenText
 } from '../../../../../shared/quick-open/quick-open-path-search'
+import {
+  parseQuickOpenQueryTarget,
+  preferListedQuickOpenTarget,
+  type QuickOpenQueryTarget
+} from '#shared/quick-open/quick-open-query-target'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { translate } from '@/i18n/i18n'
+import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
   DEFAULT_SEARCH_ENGINE,
+  SCOPED_CODE_NAME,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   findExistingFileMatches,
+  isFileNamedBy,
   isLikelyNewFileIntent,
   type ExistingFileMatch
 } from './tab-create-entry-file-matches'
@@ -46,14 +56,14 @@ export function getTabEntryAbsolutePathRemoteBlockedMessage(t: Translate = trans
   )
 }
 
-export type TabEntryClassification =
+type TabEntryClassification =
   | { kind: 'empty'; message: string }
   | { kind: 'explicit-url'; url: string }
   | ExistingFileMatch
   | { kind: 'host-url'; url: string }
   | { kind: 'search'; engine: SearchEngine; query: string }
   | { kind: 'new-file'; relativePath: string; outsideGit?: boolean }
-  | { kind: 'absolute-file'; filePath: string }
+  | { kind: 'absolute-file'; filePath: string; location?: QuickOpenQueryTarget }
   | { kind: 'file-url'; filePath: string; hash?: string }
   | { kind: 'blocked'; message: string }
 
@@ -134,6 +144,37 @@ function toOptions(
   return options
 }
 
+function isExactFileMatch({ matchKind }: ExistingFileMatch): boolean {
+  return matchKind === 'exact-path' || matchKind === 'exact-basename'
+}
+
+function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTarget } {
+  return target.line === undefined ? {} : { location: target }
+}
+
+function findFilesAtTarget(
+  query: string,
+  files: string[],
+  limit: number
+): { target: QuickOpenQueryTarget; existingFiles: ExistingFileMatch[] } {
+  const indexedFiles = getPreparedQuickOpenFiles(files)
+  const filesAsTyped = findExistingFileMatches(query, indexedFiles, limit)
+  // A file with exactly the typed name comes before a line in a file with a shorter one.
+  const target = filesAsTyped.some(isExactFileMatch)
+    ? { pathQuery: query }
+    : preferListedQuickOpenTarget(query, parseQuickOpenQueryTarget(query), files)
+  return {
+    target,
+    existingFiles:
+      target.line === undefined
+        ? filesAsTyped
+        : findExistingFileMatches(target.pathQuery, indexedFiles, limit).map((file) => ({
+            ...file,
+            location: target
+          }))
+  }
+}
+
 export function classifyTabEntryQuery(
   query: string,
   fileList: RuntimeFileListState,
@@ -182,11 +223,36 @@ export function getTabEntryOptions(
       ]
     }
     try {
-      const filePath = validateNewTabEntryAbsolutePath(trimmed, context.localPlatform, t)
-      return toOptions([{ kind: 'absolute-file', filePath }], limit)
+      const target = parseQuickOpenQueryTarget(trimmed)
+      const filePath = validateNewTabEntryAbsolutePath(target.pathQuery, context.localPlatform, t)
+      return toOptions([{ kind: 'absolute-file', filePath, ...locationOf(target) }], limit)
     } catch (error) {
       return [blockedOption('invalid-absolute-path', errorMessage(error))]
     }
+  }
+
+  if (SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `std::vector` looks like a URL, `Foo::bar.baz` like a new file and `T::new` like a Windows drive.
+    const status = fileListStatusOption(fileList, t)
+    const { target, existingFiles } = findFilesAtTarget(
+      trimmed,
+      status ? [] : fileList.files,
+      limit
+    )
+    const scopedName = lowerQuickOpenText(trimmed)
+    // `std::max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter(
+      (file) =>
+        isFileNamedBy(target.pathQuery, file) ||
+        lowerQuickOpenText(basename(file.relativePath)).includes(scopedName)
+    )
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    // Reserve a search slot even when file names fill the list.
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(limit - 1, 1)), search, ...otherFiles],
+      limit,
+      status
+    )
   }
 
   const explicitUrl = classifyExplicitUrl(trimmed, t)
@@ -237,14 +303,13 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const existingFiles = findExistingFileMatches(
+  const { target, existingFiles } = findFilesAtTarget(
     trimmed,
-    getPreparedQuickOpenFiles(fileList.files),
+    fileList.files,
     Math.max(actionLimit, 1)
   )
-  const exactExistingFiles = existingFiles.filter(
-    (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
-  )
+  const namesLine = target.line !== undefined
+  const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 
   if (domainReadiness === 'failed') {
     const failure = blockedOption(
@@ -259,8 +324,15 @@ export function getTabEntryOptions(
     return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
   }
 
-  if (exactExistingFiles.length > 0) {
-    const options: TabEntryActionClassification[] = [...exactExistingFiles]
+  // `main.rs:12` could be an address too; a source file wins, but a file named `localhost` does not.
+  const mayBeAddress = domainParserUnready || hostUrl !== null
+  const leadingFiles = namesLine
+    ? exactExistingFiles.filter(
+        ({ relativePath }) => mayBeAddress && detectLanguage(relativePath) !== 'plaintext'
+      )
+    : exactExistingFiles
+  if (leadingFiles.length > 0) {
+    const options: TabEntryActionClassification[] = [...leadingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
     } else if (!domainParserUnready && !hostUrl && newFile) {
@@ -281,13 +353,23 @@ export function getTabEntryOptions(
       )
     ]
   }
-  const createFile = context.hasWorkspace !== false && newFile ? [newFile] : []
+  // `src/cart.ts:12` is a line of a file that exists, never the name of a new one.
+  const createFile = context.hasWorkspace !== false && newFile && !namesLine ? [newFile] : []
   if (hostUrl?.kind === 'blocked') {
     return [blockedOption('invalid-url', hostUrl.message)]
   }
   if (hostUrl?.kind === 'host-url') {
     const localCreateFile = isLocalDomainFilePathCandidate(trimmed) ? createFile : []
     return toOptions([hostUrl, ...localCreateFile, ...existingFiles], actionLimit)
+  }
+  if (namesLine && existingFiles.length > 0) {
+    // `max(1,2)` may be a call, so only a file that the text really names comes before the search.
+    const namedFiles = existingFiles.filter((file) => isFileNamedBy(target.pathQuery, file))
+    const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
+    return toOptions(
+      [...namedFiles.slice(0, Math.max(actionLimit - 1, 1)), search, ...otherFiles],
+      actionLimit
+    )
   }
   if (pathError || !newFile) {
     // Incomplete paths such as src/ still match files; preserve those rows through validation errors.

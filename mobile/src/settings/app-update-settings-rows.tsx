@@ -23,7 +23,7 @@ function checkRowValue(
     return t('settings.appUpdateSettingsRows.checkFailed', "Couldn't check")
   }
   if (lastCheckedAt === null) {
-    return t('settings.appUpdateSettingsRows.neverChecked', 'Never')
+    return t('settings.appUpdateSettingsRows.neverChecked', 'Never checked')
   }
   const delta = now - lastCheckedAt
   if (delta < 60_000) {

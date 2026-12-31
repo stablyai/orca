@@ -10,7 +10,7 @@ export const CONNECTOR_LINKS_OFF = 'links_off'
 export const CONNECTOR_LINK_SOURCES = ['slack', 'github', 'linear', 'discord', 'teams'] as const
 export type ConnectorLinkSource = (typeof CONNECTOR_LINK_SOURCES)[number]
 
-export const ConnectorLinkSchema = lazyZodSchema(() =>
+const ConnectorLinkSchema = lazyZodSchema(() =>
   z.object({
     source: z.enum(CONNECTOR_LINK_SOURCES),
     // 'github.com' for GitHub, whose people are not in a workspace.
