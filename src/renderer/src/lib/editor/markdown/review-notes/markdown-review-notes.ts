@@ -173,7 +173,8 @@ function formatMarkdownReviewNoteDetails(note: MarkdownReviewNote, content: stri
     : getMarkdownReviewExcerpt(content, note)
   const parts = [
     getDiffCommentLineLabel(note),
-    excerpt ? `Excerpt:\n${excerpt}` : null,
+    // The empty line ends the quote; without it Markdown pulls the comment in.
+    excerpt ? `Excerpt:\n${excerpt}\n` : null,
     `User comment: "${escapeMarkdownReviewNoteBody(note.body)}"`
   ]
   return parts.filter((part): part is string => part !== null).join('\n')

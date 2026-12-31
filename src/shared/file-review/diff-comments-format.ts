@@ -23,13 +23,28 @@ export function formatDiffComment(c: DiffComment): string {
     `File: ${c.filePath}`,
     ...(isMarkdownComment(c) ? ['Source: markdown'] : []),
     locationLabel,
-    ...(excerpt ? [`Excerpt:\n${quoteMarkdownNoteExcerpt(excerpt)}`] : []),
+    ...(excerpt
+      ? [
+          'Excerpt:',
+          // The empty line ends the quote; without it Markdown pulls the comment in.
+          isMarkdownComment(c)
+            ? `${quoteMarkdownNoteExcerpt(excerpt)}\n`
+            : fenceCodeExcerpt(excerpt)
+        ]
+      : []),
     `User comment: "${escaped}"`
   ].join('\n')
 }
 
 export function quoteMarkdownNoteExcerpt(text: string): string {
   return `> ${text.replace(/\r\n|\r|\n/g, '\n> ')}`
+}
+
+/** Fenced, or a chat draws code as Markdown: `#` as a heading, tags not at all. */
+function fenceCodeExcerpt(code: string): string {
+  const runs = code.match(/`+/g) ?? []
+  const fence = '`'.repeat(runs.reduce((longest, run) => Math.max(longest, run.length + 1), 3))
+  return `${fence}\n${code}\n${fence}`
 }
 
 export function formatDiffComments(comments: readonly DiffComment[]): string {
