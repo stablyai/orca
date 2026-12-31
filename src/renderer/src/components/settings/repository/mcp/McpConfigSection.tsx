@@ -27,6 +27,7 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
     handleOpen,
     handleCreateStarter
   } = useRepoMcpConfigs(repo)
+  const isFirstRead = loading && configs.length === 0
   return (
     <SettingsGroup
       title={t('auto.components.settings.McpConfigSection.283bebb198', 'MCP configs')}
@@ -79,58 +80,47 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
         </div>
       }
     >
-      {loading && !inspectionUnavailable && visibleConfigs.length === 0 ? (
+      <div
+        data-settings-row=""
+        className="flex items-center justify-between py-3 text-xs text-muted-foreground"
+      >
+        <span role="status">
+          {isFirstRead ? t('common.loading', 'Loading…') : formatMcpConfigSummary(configs, t)}
+        </span>
+        {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+      </div>
+      {visibleConfigs.length === 0 && !isFirstRead ? (
         <div
           data-settings-row=""
-          className="flex items-center gap-2 py-3 text-xs text-muted-foreground"
-          role="status"
+          className="flex items-start gap-2 py-3 text-xs text-muted-foreground"
         >
-          <LoaderCircle className="size-3.5 animate-spin" />
-          <span>{t('common.loading', 'Loading…')}</span>
+          {inspectionUnavailable ? (
+            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+          ) : (
+            <FileCode2 className="mt-0.5 size-3.5 shrink-0" />
+          )}
+          {inspectionUnavailable ? (
+            <span>{inspectionUnavailableMessage}</span>
+          ) : (
+            <span>
+              {t(
+                'auto.components.settings.McpConfigSection.b900cd6282',
+                'No MCP config found. Add an empty workspace config when you want this repo to define its own MCP servers.'
+              )}
+            </span>
+          )}
         </div>
       ) : (
-        <>
-          <div
-            data-settings-row=""
-            className="flex items-center justify-between py-3 text-xs text-muted-foreground"
-          >
-            <span>{formatMcpConfigSummary(configs, t)}</span>
-            {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-          </div>
-          {visibleConfigs.length === 0 ? (
-            <div
-              data-settings-row=""
-              className="flex items-start gap-2 py-3 text-xs text-muted-foreground"
-            >
-              {inspectionUnavailable ? (
-                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-              ) : (
-                <FileCode2 className="mt-0.5 size-3.5 shrink-0" />
-              )}
-              {inspectionUnavailable ? (
-                <span>{inspectionUnavailableMessage}</span>
-              ) : (
-                <span>
-                  {t(
-                    'auto.components.settings.McpConfigSection.b900cd6282',
-                    'No MCP config found. Add an empty workspace config when you want this repo to define its own MCP servers.'
-                  )}
-                </span>
-              )}
-            </div>
-          ) : (
-            visibleConfigs.map((config) => (
-              <McpConfigFileRow
-                key={config.candidate.relativePath}
-                config={config}
-                onOpen={handleOpen}
-              />
-            ))
-          )}
-
-          {!inspectionUnavailable ? <McpMissingConfigList missingConfigs={missingConfigs} /> : null}
-        </>
+        visibleConfigs.map((config) => (
+          <McpConfigFileRow
+            key={config.candidate.relativePath}
+            config={config}
+            onOpen={handleOpen}
+          />
+        ))
       )}
+
+      {!inspectionUnavailable ? <McpMissingConfigList missingConfigs={missingConfigs} /> : null}
     </SettingsGroup>
   )
 }
