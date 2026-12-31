@@ -21,6 +21,7 @@ export type ActivityBotFilterAuthority = {
   authoritativePlaces: ReadonlySet<string>
   authoritativeBotKeys: ReadonlySet<string>
   pairedHostByInstallation: ReadonlyMap<string, string>
+  computerPlaces: ReadonlyMap<string, string>
 }
 
 function decode(raw: string | null): readonly string[] {
@@ -185,13 +186,28 @@ function botKeyIsStale(key: string, authority: ActivityBotFilterAuthority): bool
   return authority.authoritativePlaces.has(place) && !authority.authoritativeBotKeys.has(key)
 }
 
+function migrateBotKey(key: string, authority: ActivityBotFilterAuthority): string {
+  const marker = key.indexOf(BOT_KEY_MARKER)
+  if (marker <= 0) {
+    return key
+  }
+  const place = authority.computerPlaces.get(key.slice(0, marker))
+  return place === undefined ? key : `${place}${key.slice(marker)}`
+}
+
 /** Drops selected keys only when authority proves a removed computer or a deleted bot. */
 export function pruneActivityBotFilter(authority: ActivityBotFilterAuthority): boolean {
   if (!hydrated || keys.length === 0) {
     return false
   }
-  const next = keys.filter((key) => !botKeyIsStale(key, authority))
-  if (next.length === keys.length) {
+  const next = [
+    ...new Set(
+      keys
+        .map((key) => migrateBotKey(key, authority))
+        .filter((key) => !botKeyIsStale(key, authority))
+    )
+  ]
+  if (sameKeys(next, keys)) {
     return false
   }
   setKeys(next)

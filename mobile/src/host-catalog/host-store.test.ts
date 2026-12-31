@@ -215,4 +215,34 @@ describe('host-store cold-start catalog loading', () => {
     expect(codePaired.authoritative).toBe(true)
     expect(codePaired.catalog.map(({ id }) => id)).toEqual(['host-code'])
   })
+
+  it('keeps a partially parsed host catalog non-authoritative while preserving salvage', async () => {
+    await writeStoredHostProfiles([
+      {
+        id: 'host-valid',
+        name: 'Valid Mac',
+        endpoint: 'ws://10.0.0.3:6768',
+        publicKeyB64: 'pk3',
+        lastConnected: 20
+      }
+    ])
+    const raw: unknown = JSON.parse(storage.get(STORED_HOST_PROFILES_STORAGE_KEY) ?? 'null')
+    expect(Array.isArray(raw)).toBe(true)
+    if (!Array.isArray(raw)) {
+      return
+    }
+    raw.push({
+      id: 'host-invalid',
+      name: 'Broken Mac',
+      endpoint: 'ws://10.0.0.4:6768',
+      publicKeyB64: 'pk4',
+      lastConnected: null
+    })
+    storage.set(STORED_HOST_PROFILES_STORAGE_KEY, JSON.stringify(raw))
+    dropSharedHostListLoad()
+    const partial = await loadHostCatalogWithAuthority()
+    expect(partial.catalog.map(({ id }) => id)).toEqual(['host-valid'])
+    expect(partial.authoritative).toBe(false)
+    await expect(loadHostCatalog()).resolves.toHaveLength(1)
+  })
 })

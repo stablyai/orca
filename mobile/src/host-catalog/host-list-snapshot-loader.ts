@@ -9,7 +9,7 @@ import { seedHostInstallations } from '../host-descriptors/direct-pairing-instal
 import { joinHostCatalogCredentials } from './host-catalog-credential-join'
 import type { HostListSnapshot } from './host-list-load-sharing'
 import {
-  parseStoredHostProfiles,
+  parseStoredHostProfilesWithCompleteness,
   STORED_HOST_PROFILES_STORAGE_KEY,
   withoutOtherSignInsWithAuthority
 } from './host-metadata-store'
@@ -68,11 +68,12 @@ export async function loadHostListSnapshotData(args: {
     STORED_HOST_PROFILES_STORAGE_KEY,
     MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY
   ])
-  const storedHosts = parseStoredHostProfiles(rawHosts)
+  const parsedHosts = parseStoredHostProfilesWithCompleteness(rawHosts)
   const overlays = parseMobileRelayHostOverlays(rawOverlays) ?? []
-  if (!storedHosts) {
+  if (!parsedHosts) {
     return { catalog: [], profiles: [], catalogAuthoritative: false }
   }
+  const storedHosts = parsedHosts.hosts
   seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
     overlays,
@@ -90,7 +91,11 @@ export async function loadHostListSnapshotData(args: {
   const storedFilter = await withoutOtherSignInsWithAuthority(storedHosts)
   const hosts = storedFilter.hosts
   if (hosts.length === 0) {
-    return { catalog: [], profiles: [], catalogAuthoritative: storedFilter.authoritative }
+    return {
+      catalog: [],
+      profiles: [],
+      catalogAuthoritative: parsedHosts.complete && storedFilter.authoritative
+    }
   }
   // Overlap device-key and relay-bundle warm-ups with token reads so supervisor start hits the cache immediately.
   const deviceKeyWarmups = new Map(
@@ -126,6 +131,7 @@ export async function loadHostListSnapshotData(args: {
   return {
     catalog: catalogFilter.hosts,
     profiles: catalogFilter.hosts.flatMap(({ profile }) => profile ?? []),
-    catalogAuthoritative: storedFilter.authoritative && catalogFilter.authoritative
+    catalogAuthoritative:
+      parsedHosts.complete && storedFilter.authoritative && catalogFilter.authoritative
   }
 }

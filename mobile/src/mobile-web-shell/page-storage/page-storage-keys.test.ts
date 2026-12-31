@@ -118,6 +118,18 @@ describe('persisted browser view mode storage key', () => {
   })
 })
 
+describe('persisted Activity bot filter storage key', () => {
+  const key = 'orca:activityBotFilter:v1'
+
+  it('allows Home to read/write it only when negotiated', () => {
+    expect(isPageStorageKey(key)).toBe(true)
+    expect(pageStorageKeysForRoute('host-1', '/')).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host-1', '/')).toBe(true)
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, [key])).toBe(true)
+  })
+})
+
 describe('what init may carry', () => {
   it('keeps an ordinary value and names the oversized value it drops', () => {
     const held = {

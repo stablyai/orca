@@ -77,6 +77,9 @@ export function useHomeActivityBotFilter(props: {
     [botRows, selectedKeys]
   )
   const choosable = scopedBots.length > 0 || selectedKeys.length > 0
+  if (open && !choosable) {
+    setOpen(false)
+  }
   if (!choosable) {
     return { trigger: null, picker: null }
   }

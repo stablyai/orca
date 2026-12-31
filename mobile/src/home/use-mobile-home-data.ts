@@ -132,18 +132,23 @@ function usePruneActivityBotFilter(input: {
   const authority = useMemo((): ActivityBotFilterAuthority => {
     const authoritativePlaces = new Set<string>()
     const authoritativeBotKeys = new Set<string>()
+    const computerPlaces = new Map<string, string>()
     for (const entry of bots.computers) {
+      const place = placeKey(entry)
+      if (place !== entry.key) {
+        computerPlaces.set(entry.key, place)
+      }
       if (
         entry.mode !== 'live' ||
         entry.readFailed === true ||
         entry.answer.kind !== 'bots' ||
+        entry.answer.incomplete === true ||
         !entry.answer.enabled ||
         hostStates[entry.pairedHostId] !== 'connected' ||
         unreachableHosts.has(entry.pairedHostId)
       ) {
         continue
       }
-      const place = placeKey(entry)
       authoritativePlaces.add(place)
       for (const bot of entry.answer.bots) {
         authoritativeBotKeys.add(`${place}\nbot:${bot.id}`)
@@ -154,7 +159,8 @@ function usePruneActivityBotFilter(input: {
       pairedHostIds,
       authoritativePlaces,
       authoritativeBotKeys,
-      pairedHostByInstallation
+      pairedHostByInstallation,
+      computerPlaces
     }
   }, [
     hostCatalogAuthoritative,

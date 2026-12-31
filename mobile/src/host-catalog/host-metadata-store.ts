@@ -88,24 +88,42 @@ export function toStoredHostProfile(host: HostProfile): StoredHostProfile {
   }
 }
 
-export function parseStoredHostProfiles(raw: string | null): StoredHostProfile[] | null {
+type ParsedStoredHostProfiles = {
+  hosts: StoredHostProfile[]
+  complete: boolean
+}
+
+export function parseStoredHostProfilesWithCompleteness(
+  raw: string | null
+): ParsedStoredHostProfiles | null {
   if (!raw) {
-    return []
+    return { hosts: [], complete: true }
   }
   try {
     const parsed = JSON.parse(raw) as unknown
     if (!Array.isArray(parsed)) {
       return null
     }
-    return parsed.flatMap((item) => {
+    let complete = true
+    const hosts = parsed.flatMap((item) => {
       // Why: pre-v0.0.3 records embedded secrets; users re-pair instead of migrating them.
       if (item && typeof item === 'object' && 'deviceToken' in item) {
+        complete = false
         return []
       }
       const result = StoredHostProfileSchema.safeParse(item)
-      return result.success ? [classifyLegacyHostName(result.data)] : []
+      if (!result.success) {
+        complete = false
+        return []
+      }
+      return [classifyLegacyHostName(result.data)]
     })
+    return { hosts, complete }
   } catch {
     return null
   }
+}
+
+export function parseStoredHostProfiles(raw: string | null): StoredHostProfile[] | null {
+  return parseStoredHostProfilesWithCompleteness(raw)?.hosts ?? null
 }

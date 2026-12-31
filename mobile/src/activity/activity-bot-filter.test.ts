@@ -82,6 +82,7 @@ function authority(
     authoritativePlaces: new Set([`${HOST_ONE}\nlocal`, `${HOST_TWO}\nlocal`]),
     authoritativeBotKeys: new Set([ALPHA, BETA]),
     pairedHostByInstallation: new Map(),
+    computerPlaces: new Map(),
     ...overrides
   }
 }
@@ -166,6 +167,27 @@ describe('Activity bot filter store', () => {
     await flush()
     expect(latest).toEqual([ALPHA])
     expect(asyncStorage.setItem).toHaveBeenCalledWith(STORAGE_KEY, JSON.stringify([ALPHA]))
+  })
+
+  it('remaps a saved relayed key when its computer gains an installation id', async () => {
+    const route = `${HOST_ONE}\nrelay-host`
+    const oldKey = `${route}\nbot:alpha`
+    const newKey = 'install:inst-1\nbot:alpha'
+    await mountLoaded([oldKey])
+    await act(async () => {
+      pruneActivityBotFilter(
+        authority({
+          pairedHostIds: new Set([HOST_ONE]),
+          authoritativePlaces: new Set(['install:inst-1']),
+          authoritativeBotKeys: new Set([newKey]),
+          pairedHostByInstallation: new Map([['inst-1', HOST_ONE]]),
+          computerPlaces: new Map([[route, 'install:inst-1']])
+        })
+      )
+    })
+    await flush()
+    expect(latest).toEqual([newKey])
+    expect(asyncStorage.setItem).toHaveBeenCalledWith(STORAGE_KEY, JSON.stringify([newKey]))
   })
 
   it('keeps selections while the host catalog or bot list is not authoritative', async () => {
