@@ -184,7 +184,11 @@ export class TelegramBridge {
         { ...buildTelegramStartInput(routed, text, images), sentBefore },
         routed.isNewThread
       )
-      if (res.outcome !== 'accepted') {
+      // The chat has them, or was cleared after them; a command it refused leaves them for the next message.
+      if (res.outcome === 'accepted' && (!res.answered || res.cleared)) {
+        this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
+      }
+      if (res.outcome !== 'accepted' || res.answered) {
         if (slot) {
           await this.turnUi.finishSlot(externalId, slot)
         }
@@ -208,7 +212,6 @@ export class TelegramBridge {
         }
         return
       }
-      this.deps.stateStore.forgetPostsBefore(telegramBotId, target.chatId, msgId)
       this.ackReactions.setConversation(telegramBotId, deliveryId, externalId)
       if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
         slot ??= await openSlot()
