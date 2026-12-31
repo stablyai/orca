@@ -194,8 +194,7 @@ it('keeps no callback for a continuation whose start failed', async () => {
 const cutOf = (r: QueuedMessageTestRig) => r.journal().reads.orcaStopCut()
 const go = (r: QueuedMessageTestRig, id: string) =>
   r.host.restartResume.continueInterrupted(SESSION, id)
-const isErr = isStructuredAgentSessionStartFailureRow
-const subKey = agentJournalSubmissionKey
+const [isErr, subKey] = [isStructuredAgentSessionStartFailureRow, agentJournalSubmissionKey]
 
 async function failedContinueChat() {
   const { current, cut } = await interruptedChat()
@@ -222,13 +221,11 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   await eventually(async () => expect(await rowTexts(current)).toContain(okText))
   expect(await cutOf(current)).toBeNull()
   rig?.dispose()
-
   const s = await failedContinueChat()
   expect(await cutOf(s.current)).toEqual(s.cut)
   await s.current.workingSend()
   expect(await cutOf(s.current)).toBeNull()
   rig?.dispose()
-
   const u = await interruptedChat()
   u.current.dispatch.mockResolvedValueOnce({ state: 'unknown', reason: 'the reply was lost' })
   await go(u.current, u.cut.turnItemId)
@@ -238,28 +235,26 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   })
   expect(await cutOf(u.current)).toBeNull()
 
+  type JI = AgentJournalRenderItem
+  type JS = AgentJournalSubmission
   const draw = nativeChatRowsInDrawOrder
   const empty: never[] = []
-  const join = (
-    items: readonly AgentJournalRenderItem[],
-    subs: readonly AgentJournalSubmission[]
-  ) => {
+  const join = (items: readonly JI[], subs: readonly JS[]) => {
     const ms = stripNoiseMessages(projectStructuredAgentSessionMessages(items, empty, subs))
     const m = nativeChatTurnMembership(ms, { items, submissions: subs })
-    return withJoinedRestartRows({
-      messages: draw(ms, m.drawOrder),
-      turnKeys: draw(m.turnKeys, m.drawOrder)
-    }).messages
+    const o = { messages: draw(ms, m.drawOrder), turnKeys: draw(m.turnKeys, m.drawOrder) }
+    return withJoinedRestartRows(o).messages
   }
   const ec = (ms: readonly { id: string }[]) => ms.filter((m) => isErr(m.id)).length
   const has = (ms: ReturnType<typeof join>, t: string) =>
     ms.some((m) => m.blocks.some((b) => isTextBlock(b) && b.text === t))
   const stopOf = (ms: ReturnType<typeof join>) =>
     ms.find((m) => m.blocks.some((b) => isTextBlock(b) && b.orcaStop))?.blocks.find(isTextBlock)
+  const rfOf = (ms: ReturnType<typeof join>) => stopOf(ms) && joinedRestartFailure(stopOf(ms)!)
 
   // 1) Real post-#95610 pair folds into one stop card with fact-only Details and re-enabled Continue.
   const msgs1 = join(snap.items, snap.submissions)
-  const rf = stopOf(msgs1) ? joinedRestartFailure(stopOf(msgs1)!) : undefined
+  const rf = rfOf(msgs1)
   expect([Boolean(rf), ec(msgs1)]).toEqual([true, 0])
   const copy = AGENT_SESSION_START_NOTICE_COPY
   const fmt = (id: keyof typeof copy, v?: Record<string, string | number>) =>
@@ -293,27 +288,23 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   const hostItem = snap.items.find((i) => i.itemId === subKey(hostSub.clientMessageId))!
   const realErr = snap.items[startIdx]!
   const s0Seq = baseI.at(-1)!.sequence
-  const at = (i: AgentJournalRenderItem, itemId: string, d: number, body = i.body) =>
+  const at = (i: JI, itemId: string, d: number, body = i.body) =>
     Object.assign({}, i, { itemId, sequence: s0Seq + d, observedAt: s0Seq + d, body })
   const ci = (id: string, d: number) => at(hostItem, subKey(id), d)
-  const cs = (id: string, o?: Partial<AgentJournalSubmission>) =>
+  const cs = (id: string, o?: Partial<JS>) =>
     Object.assign({}, hostSub, { clientMessageId: id, payloadFingerprint: `fp-${id}` }, o)
   const er = (k: string, d: number, fact?: Parameters<typeof agentSessionFailureWords>[0]) => {
     const id = agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity(k))
     const w = fact && agentSessionFailureWords(fact, { agentName: 'Claude', surface: 'row' })
     return at(realErr, id, d, w ? { kind: 'status', tone: 'error', ...w } : realErr.body)
   }
-  const nr = (id: string, text: string, d: number, tone?: 'error') => {
-    const b = { kind: 'status' as const, text, ...(tone && { tone }) }
-    return at(realErr, `orca:restart-continuation:s:${id}`, d, b)
-  }
-  const run = (xs: AgentJournalRenderItem[], ss: AgentJournalSubmission[], p = baseI) =>
-    join([...p, ...xs], [...baseS, ...ss])
+  const nr = (id: string, text: string, d: number, tone?: 'error') =>
+    at(realErr, `orca:restart-continuation:s:${id}`, d, { kind: 'status', text, tone })
+  const rn = (id: string, d: number, text = ref) => nr(id, text, d, 'error')
+  const run = (xs: JI[], ss: JS[], p = baseI) => join([...p, ...xs], [...baseS, ...ss])
 
   // 3) Attribution, separate refusal, same-window triple, and same-stop A->B->B regressions.
-  const badStop = baseI.map((it, i) =>
-    i === stopIdx ? { ...it, turnScope: { kind: 'unknown' as const } } : it
-  )
+  const badStop = baseI.with(stopIdx, { ...baseI[stopIdx]!, turnScope: { kind: 'unknown' } })
   const [ns, hs] = [{ kind: 'notSignedIn' as const }, { kind: 'hostStopped' as const }]
   const ref = AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE
   const nc = AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE
@@ -327,44 +318,45 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   expect(ec(run([ci('c2', 1), er('g3', 2)], [cs('c2', { origin: undefined })]))).toBe(1)
   expect(ec(run([ci('c3', 1), er('c3', 2)], [cs('c3')], badStop))).toBe(1)
   expect(ec(run([ci('s', 1), er('g-s', 2, ns)], [cs('s', { rejection: ns })]))).toBe(1)
-  const rA = run([nr('a', ref, 1, 'error'), ci('b', 2), er('g-b', 3)], [cs('b')])
-  const rB = run(
-    [ci('b', 1), er('g-b', 2), ci('c', 3), nr('c', ref, 4, 'error')],
-    [cs('b'), cs('c')]
-  )
-  expect([has(rA, ref), has(rB, ref)]).toEqual([true, true])
-  for (const [nt, first] of [
-    [ref, false],
-    [nc, false],
-    [ref, true]
+  const rA = run([rn('a', 1), ci('b', 2), er('g-b', 3)], [cs('b')])
+  const rB = run([ci('b', 1), er('g-b', 2), ci('c', 3), rn('c', 4)], [cs('b'), cs('c')])
+  const refSub = cs('r1', { rejection: refusal.rejection })
+  const pend = cs('r2', { dispatchState: 'pending', resolvedAt: null, rejection: undefined })
+  const rPend = run([ci('r1', 1), rn('r1', 2), ci('r2', 3)], [refSub, pend])
+  const rFail = run([ci('r1', 1), rn('r1', 2), ci('r2', 3), er('g-r2', 4)], [refSub, cs('r2')])
+  const rC = [has(rA, ref), has(rB, ref), has(rPend, ref), has(rFail, ref), ec(rFail)]
+  expect(rC).toEqual([true, true, true, true, 1])
+  expect([rfOf(rPend), rfOf(rFail)]).toEqual([undefined, undefined])
+  for (const [nt, seq] of [
+    [ref, [er('g-t', 2), rn('n', 3)]],
+    [nc, [er('g-t', 2), rn('n', 3, nc)]],
+    [ref, [rn('n', 2), er('g-t', 3)]]
   ] as const) {
-    const seq = first
-      ? [nr('n', nt, 2, 'error'), er('g-t', 3)]
-      : [er('g-t', 2), nr('n', nt, 3, 'error')]
     const m = run([ci('t', 1), ...seq], [cs('t')])
     expect([ec(m), has(m, nt)]).toEqual([0, false])
   }
   // Same-stop A (auto fail) -> B (manual fail) -> B (manual accept) with distinct fingerprints (fails on 6196bfdc).
   const [aErr, bErr] = [er('g-a', 2), er('g-b1', 4, hs)]
   const abI = [ci('a', 1), aErr, ci('b1', 3), bErr]
-  const subAt = (id: string, fp: string, t: number, o?: Partial<AgentJournalSubmission>) =>
+  const subAt = (id: string, fp: string, t: number, o?: Partial<JS>) =>
     cs(id, { payloadFingerprint: fp, submittedAt: t, resolvedAt: t + 1, ...o })
   const aSub = subAt('a', 'fp-a', 10)
   const b1Sub = subAt('b1', 'fp-b', 20, { rejection: hs })
   const okSub = subAt('b2', 'fp-b', 30, { dispatchState: 'accepted', handedOverAt: 30 })
-  const rep = (xs: AgentJournalRenderItem[], ss: AgentJournalSubmission[]) => {
+  const rep = (xs: JI[], ss: JS[]) => {
     const s = structuredAgentSessionReplacedStartFailureRowIds([...baseI, ...xs], [...baseS, ...ss])
     return [s.has(aErr.itemId), s.has(bErr.itemId)]
   }
   const mRetry = run(abI, [aSub, b1Sub])
-  expect([ec(mRetry), joinedRestartFailure(stopOf(mRetry)!)?.kind]).toEqual([0, 'hostStopped'])
-  expect(rep(abI, [aSub, b1Sub])).toEqual([true, false])
+  const retryRes = [ec(mRetry), rfOf(mRetry)?.kind, ...rep(abI, [aSub, b1Sub])]
+  expect(retryRes).toEqual([0, 'hostStopped', true, false])
+  const leg = run([ci('a', 1), aErr, rn('a', 2), ci('b1', 3), bErr], [aSub, b1Sub])
+  expect([ec(leg), has(leg, ref), rfOf(leg)?.kind]).toEqual([0, false, 'hostStopped'])
   const abbI = [...abI, ci('b2', 5), nr('ok', okText, 6)]
   const abbS = [aSub, b1Sub, okSub]
   const mOk = run(abbI, abbS)
-  const okStop = stopOf(mOk)!
-  expect([ec(mOk), has(mOk, okText), isContinuedStop(okStop)]).toEqual([0, false, true])
-  expect([joinedRestartFailure(okStop), ...rep(abbI, abbS)]).toEqual([undefined, true, true])
+  expect([ec(mOk), has(mOk, okText), isContinuedStop(stopOf(mOk)!)]).toEqual([0, false, true])
+  expect([rfOf(mOk), ...rep(abbI, abbS)]).toEqual([undefined, true, true])
   // Separate client refusals, ambiguous attempts, post-work boundary, successful note, usage-limit isolation.
   const cSub = (id: string, dispatchState?: 'accepted') =>
     cs(id, { origin: 'client', ...(dispatchState && { dispatchState }) })
@@ -372,7 +364,7 @@ it('keeps the SQL Orca-stop cut open after a failed Continue start, closes on re
   const ambI = [ci('am', 1), er('ga1', 2), er('ga2', 3), ci('am2', 4)]
   const amb = run(ambI, [cs('am'), cs('am2', { dispatchState: 'accepted' })])
   const wrk = run([ci('a', 1), aErr, um('u', 3), ci('b2', 4)], [aSub, cSub('u', 'accepted'), okSub])
-  expect([ec(cli), ec(amb), Boolean(joinedRestartFailure(stopOf(wrk)!))]).toEqual([2, 2, true])
+  expect([ec(cli), ec(amb), Boolean(rfOf(wrk))]).toEqual([2, 2, true])
   expect(isContinuedStop(stopOf(run([nr('ok', okText, 1)], []))!)).toBe(true)
   expect(latestNativeChatUsageLimitCut([...baseI, ci('u', 1)], [...baseS, cs('u')])).toBeNull()
 })

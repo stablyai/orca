@@ -190,15 +190,13 @@ function trackRestartAttemptItem(
 ): void {
   const commit = (clearStop = false, supersede = false) => {
     const a = state.attempt
-    if (a && !a.ambiguous) {
+    if (a && !a.ambiguous && a.failureId !== undefined) {
       if (supersede) {
-        const s = (state.superseded ??= new Set())
-        for (const id of [a.itemId, a.failureId, a.noteId]) {
-          if (id) {
-            s.add(id)
-          }
+        const s = (state.superseded ??= new Set()).add(a.itemId).add(a.failureId)
+        if (a.noteId !== undefined) {
+          s.add(a.noteId)
         }
-      } else if (a.failureId !== undefined && !replaced.has(a.failureId)) {
+      } else if (!replaced.has(a.failureId)) {
         const m = (state.matches ??= new Map()).set(a.failureId, a.itemId)
         if (a.noteId !== undefined) {
           m.set(a.noteId, a.itemId)
