@@ -120,6 +120,8 @@ If the phone has a stale host entry, remove it from the app and pair again.
 2. Tap **Sign in to Tailscale**, authorize **orca-mobile** on the same tailnet, then return to Orca. If your organization requires device approval, wait for an administrator to approve it.
 3. On the computer, open **Settings → Mobile**, choose the Tailscale address and scan the pairing QR code. A computer already paired at that address needs no new scan. A LAN-only pairing needs a Tailscale address to work away from home without Relay.
 
+The phone offers setup even if a paired computer supplied Home. If a cached Settings page lacks the Tailscale row, the phone uses its built-in Settings menu. You can open it offline without updating the computer or pairing again. Newer pages show the phone’s status and open the same native controls.
+
 Orca reconnects when opened. **Disconnect** pauses automatic connection and keeps the node identity. Skip setup or disconnect to keep using the system Tailscale client.
 
 For a paired computer that uses another VPN, go to **Settings → Tailscale → Use system network** and turn on its switch. Both direct connections and diagnostics for that computer will follow the phone’s routes. The choice follows the paired computer’s key across address changes. A failed connection never switches networks on its own.
@@ -364,7 +366,9 @@ Read on every request, so behaviour can be flipped mid-session without a restart
 
 ### Two kinds of screen
 
-Pairing, Home and Settings are **native** screens, built into the app. Almost everything about one computer (`app/h/[hostId]/…`: the workspace list, sessions, files, tasks) is a **page**: web code that the paired computer serves, so it updates with the desktop app instead of the app store.
+Pairing and Tailscale controls are **native** screens built into the app. Home and Settings have built-in screens too, but a signed **page** from a paired computer can draw them. On phones with Tailscale, the Settings menu uses a page only when it has the optional `tailscaleSettings` grant. The phone sends that page the current status in `tailscaleState` and handles setup and connection changes itself.
+
+A paired computer also serves the pages for its workspace list, sessions, files and tasks (`app/h/[hostId]/…`). They update with the desktop app.
 
 `src/mobile-web-shell/` is the native frame around a page. It downloads the page from the computer, keeps copies on the phone, shows it in a WebView (`modules/orca-mobile-web-shell/`) and passes messages between the two. The desktop side is [`mobile-web-bundle.ts`](../src/main/runtime/rpc/methods/mobile-delivery/mobile-web-bundle.ts), which serves what `pnpm build:mobile-web` built.
 

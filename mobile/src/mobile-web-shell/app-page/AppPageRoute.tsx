@@ -20,9 +20,16 @@ export function AppPageRoute(props: {
   pathname: string
   params?: Record<string, string>
   builtIn: ComponentType
+  requiredGrant?: string
 }) {
-  const { pathname, builtIn: BuiltIn } = props
-  const [page, setPage] = useState(() => appPageShownFor(pathname))
+  const { pathname, builtIn: BuiltIn, requiredGrant } = props
+  const [page, setPage] = useState(() => {
+    const candidate = appPageShownFor(pathname)
+    // An older page can still draw Home and the other settings screens.
+    return requiredGrant === undefined || candidate?.routeGrants.includes(requiredGrant)
+      ? candidate
+      : null
+  })
   const [cover, setCover] = useState<'shown' | 'painted' | 'leaving' | 'gone'>('shown')
   useEffect(() => {
     if (cover === 'shown' || cover === 'gone') {

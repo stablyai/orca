@@ -12,7 +12,8 @@ import {
   hasTailscale
 } from './tailscale'
 import { TailscaleComputerRoutes } from './TailscaleComputerRoutes'
-import { tailscaleLabel, useTailscale } from './use-tailscale'
+import { tailscaleLabel } from './tailscale-state'
+import { useTailscale } from './use-tailscale'
 
 export default function TailscaleScreen() {
   const t = useMobileTranslation()

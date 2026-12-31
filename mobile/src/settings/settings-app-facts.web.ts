@@ -5,6 +5,7 @@ export function useSettingsAppFacts(): SettingsAppFacts {
   const settings = useAppSettings()
   const account = settings?.account
   return {
+    tailscaleState: settings?.tailscaleState,
     account: account
       ? {
           methods: [],

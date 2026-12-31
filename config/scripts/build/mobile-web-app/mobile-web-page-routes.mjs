@@ -40,8 +40,12 @@ export const MOBILE_WEB_APP_PAGE_ROUTES = [
     ]
   },
   // Troubleshooting, pairing and sign-in stay the app's own: they must work when no page does.
+  {
+    pathname: '/settings',
+    grants: APP_GRANTS,
+    optionalGrants: ['native.link.open', 'tailscaleSettings']
+  },
   ...[
-    '/settings',
     '/appearance-settings',
     '/browser-settings',
     '/native-chat-settings',

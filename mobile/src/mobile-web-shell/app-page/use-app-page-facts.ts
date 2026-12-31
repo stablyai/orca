@@ -79,7 +79,8 @@ function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
 /** What an app page draws from the app, and how to read the paired list again. */
 export function useAppPageFacts(
   focused: boolean,
-  launchTap: { readonly x: number; readonly y: number } | null
+  launchTap: { readonly x: number; readonly y: number } | null,
+  showTailscale: boolean
 ): {
   facts: BridgeAppFacts
   rereadComputers: () => Promise<BridgeAppComputer[] | null>
@@ -128,7 +129,7 @@ export function useAppPageFacts(
   }, [reread, signInKey])
   useEffect(() => connections.subscribeAllHosts(connectionsMoved), [connections])
 
-  const settings = useAppSettingsFacts()
+  const settings = useAppSettingsFacts(showTailscale)
   const sent = useSentWorkspaces()
   const putAside = useLatestThreadPutAside()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version

@@ -9,10 +9,11 @@ import SettingsMenuScreen from '../settings-menu-screen'
 export default function SettingsHomeScreen() {
   const router = useRouteHandoff()
   const t = useMobileTranslation()
-  const { account, version, updateAvailable } = useSettingsAppFacts()
+  const { account, version, updateAvailable, tailscaleState } = useSettingsAppFacts()
   return (
     <SettingsMenuScreen
       push={(route) => router.push(route)}
+      tailscaleState={tailscaleState}
       accountItem={accountSettingsItem(account, (route) => router.push(route), t)}
       openExternal={openExternalLink}
       aboutValue={

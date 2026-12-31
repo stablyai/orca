@@ -6,6 +6,7 @@ import { buildIsAtFault } from '../mobile-web-shell/app-page/use-page-recovery'
 import { useAppNotifications } from '../mobile-web-shell/app-page/use-app-notifications'
 import { HOME_TAB_ROUTE_PARAM } from '../mobile-web-shell/bridge/app-page/page-home-tab'
 import { currentHomeTab, takeLaunchHomeTab } from '../navigation/restore/launch-place-session'
+import { TailscaleSetupPrompt } from '../tailscale/TailscaleSetupPrompt'
 import { launchPlaceReopened } from '../navigation/restore/launch-reopened'
 import {
   HOME_PAGE_ENABLED,
@@ -87,27 +88,33 @@ export function HomeRoute() {
       askHomePageToDraw(inView && !unpaired)
     }
   }, [inView, unpaired])
-  if (home.by === 'app' || unpaired) {
-    return <BuiltInHome />
-  }
   if (home.by === 'deciding') {
     return <View />
   }
   return (
-    <PageHome
-      shown={home}
-      hostIds={hostIds ?? []}
-      onSwapped={(next) => setHome({ by: 'page', ...next })}
-      onFailed={(reason) => {
-        console.warn('[home] the page could not draw Home; showing the built-in one', { reason })
-        if (buildIsAtFault(reason)) {
-          homePageRefused(home.page.buildId)
-        } else {
-          homePageStalled()
-        }
-        setHome({ by: 'app' })
-      }}
-    />
+    <>
+      {home.by === 'app' || unpaired ? (
+        <BuiltInHome />
+      ) : (
+        <PageHome
+          shown={home}
+          hostIds={hostIds ?? []}
+          onSwapped={(next) => setHome({ by: 'page', ...next })}
+          onFailed={(reason) => {
+            console.warn('[home] the page could not draw Home; showing the built-in one', {
+              reason
+            })
+            if (buildIsAtFault(reason)) {
+              homePageRefused(home.page.buildId)
+            } else {
+              homePageStalled()
+            }
+            setHome({ by: 'app' })
+          }}
+        />
+      )}
+      {inView && hostIds !== null ? <TailscaleSetupPrompt paired={hostIds.length > 0} /> : null}
+    </>
   )
 }
 

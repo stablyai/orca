@@ -13,12 +13,15 @@ import {
 } from '../../host-credentials/host-credential-cleanup'
 import { useMobileUiLanguagePreference } from '../../i18n/ui-language-preference'
 import { hasPhoneSpeech } from '../../settings/phone-speech'
+import { useTailscaleState } from '../../tailscale/use-tailscale'
 import { useMobileAppearancePreference } from '../../theme/mobile-appearance'
 import type { BridgeAppSettings } from '../bridge/app-page/bridge-app-settings'
 
 const NOTHING_PENDING: PendingHostCredentialCleanup = { ids: [], storageUnreadable: false }
 
-export function useAppSettingsFacts(): BridgeAppSettings {
+export function useAppSettingsFacts(showTailscale: boolean): BridgeAppSettings {
+  const state = useTailscaleState()
+  const tailscaleState = showTailscale ? state : undefined
   const appearance = useMobileAppearancePreference()
   const language = useMobileUiLanguagePreference()
   const { available, checking, lastCheckedAt } = useAppUpdateState()
@@ -58,12 +61,24 @@ export function useAppSettingsFacts(): BridgeAppSettings {
         available: newVersion
       },
       phoneSpeech: hasPhoneSpeech(),
+      ...(tailscaleState === undefined ? {} : { tailscaleState }),
       ...(known ? { account: { email: signedIn, signedOut } } : {}),
       credentialCleanup: {
         ids: cleanup.ids.slice(0, 64),
         storageUnreadable: cleanup.storageUnreadable
       }
     }),
-    [appearance, checking, cleanup, known, language, lastCheckedAt, newVersion, signedIn, signedOut]
+    [
+      appearance,
+      checking,
+      cleanup,
+      known,
+      language,
+      lastCheckedAt,
+      newVersion,
+      signedIn,
+      signedOut,
+      tailscaleState
+    ]
   )
 }

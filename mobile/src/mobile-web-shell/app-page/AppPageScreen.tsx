@@ -29,6 +29,7 @@ import { useAppPageSession } from './use-app-page-session'
 import { useAppPageVerbs } from './use-app-page-verbs'
 import { usePublishAppPageState } from './use-publish-app-page-state'
 import { serveComputerVerb } from './serve-computer-verb'
+import { BRIDGE_TAILSCALE_SETTINGS_GRANT } from '../bridge/app-page/bridge-app-page-names'
 import { useAppPageFacts } from './use-app-page-facts'
 import { usePageRecovery } from './use-page-recovery'
 import { useLaunchInit } from './use-launch-init'
@@ -100,7 +101,11 @@ export function AppPageScreen({
   // The page stays mounted under a pushed screen, and only the app knows when it is back in view.
   // A launch that reopens a chat mounts Home already covered.
   const focused = useIsFocused()
-  const { facts, rereadComputers } = useAppPageFacts(focused, launchTap)
+  const { facts, rereadComputers } = useAppPageFacts(
+    focused,
+    launchTap,
+    pathname === '/settings' && generation.routeGrants.includes(BRIDGE_TAILSCALE_SETTINGS_GRANT)
+  )
   const storage = useAppPageStorage(pathname)
   const { sessionId, renew } = useAppPageSession(generation.directory, pathname)
   const [backClaimed, setBackClaimed] = useState(false)

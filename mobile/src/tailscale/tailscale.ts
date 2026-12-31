@@ -1,14 +1,14 @@
 import { createListenerSet } from '#shared/collections/listener-set'
 import { isTailscaleEndpoint } from '#shared/remote-runtime/remote-runtime-tailscale-hint'
 import { pairedPeerFingerprint } from '../transport/encryption/paired-peer-fingerprint'
+import type { TailscaleState } from './tailscale-state'
 
 const savedModes = ['ask', 'off', 'on', 'paused', 'pending', 'forgetting'] as const
 type Mode = (typeof savedModes)[number]
 type Action = 'resume' | 'status' | 'login' | 'stop' | 'forget'
-type Status = 'off' | 'connecting' | 'connected' | 'disconnecting' | 'login' | 'approval' | 'error'
 type Snapshot = {
   mode: Mode | 'unavailable'
-  state: Status
+  state: TailscaleState
   ip?: string
   busy?: boolean
   failedAction?: 'stop' | 'forget'
@@ -192,7 +192,7 @@ async function update(action: Action) {
   if (!native) {
     throw new Error('Tailscale unavailable')
   }
-  const result: { state: Status; ip?: string; login?: string } = JSON.parse(
+  const result: { state: TailscaleState; ip?: string; login?: string } = JSON.parse(
     await native.update(action)
   )
   return result
@@ -203,7 +203,7 @@ function cancelPending(): number {
   return ++revision
 }
 
-function publishStatus(mode: 'on' | 'pending', state: Status, ip?: string): void {
+function publishStatus(mode: 'on' | 'pending', state: TailscaleState, ip?: string): void {
   const current = revision
   const nextMode = state === 'connected' ? 'on' : mode
   if (
