@@ -1,56 +1,22 @@
 {
- "atOnce": 6,
- "rule": "rule-node.txt: all cases for 2122211cf572, main for the two that can't write, start times",
+ "atOnce": 2,
+ "rule": "rule-node.txt: #93883, the card",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "H",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "H",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
+   "part": "K",
+   "build": 53055372737,
+   "version": "1.4.329-hourly.202612311600"
   },
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "G",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "G",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "M",
-   "build": 53033639802,
-   "version": "1.4.329-hourly.202612311100"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "T",
-   "build": 53054739826,
-   "version": "1.4.329-hourly.202612311500",
-   "base": 53033639802,
-   "baseVersion": "1.4.329-hourly.202612311100"
+   "part": "5",
+   "build": 53055372737,
+   "version": "1.4.329-hourly.202612311600"
   }
  ]
 }
