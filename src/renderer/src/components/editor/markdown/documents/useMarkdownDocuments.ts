@@ -1,10 +1,11 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
-import { MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE } from '../../../../../../shared/file-listing/markdown-document-listing-limits'
+import {
+  MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE,
+  UNKNOWN_WORKSPACE_PATH_MESSAGE
+} from '../../../../../../shared/file-listing/markdown-document-listing-limits'
 import { useAppStore } from '@/store/index'
-import { readBots } from '@/lib/bot-catalog'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getConnectionIdFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
@@ -158,11 +159,8 @@ export function useMarkdownDocuments(
           }))
           return
         }
-        // The index is optional when opening or saving a Markdown file; a leaving bot's page closes itself.
-        const leaving = readBots().some(
-          (bot) => bot.deleting && folderWorkspaceKey(bot.folderWorkspaceId) === worktreeId
-        )
-        if (!capacityExceeded && !leaving) {
+        // The index is optional when opening or saving a Markdown file.
+        if (!capacityExceeded && errorDetail !== UNKNOWN_WORKSPACE_PATH_MESSAGE) {
           toast.error(
             errorDetail ??
               translate(
