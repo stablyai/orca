@@ -5114,6 +5114,7 @@
     },
     "workerAutoClose": {
       "changeFailed": "Otomatik kapatma değiştirilemedi. Yeniden deneyin.",
+      "keepOpenUnconfirmed": "Orca, çalışanın açık kalacağını doğrulayamadı.",
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",

@@ -124,6 +124,47 @@ export function readPublishedIsWorker(key: string | null): boolean {
   return worker ?? (state !== null && (state.kept || !state.boundTo))
 }
 
+/** Shows the worker as kept at once. When that fails, asks its host what holds and tells the user. */
+export async function requestWorkerKeptOpen(
+  key: string,
+  shown: WorkerAutoCloseState | null,
+  ask: {
+    keep: () => Promise<unknown>
+    read: () => Promise<WorkerAutoCloseState | null>
+    isKnownFailed: (error: unknown) => boolean
+    onFailed: () => void
+    onUnconfirmed: () => void
+  }
+): Promise<void> {
+  const before = readPublishedWorkerAutoClose(key)
+  publishWorkerAutoClose(key, shown)
+  let unchanged = false
+  try {
+    await ask.keep()
+    return
+  } catch (error) {
+    unchanged = ask.isKnownFailed(error)
+  }
+  const isUntouched = () => readPublishedWorkerAutoClose(key) === shown
+  const isKeptSince = () => !isUntouched() && readPublishedWorkerAutoClose(key)?.kept === true
+  if (unchanged && !isKeptSince()) {
+    ask.onFailed()
+  }
+  const answer = await ask.read().catch(() => undefined)
+  if (isKeptSince()) {
+    return
+  }
+  if (!unchanged && (answer === undefined || answer?.kept === false)) {
+    ask.onUnconfirmed()
+  }
+  if (answer !== undefined) {
+    publishWorkerAutoClose(key, answer)
+  } else if (isUntouched()) {
+    // Unchanged, so what the host said before still holds; after a lost answer nobody knows.
+    publishWorkerAutoClose(key, unchanged ? before : null)
+  }
+}
+
 export function subscribeWorkerAutoClose(key: string | null, listener: () => void): () => void {
   if (key === null) {
     return () => {}

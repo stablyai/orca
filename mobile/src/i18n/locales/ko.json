@@ -5185,6 +5185,7 @@
     },
     "workerAutoClose": {
       "changeFailed": "자동 닫기 설정을 변경하지 못했습니다. 다시 시도하세요.",
+      "keepOpenUnconfirmed": "Orca가 워커가 계속 열려 있을지 확인하지 못했습니다.",
       "badge": "워커",
       "badgeTooltip": "오케스트레이션 워커",
       "keepOpen": "열어 두기",

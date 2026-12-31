@@ -5313,6 +5313,7 @@
     },
     "workerAutoClose": {
       "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
+      "keepOpenUnconfirmed": "Orca n’a pas pu confirmer que le worker restera ouvert.",
       "badge": "Worker",
       "badgeTooltip": "Worker d’orchestration",
       "keepOpen": "Garder ouvert",

@@ -28442,6 +28442,7 @@
     "orchestration": {
       "workerAutoClose": {
         "changeFailed": "Не удалось изменить автоматическое закрытие. Повторите попытку.",
+        "keepOpenUnconfirmed": "Orca не удалось подтвердить, что воркер останется открытым.",
         "badgeTooltip": "Воркер оркестрации",
         "keepOpen": "Оставить открытым",
         "badge": "Воркер",
