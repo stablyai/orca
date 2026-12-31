@@ -34,7 +34,7 @@
     },
     "noComputer": {
       "message": "Dort als {{email}} anmelden, dann erscheint der Computer hier.",
-      "useCode": "Er erscheint nicht? Den Code dort unter Einstellungen → Mobilgeräte scannen.",
+      "useCode": "Er erscheint nicht? Den Code dort unter Einstellungen → Mobilgeräte scannen.",
       "title": "Orca auf dem\nComputer öffnen",
       "scan": "Stattdessen QR-Code scannen",
       "waiting": "Warten auf den Computer"

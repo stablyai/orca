@@ -44,7 +44,7 @@ export function AccountNoComputer(props: {
         <Text style={[text.message, styles.message]}>
           {t(
             'account.noComputer.useCode',
-            'Not showing up? Scan the code in Settings → Mobile there.'
+            'Not showing up? Scan the code in Settings\u00a0→\u00a0Mobile there.'
           )}
         </Text>
         <ActivityIndicator

@@ -10853,7 +10853,7 @@
     },
     "noComputer": {
       "message": "Sign in there as {{email}} and it shows up here.",
-      "useCode": "Not showing up? Scan the code in Settings → Mobile there.",
+      "useCode": "Not showing up? Scan the code in Settings → Mobile there.",
       "title": "Open Orca on\nyour computer",
       "scan": "Scan QR code instead",
       "waiting": "Waiting for your computer"

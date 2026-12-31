@@ -34,7 +34,7 @@
     },
     "noComputer": {
       "message": "Inicia sesión allí como {{email}} y tu equipo aparecerá aquí.",
-      "useCode": "¿No aparece? Escanea el código que hay allí en Ajustes → Móvil.",
+      "useCode": "¿No aparece? Escanea el código que hay allí en Ajustes → Móvil.",
       "title": "Abre Orca en\ntu equipo",
       "scan": "Escanear un código QR en su lugar",
       "waiting": "Esperando a tu equipo"
