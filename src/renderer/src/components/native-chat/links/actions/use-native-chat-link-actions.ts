@@ -81,6 +81,13 @@ export function useNativeChatLinkActions(
     setLinkActionRequest,
     scope.hostId
   )
+  const requestLinkActions = useCallback(
+    (request: LinkActionRequest) => {
+      cancelPending()
+      setLinkActionRequest(request)
+    },
+    [cancelPending]
+  )
   const onLinkClick = useNativeChatLinkClick(
     context,
     requestActions,
@@ -93,7 +100,7 @@ export function useNativeChatLinkActions(
     onLinkClick,
     openFile,
     linkActionRequest,
-    requestLinkActions: setLinkActionRequest,
+    requestLinkActions,
     closeLinkActions
   }
 }

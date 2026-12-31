@@ -14,7 +14,12 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { authorityKey } from '#shared/execution-host/host-authority'
-import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import {
+  parseGitHubIssueOrPRLink,
+  type GitHubIssueOrPRLink
+} from '#shared/github/repositories/links'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import type { Repo } from '#shared/repository/repo-types'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { PullRequestPageProps } from '@/components/pull-request-page/page-types'
@@ -48,6 +53,26 @@ type OpenReview = {
   repoIdentity: string
 }
 
+async function resolveReviewRepo(
+  candidates: Repo[],
+  workspaceId: string,
+  { slug }: GitHubIssueOrPRLink,
+  isPending: () => boolean
+): Promise<Repo | null> {
+  const repoId = getRepoIdFromWorktreeId(workspaceId)
+  const workspace = candidates.find((repo) => repo.id === repoId)
+  if (workspace && (await resolveRepoSlug(workspace)) === githubRepoIdentityKey(slug)) {
+    return workspace
+  }
+  if (!isPending()) {
+    return null
+  }
+  // Resolve uncached origins before considering any fork's upstream.
+  await Promise.all(candidates.filter((repo) => repo !== workspace).map(resolveRepoSlug))
+  const exact = lookupReposBySlugFromCache(candidates, `${slug.owner}/${slug.repo}`, slug.host)
+  return exact.find((row) => row.id === repoId) ?? (exact.length === 1 ? exact[0] : null)
+}
+
 export function useChatPullRequest(
   context: NativeChatFileLinkContext | null,
   scopeKey: string,
@@ -57,8 +82,9 @@ export function useChatPullRequest(
 ) {
   const workspaceId = context?.worktreeId
   const runtime = context?.runtimeEnvironmentId
+  const [current, setCurrent] = useState<OpenReview | null>(null)
   const authority = useAppStoreFieldsWhen(
-    enabled,
+    enabled || !!current,
     workspaceOwnerKeys,
     (state) => {
       if (!workspaceId) {
@@ -76,8 +102,8 @@ export function useChatPullRequest(
     null
   )
   const scope = JSON.stringify([scopeKey, authority])
-  const [current, setCurrent] = useState<OpenReview | null>(null)
   const generation = useRef(0)
+  const deadline = useRef<number | undefined>(undefined)
   const registered = useAppStoreKeyWhen(
     !!current,
     'repos',
@@ -95,14 +121,18 @@ export function useChatPullRequest(
   }
   const cancelPending = useCallback(() => {
     generation.current++
+    window.clearTimeout(deadline.current)
+    deadline.current = undefined
   }, [])
-  useLayoutEffect(() => cancelPending, [cancelPending, scope])
+  useLayoutEffect(() => cancelPending, [cancelPending, enabled, scope])
 
   const requestActions = useCallback(
     (request: LinkActionRequest) => {
-      const ticket = ++generation.current
+      cancelPending()
+      const ticket = generation.current
       const url = request.destination
       if (
+        !enabled ||
         !authority ||
         !workspaceId ||
         request.kind !== 'url' ||
@@ -116,17 +146,19 @@ export function useChatPullRequest(
       }
       const candidates = githubPreviewRouteCandidates(useAppStore.getState().repos, authority)
       showActions(null)
-      const { owner, repo: name, host } = link.slug
+      const isPending = (): boolean => generation.current === ticket
+      const fallback = (): void => {
+        if (isPending()) {
+          cancelPending()
+          showActions(request)
+        }
+      }
+      deadline.current = window.setTimeout(fallback, 400)
       const resolve = async (): Promise<void> => {
-        // Resolve uncached origins before considering any fork's upstream.
-        await Promise.all(candidates.map(resolveRepoSlug))
-        if (generation.current !== ticket) {
+        const repo = await resolveReviewRepo(candidates, workspaceId, link, isPending)
+        if (!isPending()) {
           return
         }
-        const exact = lookupReposBySlugFromCache(candidates, `${owner}/${name}`, host)
-        const repo =
-          exact.find((row) => row.id === getRepoIdFromWorktreeId(workspaceId)) ??
-          (exact.length === 1 ? exact[0] : null)
         const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
         if (
           !repo ||
@@ -136,8 +168,7 @@ export function useChatPullRequest(
           sourceContext.hostId !== getRepoExecutionHostId(repo) ||
           sourceContext.repoId !== repo.id
         ) {
-          showActions(request)
-          return
+          return fallback()
         }
         const page: Review = {
           browserActions: [
@@ -162,20 +193,17 @@ export function useChatPullRequest(
             updatedAt: ''
           },
           onClose: () => {
-            generation.current++
+            cancelPending()
             setCurrent(null)
             request.restoreFocus()
           }
         }
+        cancelPending()
         setCurrent({ page, scope, repoIdentity: githubPreviewRepoIdentity(repo) })
       }
-      void resolve().catch(() => {
-        if (generation.current === ticket) {
-          showActions(request)
-        }
-      })
+      void resolve().catch(fallback)
     },
-    [authority, scope, showActions, workspaceId]
+    [authority, cancelPending, enabled, scope, showActions, workspaceId]
   )
   return { review: current?.page ?? null, requestActions, cancelPending }
 }
