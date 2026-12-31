@@ -1,5 +1,5 @@
 import { homedir } from 'node:os'
-import { expect, it } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { encodeAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
@@ -14,6 +14,8 @@ import {
 } from '../../runtime/agent-session/records/agent-session-tab-table'
 import { makeRuntimePtySpawnTestDeps } from '../../ipc/pty/runtime/spawn-preflight-test-deps-fixture'
 import { createRuntimePtySpawnState } from '../../ipc/pty/runtime/spawn-state'
+import { executePtySpawn } from '../../ipc/pty/spawn/spawn-execute'
+import { localProvider } from '../../providers/pty/registry'
 import { prepareSavedPtyResume } from '../../ipc/pty/spawn/spawn-resume'
 import { admitResumeSpawn } from './saved-resume-admission'
 
@@ -130,9 +132,10 @@ it('drops expanded and full agent paths and mirrored proxies on refused restore'
     ...agent,
     DIR: `${homedir()}/dir`,
     HTTP_PROXY: proxy,
-    http_proxy: proxy
+    http_proxy: proxy,
+    toString: 'mine'
   })
-  expect(env).toEqual({ DIFFERENT: '/project' })
+  expect(env).toEqual({ DIFFERENT: '/project', toString: 'mine' })
 })
 
 it('drops unexpanded agent values and both proxy spellings on refused restore to unnamed WSL', async () => {
@@ -143,4 +146,64 @@ it('drops unexpanded agent values and both proxy spellings on refused restore to
     toString: 'mine'
   })
   expect(env).toEqual({ DIFFERENT: '/project', toString: 'mine' })
+})
+
+it('prepares each refused claim caller once and dispatches two plain shells', async () => {
+  const agentSessionEnsure = {
+    claim: {
+      digestVersion: 1,
+      keyId: 'key',
+      identityDigest: 'a'.repeat(43),
+      worktreeScopeDigest: 'b'.repeat(43),
+      agent: 'claude'
+    },
+    surface: { worktreeId: 'worktree', tabId: 'tab', leafId: 'leaf', terminalHandle: 'handle' }
+  } as const
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+  })
+  vi.spyOn(localProvider, 'listProcesses').mockResolvedValue([])
+  let shells = 0
+  vi.spyOn(localProvider, 'spawn').mockImplementation(async (options) => {
+    expect(options.env).toEqual({})
+    expect(options.command).toBeUndefined()
+    expect(options.agentSessionEnsure).toBeUndefined()
+    return { id: `shell-${++shells}`, releaseUsersRecorded: true }
+  })
+  let joiners = 0
+  const start = async () => {
+    const ctx = createRuntimePtySpawnState(makeRuntimePtySpawnTestDeps(), {
+      cols: 80,
+      rows: 24,
+      launchAgent: 'claude',
+      resumeOrigin: 'saved',
+      resumeProviderSession: providerSession,
+      agentSessionEnsure
+    })
+    Object.assign(ctx.spawnOptions, {
+      command: 'claude',
+      agentSessionEnsure,
+      env: { DIR: `${homedir()}/dir` }
+    })
+    let preparations = 0
+    const agentEnv = {
+      get DIR() {
+        preparations++
+        return '~/dir'
+      }
+    }
+    const facts = { sessionId: undefined, paneKey: null, launchConfig: { agentArgs: '', agentEnv } }
+    const choose = await prepareSavedPtyResume(ctx, facts)
+    await executePtySpawn(ctx, facts, async (refusal) => {
+      if (refusal) {
+        joiners++
+      }
+      await choose(refusal)
+    })
+    expect(ctx.args.agentSessionEnsure).toBeUndefined()
+    expect(preparations).toBe(1)
+  }
+  await Promise.all([start(), start()])
+  expect(joiners).toBe(1)
+  expect(shells).toBe(2)
 })
