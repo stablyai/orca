@@ -48,7 +48,7 @@ let onMarksSent: ((environmentId: string) => void) | null = null
 /** Hosts whose seed (`seedHostActivityMarks`) is queued or on its way. */
 const seedingHosts = new Set<string>()
 
-export function readStoreActivityMarks(state: AppState): ActivityMarks {
+function readStoreActivityMarks(state: AppState): ActivityMarks {
   return {
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
     activityClearedAtByPaneKey: state.activityClearedAtByPaneKey,
@@ -57,7 +57,7 @@ export function readStoreActivityMarks(state: AppState): ActivityMarks {
 }
 
 /** The paired host that runs this live pane, if any; panes of this computer (and SSH panes it runs) have none. */
-export function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
+function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
   const entry = state.agentStatusByPaneKey.get(paneKey)
   if (!entry) {
     return null

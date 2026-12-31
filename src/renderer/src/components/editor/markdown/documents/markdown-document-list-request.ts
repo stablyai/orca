@@ -37,7 +37,7 @@ export function getMarkdownDocumentRelativePaths(
   return relativePaths
 }
 
-export function getMarkdownDocumentListRequestKey(
+function getMarkdownDocumentListRequestKey(
   context: RuntimeFileOperationArgs,
   rootPath: string
 ): string {

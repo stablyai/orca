@@ -15,14 +15,21 @@ public class OrcaCrashCaptureSubscriber: ExpoAppDelegateSubscriber, MXMetricMana
   public nonisolated func didReceive(_ payloads: [MXDiagnosticPayload]) {
     for payload in payloads {
       for crash in payload.crashDiagnostics ?? [] {
+        let nativeException: String?
+        if #available(iOS 17.0, *) {
+          nativeException = NativeCrashLog.knownNativeException(crash.exceptionReason?.exceptionName)
+        } else {
+          nativeException = nil
+        }
         let codes = [
           crash.exceptionType.map { "exception \($0)" },
           crash.signal.map { "signal \($0)" },
           crash.exceptionCode.map { "code \($0)" },
+          nativeException,
         ].compactMap { $0 }
         let stack = NativeCrashLog.crashedThreadFrames(
           callStackTree: crash.callStackTree.jsonRepresentation())
-        NativeCrashLog.append([
+        var entry: [String: Any] = [
           "kind": "native",
           "name": codes.isEmpty ? "crash" : codes.joined(separator: ", "),
           "message": crash.terminationReason ?? "",
@@ -37,7 +44,9 @@ public class OrcaCrashCaptureSubscriber: ExpoAppDelegateSubscriber, MXMetricMana
           // The period the payload covers, in ms: it tells this crash from an unrelated earlier one.
           "from": payload.timeStampBegin.timeIntervalSince1970 * 1000,
           "to": payload.timeStampEnd.timeIntervalSince1970 * 1000,
-        ])
+        ]
+        if nativeException != nil { entry["jsError"] = false }
+        NativeCrashLog.append(entry)
       }
     }
   }

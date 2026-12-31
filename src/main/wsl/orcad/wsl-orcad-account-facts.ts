@@ -68,7 +68,7 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
 export const WSL_ACCOUNT_FACTS_COMMAND = wslAccountFactsCommand()
 
 /** `name` is null when the account has no passwd entry, so nothing may pin it. */
-export type WslLinuxAccount = { uid: string; name: string | null }
+type WslLinuxAccount = { uid: string; name: string | null }
 
 export type WslAccountFacts = {
   account?: WslLinuxAccount

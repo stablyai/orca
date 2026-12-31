@@ -27,13 +27,13 @@ type WorkspaceCleanupViewedCandidate = {
   fingerprint: string
 }
 
-export type WorkspaceCleanupGitAttemptedState = {
+type WorkspaceCleanupGitAttemptedState = {
   revision: number
   scannedAt: number
   identities: readonly string[]
 }
 
-export type WorkspaceCleanupMergeGitEvidenceArgs = {
+type WorkspaceCleanupMergeGitEvidenceArgs = {
   revision: number
   scannedAt: number
   candidates: readonly WorkspaceCleanupCandidate[]

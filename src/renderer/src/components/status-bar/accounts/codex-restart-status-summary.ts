@@ -184,7 +184,7 @@ type CodexRestartIndexState = Pick<
 >
 
 /** Single shared memoized snapshot over the notices, tabs, PTYs and host statuses. */
-export function getSharedCodexRestartIndex(state: CodexRestartIndexState): SharedCodexRestartIndex {
+function getSharedCodexRestartIndex(state: CodexRestartIndexState): SharedCodexRestartIndex {
   const notices = state.codexRestartNoticeByPtyId
   if (cachedNotices === notices && cachedTabs === undefined && cachedIndex) {
     return cachedIndex

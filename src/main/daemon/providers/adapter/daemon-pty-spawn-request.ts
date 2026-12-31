@@ -1,3 +1,4 @@
+import type { DaemonPtyEventRouting } from './daemon-pty-event-routing'
 import {
   isDaemonRestartInFlight,
   LocalPtyProviderChangedError
@@ -6,7 +7,7 @@ import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { isNodeXtermFastPathOn } from '../../emulation/xterm-fast-path-switch'
 import { daemonConnectionOrdinal } from './daemon-connection-ordinal'
 import type { CreateOrAttachReply } from './daemon-pty-provider-sequence'
-import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { SpawnIntent } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import type {
   HistoryRecoveryContext,
   PendingDaemonSpawnOperation
@@ -19,7 +20,7 @@ import {
   supportsPtyStartupIngress
 } from '../../protocol/daemon-protocol-version'
 import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
-import { NdjsonLineTooLongError } from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { NdjsonLineTooLongError } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   iterateTerminalHistorySeedChunks,
   measureTerminalHistorySeed,
@@ -38,6 +39,7 @@ function forwardedSpawnIntent(intent: SpawnIntent, claim: unknown): SpawnIntent 
 }
 
 export type DaemonPtySpawnContext = {
+  minted: boolean
   opts: PtySpawnOptions
   operation: PendingDaemonSpawnOperation
   historyRecovery: HistoryRecoveryContext
@@ -60,6 +62,7 @@ export type DaemonPtySpawnContext = {
 }
 
 type SpawnRequestParts = {
+  routing: Pick<DaemonPtyEventRouting, 'screenFirst'>
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
   focusTracker: Pick<DaemonPtyFocusTracker, 'trackCreateOrAttach'>
@@ -85,7 +88,7 @@ export class DaemonPtySpawnRequest {
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts } = context
+      const { opts, sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
       }
@@ -139,7 +142,7 @@ export class DaemonPtySpawnRequest {
       }
       // A reply settles only on the connection that carried its request.
       const answeringConnection = daemonConnectionOrdinal(this.parts.client)
-      const created = await this.parts.focusTracker.trackCreateOrAttach(context.sessionId, () =>
+      const request = () =>
         opts.signal
           ? this.parts.client.request<CreateOrAttachResult>(
               'createOrAttach',
@@ -148,6 +151,13 @@ export class DaemonPtySpawnRequest {
               opts.signal
             )
           : this.parts.client.request<CreateOrAttachResult>('createOrAttach', payload)
+      const { routing, focusTracker } = this.parts
+      const claim = !!opts.agentSessionEnsure
+      const created = await focusTracker.trackCreateOrAttach(
+        sessionId,
+        opts.isNewSession || context.minted
+          ? request
+          : () => routing.screenFirst(sessionId, answeringConnection, request, claim)
       )
       return { ...created, answeringConnection }
     }

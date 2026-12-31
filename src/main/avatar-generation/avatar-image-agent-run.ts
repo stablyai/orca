@@ -6,12 +6,12 @@ import type {
   AvatarGenerationFailure,
   AvatarImageAgent,
   GeneratedAvatarImage
-} from '../../shared/avatar-generation/avatar-generation-contract'
+} from '#shared/avatar-generation/avatar-generation-contract'
 import {
   grokEncodedCwdDirName,
   resolveGrokSessionsDir
-} from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { removeTree } from '../../shared/file-write/windows-transient-lock-removal'
+} from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { CODEX_DISABLE_PLUGINS_ARGS } from '../codex-cli/codex-read-only-app-server-args'
 import {
   findSourceControlAgentBinary,

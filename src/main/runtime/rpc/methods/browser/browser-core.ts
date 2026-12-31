@@ -2,10 +2,7 @@ import { BROWSER_EXTENSION_METHODS } from './browser-extension-rpc-methods'
 import { resolveViewerClipboardCapture } from '../../../../browser/guest-lifecycle/input/browser-streamed-clipboard-rpc'
 import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
-import {
-  BrowserTarget,
-  ExpectUrlBrowserTarget
-} from '../../../../../shared/rpc-contract/rpc-param-primitives'
+import { BrowserTarget, ExpectUrlBrowserTarget } from '#shared/rpc-contract/rpc-param-primitives'
 import {
   Check,
   Drag,
@@ -29,14 +26,14 @@ import {
   TabSwitch,
   Upload,
   Wait
-} from '../../../../../shared/rpc-contract/browser/browser-params'
-import * as browserObservationParams from '../../../../../shared/rpc-contract/browser/browser-observation-params'
+} from '#shared/rpc-contract/browser/browser-params'
+import * as browserObservationParams from '#shared/rpc-contract/browser/browser-observation-params'
 import { BROWSER_TEXT_METHODS } from './browser-text-rpc-methods'
 import { BROWSER_PAGE_LOAD_METHODS } from './browser-page-load-rpc-methods'
 import { BROWSER_PAGE_FIND_METHODS } from './browser-page-find-rpc-methods'
 import { BROWSER_PAGE_MENU_METHODS } from './browser-page-menu-rpc-methods'
 import { BROWSER_PROFILE_METHODS } from './browser-profile-rpc-methods'
-import { CertificateProceed } from '../../../../../shared/rpc-contract/browser/browser-core-params'
+import { CertificateProceed } from '#shared/rpc-contract/browser/browser-core-params'
 import { BROWSER_TAB_LIFECYCLE_METHODS } from './browser-tab-lifecycle-rpc-methods'
 
 export const BROWSER_CORE_METHODS = [

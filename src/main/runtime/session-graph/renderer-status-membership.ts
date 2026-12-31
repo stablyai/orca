@@ -11,7 +11,7 @@ import type { RendererStatusReplica } from './renderer-status-replica'
 import { collectWindowStatusMembers } from './window-status-membership'
 import type { WindowStatusReplicaPool } from './window-status-replica-pool'
 
-export type RendererStatusMembershipHost = {
+type RendererStatusMembershipHost = {
   readonly terminals: Pick<TerminalIdentitySource, 'tabs' | 'leaves'>
   readonly snapshots: MobileSessionSnapshotsByWorktree
   readonly acceptedRendererSnapshots: ReadonlyMap<string, AcceptedRendererMobileSnapshot>

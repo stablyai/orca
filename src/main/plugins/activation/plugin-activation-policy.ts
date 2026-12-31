@@ -94,7 +94,7 @@ export function pluginPolicyBlockError(
   return blocked.team ? blocked.reason : `Blocked by Orca's plugin safety list: ${blocked.reason}`
 }
 
-export type PluginHealth = {
+type PluginHealth = {
   workerState: (pluginKey: string) => { state: PluginRunState }
   activationError: (pluginKey: string) => string | null
 }

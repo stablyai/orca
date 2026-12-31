@@ -1,9 +1,9 @@
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   AI_VAULT_TITLE_FIT,
   closerAiVaultTitleFit,
   type AiVaultTitleFit
-} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+} from '#shared/ai-vault/search/ai-vault-search-title-match'
 import { isCollapsibleContentHash } from '../storage/session-search-content-hash'
 import type { SessionSearchSort } from './session-search-engine-types'
 
