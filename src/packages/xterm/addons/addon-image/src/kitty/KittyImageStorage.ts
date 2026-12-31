@@ -18,6 +18,7 @@ interface IPlaceholderCell {
   location: IPlaceholderLocation;
 }
 
+// Orca: the alternate screen must never touch the main screen's placements.
 interface IScreenPlacements {
   // kitty image id -> storage id -> kitty placement id (0 when the client gave none)
   physical: Map<number, Map<number, number>>;
@@ -30,7 +31,7 @@ interface IScreenPlacements {
 // - tracks transmitted image payloads by kitty image id
 // - tracks kitty image id -> shared ImageStorage id mapping for displayed images
 // - tracks virtual placements that U+10EEEE cells display
-// - keeps placements per screen, as kitty does: the alternate screen never touches the main one's
+// - Orca: keeps placements per screen, as kitty does
 // - mirrors shared-storage evictions into kitty maps
 // - applies protocol-level undisplayed-image eviction policy
 export class KittyImageStorage implements IDisposable {
@@ -38,6 +39,7 @@ export class KittyImageStorage implements IDisposable {
 
   private _nextImageId = 1;
   private readonly _images: Map<number, IKittyImageData> = new Map();
+  // Orca: per screen; the storage id maps remember the screen, because an eviction can hit either.
   private readonly _screens: Record<'normal' | 'alternate', IScreenPlacements> = {
     normal: { physical: new Map(), virtual: new Map() },
     alternate: { physical: new Map(), virtual: new Map() }
@@ -160,6 +162,7 @@ export class KittyImageStorage implements IDisposable {
           if (retainedBytes + imageData.data.size <= byteLimit) break;
           if (evictionRank(oldestId) !== rank) continue;
           retainedBytes -= image.data.size;
+          // Orca: eviction covers both screens; deleteById only the active one.
           for (const storageId of this._storageIdsOf(oldestId)) this._storage.deleteImage(storageId);
           this._forgetImage(oldestId);
         }
