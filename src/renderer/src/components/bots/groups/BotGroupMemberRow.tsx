@@ -102,7 +102,7 @@ export function BotGroupMemberHostGroup({
     <div
       role={showLabel ? 'group' : undefined}
       aria-labelledby={showLabel ? labelId : undefined}
-      className="shrink-0"
+      className="flex shrink-0 flex-col gap-1"
     >
       {showLabel ? (
         <div
