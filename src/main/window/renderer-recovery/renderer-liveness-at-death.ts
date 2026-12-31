@@ -107,6 +107,9 @@ export function trackRendererLivenessAtDeath(
       .catch((error: unknown) => console.warn('[window] Input recovery failed:', error))
       .finally(() => {
         recoveringInput = false
+        if (epoch !== captureEpoch && unresponsiveSince !== null) {
+          return recoverStalledInput()
+        }
         // Recovery goes first because it loses nothing; a reload it starts clears the stuck state.
         void askAboutStuckWindow(window)
       })

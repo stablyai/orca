@@ -32,21 +32,23 @@ export function askInsteadOfClosing(window: BrowserWindow): boolean {
   if (!stuck || isEnding()) {
     return false
   }
-  if (window.isMinimized()) {
+  const minimized = window.isMinimized()
+  if (minimized) {
     window.restore()
   }
   stuck.stopWaiting?.()
-  void askAboutStuckWindow(window)
+  // X11 reports the restore later.
+  void askAboutStuckWindow(window, minimized)
   return asking
 }
 
-export async function askAboutStuckWindow(window: BrowserWindow): Promise<void> {
+export async function askAboutStuckWindow(window: BrowserWindow, restoring = false): Promise<void> {
   const stuck = stuckWindows.get(window)
   if (
     asking ||
     !stuck ||
     stuck.stopWaiting ||
-    !isWindowShownAndVisible(window) ||
+    !(restoring || isWindowShownAndVisible(window)) ||
     !window.isEnabled() ||
     window.webContents.isDevToolsOpened() ||
     mainProcessState.isServeMode ||
