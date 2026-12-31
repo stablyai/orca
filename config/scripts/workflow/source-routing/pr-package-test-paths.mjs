@@ -154,6 +154,7 @@ export const LINUX_PACKAGE_PREFIXES = [
   'src/main/pty/',
   'src/main/startup/linux-display/',
   'src/main/startup/linux-runtime/',
+  'src/main/filesystem/asar-package-version.ts',
   'src/main/startup/quit/',
   'src/main/startup/serve-launch/',
   'src/main/server/',

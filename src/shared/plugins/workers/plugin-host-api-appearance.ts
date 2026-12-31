@@ -13,7 +13,7 @@ const artifact = lazyZodSchema(() =>
 )
 
 /** Conditional-update params: the read revision must still be current at apply time. */
-export const pluginAppearanceApplyParams = lazyZodSchema(() =>
+const pluginAppearanceApplyParams = lazyZodSchema(() =>
   z.strictObject({
     expectedRevision: revision,
     app: artifact,

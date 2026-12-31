@@ -75,7 +75,7 @@ export type AutomationsPageFocusTarget = {
   returnRunKey?: string
   /** The page's search may hide the row being returned to, so its absence is final. */
   searchActive?: boolean
-  /** True once this page's loaded runs show that its filter hides the run being returned to. */
+  /** True once this page's loaded runs show that its filter or row limit hides the returned run. */
   isReturnRunHidden?: (runId: string, runKey?: string) => boolean
   page: string
 }

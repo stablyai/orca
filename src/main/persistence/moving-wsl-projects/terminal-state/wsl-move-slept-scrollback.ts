@@ -27,6 +27,7 @@ import type { WslMoveExportReason } from '#shared/wsl-move/wsl-move-export-reaso
 import { sleep } from '#shared/timers/sleep'
 import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { cutToDefaultDepth } from '../../../daemon/history/restoration/terminal-history-default-depth'
 import type { ColdRestoreInfo } from '../../../daemon/history/restoration/terminal-history-cold-restore-info'
 import type { TerminalCheckpointFile } from '../../../daemon/protocol/daemon-checkpoint-file'
 import type { OrcadMigrationBlobSource } from '../../../managed-server/migration/transfers/orcad-migration-blob-coordinator'
@@ -38,7 +39,7 @@ import {
   type WslMoveRestoreHintPane
 } from './wsl-move-restore-hints'
 
-export type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
+type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
 
 export type WslMoveSleptHistoryProblem = {
   exportReason: WslMoveExportReason
@@ -63,7 +64,7 @@ export const WSL_MOVE_SLEPT_SPOOL_DIR = 'wsl-move-slept-scrollback'
 const HISTORY_REREAD_MS = 1_000
 const MAX_HISTORY_BYTES = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-history'].maxBytes
 
-export function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
+function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
   return { buffers: new Map(), problems: [], rereadChanged: async () => {}, dispose: () => {} }
 }
 
@@ -248,16 +249,19 @@ export async function readWslMoveSleptScrollbackFromHistory(
       })
       return
     }
+    // The host keeps no more rows, and a deeper setting must not push the pane over the limit.
+    const restoreInfo = await cutToDefaultDepth(detection.restoreInfo).catch(
+      () => detection.restoreInfo
+    )
     const shellCwd = pane.shellCwd && /^\/(?!\/)/.test(pane.shellCwd) ? pane.shellCwd : null
-    const cwd =
-      shellCwd ?? wslMoveHostLinuxCwd(detection.restoreInfo.cwd, pane, distro, mappedDrives)
+    const cwd = shellCwd ?? wslMoveHostLinuxCwd(restoreInfo.cwd, pane, distro, mappedDrives)
     const document: OrcadMigrationTerminalHistoryDocument = {
       version: ORCAD_MIGRATION_TERMINAL_HISTORY_VERSION,
       paneKey: pane.paneKey,
       cwd,
-      cols: detection.restoreInfo.cols,
-      rows: detection.restoreInfo.rows,
-      checkpoint: checkpointOf(detection.restoreInfo, cwd, now())
+      cols: restoreInfo.cols,
+      rows: restoreInfo.rows,
+      checkpoint: checkpointOf(restoreInfo, cwd, now())
     }
     const bytes = Buffer.from(JSON.stringify(document), 'utf8')
     if (bytes.length > MAX_HISTORY_BYTES) {

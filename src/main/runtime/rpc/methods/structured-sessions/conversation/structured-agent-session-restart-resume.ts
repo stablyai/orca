@@ -14,8 +14,8 @@ import {
   RestartLaunchSettledParams,
   RestartResumableParams,
   RestartResumeParams
-} from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { ContinueInterruptedParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
+} from '#shared/rpc-contract/structured-agent-session/structured-agent-session-params'
+import { ContinueInterruptedParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
 import { structuredAgentsReadBy } from '../structured-agent-session-policy'
 import { restartRowsFor } from '../../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import {

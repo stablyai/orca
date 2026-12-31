@@ -3,13 +3,14 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_OPEN_STATUSES,
   isBotItemStale,
   type BotItem
-} from '../../../shared/bots/items/bot-items'
-import { botItemStaleDays } from '../../../shared/bots/bot-item-groups'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import type { BotAgent } from '../../../shared/bot-types'
-import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
+} from '#shared/bots/items/bot-items'
+import { botItemStaleDays } from '#shared/bots/bot-item-groups'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { type BotActiveWorkSection, botActiveWorkSection } from '../chats/bot-active-work'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -35,6 +36,7 @@ type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 export type BotActiveWorkItemOptions = {
   order?: 'desc' | 'asc'
   activeAtMost?: number
+  awakeAt?: number
   skipCounts?: boolean
 }
 
@@ -50,31 +52,76 @@ export type BotActiveWorkReads<R extends Listed = BotItemRecord> = {
     statusEvents?: Record<string, number>
   }>
   views: (items: readonly R[]) => Promise<Shown[]>
+  revision?: () => symbol
+  workerBotId?: string
   workers: () => Promise<BotWorkerSummary[]>
   staleDays?: number | null
   turn?: BotActiveWorkTurn
 }
 
 type PlannedCursor = { at: number; number: number }
-type Cached = {
-  wallAt: number
-  monoAt: number
+type Stamp = { wallAt: number; monoAt: number; explicitNow: boolean }
+type WorkerRead = { botId?: string; rows?: Promise<BotWorkerSummary[]>; stamp?: Stamp }
+type ActiveRead = {
+  revision?: symbol
+  workers?: WorkerRead
   section: Promise<BotActiveWorkSection>
-  explicitNow: boolean
 }
+type Cached = ActiveRead & Stamp
 
 const monotonicNow = (): number =>
   typeof performance !== 'undefined' ? performance.now() : Date.now()
 const withinFresh = (now: number, at: number): boolean => now >= at && now - at < FRESH_MS
-const isFresh = (entry: Cached, wallNow: number, monoNow: number): boolean =>
+const isFresh = (entry: Stamp, wallNow: number, monoNow: number): boolean =>
   withinFresh(wallNow, entry.wallAt) && (entry.explicitNow || withinFresh(monoNow, entry.monoAt))
 
-/** A reader of the section, which rejects on a failure so the turn keeps what it last had.
- *  Concurrent or slow reads for the same bot coalesce onto the single in-flight read so a
- *  turn-note timeout never stacks overlapping scans. */
+// Worker checks depend only on the bot. Share them across authorized turns until the first result expires.
+function workerRead(
+  botId: string | undefined,
+  wallNow: number,
+  monoNow: number,
+  ...groups: Iterable<ActiveRead>[]
+): WorkerRead {
+  if (botId) {
+    for (const group of groups) {
+      for (const { workers } of group) {
+        if (
+          workers?.botId === botId &&
+          workers.rows &&
+          (!workers.stamp || isFresh(workers.stamp, wallNow, monoNow))
+        ) {
+          return workers
+        }
+      }
+    }
+  }
+  return { botId }
+}
+
+function workerRows(snapshot: WorkerRead, load: BotActiveWorkReads['workers'], now?: number) {
+  snapshot.rows ??= load().then(
+    (rows) => {
+      // An item view can still be pending long after these workers were checked.
+      snapshot.stamp = {
+        wallAt: now ?? Date.now(),
+        monoAt: monotonicNow(),
+        explicitNow: now !== undefined
+      }
+      return rows
+    },
+    (error) => {
+      // A different turn may still be reading items before it requests the workers.
+      snapshot.rows = undefined
+      throw error
+    }
+  )
+  return snapshot.rows
+}
+
+/** Only one scan runs per key. A caller after a write waits its turn to read fresh items. */
 export function createBotActiveWorkReader() {
   const cache = new Map<string, Cached>()
-  const inFlight = new Map<string, Promise<BotActiveWorkSection>>()
+  const inFlight = new Map<string, ActiveRead>()
   const plannedCursors = new BoundedMap<string, PlannedCursor>({ maxEntries: MAX_PLANNED_CURSORS })
   let expiryTimer: ReturnType<typeof setTimeout> | null = null
 
@@ -117,25 +164,47 @@ export function createBotActiveWorkReader() {
     expiryTimer.unref?.()
   }
 
-  return async <R extends Listed>(
+  return async function read<R extends Listed>(
     /** The bot and the scope its reads cover: one cache entry each. */
     key: string,
     reads: BotActiveWorkReads<R>,
     now?: number
-  ): Promise<BotActiveWorkSection> => {
+  ): Promise<BotActiveWorkSection> {
+    const revision = reads.revision?.()
     const active = inFlight.get(key)
     if (active) {
-      return active
+      if (active.revision === revision) {
+        return active.section
+      }
+      // A change during a slow read needs a fresh scan, even if the earlier read failed.
+      await active.section.catch(() => undefined)
+      return read(key, reads, now)
     }
     const explicitNow = now !== undefined
     const startedAt = now ?? Date.now()
     const monoNow = monotonicNow()
     pruneAndCap(startedAt, monoNow, explicitNow)
-    const hit = cache.get(key)
-    if (hit && isFresh(hit, startedAt, monoNow)) {
+    const cached = cache.get(key)
+    const hit = cached && isFresh(cached, startedAt, monoNow) ? cached : undefined
+    if (hit && hit.revision === revision) {
       cache.delete(key)
       cache.set(key, hit)
       return hit.section
+    }
+    let sharedWorkers: WorkerRead | undefined
+    const readWorkers = (): Promise<BotWorkerSummary[]> => {
+      // The Needs you pages may have outlasted the worker result.
+      const wallNow = now ?? Date.now()
+      const monoNow = monotonicNow()
+      const snapshot =
+        hit?.workers?.stamp && isFresh(hit.workers.stamp, wallNow, monoNow)
+          ? hit.workers
+          : workerRead(reads.workerBotId, wallNow, monoNow, cache.values(), inFlight.values())
+      if (snapshot.rows) {
+        sharedWorkers = snapshot
+      }
+      pending.workers = snapshot
+      return workerRows(snapshot, reads.workers, now)
     }
     const resumePlannedCursor = plannedCursors.get(key)
     let nextPlannedCursor: PlannedCursor | undefined
@@ -159,8 +228,8 @@ export function createBotActiveWorkReader() {
         counts: {}
       }
       const [working, waiting, planned, workers] = await Promise.all([
-        reads.items('working', WORKING_READ),
-        reads.items('waiting', WORKING_READ),
+        reads.items('working', WORKING_READ, undefined, { awakeAt: startedAt }),
+        reads.items('waiting', WORKING_READ, undefined, { awakeAt: startedAt }),
         plannedCutoff === null
           ? Promise.resolve(emptyPlanned)
           : reads.items('planned', WORKING_READ, resumePlannedCursor, {
@@ -168,7 +237,7 @@ export function createBotActiveWorkReader() {
               activeAtMost: plannedCutoff,
               skipCounts: true
             }),
-        reads.workers()
+        readWorkers()
       ])
       const plannedEffectiveAt = (item: R): number =>
         item.snoozedUntil != null
@@ -244,12 +313,11 @@ export function createBotActiveWorkReader() {
       }
       const shownStalePlanned = stalePlannedViews.slice(0, WORKING_READ)
       const items = [...nonPlannedViews, ...shownStalePlanned]
-      const plannedTotal =
-        planned.counts.planned ??
-        working.counts.planned ??
-        waiting.counts.planned ??
-        page.counts.planned ??
+      const plannedTotal = working.counts.planned ?? 0
+      const snoozed = BOT_ITEM_OPEN_STATUSES.reduce(
+        (sum, status) => sum + (page.counts[status] ?? 0) - (working.counts[status] ?? 0),
         0
+      )
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
@@ -257,17 +325,23 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
+        snoozed,
+        awakeLive:
+          (working.counts.working ?? 0) +
+          (working.counts.waiting ?? 0) +
+          (working.counts.needs_you ?? 0),
         now: startedAt,
         statusEvents: working.statusEvents,
         staleDays,
         ...reads.turn
       })
     })()
-    inFlight.set(key, section)
+    const pending: ActiveRead = { section, revision }
+    inFlight.set(key, pending)
     // Cache settled reads separately from in-flight deduplication; a failed read leaves no cache entry.
     void section.then(
       () => {
-        if (inFlight.get(key) === section) {
+        if (inFlight.get(key)?.section === section) {
           inFlight.delete(key)
         }
         if (nextPlannedCursor) {
@@ -275,17 +349,18 @@ export function createBotActiveWorkReader() {
         } else {
           plannedCursors.delete(key)
         }
-        const wallAt = explicitNow ? startedAt : Date.now()
+        const wallAt = now ?? Date.now()
         const monoAt = monotonicNow()
         cache.delete(key)
-        cache.set(key, { wallAt, monoAt, section, explicitNow })
-        pruneAndCap(wallAt, monoAt, explicitNow)
+        // A shared worker load may have been pending when this section joined it.
+        cache.set(key, { ...pending, ...(sharedWorkers?.stamp ?? { wallAt, monoAt, explicitNow }) })
+        pruneAndCap(Date.now(), monoAt, false)
         if (!explicitNow && expiryTimer === null) {
           scheduleExpiry()
         }
       },
       () => {
-        if (inFlight.get(key) === section) {
+        if (inFlight.get(key)?.section === section) {
           inFlight.delete(key)
         }
       }
@@ -326,9 +401,12 @@ export function readBotActiveWork(
         ...(cursor ? { cursor } : {}),
         ...(options?.order ? { order: options.order } : {}),
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
+        ...(options?.awakeAt !== undefined ? { awakeAt: options.awakeAt } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
     views: (items) => runtime.parts.bots.botItems.views(items),
+    revision: () => runtime.parts.bots.botItems.listRevision?.(botId),
+    workerBotId: scope.workers ? botId : undefined,
     workers: async () => (scope.workers ? runtime.parts.bots.botWork.listActive(botId) : []),
     staleDays,
     turn

@@ -1,14 +1,14 @@
 import type {
   LinearCurrentIssueContextHints,
   LinearIssueRequest
-} from '../../../../shared/linear/agent-access'
+} from '#shared/linear/agent-access'
 import type {
   LinearIssueChildNode,
   LinearIssueContextResult
-} from '../../../../shared/linear/agent-result-types'
-import { extractLinearInlineMedia } from '../../../../shared/linear/inline-media'
-import { parseLinearIssueInput, type ParsedLinearIssueInput } from '../../../../shared/linear/links'
-import { isLinearUuid } from '../../../../shared/linear/uuid'
+} from '#shared/linear/agent-result-types'
+import { extractLinearInlineMedia } from '#shared/linear/inline-media'
+import { parseLinearIssueInput, type ParsedLinearIssueInput } from '#shared/linear/links'
+import { isLinearUuid } from '#shared/linear/uuid'
 import { resolveIssue, type ResolvedIssue } from './issue-context-resolution'
 import { assertResolvedIssueMatchesOrganization } from './workspace-selector-resolution'
 import type { CurrentIssueLink } from './worktree-current-issue'
@@ -18,7 +18,8 @@ import { readOptionalIncludes } from './issue-context-sections'
 export async function readLinearIssueContext(
   request: LinearIssueRequest,
   resolveCurrent: (context?: LinearCurrentIssueContextHints) => Promise<CurrentIssueLink>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  access: 'read' | 'write' = 'read'
 ): Promise<LinearIssueContextResult> {
   signal?.throwIfAborted()
   if (request.workspaceId === 'all') {
@@ -57,7 +58,8 @@ export async function readLinearIssueContext(
       workspaceId: request.workspaceId ?? currentLink?.workspaceId ?? undefined,
       organizationUrlKey
     },
-    signal
+    signal,
+    access
   )
   assertResolvedIssueMatchesOrganization({ organizationUrlKey }, resolved.issue, resolved.workspace)
   return buildIssueContextResult(resolved, request, currentLink)
@@ -114,7 +116,7 @@ async function buildIssueContextResult(
   return result
 }
 
-export function collectInlineMedia(
+function collectInlineMedia(
   result: LinearIssueContextResult
 ): LinearIssueContextResult['inlineMedia'] {
   const media = [

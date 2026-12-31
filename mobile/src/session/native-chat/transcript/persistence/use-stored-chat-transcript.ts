@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { sharedPromiseSettlementWaiters } from '../../../../../../src/shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   peekStoredChatTranscript,
   readStoredChatTranscript

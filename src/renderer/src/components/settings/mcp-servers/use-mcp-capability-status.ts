@@ -1,9 +1,9 @@
 // Checks whether a host advertises `mcp-servers.v1`, surfacing offline/unreachable remote hosts
 // with manual retry and automatic re-check on reconnect instead of staying on "checking" forever.
 import { useCallback, useEffect, useState } from 'react'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../shared/mcp-servers/mcp-servers'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { MCP_SERVERS_RUNTIME_CAPABILITY } from '#shared/mcp-servers/mcp-servers'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   ensureLocalRuntimeCapabilities,
   readLocalRuntimeCapabilitiesOrUnknown
@@ -13,7 +13,7 @@ import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 
-export type McpCapabilityStatus = 'checking' | 'supported' | 'unsupported' | 'unreachable'
+type McpCapabilityStatus = 'checking' | 'supported' | 'unsupported' | 'unreachable'
 
 function readLocalMcpCapabilityStatus(): McpCapabilityStatus {
   const capabilities = readLocalRuntimeCapabilitiesOrUnknown()

@@ -10,24 +10,24 @@ import {
 import type { RelayHostRowsAnnouncer, RelayRowsWatch } from './mobile-relay-host-rows-announcer'
 import { newerServerRows } from './on-demand-server-worktree-rows'
 import { relayHostFence } from './mobile-relay-host-descriptions'
-import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import type { RecipeEnvironmentDescription } from '#shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import type {
   MobileRelayHostWorktreesResult,
   MobileRelayServerWorktreeRow
-} from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   getPairedDeviceIdsByEnvironment,
   isWorkspaceOwnedBySomeoneElse
-} from '../../../shared/workspace-view/workspace-creator-visibility'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
+} from '#shared/workspace-view/workspace-creator-visibility'
+import { worktreeIdentityKey } from '#shared/worktree/id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { getWorkspaceSessionTabActivityIds } from '#shared/workspace-session/workspace-session-tab-activity'
 import {
   isPendingVmCheckout,
   type PendingVmCheckoutIndex
-} from '../../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
-import type { RuntimeEnvironmentStatus } from '../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
 import {
   resolveRelayedWorktreesForPhone,
@@ -64,7 +64,7 @@ function stampDesktopSidebarView(
   return {
     ...row,
     ...(otherClient ? { desktopOtherClient: true } : {}),
-    ...(active ? { hasHostSidebarActivity: true } : {})
+    ...(active ? { hasHostSidebarActivity: true, idleCompanion: undefined } : {})
   }
 }
 

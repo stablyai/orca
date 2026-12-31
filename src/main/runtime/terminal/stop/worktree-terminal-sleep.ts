@@ -22,11 +22,13 @@ import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-
 
 // Renderer waits 15s; release the spawn fence and return verified failure before its deadline.
 export const WORKTREE_TERMINAL_SLEEP_TIMEOUT_MS = 12_000
-export type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
+type WorktreeTerminalSleepHost = SleptPtyCommitHost & {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
   getTerminalHandlesForPtyId(ptyId: string): string[]
   noteWorkspaceSleepStops(ptyIds: readonly string[]): void
+  /** False once the pane is closed or runs another process. */
+  stillHoldsPane(ptyId: string): boolean
 }
 /** Puts a worktree's terminals to sleep: records their agents, stops them and keeps what wakes them. */
 export class WorktreeTerminalSleep {
@@ -39,6 +41,22 @@ export class WorktreeTerminalSleep {
     private readonly intentionalPtyStops: TerminalIntentionalStops,
     private readonly sleepResumeRecords: WorktreeSleepResumeRecorder
   ) {}
+
+  /** The process ended after its sleep was called off: it sleeps now, under a generation of its own. */
+  commitLate(worktreeId: string, ptyId: string): void {
+    if (!this.host.stillHoldsPane(ptyId)) {
+      return
+    }
+    this.leases.noteLateSleepEnd(worktreeId)
+    commitSleptPtys(this.host, {
+      worktreeId,
+      generation: ++this.generation,
+      ptyIds: [ptyId],
+      pendingPtyIds: new Set(),
+      committedPtyIds: new Set(),
+      terminalHandlesByPtyId: { [ptyId]: this.host.getTerminalHandlesForPtyId(ptyId) }
+    })
+  }
 
   async sleep(
     worktree: ResolvedWorktree,
@@ -186,7 +204,11 @@ export class WorktreeTerminalSleep {
           this.intentionalPtyStops.mark(
             ptyId,
             'reversible',
-            this.host.getPtys().get(ptyId)?.incarnationId ?? null
+            this.host.getPtys().get(ptyId)?.incarnationId ?? null,
+            () => {
+              this.commitLate(listWorkspaceId, ptyId)
+              void this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, [ptyId])
+            }
           )
         )
       }

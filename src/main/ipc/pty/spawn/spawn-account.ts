@@ -1,8 +1,12 @@
 import { basename, dirname } from 'node:path'
+import {
+  isAutomaticSwitchingOn,
+  type AutomaticSwitchPreferences
+} from '#shared/settings/automatic-account-switching'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { codexRolloutLocation } from '../../../codex/history/resume/codex-rollout-path-in-home'
-import { launchTokenHash } from '../../../../shared/agent-hook-listener/transport/agent-hook-spool'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { launchTokenHash } from '#shared/agent-hook-listener/transport/agent-hook-spool'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import type { CodexPaneAccountRecord } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
@@ -33,7 +37,7 @@ export function publishSpawnAccount(
   resumeArgvDropped: boolean,
   codexRoute: CodexPaneAccountRecord | null,
   launchToken?: string,
-  automaticSwitching?: boolean
+  settings?: AutomaticSwitchPreferences
 ): 'same' | 'automatic' | 'changed' | undefined {
   const { args, result, antigravityLaunchAccountId } = state
   if (result.isReattach || state.stablePaneOwner) {
@@ -86,7 +90,11 @@ export function publishSpawnAccount(
       !args.connectionId &&
       accountId !== undefined
     ) {
-      return accountId === before ? 'same' : automaticSwitching ? 'automatic' : 'changed'
+      return accountId === before
+        ? 'same'
+        : isAutomaticSwitchingOn(settings, provider)
+          ? 'automatic'
+          : 'changed'
     }
   }
   return undefined

@@ -63,7 +63,7 @@ function tokenizeCommandWithQuoteMetadata(command: string): CommandToken[] {
   return tokens
 }
 
-export function hasCodexNativeDraftFlag(command: string | null | undefined): boolean {
+function hasCodexNativeDraftFlag(command: string | null | undefined): boolean {
   if (recognizeAgentProcessFromCommandLine(command)?.agent !== 'codex' || !command) {
     return false
   }
@@ -76,7 +76,7 @@ export function hasCodexNativeDraftFlag(command: string | null | undefined): boo
   )
 }
 
-export function isCodexStartupCommand(command: string | null | undefined): boolean {
+function isCodexStartupCommand(command: string | null | undefined): boolean {
   return recognizeAgentProcessFromCommandLine(command)?.agent === 'codex'
 }
 

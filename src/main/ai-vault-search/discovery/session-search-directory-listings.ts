@@ -5,12 +5,12 @@ import {
   wslGatedReaddir
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 
-export type SessionSearchDirectoryListing =
+type SessionSearchDirectoryListing =
   | { listed: true; names: ReadonlySet<string> }
   | { listed: false; missing: boolean; message: string }
 
 /** Whether one exact spelling resolves; null when the lookup failed for another reason. */
-export type SessionSearchEntryLookup = { found: boolean } | { found: null; message: string }
+type SessionSearchEntryLookup = { found: boolean } | { found: null; message: string }
 
 export type SessionSearchDirectoryReader = {
   namesIn(directory: string, signal?: AbortSignal): Promise<SessionSearchDirectoryListing>

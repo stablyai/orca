@@ -1,11 +1,14 @@
 import { readAppRuntimeStatuses } from '@/store/slices/runtime-status/views/app-runtime-status-binding'
-import { capturePRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import {
+  capturePRCheckContract,
+  type PRCheckContract
+} from '@/lib/source-control/checks/pr-check-observation-contract'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
-import type { RuntimeFocusSettings } from '../../../../../shared/github/cache/github-cache-key'
+import type { RuntimeFocusSettings } from '#shared/github/cache/github-cache-key'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { PRInfo } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type { CacheEntry, GitHubPRFallbackSource } from '../cache/cache-model'
 import {
   withDirectPRRefreshSettlement,
@@ -14,14 +17,15 @@ import {
 
 import type {
   GitHubPRRefreshCandidate,
+  PRRefreshOutcome,
   PRSnapshotReply
-} from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   normalizeGitHubPRForBranchOutcome,
   githubPRTransportFailureOutcome
-} from '../../../../../shared/github/pull-requests/refresh/pull-request-for-branch-outcome'
-import { isPRRevalidationOnly } from '../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/github/pull-requests/refresh/pull-request-for-branch-outcome'
+import { isPRRevalidationOnly } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
 import { inflightPRRequests, prRequestGenerations } from '../requests/request-coordination'
 import { getRuntimeRepoTarget } from '../repositories/repository-routing'
@@ -34,13 +38,18 @@ import {
 import { lookupPRForBranchOverIpc } from './pr-for-branch-ipc-fallback'
 import { setGitHubPRResultCaches, shouldPreserveExistingPRForFallbackMiss } from './pr-result-cache'
 import { findWorktreeById, isStaleExactLinkedPRLookup } from '../refresh/worktree-refresh'
-import { getWorktreeGitHubPRUrl } from '../../../../../shared/worktree/github-linked-item-url'
+import { getWorktreeGitHubPRUrl } from '#shared/worktree/github-linked-item-url'
 import {
   shouldClearBranchMismatchedLinkedOpenPR,
   shouldClearDivergedLinkedMergedPR
-} from '../../../../../shared/github/pull-requests/refresh/linked-pr-staleness'
-import { captureLinkedReviewClearScope, clearLinkedReview } from './linked-review-clear'
-export function startPullRequestLookup(args: {
+} from '#shared/github/pull-requests/refresh/linked-pr-staleness'
+import {
+  captureLinkedReviewClearScope,
+  clearLinkedReview,
+  type LinkedReviewClearScope
+} from './linked-review-clear'
+
+type PullRequestLookup = {
   set: AppStoreSet
   get: AppStoreGet
   repoPath: string
@@ -59,243 +68,253 @@ export function startPullRequestLookup(args: {
   requestStartedAt: number
   requestStartedHostedReviewEntry: AppState['hostedReviewCache'][string] | undefined
   requestStartedPRRefreshToken: PRRefreshStateClearToken | null
-}): Promise<PRInfo | null> {
-  const {
-    set,
-    get,
-    repoPath,
-    branch,
-    options,
+}
+
+type RuntimeRepo = NonNullable<ReturnType<typeof getRuntimeRepoTarget>>
+
+/** The workspace's commit and linked PR when the lookup started. */
+type LookupStart = { headOid: string | null; linkedPRUrl: string | undefined }
+
+function runtimeLookupParams(lookup: PullRequestLookup, start: LookupStart, repo: string) {
+  const { branch, options, linkedPRNumber, fallbackPRNumber, fallbackPRSource } = lookup
+  const userRefresh = options?.userRefresh === true
+  return {
     repo,
-    repoId,
-    requestSettings,
-    requestTarget,
-    cacheKey,
-    cached,
+    branch,
     linkedPRNumber,
-    fallbackPRNumber,
-    fallbackPRSource,
-    generation,
-    requestStartedAt,
-    requestStartedHostedReviewEntry,
-    requestStartedPRRefreshToken
-  } = args
+    ...(start.linkedPRUrl ? { linkedPRUrl: start.linkedPRUrl } : {}),
+    currentHeadOid: start.headOid,
+    ...(options?.reason ? { reason: options.reason } : {}),
+    ...(options?.reason === 'swr' ? { acceptRevalidationOnly: true } : {}),
+    ...(options?.reason === 'swr' && !userRefresh && options.selected === true
+      ? { selected: true }
+      : {}),
+    ...(userRefresh ? { userRefresh: true } : {}),
+    // As the IPC path: only a manual read may start the host's stopped WSL distro.
+    ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
+    ...(fallbackPRNumber !== null
+      ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
+      : {})
+  }
+}
+
+function localLookupCandidate(
+  lookup: PullRequestLookup,
+  start: LookupStart
+): GitHubPRRefreshCandidate {
+  const { repo, options } = lookup
+  return {
+    repoId: lookup.repoId ?? '',
+    repoPath: lookup.repoPath,
+    repoKind: repo?.kind ?? 'git',
+    branch: lookup.branch,
+    cacheKey: lookup.cacheKey,
+    worktreeId: options?.worktreeId,
+    currentHeadOid: start.headOid,
+    linkedPRNumber: lookup.linkedPRNumber,
+    ...(start.linkedPRUrl ? { linkedPRUrl: start.linkedPRUrl } : {}),
+    fallbackPRNumber: lookup.fallbackPRNumber,
+    fallbackPRSource: lookup.fallbackPRSource,
+    connectionId: repo?.connectionId ?? null,
+    executionHostId: repo?.executionHostId ?? null,
+    isSelected: options?.worktreeId === lookup.get().activeWorktreeId,
+    ...cachedPRCandidateFields(lookup.cached)
+  }
+}
+
+async function askForPR(
+  lookup: PullRequestLookup,
+  start: LookupStart,
+  runtimeRepo: RuntimeRepo | null,
+  checkContract: PRCheckContract
+): Promise<PRSnapshotReply> {
+  const { options } = lookup
+  let reply: PRSnapshotReply | PRInfo | null
+  if (runtimeRepo) {
+    reply = await callRuntimeRpc<PRSnapshotReply | PRInfo | null>(
+      runtimeRepo.target,
+      'github.prForBranch',
+      runtimeLookupParams(lookup, start, runtimeRepo.repo.id),
+      { ...prReadRpcOptions(options), ...checkContract.sourceRpcOptions }
+    )
+  } else {
+    const candidate = localLookupCandidate(lookup, start)
+    const reason = options?.reason ?? 'manual'
+    const requestOptions = options?.userRefresh === true ? { userRefresh: true } : {}
+    reply = window.api.gh.refreshPRNow
+      ? await window.api.gh.refreshPRNow({ candidate, reason, ...requestOptions })
+      : await lookupPRForBranchOverIpc(candidate, reason, {
+          ...requestOptions,
+          repoOwnerExecutionHostId: options?.repoOwnerExecutionHostId
+        })
+  }
+  // Why: a reply without data leaves the shown PR as it is; queued work delivers the newer one.
+  return isPRRevalidationOnly(reply) ? reply : normalizeGitHubPRForBranchOutcome(reply)
+}
+
+/** Caches the answer; `stale` when the user unlinked the PR while it was looked up. */
+function cacheLookedUpPR(
+  lookup: PullRequestLookup,
+  start: LookupStart,
+  outcome: Exclude<PRRefreshOutcome, { kind: 'upstream-error' }>,
+  checkContract: PRCheckContract,
+  overlayChecks: boolean
+): { stale: boolean; acceptedPR: PRInfo | null } {
+  const { repo, options, cacheKey, linkedPRNumber } = lookup
   const executionHostId = repo ? getRepoExecutionHostId(repo) : undefined
-  const request = (async () => {
-    try {
-      const runtimeRepo = getRuntimeRepoTarget(get(), { repoId, repoPath }, requestTarget)
-      if (runtimeRepo && isWslHostOffForForge(get(), runtimeRepo.target.environmentId)) {
-        if (prRequestGenerations.get(cacheKey) === generation) {
-          set((s) => withForgeHostOffSkip(s.prRefreshStates, cacheKey))
-        }
-        return cached?.data ?? null
+  let stale = false
+  let acceptedPR: PRInfo | null = null
+  lookup.set((s) => {
+    // Why: unlinking a PR mid exact-linked-PR-lookup must stop the older result from restoring the manual link UI.
+    if (isStaleExactLinkedPRLookup(s, options?.worktreeId, linkedPRNumber, executionHostId)) {
+      stale = true
+      return s
+    }
+    const updates = setGitHubPRResultCaches(s, {
+      prCacheKey: cacheKey,
+      repoPath: lookup.repoPath,
+      branch: lookup.branch,
+      settings: lookup.requestSettings,
+      repoId: lookup.repoId,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      hasRepoOwner: repo !== undefined,
+      pr: outcome.kind === 'found' ? outcome.pr : null,
+      checkContract,
+      overlayChecks,
+      fetchedAt: outcome.fetchedAt,
+      rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined,
+      fetchedHeadOid: start.headOid,
+      worktreeId: options?.worktreeId,
+      linkedPRNumber,
+      fallbackPRNumber: lookup.fallbackPRNumber,
+      fallbackPRSource: lookup.fallbackPRSource,
+      requestStartedAt: lookup.requestStartedAt,
+      requestStartedEntry: lookup.requestStartedHostedReviewEntry
+    })
+    acceptedPR = (updates.prCache ?? s.prCache)[cacheKey]?.data ?? null
+    return updates.prCache || updates.hostedReviewCache ? updates : s
+  })
+  return { stale, acceptedPR }
+}
+
+/** Unlinks a PR the workspace has moved on from: merged and diverged, or open for another branch. */
+function clearOutdatedLink(
+  lookup: PullRequestLookup,
+  clearScope: LinkedReviewClearScope | undefined,
+  requestHeadOid: string | null,
+  pr: PRInfo | null
+): void {
+  const { get, repo, repoId, branch, options, linkedPRNumber } = lookup
+  if (!clearScope || !options || linkedPRNumber === null) {
+    return
+  }
+  const executionHostId = repo ? getRepoExecutionHostId(repo) : undefined
+  const worktree = findWorktreeById(get(), clearScope.workspace.id, executionHostId)
+  if (!worktree) {
+    return
+  }
+  const link = { linkedPRNumber, branch, requestHeadOid }
+  if (shouldClearDivergedLinkedMergedPR({ pr, linkedPRNumber, requestHeadOid })) {
+    clearLinkedReview(get, clearScope, link, 'diverged')
+  }
+  const pushTargetBranch = worktree.pushTarget?.branchName ?? null
+  if (shouldClearBranchMismatchedLinkedOpenPR({ pr, ...link, pushTargetBranch })) {
+    clearLinkedReview(get, clearScope, link, 'branch-mismatch', true)
+    // Re-resolve by branch now so Checks recover this refresh instead of serving the stale linked PR.
+    refetchPRByBranch(get(), lookup.repoPath, branch, options, { repoId, executionHostId })
+  }
+}
+
+export async function startPullRequestLookup(lookup: PullRequestLookup): Promise<PRInfo | null> {
+  const { set, get, repo, options, cacheKey, cached, linkedPRNumber, generation } = lookup
+  const executionHostId = repo ? getRepoExecutionHostId(repo) : undefined
+  const isNewestLookup = (): boolean => prRequestGenerations.get(cacheKey) === generation
+  try {
+    const runtimeRepo = getRuntimeRepoTarget(get(), lookup, lookup.requestTarget)
+    if (runtimeRepo && isWslHostOffForForge(get(), runtimeRepo.target.environmentId)) {
+      if (isNewestLookup()) {
+        set((s) => withForgeHostOffSkip(s.prRefreshStates, cacheKey))
       }
-      const checkContract = capturePRCheckContract(
-        readAppRuntimeStatuses,
-        runtimeRepo?.target ?? { kind: 'local' }
-      )
-      const candidateWorktree = options?.worktreeId
-        ? findWorktreeById(get(), options.worktreeId, executionHostId)
-        : null
-      const clearScope =
-        linkedPRNumber != null
-          ? captureLinkedReviewClearScope(get(), options?.worktreeId, repo)
+      return cached?.data ?? null
+    }
+    const checkContract = capturePRCheckContract(
+      readAppRuntimeStatuses,
+      runtimeRepo?.target ?? { kind: 'local' }
+    )
+    const worktree = options?.worktreeId
+      ? findWorktreeById(get(), options.worktreeId, executionHostId)
+      : null
+    const clearScope =
+      linkedPRNumber != null
+        ? captureLinkedReviewClearScope(get(), options?.worktreeId, repo)
+        : undefined
+    const start: LookupStart = {
+      headOid: worktree?.head ?? null,
+      linkedPRUrl:
+        worktree?.linkedPR === linkedPRNumber
+          ? getWorktreeGitHubPRUrl(worktree, linkedPRNumber)
           : undefined
-      const requestHeadOid = candidateWorktree?.head ?? null
-      const linkedPRUrl =
-        candidateWorktree?.linkedPR === linkedPRNumber
-          ? getWorktreeGitHubPRUrl(candidateWorktree, linkedPRNumber)
-          : undefined
-      let transportFailed = false
-      const response = runtimeRepo
-        ? callRuntimeRpc<PRSnapshotReply | PRInfo | null>(
-            runtimeRepo.target,
-            'github.prForBranch',
-            {
-              repo: runtimeRepo.repo.id,
-              branch,
-              linkedPRNumber,
-              ...(linkedPRUrl ? { linkedPRUrl } : {}),
-              currentHeadOid: requestHeadOid,
-              ...(options?.reason ? { reason: options.reason } : {}),
-              ...(options?.reason === 'swr'
-                ? {
-                    acceptRevalidationOnly: true,
-                    ...(options.userRefresh !== true && options.selected === true
-                      ? { selected: true }
-                      : {})
-                  }
-                : {}),
-              ...(options?.userRefresh === true ? { userRefresh: true } : {}),
-              // As the IPC path: only a manual read may start the host's stopped WSL distro.
-              ...((options?.reason ?? 'manual') === 'manual' ? { wakeWslDistro: true } : {}),
-              ...(fallbackPRNumber !== null
-                ? { fallbackPRNumber, acceptMergedFallbackPR: fallbackPRSource !== null }
-                : {})
-            },
-            { ...prReadRpcOptions(options), ...checkContract.sourceRpcOptions }
-          ).then((result) =>
-            isPRRevalidationOnly(result) ? result : normalizeGitHubPRForBranchOutcome(result)
-          )
-        : (async () => {
-            const candidate: GitHubPRRefreshCandidate = {
-              repoId: repoId ?? '',
-              repoPath,
-              repoKind: repo?.kind ?? 'git',
-              branch,
-              cacheKey,
-              worktreeId: options?.worktreeId,
-              currentHeadOid: requestHeadOid,
-              linkedPRNumber,
-              ...(linkedPRUrl ? { linkedPRUrl } : {}),
-              fallbackPRNumber,
-              fallbackPRSource,
-              connectionId: repo?.connectionId ?? null,
-              executionHostId: repo?.executionHostId ?? null,
-              isSelected: options?.worktreeId === get().activeWorktreeId,
-              ...cachedPRCandidateFields(cached)
-            }
-            const reason = options?.reason ?? 'manual'
-            const requestOptions = options?.userRefresh === true ? { userRefresh: true } : {}
-            const response = window.api.gh.refreshPRNow
-              ? await window.api.gh.refreshPRNow({ candidate, reason, ...requestOptions })
-              : await lookupPRForBranchOverIpc(candidate, reason, {
-                  ...requestOptions,
-                  repoOwnerExecutionHostId: options?.repoOwnerExecutionHostId
-                })
-            // Why: a reply without data leaves the shown PR as it is; queued work delivers the newer one.
-            return isPRRevalidationOnly(response)
-              ? response
-              : normalizeGitHubPRForBranchOutcome(response)
-          })()
-      const outcome = await response.catch(() => {
-        transportFailed = true
-        return githubPRTransportFailureOutcome()
-      })
-      if (!checkContract.sourceCurrent() || options?.signal?.aborted) {
-        return cached?.data ?? null
+    }
+
+    let replyLost = false
+    const outcome = await askForPR(lookup, start, runtimeRepo, checkContract).catch(() => {
+      replyLost = true
+      return githubPRTransportFailureOutcome()
+    })
+    if (!checkContract.sourceCurrent() || options?.signal?.aborted) {
+      return cached?.data ?? null
+    }
+    const inflight = inflightPRRequests.get(cacheKey)
+    if (isNewestLookup() && inflight?.generation === generation) {
+      inflight.outcome = outcome
+    }
+    if (isPRRevalidationOnly(outcome)) {
+      return get().prCache[cacheKey]?.data ?? null
+    }
+
+    // RPC and lost IPC replies get no coordinator settlement; a lost reply is reported only to the click that asked, so polls stay silent.
+    const reportsFailure = replyLost ? options?.userRefresh === true : runtimeRepo !== null
+    if (isNewestLookup() && (outcome.kind !== 'upstream-error' || reportsFailure)) {
+      set((s) => withDirectPRRefreshSettlement(s, cacheKey, outcome, lookup.requestStartedAt))
+    }
+    if (outcome.kind === 'upstream-error') {
+      return cached?.data ?? null
+    }
+
+    const pr = outcome.kind === 'found' ? outcome.pr : null
+    let acceptedPR: PRInfo | null = null
+    if (isNewestLookup()) {
+      const stored = cacheLookedUpPR(lookup, start, outcome, checkContract, !runtimeRepo)
+      if (stored.stale) {
+        return null
       }
-      if (prRequestGenerations.get(cacheKey) === generation) {
-        const inflight = inflightPRRequests.get(cacheKey)
-        if (inflight?.generation === generation) {
-          inflight.outcome = outcome
-        }
-      }
-      if (isPRRevalidationOnly(outcome)) {
-        return get().prCache[cacheKey]?.data ?? null
-      }
-      const pr = outcome.kind === 'found' ? outcome.pr : null
-      let acceptedPR: PRInfo | null = null
-      // RPC and lost IPC replies get no coordinator settlement; a lost reply is reported only to the click that asked, so polls stay silent.
-      if (
-        prRequestGenerations.get(cacheKey) === generation &&
-        (outcome.kind !== 'upstream-error' ||
-          (transportFailed ? options?.userRefresh === true : runtimeRepo))
-      ) {
-        set((s) => withDirectPRRefreshSettlement(s, cacheKey, outcome, requestStartedAt))
-      }
-      if (outcome.kind === 'upstream-error') {
-        return cached?.data ?? null
-      }
-      if (prRequestGenerations.get(cacheKey) === generation) {
-        let skippedStaleLinkedPRLookup = false
-        set((s) => {
-          // Why: unlinking a PR mid exact-linked-PR-lookup must stop the older result from restoring the manual link UI.
-          if (isStaleExactLinkedPRLookup(s, options?.worktreeId, linkedPRNumber, executionHostId)) {
-            skippedStaleLinkedPRLookup = true
-            return s
-          }
-          const updates = setGitHubPRResultCaches(s, {
-            prCacheKey: cacheKey,
-            repoPath,
-            branch,
-            settings: requestSettings,
-            repoId,
-            connectionId: repo?.connectionId,
-            executionHostId: repo?.executionHostId,
-            hasRepoOwner: repo !== undefined,
-            pr,
-            checkContract,
-            overlayChecks: !runtimeRepo,
-            fetchedAt: outcome.fetchedAt,
-            rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined,
-            fetchedHeadOid: requestHeadOid,
-            worktreeId: options?.worktreeId,
-            linkedPRNumber,
-            fallbackPRNumber,
-            fallbackPRSource,
-            requestStartedAt,
-            requestStartedEntry: requestStartedHostedReviewEntry
-          })
-          acceptedPR = (updates.prCache ?? s.prCache)[cacheKey]?.data ?? null
-          return updates.prCache || updates.hostedReviewCache ? updates : s
-        })
-        if (skippedStaleLinkedPRLookup) {
-          return null
-        }
-        const linkedPRWorktree = clearScope
-          ? findWorktreeById(get(), clearScope.workspace.id, executionHostId)
-          : null
-        if (
-          options?.worktreeId &&
-          linkedPRWorktree &&
-          linkedPRNumber != null &&
-          shouldClearDivergedLinkedMergedPR({ pr, linkedPRNumber, requestHeadOid })
-        ) {
-          clearLinkedReview(get, clearScope, { linkedPRNumber, branch, requestHeadOid }, 'diverged')
-        }
-        if (
-          options?.worktreeId &&
-          linkedPRWorktree &&
-          linkedPRNumber != null &&
-          shouldClearBranchMismatchedLinkedOpenPR({
-            pr,
-            linkedPRNumber,
-            branch,
-            requestHeadOid,
-            pushTargetBranch: linkedPRWorktree.pushTarget?.branchName ?? null
-          })
-        ) {
-          clearLinkedReview(
-            get,
-            clearScope,
-            { linkedPRNumber, branch, requestHeadOid },
-            'branch-mismatch',
-            true
-          )
-          // Re-resolve by branch now so Checks recover this refresh instead of serving the stale linked PR.
-          refetchPRByBranch(get(), repoPath, branch, options, { repoId, executionHostId })
-        }
-      }
-      if (
-        shouldPreserveExistingPRForFallbackMiss({
-          currentPR: get().prCache[cacheKey]?.data,
-          nextPR: pr,
-          state: get(),
-          worktreeId: options?.worktreeId,
-          executionHostId,
-          linkedPRNumber,
-          rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined
-        })
-      ) {
-        return get().prCache[cacheKey]?.data ?? null
-      }
-      return acceptedPR ?? null
-    } catch (err) {
-      console.error('Failed to fetch PR:', err)
-      return null
-    } finally {
-      const activeRequest = inflightPRRequests.get(cacheKey)
-      if (activeRequest?.generation === generation) {
-        inflightPRRequests.delete(cacheKey)
-        if (prRequestGenerations.get(cacheKey) === generation) {
-          prRequestGenerations.delete(cacheKey)
-        }
-      }
-      if (requestStartedPRRefreshToken) {
-        get().expireGitHubPRRefreshState(cacheKey, requestStartedPRRefreshToken)
+      acceptedPR = stored.acceptedPR
+      clearOutdatedLink(lookup, clearScope, start.headOid, pr)
+    }
+    const currentPR = get().prCache[cacheKey]?.data
+    const keepsCurrentPR = shouldPreserveExistingPRForFallbackMiss({
+      currentPR,
+      nextPR: pr,
+      state: get(),
+      worktreeId: options?.worktreeId,
+      executionHostId,
+      linkedPRNumber,
+      rejectedPRUrls: outcome.kind === 'no-pr' ? outcome.rejectedPRUrls : undefined
+    })
+    return keepsCurrentPR ? (currentPR ?? null) : acceptedPR
+  } catch (err) {
+    console.error('Failed to fetch PR:', err)
+    return null
+  } finally {
+    if (inflightPRRequests.get(cacheKey)?.generation === generation) {
+      inflightPRRequests.delete(cacheKey)
+      if (isNewestLookup()) {
+        prRequestGenerations.delete(cacheKey)
       }
     }
-  })()
-  return request
+    if (lookup.requestStartedPRRefreshToken) {
+      get().expireGitHubPRRefreshState(cacheKey, lookup.requestStartedPRRefreshToken)
+    }
+  }
 }

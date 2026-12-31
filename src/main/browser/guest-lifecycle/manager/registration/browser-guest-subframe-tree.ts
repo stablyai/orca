@@ -17,7 +17,7 @@ function isWebFrameMain(value: unknown): value is Electron.WebFrameMain {
   return typeof value === 'object' && value !== null && 'send' in value
 }
 
-export function frameKey(processId: number, routingId: number): string {
+function frameKey(processId: number, routingId: number): string {
   return `${processId}:${routingId}`
 }
 

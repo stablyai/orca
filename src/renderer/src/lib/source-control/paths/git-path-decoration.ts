@@ -1,4 +1,4 @@
-import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 
 export const STATUS_COLORS: Record<GitFileStatus, string> = {
   modified: 'var(--git-decoration-modified)',

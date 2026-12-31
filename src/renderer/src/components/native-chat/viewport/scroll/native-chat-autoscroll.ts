@@ -45,7 +45,7 @@ export function shouldShowJumpToLatest(
 /** Allow bottom rounding noise without following a reader who moved up a line. */
 export const NATIVE_CHAT_FOLLOW_REARM_PX = 4
 
-export type FollowIntent = {
+type FollowIntent = {
   following: boolean
   /** Whether the scroll event matches an offset the application registered. */
   programmatic: boolean

@@ -21,7 +21,7 @@ import type { WslMoveScopeDrives, WslMoveScopeRefusal } from '../manifest-scope/
 import { findWindowsGitRefusals } from '../manifest-scope/wsl-move-windows-git-worktrees'
 import type { WslMoveCatalogRows, WslMoveDriverDeps } from './wsl-move-driver-ports'
 
-export type WslMoveSourceDrives = Required<WslMoveScopeDrives> & {
+type WslMoveSourceDrives = Required<WslMoveScopeDrives> & {
   mappedDrives: WslMappedDrive[]
   windowsGitRefusals: ReadonlyMap<string, WslMoveScopeRefusal>
 }

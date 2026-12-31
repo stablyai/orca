@@ -14,7 +14,7 @@ import type { WindowLayoutCommand } from '../layout/runtime-layout-apply'
 import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { PaneStartFacts } from '../surface/pane-start-facts'
 
-export type FailedStartPane = { tabId: string; leafId: string }
+type FailedStartPane = { tabId: string; leafId: string }
 
 /** Runs `start` under ids drawn up front, so a failure at any step can still name its pane. */
 async function startKeepingFailedPane<T>(
@@ -39,7 +39,7 @@ type CreateTerminal = (
   ...evidence: TerminalWorkspaceCreationEvidence
 ) => Promise<RuntimeTerminalCreate>
 
-export type FailedStartPanesHost = {
+type FailedStartPanesHost = {
   resolveLaunchScope: ResolveTerminalLaunchScope
   applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
 }

@@ -1,7 +1,7 @@
-import { getTerminalInputByteLength } from '../../../../src/shared/terminal/input/terminal-input'
+import { getTerminalInputByteLength } from '#shared/terminal/input/terminal-input'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { TERMINAL_LIVE_INPUT_MAX_BYTES } from '../live-input/terminal-live-input'
 import { TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES } from '../session/input-controls/terminal-gesture-input-policy'
@@ -17,6 +17,10 @@ export type TerminalInputEnqueueOptions = {
   gestureDeadline?: number
   openCodeScroll?: boolean
   isCurrent?: () => boolean
+  /** The question these bytes answer: the computer drops them once the terminal asks something else. */
+  requireInteractivePrompt?: string
+  /** When the finger behind these bytes came down. */
+  pressedAt?: number
 }
 export type Params = RpcSendParams<'terminal.send'>
 export type Caller = {
@@ -87,8 +91,11 @@ export function canMergeTerminalInputBatch(
     kind !== 'paste' &&
     tail.kind === kind &&
     [tail.params, params].every((input) =>
-      Object.keys(input).every((key) => ['terminal', 'text', 'enter', 'client'].includes(key))
+      Object.keys(input).every((key) =>
+        ['terminal', 'text', 'enter', 'client', 'interactivePromptSeen'].includes(key)
+      )
     ) &&
+    tail.params.interactivePromptSeen === params.interactivePromptSeen &&
     tail.params.client?.id === params.client?.id &&
     tail.params.client?.type === params.client?.type &&
     getTerminalInputByteLength(tail.params.text ?? '') + bytes <= TERMINAL_LIVE_INPUT_MAX_BYTES

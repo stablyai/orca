@@ -428,7 +428,7 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     }
   })
 
-  it('starts on a group message that arrives over quota and answers it in the same topic after the pause', async () => {
+  it('starts on a group message that arrives over quota and answers it in the same chat after the pause', async () => {
     const slot = Symbol.for('orca.host.secretStore')
     const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)
     const unused = () => {
@@ -445,7 +445,10 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
     const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
     try {
       const { server, service, fake, outbox, push } = await createTopicHarness(tracker, {
-        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] }
+        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] },
+        messagesById: {
+          om_over: [{ message_id: 'om_over', sender: { id: 'ou_owner_ada', sender_type: 'user' } }]
+        }
       })
       await expect(
         service.getRestClient(APP_SCOUT)?.sendMessage({

@@ -4,17 +4,17 @@ import type {
   AgentJournalCursor,
   AgentSessionJournalIdentity,
   AgentSessionJournalProviderHandle
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalAnsweredTurn,
   AgentJournalMessageItem,
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import type { UnreadAgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import type { UnreadAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { QueuedMessageOwed } from '../queued-messages/queued-message-consume-error'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from './journal-sql-accepted-inputs'
@@ -191,7 +191,7 @@ export function readJournalDomainSubmissionBody(
   db: Database.Database,
   target: JournalDomainSubmissionTarget,
   messageId: string,
-  /** When no send has that id: the current send a queued card of that id was handed over as. */
+  /** The current send a queued card of that id was handed over as, also after its own send failed. */
   family?: true
 ): AgentJournalMessageItem | null {
   const select = (column: 'message_id' | 'admission_family_id') =>
@@ -202,7 +202,7 @@ export function readJournalDomainSubmissionBody(
     WHERE attempt.session_id=? AND attempt.epoch=? AND attempt.${column}=? AND attempt.current=1
     ORDER BY attempt.attempt_sequence DESC LIMIT 1`)
       .get(target.sessionId, target.epoch, messageId)
-  const row = select('message_id') ?? (family ? select('admission_family_id') : undefined)
+  const row = (family ? select('admission_family_id') : undefined) ?? select('message_id')
   if (row?.admission_body_json !== null && row?.admission_body_json !== undefined) {
     return JSON.parse(String(row.admission_body_json))
   }

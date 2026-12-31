@@ -1,5 +1,5 @@
 import type { ListItem, Root } from 'mdast'
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 

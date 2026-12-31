@@ -1,15 +1,15 @@
 import { randomUUID } from 'node:crypto'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { hasHtmlFenceCandidate } from '../../shared/markdown/html-document-fences'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { hasHtmlFenceCandidate } from '#shared/markdown/html-document-fences'
 import {
   CONNECTOR_REPLY_MAX_FILES,
   type ConnectorActionArgs
-} from '../../shared/connector-action-contract'
+} from '#shared/connector-action-contract'
 import {
   CONNECTOR_REPLY_CLOUD_FILES,
   CONNECTOR_REPLY_HTML_PAGE_AS_FILE,
   CONNECTOR_REPLY_UNAVAILABLE
-} from '../../shared/rpc-contract/connectors/connector-params'
+} from '#shared/rpc-contract/connectors/connector-params'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getOptionalStringFlag, getPresentNonBlankRepeatedStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -19,7 +19,7 @@ import { readReplyNotes } from './bot-reply-notes'
 import { readReplyChoices } from './bot-reply-choices'
 import { readReplyCard } from './bot-reply-card'
 import { leaveThread } from './bot-reply-leave-thread'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   localFile,
   newPostId,

@@ -6,7 +6,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BrowserImportSourceOption } from '@/lib/browser/cookies/browser-data-import-model'
-import type { BrowserImportFolderPreview } from '#shared/browser/import/browser-data-import-types'
+import type { BrowserImportFolderCounts } from '#shared/browser/import/browser-data-import-types'
 import {
   ImportAddress,
   ImportBody,
@@ -17,7 +17,7 @@ import {
 import { folderSource, type ImportFolder } from './use-browser-import-folder'
 
 export function folderMessage(
-  issue: ImportFolder['error'] | BrowserImportFolderPreview['issue'],
+  issue: ImportFolder['error'] | BrowserImportFolderCounts['issue'],
   t: ReturnType<typeof useTranslate>
 ): string | null {
   switch (issue) {
@@ -127,7 +127,7 @@ function FolderProfiles({
 }: Pick<Props, 'folder' | 'initial' | 'select' | 'disabled'>) {
   const t = useTranslate()
   const list = useRef<HTMLUListElement>(null)
-  const [counts, setCounts] = useState<Record<string, BrowserImportFolderPreview>>({})
+  const [counts, setCounts] = useState<Record<string, BrowserImportFolderCounts>>({})
   useEffect(() => {
     if (!api || !choice || !list.current) {
       return
@@ -154,9 +154,9 @@ function FolderProfiles({
         if (!id) {
           continue
         }
-        const preview = await api.previewFolder(id).catch((): BrowserImportFolderPreview => ({
+        const preview = await api.previewFolderCounts(id).catch((): BrowserImportFolderCounts => ({
           historyCount: 0,
-          extensions: [],
+          extensionCount: 0,
           issue: 'unreadable'
         }))
         if (active) {
@@ -213,7 +213,7 @@ function FolderProfiles({
                   defaultValue_one: '{{count, number}} recent page'
                 }),
                 t('browser.import.folder.extensionCount', '{{count}} extensions', {
-                  count: preview.extensions.length,
+                  count: preview.extensionCount,
                   defaultValue_one: '{{count}} extension'
                 })
               ].join(', '))
@@ -238,12 +238,14 @@ function FolderProfiles({
 
 export function BrowserDataImportFolder(props: Props) {
   const { folder, first, back, disabled, select, file, initial } = props
-  const { pending, choice, path, error } = folder
+  const { pending, choice, path, error, cancelPending } = folder
   const t = useTranslate()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const multiple = choice && choice.profiles.length > 1
   const message = folderMessage(error, t)
+  // Detection can replace the initial folder page while a pasted path is still being checked.
+  useLayoutEffect(() => cancelPending, [cancelPending])
   useLayoutEffect(() => {
     const input = field.current
     if (input && choice) {

@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   FORK_MARKED_NAME_SLOTS,
   forkMarkedNameParts
-} from '../../../../../shared/agent-session/conversation-naming/agent-session-fork-name-order'
+} from '#shared/agent-session/conversation-naming/agent-session-fork-name-order'
 
 /** A forked chat's name with its "Fork ·" mark (the fork icon when `iconMark`), in the locale's order;
  *  screen readers hear "Fork: <name>". */
@@ -24,7 +24,8 @@ export function ForkMarkedName({
   )
   return (
     <>
-      <span className="sr-only">
+      {/* Unselectable, so copying the name leaves out these hidden words. */}
+      <span className="sr-only select-none">
         {t('components.native-chat.fork.accessibleName', 'Fork: {{name}}', {
           name,
           interpolation: { escapeValue: false }

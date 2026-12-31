@@ -13,7 +13,7 @@ import {
 } from '../../session-tabs/layout/main-layout-close-command'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export type MainLayoutRowCloseHost = {
+type MainLayoutRowCloseHost = {
   getMainSurfaces(): Pick<MainSurfacePublisher, 'ownsWorkspace' | 'panesOfTab'> | null
   applyLayoutCommand: MainLayoutCloseHost['applyLayoutCommand']
   stop: MainLayoutCloseHost['stop']

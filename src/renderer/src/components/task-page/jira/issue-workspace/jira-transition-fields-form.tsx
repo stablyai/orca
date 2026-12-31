@@ -18,8 +18,8 @@ import {
   classifyTransitionRequirements,
   transitionAllowedValueKey,
   transitionAllowedValueLabel
-} from '../../../../../../shared/jira/jira-transition-fields'
-import type { JiraIssueUpdate, JiraTransition } from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-transition-fields'
+import type { JiraIssueUpdate, JiraTransition } from '#shared/jira/jira-types'
 
 type Props = {
   transition: JiraTransition

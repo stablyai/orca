@@ -1,4 +1,4 @@
-export type AgentHookEndpoint = {
+type AgentHookEndpoint = {
   port: string
   token: string
   env: string

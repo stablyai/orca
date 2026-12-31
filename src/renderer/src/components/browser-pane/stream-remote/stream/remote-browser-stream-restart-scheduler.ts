@@ -1,8 +1,6 @@
 import type { RemoteBrowserStreamMessage } from './remote-browser-stream-status'
 
-export const REMOTE_BROWSER_STREAM_RESTART_DELAYS_MS: readonly number[] = [
-  500, 1_000, 2_000, 4_000, 8_000
-]
+const REMOTE_BROWSER_STREAM_RESTART_DELAYS_MS: readonly number[] = [500, 1_000, 2_000, 4_000, 8_000]
 
 type Restart = { run: () => Promise<void>; transport: boolean; notice: RemoteBrowserStreamMessage }
 

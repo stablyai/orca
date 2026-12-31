@@ -16,12 +16,12 @@ import {
 } from './window-visibility-wake-hold'
 
 // Why: resuming re-enumerates every host, so repeated short hides must widen the park delay instead of paying that cost each cycle.
-export const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
-export const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS = 1_000
+const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
+const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS = 1_000
 const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_MAX_MS = 30_000
 const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS = 250
 
-export type WindowVisibilitySubscriptionContext = {
+type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
@@ -40,7 +40,7 @@ export type WindowVisibilitySubscriptionSpec = {
   onUnsubscribeError?: (error: unknown) => void
 }
 
-export type WindowVisibilitySubscriptionParkingOptions = {
+type WindowVisibilitySubscriptionParkingOptions = {
   getVisibilityResumePriority?: (specIndex: number) => number
   parkDelayMs?: number
   visibilityResumeStaggerMs?: number

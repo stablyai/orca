@@ -5,16 +5,16 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import type { AgentListStatus } from '#shared/agent-status/presentation/agent-list-status'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { jumpToWorktreeFromSidebar } from '@/lib/workspace/activation/worktree-jump-navigation'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import {
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { getHostDisplayLabelOverrides } from '../../../../../shared/execution-host/host-setting-overrides'
+} from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import CommentMarkdown from '../../comment-markdown/CommentMarkdown'
 import { getTranslatedExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
 import { MetadataActionIcon } from '../../sidebar/workspace-card/metadata/WorktreeCardMetadataControls'
@@ -45,7 +45,7 @@ const STATUS_TEXT_CLASS: Record<AgentListStatus, string> = {
 
 /** The words and marks of a list that names its threads differently from Activity. */
 export type ActivityThreadHoverCardFacts = {
-  title: string
+  title: React.ReactNode
   workspace?: string
   agent: string
   agentIcon: React.ReactNode

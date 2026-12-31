@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   REMOTE_SERVER_UPDATE_CAPABILITY,
   type RemoteServerUpdateSupport
-} from '../../../../../shared/remote-runtime/host-catalog/remote-server-update'
+} from '#shared/remote-runtime/host-catalog/remote-server-update'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { classifyRemoteServerUpdateErrorReason } from '@/diagnostics/telemetry/remote-outcome-telemetry'

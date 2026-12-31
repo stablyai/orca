@@ -6,11 +6,11 @@ import type { DaemonFolderAccessResetResult } from '../../../daemon/permissions/
 import type { DaemonEndpointIdentity } from '../../../daemon/protocol/daemon-hello-protocol'
 import { registerLazyIpcGroup, type IpcHandleRegistrar } from '../../lazy-ipc-group'
 
-export type LazyDaemonManagementRegistrar = IpcHandleRegistrar & {
+type LazyDaemonManagementRegistrar = IpcHandleRegistrar & {
   removeHandler?: (channel: string) => void
 }
 
-export type LazyDaemonManagementOptions = {
+type LazyDaemonManagementOptions = {
   resetFolderAccess?: (
     identity: DaemonEndpointIdentity | null
   ) => Promise<DaemonFolderAccessResetResult>

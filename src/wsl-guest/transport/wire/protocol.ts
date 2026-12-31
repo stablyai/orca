@@ -37,7 +37,7 @@ export type JsonRpcResponse = {
   error?: { code: number; message: string; data?: unknown }
 }
 
-export type JsonRpcNotification = {
+type JsonRpcNotification = {
   jsonrpc: '2.0'
   method: string
   params?: Record<string, unknown>

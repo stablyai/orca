@@ -3,7 +3,7 @@ import { Settings } from 'lucide-react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
-import type { OrcaProfileCloudSummary } from '../../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileCloudSummary } from '#shared/orca-profiles/orca-profiles'
 import { useTranslate } from '@/i18n/use-translate'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -36,7 +36,7 @@ const LazyOrcaProfileSignOutConfirmDialog = lazyWithRetry(
 export type AppRailAccount = { name: string; email: string | undefined; initial: string }
 
 /** How the signed-in account reads on the rail: its name (else email, else `fallbackName`) and that name's initial. */
-export function appRailAccount(
+function appRailAccount(
   cloud: OrcaProfileCloudSummary | undefined,
   fallbackName: string
 ): AppRailAccount {
@@ -49,7 +49,7 @@ export function appRailAccount(
 
 /**
  * The rail's one bottom button: the account avatar (signed in) or the Settings gear (signed out), opening one flat
- * menu with the account, Milestones, Settings, every Help row and Sign in/out. It never folds into More. The signed-out
+ * menu with the account, Milestones, Settings, Help, Resources and Sign in/out. It never folds into More. The signed-out
  * gear is the same icon the rail's Settings button used.
  */
 export function AppRailAccountMenu({

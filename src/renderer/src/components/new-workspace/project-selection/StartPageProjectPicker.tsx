@@ -35,10 +35,12 @@ import { useFittingProjectCount } from './use-fitting-project-count'
 
 type PickerProps = ComponentProps<typeof ProjectCombobox> & {
   projects?: StartPageProjects
+  pinnedProject?: StartPageProjects['ranked'][number] | null
   scope: string
   disabled: boolean
   chatSelected: boolean
   onChat?: () => void
+  onNewChat?: () => void
 }
 
 function useCreateShortcuts() {
@@ -150,9 +152,11 @@ function ProjectRowSizer({
 
 export function StartPageProjectPicker({
   projects,
+  pinnedProject,
   disabled,
   chatSelected,
   onChat,
+  onNewChat = onChat,
   scope,
   ...picker
 }: PickerProps) {
@@ -167,7 +171,10 @@ export function StartPageProjectPicker({
   const { rowRef, sizerRef, fit } = useFittingProjectCount(
     JSON.stringify([Boolean(onChat), ...numbered.map((option) => option.displayName)])
   )
-  const slots = numbered.slice(0, fit?.count ?? 1)
+  const slots =
+    pinnedProject && pinnedProject.id === picker.value
+      ? [pinnedProject]
+      : numbered.slice(0, fit?.count ?? 1)
   const stacked = Boolean(fit?.stacked) && ranked.length > 0
   const selected = picker.value
   const outside =
@@ -209,10 +216,11 @@ export function StartPageProjectPicker({
       }
       openSearchRef.current()
     } else if (action === 'chat') {
-      if (!onChat) {
+      if (!onNewChat) {
         return false
       }
-      chat()
+      onNewChat()
+      picker.onValueSelected?.()
     } else {
       const option = numbered[action - 1]
       if (!option) {

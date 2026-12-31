@@ -5,7 +5,7 @@ import {
   MOBILE_WEB_BUNDLE_MANIFEST_METHOD,
   MOBILE_WEB_BUNDLE_RANGE_METHOD,
   type MobileWebBundleErrorCode
-} from '../../../../src/shared/mobile-web-bundle/bundle-rpc-contract'
+} from '#shared/mobile-web-bundle/bundle-rpc-contract'
 import {
   MobileWebBundleBrotliRangeReplySchema,
   MobileWebBundleChunkReplySchema,

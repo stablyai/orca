@@ -1,6 +1,6 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
-import { SlugRepo } from '../../../../../../shared/rpc-contract/github/github-repo-target-params'
+import { SlugRepo } from '#shared/rpc-contract/github/github-repo-target-params'
 import {
   ClearProjectItemField,
   GithubProjectListAccessibleParams,
@@ -16,7 +16,7 @@ import {
   SlugIssueTypeUpdate,
   SlugIssueUpdate,
   SlugPullRequestUpdate
-} from '../../../../../../shared/rpc-contract/github/github-project-params'
+} from '#shared/rpc-contract/github/github-project-params'
 
 export const GITHUB_PROJECT_METHODS = [
   defineMethod({

@@ -1,7 +1,7 @@
 import { BRIDGE_ID_PATTERN, BRIDGE_PROTOCOL_VERSION } from './bridge-frame-fields'
 
 // Derive the widest id from its fixed-length pattern so protocol width changes update the frame budget.
-export function bridgeIdChars(): number {
+function bridgeIdChars(): number {
   const quantifier = /\{(\d+)\}\$$/.exec(BRIDGE_ID_PATTERN.source)
   // Fail if ids stop having fixed width; guessing would silently underbudget frames.
   if (quantifier === null) {

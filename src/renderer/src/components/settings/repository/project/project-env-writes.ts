@@ -1,5 +1,5 @@
-import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
 
 export type EnvChange = {
   key: string

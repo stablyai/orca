@@ -22,9 +22,34 @@ const Id = lazyZodSchema(() => z.string().min(1).max(256))
 const Query = lazyZodSchema(() => z.string().max(200))
 
 /** `accountId`: `pluginAccountId`, whose parts are 512 characters at most and may be escaped. */
-export const BotPluginDisconnect = lazyZodSchema(() =>
+export const BotPluginAccountRef = lazyZodSchema(() =>
   z.object({ botId: Id, accountId: z.string().min(1).max(4096) })
 )
+const PluginLogin = lazyZodSchema(() =>
+  z
+    .record(z.string().max(64), z.string().max(8_192))
+    .refine((login) => Object.keys(login).length <= 16)
+)
+/** The login goes only to the plugin and this host's own store. `accountId`: Reconnect. */
+export const BotPluginConnect = lazyZodSchema(() =>
+  z.object({
+    botId: Id,
+    pluginKey: Id,
+    app: Id,
+    login: PluginLogin,
+    accountId: z.string().min(1).max(4096).optional(),
+    /** The owner knows that every saved login goes when they cannot be read. */
+    replaceUnreadable: z.literal(true).optional()
+  })
+)
+
+export const BotPluginSignInRef = lazyZodSchema(() => z.object({ botId: Id, signIn: Id }))
+/** `answer`: what was typed for the question with that id. */
+export const BotPluginSignIn = lazyZodSchema(() =>
+  BotPluginSignInRef.extend({ answer: z.object({ ask: Id, typed: PluginLogin }).optional() })
+)
+
+export const BotPluginPeople = lazyZodSchema(() => BotPluginAccountRef.extend({ query: Query }))
 
 export const BotSlackGrant = lazyZodSchema(() =>
   z.object({
@@ -154,6 +179,17 @@ const ConnectReturn = lazyZodSchema(() =>
   })
 )
 
+/** Whom a Slack sign-in may link: whom the link of "Link Orca account" was made for (`pressed`), or
+ *  anybody of one workspace. */
+const SlackPerson = lazyZodSchema(() =>
+  z.union([
+    z.object({ pressed: z.string().min(1).max(1_024) }).strict(),
+    z.object({ teamId: Id }).strict()
+  ])
+)
+export type SlackPerson = z.infer<typeof SlackPerson>
+export type SlackPersonLink = { slackPerson: SlackPerson; expectedAccountId?: string }
+
 /** `switchAccount` is "Not you?", which lets the person pick another account. `addAccess` (GitHub):
  *  the trip adds access, for `workspace` if named; a host that has it answers `addAccess: true`. */
 export const ConnectorConnectStart = lazyZodSchema(() =>
@@ -161,7 +197,12 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
     // Teams starts only with a bot, at `bots.teams.setUp`.
     source: z.enum(CONNECTOR_CONNECT_SOURCES),
     switchAccount: z.boolean(),
-    addAccess: z.object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() }).optional()
+    addAccess: z
+      .object({ workspace: z.string().regex(GITHUB_LOGIN_PATTERN).optional() })
+      .optional(),
+    slackPerson: SlackPerson.optional(),
+    /** With `slackPerson`: the Orca account the person was shown, which alone may be linked. */
+    expectedAccountId: Id.optional()
   })
 )
 export const BotTeamsSetUp = lazyZodSchema(() =>
@@ -171,12 +212,18 @@ export const BotTeamsRedeem = lazyZodSchema(() =>
   BotTeamsBot.extend({ result: z.string().regex(CONNECTOR_CONNECT_CODE_PATTERN) })
 )
 export const BotTeamsWait = lazyZodSchema(() => BotTeamsBot.extend({ tripId: z.uuid() }))
-/** `pressed`: what the link of "It's me" in Teams carries; the cloud checks it. */
+/** `pressed`: what the link of "Link Orca account" in Teams carries; the cloud checks it. */
 export const BotTeamsLinkMe = lazyZodSchema(() =>
   ConnectReturn.extend({ pressed: z.string().min(1).max(1_024) })
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
-export const ConnectorConnectCancel = lazyZodSchema(() => z.object({ source: TripSource }))
+export const ConnectorConnectCancel = lazyZodSchema(() =>
+  z.object({
+    source: TripSource,
+    /** Ends that trip alone, not one another window began since. */
+    tripId: z.uuid().optional()
+  })
+)
 /** The "Open Orca" fallback's result, from orca://<source>/link; the host checks its shape. */
 export const ConnectorConnectRedeemParams = lazyZodSchema(() =>
   z.object({
@@ -197,8 +244,7 @@ export const BotLinkedAccount = lazyZodSchema(() =>
 const TelegramNumericId = lazyZodSchema(() => z.string().regex(TELEGRAM_NUMERIC_ID_PATTERN))
 /** Bounded JPEG profile photo for new one-tap Telegram creation (fits paired 1 MB RPC frame). */
 export const TELEGRAM_INITIAL_PHOTO_MAX_BYTES = 512 * 1024
-export const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS =
-  Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
+const TELEGRAM_INITIAL_PHOTO_MAX_BASE64_CHARS = Math.ceil(TELEGRAM_INITIAL_PHOTO_MAX_BYTES / 3) * 4
 
 /** `replaceTelegramBotId`: Reconnect; that link and its people move to the new bot once it pairs. */
 export const BotTelegramStartPairing = lazyZodSchema(() =>

@@ -15,8 +15,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotGroup, BotGroupReplyMode } from '../../../../../shared/bots/groups/bot-group'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup, BotGroupReplyMode } from '#shared/bots/groups/bot-group'
 import { toast } from 'sonner'
 import { BotAvatar } from '../avatars/BotAvatar'
 

@@ -1,10 +1,10 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 
-import { agentJournalSubmissionKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 import type { EmptyRetrySend } from './external-conversation-reply-empty-retry'
 

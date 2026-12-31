@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
@@ -12,18 +12,18 @@ import type {
   GitHubProjectOwnerType,
   GitHubProjectSettings,
   GitHubProjectViewSummary
-} from '../../../../../shared/github/projects/project-types'
+} from '#shared/github/projects/project-types'
 import {
   GITHUB_PROJECT_REF_INPUT_TOO_LARGE_ERROR,
   hasBoundedGitHubProjectRefInputText,
   isGitHubProjectRefInputTooLarge
-} from '../../../../../shared/github/projects/project-ref-input'
+} from '#shared/github/projects/project-ref-input'
 import {
   githubProjectHost,
   githubProjectIdentityKey
-} from '../../../../../shared/github/projects/project-identity'
-import { filterGitHubProjectPickerProjects } from '../../../../../shared/github/projects/project-picker-filter'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/github/projects/project-identity'
+import { filterGitHubProjectPickerProjects } from '#shared/github/projects/project-picker-filter'
+import { errorMessage } from '#shared/errors/error-message'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { ProjectPickerBrowse } from './ProjectPickerBrowse'
 import { ProjectViewPickStep } from './ProjectPickerPanels'
@@ -289,6 +289,7 @@ export default function ProjectPicker({
         setOpen(next)
         if (!next) {
           resetPendingRequests()
+          setQuery('')
         }
       }}
     >

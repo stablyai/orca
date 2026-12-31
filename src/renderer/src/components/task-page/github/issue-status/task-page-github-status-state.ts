@@ -1,8 +1,8 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 
 type GitHubStatusItem = Pick<GitHubWorkItem, 'id' | 'state'>
 
-export type TaskPageGitHubStatusStateDraft = {
+type TaskPageGitHubStatusStateDraft = {
   sourceItemId: string
   sourceState: GitHubWorkItem['state']
   localState: GitHubWorkItem['state']

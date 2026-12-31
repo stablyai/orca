@@ -12,7 +12,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   landsOnlyInMain,
   windowReleaseDestinations
-} from '../../../../shared/window-ownership/window-release-destinations'
+} from '#shared/window-ownership/window-release-destinations'
 
 /** Release every claim of these windows in turn (one transfer per workspace at a time); each closes once main commits. */
 export function useMoveBackAction(windowKeys?: readonly string[]): {

@@ -1,12 +1,12 @@
-import type { PluginEventName } from '../../shared/plugins/contributions/plugin-event-contribution'
+import type { PluginEventName } from '#shared/plugins/contributions/plugin-event-contribution'
 import {
   capabilityKinds,
   type PluginCapabilityKind
-} from '../../shared/plugins/capabilities/plugin-capabilities'
+} from '#shared/plugins/capabilities/plugin-capabilities'
 import type {
   PluginActivationState,
   PluginConsentLists
-} from '../../shared/plugins/approval/plugin-consent-state'
+} from '#shared/plugins/approval/plugin-consent-state'
 import {
   discoverPlugins,
   getPluginsDataDir,
@@ -44,7 +44,7 @@ import {
 } from './activation/plugin-activation-policy'
 import { createPluginContentPacks } from './contributions/plugin-content-pack-registry'
 import type { PluginServiceOptions } from './plugin-service-options'
-import type { PluginChangeEvent } from '../../shared/plugins/events/plugin-change-event'
+import type { PluginChangeEvent } from '#shared/plugins/events/plugin-change-event'
 import {
   PluginDiscoveryTracker,
   waitForPluginRefreshSettlement
@@ -323,8 +323,34 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
+  /** Its files are still there, but it must not come back. */
+  readonly isBeingRemoved = (pluginKey: string): boolean => {
+    const plugin = this.findValidPlugin(pluginKey)
+    return plugin !== null && this.installed.isRemoving(plugin)
+  }
+
+  setRemovalListener(listener: (() => void) | undefined): void {
+    this.installed.onRemovalChanged = listener
+  }
+
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
+
+  /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
+   *  that is cut off nobody knows whether it arrived. */
+  async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
+    const chat = this.runningWorker(pluginKey)?.chat
+    const resume = await chat?.holdPosts()
+    try {
+      if (chat && this.disposed) {
+        // The end of its process ended the wait.
+        throw new Error('Orca is quitting')
+      }
+      return await replace()
+    } finally {
+      resume?.()
+    }
+  }
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)

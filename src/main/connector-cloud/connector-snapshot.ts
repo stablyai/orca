@@ -6,7 +6,7 @@ import {
   CONNECTOR_CLOUD_WORKERS_STATUS_FEATURE,
   type ConnectorEvent,
   type ConnectorPrompt
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import type { ConversationSnapshot } from '../external-conversations/external-conversation-events'
 import { connectorWireId } from '../external-conversations/external-conversation-wire-id'
@@ -140,29 +140,39 @@ export function capUtf8(text: string, maxBytes: number): string {
   return bytes.subarray(0, end).toString('utf8')
 }
 
-export const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Orca._'
+const ANSWER_CUT_NOTE = '_… cut short here. The full answer is in Orca._'
 
 // The longest fence a cut answer is given room to close; a longer opener is rare enough to share it.
 const CLOSING_FENCE_ROOM = '\n```'
 
 /** The fence that closes the code block the text ends inside, or '' when it ends outside one. A
  *  block closes only on a fence of its own character, at least as long, with nothing after it. */
-export function openFence(text: string): string {
-  let open: string | null = null
-  for (const line of text.split(/\r?\n/)) {
-    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+export const openFence = (text: string): string => openBlock(text)?.fence ?? ''
+
+/** The same block, with where the line that opens it begins. */
+export function openBlock(text: string): { fence: string; start: number } | null {
+  let open: { fence: string; start: number } | null = null
+  let next = 0
+  for (const line of text.split(/(?<=\n)/)) {
+    const start = next
+    next += line.length
+    const fence = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line.replace(/\r?\n$/, ''))
     if (!fence) {
       continue
     }
     const [, marks, rest] = fence
     if (open === null) {
       // Backticks after a backtick fence make the line inline code, which opens nothing.
-      open = marks![0] === '`' && rest!.includes('`') ? null : marks!
-    } else if (marks![0] === open[0] && marks!.length >= open.length && rest!.trim() === '') {
+      open = marks![0] === '`' && rest!.includes('`') ? null : { fence: marks!, start }
+    } else if (
+      marks![0] === open.fence[0] &&
+      marks!.length >= open.fence.length &&
+      rest!.trim() === ''
+    ) {
       open = null
     }
   }
-  return open ?? ''
+  return open
 }
 
 /**

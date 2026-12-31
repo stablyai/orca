@@ -1,4 +1,5 @@
 import { hasReachedAppVersion } from '../../app-lifecycle/identity/app-version'
+import { awaitWithinDeadline } from '../../concurrency/promise-timeout-fallback'
 import type {
   RemoteServerUpdateInstallResult,
   RemoteServerUpdaterSnapshot
@@ -78,20 +79,30 @@ export async function waitForReplacementRuntime<Status extends RemoteServerRunti
       await transport.wait(waitMs)
     }
   }
-  // A client whose timers stopped (a locked phone) reaches the deadline without having looked; one
-  // last read keeps a computer already back on the new version from reading as lost.
+  // A suspended client can wake after the deadline. Give it one last bounded check.
+  const finalDeadline = now() + RESTART_WAIT_RPC_TIMEOUT_MS
   try {
     const status = await transport.getRuntimeStatus(environmentId, RESTART_WAIT_RPC_TIMEOUT_MS, {
       force: true
     })
-    if (
-      status.runtimeId !== install.runtimeId &&
-      hasReachedAppVersion(status.appVersion?.trim() ?? '', install.targetVersion)
-    ) {
-      return { runtime: status }
+    if (status.runtimeId !== install.runtimeId) {
+      if (hasReachedAppVersion(status.appVersion?.trim() ?? '', install.targetVersion)) {
+        return { runtime: status }
+      }
+      const probeTimeoutMs = Math.min(RESTART_WAIT_RPC_TIMEOUT_MS, finalDeadline - now())
+      if (probeTimeoutMs > 0) {
+        const probe = await awaitWithinDeadline(
+          readRemoteServerInstallFailure(environmentId, transport, install, status, probeTimeoutMs),
+          finalDeadline,
+          now
+        )
+        if (probe.ok && probe.value && now() < finalDeadline) {
+          return { runtime: status, failure: new RemoteServerUpdaterStatusError(probe.value) }
+        }
+      }
     }
   } catch {
-    // Still away.
+    // Unable to confirm the restart outcome.
   }
   throw new Error('remote_update_reconnect_timeout')
 }

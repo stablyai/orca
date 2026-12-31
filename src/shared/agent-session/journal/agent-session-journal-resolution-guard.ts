@@ -1,9 +1,6 @@
 import { isRecord } from '../../validation/record'
 import type { AgentJournalResolution } from './agent-session-journal-types'
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === 'string')
-}
+import { isStringArray } from '../../validation/string-array'
 
 function isResolutionAnswer(value: unknown): boolean {
   if (!isRecord(value)) {

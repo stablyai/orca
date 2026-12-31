@@ -6,7 +6,7 @@ import {
 
 type MonacoModule = typeof Monaco
 
-export const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const svelteMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.svelte',
   ignoreCase: true,

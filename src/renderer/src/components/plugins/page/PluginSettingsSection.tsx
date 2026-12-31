@@ -12,8 +12,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../../ui/switch'
 import { Textarea } from '../../ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
-import type { PluginSettingContribution } from '../../../../../shared/plugins/contributions/plugin-settings-contribution'
-import type { PluginJsonValue } from '../../../../../shared/plugins/workers/plugin-host-api'
+import type { PluginSettingContribution } from '#shared/plugins/contributions/plugin-settings-contribution'
+import type { PluginJsonValue } from '#shared/plugins/workers/plugin-host-api'
 import { DetailSection } from './PluginDetailSections'
 import { usePluginDeclaredSettings } from '../state/use-plugin-declared-settings'
 

@@ -1,6 +1,6 @@
 import { verifySpeechModelFile } from './speech-model-file-verification'
 import { stat } from 'node:fs/promises'
-import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   DOWNLOAD_RETRY_DELAYS_MS,
   MAX_NO_PROGRESS_ATTEMPTS,
@@ -11,7 +11,7 @@ import {
 } from './speech-model-download-response'
 import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
 import { SpeechModelHttpDownload } from './speech-model-http-download'
-import { delayUnlessAborted } from '../../shared/concurrency/abort-aware-delay'
+import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
 
 import type { SpeechModelDownload } from './model-download-catalog'
 import { speechModelStagingPath } from './speech-model-files'

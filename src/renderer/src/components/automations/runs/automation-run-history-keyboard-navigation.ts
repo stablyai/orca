@@ -1,7 +1,7 @@
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 
-export type AutomationRunHistoryArrowKey = 'ArrowUp' | 'ArrowDown'
+type AutomationRunHistoryArrowKey = 'ArrowUp' | 'ArrowDown'
 
 export function isAutomationRunHistoryArrowKey(key: string): key is AutomationRunHistoryArrowKey {
   return key === 'ArrowUp' || key === 'ArrowDown'
@@ -13,12 +13,15 @@ export function shouldHandleAutomationRunHistoryKey(event: {
   ctrlKey: boolean
   metaKey: boolean
   shiftKey: boolean
+  defaultPrevented?: boolean
   isComposing?: boolean
   keyCode?: number
   nativeEvent?: { isComposing?: boolean; keyCode?: number }
   target?: EventTarget | null
 }): boolean {
   if (
+    // Another handler (e.g. the app rail) already used this key.
+    event.defaultPrevented ||
     (!isAutomationRunHistoryArrowKey(event.key) && event.key !== 'Enter') ||
     // The window listener receives native events, which carry no nativeEvent wrapper.
     isImeOwnedKeyboardEvent(event) ||

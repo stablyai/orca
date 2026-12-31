@@ -26,6 +26,8 @@ def splashScreenVersion() {
 dependencies {
   // react-native-webview already ships this exact version; no new APK artifact.
   implementation 'androidx.webkit:webkit:1.14.0'
+  // The app always ships it; this module only hears of the windows its sheets open.
+  compileOnly 'com.facebook.react:react-android'
   // The app always ships it; this module only tells it when a page has taken the splash over.
   compileOnly "host.exp.exponent:expo.modules.splashscreen:${splashScreenVersion()}"
   testImplementation 'junit:junit:4.13.2'

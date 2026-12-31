@@ -1,9 +1,9 @@
 import type * as Monaco from 'monaco-editor'
 import { registerPierreLanguage } from './pierre-language-registration'
 
-export const TYPST_LANGUAGE_ID = 'typst'
+const TYPST_LANGUAGE_ID = 'typst'
 
-export const typstLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const typstLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: {
     lineComment: '//',
     blockComment: ['/*', '*/']

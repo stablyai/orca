@@ -4,10 +4,7 @@ import {
   observeFilePublication
 } from '../../../filesystem/file-content-observation'
 import { join } from 'node:path'
-import {
-  hookDefinitionHasManagedCommand,
-  removeManagedCommands
-} from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
+import { stripManagedHookEntries } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import { writeHooksJson } from '../../../agent-hooks/installation/configuration/hooks-json-write'
 import { readHooksJsonWithRaw } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
@@ -65,7 +62,6 @@ async function sweepLegacySystemManagedHooks(): Promise<void> {
   const sourcePaths = getRealHomeHookKeySourcePaths()
   const nextHooks = { ...config.hooks }
   const trustEntries: CodexTrustEntry[] = []
-  let removedManagedHook = false
   for (const [eventName, definitions] of Object.entries(nextHooks)) {
     if (!Array.isArray(definitions)) {
       continue
@@ -81,18 +77,9 @@ async function sweepLegacySystemManagedHooks(): Promise<void> {
         trustEntries.push(entry)
       }
     }
-    const cleaned = removeManagedCommands(definitions, isRetiredCodexHookCommand)
-    removedManagedHook ||= definitions.some((definition) =>
-      hookDefinitionHasManagedCommand(definition, isRetiredCodexHookCommand)
-    )
-    if (cleaned.length === 0) {
-      delete nextHooks[eventName]
-    } else {
-      nextHooks[eventName] = cleaned
-    }
   }
 
-  if (removedManagedHook) {
+  if (stripManagedHookEntries(nextHooks, isRetiredCodexHookCommand)) {
     // Preserve other hook managers' metadata in the user's system file.
     const hooksWritePath = resolveHooksJsonWritePath(legacyConfigPath)
     mutateRealHomeHooksPreservingUserTrust({
@@ -115,7 +102,7 @@ async function sweepLegacySystemManagedHooks(): Promise<void> {
   }
 }
 
-export function stripLegacyManagedProfileBlock(content: string): string {
+function stripLegacyManagedProfileBlock(content: string): string {
   const regions = findManagedTomlBlocks(content, {
     startMarker: LEGACY_ORCA_PROFILE_BLOCK_START,
     endMarker: LEGACY_ORCA_PROFILE_BLOCK_END

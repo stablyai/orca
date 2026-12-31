@@ -10,9 +10,10 @@ import {
   replacementOpenCodeHome,
   stopOpenCodeChats
 } from '../../../../opencode/accounts/opencode-account-removal'
+import { StructuredAgentSessionAdapterRouter } from '../../providers/structured-agent-session-adapter-router'
 import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import {
   createQueuedMessageTestRig,
@@ -28,7 +29,7 @@ import { eventually } from './structured-agent-session-queued-message-rig-provid
 
 const gate = vi.hoisted(() => ({ released: true }))
 vi.mock(
-  '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
+  '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release',
   () => ({ isAgentSessionProviderSwitchReleased: () => gate.released })
 )
 
@@ -104,6 +105,52 @@ function card(current: QueuedMessageTestRig, messageId: string) {
 }
 
 describe('send-bound in-chat switching at handover', () => {
+  it('keeps the proposal, evidence and revised constraint past narrated checks', async () => {
+    const current = await createRig()
+    const check = async (id: string, head: string, reply: string) => {
+      const events = current.providerEvents()
+      events.appendItem(
+        { provider: 'claude', sessionId: THREAD, uuid: id },
+        {
+          kind: 'tool-call',
+          callId: id,
+          name: 'shell',
+          input: { command: 'check' },
+          state: 'completed',
+          output: { head, byteLength: head.length, digest: id, truncated: false }
+        },
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      await appendAssistantReply(current, reply, id)
+    }
+    const send = async (text: string) => {
+      const { id, result: sent } = current.send(text)
+      await sent
+      await eventually(() =>
+        expect(current.dispatch.mock.calls.at(-1)![0].clientMessageId).toBe(id)
+      )
+      return id
+    }
+    const first = await current.workingSend()
+    await check('readers', '17 live readers', 'Propose keeping the archive for 30 days.')
+    await current.settleAccepted(first, 'one')
+    const confirmation = await send('Confirmed. Keep the archive read-only for 30 days.')
+    for (let i = 0; i < 8; i++) {
+      await check(`check-${i}`, String(i).repeat(2000), 'x'.repeat(5400))
+    }
+    await current.settleAccepted(confirmation, 'two')
+    await current.settleAccepted(await send('Change retention to 60 days.'), 'three')
+    const next = current.send('Continue', undefined, { targetSelection: { agent: 'codex' } })
+    await next.result
+    await eventually(() =>
+      expect(current.dispatch.mock.calls.at(-1)![0].clientMessageId).toBe(next.id)
+    )
+    const text = dispatchedText(current.dispatch.mock.calls.at(-1)!)
+    expect(text).toMatch(
+      /17 live readers.*Propose keeping.*read-only for 30 days.*777777.*Change retention to 60 days.*Continue/s
+    )
+  })
+
   it('1. idle switch admits an ordinary submission, switches at handover, writes one divider, and hands off context once', async () => {
     const current = await createRig()
     const first = await current.workingSend()
@@ -456,6 +503,35 @@ describe('OpenCode account removal', () => {
     }
     return { current, remove, accounts }
   }
+
+  it('waits for a starting chat to release the login without a live options route', async () => {
+    const { current, remove } = await openChat()
+    await current.host.close(SESSION, 'evict', { evictedBy: 'managed-agent-stop' })
+    const release = current.holdNextStart()
+    const acquiring = Promise.withResolvers<void>()
+    current.starts.mockImplementationOnce(() => acquiring.resolve())
+    const send = current.send('Starting', undefined, {
+      fence: current.store.getConversation(SESSION)!.currentFence
+    })
+    expect(await send.result).toMatchObject({ ok: true })
+    await acquiring.promise
+    const router = new StructuredAgentSessionAdapterRouter(current.host.deps.agents, async () => {})
+    current.host.deps.adapter.readOptions = router.readOptions
+    const removing = remove()
+    try {
+      await Promise.race([
+        removing,
+        eventually(() => expect(current.host.reads.agentStarting(SESSION)).toBe(false))
+      ])
+    } finally {
+      release()
+    }
+    await removing
+    expect(current.store.getRecord(SESSION)).toMatchObject({
+      lease: { claimStatus: 'released', ownerProcess: null },
+      accountHome: { locator: { requiredIntegrations: ['fake', 'other'] } }
+    })
+  })
 
   it('keeps a worker on the default model when its next task moves to a compatible login', async () => {
     const { current, remove, accounts } = await openChat('fake/m')

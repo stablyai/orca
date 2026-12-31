@@ -63,7 +63,7 @@ const NON_IMAGE_BINARY_EXTENSIONS = [
   '.wasm'
 ]
 
-export const BINARY_FILE_EXTENSIONS: readonly string[] = Object.freeze([
+const BINARY_FILE_EXTENSIONS: readonly string[] = Object.freeze([
   ...IMAGE_FILE_EXTENSIONS.filter((extension) => !TEXT_IMAGE_EXTENSIONS.has(extension)),
   ...NON_IMAGE_BINARY_EXTENSIONS
 ])
