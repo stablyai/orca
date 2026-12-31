@@ -151,6 +151,15 @@ export async function installWslGuestHooks(options: {
       failed++
     }
     noteStatus(s)
+    if (s.agent === 'claude' && s.state === 'installed' && options.stillEnabled?.() !== false) {
+      const { getClaudeWslProfileRouter } =
+        await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
+      await getClaudeWslProfileRouter()
+        ?.prepareTerminalHooks(distro, guestHome)
+        .catch((error: unknown) => {
+          warn(`[agent-hooks] WSL Claude profile refresh failed: ${errorMessage(error)}`)
+        })
+    }
   }
   noteMissingRemoteAgents(seen)
   if (failed > 0) {
