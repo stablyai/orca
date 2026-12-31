@@ -418,7 +418,6 @@ export function WorkspaceOptionsMenuItems({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       ) : null}
-      {threadListOnly && <HideBotCreatedFilterRow />}
       {pickers ? optionItems({ ...pickers, options: pickers.options.toReversed() }) : null}
     </>
   )
