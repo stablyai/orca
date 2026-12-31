@@ -89,34 +89,36 @@ export const indexById = (st: unknown) =>
       : []
   )
 
-const carryObj = (cur: unknown, ex: Record<string, unknown>) =>
-  isActualPlainObject(cur)
-    ? Object.entries(ex).reduce<Record<string, unknown> | null>(
-        (o, [k, v]) => (v === undefined || Object.hasOwn(cur, k) ? o : { ...(o ?? cur), [k]: v }),
-        null
-      )
-    : null
+type Obj = Record<string, unknown>
+function carryObj(next: Obj, ex: Obj, nested?: Record<string, Obj>): Obj {
+  let out: Obj | undefined
+  for (const [k, v] of Object.entries(ex)) {
+    if (v !== undefined && !Object.hasOwn(next, k)) {
+      ;(out ??= { ...next })[k] = v
+    }
+  }
+  for (const [nk, ne] of nested ? Object.entries(nested) : []) {
+    const cur = ownValue(next, nk)
+    const m = isActualPlainObject(cur) ? carryObj(cur, ne) : cur
+    if (m !== cur) {
+      ;(out ??= { ...next })[nk] = m
+    }
+  }
+  return out ?? next
+}
 
 export function carryRowsById(
   v: unknown,
   st: unknown,
-  shape: Readonly<Record<string, unknown>>,
-  nested?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  shape: Readonly<Obj>,
+  nested?: Readonly<Record<string, Readonly<Obj>>>
 ): unknown {
   const byId = indexById(st)
   return Array.isArray(v) && byId.size > 0
     ? v.map((raw) => {
         const id = isActualPlainObject(raw) && typeof raw.id === 'string' ? raw.id.trim() : ''
         const sp = isActualPlainObject(raw) ? splitKnownKeys(byId.get(id), shape, nested) : null
-        return !sp
-          ? raw
-          : (Object.entries(sp.nestedExtras).reduce<Record<string, unknown> | null>(
-              (out, [nk, ne]) => {
-                const m = carryObj(ownValue(raw, nk), ne)
-                return m ? { ...(out ?? raw), [nk]: m } : out
-              },
-              carryObj(raw, sp.extras)
-            ) ?? raw)
+        return isActualPlainObject(raw) && sp ? carryObj(raw, sp.extras, sp.nestedExtras) : raw
       })
     : v
 }

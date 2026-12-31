@@ -643,13 +643,15 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     Object.assign(settled.settings, {
       nativeChatSessionOptions: { claude: { model: 'a' }, codex: { model: 42 } },
       keybindings: { good: ['ctrl+z'], bad: 42 },
-      providerAccountOrder: { claude: ['a'], codex: 123 }
+      providerAccountOrder: { claude: ['a'], codex: 123 },
+      managedAccountDisplayNames: { claude: { a: 'Work' }, codex: 123 }
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
     const expected = {
       nativeChatSessionOptions: { claude: { model: 'a' } },
       keybindings: { good: ['ctrl+z'] },
-      providerAccountOrder: { claude: ['a'] }
+      providerAccountOrder: { claude: ['a'] },
+      managedAccountDisplayNames: { claude: { a: 'Work' } }
     }
     const { rt: probeRuntime, loaded: probed } = loadAuthority()
     expect(probeRuntime.load.needsSave).toBe(true)
