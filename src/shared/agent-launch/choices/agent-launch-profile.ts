@@ -52,7 +52,12 @@ export function projectAgentLaunchProfile(
   const userArgs =
     input.userArgs ??
     settings?.agentDefaultArgs?.[agent] ??
-    (typed || input.choices?.permissionMode !== undefined ? '' : (YOLO_TUI_AGENT_ARGS[agent] ?? ''))
+    (typed ||
+    input.choices?.permissionMode !== undefined ||
+    // Unread settings (failed, late or missing reply) must not grant full access; saved ones without this agent did.
+    !settings?.agentDefaultArgs
+      ? ''
+      : (YOLO_TUI_AGENT_ARGS[agent] ?? ''))
   const choices = resolveAgentChoiceLayers({
     agent,
     defaults: {
