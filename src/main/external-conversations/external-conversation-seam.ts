@@ -351,9 +351,12 @@ export class ExternalConversationSeam {
         return why
       }
       const line = { ...message.reply, deliveryId: message.deliveryId }
-      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared())
+      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared()).catch(
+        () => false
+      )
       this.deps.repliesFilled()
-      return said
+      // Once cleared it is taken, said or not: a second delivery could clear newer words.
+      return said || !why
         ? { outcome: 'accepted', answered: true, ...(why ? {} : { cleared: true }) }
         : refused('agent_not_reachable')
     }
