@@ -3145,6 +3145,24 @@
           "label": "Large chat history",
           "description": "Suggest deleting chats with their workspace when history takes up too much space."
         }
+      },
+      "multiAgentMode": {
+        "label": "Multi-agent notifications",
+        "descriptionProgress": "Notify on intermediate replies and subtask updates as agents collaborate. Prompts needing your input always notify.",
+        "descriptionFinalCompletion": "Show a live Working indicator while agents discuss or run subtasks, and notify once when everything finishes. Prompts needing your input always notify.",
+        "options": {
+          "inherit": "Use global default",
+          "progress": "Detailed progress",
+          "finalCompletion": "Final completion only"
+        },
+        "overrideDescription": "Choose whether this chat follows Notification Settings or notifies only on final completion.",
+        "search": {
+          "multiAgent": "multi-agent",
+          "group": "group",
+          "subtask": "subtask",
+          "progress": "progress",
+          "finalCompletion": "final completion"
+        }
       }
     },
     "automaticUpdates": {

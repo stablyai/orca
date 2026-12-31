@@ -1275,6 +1275,24 @@
           "badge": "角标",
           "unread": "未读"
         }
+      },
+      "multiAgentMode": {
+        "label": "多智能体通知",
+        "descriptionProgress": "智能体协作期间及时通知中间回复和子任务进度。需要你输入或批准的提示始终会通知。",
+        "descriptionFinalCompletion": "智能体讨论或执行子任务期间仅显示实时“工作中”状态，全部完成后通知一次。需要你输入或批准的提示始终会通知。",
+        "options": {
+          "inherit": "跟随全局默认",
+          "progress": "详细进度",
+          "finalCompletion": "仅最终完成"
+        },
+        "overrideDescription": "选择此聊天跟随全局通知设置，还是仅在最终完成时通知。",
+        "search": {
+          "multiAgent": "多智能体",
+          "group": "群聊",
+          "subtask": "子任务",
+          "progress": "进度",
+          "finalCompletion": "最终完成"
+        }
       }
     },
     "general": {

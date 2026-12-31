@@ -1491,6 +1491,24 @@
           "badge": "バッジ",
           "unread": "未読"
         }
+      },
+      "multiAgentMode": {
+        "label": "マルチ Agent 通知",
+        "descriptionProgress": "Agent が連携している間の中間返信やサブタスクの進捗も通知します。入力や承認が必要なプロンプトは常に通知されます。",
+        "descriptionFinalCompletion": "Agent が議論中またはサブタスク実行中はライブの「作業中」インジケーターのみ表示し、すべて完了したときに 1 回だけ通知します。入力や承認が必要なプロンプトは常に通知されます。",
+        "options": {
+          "inherit": "グローバル設定を使用",
+          "progress": "詳細な進捗",
+          "finalCompletion": "最終完了時のみ"
+        },
+        "overrideDescription": "このチャットで通知設定を引き継ぐか、最終完了時のみ通知するかを選択します。",
+        "search": {
+          "multiAgent": "マルチ Agent",
+          "group": "グループ",
+          "subtask": "サブタスク",
+          "progress": "進捗",
+          "finalCompletion": "最終完了"
+        }
       }
     },
     "bots": {

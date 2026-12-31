@@ -25,7 +25,11 @@ import { createBotIdleItemChatRouter } from '../chats/bot-idle-item-chat'
 import { botSessionAgent } from './bot-preamble'
 import { loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import { settleRefusedGroupSwitch } from '../groups/bot-group-stopped-turn'
-import { noteBotGroupMemberReply } from '../groups/bot-group-latest'
+import { noteBotGroupMemberReply, type ReplyTurnSettled } from '../groups/bot-group-latest'
+import {
+  effectiveGroupMultiAgentNotificationMode,
+  shouldMarkGroupUnreadOnReply
+} from '../groups/bot-group-notification-policy'
 import { markGroupUnread } from '../groups/bot-group-unread'
 
 /** A bot session's turn ended, its work too: settle the request it answered. */
@@ -52,6 +56,61 @@ export function botTurnEnded(
     })
 }
 
+function scheduleGroupRoomUnread(args: {
+  runtime: OrcaRuntimeService
+  groups: Parameters<ReplyOwnerVerified>[0]
+  group: { id: string; folderWorkspaceId: string }
+  sessionId: string
+  at: number
+  delayed: boolean
+  readSince: ReturnType<typeof captureFolderWorkspaceReads>
+  views:
+    | ReturnType<
+        NonNullable<
+          NonNullable<OrcaRuntimeService['parts']['sidebar']['sidebarFacts']>['workspaceViewers']
+        >['trackViews']
+      >
+    | undefined
+}): void {
+  const { runtime, groups, group, sessionId, at, delayed, readSince, views } = args
+  const id = group.folderWorkspaceId
+  const key = folderWorkspaceKey(id)
+  // A failed stamp can outlive the reply intent. Keep observing views until it settles.
+  void retryBotGroupWrite(
+    groups,
+    async (retry) => {
+      const store = delayed || retry ? runtime.parts.host.requireStore() : undefined
+      const workspace = store?.getFolderWorkspace(id)
+      if (
+        ((delayed || retry) && views?.seen(key)) ||
+        (workspace && readSince(workspace)) ||
+        (store && (!workspace || workspace.isArchived))
+      ) {
+        return
+      }
+      if (retry) {
+        const room = groups.db.botGroups.records.readBotGroupRecord(group.id)
+        if (room === 'unreadable') {
+          throw new Error('Group ownership is unavailable.')
+        }
+        if (
+          room === 'missing' ||
+          room.folderWorkspaceId !== id ||
+          !botGroupRoomMembers(room).some((members) =>
+            members.some((m) => m.sessionId === sessionId)
+          )
+        ) {
+          return
+        }
+      }
+      await markGroupUnread(runtime, id, at)
+    },
+    () => true
+  )
+    .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
+    .finally(() => views?.dispose())
+}
+
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(
   runtime: OrcaRuntimeService,
@@ -64,52 +123,55 @@ function botTurnReplied(
   }
   const readSince = captureFolderWorkspaceReads()
   const views = runtime.parts.sidebar.sidebarFacts?.workspaceViewers?.trackViews()
-  let verified = false
+  let unreadScheduled = false
+  let deferredToFinalCompletion = false
   const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
-    verified = true
-    const id = group.folderWorkspaceId
-    const key = folderWorkspaceKey(id)
-    // A failed stamp can outlive the reply intent. Keep observing views until it settles.
-    void retryBotGroupWrite(
-      groups,
-      async (retry) => {
-        const store = delayed || retry ? runtime.parts.host.requireStore() : undefined
-        const workspace = store?.getFolderWorkspace(id)
-        if (
-          ((delayed || retry) && views?.seen(key)) ||
-          (workspace && readSince(workspace)) ||
-          (store && (!workspace || workspace.isArchived))
-        ) {
-          return
-        }
-        if (retry) {
-          const room = groups.db.botGroups.records.readBotGroupRecord(group.id)
-          if (room === 'unreadable') {
-            throw new Error('Group ownership is unavailable.')
-          }
-          if (
-            room === 'missing' ||
-            room.folderWorkspaceId !== id ||
-            !botGroupRoomMembers(room).some((members) =>
-              members.some((m) => m.sessionId === sessionId)
-            )
-          ) {
-            return
-          }
-        }
-        await markGroupUnread(runtime, id, at)
-      },
-      () => true
+    const record = groups.db.botGroups.records.readBotGroupRecord(group.id)
+    const mode = effectiveGroupMultiAgentNotificationMode(
+      runtime,
+      record === 'missing' || record === 'unreadable' ? undefined : record
     )
-      .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
-      .finally(() => views?.dispose())
+    if (mode === 'final-completion') {
+      deferredToFinalCompletion = true
+      return
+    }
+    unreadScheduled = true
+    scheduleGroupRoomUnread({ runtime, groups, group, sessionId, at, delayed, readSince, views })
   }
-  void noteBotGroupMemberReply(runtime, sessionId, turnId, note, placed)
+  const onSettled: ReplyTurnSettled = (groups, { groupId, threadId, endedAt, wokenCount }) => {
+    if (!deferredToFinalCompletion) {
+      return
+    }
+    const record = groups.db.botGroups.records.readBotGroupRecord(groupId)
+    if (record === 'missing' || record === 'unreadable') {
+      return
+    }
+    if (
+      !shouldMarkGroupUnreadOnReply(groups, record, threadId, {
+        excludeSessionId: sessionId,
+        wokenCount
+      }).shouldMarkUnread
+    ) {
+      return
+    }
+    unreadScheduled = true
+    scheduleGroupRoomUnread({
+      runtime,
+      groups,
+      group: record,
+      sessionId,
+      at: endedAt,
+      delayed: true,
+      readSince,
+      views
+    })
+  }
+  void noteBotGroupMemberReply(runtime, sessionId, turnId, note, placed, onSettled)
     .catch((error: unknown) =>
       console.warn('[bot-groups] could not note a reply for the sidebar', error)
     )
     .finally(() => {
-      if (!verified) {
+      if (!unreadScheduled) {
         views?.dispose()
       }
     })

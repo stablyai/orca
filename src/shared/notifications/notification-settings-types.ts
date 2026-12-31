@@ -12,6 +12,12 @@ import type { AgentSessionFailureFact } from '../agent-session/failures/agent-se
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { ThreadNotification } from './thread-snooze'
+import type {
+  MultiAgentNotificationMode,
+  MultiAgentNotificationModeOverride
+} from './multi-agent-notification-policy'
+
+export type { MultiAgentNotificationMode, MultiAgentNotificationModeOverride }
 
 export type NotificationSettings = {
   enabled: boolean
@@ -41,6 +47,8 @@ export type NotificationSettings = {
   notifyHiddenWorkspaces: boolean
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
+  /** Progress notifies on intermediate multi-agent turns; final-completion notifies once when active discussions/subtasks settle. */
+  multiAgentNotificationMode?: MultiAgentNotificationMode
 }
 
 /** A client-configured notification source, not authority for executing work. */

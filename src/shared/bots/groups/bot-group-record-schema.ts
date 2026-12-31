@@ -3,6 +3,7 @@ import { BotAgentSchema, BotNameSchema } from '../../bot-types'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MULTI_AGENT_NOTIFICATION_MODE_OVERRIDES } from '../../notifications/multi-agent-notification-policy'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 // Read back through readBotFailure, which drops a code this build doesn't know.
@@ -22,6 +23,10 @@ export const BotGroupReplyMode = lazyZodSchema(() =>
     z.object({ kind: z.literal('all') }),
     z.object({ kind: z.literal('mentions') })
   ])
+)
+
+export const BotGroupNotificationModeSchema = lazyZodSchema(() =>
+  z.enum(MULTI_AGENT_NOTIFICATION_MODE_OVERRIDES)
 )
 
 /** A member's lifetime is its session: a bot that rejoins gets a new one. */
@@ -123,6 +128,8 @@ export const BotGroupSchema = lazyZodSchema(() =>
     formerSessionIds: FormerSessionIds,
     threads: z.array(BotGroupThreadSchema).optional(),
     replyMode: BotGroupReplyMode,
+    /** Per-group multi-agent notification mode override; absent inherits global Notification Settings. */
+    notificationMode: BotGroupNotificationModeSchema.optional().catch(undefined),
     /** Listed beside the record, never in it: its place in the sidebar, set by a drag. */
     sidebarOrder: z.number().int().nonnegative().optional(),
     /** Listed beside the record, never in it. Older hosts list neither. */

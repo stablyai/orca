@@ -2782,6 +2782,24 @@
           "badge": "Kennzeichen",
           "unread": "ungelesen"
         }
+      },
+      "multiAgentMode": {
+        "label": "Multi-Agent-Benachrichtigungen",
+        "descriptionProgress": "Bei Zwischenantworten und Unteraufgaben-Updates benachrichtigen, während Agenten zusammenarbeiten. Eingabeaufforderungen benachrichtigen immer.",
+        "descriptionFinalCompletion": "Live-Status „Aktiv“ anzeigen, während Agenten diskutieren oder Unteraufgaben ausführen, und einmal benachrichtigen, wenn alles abgeschlossen ist. Eingabeaufforderungen benachrichtigen immer.",
+        "options": {
+          "inherit": "Globale Standardeinstellung",
+          "progress": "Detaillierter Fortschritt",
+          "finalCompletion": "Nur bei Abschluss"
+        },
+        "overrideDescription": "Wähle, ob dieser Chat den Benachrichtigungseinstellungen folgt oder nur bei Abschluss benachrichtigt.",
+        "search": {
+          "multiAgent": "multi-agent",
+          "group": "gruppe",
+          "subtask": "unteraufgabe",
+          "progress": "fortschritt",
+          "finalCompletion": "abschluss"
+        }
       }
     },
     "bots": {

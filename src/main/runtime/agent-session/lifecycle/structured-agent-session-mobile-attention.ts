@@ -23,9 +23,15 @@ import {
   type BotWorkspacePlace
 } from '#shared/bots/work/bot-spawned-agent-mute'
 import type {
+  MultiAgentNotificationModeOverride,
   NotificationDispatchRequest,
   NotificationSettings
 } from '#shared/notifications/notification-settings-types'
+import {
+  hasActiveChildWork,
+  resolveEffectiveMultiAgentNotificationMode,
+  resolveMultiAgentNotificationDecision
+} from '#shared/notifications/multi-agent-notification-policy'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -48,7 +54,7 @@ import { createStructuredQuestionAttention } from './structured-agent-session-qu
 type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
 export type BotGroupRoomOfSession = {
-  group: Pick<BotGroup, 'id' | 'folderWorkspaceId'>
+  group: Pick<BotGroup, 'id' | 'folderWorkspaceId' | 'notificationMode'>
   threadId: string | undefined
 }
 
@@ -68,6 +74,15 @@ type StructuredAttentionMobileDeliveryDeps = {
   readBotWorkspacePlace?: (scope: AgentSessionExecutionLocation) => BotWorkspacePlace
   /** The group room a member session talks in; null for any other session. */
   readBotGroupRoom?: (sessionId: string) => BotGroupRoomOfSession | null
+  /** Optional per-bot multi-agent notification override for this workspace's bot. */
+  readBotNotificationMode?: (workspaceId: string) => MultiAgentNotificationModeOverride | undefined
+  /** Whether a group discussion or coordinator's child workers still have active follow-up work. */
+  hasActiveMultiAgentWork?: (args: {
+    sessionId: string
+    scope: AgentSessionExecutionLocation
+    groupRoom: BotGroupRoomOfSession | null
+    lastAssistantMessage?: string
+  }) => boolean
   /** O(1) check for whether a workspace is a bot's home, so quiet bot markers never push to phones. */
   isBotHome?: (workspaceId: string) => boolean
   /** Whether the session's work belongs to this host's owner; absent treats every session as the owner's. */
@@ -187,6 +202,55 @@ function chatThreadNotification(
   }
 }
 
+function shouldSuppressMobileMultiAgentCompletion(args: {
+  deps: StructuredAttentionMobileDeliveryDeps
+  settings: NotificationSettings | undefined
+  edge: AgentSessionAttentionEdge
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>
+  summary: AgentSessionStatusSummary | undefined
+  questionId: string | undefined
+  scope: AgentSessionExecutionLocation
+  sessionId: string
+  groupRoom: BotGroupRoomOfSession | null
+  lastAssistantMessage: string | undefined
+}): boolean {
+  const isNeedsUserInput =
+    Boolean(args.questionId) ||
+    args.edge.type === 'prompt' ||
+    args.news.agentState === 'blocked' ||
+    (args.edge.type === 'completion' && args.edge.completion.awaitingUser === true)
+  if (isNeedsUserInput) {
+    return false
+  }
+  const effectiveMode = resolveEffectiveMultiAgentNotificationMode({
+    globalMode: args.settings?.multiAgentNotificationMode,
+    groupOverride: args.groupRoom?.group.notificationMode,
+    botOverride: args.groupRoom
+      ? undefined
+      : args.deps.readBotNotificationMode?.(args.scope.workspaceId)
+  })
+  if (effectiveMode === 'progress') {
+    return false
+  }
+  const hasActiveWork =
+    hasActiveChildWork(args.summary?.children, undefined, args.summary?.backgroundTasks) ||
+    args.deps.hasActiveMultiAgentWork?.({
+      sessionId: args.sessionId,
+      scope: args.scope,
+      groupRoom: args.groupRoom,
+      lastAssistantMessage: args.lastAssistantMessage
+    }) === true
+  return !resolveMultiAgentNotificationDecision({
+    mode: effectiveMode,
+    eventKind: hasActiveWork
+      ? args.groupRoom
+        ? 'inter-agent-reply'
+        : 'intermediate-subtask-turn'
+      : 'final-completion',
+    hasActiveFollowUpWork: hasActiveWork
+  }).shouldNotify
+}
+
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
@@ -254,6 +318,22 @@ export function createStructuredAttentionMobileDelivery(
         return
       }
       const settings = deps.readNotificationSettings()!
+      if (
+        shouldSuppressMobileMultiAgentCompletion({
+          deps,
+          settings,
+          edge,
+          news,
+          summary,
+          questionId,
+          scope,
+          sessionId,
+          groupRoom,
+          lastAssistantMessage
+        })
+      ) {
+        return
+      }
       const attentionKey = questionId
         ? agentSessionQuestionAttentionKey(scope, sessionId, questionId)
         : agentSessionAttentionKey(edge)

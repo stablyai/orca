@@ -11,6 +11,7 @@ import { rootOf } from './bot-group-mail-root'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
 import { markGroupUnread } from './bot-group-unread'
+import { shouldMarkGroupUnreadOnReply } from './bot-group-notification-policy'
 import { quietBotResultText } from '#shared/bot-quiet-result'
 import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -132,13 +133,19 @@ function receivedAt(row: MessageRow): number {
 }
 
 /** No turn ends here for a member on another computer, so its mail raises the group's row. */
-function noteAnswerNews({ runtime, store }: BotGroupRuntime, answer: WaitingAnswer): void {
+function noteAnswerNews(groups: BotGroupRuntime, answer: WaitingAnswer): void {
   const at = receivedAt(answer.row)
-  if (Date.now() - at <= NEWS_MAX_AGE_MS) {
-    void markGroupUnread(runtime, store.get(answer.groupId).folderWorkspaceId, at).catch(
-      (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
-    )
+  if (Date.now() - at > NEWS_MAX_AGE_MS) {
+    return
   }
+  const group = groups.store.get(answer.groupId)
+  const threadId = groups.store.message(answer.postId)?.threadId
+  if (!shouldMarkGroupUnreadOnReply(groups, group, threadId).shouldMarkUnread) {
+    return
+  }
+  void markGroupUnread(groups.runtime, group.folderWorkspaceId, at).catch((error: unknown) =>
+    console.warn('[bot-groups] could not mark a room unread', error)
+  )
 }
 
 type Placed = { changed: boolean; news?: boolean }

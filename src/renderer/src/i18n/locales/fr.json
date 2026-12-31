@@ -2089,6 +2089,24 @@
           "badge": "badge",
           "unread": "non lu"
         }
+      },
+      "multiAgentMode": {
+        "label": "Notifications multi-agents",
+        "descriptionProgress": "Notifier les réponses intermédiaires et les mises à jour des sous-tâches pendant la collaboration des agents. Les demandes nécessitant votre action notifient toujours.",
+        "descriptionFinalCompletion": "Afficher un indicateur En cours en direct pendant que les agents discutent ou exécutent des sous-tâches, et notifier une seule fois une fois tout terminé. Les demandes nécessitant votre action notifient toujours.",
+        "options": {
+          "inherit": "Utiliser le réglage global",
+          "progress": "Progression détaillée",
+          "finalCompletion": "Fin complète uniquement"
+        },
+        "overrideDescription": "Choisissez si cette discussion suit les paramètres de notification ou notifie uniquement à la fin.",
+        "search": {
+          "multiAgent": "multi-agents",
+          "group": "groupe",
+          "subtask": "sous-tâche",
+          "progress": "progression",
+          "finalCompletion": "fin complète"
+        }
       }
     },
     "bots": {

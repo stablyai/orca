@@ -11,6 +11,7 @@ import {
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { MultiAgentNotificationModeRow } from './MultiAgentNotificationModeRow'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -166,6 +167,13 @@ export function NotificationsPane({
             void updateNotificationSettings({
               agentNeedsInput: !notificationSettings.agentNeedsInput
             })
+          }
+        />
+
+        <MultiAgentNotificationModeRow
+          mode={notificationSettings.multiAgentNotificationMode}
+          onChange={(multiAgentNotificationMode) =>
+            void updateNotificationSettings({ multiAgentNotificationMode })
           }
         />
 

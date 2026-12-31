@@ -2554,6 +2554,24 @@
           "badge": "rozet",
           "unread": "okunmamış"
         }
+      },
+      "multiAgentMode": {
+        "label": "Çoklu ajan bildirimleri",
+        "descriptionProgress": "Ajanlar birlikte çalışırken ara yanıtlar ve alt görev güncellemeleri için bildirim gönder. Girişinizi gerektiren istemler her zaman bildirim gönderir.",
+        "descriptionFinalCompletion": "Ajanlar tartışırken veya alt görevleri çalıştırırken canlı Çalışıyor göstergesini göster ve her şey bittiğinde bir kez bildir. Girişinizi gerektiren istemler her zaman bildirim gönderir.",
+        "options": {
+          "inherit": "Genel varsayılanı kullan",
+          "progress": "Ayrıntılı ilerleme",
+          "finalCompletion": "Yalnızca nihai tamamlanmada"
+        },
+        "overrideDescription": "Bu sohbetin Bildirim Ayarlarını izleyeceğini veya yalnızca nihai tamamlanmada bildirim göndereceğini seçin.",
+        "search": {
+          "multiAgent": "çoklu ajan",
+          "group": "grup",
+          "subtask": "alt görev",
+          "progress": "ilerleme",
+          "finalCompletion": "nihai tamamlanma"
+        }
       }
     },
     "cloudConsole": {

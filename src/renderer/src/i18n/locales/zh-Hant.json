@@ -2965,6 +2965,24 @@
           "badge": "標記",
           "unread": "未讀"
         }
+      },
+      "multiAgentMode": {
+        "label": "多代理通知",
+        "descriptionProgress": "代理協作期間即時通知中間回覆與子任務進度。需要你輸入或核准的提示一律會通知。",
+        "descriptionFinalCompletion": "代理討論或執行子任務期間僅顯示即時「工作中」狀態，全部完成後通知一次。需要你輸入或核准的提示一律會通知。",
+        "options": {
+          "inherit": "使用全域預設",
+          "progress": "詳細進度",
+          "finalCompletion": "僅最終完成"
+        },
+        "overrideDescription": "選擇此聊天室要沿用通知設定，或僅在最終完成時通知。",
+        "search": {
+          "multiAgent": "多代理",
+          "group": "群組",
+          "subtask": "子任務",
+          "progress": "進度",
+          "finalCompletion": "最終完成"
+        }
       }
     },
     "automaticUpdates": {

@@ -1242,6 +1242,24 @@
           "unread": "읽지 않음",
           "taskbar": "작업 표시줄"
         }
+      },
+      "multiAgentMode": {
+        "label": "다중 에이전트 알림",
+        "descriptionProgress": "에이전트가 협업하는 동안 중간 응답과 하위 작업 진행 상황을 알립니다. 사용자 입력이나 승인이 필요한 프롬프트는 항상 알립니다.",
+        "descriptionFinalCompletion": "에이전트가 논의하거나 하위 작업을 실행하는 동안 실시간 작업 중 표시만 보여주고 모든 작업이 끝나면 한 번만 알립니다. 사용자 입력이나 승인이 필요한 프롬프트는 항상 알립니다.",
+        "options": {
+          "inherit": "전역 기본값 사용",
+          "progress": "상세 진행 상황",
+          "finalCompletion": "최종 완료 시에만"
+        },
+        "overrideDescription": "이 채팅이 알림 설정을 따를지 최종 완료 시에만 알릴지 선택합니다.",
+        "search": {
+          "multiAgent": "다중 에이전트",
+          "group": "그룹",
+          "subtask": "하위 작업",
+          "progress": "진행 상황",
+          "finalCompletion": "최종 완료"
+        }
       }
     },
     "bots": {

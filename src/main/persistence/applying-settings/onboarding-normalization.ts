@@ -6,6 +6,7 @@ import type {
 import type { NotificationSettings } from '../../../shared/notifications/notification-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { getDefaultNotificationSettings } from '../../../shared/notifications/notification-settings-defaults'
+import { normalizeMultiAgentNotificationMode } from '#shared/notifications/multi-agent-notification-policy'
 import { normalizeVisibleExecutionHostIds } from '../../../shared/execution-host/execution-host'
 import {
   getDefaultOnboardingState,
@@ -77,7 +78,10 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
       candidate.notifyHiddenWorkspaces,
       defaults.notifyHiddenWorkspaces
     ),
-    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge)
+    dockUnreadBadge: booleanOr(candidate.dockUnreadBadge, defaults.dockUnreadBadge),
+    multiAgentNotificationMode: normalizeMultiAgentNotificationMode(
+      candidate.multiAgentNotificationMode
+    )
   }
 }
 
@@ -115,9 +119,11 @@ export function persistedNotificationSettingsRepaired(
   const raw = value as Record<string, unknown>
   return Object.entries(normalized).some(
     ([key, normalizedValue]) =>
-      // Why: a missing Dock flag reads as off; writing it alone is not worth an upgrade-time profile save.
-      !(key === 'dockUnreadBadge' && raw[key] === undefined) &&
-      !sameNotificationSettingValue(raw[key], normalizedValue)
+      // Why: a missing Dock flag or multi-agent mode reads as its default; writing it alone is not worth an upgrade-time profile save.
+      !(
+        (key === 'dockUnreadBadge' || key === 'multiAgentNotificationMode') &&
+        raw[key] === undefined
+      ) && !sameNotificationSettingValue(raw[key], normalizedValue)
   )
 }
 

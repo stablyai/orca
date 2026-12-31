@@ -15,6 +15,7 @@ import { BotGroupRemoteMemberSchema, StoredBotFailureSchema } from './bot-group-
 export {
   cutBotGroupThreadTitle,
   BotGroupLatestSchema,
+  BotGroupNotificationModeSchema,
   BotGroupPeerScopeSchema,
   BotGroupRemoteBotsSchema,
   BotGroupReplyMode,

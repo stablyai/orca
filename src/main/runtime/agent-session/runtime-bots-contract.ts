@@ -34,6 +34,7 @@ import type { RuntimeWindow } from '../window-ownership/runtime-window-contract'
 import type { WorkspaceLookups } from '../workspaces/catalog/workspace-lookups-contract'
 import type { WorkspaceRemoval } from '../workspaces/removal/workspace-removal-contract'
 import type { BotGroupRoomOfSession } from './lifecycle/structured-agent-session-mobile-attention'
+import type { MultiAgentNotificationModeOverride } from '#shared/notifications/notification-settings-types'
 import type { PaneAgents } from './status/pane-agents-contract'
 
 /** The bots, their chats, and the hooks other parts call for them. */
@@ -77,6 +78,15 @@ export type RuntimeBots = {
     ) => boolean
     readBotWorkspacePlace: (scope: AgentSessionExecutionLocation) => BotWorkspacePlace
     readBotGroupRoom: (sessionId: string) => BotGroupRoomOfSession | null
+    readBotNotificationMode?: (
+      workspaceId: string
+    ) => MultiAgentNotificationModeOverride | undefined
+    hasActiveMultiAgentWork?: (args: {
+      sessionId: string
+      scope: AgentSessionExecutionLocation
+      groupRoom: BotGroupRoomOfSession | null
+      lastAssistantMessage?: string
+    }) => boolean
     isBotHome: (workspaceId: string) => boolean
     isOwnerSession: (sessionId: string) => boolean
     repliesInSlack: (id: string) => boolean

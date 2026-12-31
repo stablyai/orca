@@ -37,7 +37,10 @@ import {
   terminalBellBotSpawnedNews
 } from '@/attention/bot-spawned-agent'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { canonicalOrchestrationForRow } from '../../../runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  canonicalOrchestrationForRow,
+  selectVisibleAgentOrchestration
+} from '../../../runtime/agent-orchestration/visible-agent-orchestration'
 import { readNotificationPaneTitle } from './read-notification-pane-title'
 import { isSupersededAgentCompletionSnapshot } from '../agent-completion/agent-completion-snapshot-staleness'
 import { isAutoApprovedAntigravityPermission } from './antigravity-auto-approved-permission'
@@ -57,6 +60,7 @@ import {
   deliverAgentAttentionNotification,
   readAgentAttentionNotificationSound
 } from '../../../attention/agent-attention-notification-delivery'
+import { evaluateTerminalMultiAgentAttention } from '@/attention/multi-agent-attention-gate'
 import { recordAgentFinishDropped } from '@/attention/agent-finish-drop-breadcrumb'
 
 const AGENT_NOTIFICATION_SNAPSHOT_MAX_AGE_MS = 10_000
@@ -327,6 +331,24 @@ export function dispatchTerminalNotification(
     })
   ) {
     return requested
+  }
+  if (event.source === 'agent-task-complete') {
+    const multiAgentDecision = evaluateTerminalMultiAgentAttention({
+      state,
+      paneKey: event.paneKey,
+      turnState,
+      agentStatus: storedAgentStatus,
+      notificationId,
+      orchestrationContexts: selectVisibleAgentOrchestration(state)
+    })
+    if (!multiAgentDecision.shouldNotify && !multiAgentDecision.shouldMarkUnread) {
+      recordAgentFinishDropped('multi-agent-final-completion-hold', {
+        workspaceId: worktreeId,
+        paneKey: event.paneKey,
+        reason: multiAgentDecision.reason
+      })
+      return false
+    }
   }
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile
   // push, tray dot); the unread writes above the delivery still run.

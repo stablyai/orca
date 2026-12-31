@@ -87,6 +87,10 @@ export function createAgentCompletionHookObserver({
         ? payload.turnCompletedAt
         : undefined
       if (turnCompletedAt !== undefined) {
+        if (options.suppressIntermediateSubtaskCompletion?.()) {
+          options.dispatchHookLifecycle?.(payload)
+          return
+        }
         const alreadyHandled = openStampedTail(turnCompletedAt)
         if (
           state.workingStatusObserved &&

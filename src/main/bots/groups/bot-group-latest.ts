@@ -38,6 +38,16 @@ function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
 }
 
+export type ReplyTurnSettled = (
+  groups: BotGroupRuntime,
+  settled: {
+    groupId: string
+    threadId: string | undefined
+    endedAt: number
+    wokenCount: number
+  }
+) => void
+
 /** A member's turn `turnId` ended: its end is saved where the room then stands, once `placed` says
  *  which post it answers. */
 export async function noteBotGroupMemberReply(
@@ -45,7 +55,8 @@ export async function noteBotGroupMemberReply(
   sessionId: string,
   turnId: string,
   verified?: ReplyOwnerVerified,
-  placed?: Promise<void>
+  placed?: Promise<void>,
+  onSettled?: ReplyTurnSettled
 ): Promise<void> {
   if (!isBotGroupMemberSession(sessionId)) {
     return
@@ -80,9 +91,15 @@ export async function noteBotGroupMemberReply(
       ) {
         return
       }
-      await settleReply(groups, intent, retry, isCurrent)
+      const wokenCount = await settleReply(groups, intent, retry, isCurrent)
       if (isCurrent()) {
         groups.store.deleteReplyIntent(intent.reply)
+        onSettled?.(groups, {
+          groupId: intent.groupId,
+          threadId: intent.threadId,
+          endedAt: intent.endedAt,
+          wokenCount
+        })
       }
     } catch (error) {
       const owner = owners.get(groups)
@@ -179,10 +196,10 @@ async function drainReplies(groups: BotGroupRuntime): Promise<boolean> {
 }
 
 /** In the room's queue, so a post being sent and this end each see the other whole. */
-async function settleReply(...end: Parameters<typeof saveEnd>): Promise<void> {
+async function settleReply(...end: Parameters<typeof saveEnd>): Promise<number> {
   const [groups, { groupId }] = end
   const handOff = await runKeyedSerializedOperation(groups.queues, groupId, () => saveEnd(...end))
-  await handOff?.()
+  return (await handOff?.()) ?? 0
 }
 
 async function saveEnd(
@@ -190,7 +207,7 @@ async function saveEnd(
   intent: BotGroupReplyIntent,
   restoring: boolean,
   isCurrent: () => boolean
-): Promise<(() => Promise<void>) | undefined> {
+): Promise<(() => Promise<number>) | undefined> {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const owner = restoring ? groups.store.memberOf(sessionId) : null
   if (restoring && (owner?.group.id !== groupId || owner.threadId !== threadId)) {

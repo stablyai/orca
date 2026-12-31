@@ -27,17 +27,26 @@ import { useAppStore } from '@/store'
 import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
+import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
-import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
+import { findBotGroupRoomOfSession, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import {
+  evaluateStructuredMultiAgentAttention,
+  flushDeferredGroupAttentionIfSettled,
+  recordDeferredGroupAttention
+} from '@/attention/multi-agent-attention-gate'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
-import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import {
+  canonicalOrchestrationForRow,
+  selectVisibleAgentOrchestration
+} from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
@@ -111,6 +120,177 @@ function structuredNewsThread(
   }
 }
 
+function deliverAdmittedStructuredAttention(args: {
+  state: ReturnType<typeof useAppStore.getState>
+  tab: StructuredTab
+  edge: AgentSessionAttentionEdge
+  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>
+  origin: ReturnType<typeof structuredAttentionOrigin>
+  attentionKey: string
+  sessionId: string
+  paneKey: string
+  botHome: string | null
+  tabLabel: string
+  isBotSession: boolean
+  alertsWhileViewed: boolean
+  rawLastAssistantMessage: string | undefined
+  row: ReturnType<ReturnType<typeof useAppStore.getState>['agentStatusByPaneKey']['get']>
+  statusSummary: AgentSessionStatusSummary | undefined
+  thread: ReturnType<typeof structuredNewsThread>
+  surface: ReturnType<typeof createStructuredAttentionSurface>
+  decision: ReturnType<typeof resolveAgentAttention>
+  subscriptionTarget: RuntimeClientTarget | undefined
+  readPrompt: () => ReturnType<typeof readStructuredPrompt>
+}): void {
+  const {
+    state,
+    tab,
+    edge,
+    news,
+    origin,
+    attentionKey,
+    sessionId,
+    paneKey,
+    botHome,
+    tabLabel,
+    isBotSession,
+    alertsWhileViewed,
+    rawLastAssistantMessage,
+    row,
+    statusSummary,
+    thread,
+    surface,
+    decision,
+    subscriptionTarget,
+    readPrompt
+  } = args
+  const sound = readAgentAttentionNotificationSound(state.settings ?? {})
+  applyAgentAttention(decision, {
+    // A prompt the user has already seen earns no unread marker, only its alert.
+    unread: (unread) => {
+      if (!readPrompt().viewed) {
+        state.markAgentAttentionUnread(unread)
+      }
+    },
+    requestDelivery: (request) => {
+      // Unread writes can synchronously cause a genuine read before delivery.
+      if (readPrompt().read) {
+        return
+      }
+      // Per-worktree mute keeps the unread writes above but drops the interruption.
+      const deliveryState = useAppStore.getState()
+      if (
+        isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
+        (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
+      ) {
+        return
+      }
+      // The receiving subscription identifies the paired source even when tab ownership is ambiguous.
+      const owner =
+        subscriptionTarget?.kind === 'environment'
+          ? { executionHostId: null, runtimeEnvironmentId: subscriptionTarget.environmentId }
+          : resolveNotificationTabOwner(state, tab)
+      const executionHost = notificationExecutionHostForOwner(owner)
+      const assistantMessage = rawLastAssistantMessage
+        ? isBotSession
+          ? quietBotResultText(rawLastAssistantMessage).trim()
+          : rawLastAssistantMessage
+        : ''
+      deliverAgentAttentionNotification(
+        {
+          source: 'agent-task-complete',
+          surface: 'agent-session',
+          // Shared phone/desktop ids let subject-based acknowledgment retire both notifications.
+          notificationId: attentionKey,
+          attentionKey,
+          structuredOrigin: origin,
+          // Local hosts already pushed their phones; paired servers and shared agents forward from this desktop.
+          ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
+          ...(edge.type === 'prompt' &&
+          alertsWhileViewed &&
+          (readPrompt().viewed ||
+            surface.isSurfaceViewed({ workspaceId: tab.worktreeId, surfaceKey: paneKey }))
+            ? { viewedPrompt: true as const }
+            : {}),
+          worktreeId: request.workspaceId,
+          workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
+          ...(executionHost ? { executionHost } : {}),
+          paneKey: request.subjectKey ?? undefined,
+          ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
+          notificationSourceId: notificationSourceForOwner(owner, state),
+          terminalTitle: tabLabel,
+          isActiveWorktree: request.workspaceIsActive,
+          ...(row?.agentType ? { agentType: row.agentType } : {}),
+          agentState: news.agentState,
+          thread,
+          ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
+          ...(edge.type === 'completion' && edge.completion.failure
+            ? { agentFailure: edge.completion.failure }
+            : {}),
+          ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
+          ...(news.agentState === 'blocked' && statusSummary
+            ? agentSessionPendingQuestionFields(statusSummary)
+            : {}),
+          ...(assistantMessage ? { agentLastAssistantMessage: assistantMessage } : {}),
+          ...(isBotSession ? { agentBotSession: true as const } : {}),
+          ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
+            ? { agentRepliesInSlack: true as const }
+            : {})
+        },
+        sound
+      )
+    }
+  })
+}
+
+function findGroupRoomForSession(sessionId: string) {
+  return isBotGroupMemberSession(sessionId)
+    ? findBotGroupRoomOfSession(readBotGroups(), sessionId)
+    : null
+}
+
+function deliverOrHoldForMultiAgentMode(args: {
+  state: ReturnType<typeof useAppStore.getState>
+  sessionId: string
+  paneKey: string
+  edge: AgentSessionAttentionEdge
+  agentState: NonNullable<ReturnType<typeof agentSessionAttentionNews>>['agentState']
+  attentionKey: string
+  bots: ReturnType<typeof readBots>
+  matchedBot: ReturnType<typeof findBotByWorkspace>
+  groupRoom: ReturnType<typeof findGroupRoomForSession>
+  lastAssistantMessage: string | undefined
+  statusSummary: AgentSessionStatusSummary | undefined
+  statusSnapshot:
+    | ReturnType<ReturnType<typeof getStructuredAgentSessionStatusFeed>['getSnapshot']>
+    | undefined
+  deliver: () => void
+}): void {
+  const multiAgentDecision = evaluateStructuredMultiAgentAttention({
+    state: args.state,
+    sessionId: args.sessionId,
+    paneKey: args.paneKey,
+    edgeType: args.edge.type,
+    agentState: args.agentState,
+    awaitingUser: args.edge.type === 'completion' ? args.edge.completion.awaitingUser : undefined,
+    attentionKey: args.attentionKey,
+    bots: args.bots,
+    matchedBot: args.matchedBot,
+    groupRoom: args.groupRoom,
+    lastAssistantMessage: args.lastAssistantMessage,
+    statusSummary: args.statusSummary,
+    statusSnapshot: args.statusSnapshot,
+    orchestrationContexts: selectVisibleAgentOrchestration(args.state)
+  })
+  if (!multiAgentDecision.shouldNotify && !multiAgentDecision.shouldMarkUnread) {
+    if (args.groupRoom && multiAgentDecision.reason !== 'duplicate-final-completion') {
+      recordDeferredGroupAttention(args.groupRoom, args.deliver)
+    }
+    return
+  }
+  args.deliver()
+}
+
 function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
@@ -156,9 +336,11 @@ function dispatchStructuredAttention(
   const paneKey = chatPaneKey(tab.entityId)
   const readOrchestration = () => canonicalOrchestrationForRow(state, paneKey)
   const row = state.agentStatusByPaneKey.get(paneKey)
-  const statusSummary = subscriptionTarget
-    ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot().get(sessionId)
+  const statusSnapshot = subscriptionTarget
+    ? getStructuredAgentSessionStatusFeed(subscriptionTarget).getSnapshot()
     : undefined
+  const statusSummary = statusSnapshot?.get(sessionId)
+  const groupRoom = findGroupRoomForSession(sessionId)
   const rawLastAssistantMessage = agentSessionAttentionAssistantMessage(
     edge,
     statusSummary?.lastAssistantMessage ?? row?.lastAssistantMessage
@@ -172,6 +354,17 @@ function dispatchStructuredAttention(
     rawLastAssistantMessage &&
     isQuietBotResult(rawLastAssistantMessage)
   ) {
+    if (groupRoom) {
+      flushDeferredGroupAttentionIfSettled({
+        state,
+        groupRoom,
+        sessionId,
+        bots,
+        attentionKey,
+        statusSnapshot,
+        orchestrationContexts: selectVisibleAgentOrchestration(state)
+      })
+    }
     return
   }
   const decision = resolveAgentAttention(
@@ -219,7 +412,6 @@ function dispatchStructuredAttention(
   )
     ? 'Home'
     : readStructuredChatTabName(tab, state)
-  const sound = readAgentAttentionNotificationSound(state.settings ?? {})
   const personSentAt = statusSummary?.personSentAt ?? row?.personSentAt
   const thread = structuredNewsThread(edge, statusSummary, personSentAt, readOrchestration)
   // A snoozed thread is out of sight until it wakes, so it leaves no unread either.
@@ -232,82 +424,41 @@ function dispatchStructuredAttention(
   ) {
     return
   }
-  applyAgentAttention(decision, {
-    // A prompt the user has already seen earns no unread marker, only its alert.
-    unread: (unread) => {
-      if (!readPrompt().viewed) {
-        state.markAgentAttentionUnread(unread)
-      }
-    },
-    requestDelivery: (request) => {
-      // Unread writes can synchronously cause a genuine read before delivery.
-      if (readPrompt().read) {
-        return
-      }
-      // Per-worktree mute keeps the unread writes above but drops the interruption.
-      const deliveryState = useAppStore.getState()
-      if (
-        isWorktreeNotificationDeliveryMuted(deliveryState, request.workspaceId) ||
-        (botHome !== null && isWorktreeNotificationDeliveryMuted(deliveryState, botHome))
-      ) {
-        return
-      }
-      // The receiving subscription identifies the paired source even when tab ownership is ambiguous.
-      const owner =
-        subscriptionTarget?.kind === 'environment'
-          ? { executionHostId: null, runtimeEnvironmentId: subscriptionTarget.environmentId }
-          : resolveNotificationTabOwner(state, tab)
-      const executionHost = notificationExecutionHostForOwner(owner)
-      deliverAgentAttentionNotification(
-        {
-          source: 'agent-task-complete',
-          surface: 'agent-session',
-          // Shared phone/desktop ids let subject-based acknowledgment retire both notifications.
-          notificationId: attentionKey,
-          attentionKey,
-          structuredOrigin: origin,
-          // Local hosts already pushed their phones; paired servers and shared agents forward from this desktop.
-          ...(subscriptionTarget?.kind === 'local' ? { mobileDeliveredByHost: true } : {}),
-          ...(edge.type === 'prompt' &&
-          alertsWhileViewed &&
-          (readPrompt().viewed ||
-            surface.isSurfaceViewed({ workspaceId: tab.worktreeId, surfaceKey: paneKey }))
-            ? { viewedPrompt: true as const }
-            : {}),
-          worktreeId: request.workspaceId,
-          workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
-          ...(executionHost ? { executionHost } : {}),
-          paneKey: request.subjectKey ?? undefined,
-          ...getNotificationWorkspaceLabels(state, request.workspaceId, tabLabel),
-          notificationSourceId: notificationSourceForOwner(owner, state),
-          terminalTitle: tabLabel,
-          isActiveWorktree: request.workspaceIsActive,
-          ...(row?.agentType ? { agentType: row.agentType } : {}),
-          agentState: news.agentState,
-          thread,
-          ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
-          ...(edge.type === 'completion' && edge.completion.failure
-            ? { agentFailure: edge.completion.failure }
-            : {}),
-          ...(row?.prompt ? { agentPrompt: row.prompt } : {}),
-          ...(news.agentState === 'blocked' && statusSummary
-            ? agentSessionPendingQuestionFields(statusSummary)
-            : {}),
-          ...(rawLastAssistantMessage
-            ? (() => {
-                const text = isBotSession
-                  ? quietBotResultText(rawLastAssistantMessage).trim()
-                  : rawLastAssistantMessage
-                return text ? { agentLastAssistantMessage: text } : {}
-              })()
-            : {}),
-          ...(isBotSession ? { agentBotSession: true as const } : {}),
-          ...(isSlackThreadSession(state, tab.worktreeId, sessionId)
-            ? { agentRepliesInSlack: true as const }
-            : {})
-        },
-        sound
-      )
-    }
+  deliverOrHoldForMultiAgentMode({
+    state,
+    sessionId,
+    paneKey,
+    edge,
+    agentState: news.agentState,
+    attentionKey,
+    bots,
+    matchedBot,
+    groupRoom,
+    lastAssistantMessage: rawLastAssistantMessage,
+    statusSummary,
+    statusSnapshot,
+    deliver: () =>
+      deliverAdmittedStructuredAttention({
+        state,
+        tab,
+        edge,
+        news,
+        origin,
+        attentionKey,
+        sessionId,
+        paneKey,
+        botHome,
+        tabLabel,
+        isBotSession,
+        alertsWhileViewed,
+        rawLastAssistantMessage,
+        row,
+        statusSummary,
+        thread,
+        surface,
+        decision,
+        subscriptionTarget,
+        readPrompt
+      })
   })
 }

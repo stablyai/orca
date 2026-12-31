@@ -3,7 +3,7 @@ import { useBotHostLabel } from '@/components/bots/hosts/use-bot-host-label'
 import type { Bot, BotNotifications } from '#shared/bot-types'
 
 export type BotNotificationToggle = {
-  key: keyof BotNotifications
+  key: Exclude<keyof BotNotifications, 'multiAgentMode'>
   label: string
   description: string
 }

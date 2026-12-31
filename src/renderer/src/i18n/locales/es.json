@@ -1305,6 +1305,24 @@
           "badge": "insignia",
           "unread": "no leído"
         }
+      },
+      "multiAgentMode": {
+        "label": "Notificaciones multiagente",
+        "descriptionProgress": "Notificar respuestas intermedias y avances de subtareas mientras los agentes colaboran. Los avisos que requieren tu intervención siempre notifican.",
+        "descriptionFinalCompletion": "Mostrar el indicador Trabajando en vivo mientras los agentes debaten o ejecutan subtareas y notificar una sola vez al finalizar todo. Los avisos que requieren tu intervención siempre notifican.",
+        "options": {
+          "inherit": "Usar valor global",
+          "progress": "Progreso detallado",
+          "finalCompletion": "Solo al finalizar"
+        },
+        "overrideDescription": "Elige si este chat sigue los ajustes de notificaciones o solo notifica al finalizar.",
+        "search": {
+          "multiAgent": "multiagente",
+          "group": "grupo",
+          "subtask": "subtarea",
+          "progress": "progreso",
+          "finalCompletion": "finalización"
+        }
       }
     },
     "bots": {

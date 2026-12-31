@@ -27,6 +27,11 @@ import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotHostGroups } from '@/lib/bot-group-list'
 import { openCreatedBotGroup } from '../create/bot-create-open'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
+import {
+  normalizeMultiAgentNotificationModeOverride,
+  type MultiAgentNotificationModeOverride
+} from '#shared/notifications/multi-agent-notification-policy'
+import { BotGroupNotificationModeField } from './BotGroupNotificationModeField'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { Bot } from '#shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -89,6 +94,9 @@ export function BotGroupMembersDialog({
   const savedKeys = useMemo(() => (group ? groupMemberKeys(group) : []), [group])
   const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const [name, setName] = useState(group?.name ?? '')
+  const savedNotificationMode = normalizeMultiAgentNotificationModeOverride(group?.notificationMode)
+  const [notificationMode, setNotificationMode] =
+    useState<MultiAgentNotificationModeOverride>(savedNotificationMode)
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
   const filterRef = useRef<HTMLInputElement>(null)
@@ -118,9 +126,11 @@ export function BotGroupMembersDialog({
       ? t('bots.groups.needsLocalBot', 'This group needs at least one bot on this computer.')
       : t('bots.groups.pickLocalBot', 'Pick a bot on this computer')
     : missingText(botGroupMissing(order.length, name, group !== undefined))
-  // Editing saves only a real change: a new name, or other members or order.
+  // Editing saves only a real change: a new name, notification mode, or other members or order.
   const unchanged =
-    group !== undefined && botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
+    group !== undefined &&
+    notificationMode === savedNotificationMode &&
+    botGroupUnchanged({ name: group.name, botIds: savedKeys }, name, order)
   const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || order.length > 0
   const shownBots = filterByName(allBots, query, (bot) => bot.name)
   // Keep the controls from moving mid-click after the user has interacted with search.
@@ -200,7 +210,8 @@ export function BotGroupMembersDialog({
             await callBotGroupRpc(host, 'bots.groups.update', {
               groupId: group.id,
               revision: group.revision,
-              ...roster
+              ...roster,
+              ...(notificationMode !== savedNotificationMode ? { notificationMode } : {})
             })
           ).group
         : await createBotGroup(host, roster)
@@ -350,6 +361,13 @@ export function BotGroupMembersDialog({
           </p>
         ) : null}
       </div>
+      {group ? (
+        <BotGroupNotificationModeField
+          value={notificationMode}
+          disabled={saving}
+          onChange={setNotificationMode}
+        />
+      ) : null}
       {removedDefault ? (
         <p className="text-xs text-muted-foreground">
           {t(
