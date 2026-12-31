@@ -34,7 +34,7 @@ export type MultiRepoRepositoryStatus = {
   /** Set past the caller's `statusLimit`: `changes` is cut there and `statusLength` counts them all. */
   didHitLimit?: true
   statusLength?: number
-  /** Changes when a commit, checkout or `git add` writes HEAD or the index. */
+  /** Changes when a commit, checkout or `git add` moves HEAD or the index. */
   gitState?: string
   error?: string
 }
@@ -55,6 +55,8 @@ export type MultiRepoWorkspaceStatusSnapshot = {
   repositories: MultiRepoRepositoryStatus[]
   totalChangedFiles: number
   scannedAt: number
+  /** Repositories left out because they are still in their `unlessGitState`; another one asked for and left out is gone. */
+  unchangedRootPaths?: string[]
   /** Git members whose checkout and source repository were both deleted, so nothing is left to check. */
   deletedMemberIds?: string[]
 }

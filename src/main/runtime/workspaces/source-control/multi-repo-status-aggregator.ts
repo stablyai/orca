@@ -5,6 +5,7 @@ import { runProcess } from '@orca/process-host'
 import { capGitStatusEntries } from '#shared/git/status/git-status-limit'
 import { windowsLongPathGitArgs } from '../../../../shared/git/compatibility/windows-long-path-git-args'
 import { gitOptionalLocksDisabledEnv } from '../../../git/command-runner/git-environment/git-process-env'
+import { readHeadAndIndexStampForGitDir } from '../../../git/source-control/input-stamps/worktree-diff-stamp'
 import { readBranchNamedDetached, resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import type {
   DiscoveredGitRepoRoot,
@@ -22,6 +23,7 @@ import {
   resolveNestedGitRoots,
   type NestedGitDiscoveryOptions
 } from './nested-git-root-discovery'
+import { isCanonicalPathContained } from '../task-folder/task-folder-symlink'
 
 export type CollectMultiRepoStatusOptions = MultiRepoStatusSelection & {
   workspaceRoot: string
@@ -192,17 +194,6 @@ function failedRepoStatus(root: DiscoveredGitRepoRoot, error: unknown): MultiRep
   }
 }
 
-async function readGitState(rootPath: string): Promise<string> {
-  const gitDir = await resolveGitDir(rootPath)
-  const stats = await Promise.all(
-    // The HEAD log moves with a commit that leaves HEAD's branch and the index as they were.
-    ['HEAD', 'index', path.join('logs', 'HEAD')].map((name) =>
-      fs.stat(path.join(gitDir, name), { bigint: true }).catch(() => null)
-    )
-  )
-  return stats.map((stat) => (stat ? [stat.ino, stat.size, stat.mtimeNs].join(':') : '')).join('|')
-}
-
 /** Null when the repository is still in the state `unlessGitState` names. */
 async function queryRepoStatus(
   root: DiscoveredGitRepoRoot,
@@ -223,8 +214,9 @@ async function queryRepoStatus(
       }
     }
     // Read before the status, so a commit during it shows as a change next time.
-    const gitState = await readGitState(root.rootPath)
-    if (gitState === unlessGitState) {
+    const gitState = (await readHeadAndIndexStampForGitDir(await resolveGitDir(root.rootPath)))
+      ?.value
+    if (gitState !== undefined && gitState === unlessGitState) {
       return null
     }
     const result = await runProcess({
@@ -351,27 +343,42 @@ export async function collectMultiRepoWorkspaceStatus(
   const canonicalWorkspaceRoot = await safeRealpath(options.workspaceRoot)
   const discoveredCeilingDir = path.dirname(canonicalWorkspaceRoot)
 
+  const readCandidate = async (
+    candidate: StatusCandidate,
+    unlessGitState?: string
+  ): Promise<MultiRepoRepositoryStatus | null> => {
+    if (candidate.refusal) {
+      return failedRepoStatus(candidate, candidate.refusal)
+    }
+    const ceilingDir = candidate.memberId
+      ? path.dirname(await safeRealpath(candidate.rootPath))
+      : discoveredCeilingDir
+    return queryRepoStatus(candidate, ceilingDir, options.statusLimit ?? 0, unlessGitState)
+  }
+
   const repositories: MultiRepoRepositoryStatus[] = []
+  const unchanged: StatusCandidate[] = []
   const read = candidates.filter((candidate) => !skipped.has(candidate.rootPath))
   for (let i = 0; i < read.length; i += MAX_STATUS_CONCURRENCY) {
     const batch = read.slice(i, i + MAX_STATUS_CONCURRENCY)
     const batchResults = await Promise.all(
-      batch.map(async (candidate) => {
-        if (candidate.refusal) {
-          return failedRepoStatus(candidate, candidate.refusal)
-        }
-        const ceilingDir = candidate.memberId
-          ? path.dirname(await safeRealpath(candidate.rootPath))
-          : discoveredCeilingDir
-        return queryRepoStatus(
-          candidate,
-          ceilingDir,
-          options.statusLimit ?? 0,
-          only?.get(candidate.rootPath)
-        )
-      })
+      batch.map((candidate) => readCandidate(candidate, only?.get(candidate.rootPath)))
     )
     repositories.push(...batchResults.filter((result) => result !== null))
+    unchanged.push(...batch.filter((_, index) => batchResults[index] === null))
+  }
+
+  // A commit in a nested checkout changes the status of the repositories around it, not their git state.
+  const movedRoots = repositories.map((repo) => repo.rootPath)
+  const unchangedRootPaths: string[] = []
+  for (const candidate of unchanged) {
+    const holdsMoved = movedRoots.some((root) => isCanonicalPathContained(root, candidate.rootPath))
+    const status = holdsMoved ? await readCandidate(candidate) : null
+    if (status) {
+      repositories.push(status)
+    } else {
+      unchangedRootPaths.push(candidate.rootPath)
+    }
   }
 
   const totalChangedFiles = repositories.reduce(
@@ -382,6 +389,7 @@ export async function collectMultiRepoWorkspaceStatus(
     workspaceRoot: options.workspaceRoot,
     repositories,
     totalChangedFiles,
+    ...(unchangedRootPaths.length > 0 ? { unchangedRootPaths } : {}),
     scannedAt: Date.now()
   }
 }

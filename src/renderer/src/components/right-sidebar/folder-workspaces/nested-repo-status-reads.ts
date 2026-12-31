@@ -68,6 +68,15 @@ export function rootsHoldingChanges(
       return null
     }
     if (event.isDirectory === true) {
+      // A renamed repository shows only as its new folder.
+      if (event.kind === 'create') {
+        const normalized = normalizeRuntimePathForComparison(event.absolutePath)
+        if (!known.some((repo) => repo.holds(normalized))) {
+          possibleRootsHolding(shown.workspaceRoot, joinPath(event.absolutePath, '.git')).forEach(
+            (root) => roots.add(root)
+          )
+        }
+      }
       continue
     }
     for (const path of [event.absolutePath, event.oldAbsolutePath]) {
@@ -157,11 +166,11 @@ export function mergeNestedRepoStatus(
   )
   let repositories = [...read.values()]
   if (onlyRepositories || skipRootPaths?.length) {
-    const asked = new Map(onlyRepositories?.map((repo) => [repo.rootPath, repo.unlessGitState]))
+    const asked = new Set(onlyRepositories?.map((repo) => repo.rootPath))
     // Left out of the answer: unread, still in its git state, or gone.
     const isKept = (rootPath: string): boolean =>
       onlyRepositories
-        ? !asked.has(rootPath) || asked.get(rootPath) !== undefined
+        ? !asked.has(rootPath) || result.unchangedRootPaths?.includes(rootPath) === true
         : skipRootPaths?.includes(rootPath) === true
     repositories = [
       ...shown.repositories.flatMap(

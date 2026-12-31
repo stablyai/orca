@@ -131,6 +131,7 @@ export function useNestedRepoStatus(
   // A commit typed in a terminal writes only inside .git, which the file watch leaves out.
   const readMovedGitState = useCallback(() => folderSchedulerRef.current?.retime(), [])
   useGitStatusPushSignalRefresh({
+    activeExecutionHostId: LOCAL_EXECUTION_HOST_ID,
     activeRepoId: null,
     activeWorktreeId: worktreeId,
     activeWorktreePath: null,

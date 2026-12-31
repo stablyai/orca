@@ -77,10 +77,12 @@ describe('multi-repo Source Control & nested .git discovery', () => {
     await initGitRepo(path.join(root, 'other'), 'main', 'b.txt')
     await initGitRepo(outside, 'main', 'c.txt')
     await fs.symlink(outside, link, 'junction')
+    const alias = path.join(root, 'alias')
+    await fs.symlink(path.join(root, 'other'), alias, 'junction')
 
     const { repositories } = await collectMultiRepoWorkspaceStatus({
       workspaceRoot: root,
-      onlyRepositories: [named, outside, link].map((rootPath) => ({ rootPath }))
+      onlyRepositories: [named, outside, link, alias].map((rootPath) => ({ rootPath }))
     })
     expect(repositories.map((repo) => repo.rootPath)).toEqual([named])
 

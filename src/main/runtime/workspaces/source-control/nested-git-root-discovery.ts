@@ -191,7 +191,9 @@ export async function resolveNestedGitRoots(
   const roots = await Promise.all(
     candidates.map(async (rootPath): Promise<DiscoveredGitRepoRoot | null> => {
       const real = await fs.realpath(rootPath).catch(() => null)
-      if (!real || !isCanonicalPathContained(real, canonicalRoot)) {
+      // Discovery follows no link below the workspace folder.
+      const unlinked = path.join(canonicalRoot, path.relative(workspaceRoot, rootPath))
+      if (real !== unlinked || !isCanonicalPathContained(real, canonicalRoot)) {
         return null
       }
       const marker = await probeGitMarker(rootPath, canonicalRoot, options.authorizedRoots)
