@@ -1,9 +1,5 @@
 import { useCallback, useState, useSyncExternalStore } from 'react'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../src/shared/execution-host/execution-host'
-import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NewWorktreeRuntimeSettings } from './new-worktree-agent-selection'
 
 const cachedDefaultWorktreeHostByHostId = new Map<string, ExecutionHostId | null>()
@@ -63,8 +59,6 @@ export function writeCachedDefaultWorktreeHost(
 /** Latches and caches the desktop host's defaultWorktreeHostId per hostId so repeat opens pick on frame 1. */
 export function useDesktopDefaultWorktreeHost(hostId?: string): {
   defaultWorktreeHostId: ExecutionHostId | null
-  preferredProjectHostId: ExecutionHostId | null
-  recordPickedRepo: (repo: MobileWorkspaceRepo) => void
   observeDesktopRuntime: (
     isDesktopClient: boolean,
     runtime: {
@@ -83,12 +77,7 @@ export function useDesktopDefaultWorktreeHost(hostId?: string): {
   )
   const cachedDefaultHostId = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
   const [unkeyedDefaultHostId, setUnkeyedDefaultHostId] = useState<ExecutionHostId | null>(null)
-  const [pickedHostId, setPickedHostId] = useState<ExecutionHostId | null>(null)
   const defaultWorktreeHostId = hostId ? cachedDefaultHostId : unkeyedDefaultHostId
-
-  function recordPickedRepo(repo: MobileWorkspaceRepo): void {
-    setPickedHostId(getRepoExecutionHostId(repo))
-  }
 
   function observeDesktopRuntime(
     isDesktopClient: boolean,
@@ -108,8 +97,6 @@ export function useDesktopDefaultWorktreeHost(hostId?: string): {
 
   return {
     defaultWorktreeHostId,
-    preferredProjectHostId: pickedHostId ?? defaultWorktreeHostId,
-    recordPickedRepo,
     observeDesktopRuntime
   }
 }

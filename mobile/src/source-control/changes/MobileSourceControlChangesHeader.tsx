@@ -1,4 +1,4 @@
-import { Pressable, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import {
   ArrowDown,
   ArrowUp,
@@ -10,14 +10,15 @@ import {
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import type { GitConflictOperation } from '../../../../src/shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
+import { branchWorkText } from './branch-work'
 import type { MobileSourceControlState } from '../use-mobile-source-control-state'
 import { stylesSheet } from '../mobile-source-control-styles'
 import { useThemedStyles } from '../../theme/themed-styles'
 
 type HeaderState = Pick<
   MobileSourceControlState,
-  'status' | 'branchLabel' | 'branchCompareResult' | 'busyAction' | 'openBranchPicker'
+  'status' | 'branchLabel' | 'commitCount' | 'busyAction' | 'openBranchPicker'
 >
 
 function operationLabel(operation: GitConflictOperation, t: Translate): string | null {
@@ -97,10 +98,15 @@ export function MobileSourceControlChangesHeader({
   const { status, busyAction } = state
   const rawOperation = status?.conflictOperation ?? null
   const operation = rawOperation === 'unknown' ? null : rawOperation
-  const commits = state.branchCompareResult?.summary.commitsAhead ?? 0
+  const commits = state.commitCount ?? 0
   const unresolved =
     status?.entries.filter((entry) => entry.conflictStatus === 'unresolved').length ?? 0
-  const meta = syncMeta(status, operation, unresolved, t)
+  const work = branchWorkText(busyAction, t)
+  const meta: SyncMeta | null = !work
+    ? syncMeta(status, operation, unresolved, t)
+    : work.place === 'sync'
+      ? { kind: 'text', text: work.text }
+      : null
   // Only what the branch line, the list and the bar don't already say. Abort is in ⋯.
   const note =
     !operation || unresolved > 0
@@ -120,25 +126,32 @@ export function MobileSourceControlChangesHeader({
             )
   return (
     <View>
+      <View aria-live="polite" pointerEvents="none" style={styles.workLiveRegion}>
+        {work ? <Text>{work.text}</Text> : null}
+      </View>
       <View style={styles.statusLine}>
         <Pressable
           style={({ pressed }) => [styles.branchButton, pressed && styles.sectionActionPressed]}
           onPress={state.openBranchPicker}
           disabled={busyAction !== null}
           accessibilityRole="button"
-          accessibilityLabel={t(
-            'sourceControl.changesHeader.switchBranch',
-            'Switch branch from {{branch}}',
-            {
+          accessibilityState={{ busy: work !== null, disabled: busyAction !== null }}
+          accessibilityLabel={
+            work?.text ??
+            t('sourceControl.changesHeader.switchBranch', 'Switch branch from {{branch}}', {
               branch: state.branchLabel
-            }
-          )}
+            })
+          }
         >
           <GitBranch size={15} color={colors.textSecondary} strokeWidth={2.1} />
           <Text style={styles.branchText} numberOfLines={1}>
-            {state.branchLabel}
+            {work?.place === 'branch' ? work.text : state.branchLabel}
           </Text>
-          <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+          {work ? (
+            <ActivityIndicator size={14} color={colors.textSecondary} />
+          ) : (
+            <ChevronDown size={14} color={colors.textMuted} strokeWidth={2.2} />
+          )}
         </Pressable>
         {meta?.kind === 'text' ? <Text style={styles.syncText}>{meta.text}</Text> : null}
         {meta?.kind === 'counts' ? (
@@ -159,23 +172,24 @@ export function MobileSourceControlChangesHeader({
         ) : null}
       </View>
       {note ? <Text style={styles.conflictNote}>{note}</Text> : null}
-      {commits > 0 ? (
-        <Pressable
-          style={({ pressed }) => [styles.commitsRow, pressed && styles.commitsRowPressed]}
-          onPress={onOpenCommits}
-          accessibilityRole="button"
-        >
-          <GitCommitHorizontal size={16} color={colors.textSecondary} strokeWidth={2.1} />
-          <Text style={styles.commitsRowText}>
-            {commits === 1
+      {/* Always there, so a count that lands later moves nothing under it. */}
+      <Pressable
+        style={({ pressed }) => [styles.commitsRow, pressed && styles.commitsRowPressed]}
+        onPress={onOpenCommits}
+        accessibilityRole="button"
+      >
+        <GitCommitHorizontal size={16} color={colors.textSecondary} strokeWidth={2.1} />
+        <Text style={styles.commitsRowText}>
+          {commits === 0
+            ? t('sourceControl.commits.title', 'Commits')
+            : commits === 1
               ? t('sourceControl.changesHeader.commits_one', '{{count}} commit', { count: commits })
               : t('sourceControl.changesHeader.commits_other', '{{count}} commits', {
                   count: commits
                 })}
-          </Text>
-          <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
-        </Pressable>
-      ) : null}
+        </Text>
+        <ChevronRight size={16} color={colors.textMuted} strokeWidth={2.2} />
+      </Pressable>
     </View>
   )
 }

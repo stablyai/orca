@@ -5,7 +5,7 @@ const RUBY_REQUIRE_RELATIVE_PATH =
   /(?<=^(?:(?:[^#'"\n]|'[^'\n]*'|"[^"\n]*")*[;=])?\s*)require_relative\s*(?:\(\s*)?()(['"])([^'"\n]{1,512})\2/g
 // A path joined further (`'/x.php' . '.dist'`) names another file.
 const PHP_REQUIRE_PATH =
-  /\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2(?!\s*\.)/g
+  /(?<!['"])\b(?:require|include)(?:_once)?\s*(?:\(\s*)?(__DIR__\s*\.\s*)?(['"])([^'"\n]{1,512})\2(?!\s*\.)/gi
 
 /** Extracts a Ruby `require_relative` or PHP `require`/`include` path under the 1-based column as a file-relative specifier. */
 export function extractRequirePathAtColumn(
@@ -21,10 +21,45 @@ export function extractRequirePathAtColumn(
     if (column < startColumn || column > endColumn) {
       continue
     }
+    if (family === 'php' && isPhpCommentOrStringAt(lineText, match.index)) {
+      return null
+    }
     const specifier = toFileRelativeSpecifier(raw, Boolean(match[1]))
     return specifier ? { specifier, startColumn, endColumn } : null
   }
   return null
+}
+
+/** True when `index` sits in a PHP `//`, `#` or `/*` comment or a quoted string; `#[` opens an attribute, not a comment. */
+function isPhpCommentOrStringAt(lineText: string, index: number): boolean {
+  let quote = ''
+  let inBlockComment = false
+  // Quotes, `#` and `//` in template HTML before the open tag are not PHP.
+  const phpStart = /^.*<\?(?!xml)/i.exec(lineText.slice(0, index))?.[0].length ?? 0
+  for (let i = phpStart; i < index; i += 1) {
+    const ch = lineText[i]
+    const next = lineText[i + 1]
+    if (inBlockComment) {
+      if (ch === '*' && next === '/') {
+        inBlockComment = false
+        i += 1
+      }
+    } else if (quote) {
+      if (ch === '\\') {
+        i += 1
+      } else if (ch === quote) {
+        quote = ''
+      }
+    } else if ((ch === '/' && next === '/') || (ch === '#' && next !== '[')) {
+      return true
+    } else if (ch === '/' && next === '*') {
+      inBlockComment = true
+      i += 1
+    } else if (ch === "'" || ch === '"') {
+      quote = ch
+    }
+  }
+  return inBlockComment || quote !== ''
 }
 
 /** Both resolve from the requiring file's directory. */

@@ -7,7 +7,7 @@ import {
 
 const COMBINED_DIFF_SCROLLBAR_THUMB_MIN_HEIGHT = 64
 
-export type CombinedDiffScrollbar = {
+type CombinedDiffScrollbar = {
   cleanupActiveScrollbarDrag: () => void
   handleScrollbarPointerDown: (event: React.PointerEvent<HTMLDivElement>) => void
   scrollbarTrackRef: React.RefObject<HTMLDivElement | null>

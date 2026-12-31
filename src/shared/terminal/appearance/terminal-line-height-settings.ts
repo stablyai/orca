@@ -1,5 +1,5 @@
-export const MIN_TERMINAL_LINE_HEIGHT = 1
-export const MAX_TERMINAL_LINE_HEIGHT = 3
+const MIN_TERMINAL_LINE_HEIGHT = 1
+const MAX_TERMINAL_LINE_HEIGHT = 3
 
 export function normalizeTerminalLineHeight(value: unknown): number {
   // Persisted/user-edited values bypass UI bounds; xterm throws below one.

@@ -30,7 +30,7 @@ import type {
 type CompletionFeedCursor = { epoch: string; sequence: number }
 
 type CompletionFeedSession = {
-  journal: Pick<AgentSessionJournal, 'cursor'>
+  journal: Pick<AgentSessionJournal, 'cursor' | 'isClosed'>
   params: { location: AgentSessionRecord['location'] }
   child?: { phase: 'starting' | 'ready' } | null
 }
@@ -43,6 +43,8 @@ export type StructuredAgentSessionTurnCompletionFeedDeps = {
     sessionId: string,
     journal?: AgentSessionJournal
   ) => Promise<StructuredAgentSessionStatusState | null>
+  /** Observes the chat again, however often it changes meanwhile. */
+  reobserve: (sessionId: string) => void
   readChildWork: (sessionId: string) => readonly AgentChildWorkLivenessCandidate[] | undefined
   /** The person's Skip on the chat's async questions, saved on its record. */
   readAsyncQuestionsSkippedThrough?: (sessionId: string) => string | undefined
@@ -62,7 +64,7 @@ type SessionBaseline = CompletionFeedCursor & {
   held: (RequestMark & { heard: Set<string> }) | null
   // Usage-limit cut held for an automatic switch; kept until the next turn starts so accepting the continuation does not expose the old failed turn.
   switchHeld?: (RequestMark & { cut: HostUsageLimitCut }) | null
-  /** The reply last told to every subscriber; a different one is still news, even from an earlier turn. */
+  /** The last reply announced or kept quiet. A different one can still be news from an earlier turn. */
   announcedReplyId: string | null
   prompts: ReadonlySet<string>
   asksOnlyQuestions: boolean
@@ -94,10 +96,21 @@ export class StructuredAgentSessionTurnCompletionFeed {
 
   subscribe(subscriber: StructuredAgentSessionTurnCompletionSubscriber): () => void {
     this.subscribers.add(subscriber)
-    subscriber.readsState?.(async (id) =>
-      this.deps.sessions.has(id) ? this.deps.readStatusState(id) : null
-    )
+    subscriber.readsState?.((id) => this.readObservedState(id))
     return () => this.unsubscribe(subscriber.id)
+  }
+
+  private async readObservedState(
+    id: string
+  ): Promise<StructuredAgentSessionStatusState | 'overtaken' | null> {
+    const state = this.deps.sessions.has(id) ? await this.deps.readStatusState(id) : null
+    const session = this.deps.sessions.get(id)
+    // A closed journal's chat closes or reopens, which is told on its own.
+    if (state || !session || session.journal.isClosed) {
+      return state
+    }
+    this.deps.reobserve(id)
+    return 'overtaken'
   }
 
   unsubscribe(id: string): void {
@@ -213,8 +226,13 @@ export class StructuredAgentSessionTurnCompletionFeed {
                   () => this.deps.readAsyncQuestionsSkippedThrough?.(sessionId)
                 )
               : null,
-          broadcastPromptAware: (event, heard) =>
+          broadcastPromptAware: (event, heard, replyId) => {
+            if (replyId) {
+              next.announcedReplyId = replyId
+            }
             this.subscribers.broadcast(event, 'prompt-aware', heard, next.prompts.size === 1)
+          },
+          broadcastRaisedTogether: (event) => this.subscribers.broadcast(event, 'raised-together')
         })
       }
       this.baselines.set(sessionId, next)
@@ -248,7 +266,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       // A held end goes only to those who hear held ends, and not to them again once announced.
       this.subscribers.broadcast({ type: 'completion', completion }, audience, held ?? heard)
       if (!held && !restatesPrompt) {
-        if (!state.quiet) {
+        if (!state.quiet || state.lastAssistantItemId) {
           baseline.announcedReplyId = state.lastAssistantItemId ?? null
         }
         baseline.promptHolds.clearOwed()
@@ -265,7 +283,7 @@ export class StructuredAgentSessionTurnCompletionFeed {
       raised,
       prompts,
       ...(settled && !settled.held && baseline.settled
-        ? { owed: { ...settled, mark: baseline.settled } }
+        ? { owed: { ...settled, mark: baseline.settled, replyId: state.lastAssistantItemId } }
         : {})
     })
   }
@@ -348,12 +366,21 @@ export class StructuredAgentSessionTurnCompletionFeed {
     outcome: AgentSessionTurnCompletion['outcome'],
     baseline: SessionBaseline
   ): AgentSessionTurnCompletion {
+    const withoutAssistantMessage =
+      state.quiet ||
+      state.quietAnswer ||
+      (state.withoutAssistantMessage &&
+        (!state.lastAssistantItemId || state.lastAssistantItemId === baseline.announcedReplyId))
+    const { lastAssistantMessage } = state.summary
     return {
       scope: session.params.location,
       sessionId,
       turnId,
       outcome,
       completedAt: this.deps.now(),
+      ...(outcome === 'failure' && state.latestRequest?.settledAt !== undefined
+        ? { requestSettledAt: state.latestRequest.settledAt }
+        : {}),
       ...(state.summary.status === 'attention'
         ? {
             awaitingUser: true as const,
@@ -361,10 +388,8 @@ export class StructuredAgentSessionTurnCompletionFeed {
           }
         : {}),
       ...(state.turnFailure ? { failure: state.turnFailure } : {}),
-      ...(state.withoutAssistantMessage &&
-      (!state.lastAssistantItemId || state.lastAssistantItemId === baseline.announcedReplyId)
-        ? { withoutAssistantMessage: true as const }
-        : {}),
+      ...(withoutAssistantMessage ? { withoutAssistantMessage: true as const } : {}),
+      ...(!withoutAssistantMessage && lastAssistantMessage ? { lastAssistantMessage } : {}),
       ...(state.quiet ? { quiet: true as const } : {})
     }
   }

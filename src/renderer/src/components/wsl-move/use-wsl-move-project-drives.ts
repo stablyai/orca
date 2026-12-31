@@ -2,9 +2,9 @@ import { useMemo } from 'react'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import { wslMoveRepoPaths } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+} from '#shared/execution-host/execution-host'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import { useWslMappedDriveShares, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import type { WslBridgeMovePromptInput } from './wsl-bridge-move-prompt-eligibility'
 import { wslMoveLocalProjectPaths } from './wsl-move-scope-rows'

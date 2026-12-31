@@ -1,8 +1,8 @@
-import type { PiAgentKind } from '../../../../shared/agent-launch/catalog/pi-agent-kind'
+import type { PiAgentKind } from '#shared/agent-launch/catalog/pi-agent-kind'
 import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   AGENT_TYPE_MAX_LENGTH
-} from '../../../../shared/agent-status/contracts/agent-status-field-normalization'
+} from '#shared/agent-status/contracts/agent-status-field-normalization'
 
 export const nativeWindowType =
   'type NativeChatWindow = { rows: string[]; ids: Set<string>; sizes: number[]; tail?: string; remaining?: SetIterator<string> }'

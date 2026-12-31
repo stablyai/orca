@@ -1,11 +1,11 @@
 // Which windows' unsaved texts of one file replace each other, and which were typed apart.
 
-import type { PureClientDraft } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import type { PureClientDraft } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
   foldRepeatedEditorFile,
   unsavedDraftFiles
-} from '../../../shared/workspace-session/repeated-editor-files'
-import type { PersistedOpenFile } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/repeated-editor-files'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { PersistedServerOverlay } from './remote-server-desktop-overlay-parse'
 
 type ByWindow = PersistedServerOverlay['byWindow']

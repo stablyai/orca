@@ -3,9 +3,9 @@ import {
   agentJournalSubmissionKey,
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalPosition } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { compareAgentJournalPositions } from '../../../../shared/agent-session/journal/agent-session-journal-position'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalPosition } from '#shared/agent-session/journal/agent-session-journal-types'
+import { compareAgentJournalPositions } from '#shared/agent-session/journal/agent-session-journal-position'
 import { codexHelperRecovery } from './journal-domain-codex-recovery'
 import { helperView } from '../../../codex/history/journal-views/codex-history-helper-view'
 import type { CodexHistoryJournalView } from '../../../codex/history/journal-views/codex-history-journal-view'

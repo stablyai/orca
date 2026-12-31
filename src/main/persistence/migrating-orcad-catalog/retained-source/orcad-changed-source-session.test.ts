@@ -3,16 +3,16 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import * as appEnvironment from '../../../../shared/app-lifecycle/app-environment'
-import type { OrcadMigrationSourceCutoverPhase } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
+import * as appEnvironment from '#shared/app-lifecycle/app-environment'
+import type { OrcadMigrationSourceCutoverPhase } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { registerSessionHandlers } from '../../../ipc/session'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { RuntimeRehydrationBarrier } from '../../../runtime/window-ownership/runtime-rehydration-barrier'
@@ -71,21 +71,24 @@ async function launch(): Promise<void> {
     {
       parts: {
         layout: { remoteServerLayouts: { partitions, isRuntimePartitionFrozen: () => false } },
-        resume: { shutdownReconnectFactsFor: (session: unknown) => session }
-      },
-      windowOwnership: {
-        ownerOf: () => 'main',
-        hasSecondaryClaims: () => false,
-        getWindowView: () => null,
-        shareOf: () => null,
-        updateWindowView: () => {},
-        runtimeRehydration: new RuntimeRehydrationBarrier()
+        resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+        window: {
+          windowOwnership: {
+            ownerOf: () => 'main',
+            hasSecondaryClaims: () => false,
+            getWindowView: () => null,
+            shareOf: () => null,
+            updateWindowView: () => {},
+            runtimeRehydration: new RuntimeRehydrationBarrier()
+          }
+        }
       }
     } as unknown as OrcaRuntimeService,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tests pass each channel its own arguments.
     { handle: (channel, handler) => void handlers.set(channel, handler as never) }
   )
   call = async (channel, ...args) => handlers.get(channel)!(null, ...args)
+  await partitions.ready()
 }
 
 const readHost = async (hostId: string): Promise<WorkspaceSessionState> =>

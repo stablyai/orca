@@ -1,12 +1,5 @@
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
-
-export type RemoteWindowsTerminalCapabilities = {
-  wslAvailable: boolean
-  wslDistros: string[]
-  pwshAvailable: boolean
-  gitBashAvailable: boolean
-  hostPlatform: NodeJS.Platform | null
-}
+import type { RemoteWindowsTerminalCapabilities } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 
 export async function detectRemoteWindowsTerminalCapabilities(args: {
   connectionId: string

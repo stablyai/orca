@@ -6,12 +6,13 @@ export type AgentWorkspaceTrustSettings = {
 }
 
 /** Per-repo answer to "should Orca pre-trust this repo for agents?"; worktrees share their repo's answer. */
-export type AgentWorkspaceTrustDecision = 'pre-trust' | 'agent-asks'
+export const AGENT_WORKSPACE_TRUST_DECISIONS = ['pre-trust', 'agent-asks'] as const
+export type AgentWorkspaceTrustDecision = (typeof AGENT_WORKSPACE_TRUST_DECISIONS)[number]
 
 export function sanitizeAgentWorkspaceTrustDecision(
   value: unknown
 ): AgentWorkspaceTrustDecision | undefined {
-  return value === 'pre-trust' || value === 'agent-asks' ? value : undefined
+  return AGENT_WORKSPACE_TRUST_DECISIONS.find((decision) => decision === value)
 }
 
 /** Global off always wins; a repo is pre-trusted unless it opted out. */

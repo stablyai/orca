@@ -1,13 +1,13 @@
-import type { VoiceSettings } from '../../../../../shared/speech/speech-types'
-import type { SourceControlAiSettingsInput } from '../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
-import { resolveDictationCleanupAgent } from '../../../../../shared/speech/dictation/dictation-cleanup'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
+import type { VoiceSettings } from '#shared/speech/speech-types'
+import type { SourceControlAiSettingsInput } from '#shared/source-control/ai/source-control-ai-operation-resolution'
+import { resolveDictationCleanupAgent } from '#shared/speech/dictation/dictation-cleanup'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
   setSourceControlActionDefault,
   type SourceControlActionRecipe
-} from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import { CUSTOM_AGENT_ID } from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import { CUSTOM_AGENT_ID } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
 type VoiceCleanupAgentChangeInput = {
   settings: SourceControlAiSettingsInput

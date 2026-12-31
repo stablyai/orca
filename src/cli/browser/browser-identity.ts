@@ -1,21 +1,20 @@
 import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
-} from '../../shared/browser/identity/browser-user-agent-mode'
-import { BROWSER_IDENTITY_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/identity/browser-user-agent-mode'
+import { BROWSER_IDENTITY_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
-} from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
-import { printResult } from '../output/command-result-output'
+import { printBrowserResult } from './browser-result-output'
 import { withClientHostedPagesNote } from './browser-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 async function assertBrowserIdentitySupported({ client }: HandlerContext): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capabilities = status.result.capabilities ?? []
   if (capabilities.includes(BROWSER_IDENTITY_RUNTIME_CAPABILITY)) {
     return
@@ -53,7 +52,7 @@ export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
   'browser identity get': async (context) => {
     await assertBrowserIdentitySupported(context)
     const result = await context.client.call('browser.identity.get')
-    printResult(result, context.json, (status) =>
+    printBrowserResult(result, context.json, (status) =>
       withClientHostedPagesNote(formatStatus(status), status)
     )
   },
@@ -71,7 +70,7 @@ export const BROWSER_IDENTITY_HANDLERS: Record<string, CommandHandler> = {
     }
     // A remote host's mode applies when that host's Orca restarts, not this machine's.
     const restart = context.client.isRemote ? 'restart Orca on that host' : 'restart Orca'
-    printResult(result, context.json, (value) =>
+    printBrowserResult(result, context.json, (value) =>
       withClientHostedPagesNote(
         value.identity.restartRequired
           ? `Browser identity set to ${value.identity.configuredMode}; ${restart} to apply it.`

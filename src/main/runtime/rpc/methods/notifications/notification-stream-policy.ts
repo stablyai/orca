@@ -1,4 +1,4 @@
-import type { MobileNotificationEvent } from '../../../push/notifications/runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 
 export function createNotificationStreamFilter(includeDesktopSuppressed = false) {
   return (event: MobileNotificationEvent): boolean =>

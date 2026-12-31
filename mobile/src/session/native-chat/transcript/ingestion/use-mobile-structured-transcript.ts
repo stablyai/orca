@@ -2,25 +2,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   agentSessionContextClearOutstanding,
   latestAgentSessionContextClearSequence
-} from '../../../../../../src/shared/agent-session/conversation-context/agent-session-context-clear'
+} from '#shared/agent-session/conversation-context/agent-session-context-clear'
 import {
   noteStreamedTextDerivation,
   rowsBesideStreamedText,
   streamedRowsFromFloor
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { StructuredAgentSessionOptimisticMessage } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-projection'
-import { createStructuredAgentSessionMessageProjection } from '../../../../../../src/shared/agent-session/view/structured-agent-session-message-stream'
-import { tuiAgentDisplayName } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import { withNativeChatCutTurnNotices } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
-import { omitNativeChatThreadGoalRows } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
-import { createStructuredQuestionProjection } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
-import { projectStructuredAgentStartItem } from '../../../../../../src/shared/native-chat/transcript/messages/structured-agent-start-projection'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionOptimisticMessage } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { createStructuredAgentSessionMessageProjection } from '#shared/agent-session/view/structured-agent-session-message-stream'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { withNativeChatCutTurnNotices } from '#shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
+import { omitNativeChatThreadGoalRows } from '#shared/native-chat/transcript/turns/native-chat-thread-goal-rows'
+import { createStructuredQuestionProjection } from '#shared/native-chat/transcript/messages/structured-agent-question-projection'
+import { projectStructuredAgentStartItem } from '#shared/native-chat/transcript/messages/structured-agent-start-projection'
 import {
   projectAutomationRunNotStartedItem,
   projectAutomationSavedItem,
   projectBotItemNoteItem
-} from '../../../../../../src/shared/structured-automation-saved-projection'
+} from '#shared/structured-automation-saved-projection'
 
 const mobileStructuredTranscript = createStructuredQuestionProjection(
   (item) =>

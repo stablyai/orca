@@ -1,5 +1,5 @@
 /** Stream a POSIX directory over an ssh2 exec channel via validated ustar/PAX tar instead of file-by-file SFTP. */
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { REMOTE_INSTALL_TIMEOUT_MS } from '../../managed-server/install/remote-deploy-timing'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import { createSshOperationAbortError, type SshExecOptions } from '../connection/ssh-exec-options'

@@ -5,21 +5,18 @@ import {
   type WslMoveCutoverPhase,
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveCutoverScope
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import {
   onWslMoveJournalChange,
   scanWslMoveCutovers
 } from '../cutover-recovery/wsl-move-cutover-journal'
 import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { comparableWslPath } from '../manifest-scope/wsl-move-comparable-path'
-import type {
-  WslMappedDrive,
-  WslMoveDriveFolder
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive, WslMoveDriveFolder } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { wslMoveScopeRootPaths } from '../manifest-scope/wsl-move-scope-roots'
 import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'
-import { getAutomationRunRepoId } from '../../../../shared/automations/history/automation-run-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   isDistroWorktreeMoveSettled,
   listDistroWorktreeMoves,
@@ -31,7 +28,7 @@ import {
   type WslDriveUncConversion
 } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
 
-export type WslMoveScopeIds = {
+type WslMoveScopeIds = {
   repoIds: ReadonlySet<string>
   folderWorkspaceIds: ReadonlySet<string>
 }
@@ -60,7 +57,7 @@ export type WslMoveFenceState = {
   hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
 }
 
-export type WslMoveFencedRoots = {
+type WslMoveFencedRoots = {
   distro: string
   roots: readonly string[]
   /** The move's mapped drives, from its cutover: a spawn in `W:\x` names a fenced folder too. */
@@ -122,7 +119,7 @@ function windowsDrivesOf(
  * them: a terminal started in between would keep the old worktree id. After the profile rewrite
  * the projects are ordinary again, even while another store retries.
  */
-export function withWslDriveUncConversions(
+function withWslDriveUncConversions(
   fence: WslMoveFenceState,
   conversions: readonly (Pick<
     WslDriveUncConversion,

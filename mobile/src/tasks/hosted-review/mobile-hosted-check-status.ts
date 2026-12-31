@@ -1,29 +1,29 @@
 import type {
   PRReviewDecision,
   ProviderCheckSummary
-} from '../../../../src/shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getGitHubPRMergeChip,
   resolveGitHubPRMergeState,
   type GitHubPRMergeChipKind,
   type HostedReviewMergeTone
-} from '../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import {
   resolveGitLabMRMergeState,
   type GitLabMRMergeStateKind
-} from '../../../../src/shared/gitlab/gitlab-mr-merge-state'
+} from '#shared/gitlab/gitlab-mr-merge-state'
 import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
-import { getProviderChecksOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
 
-export type MobileHostedReviewStatus = {
+type MobileHostedReviewStatus = {
   checksSummary?: ProviderCheckSummary
   reviewDecision?: string | null
   reviewRequests?: readonly unknown[]
   reviewerCount?: number
 }
 
-export type HostedMergeChip = { label: string; tone: HostedReviewMergeTone }
+type HostedMergeChip = { label: string; tone: HostedReviewMergeTone }
 
 function githubReviewDecision(value: string | null | undefined): PRReviewDecision | null {
   return value === 'APPROVED' || value === 'CHANGES_REQUESTED' || value === 'REVIEW_REQUIRED'

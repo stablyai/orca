@@ -1,12 +1,12 @@
-import type {
-  SshConfigHostResolution,
-  SshTarget
-} from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { isRemoteCliControlAllowed } from '../../../../shared/remote-runtime/ssh/ssh-remote-cli-control'
+import type { SshConfigHostResolution, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
+import { isRemoteCliControlAllowed } from '#shared/remote-runtime/ssh/ssh-remote-cli-control'
+import { withoutPastedWindowsPathWrapping } from '#shared/file-access/typed-wsl-host-path'
 
 export type EditingTarget = {
   label: string
   configHost: string
+  /** HostName the picked SSH config alias resolved to; unset when no alias was picked. */
+  configHostname?: string
   host: string
   port: string
   username: string
@@ -62,6 +62,7 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
     ...EMPTY_FORM,
     label: host.alias,
     configHost,
+    configHostname: host.hostname,
     // Absent HostName must retain the alias so OpenSSH resolves config User/Port/Identity.
     host: host.hostname,
     port: String(host.port),
@@ -74,11 +75,15 @@ export function getEditingTargetFromSshConfigHost(host: SshConfigHostResolution)
   }
 }
 
-export type ParsedSshHostInput = {
+type ParsedSshHostInput = {
   host: string
   username?: string
   port?: number
   invalidPort?: boolean
+}
+
+export function getSshCommandBody(input: string): string | undefined {
+  return /^\s*(?:\$\s+)?ssh\s+(\S.*)$/s.exec(input)?.[1]
 }
 
 export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
@@ -95,7 +100,8 @@ export function parseSshHostInput(rawInput: string): ParsedSshHostInput | null {
   const username = atIndex > 0 ? input.slice(0, atIndex).trim() : undefined
   const hostPort = atIndex > 0 ? input.slice(atIndex + 1).trim() : input
   const parsed = parseHostAndOptionalPort(hostPort)
-  if (!parsed.host) {
+  // Why: a whole ssh command is no address, but a bad port in it must still block saving.
+  if (!parsed.host || (!parsed.invalidPort && getSshCommandBody(input) !== undefined)) {
     return null
   }
 
@@ -153,6 +159,11 @@ export function getSshTargetDraftConnectionFields(
   }
 }
 
+/** Explorer's "Copy as path" adds quotes that ssh would read as part of the file name. */
+export function getSshTargetDraftIdentityFile(draft: EditingTarget): string | undefined {
+  return withoutPastedWindowsPathWrapping(draft.identityFile).trim() || undefined
+}
+
 /** Without an alias, a non-default port is the only thing telling hosts on one gateway apart. */
 export function getDefaultSshTargetLabel({
   host,
@@ -180,6 +191,17 @@ export function hasAdvancedConnectionValues(form: EditingTarget): boolean {
 export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTarget): boolean {
   return (
     current.label !== baseline.label ||
+    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
+    current.reconnectOnLaunch !== baseline.reconnectOnLaunch ||
+    isSshTargetConnectionDirty(current, baseline)
+  )
+}
+
+export function isSshTargetConnectionDirty(
+  current: EditingTarget,
+  baseline: EditingTarget
+): boolean {
+  return (
     current.configHost !== baseline.configHost ||
     current.host !== baseline.host ||
     current.port !== baseline.port ||
@@ -189,9 +211,7 @@ export function isSshTargetFormDirty(current: EditingTarget, baseline: EditingTa
     current.proxyCommand !== baseline.proxyCommand ||
     current.jumpHost !== baseline.jumpHost ||
     current.systemSshConnectionReuse !== baseline.systemSshConnectionReuse ||
-    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse ||
-    current.allowRemoteCliControl !== baseline.allowRemoteCliControl ||
-    current.reconnectOnLaunch !== baseline.reconnectOnLaunch
+    current.systemSshProxyConnectionReuse !== baseline.systemSshProxyConnectionReuse
   )
 }
 
@@ -283,7 +303,7 @@ function parseHostAndOptionalPort(input: string): {
   return { host: input }
 }
 
-function parsePort(value: string): number | undefined {
+export function parsePort(value: string): number | undefined {
   if (!/^\d+$/.test(value)) {
     return undefined
   }

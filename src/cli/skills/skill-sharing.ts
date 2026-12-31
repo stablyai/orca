@@ -7,6 +7,7 @@ import {
   agentSkillSharingDisabledError
 } from '#shared/skills/sharing/agent-skill-sharing-gate'
 import { normalizeSkillBundleName } from '#shared/skills/packages/skill-bundle-name'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { SkillCloudOperation } from '#shared/skills/sharing/skill-cloud-contract'
 import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
@@ -17,7 +18,7 @@ import {
   readPublishingServerName,
   withOldHostRecovery
 } from '../hosts/publishing-host-name'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
+import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 
 const SHARE_TIMEOUT_MS = 10 * 60_000
@@ -54,9 +55,7 @@ function rejectForwardedSkillFilesystem(ctx: HandlerContext, command: string): v
 async function preflightPublishCapability(ctx: HandlerContext): Promise<void> {
   let enabled: unknown
   try {
-    const response = await ctx.client.call<{
-      settings?: { agentSkillSharingEnabled?: boolean }
-    }>('settings.get')
+    const response = await ctx.client.call('settings.get')
     enabled = response.result?.settings?.agentSkillSharingEnabled
   } catch {
     return
@@ -82,7 +81,7 @@ async function requireCloudOperation<T>(
   throw new RuntimeClientError('authentication_unconfigured', operation.message)
 }
 
-function installedSummary(result: SkillDiscoveryResult): InstalledSkillSummary[] {
+function installedSummary(result: Pick<SkillDiscoveryResult, 'skills'>): InstalledSkillSummary[] {
   return result.skills.map(({ id, name, description, providers, sourceKind, sourceLabel }) => ({
     id,
     name,
@@ -129,25 +128,15 @@ async function callShare(
     target: { cwd: string }
   }
 ): Promise<RuntimeRpcSuccess<AgentSkillShareOperation>> {
-  try {
-    return await ctx.client.call<AgentSkillShareOperation>('skills.share', params, {
-      timeoutMs: SHARE_TIMEOUT_MS
-    })
-  } catch (error) {
-    if (error instanceof RuntimeRpcFailureError && error.code === 'method_not_found') {
-      throw new RuntimeClientError(
-        'update_required',
-        'The connected Orca runtime does not support agent skill sharing yet. Update Orca on that machine and try again.'
-      )
-    }
-    throw error
-  }
+  return await ctx.client.call('skills.share', params, { timeoutMs: SHARE_TIMEOUT_MS })
 }
 
 export const SKILL_SHARING_HANDLERS: Record<string, CommandHandler> = {
   'skills installed': async (ctx) => {
     rejectForwardedSkillFilesystem(ctx, 'installed')
-    const response = await ctx.client.call<SkillDiscoveryResult>('skills.discover', {
+    const response = await ctx.client.call<
+      Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>
+    >('skills.discover', {
       cwd: ctx.cwd
     })
     const skills = installedSummary(response.result)

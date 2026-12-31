@@ -1,8 +1,5 @@
-import type { AgentStatusPayload } from '../../shared/agent-status/contracts/agent-status-types'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../shared/window-ownership/window-claims'
+import type { AgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import {
   savedWorkspaceCatalog,
   WORKTREE_METADATA_DOMAINS
@@ -29,17 +26,14 @@ export function classifyAgentPayloadTitleStatus(payload: {
   return payload.state === 'working' ? 'working' : null
 }
 
-export const formatWindowTitleWithStatus = (
-  baseTitle: string,
-  level: WindowTitleStatusLevel
-): string =>
+const formatWindowTitleWithStatus = (baseTitle: string, level: WindowTitleStatusLevel): string =>
   level === 'attention'
     ? `${ATTENTION_GLYPH} ${baseTitle}`
     : level === 'working'
       ? `${WORKING_GLYPH} ${baseTitle}`
       : baseTitle
 
-export type WindowTitleStatusPorts = {
+type WindowTitleStatusPorts = {
   /** The window drawing a pane: its tab's, which in a split workspace may be a tab window. */
   readonly ownerOf: (ws: WorkspaceIdentity, paneKey?: string) => string
   readonly listFullWindowKeys: () => readonly string[]
@@ -70,7 +64,7 @@ export function shouldInvalidateWindowBaseTitles(
   if (options?.onlyExternalConversationLinks === true) {
     return false
   }
-  if (savedWorkspaceCatalog(domains)) {
+  if (savedWorkspaceCatalog(domains) || domains?.includes('hostRepoCatalogSnapshots')) {
     return true
   }
   if (hasTabWindows && domains?.some(isWorkspaceSessionDomain)) {

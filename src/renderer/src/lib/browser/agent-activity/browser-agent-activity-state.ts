@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import type {
   BrowserAgentCursorEvent,
   BrowserAgentPointerPoint
-} from '../../../../../shared/browser/automation/browser-agent-activity-contract'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/browser/automation/browser-agent-activity-contract'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   clearStagedCursor,
   discardRetractedCursor,

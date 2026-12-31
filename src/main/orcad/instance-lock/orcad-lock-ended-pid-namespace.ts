@@ -33,7 +33,7 @@ import {
   isSameBootForeignLinuxPidNamespace,
   type OrcadPeerMachine
 } from './orcad-lock-holder-locality'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type OrcadEndedPidNamespaceHooks = {
   /** Test seam; production requires the guard-launched WSL host orcad (ORCA_WSL_ORCAD_HOST=1). */

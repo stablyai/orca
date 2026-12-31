@@ -1,11 +1,11 @@
 import { hashPluginTree } from './plugin-content-hash'
 
-export type HashAddressedPluginContent = {
+type HashAddressedPluginContent = {
   rootDir: string
   contentHash: string | null
 }
 
-export type PluginContentIntegrityResult = { ok: true } | { ok: false; error: string }
+type PluginContentIntegrityResult = { ok: true } | { ok: false; error: string }
 
 /** Accept legacy 128-bit SHA-256 directory prefixes alongside current full digests. */
 export function pluginTreeHashMatches(actual: string, expected: string): boolean {

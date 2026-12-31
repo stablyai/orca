@@ -1,4 +1,5 @@
 import type { AgentSessionConversationCommand } from '../../../../../../src/shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { StructuredAgentSessionComposerOptions } from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
 import {
   useCallback,
   useEffect,
@@ -55,7 +56,7 @@ export type MobileNativeChatSessionOptionsController = {
   appliesOnAttach?: boolean
   /** A pick waits for the chat to attach. */
   heldPick?: boolean
-  setOption: (id: string, value: SessionOptionValue) => Promise<boolean>
+  setOption: StructuredAgentSessionComposerOptions['setOption']
   invokeAction: (id: string) => Promise<boolean>
   recordCommand: (command: string) => void
 }

@@ -1,3 +1,6 @@
+import { readAgentPaneForeground } from './agent-pane-foreground-read'
+import { automaticAccountSwitchContinuedSchema } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { moveLimitedTerminalPane } from '../../terminal/recovery/terminal-usage-limit-onward'
 import { TerminalRunFactsRegister } from '../../terminal/lifecycle/terminal-run-facts'
 import { expect, it, vi } from 'vitest'
 import type {
@@ -5,7 +8,7 @@ import type {
   ClaudeRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { AgentPhase } from '../../../../shared/agent-status/lifecycle/agent-transitions'
+import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AutomaticSwitchTerminalAdapter,
@@ -166,37 +169,40 @@ it('moves idle panes off the spent account, skips busy/unknown/shared/cannotFoll
 it.each([
   ['a screen still catching up', true, null],
   ['the last read before the stop', false, UNSENT_INPUT]
-])('keeps a pane whose unsent text shows only on %s', async (_case, unsentRead, stopRefusal) => {
-  let refusal: string | null = null
-  const held: string[] = []
-  const mover = new AutomaticPaneMover({
-    isSwitchingEnabled: () => true,
-    phaseOf: () => 'done',
-    restartRefusalBeforeStop: () => refusal,
-    readUnsentText: async () => unsentRead,
-    onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
-    restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
-      const current = await stillCurrent()
-      refusal = stopRefusal
-      return current && beforeStop(makePty(ptyId))
-        ? { ok: true, ptyId: `${ptyId}-next` }
-        : { ok: false, reason: 'busy' }
+] as const)(
+  'keeps a pane whose unsent text shows only on %s',
+  async (_case, unsentRead, stopRefusal) => {
+    let refusal: typeof UNSENT_INPUT | null = null
+    const held: string[] = []
+    const mover = new AutomaticPaneMover({
+      isSwitchingEnabled: () => true,
+      phaseOf: () => 'done',
+      restartRefusalBeforeStop: () => refusal,
+      readUnsentText: async () => unsentRead,
+      onHeldForUnsentText: (_provider, pane) => held.push(pane.paneKey),
+      restartAgentPaneInPlace: async (ptyId, _session, stillCurrent, beforeStop) => {
+        const current = await stillCurrent()
+        refusal = stopRefusal
+        return current && beforeStop(makePty(ptyId))
+          ? { ok: true, ptyId: `${ptyId}-next` }
+          : { ok: false, reason: 'busy' }
+      }
+    })
+    const adapter: AutomaticSwitchTerminalAdapter = {
+      agents: ['claude'],
+      resumes: true,
+      hostAccount: () => 'acct-b',
+      panes: async () => [],
+      paneAccount: () => 'acct-a'
     }
-  })
-  const adapter: AutomaticSwitchTerminalAdapter = {
-    agents: ['claude'],
-    resumes: true,
-    hostAccount: () => 'acct-b',
-    panes: async () => [],
-    paneAccount: () => 'acct-a'
-  }
 
-  expect(await mover.movePane('claude', adapter, makePane('p1', 't1:l1', 's1'))).toEqual({
-    moved: false,
-    reason: UNSENT_INPUT
-  })
-  expect(held).toEqual(['t1:l1'])
-})
+    expect(await mover.movePane('claude', adapter, makePane('p1', 't1:l1', 's1'))).toEqual({
+      moved: false,
+      reason: UNSENT_INPUT
+    })
+    expect(held).toEqual(['t1:l1'])
+  }
+)
 
 function makeManagedAccount(
   id: string,
@@ -214,7 +220,7 @@ function makeManagedAccount(
   }
 }
 
-it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+function claudeMoveFixture() {
   const managed: ClaudeManagedAccount[] = [
     makeManagedAccount('acct-a', 'a@example.test', '/tmp/claude-acct-a'),
     makeManagedAccount('acct-b', 'b@example.test', '/tmp/claude-acct-b')
@@ -233,7 +239,7 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     activeAccountIdsByRuntime: { host: id, wsl: {} }
   })
   const key = (n: string) => `tab-1:11111111-1111-4111-8111-1111111111${n}`
-  const run = (specs: [string, string, string, true?][]) => {
+  const run = (specs: [string, string, string, true?][], fresh = 'claude') => {
     const entries = specs.map(([ptyId, leaf, id, shared]) => ({
       ptyId,
       paneKey: key(leaf),
@@ -265,11 +271,25 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
         savedSessionOf: () => undefined,
         isAgentTeamsLead: () => false,
         foregroundName: async () => 'claude',
-        readForeground: async () => true
+        restartRead: 'retry',
+        readForeground: (id, agent, mode) =>
+          readAgentPaneForeground(
+            {
+              getForegroundProcess: async () => 'claude',
+              confirmForegroundProcess: async () => fresh
+            },
+            id,
+            agent,
+            mode
+          )
       },
       {
         refusalBeforeStop: () => null,
-        restart: async (ptyId) => {
+        restart: async (ptyId, _session, current) => {
+          if (current && !(await current())) {
+            onRestart?.()
+            return { ok: false, reason: 'busy' }
+          }
           restarted.push(ptyId)
           onRestart?.()
           return { ok: true, ptyId: `${ptyId}-next` }
@@ -317,6 +337,20 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
     runningSessions
   })
 
+  return { run, change, key }
+}
+
+it('leaves an editor in the terminal when Claude exits between listing and the first stop', async () => {
+  const { run, change } = claudeMoveFixture()
+  const pane = run([['pty-own', '02', 'own-job']], 'nvim')
+  const done = pane.wait()
+  await pane.moves.move(change('restart'))
+  await done
+  expect(pane.restarted).toEqual([])
+})
+
+it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {
+  const { run, change, key } = claudeMoveFixture()
   const alone = run([['pty-shared', '01', 'shared-job', true]])
   expect(await alone.moves.move(change('ask'))).toBeUndefined()
   expect(await alone.moves.move(change('restart'))).toBeUndefined()
@@ -337,19 +371,24 @@ it('skips shared Claude viewers in host moves while keeping holder counts, ordin
 })
 
 it.each([
-  ['member exits', null, 'claude', 'moved'],
+  ['shared viewer', null, null, 'shared_session'],
+  ['team lead', null, null, 'team_lead'],
+  ['missing session', null, null, 'missing_session'],
+  ['member exits', null, 'claude', 'foreground_retry_recovered'],
   ['member stays unreadable', null, null, 'foreground_unknown'],
+  ['inside tmux', 'tmux', 'claude', 'foreground_tmux'],
+  ['bare version', '2.0.1', null, 'foreground_other'],
   ['another program', 'vim', 'claude', 'foreground_other'],
   ['person types', null, 'claude', UNSENT_INPUT],
-  ['command during first read', 'claude', null, 'busy'],
-  ['command during retry', null, 'claude', 'busy'],
-  ['process replaced', null, 'claude', 'busy'],
-  ['launch replaced during holder check', 'claude', null, 'busy'],
-  ['launch replaced', null, 'claude', 'busy']
+  ['command during first read', 'claude', null, 'new_input'],
+  ['command during retry', null, 'claude', 'new_input'],
+  ['process replaced', null, 'claude', 'superseded'],
+  ['launch replaced during holder check', 'claude', null, 'superseded'],
+  ['launch replaced', null, 'claude', 'superseded']
 ] as const)(
-  'rechecks only inconclusive foreground ownership when %s',
+  'reports the terminal continuation outcome for %s',
   async (scenario, first, next, expected) => {
-    const pane = makePane('p1', 't1:l1', 's1')
+    const pane = makePane('p1', 't1:l1', scenario === 'missing session' ? null : 's1')
     let typed = false
     const facts = new TerminalRunFactsRegister()
     let current = pane.pty
@@ -378,7 +417,13 @@ it.each([
     }
     const runtime = makeMockRuntime(pane.pty, {
       ptyController: () => controller,
-      claudePaneOf: () => ({ pty: pane.pty, session: pane.session })
+      handleByPtyId: new Map([['p1', 'handle']]),
+      claudeAgentTeams: { holdsHandle: () => scenario === 'team lead' },
+      claudePaneOf: () => ({
+        pty: pane.pty,
+        session: pane.session,
+        ...(scenario === 'shared viewer' && { cannotFollow: true })
+      })
     })
     const adapter = createClaudeAutomaticTerminalAdapter(runtime)
     const mover = new AutomaticPaneMover({
@@ -389,30 +434,70 @@ it.each([
       readTypedInputRevision: (id: string) => facts.readTypedInputRevision(id),
       restartAgentPaneInPlace: async (_id, _session, stillCurrent, beforeStop) =>
         (await stillCurrent()) && beforeStop(current)
-          ? { ok: true, ptyId: 'replacement' }
+          ? { ok: true, ptyId: 'replacement', followupAccepted: Promise.resolve(true) }
           : { ok: false, reason: 'busy' }
     })
     vi.useFakeTimers()
     try {
-      const move = mover.movePane(
-        'claude',
-        {
-          ...adapter,
-          hostAccount: () => 'b',
-          paneAccount: () => 'a',
-          panes: async () => [pane]
+      const move = moveLimitedTerminalPane({
+        pendingOnwardByPane: new Map(),
+        originalId: pane.paneKey,
+        originalCut: { turnItemId: 'turn', turnEndedAt: 1, chain: 0 },
+        hop: 0,
+        adapter: {
+          provider: 'claude',
+          label: 'Claude',
+          after: () => 0,
+          idle: () => true,
+          stateKey: () => '',
+          switch: async () => undefined,
+          terminal: {
+            ...adapter,
+            hostAccount: () => 'b',
+            paneAccount: () => 'a',
+            panes: async () => [pane]
+          }
         },
-        pane,
-        { deadline: 5000, now: () => 0 }
-      )
+        pane: adapter.paneForKey!(pane.paneKey)!,
+        account: 'a',
+        limit: {},
+        mover,
+        deadline: 5000,
+        deps: { now: () => 0, readCooldowns: () => undefined }
+      })
       if (scenario === 'launch replaced during holder check') {
         pane.pty.launchToken = 'replacement'
       }
       await vi.runAllTimersAsync()
       const result = await move
-      expect(result.moved ? 'moved' : result.reason).toBe(expected)
+      expect(result.outcome).toBe(scenario === 'member exits' ? 'moved' : 'unmoved')
+      expect(result.reason).toBe(expected)
     } finally {
       vi.useRealTimers()
     }
   }
 )
+
+it('requires a closed reason for every missed terminal continuation', () => {
+  const missed = { surface: 'terminal', provider: 'claude', result: 'not_continued', hop: 0 }
+  const recovered = {
+    ...missed,
+    result: 'turn_started',
+    recover_ms_bucket: '<10s',
+    reason: 'foreground_retry_recovered'
+  }
+  const schema = automaticAccountSwitchContinuedSchema
+  expect(
+    schema.safeParse({ ...missed, result: 'failed_other', reason: 'request_refused' }).success
+  ).toBe(true)
+  expect(schema.safeParse(missed).success).toBe(false)
+  for (const reason of ['launch_foreground_shell', 'launch_foreground_unknown']) {
+    expect(schema.safeParse({ ...missed, reason }).success).toBe(true)
+  }
+  expect(schema.safeParse({ ...missed, reason: 'launch_foreground' }).success).toBe(false)
+  expect(schema.safeParse({ ...missed, reason: 'private command' }).success).toBe(false)
+  expect(schema.safeParse({ ...missed, reason: recovered.reason }).success).toBe(false)
+  expect(schema.safeParse({ ...missed, reason: 'unsent_input' }).success).toBe(true)
+  expect(schema.safeParse(recovered).success).toBe(true)
+  expect(schema.safeParse({ ...recovered, reason: 'foreground_other' }).success).toBe(false)
+})

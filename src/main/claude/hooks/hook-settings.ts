@@ -14,7 +14,7 @@ import {
 import { getSharedManagedScriptPath } from '../../agent-hooks/installation/scripts/managed-hook-script-path'
 import { isSafeUnicodeWindowsBatchHookPath } from '../../agent-hooks/installation/commands/windows-hook-command'
 import { wrapWindowsPowerShellEncodedCommand } from '../../agent-hooks/installation/commands/windows-powershell-hook-launcher'
-import { quotePowerShellLiteral } from '../../../shared/shell/launch/powershell-native-argument'
+import { quotePowerShellLiteral } from '#shared/shell/launch/powershell-native-argument'
 import { getWindowsNativeHookAgent } from '../../agent-hooks/installation/commands/windows-native-hook-executable'
 import {
   wrapRuntimeHomeHookCommand,
@@ -28,7 +28,7 @@ import {
   claudeManagedHookForms,
   withClaudeAsyncPermissionRequest
 } from './claude-async-permission-request'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClaudeCompatibleHookSettings = {
   configDirName: '.claude' | '.openclaude' | '.qoder' | '.qoder-cn' | '.qwen' | '.codebuddy'
@@ -64,7 +64,7 @@ export function getConfigPath(settings = CLAUDE_HOOK_SETTINGS, configDir?: strin
   return join(configDir ?? hookDefaultConfigDir(settings), 'settings.json')
 }
 
-export function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getStatusLineScriptBaseName(settings = CLAUDE_HOOK_SETTINGS): string {
   return settings.scriptBaseName.replace(/-hook$/, '-statusline')
 }
 
@@ -74,7 +74,7 @@ export function getStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): st
     : getPosixStatusLineScriptFileName(settings)
 }
 
-export function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
+function getPosixStatusLineScriptFileName(settings = CLAUDE_HOOK_SETTINGS): string {
   return `${getStatusLineScriptBaseName(settings)}.sh`
 }
 
@@ -266,7 +266,7 @@ export function applyManagedHooks(
   return { ...config, hooks: nextHooks }
 }
 
-export type StatusLineSlotState = 'managed' | 'user' | 'empty'
+type StatusLineSlotState = 'managed' | 'user' | 'empty'
 
 // An empty slot after a prior install is a user opt-out, distinct from a fresh empty slot.
 export function getStatusLineSlotState(
