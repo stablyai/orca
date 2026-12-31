@@ -5622,6 +5622,7 @@
       "selectAll": "Выбрать всё"
     },
     "terminalInput": {
+      "notSentAsking": "Не отправлено, у агента есть вопрос",
       "notSentReconnecting": "Не отправлено, идёт повторное подключение"
     }
   },
@@ -10700,7 +10701,8 @@
       "agentCopies_one": "{{agents}} хранит свою копию чатов.",
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
-      "agentCopies_few": "{{agents}} хранят свои копии чатов."
+      "agentCopies_few": "{{agents}} хранят свои копии чатов.",
+      "copiesLeft": "Некоторые чаты, возможно, остались в {{agents}}."
     }
   },
   "sidebar": {

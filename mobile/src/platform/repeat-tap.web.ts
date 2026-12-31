@@ -37,6 +37,11 @@ export const pressLandedAt = (): number => landedAt ?? performance.now()
 
 const isTouchIgnored = (): boolean => ignored !== null
 
+/** For the terminal, which reads touches itself: when the last one landed. Never for one no button would have
+ *  counted, as on what a sheet covered until just then. */
+export const touchLandedAt = (): number =>
+  isTouchIgnored() ? -Infinity : (down?.at ?? performance.now())
+
 /** As a finger lifts: how to handle its press should the browser send no click for it. */
 export function pressWithoutClick(): ((press: () => void) => void) | null {
   const touch = down
