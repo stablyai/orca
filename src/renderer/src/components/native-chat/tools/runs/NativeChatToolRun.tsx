@@ -20,9 +20,7 @@ import { nativeChatRunCallWords, nativeChatToolRunSentence } from './native-chat
 import {
   NativeChatLiveClock,
   NativeChatLiveStepContext,
-  NativeChatLiveSweep,
-  NativeChatRunClock,
-  useNativeChatPauseInRun
+  NativeChatLiveSweep
 } from '../../conversation/turns/NativeChatLiveClock'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
@@ -35,8 +33,7 @@ import { NativeChatBackgroundTaskRun } from '../tasks/NativeChatBackgroundTaskRu
 import { NativeChatSubagentRun } from '../../subagents/NativeChatSubagentRun'
 import { useNativeChatCommandFind } from '../../viewport/find/use-native-chat-command-find'
 import { NativeChatToolRunIcon } from '../lines/NativeChatToolIcon'
-import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
-import { useNativeChatShownCall } from './use-native-chat-shown-call'
+import { NativeChatLiveRunLine, useNativeChatLiveRunLine } from './NativeChatLiveRunLine'
 import { NativeChatToolRunCallCounts } from './NativeChatToolRunCallCounts'
 import { NativeChatToolRunMemberList } from './NativeChatToolRunMemberList'
 import { NativeChatBrowserRunPageButton } from './NativeChatBrowserPageButton'
@@ -153,18 +150,9 @@ export function NativeChatToolRun({
   const liveCall = step?.call
   const runningCall = liveCall && headerBlocks.includes(liveCall) ? liveCall : undefined
   const running = runningCall !== undefined
-  // A live run's line names a call and nothing else, opened or not: its count, tense and pauses would
-  // each move or swap it.
-  const shownCall = useNativeChatShownCall(headerBlocks, live)
-  const named = shownCall && describeLatestToolCall(shownCall.call)
   const [clickedCall, setClickedCall] = useState<NativeChatToolCallBlock>()
-  const pause =
-    step?.pause && shownCall && !shownCall.running && headerBlocks.includes(step.pause.call)
-      ? step.pause
-      : undefined
-  // Opened, the pause's thoughts can be read, on the line below.
-  const thoughtsBelow = open && pause?.thoughtId !== undefined
-  useNativeChatPauseInRun(named === undefined ? null : open ? 'opened' : 'collapsed')
+  const liveLine = useNativeChatLiveRunLine(headerBlocks, { live, open, step })
+  const named = liveLine?.named
   const { ownWords, callLabel, callCommand, clock } = recomputeOn([t], () =>
     nativeChatRunCallWords(header, loneCommand, runningCall, t)
   )
@@ -229,7 +217,7 @@ export function NativeChatToolRun({
               if (!open && !live) {
                 transcriptScroll?.readerLeavesEnd()
               }
-              setClickedCall(open ? undefined : shownCall?.call)
+              setClickedCall(open ? undefined : liveLine?.call)
               setOpen(!open)
             }}
             className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
@@ -247,30 +235,13 @@ export function NativeChatToolRun({
                 />
               </span>
             ) : null}
-            {named ? (
-              <>
-                <span
-                  className={cn(
-                    'relative min-w-0 text-sm leading-relaxed text-muted-foreground',
-                    found === null ? 'truncate' : 'break-words'
-                  )}
-                >
-                  {found ?? named.label}
-                  <NativeChatLiveSweep words={named.label} />
-                </span>
-                <NativeChatToolRunCallCounts
-                  failed={failedCallCount}
-                  interrupted={interruptedCallCount}
-                />
-                <NativeChatRunClock
-                  callStartedAt={
-                    shownCall.running && liveCall === shownCall.call
-                      ? (step?.startedAt ?? null)
-                      : null
-                  }
-                  pause={thoughtsBelow ? undefined : pause}
-                />
-              </>
+            {liveLine ? (
+              <NativeChatLiveRunLine
+                line={liveLine}
+                found={found}
+                failed={failedCallCount}
+                interrupted={interruptedCallCount}
+              />
             ) : (
               <>
                 {/* Keep the collapsed header bounded; the tool detail carries the full command. */}

@@ -48,7 +48,7 @@ export function nativeChatSharesPause(
   return pause !== undefined && pause.startedAt === shown.get(below)?.startedAt
 }
 
-export type NativeChatPause = {
+type NativeChatPause = {
   call: NativeChatToolCallBlock
   startedAt: number
   /** Its newest thought. */
