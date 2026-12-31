@@ -3420,6 +3420,11 @@
     },
     "bottomBar": {
       "new": "新建"
+    },
+    "beside": {
+      "opensFullScreen": "这会全屏打开",
+      "nothingOpen": "没有打开的内容",
+      "pickFromList": "从列表中选择一项，在这里打开。"
     }
   },
   "hooks": {

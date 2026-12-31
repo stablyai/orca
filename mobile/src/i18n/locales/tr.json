@@ -3424,6 +3424,11 @@
     },
     "bottomBar": {
       "new": "Yeni"
+    },
+    "beside": {
+      "opensFullScreen": "Bu tam ekranda açılır",
+      "nothingOpen": "Açık bir şey yok",
+      "pickFromList": "Burada açmak için listeden bir şey seç."
     }
   },
   "hooks": {
