@@ -158,7 +158,8 @@ export function buildSetupSettingsSections(
     showUpdateDelay = true,
     showSettingsFile = false,
     showRemoteServerUpdates = false,
-    showServerAutomaticUpdates = false
+    showUpdatesHeading = true,
+    selfUpdatingServerLabel
   }: SettingsNavigationBuildOptions,
   t: Translate = translate
 ): SettingsNavSection[] {
@@ -218,7 +219,8 @@ export function buildSetupSettingsSections(
         includeUpdateDelay: showUpdateDelay,
         includeSettingsFile: showSettingsFile,
         includeRemoteServerUpdates: showRemoteServerUpdates,
-        includeServerAutomaticUpdates: showServerAutomaticUpdates
+        includeUpdatesHeading: showUpdatesHeading,
+        selfUpdatingServerLabel
       }),
       group: 'interface'
     },

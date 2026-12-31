@@ -50,8 +50,10 @@ export type SettingsNavigationBuildOptions = {
   showSettingsFile?: boolean
   /** At least one paired remote server has an update entry in General › Updates. */
   showRemoteServerUpdates?: boolean
-  /** The picked server can restart itself onto an update. */
-  showServerAutomaticUpdates?: boolean
+  /** General › Updates has rows to show; false on Orca web without a server. */
+  showUpdatesHeading?: boolean
+  /** Name of the picked server, when it can restart itself onto an update. */
+  selfUpdatingServerLabel?: string
   projectGroups?: readonly ProjectGroupSettingsEntry[]
   repos: readonly Repo[]
   bots: readonly Bot[]

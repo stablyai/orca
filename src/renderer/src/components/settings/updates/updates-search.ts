@@ -60,15 +60,18 @@ export const getAutomaticUpdatesSearchEntry = createLocalizedCatalog((): Setting
 }))
 
 /** The server row's own terms, so a match never opens the Updates card without that row. */
-export const getServerAutomaticUpdatesSearchEntry = createLocalizedCatalog(
-  (): SettingsSearchEntry => ({
-    ...getAutomaticUpdatesSearchEntry(),
+export function getServerAutomaticUpdatesSearchEntry(host: string): SettingsSearchEntry {
+  return {
+    title: translate('settings.automaticUpdates.serverTitle', 'Update {{host}} automatically', {
+      host
+    }),
     description: translate(
       'settings.automaticUpdates.serverDescription',
       'Orca installs new versions there and restarts only when nothing is running on it.'
-    )
-  })
-)
+    ),
+    keywords: getAutomaticUpdatesSearchEntry().keywords
+  }
+}
 
 export const getUpdateDelaySearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: getUpdateDelayTitle(),

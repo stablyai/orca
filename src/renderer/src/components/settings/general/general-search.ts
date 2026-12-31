@@ -188,7 +188,10 @@ type GeneralUpdateSearchOptions = {
   includeAppUpdates?: boolean
   includeUpdateDelay?: boolean
   includeRemoteServerUpdates?: boolean
-  includeServerAutomaticUpdates?: boolean
+  /** The Updates heading; without it only the Star action leads to the group. */
+  includeUpdatesHeading?: boolean
+  /** Name of the picked server, when it can restart itself onto an update. */
+  selfUpdatingServerLabel?: string
 }
 
 export function getGeneralUpdateSearchEntries(
@@ -200,8 +203,8 @@ export function getGeneralUpdateSearchEntries(
   return [
     ...(includeAppUpdates
       ? [getAutomaticUpdatesSearchEntry(), getCheckForUpdatesSearchEntry()]
-      : options.includeServerAutomaticUpdates
-        ? [getServerAutomaticUpdatesSearchEntry()]
+      : options.selfUpdatingServerLabel !== undefined
+        ? [getServerAutomaticUpdatesSearchEntry(options.selfUpdatingServerLabel)]
         : []),
     ...(includeUpdateDelay ? [getUpdateDelaySearchEntry()] : []),
     ...(includeRemoteServerUpdates ? [getRemoteServerUpdatesSearchEntry()] : [])
@@ -225,6 +228,7 @@ export function getGeneralPaneSearchEntries(
     ...getGeneralNavigationSearchEntries(),
     ...Object.values(getGeneralConfirmationSearchEntries()),
     ...getGeneralDestinationSearchEntries(),
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),
     ...(options.includeProjectRuntime === false ? [] : getGeneralProjectRuntimeSearchEntries()),
     ...getGeneralEditorSearchEntries(),
     ...getGeneralCliSearchEntries(),
@@ -254,12 +258,11 @@ export function getGeneralWorkspaceSettingKeywords(sectionId: string): string[] 
   return getGeneralWorkspaceSearchKeywordsByAnchor().get(sectionId)
 }
 
-export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() => [
-  ...(['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
+export const getGeneralDestinationSearchEntries = createLocalizedCatalog(() =>
+  (['folder', 'worktrees', 'open-in', 'editor'] as const).map((page) => ({
     title: getGeneralSubPageTitle(page, translate)
-  })),
-  ...getGeneralUpdatesHeadingSearchEntries()
-])
+  }))
+)
 
 /** The card's own name and its old About name; a match on these shows every update row. */
 export const getGeneralUpdatesTitleSearchEntries = createLocalizedCatalog(() => [
@@ -286,10 +289,10 @@ export const getGeneralUpdatesHeadingSearchEntries = createLocalizedCatalog(() =
 )
 
 export function getGeneralUpdatesCardSearchEntries(
-  options?: GeneralUpdateSearchOptions
+  options: GeneralUpdateSearchOptions = {}
 ): SettingsSearchEntry[] {
   return [
-    ...getGeneralUpdatesHeadingSearchEntries(),
+    ...(options.includeUpdatesHeading === false ? [] : getGeneralUpdatesHeadingSearchEntries()),
     ...getGeneralUpdateSearchEntries(options),
     ...getGeneralSupportSearchEntries()
   ]
