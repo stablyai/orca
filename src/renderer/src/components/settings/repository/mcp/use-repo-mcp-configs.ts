@@ -139,7 +139,7 @@ export function useRepoMcpConfigs(repo: Repo) {
       })),
     [targetRootPath]
   )
-  const canCreateStarter = detectedCount === 0 && !inspectionUnavailable
+  const canCreateStarter = !loading && detectedCount === 0 && !inspectionUnavailable
 
   const loadConfigs = useCallback(async (): Promise<void> => {
     if (!mountedRef.current) {

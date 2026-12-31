@@ -79,45 +79,58 @@ export function McpConfigSection({ repo }: McpConfigSectionProps): React.JSX.Ele
         </div>
       }
     >
-      <div
-        data-settings-row=""
-        className="flex items-center justify-between py-3 text-xs text-muted-foreground"
-      >
-        <span>{formatMcpConfigSummary(configs, t)}</span>
-        {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
-      </div>
-      {visibleConfigs.length === 0 ? (
+      {loading && !inspectionUnavailable && visibleConfigs.length === 0 ? (
         <div
           data-settings-row=""
-          className="flex items-start gap-2 py-3 text-xs text-muted-foreground"
+          className="flex items-center gap-2 py-3 text-xs text-muted-foreground"
+          role="status"
         >
-          {inspectionUnavailable ? (
-            <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
-          ) : (
-            <FileCode2 className="mt-0.5 size-3.5 shrink-0" />
-          )}
-          {inspectionUnavailable ? (
-            <span>{inspectionUnavailableMessage}</span>
-          ) : (
-            <span>
-              {t(
-                'auto.components.settings.McpConfigSection.b900cd6282',
-                'No MCP config found. Add an empty workspace config when you want this repo to define its own MCP servers.'
-              )}
-            </span>
-          )}
+          <LoaderCircle className="size-3.5 animate-spin" />
+          <span>{t('common.loading', 'Loading…')}</span>
         </div>
       ) : (
-        visibleConfigs.map((config) => (
-          <McpConfigFileRow
-            key={config.candidate.relativePath}
-            config={config}
-            onOpen={handleOpen}
-          />
-        ))
-      )}
+        <>
+          <div
+            data-settings-row=""
+            className="flex items-center justify-between py-3 text-xs text-muted-foreground"
+          >
+            <span>{formatMcpConfigSummary(configs, t)}</span>
+            {loading ? <LoaderCircle className="size-3.5 animate-spin" /> : null}
+          </div>
+          {visibleConfigs.length === 0 ? (
+            <div
+              data-settings-row=""
+              className="flex items-start gap-2 py-3 text-xs text-muted-foreground"
+            >
+              {inspectionUnavailable ? (
+                <AlertCircle className="mt-0.5 size-3.5 shrink-0" />
+              ) : (
+                <FileCode2 className="mt-0.5 size-3.5 shrink-0" />
+              )}
+              {inspectionUnavailable ? (
+                <span>{inspectionUnavailableMessage}</span>
+              ) : (
+                <span>
+                  {t(
+                    'auto.components.settings.McpConfigSection.b900cd6282',
+                    'No MCP config found. Add an empty workspace config when you want this repo to define its own MCP servers.'
+                  )}
+                </span>
+              )}
+            </div>
+          ) : (
+            visibleConfigs.map((config) => (
+              <McpConfigFileRow
+                key={config.candidate.relativePath}
+                config={config}
+                onOpen={handleOpen}
+              />
+            ))
+          )}
 
-      {!inspectionUnavailable ? <McpMissingConfigList missingConfigs={missingConfigs} /> : null}
+          {!inspectionUnavailable ? <McpMissingConfigList missingConfigs={missingConfigs} /> : null}
+        </>
+      )}
     </SettingsGroup>
   )
 }
