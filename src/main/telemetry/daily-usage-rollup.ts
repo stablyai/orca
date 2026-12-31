@@ -15,6 +15,7 @@ import {
 import { utcDayIndex } from '#shared/telemetry/telemetry-day'
 import type { EventName } from '#shared/telemetry/telemetry-event-classification'
 import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import type { Store } from '../persistence/loading-store/store'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { isBeforeSharingResumed, resolveConsent } from './consent'
@@ -24,16 +25,12 @@ const CHECKPOINT_INTERVAL_MS = 5 * 60_000
 
 type ScalarField = 'nativeChatMessages' | 'workspacesCreated' | 'mobileSessionsOpened'
 
-const SCALAR_EVENT_FIELD = new Map<EventName, ScalarField>([
-  ['native_chat_message_sent', 'nativeChatMessages'],
-  ['workspace_created', 'workspacesCreated'],
-  ['mobile_session_opened', 'mobileSessionsOpened']
-])
-const SCALAR_WIRE_KEYS: readonly [ScalarField, keyof UsageDailyProps][] = [
-  ['nativeChatMessages', 'native_chat_messages'],
-  ['workspacesCreated', 'workspaces_created'],
-  ['mobileSessionsOpened', 'mobile_sessions_opened']
+const SCALAR_FIELDS: readonly [EventName, ScalarField, keyof UsageDailyProps][] = [
+  ['native_chat_message_sent', 'nativeChatMessages', 'native_chat_messages'],
+  ['workspace_created', 'workspacesCreated', 'workspaces_created'],
+  ['mobile_session_opened', 'mobileSessionsOpened', 'mobile_sessions_opened']
 ]
+const SCALAR_EVENT_FIELD = new Map(SCALAR_FIELDS.map(([event, field]) => [event, field]))
 const AGENT_KIND_SET: ReadonlySet<string> = new Set(AGENT_KIND_VALUES)
 const FEATURE_INTERACTION_SET: ReadonlySet<string> = new Set(FEATURE_INTERACTION_IDS)
 
@@ -57,16 +54,28 @@ let dirty = false
 let lastCheckpointAt = 0
 let lastPrunedToday: number | null = null
 let lastPrunedClaimedDay: number | null = null
+let pendingClaimDay: number | null = null
+let onDirtyListener: (() => void) | null = null
 const buckets = new Map<number, DailyUsageBucket>()
 
 export function resetDailyUsageSession(): void {
-  activeInstallId = null
-  restored = false
-  dirty = false
+  activeInstallId = lastPrunedToday = lastPrunedClaimedDay = pendingClaimDay = null
+  restored = dirty = false
   lastCheckpointAt = 0
-  lastPrunedToday = null
-  lastPrunedClaimedDay = null
   buckets.clear()
+}
+
+export const setDailyUsageDirtyListener = (listener: (() => void) | null): void => {
+  onDirtyListener = listener
+}
+
+export const nextDailyUsageCheckpointDelayMs = (now = Date.now()): number =>
+  lastCheckpointAt === 0 || now < lastCheckpointAt
+    ? CHECKPOINT_INTERVAL_MS
+    : Math.max(0, CHECKPOINT_INTERVAL_MS - (now - lastCheckpointAt))
+
+export const setDailyUsageClaimInFlight = (day: number | null): void => {
+  pendingClaimDay = day
 }
 
 export function bindDailyUsageSession(installId: string): void {
@@ -90,11 +99,8 @@ function sanitizeMap<K extends string>(
   allowed: ReadonlySet<string>
 ): { counts: Partial<Record<K, number>>; dropped: boolean; hasEntries: boolean } {
   const counts: Partial<Record<K, number>> = {}
-  if (raw === undefined) {
-    return { counts, dropped: false, hasEntries: false }
-  }
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
-    return { counts, dropped: true, hasEntries: false }
+  if (raw === undefined || !isPlainRecord(raw)) {
+    return { counts, dropped: raw !== undefined, hasEntries: false }
   }
   let dropped = false
   let hasEntries = false
@@ -121,15 +127,22 @@ function hasEntries(map: object): boolean {
 const isRetainedDay = (day: number, today: number, claimedDay: number): boolean =>
   day >= today - 1 && day <= today && day > claimedDay
 
-const createEmptyBucket = (): DailyUsageBucket => ({
-  agentStartsByKind: {},
+const createEmptyBucket = (
+  agentStartsByKind: Partial<Record<AgentKind, number>> = {},
+  featureInteractions: Partial<Record<FeatureInteractionId, number>> = {}
+): DailyUsageBucket => ({
+  agentStartsByKind,
   nativeChatMessages: 0,
   workspacesCreated: 0,
   mobileSessionsOpened: 0,
-  featureInteractions: {}
+  featureInteractions
 })
 
-function pruneAndRotate(today: number, claimedDay: number): void {
+const effectiveClaimedDay = (claimedDay: number): number =>
+  pendingClaimDay !== null && claimedDay === pendingClaimDay ? claimedDay - 1 : claimedDay
+
+function pruneAndRotate(today: number, rawClaimedDay: number): void {
+  const claimedDay = effectiveClaimedDay(rawClaimedDay)
   if (lastPrunedToday === today && lastPrunedClaimedDay === claimedDay) {
     return
   }
@@ -148,11 +161,11 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
   if (!telemetry || activeInstallId !== installId || telemetry.installId !== installId) {
     return false
   }
-  const claimedDay = telemetry.usageDailyDay ?? -1
+  const rawClaimedDay = telemetry.usageDailyDay ?? -1
+  const claimedDay = effectiveClaimedDay(rawClaimedDay)
   if (!restored) {
     restored = true
-    lastPrunedToday = null
-    lastPrunedClaimedDay = null
+    lastPrunedToday = lastPrunedClaimedDay = null
     const saved = telemetry.usageDailyPending
     if (saved && typeof saved === 'object') {
       if (saved.installId !== installId || !Array.isArray(saved.days)) {
@@ -160,8 +173,7 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
       } else {
         for (const entry of saved.days) {
           if (
-            !entry ||
-            typeof entry !== 'object' ||
+            !isPlainRecord(entry) ||
             !Number.isInteger(entry.day) ||
             !isRetainedDay(entry.day, today, claimedDay) ||
             buckets.has(entry.day)
@@ -174,12 +186,10 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
             entry.featureInteractions,
             FEATURE_INTERACTION_SET
           )
-          const bucket = createEmptyBucket()
-          bucket.agentStartsByKind = starts.counts
-          bucket.featureInteractions = features.counts
+          const bucket = createEmptyBucket(starts.counts, features.counts)
           let hasData = starts.hasEntries || features.hasEntries
           let dropped = starts.dropped || features.dropped
-          for (const [k] of SCALAR_WIRE_KEYS) {
+          for (const [, k] of SCALAR_FIELDS) {
             const value = sanitizePositiveInt(entry[k])
             if (value !== null) {
               bucket[k] = value
@@ -188,9 +198,7 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
               dropped = true
             }
           }
-          if (!hasData || dropped) {
-            dirty = true
-          }
+          dirty ||= !hasData || dropped
           if (hasData) {
             buckets.set(entry.day, bucket)
           }
@@ -198,7 +206,7 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
       }
     }
   }
-  pruneAndRotate(today, claimedDay)
+  pruneAndRotate(today, rawClaimedDay)
   return true
 }
 
@@ -218,10 +226,11 @@ function mutateToday(
   apply: (bucket: DailyUsageBucket) => boolean
 ): void {
   const today = utcDayIndex(now)
-  if (!isDailyUsageActive() || !ensureRestored(settings, installId, today)) {
-    return
-  }
-  if (today <= (settings.telemetry?.usageDailyDay ?? -1)) {
+  if (
+    !isDailyUsageActive() ||
+    !ensureRestored(settings, installId, today) ||
+    today <= (settings.telemetry?.usageDailyDay ?? -1)
+  ) {
     return
   }
   const existing = buckets.get(today)
@@ -230,7 +239,10 @@ function mutateToday(
     if (!existing) {
       buckets.set(today, bucket)
     }
-    dirty = true
+    if (!dirty) {
+      dirty = true
+      onDirtyListener?.()
+    }
   }
 }
 
@@ -242,25 +254,23 @@ export function recordUsageEvent(
   now = Date.now()
 ): void {
   if (name === 'agent_started') {
-    const rawKind = props.agent_kind
-    if (typeof rawKind === 'string' && AGENT_KIND_SET.has(rawKind)) {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rawKind is in AGENT_KIND_SET.
-      const kind = rawKind as AgentKind
-      mutateToday(settings, installId, now, (b) => bumpMap(b.agentStartsByKind, kind))
+    const kind = props.agent_kind
+    if (typeof kind === 'string' && AGENT_KIND_SET.has(kind)) {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: kind is in AGENT_KIND_SET.
+      mutateToday(settings, installId, now, (b) => bumpMap(b.agentStartsByKind, kind as AgentKind))
     }
     return
   }
   const field = SCALAR_EVENT_FIELD.get(name)
   if (field) {
-    mutateToday(settings, installId, now, (b) => {
-      if (b[field] >= DAILY_USAGE_MAX_COUNT) {
-        return false
-      }
-      b[field] += 1
-      return true
-    })
+    mutateToday(settings, installId, now, (b) =>
+      b[field] < DAILY_USAGE_MAX_COUNT ? Boolean(++b[field]) : false
+    )
   }
 }
+
+const isFeatureInteractionId = (id: string): id is FeatureInteractionId =>
+  FEATURE_INTERACTION_SET.has(id)
 
 export function recordFeatureInteractionUsage(
   id: string,
@@ -268,20 +278,16 @@ export function recordFeatureInteractionUsage(
   installId: string,
   now = Date.now()
 ): void {
-  if (!FEATURE_INTERACTION_SET.has(id)) {
-    return
+  if (isFeatureInteractionId(id)) {
+    mutateToday(settings, installId, now, (b) => bumpMap(b.featureInteractions, id))
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: id is in FEATURE_INTERACTION_SET.
-  const featureId = id as FeatureInteractionId
-  mutateToday(settings, installId, now, (bucket) => bumpMap(bucket.featureInteractions, featureId))
 }
 
 export function clearPendingDailyUsage(store?: UsageCheckpointStore | null): void {
   buckets.clear()
   dirty = false
   restored = true
-  lastPrunedToday = null
-  lastPrunedClaimedDay = null
+  lastPrunedToday = lastPrunedClaimedDay = pendingClaimDay = null
   try {
     const telemetry = store && !store.isWritesFrozen?.() ? store.getSettings().telemetry : undefined
     if (store && telemetry?.usageDailyPending !== undefined) {
@@ -307,7 +313,7 @@ function buildUsageDailyPayload(usageDay: string, b: DailyUsageBucket): UsageDai
     payload.agent_starts_total = startsTotal
     hasData = true
   }
-  for (const [field, wireKey] of SCALAR_WIRE_KEYS) {
+  for (const [, field, wireKey] of SCALAR_FIELDS) {
     if (b[field] > 0) {
       payload[wireKey] = b[field]
       hasData = true
@@ -321,10 +327,7 @@ function buildUsageDailyPayload(usageDay: string, b: DailyUsageBucket): UsageDai
   return hasData ? (payload as UsageDailyProps) : null
 }
 
-export function readYesterdayUsageDaily(
-  settings: GlobalSettings,
-  yesterday: number
-): { day: number; installId: string; payload: UsageDailyProps } | null {
+export function readYesterdayUsageDaily(settings: GlobalSettings, yesterday: number) {
   const installId = settings.telemetry?.installId
   const bucket =
     installId && isDailyUsageActive() && ensureRestored(settings, installId, yesterday + 1)
@@ -344,13 +347,12 @@ export function prunePersistedUsageDailyThroughDay(
   if (!saved) {
     return {}
   }
-  const remaining =
-    saved.installId === telemetry.installId && Array.isArray(saved.days)
-      ? saved.days.filter((entry) => entry.day > claimedDay)
+  const days =
+    isPlainRecord(saved) && saved.installId === telemetry.installId && Array.isArray(saved.days)
+      ? saved.days.filter((e) => isPlainRecord(e) && Number.isInteger(e.day) && e.day > claimedDay)
       : []
   return {
-    usageDailyPending:
-      remaining.length > 0 ? { installId: telemetry.installId, days: remaining } : undefined
+    usageDailyPending: days.length > 0 ? { installId: telemetry.installId, days } : undefined
   }
 }
 
@@ -366,14 +368,16 @@ function serializePendingState(installId: string): PersistedPending | undefined 
   const days = [...buckets.entries()]
     .sort(([a], [b]) => a - b)
     .map(([day, b]): PersistedBucket => {
-      const entry: PersistedBucket = { day }
-      if (hasEntries(b.agentStartsByKind)) {
-        entry.agentStartsByKind = { ...b.agentStartsByKind }
+      const entry: PersistedBucket = {
+        day,
+        ...(hasEntries(b.agentStartsByKind)
+          ? { agentStartsByKind: { ...b.agentStartsByKind } }
+          : {}),
+        ...(hasEntries(b.featureInteractions)
+          ? { featureInteractions: { ...b.featureInteractions } }
+          : {})
       }
-      if (hasEntries(b.featureInteractions)) {
-        entry.featureInteractions = { ...b.featureInteractions }
-      }
-      for (const [f] of SCALAR_WIRE_KEYS) {
+      for (const [, f] of SCALAR_FIELDS) {
         if (b[f] > 0) {
           entry[f] = b[f]
         }
@@ -383,20 +387,17 @@ function serializePendingState(installId: string): PersistedPending | undefined 
   return days.length > 0 ? { installId, days } : undefined
 }
 
-export function canReplayHeldUsageDaily(
+export const canReplayHeldUsageDaily = (
   settings: GlobalSettings,
   distinctId: string | undefined,
   expectedInstallId: string | undefined,
   usageDay: unknown
-): boolean {
-  return (
-    typeof distinctId === 'string' &&
-    isDesktopProfileTelemetryOwner() &&
-    settings.telemetry?.installId === distinctId &&
-    expectedInstallId === distinctId &&
-    (typeof usageDay !== 'string' || !isBeforeSharingResumed(settings.telemetry, usageDay))
-  )
-}
+): boolean =>
+  typeof distinctId === 'string' &&
+  isDesktopProfileTelemetryOwner() &&
+  settings.telemetry?.installId === distinctId &&
+  expectedInstallId === distinctId &&
+  (typeof usageDay !== 'string' || !isBeforeSharingResumed(settings.telemetry, usageDay))
 
 export function checkpointDailyUsage(
   store: UsageCheckpointStore | null,
@@ -409,13 +410,13 @@ export function checkpointDailyUsage(
     !isDailyUsageActive() ||
     (!options?.force &&
       lastCheckpointAt !== 0 &&
-      now >= lastCheckpointAt &&
-      now - lastCheckpointAt < CHECKPOINT_INTERVAL_MS)
+      nextDailyUsageCheckpointDelayMs(now) > 0 &&
+      now >= lastCheckpointAt)
   ) {
     return false
   }
   try {
-    const settings = !store.isWritesFrozen?.() ? store.getSettings() : null
+    const settings = store.isWritesFrozen?.() ? null : store.getSettings()
     const telemetry = settings?.telemetry
     if (
       !settings ||

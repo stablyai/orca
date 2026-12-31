@@ -10,13 +10,17 @@ import { isBeforeSharingResumed } from './consent'
 import {
   checkpointDailyUsage,
   consumeClaimedUsageDay,
+  nextDailyUsageCheckpointDelayMs,
   prunePersistedUsageDailyThroughDay,
-  readYesterdayUsageDaily
+  readYesterdayUsageDaily,
+  setDailyUsageClaimInFlight,
+  setDailyUsageDirtyListener
 } from './daily-usage-rollup'
 
 const DAY_MS = 86_400_000
 const READ_DEADLINE_MS = 3_000
 const SAMPLE_RATE = 0.1 as const
+const MIDNIGHT_ROLLOVER_GRACE_MS = 1_000
 
 type Cursor = 'orchestrationOutcomesDay' | 'automationRunsOutcomesDay' | 'usageDailyDay'
 type ClaimStore = Pick<Store, 'getSettings' | 'updateSettingsAndFlush'>
@@ -24,6 +28,7 @@ type DailyReportOptions = {
   sampleRate?: number
   skipClaimWhenEmpty?: boolean
   deriveExtraUpdates?: (cur: TelemetrySettings, day: number) => Partial<TelemetrySettings>
+  onClaimChange?: (day: number | null) => void
 }
 
 function dailyReport(store: ClaimStore, field: Cursor, options?: DailyReportOptions) {
@@ -78,6 +83,7 @@ function dailyReport(store: ClaimStore, field: Cursor, options?: DailyReportOpti
     }
     async function claim() {
       let updated = false
+      options?.onClaimChange?.(day)
       try {
         await store.updateSettingsAndFlush(
           {},
@@ -100,6 +106,8 @@ function dailyReport(store: ClaimStore, field: Cursor, options?: DailyReportOpti
         }
       } catch (error) {
         console.warn(`[telemetry] failed to claim ${field} for ${usageDay}`, error)
+      } finally {
+        options?.onClaimChange?.(null)
       }
     }
     // Only the snapshot can delay pruning.
@@ -161,35 +169,89 @@ export function createDailyUsageReporter(store: ClaimStore) {
   const report = dailyReport(store, 'usageDailyDay', {
     sampleRate: 1,
     skipClaimWhenEmpty: true,
-    deriveExtraUpdates: prunePersistedUsageDailyThroughDay
+    deriveExtraUpdates: prunePersistedUsageDailyThroughDay,
+    onClaimChange: setDailyUsageClaimInFlight
   })
   return (signal?: AbortSignal) =>
     report(signal, async (_usageDay, _deadline, day) => {
       const snapshot = readYesterdayUsageDaily(store.getSettings(), day)
-      if (!snapshot) {
-        return undefined
-      }
-      return () => {
-        if (
-          store.getSettings().telemetry?.installId === snapshot.installId &&
-          consumeClaimedUsageDay(snapshot.day, snapshot.installId)
-        ) {
-          track('usage_daily', snapshot.payload)
-        }
-      }
+      return snapshot
+        ? () => {
+            if (
+              store.getSettings().telemetry?.installId === snapshot.installId &&
+              consumeClaimedUsageDay(snapshot.day, snapshot.installId)
+            ) {
+              track('usage_daily', snapshot.payload)
+            }
+          }
+        : undefined
     })
 }
 
-export function createDesktopDailyTelemetryTick(
-  store: ClaimStore &
-    Pick<Store, 'getProfileStorageDirectory' | 'updateSettings'> & {
-      isWritesFrozen?: () => boolean
-    }
-) {
-  const reportAutomationRuns = createAutomationRunsDailyOutcomeReporter(store)
+export function startDailyUsageTelemetryScheduler(
+  store: ClaimStore & Pick<Store, 'updateSettings'> & { isWritesFrozen?: () => boolean }
+): () => void {
   const reportUsageDaily = createDailyUsageReporter(store)
-  return async (signal?: AbortSignal): Promise<void> => {
-    await Promise.allSettled([reportAutomationRuns(signal), reportUsageDaily(signal)])
-    checkpointDailyUsage(store)
+  const controller = new AbortController()
+  let stopped = false
+  let inFlight = false
+  let rerun = false
+  let midnightTimer: ReturnType<typeof setTimeout> | null = null
+  let checkpointTimer: ReturnType<typeof setTimeout> | null = null
+  const arm = (delayMs: number, fn: () => void) => {
+    const timer = setTimeout(fn, delayMs)
+    timer.unref?.()
+    return timer
+  }
+  const runPass = async (): Promise<void> => {
+    if (stopped || inFlight) {
+      rerun = !stopped
+      return
+    }
+    inFlight = true
+    try {
+      do {
+        rerun = false
+        await reportUsageDaily(controller.signal)
+        if (!stopped) {
+          checkpointDailyUsage(store)
+        }
+      } while (rerun && !stopped)
+    } catch {
+      // Daily telemetry scheduling must never disrupt the desktop main lifecycle.
+    } finally {
+      inFlight = false
+    }
+  }
+  const scheduleNextMidnight = (): void => {
+    if (!stopped) {
+      const now = Date.now()
+      const delayMs = Math.max(
+        MIDNIGHT_ROLLOVER_GRACE_MS,
+        (utcDayIndex(now) + 1) * DAY_MS - now + MIDNIGHT_ROLLOVER_GRACE_MS
+      )
+      midnightTimer = arm(delayMs, () => {
+        midnightTimer = null
+        void runPass().finally(scheduleNextMidnight)
+      })
+    }
+  }
+  setDailyUsageDirtyListener(() => {
+    if (!stopped && !checkpointTimer) {
+      checkpointTimer = arm(nextDailyUsageCheckpointDelayMs(), () => {
+        checkpointTimer = null
+        void runPass()
+      })
+    }
+  })
+  scheduleNextMidnight()
+  void Promise.resolve().then(runPass)
+  return () => {
+    stopped = true
+    setDailyUsageDirtyListener(null)
+    clearTimeout(midnightTimer ?? undefined)
+    clearTimeout(checkpointTimer ?? undefined)
+    midnightTimer = checkpointTimer = null
+    controller.abort()
   }
 }

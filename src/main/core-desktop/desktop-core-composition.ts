@@ -41,8 +41,9 @@ import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/ho
 import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maintenance-idle-gate'
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
-  createDesktopDailyTelemetryTick,
-  createOrchestrationDailyOutcomeReporter
+  createAutomationRunsDailyOutcomeReporter,
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { StatsCollector } from '../stats/collector'
@@ -227,7 +228,9 @@ export async function composeDesktopCore(
     allowRemoteHostScheduling: native.isServeMode(),
     // A macOS update closes windows long before will-quit.
     isHostQuitting: () => native.isQuitting() || native.isNativeUpdateInstallUnderWay(),
-    onTelemetryTick: native.isServeMode() ? undefined : createDesktopDailyTelemetryTick(store)
+    onTelemetryTick: native.isServeMode()
+      ? undefined
+      : createAutomationRunsDailyOutcomeReporter(store)
   })
   configureRuntimeServices(core, runtime, {
     store,
@@ -271,5 +274,8 @@ export async function composeDesktopCore(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }
