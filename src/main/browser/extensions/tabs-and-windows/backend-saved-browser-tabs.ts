@@ -33,6 +33,7 @@ export function createBackendSavedBrowserTabs(core: {
 }): SavedBrowserTabsSource & { connectionChanged(connected: boolean): void; dispose(): void } {
   let connected = false
   let ready: Promise<void> | undefined
+  let latestRequest: Promise<void> | undefined
   let retryDelay = 1_000
   let retry: ReturnType<typeof setTimeout> | undefined
   let syncing = false
@@ -56,8 +57,9 @@ export function createBackendSavedBrowserTabs(core: {
     syncing = true
     try {
       const request = core.watchSavedBrowserTabs(watching)
+      latestRequest = request
       void request.catch(() => {
-        if (ready === request) {
+        if (connected && latestRequest === request) {
           retry = setTimeout(sync, retryDelay)
           retryDelay = Math.min(30_000, retryDelay * 2)
           resyncing = false
@@ -145,6 +147,7 @@ export function createBackendSavedBrowserTabs(core: {
     connectionChanged(next) {
       cancelRetry()
       retryDelay = 1_000
+      latestRequest = undefined
       connected = next
       ready = undefined
       lastSeq = 0
