@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { getNextSidebarResizeWidth } from '@/hooks/useSidebarResize'
+import { PanelDragHandleBand } from '@/components/pane-resize/PaneSplitResizeHandle'
 import { WORKSPACE_LIST_REGION_ID } from '@/components/app-rail/app-rail-layout'
 import {
   WORKSPACE_SIDEBAR_MIN_WIDTH,
@@ -15,8 +16,10 @@ import {
 // No wider than the terminal's own padding, or it lies on the first column and eats its clicks.
 export const WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME =
   'peer absolute -right-1 top-0 z-20 h-full w-1 cursor-col-resize'
-// Why: an open drawer covers the outer side of the seam, so keep the inner overlap wide enough to grab.
-const WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME = '-right-1.5 w-3'
+// Why: an open drawer covers the outer side of the seam, so keep the inner overlap wide enough to grab and the
+// focus line inside it.
+const WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME =
+  '-right-1.5 w-3 [&>.panel-drag-handle-band]:left-[5px]!'
 
 export function SidebarResizeSeam({
   drawerCoversSeam,
@@ -60,15 +63,15 @@ export function SidebarResizeSeam({
       tabIndex={0}
       aria-orientation="vertical"
       aria-controls={WORKSPACE_LIST_REGION_ID}
-      aria-label={`${t('components.paneResize.resizeSidebar', 'Resize sidebar')}: ${t('sidebar.unified.showWorkspaces', 'Workspaces')}`}
+      aria-label={t('components.paneResize.resizeSidebar', 'Resize sidebar')}
       aria-valuemin={WORKSPACE_SIDEBAR_MIN_WIDTH}
       aria-valuemax={WORKSPACE_SIDEBAR_MAX_WIDTH}
       aria-valuenow={width}
       aria-valuetext={`${width}px`}
-      // No highlight on hover or pointer drag; only keyboard focus gets a visible outline.
+      // No highlight on hover or pointer drag; only keyboard focus shows a line.
       className={cn(
         WORKTREE_SIDEBAR_RESIZE_HANDLE_CLASS_NAME,
-        'focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-muted-foreground forced-colors:focus-visible:outline-[Highlight]',
+        'panel-drag-handle is-vertical is-edge-left',
         drawerCoversSeam && WORKTREE_SIDEBAR_RESIZE_HANDLE_UNDER_DRAWER_CLASS_NAME
       )}
       onMouseDown={(event) => {
@@ -112,6 +115,8 @@ export function SidebarResizeSeam({
           appStoreActions.setSidebarWidth(next)
         }
       }}
-    />
+    >
+      <PanelDragHandleBand />
+    </div>
   )
 }
