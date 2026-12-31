@@ -293,8 +293,12 @@ export type WorktreeSlice = {
   purgeWorktreeTerminalState: (worktreeTargets: WorktreePurgeTargets) => void
   /** Retire removed-runtime catalog/worktree/tab/PTY/browser/editor state only from saved-list removal diff. Serving-local runtime stamps never saved here must survive; empty/unmatched diff is inert (#8881). */
   purgeStaleRuntimeHostState: (removedEnvironmentIds: Iterable<string>) => void
-  /** Move worktree-scoped maps/pointers on path-derived ID rename, preserving live tabs/selection; equal IDs are inert. */
-  migrateWorktreeIdentity: (oldWorktreeId: string, newWorktreeId: string) => void
+  /** Move worktree-scoped maps/pointers on path-derived ID rename, preserving live tabs/selection; equal IDs are inert. `hostId`: the renamed copy, when another host has the project too. */
+  migrateWorktreeIdentity: (
+    oldWorktreeId: string,
+    newWorktreeId: string,
+    hostId?: ExecutionHostId
+  ) => void
   /** `ownerHostId` names the copy git answered for; null patches only an id no twin shares. */
   updateWorktreeGitIdentity: (
     worktreeId: string,

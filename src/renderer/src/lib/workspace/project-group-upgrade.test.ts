@@ -234,5 +234,8 @@ describe('folder upgrade renderer state migration invariants', () => {
       })
     }
     expect(strandedDraftWorkspace(state, NEW_ID, local)).toBe('wait')
+    // A paired server renamed its own copy.
+    const patch = buildWorktreeRenameState(state, OLD_ID, NEW_ID, 'runtime:env-1')
+    expect(patch.strandedEditorDrafts).toBeUndefined()
   })
 })

@@ -7,6 +7,7 @@ import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
 } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { renameStrandedDrafts } from '@/lib/editor/unsaved-files/renamed-workspace-drafts'
@@ -83,7 +84,8 @@ void renameMovesEveryField
 export function buildWorktreeRenameState(
   s: AppState,
   oldWorktreeId: string,
-  newWorktreeId: string
+  newWorktreeId: string,
+  hostId?: ExecutionHostId
 ): Partial<AppState> {
   if (oldWorktreeId === newWorktreeId) {
     return {}
@@ -242,12 +244,14 @@ export function buildWorktreeRenameState(
   return {
     ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, withNewBrowserWorktreeId),
     ...(renamed as Partial<AppState>),
-    ...renameWorkspaceUnreadState(s, oldWorktreeId, newWorktreeId),
+    ...renameWorkspaceUnreadState(s, oldWorktreeId, newWorktreeId, hostId),
     ...(lastVisitedAtByWorktreeId !== s.lastVisitedAtByWorktreeId
       ? { lastVisitedAtByWorktreeId }
       : {}),
-    ...renameStrandedDrafts(s, oldWorktreeId, newWorktreeId),
-    ...renameNavHistory(s, oldWorktreeId, newWorktreeId),
+    ...(hostId?.startsWith('runtime:')
+      ? {}
+      : renameStrandedDrafts(s, oldWorktreeId, newWorktreeId)),
+    ...renameNavHistory(s, oldWorktreeId, newWorktreeId, hostId),
     ...(browserPagesByWorkspace !== s.browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
     ...(recentlyClosedBrowserPagesByWorkspace !== s.recentlyClosedBrowserPagesByWorkspace
       ? { recentlyClosedBrowserPagesByWorkspace }

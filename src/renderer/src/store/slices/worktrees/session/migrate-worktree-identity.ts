@@ -9,7 +9,7 @@ export function createMigrateWorktreeIdentity(
   set: AppStoreSet,
   _get: AppStoreGet
 ): WorktreeSlice['migrateWorktreeIdentity'] {
-  return (oldWorktreeId: string, newWorktreeId: string) => {
+  return (oldWorktreeId, newWorktreeId, hostId) => {
     if (oldWorktreeId === newWorktreeId) {
       return
     }
@@ -18,7 +18,7 @@ export function createMigrateWorktreeIdentity(
     set((s) => {
       const patch = withRenamedPreviewOwners(
         s,
-        buildWorktreeRenameState(s, oldWorktreeId, newWorktreeId),
+        buildWorktreeRenameState(s, oldWorktreeId, newWorktreeId, hostId),
         oldWorktreeId,
         newWorktreeId
       )

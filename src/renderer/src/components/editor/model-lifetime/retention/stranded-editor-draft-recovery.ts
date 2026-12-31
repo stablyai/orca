@@ -22,7 +22,7 @@ import {
   reportReopenedTexts,
   settleSavedTexts
 } from '@/lib/editor/unsaved-files/reopened-text-report'
-import { isReopened } from '@/lib/editor/unsaved-files/reopened-texts'
+import { holdTextsBeingReopened, isReopened } from '@/lib/editor/unsaved-files/reopened-texts'
 import {
   getWindowOwnershipSnapshot,
   subscribeWindowOwnershipSnapshot
@@ -248,10 +248,13 @@ async function moveStrandedDrafts(): Promise<void> {
   }
   moving = true
   rerunRequested = false
+  let release = (): void => {}
   try {
     const found: RecoverableDrafts = { toReopen: new Map(), inOwnTab: new Map(), closedAgain: [] }
     lastWorkspaces = draftWorkspaces(state, found)
     offerTextsClosedAgain(found.closedAgain)
+    // A rename meanwhile must not make a second copy of a text already opening.
+    release = holdTextsBeingReopened([...found.toReopen.values()].map(({ draft }) => draft))
     // Before anything is awaited: these tabs can close while the other texts open.
     const inOwnTab = [...found.inOwnTab.keys()]
     const letGo = settleSavedTexts(new Set(inOwnTab))
@@ -263,6 +266,7 @@ async function moveStrandedDrafts(): Promise<void> {
     reportReopenedTexts(reopened, openedIn)
     await letGo
   } finally {
+    release()
     moving = false
   }
   if (rerunRequested) {
