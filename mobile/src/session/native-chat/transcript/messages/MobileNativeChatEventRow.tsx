@@ -8,7 +8,7 @@ import {
 import {
   workerActivityBadgeLabel,
   type WorkerActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 import { radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

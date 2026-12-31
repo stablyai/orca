@@ -1,13 +1,10 @@
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import type {
   MobileGitBranchCompareReply as MobileGitBranchCompareResult,
   MobileGitChangedFile
 } from '../../branches/git-compare-reply-schema'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
-import { splitPathSegments } from '../../../../../src/shared/file-access/cross-platform-path'
+import { splitPathSegments } from '#shared/file-access/cross-platform-path'
 
 import type { MobileDiffLine } from './mobile-diff-lines'
 import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
@@ -61,7 +58,7 @@ export type ReviewDiffState =
   | { kind: 'error'; itemKey: string; message: string }
 
 export type ComposerState =
-  | { mode: 'create'; lineNumber: number }
+  | { mode: 'create'; lineNumber: number; noteId: string }
   | { mode: 'edit'; comment: DiffComment }
 
 export type SendSheetState =

@@ -1,13 +1,13 @@
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type {
   NativeChatTurnFold,
   NativeChatTurnFoldRow
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { ownCliTooOld } from '#shared/agent-session/failures/agent-session-model-failure-words'
+import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   barsAreOrdered,
   buildTurnSpans,
@@ -104,7 +104,31 @@ function lineAboveSteps(
   return null
 }
 
-/** A settled turn's line draws where the rows it hides are: at the top, or after words that stay. */
+/** Whether a failed call kept below the hidden rows has its words above them. */
+function keepsFailureBelow(
+  turnKey: string,
+  hiddenIndex: number,
+  end: number,
+  hidden: ReadonlySet<number>,
+  ctx: TurnLineContext
+): boolean {
+  for (let index = hiddenIndex + 1; index <= end; index += 1) {
+    if (!includesRow(ctx, index, turnKey) || hidden.has(index)) {
+      continue
+    }
+    const row = ctx.foldRows[index]!
+    if (row.role === 'assistant' && row.rendersProse) {
+      return false
+    }
+    if (row.lastCallFailed && !row.outlivesTurn && !row.explainsTurn) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A settled turn's line draws where the rows it hides are: at the top, or after words that stay,
+ *  unless it would part those words from their failed call. */
 function foldLine(
   top: TurnLineSide,
   turnKey: string,
@@ -124,7 +148,9 @@ function foldLine(
       hidden.has(index) &&
       ctx.ownedTurnKeys[index] !== undefined
     ) {
-      return index === first ? top : { index, side: 'above' }
+      return index === first || keepsFailureBelow(turnKey, index, end, hidden, ctx)
+        ? top
+        : { index, side: 'above' }
     }
   }
   return top

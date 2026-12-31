@@ -11,6 +11,7 @@ import {
   isAiVaultSessionEmpty,
   type AiVaultSessionFilterState
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { useNoProjectSessions } from './use-no-project-sessions'
 // Keep renderer imports stable while mobile reuses the shared core; Metro cannot import renderer code.
 
 /** What the list renders: a null label is a group of rows with no header of its own. */
@@ -139,6 +140,11 @@ export function useAiVaultPanelSessions(
           : matchingSessions.filter((session) => matchesAiVaultSessionKind(session, sessionKind))
     }
   }, [matchingSessions, sessionKind])
+  const groupedProjectById = useNoProjectSessions(
+    mode === 'browse' && group === 'project',
+    filteredSessions,
+    sessionProjectById
+  )
   const groups = useMemo<AiVaultSessionListGroup[]>(
     () =>
       mode !== 'browse'
@@ -146,8 +152,11 @@ export function useAiVaultPanelSessions(
           ? []
           : // The results bar above the list carries the count, so this group only holds rows.
             [{ key: 'search-results', label: null, sessions: [...filteredSessions] }]
-        : groupAiVaultSessions(filteredSessions, group, { sessionProjectById, projectLabelByKey }),
-    [mode, filteredSessions, group, projectLabelByKey, sessionProjectById]
+        : groupAiVaultSessions(filteredSessions, group, {
+            sessionProjectById: groupedProjectById,
+            projectLabelByKey
+          }),
+    [mode, filteredSessions, group, projectLabelByKey, groupedProjectById]
   )
   return { filteredSessions, counts, groups, loadedCount: narrowedTotal ?? matchingSessions.length }
 }

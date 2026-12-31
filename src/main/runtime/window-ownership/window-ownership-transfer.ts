@@ -136,7 +136,7 @@ export async function executeWindowClaim(params: {
 }
 
 /** What a claim transfer assigns to its target window; re-planned after each await since rows may change. */
-export type ClaimTransferPlan = {
+type ClaimTransferPlan = {
   /** The first claim picks the window kind and its initial view. */
   readonly claims: readonly ClaimableWindowClaim[]
   readonly mutate: CommitMutationFn

@@ -1,4 +1,4 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { resetSmoothScrollOffset } from '../viewport/normal-buffer-smooth-scroll'
 import { stopSurfaceTouchGestures } from '../surface-input/surface-touch-gesture-stop'
 import { clearLongPress } from '../surface-input/tap-dispatch'
@@ -14,8 +14,9 @@ import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { scheduleDocumentFrame } from '../document-frame-registry'
 import { applyFitScale } from '../viewport/fit-scale'
 import { resizeTerminal } from '../viewport/resize-terminal'
-import { MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS } from '../../../../../src/shared/terminal/replay/terminal-scrollback-policy'
-import { isTerminalOscLinkRanges } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
+import { readScrollAnchor, scrollToAnchor } from '../viewport/scroll-anchor'
+import { MOVED_PANE_SUBSCRIBE_SCROLLBACK_ROWS } from '#shared/terminal/replay/terminal-scrollback-policy'
+import { isTerminalOscLinkRanges } from '#shared/terminal/links/terminal-osc-link-ranges'
 import { setDocumentPredictiveInitReplaying } from './predictive-echo'
 import {
   isAltScreenActive,
@@ -41,7 +42,7 @@ import {
   pumpWrites,
   resetWriteQueue
 } from './write-queue'
-import { activateOrcaTerminalUnicodeProvider } from '../../../../../src/shared/terminal/appearance/terminal-unicode-provider'
+import { activateOrcaTerminalUnicodeProvider } from '#shared/terminal/appearance/terminal-unicode-provider'
 
 function openTerminal(scope: TerminalDocumentScope, cols: number, rows: number) {
   const term = scope.createTerminal({
@@ -121,17 +122,12 @@ export function init(
   if (nextFontStyle !== undefined) {
     applyTerminalFontStyle(scope, nextFontStyle, fontFaceCss)
   }
-  // Use distance from bottom across width reflow because row counts/cell positions change; null remains bottom-pinned.
-  const prevB =
-    preserveScroll && scope.term && scope.term.buffer && scope.term.buffer.active
-      ? scope.term.buffer.active
-      : null
   // A hidden replay never moved what the reader sees, so one that overtakes it keeps its anchor.
-  const supersededAnchorRows = scope.pendingTerm ? scope.pendingReplayScrollAnchorRows : null
-  const scrollAnchorRows = !preserveScroll
-    ? -1
-    : (supersededAnchorRows ??
-      (prevB ? Math.max(0, (prevB.baseY || 0) - (prevB.viewportY || 0)) : -1))
+  const scrollAnchor = !preserveScroll
+    ? null
+    : scope.pendingTerm
+      ? scope.pendingReplayScrollAnchor
+      : scope.term && readScrollAnchor(scope.term)
   scope.terminalGeneration++
   const gen = scope.terminalGeneration
   const reused = scope.provisionalTerm
@@ -165,7 +161,7 @@ export function init(
   // Mirror only replayed modes after normal-buffer prefixes are discarded.
   updateMouseModeFromData(scope, replayData)
   scope.activeAltScreenSnapshot = isAltScreenActive(replayData)
-  scope.pendingReplayScrollAnchorRows = scope.activeAltScreenSnapshot ? null : scrollAnchorRows
+  scope.pendingReplayScrollAnchor = scope.activeAltScreenSnapshot ? null : scrollAnchor
   setDocumentPredictiveInitReplaying(scope, true)
   // Pre-ready engines already occupy the committed surface; only replacements need hidden replay.
   const surfaceSwap = reused ? null : beginTerminalSurfaceSwap(scope)
@@ -280,11 +276,8 @@ export function init(
         scope.surface!.style.visibility = ''
       }
       // Replay lands at bottom; restore only readers who had scrolled upward before reflow.
-      const anchorRows = scope.pendingReplayScrollAnchorRows ?? 0
-      if (anchorRows > 0 && scope.term && scope.term.buffer && scope.term.buffer.active) {
-        try {
-          scope.term.scrollToLine(Math.max(0, (scope.term.buffer.active.baseY || 0) - anchorRows))
-        } catch {}
+      if (scope.pendingReplayScrollAnchor && scope.term) {
+        scrollToAnchor(scope.term, scope.pendingReplayScrollAnchor)
       }
       setDocumentPredictiveInitReplaying(scope, false)
       applyFitScale(scope, 'init-replay')

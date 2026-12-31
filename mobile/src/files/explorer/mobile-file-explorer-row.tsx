@@ -12,8 +12,8 @@ import {
   Image as ImageIcon,
   Link
 } from 'lucide-react-native'
-import { STATUS_LABELS } from '../../../../src/shared/git/status/git-status-labels'
-import type { GitFileStatus } from '../../../../src/shared/git/status/git-status-types'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
+import type { GitFileStatus } from '#shared/git/status/git-status-types'
 import { statusColor } from '../../source-control/changes/mobile-git-status'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { MOTION_ROLES } from '../../components/motion/motion-roles'

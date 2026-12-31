@@ -9,7 +9,7 @@ import {
   SESSION_PANE_INTENT_PARAM,
   STANDALONE_SESSION_PARAM
 } from '../../session/session-pane-intent'
-import { decodeURIComponentOrOriginal } from '../../../../src/shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 
 export type NativeStackState = Readonly<{
   key?: string

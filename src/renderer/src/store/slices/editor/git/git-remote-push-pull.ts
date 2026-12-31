@@ -41,7 +41,12 @@ export function createGitRemotePushPull(
       try {
         await pushRuntimeGit(
           { target: runtimeTarget, worktreeId, worktreePath, connectionId },
-          { publish, pushTarget, forceWithLease: options.forceWithLease }
+          {
+            publish,
+            pushTarget,
+            forceWithLease: options.forceWithLease,
+            pushLease: options.pushLease
+          }
         )
         recordGitRemote(get().settings?.telemetry, operation, 'push', 'success')
       } catch (error) {

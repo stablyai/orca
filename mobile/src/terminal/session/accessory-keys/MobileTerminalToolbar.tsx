@@ -45,10 +45,7 @@ import {
   saveTerminalDirectionPadPlacement,
   type TerminalDirectionPadPlacement
 } from '../../key-input/terminal-direction-pad-placement'
-import type {
-  AgentSmartKey,
-  AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import { MobileSessionSmartKeys } from './MobileSessionSmartKeys'
 import { MobileTerminalDirectionPad } from './MobileTerminalDirectionPad'
 import { MobileTerminalHistorySheet } from './MobileTerminalHistorySheet'

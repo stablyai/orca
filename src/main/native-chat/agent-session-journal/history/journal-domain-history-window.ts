@@ -38,7 +38,7 @@ export type JournalDomainHistoryHeader = {
   boundedExact?: boolean
 }
 
-export type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
+type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
 
 export const HYDRATE_HISTORY_TURN_TARGET: JournalDomainHistoryTurnTarget = {
   minTurnMarkers: AGENT_SESSION_HYDRATE_TARGET_TURNS,

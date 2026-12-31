@@ -2,7 +2,7 @@ import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-record
 import type { TerminalHandleRecord } from './terminal-handle-records'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 
-export type TerminalHandleLeavesHost = {
+type TerminalHandleLeavesHost = {
   getRecord(handle: string): TerminalHandleRecord | undefined
   getLeaf(tabId: string, leafId: string): RuntimeLeafRecord | undefined
   /** Restores a runtime-owned handle a renderer reload cleared. */

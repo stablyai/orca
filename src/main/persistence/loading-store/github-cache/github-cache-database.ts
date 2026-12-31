@@ -20,7 +20,7 @@ export const GITHUB_CACHE_BARRIER_BUSY_TIMEOUT_MS = 500
 const GITHUB_CACHE_SCHEMA_VERSION = 2
 const KINDS: readonly GitHubCacheKind[] = ['pr', 'issue']
 
-export function getGithubCacheDatabaseFile(dataFile: string): string {
+function getGithubCacheDatabaseFile(dataFile: string): string {
   return join(dirname(dataFile), 'orca-github-cache.db')
 }
 
@@ -42,7 +42,7 @@ export function openGitHubCacheRows(
   })
 }
 
-export type StoredGitHubCache = {
+type StoredGitHubCache = {
   /** What to hydrate, or null when nothing can be hydrated now. */
   cache: GitHubCache | null
   /** `cache` came from an older build's sidecar, so it must be saved as rows. */

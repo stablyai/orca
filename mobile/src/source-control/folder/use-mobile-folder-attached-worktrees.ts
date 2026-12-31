@@ -1,6 +1,6 @@
 import { useContext, useMemo, useState } from 'react'
 import { replaceEqualDeep } from '@tanstack/react-query'
-import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { useRelayWorkspacesPollInterval } from '../../host-screen/catalog/host-list-poll-interval'
 import {
@@ -16,7 +16,7 @@ import { relaysToServers } from '../../worktree/execution-hosts/execution-host-s
 import type { MobileLineageStores } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { WorkspaceServerContext } from '../../worktree/execution-hosts/workspace-server-context'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import {
   findFolderWorkspaceRow,
   folderLineageKey,

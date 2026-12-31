@@ -8,6 +8,8 @@ import {
   SEND_QUEUED_CARD_SQL
 } from '../database/journal-submission-window-indexes'
 
+export type Opener = Pick<Send, 'itemId' | 'providerItemId' | 'positions'>
+
 export type Send = {
   messageId: string
   itemId: string
@@ -36,28 +38,10 @@ export function operationSends(
     const consumedAs = journalDomainQueueRow(scope.db, scope, operationId)?.card.consumedAs
     return consumedAs ? [operationId, consumedAs] : [operationId]
   })
-  const rows = anchors.itemIds?.length ? [JSON.stringify(anchors.itemIds)] : undefined
   // Multiple matches can pull in a long chain of earlier turns.
   const limit = single ? 2 : undefined
   const sends = capped(limit, [
-    () =>
-      rows
-        ? sendHeads(
-            scope,
-            'AND item_id IN (SELECT value FROM json_each(?))',
-            rows,
-            'journal_submission_item'
-          )
-        : [],
-    () =>
-      rows
-        ? sendHeads(
-            scope,
-            'AND provider_item_id IN (SELECT value FROM json_each(?))',
-            rows,
-            'journal_submission_provider_item'
-          )
-        : [],
+    ...itemLookups(scope, anchors.itemIds),
     () =>
       sendHeads(
         scope,
@@ -86,9 +70,36 @@ export function operationSends(
   )
 }
 
+export function sendsByItemId(scope: JournalSqlScope, ids: string[]): Send[] {
+  return capped(undefined, itemLookups(scope, ids)) ?? []
+}
+
+function itemLookups(scope: JournalSqlScope, ids?: readonly string[]) {
+  if (!ids?.length) {
+    return []
+  }
+  const rows = [JSON.stringify(ids)]
+  return [
+    () =>
+      sendHeads(
+        scope,
+        'AND item_id IN (SELECT value FROM json_each(?))',
+        rows,
+        'journal_submission_item'
+      ),
+    () =>
+      sendHeads(
+        scope,
+        'AND provider_item_id IN (SELECT value FROM json_each(?))',
+        rows,
+        'journal_submission_provider_item'
+      )
+  ]
+}
+
 /** The ids of the rows in `[start, end)` a send can sit on, by the index that holds only those, so a
  *  turn's tool calls are never listed. Takes the session, epoch, start and end. */
-export function windowPlaceRows(column: string): string {
+function windowPlaceRows(column: string): string {
   return `(SELECT ${column} FROM journal_items INDEXED BY journal_items_send_place
       WHERE session_id=? AND epoch=? AND ${SEND_PLACE_ROW_SQL} AND sequence>=? AND sequence<?)`
 }
@@ -178,7 +189,7 @@ export const NEWEST_TURN_LIMITS = {
 export const SINGLE_ANCHOR_LIMITS = { rows: 64, sends: 8, family: 0 }
 
 /** A walk of families that settles on the whole read: past `cap` sends, or at one `older` send. */
-export type FamilyBound = { cap: number; older: (send: Send) => boolean }
+type FamilyBound = { cap: number; older: (send: Send) => boolean }
 
 /** `sends` with `more`, once each by message id, and every send sharing a provider id or queued card
  *  with one of them (attribution reads the first or last of those), each found by index. */

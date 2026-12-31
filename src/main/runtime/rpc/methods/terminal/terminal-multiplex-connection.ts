@@ -18,7 +18,7 @@ import type { TerminalStreamEndVerdict } from '#shared/terminal/stream/terminal-
 
 export type MultiplexSubscribeRequest = z.infer<typeof TerminalMultiplexSubscribeFrame>
 export type MultiplexSnapshotRequest = z.infer<typeof TerminalMultiplexSnapshotRequestFrame>
-export type MultiplexEmit = (result: unknown) => void
+type MultiplexEmit = (result: unknown) => void
 
 export type TerminalMultiplexConnectionBase = {
   runtime: RpcContext['runtime']
@@ -47,7 +47,7 @@ export type TerminalMultiplexConnectionBase = {
   unregisterControlHandler: () => void
 }
 
-export type TerminalMultiplexFrameDelivery = {
+type TerminalMultiplexFrameDelivery = {
   sendFrame: (
     streamId: number,
     opcode: TerminalStreamOpcode,
@@ -78,14 +78,14 @@ export type TerminalMultiplexFrameDelivery = {
   queueOrSendOutput: (stream: TerminalMultiplexStream, chunk: TerminalOutputFrameChunk) => void
 }
 
-export type TerminalMultiplexFlowControl = {
+type TerminalMultiplexFlowControl = {
   sendAckRecoverySnapshot: (stream: TerminalMultiplexStream) => Promise<void>
   flushAckPendingOutput: (stream: TerminalMultiplexStream, maxChunks?: number) => number
   flushAllAckPendingOutput: () => void
   acknowledgeOutput: (stream: TerminalMultiplexStream, bytes: number) => void
 }
 
-export type TerminalMultiplexCleanup = {
+type TerminalMultiplexCleanup = {
   detachStream: (
     streamId: number,
     endVerdict: TerminalStreamEndVerdict | null,
@@ -96,7 +96,7 @@ export type TerminalMultiplexCleanup = {
   closeMultiplex: () => void
 }
 
-export type TerminalMultiplexSlotFrames = {
+type TerminalMultiplexSlotFrames = {
   handleSlotFrame: (stream: TerminalMultiplexStream, frame: TerminalStreamFrame) => void
   sendRequestedSnapshot: (
     stream: TerminalMultiplexStream,
@@ -104,7 +104,7 @@ export type TerminalMultiplexSlotFrames = {
   ) => Promise<void>
 }
 
-export type TerminalMultiplexSubscribeFrame = {
+type TerminalMultiplexSubscribeFrame = {
   handleSubscribeFrame: (payload: Uint8Array<ArrayBufferLike>) => Promise<void>
 }
 

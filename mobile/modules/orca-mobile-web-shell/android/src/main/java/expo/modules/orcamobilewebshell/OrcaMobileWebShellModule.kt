@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import androidx.webkit.WebViewCompat
+import com.facebook.react.bridge.ReactContext
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Queues
@@ -72,6 +73,7 @@ class OrcaMobileWebShellModule : Module() {
       callbacksContext = appContext.reactContext?.applicationContext?.also {
         it.registerComponentCallbacks(memoryCallbacks)
       }
+      (appContext.reactContext as? ReactContext)?.addExtraWindowEventListener(MobileWebShellKeyboardMotion.sheets)
     }
 
     OnDestroy {
@@ -94,7 +96,7 @@ class OrcaMobileWebShellModule : Module() {
       Uri.fromFile(directory).toString()
     }
 
-    Function("remainingKeyboardMotionMs") { MobileWebShellKeyboardMotion.remainingMs() }
+    Function("keyboardMotion") { MobileWebShellKeyboardMotion.current() }
 
     // Lets isolation-unavailable name the WebView to update.
     Function("currentWebViewProvider") {

@@ -4,31 +4,39 @@
  */
 import type { WslMoveBrowserCookieCopyDependencies } from '../persistence/moving-wsl-projects/desktop-state/wsl-move-browser-cookie-copy'
 import type { ProfileStateWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import type { BackendWslMoveBrowserAction } from '#shared/backend/backend-runtime-contract'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { finishJournaledProjectMoves } from '../startup/wsl-startup/journaled-project-moves'
 import { adoptWslHostsGate, wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 
-const sessionsNotReady = (): never => {
-  throw new Error('wsl_move_browser_sessions_not_ready')
-}
+type CallBrowserHost = (params: {
+  op: 'wslMoveBrowser'
+  action: BackendWslMoveBrowserAction
+}) => Promise<unknown>
 
-/**
- * Browser sessions live in main, so here a committed move's cookie copy stays pending: the store
- * fails without writing its ledger entry, and the rewrite retry backs off.
- */
 export function backendWslMoveBrowserCookies(
-  userDataPath: string
+  userDataPath: string,
+  callHost: CallBrowserHost
 ): WslMoveBrowserCookieCopyDependencies {
+  const call = async <Kind extends BackendWslMoveBrowserAction['kind']>(
+    action: BackendWslMoveBrowserAction & { kind: Kind }
+  ): Promise<Awaited<ReturnType<WslMoveBrowserCookieCopyDependencies[Kind]>>> => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private host dispatch returns the corresponding dependency's result.
+    return (await callHost({ op: 'wslMoveBrowser', action })) as Awaited<
+      ReturnType<WslMoveBrowserCookieCopyDependencies[Kind]>
+    >
+  }
   return {
     userDataPath,
-    sessionsReady: () => false,
-    orcaProfileId: () => null,
-    listEnvironments: () => [],
-    listBrowserProfiles: () => [],
-    resolveHostStorage: sessionsNotReady,
-    bindHostPartition: sessionsNotReady,
-    copyCookies: sessionsNotReady,
-    flushCookies: sessionsNotReady
+    sessionsReady: () => call({ kind: 'sessionsReady' }),
+    orcaProfileId: () => call({ kind: 'orcaProfileId' }),
+    listEnvironments: () => listEnvironments(userDataPath),
+    listBrowserProfiles: () => call({ kind: 'listBrowserProfiles' }),
+    resolveHostStorage: (...args) => call({ kind: 'resolveHostStorage', args }),
+    bindHostPartition: (...args) => call({ kind: 'bindHostPartition', args }),
+    copyCookies: (...args) => call({ kind: 'copyCookies', args }),
+    flushCookies: (...args) => call({ kind: 'flushCookies', args })
   }
 }
 
@@ -56,7 +64,8 @@ export async function configureBackendWslHostsGate(
  */
 export function createBackendWslStartup(
   userDataPath: string,
-  progress: (stage: string) => void
+  progress: (stage: string) => void,
+  callHost: CallBrowserHost
 ): ProfileStateWslStartup {
   return {
     async beforeDriveAnswers(profileId) {
@@ -76,7 +85,11 @@ export function createBackendWslStartup(
       progress('wsl-move-startup')
       const { startWslMoveStartup } =
         await import('../persistence/moving-wsl-projects/startup/wsl-move-startup')
-      await startWslMoveStartup(userDataPath, store, backendWslMoveBrowserCookies(userDataPath))
+      await startWslMoveStartup(
+        userDataPath,
+        store,
+        backendWslMoveBrowserCookies(userDataPath, callHost)
+      )
     }
   }
 }
