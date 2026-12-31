@@ -14,6 +14,7 @@ import { readHostPRAutoRefreshCadence } from '@/store/github/refresh/remote-host
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
 import { emitProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { hostWindowEvent } from '@/lib/host-window-event'
+import { emitKeptAccounts } from '@/lib/kept-accounts-window-event'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import {
   beginSleptRemoteMirroredPtyDropBatch,
@@ -22,7 +23,6 @@ import {
 
 const automaticAccountSwitchChanged = hostWindowEvent('orca:automatic-account-switch-changed')
 export const onAutomaticAccountSwitchChanged = automaticAccountSwitchChanged.on
-export const { emit: emitKeptAccounts, on: onKeptAccounts } = hostWindowEvent('orca:kept-accounts')
 export type RuntimeClientEventSubscription = {
   unsubscribe: () => void
 }
