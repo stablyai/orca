@@ -1,3 +1,4 @@
+import * as desktopPairing from './backend-desktop-pairing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
 import { installCookieLimitReader } from '../rate-limits/cookie-limit-reader'
@@ -6,6 +7,7 @@ import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
 import { createBackendNoticeSurface } from './backend-notifications'
+import { registerBackendSharedBotHosts } from './backend-shared-bot-hosts-ipc-registration'
 import { startBackendSsh, withServerStreams } from './backend-ssh-ipc-registration'
 import {
   BACKEND_DOCUMENT_OPEN,
@@ -217,6 +219,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       userDataPath: config.paths.userData,
       supervised: true,
       desktopProfile: true,
+      desktopPairing,
       windowRestoresTerminals: config.windowRestoresTerminals,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
@@ -242,7 +245,15 @@ export async function startDesktopBackendRuntimeHost(args: {
         : {}),
       statusBarVisibility: statusBarVisibility.source,
       installDesktopAgentStatusPublisher: backendAgentStatusPublisher(hostSend, terminalIpcHost),
-      startDesktopSsh: (runtime, store) => {
+      startDesktopConnections: (runtime, store, connectorLifetime) => {
+        registerBackendSharedBotHosts({
+          runtime,
+          store,
+          coreIpcHost,
+          userDataPath: config.paths.userData,
+          lifetime: AbortSignal.any([abortSignal, connectorLifetime]),
+          awaitAfterProfileSave
+        })
         runtime.parts.layout.remoteServerLayouts.partitions.overlay.setDesktopRun(
           config.desktopLaunchId
         )
