@@ -65,5 +65,18 @@ export function timesOnFirstOccurrence({
     }
     return { kind: 'time', ms }
   }
-  return { start: shift(start, '--start'), end: shift(end, '--end') }
+  const moved = { start: shift(start, '--start'), end: shift(end, '--end') }
+  // A repeated clock moves to its first instant; a series kept at the second one needs the second.
+  if (
+    !start &&
+    end?.kind === 'time' &&
+    end.ms > instant(occurrence) &&
+    moved.end?.kind === 'time' &&
+    moved.end.ms <= instant(series)
+  ) {
+    const length =
+      zonedWallMs(moved.end.ms, zones.given) - zonedWallMs(instant(series), zones.given)
+    moved.end.ms = instant(series) + length
+  }
+  return moved
 }
