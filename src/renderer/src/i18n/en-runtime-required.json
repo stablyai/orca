@@ -1560,6 +1560,18 @@
     }
   },
   "automations": {
+    "batch": {
+      "deleteConfirm_one": "Delete {{count}} automation",
+      "deleteConfirm_other": "Delete {{count}} automations",
+      "deleteTitle_one": "Delete {{count}} automation?",
+      "deleteTitle_other": "Delete {{count}} automations?",
+      "delete_one": "Delete {{count}} Automation…",
+      "delete_other": "Delete {{count}} Automations…",
+      "pause_one": "Pause {{count}} Automation",
+      "pause_other": "Pause {{count}} Automations",
+      "resume_one": "Resume {{count}} Automation",
+      "resume_other": "Resume {{count}} Automations"
+    },
     "botEvents": {
       "orMore": "{{names}} or {{count}} others",
       "orMore_one": "{{names}} or {{count}} other",
@@ -1860,6 +1872,12 @@
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
+      "deleteChatsUnavailable": "Orca can't open this bot's chats right now, so nothing was deleted.",
+      "deleteRecycleBinFailed": "Couldn't move its files to the Recycle Bin, so nothing was deleted.",
+      "deleteSharedWorkspace": "Another bot uses this bot's workspace, so it can't be deleted.",
+      "deleteTrashFailed": "Couldn't move its files to the Trash, so nothing was deleted.",
+      "deleteUnfinished": "One of this bot's chats couldn't be deleted. Delete the bot again to finish.",
+      "deleteWorkerRunning": "A worker it didn't start is still running in its folder. Stop it, then delete the bot.",
       "googleAccountsChanged": "Its Google accounts changed since you opened them. Check them and save again.",
       "groupAttachFailed": "Couldn't attach the files. Try sending again in a moment.",
       "groupAttachmentsUnavailable": "This computer can't take attachments right now. Try sending again in a moment.",
@@ -2098,7 +2116,6 @@
       "youAndOthers_other": "You and {{count}} others"
     },
     "share": {
-      "ownersComputer": "{{name}}’s computer",
       "review": {
         "files_one": "{{count}} file",
         "files_other": "{{count}} files"
@@ -4174,8 +4191,6 @@
         "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
-        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
-        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
@@ -4185,9 +4200,12 @@
         "serverManagedOverSsh": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which this computer manages over SSH. You can find that server in Settings → Remote Orca Servers. To use a WSL host instead, save your open files on that server and close its terminals and chat tabs. Then choose Stop… for it and add {{distro}} again. Its projects and chats stay in the distro. Tabs and unsaved editor text saved on this computer for that server are lost.",
         "serverPairedByLink": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved as “{{server}}”, which you paired with this computer. You can find that server in Settings → Remote Orca Servers.",
         "serverSavedHere": "Orca can’t set up a WSL host in {{distro}} while its Orca server is saved on this computer as “{{server}}”.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "wsl1": "{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}"
       },
       "statusDetails": {
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
         "downloadingNode": "Downloading Node.js, which the Orca server needs. This can take several minutes on a slow connection.",
         "downloadingNodeSized": "Downloading Node.js ({{mb}} MB), which the Orca server needs. This can take several minutes on a slow connection.",
         "guestUnanswered": "The distro is running but didn’t answer Orca’s check.",
@@ -4199,14 +4217,13 @@
         "orcadUnanswered": "Orca’s server in the distro didn’t answer.",
         "peerCheckFailed": "Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}",
         "removalUnrecorded": "Orca couldn’t record what this Remove left running: {{detail}}",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "restartGaveUp_one": "Could not restart the Orca server in {{distro}} after {{count}} attempt",
         "restartGaveUp_other": "Could not restart the Orca server in {{distro}} after {{count}} attempts",
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
-        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
-        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
-        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",

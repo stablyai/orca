@@ -803,6 +803,7 @@
       "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
       "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
       "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
+      "choiceSaveUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "hostDefaults": "選択したホストで起動する新規 Agent の既定値。",
       "defaultOpensAs": "{{value0}}の開き方",
       "defaultOpensAsChat": "チャット",
@@ -14108,7 +14109,7 @@
           "regenerate": "QR コードを再生成",
           "generate": "QR コードを生成",
           "refresh": "ネットワークインターフェースを更新",
-          "overview": "QR コードを生成し、Orca Mobile の「コンピュータをペアリング」からスキャンしてください。",
+          "generateAndScan": "QR コードを生成し、Orca Mobile でスキャンしてください。",
           "step1Title": "接続方法",
           "step2Title": "このコンピュータのアドレス",
           "step2LocalDescription": "スマートフォンが Tailscale または Wi‑Fi でこのアドレスに到達できる必要があります。",
@@ -18064,7 +18065,7 @@
           "androidHelp": {
             "guide": "インストールガイド"
           },
-          "openAppAndScan": "Orca Mobile を開き、<strong>デスクトップのペアリング</strong>をタップしてコードをスキャンしてください。"
+          "scanWithApp": "Orca Mobile を開き、このコードをスキャンしてください。"
         },
         "MobilePage": {
           "e17393c6a3": "スマートフォンプレビュー",
@@ -18111,7 +18112,7 @@
             "005afbad3d": "たった今",
             "04a94cadee": "ワークツリー 40 個 · アクティブ 5 個",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "デスクトップとペアリング",
+            "aefd110ea5": "コンピュータをペアリング",
             "d08ee9c466": "新規ワークスペース",
             "aa44b4a6b2": "Issue とレビューを閲覧",
             "eda5c8d01b": "自動化",
@@ -25526,7 +25527,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "利用可能な環境変数",
-        "saveFailed": "{{name}} のフック設定が保存されなかった可能性があります。確認してからもう一度お試しください。"
+        "saveFailed": "{{name}} のフック設定が保存されなかった可能性があります。確認してからもう一度お試しください。",
+        "savedLater": "{{name}} でその後の保存に成功しました。前に保存できなかったテキストは、まだコピーできます。"
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "承認",
@@ -29510,6 +29512,7 @@
       "deletedApproveBody": "ワークスペースはスクリプトを実行せずに削除されました。承認すると、今後ワークスペースを削除する際にこのスクリプトを実行できるようになります。<repo/> を信頼できる場合にのみ承認してください。",
       "inspectionFailed": "承認に必要な orca.yaml を読み込めませんでした。",
       "inspectionFailedDescription": "リポジトリのホストに接続できることと、orca.yaml が有効であることを確認してから再試行してください。",
+      "unreadableKept": "アーカイブスクリプトは実行されませんでした。orca.yaml を読み取れません。ワークスペースは保持されています。ファイルを修正するか、もう一度削除するとスクリプトなしで削除されます。",
       "saveFailed": "orca.yaml の承認を保存できませんでした。",
       "saveFailedDescription": "リポジトリのホストに接続できることを確認してから再試行してください。"
     },
@@ -31688,6 +31691,21 @@
       "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
       "discardNamed": "「{{name}}」への変更は失われます。",
       "discardDetails": "エディターを閉じると、この下書きは削除されます。"
+    },
+    "batch": {
+      "failed": "{{names}} を変更できませんでした: {{reason}}",
+      "deleteTitle_one": "{{count}} 件の自動化を削除しますか？",
+      "deleteTitle_other": "{{count}} 件の自動化を削除しますか？",
+      "deleteDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+      "more": "他 {{count}} 件",
+      "deleteConfirm_one": "{{count}} 件の自動化を削除",
+      "deleteConfirm_other": "{{count}} 件の自動化を削除",
+      "pause_one": "{{count}} 件の自動化を一時停止",
+      "pause_other": "{{count}} 件の自動化を一時停止",
+      "resume_one": "{{count}} 件の自動化を再開",
+      "resume_other": "{{count}} 件の自動化を再開",
+      "delete_one": "{{count}} 件の自動化を削除…",
+      "delete_other": "{{count}} 件の自動化を削除…"
     }
   },
   "codeHost": {
@@ -34836,7 +34854,8 @@
       "picked": "{{count}} 件選択",
       "filter": "ボットを絞り込む",
       "pickTwo": "ボットを 2 つ以上選択してください",
-      "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
+      "changeOnGroupComputer": "{{host}} 以外のボットを追加または削除するには、そのコンピュータの Orca でこのグループを開いてください。",
+      "notChangeableHere": "グループのコンピュータ以外にあるボットは、ここから変更できません。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
       "relayedWslUnsupported": "別のコンピュータの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "needsLocalBot": "このグループには、このコンピュータ上のボットが少なくとも 1 件必要です。",
@@ -35459,7 +35478,13 @@
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -37153,7 +37178,9 @@
     },
     "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
     "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
-    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。",
+    "wslHomeUnreadable": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度試すか、プロジェクトの設定の「ワークツリーの場所」に ../worktrees のような相対パスを指定してください。",
+    "wslHomeUnreadableRetry": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
