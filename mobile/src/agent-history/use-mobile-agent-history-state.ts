@@ -109,7 +109,7 @@ async function readAgentHistory(
 
 // Keyed by workspace and scope, not scan paths: those need worktree.ps, and a revisit paints before it lands.
 // Initial/revisit loads reuse host's 15s cache; only explicit refresh sends force.
-function agentHistoryQuery(
+export function agentHistoryQuery(
   scan: ScanScope,
   force: boolean,
   startRevision: (scope: AiVaultScope) => number
