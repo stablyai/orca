@@ -28,30 +28,51 @@ export function holdNativeChatFreeSpace(
   if (!scroller || !column) {
     return
   }
-  const space = Number.parseFloat(column.style.marginTop)
   if (following) {
     column.style.marginTop = ''
-  } else if (Number.isNaN(space)) {
+    return
+  }
+  const held = Number.parseFloat(column.style.marginTop)
+  if (Number.isNaN(held)) {
     column.style.marginTop = getComputedStyle(column).marginTop
-  } else if (space > 0 && scroller.scrollTop >= space) {
+    return
+  }
+  if (held <= 0) {
+    return
+  }
+  const space = line?.element.isConnected
+    ? keepLineInPlace(scroller, column, held, scrollTo, line)
+    : held
+  if (space > 0 && scroller.scrollTop >= space) {
     // Older rows filled in above it: the same view without the gap over them.
     // Read first: near the end, losing the gap already pulls the scroller back.
     const top = scroller.scrollTop - space
     column.style.marginTop = '0px'
     scroller.scrollTop = top
-  } else if (space > 0 && line?.element.isConnected) {
-    const top = topWithin(line.element, column)
-    const grown = top - line.top
-    // The virtualizer may already have scrolled for the same rows; the gap takes up only the rest.
-    const shift = grown === 0 ? 0 : grown - (scroller.scrollTop - line.scrollTop)
-    if (shift !== 0) {
-      const scrolled = scroller.scrollTop + Math.max(0, shift - space)
-      column.style.marginTop = `${Math.max(0, space - shift)}px`
-      if (scrolled !== scroller.scrollTop) {
-        scrollTo(scrolled)
-      }
-    }
-    line.top = top
-    line.scrollTop = scroller.scrollTop
   }
+}
+
+/** Takes up growth above the line with the gap, then by scrolling; returns the gap left. */
+function keepLineInPlace(
+  scroller: HTMLElement,
+  column: HTMLElement,
+  held: number,
+  scrollTo: (top: number) => void,
+  line: NativeChatHeldLine
+): number {
+  const top = topWithin(line.element, column)
+  const grown = top - line.top
+  // The virtualizer may already have scrolled for the same rows; the gap takes up only the rest.
+  const shift = grown === 0 ? 0 : grown - (scroller.scrollTop - line.scrollTop)
+  const space = Math.max(0, held - shift)
+  if (shift !== 0) {
+    const scrolled = scroller.scrollTop + Math.max(0, shift - held)
+    column.style.marginTop = `${space}px`
+    if (scrolled !== scroller.scrollTop) {
+      scrollTo(scrolled)
+    }
+  }
+  line.top = top
+  line.scrollTop = scroller.scrollTop
+  return space
 }
