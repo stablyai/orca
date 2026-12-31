@@ -119,6 +119,10 @@ type OptState = OptimisticHarnessSwitchState & { fromWatermark: Fence; anchor: o
 const discardedPicks = new WeakMap<NonNullable<DraftPick>, DraftPick>()
 const pickedAtFence = new WeakMap<NonNullable<DraftPick>, PickStamp>()
 const optimisticAnchors = new WeakMap<object, number>()
+const pickWatermarkOf = (p: DraftPick): Fence =>
+  p ? (pickedAtFence.get(p)?.watermark ?? p.pickedAtFence ?? null) : null
+const pickProviderFenceOf = (p: DraftPick): Fence =>
+  p ? (pickedAtFence.get(p)?.providerFence ?? p.pickedAtProviderFence ?? null) : null
 
 function retainedPick(pick: DraftPick): DraftPick {
   let current = pick
@@ -261,7 +265,7 @@ export function useNativeChatHarnessSwitch(args: {
       switchFence <=
         (optimistic.fromWatermark ??
           optimisticAnchors.get(optimistic.anchor) ??
-          (optimistic.target ? pickedAtFence.get(optimistic.target)?.watermark : null) ??
+          (optimistic.target ? pickWatermarkOf(optimistic.target) : null) ??
           Infinity)) &&
     (optimistic.pending ||
       structuredTargetSelectionsEqual(
@@ -279,9 +283,9 @@ export function useNativeChatHarnessSwitch(args: {
   }, [stagedTargetSelection, optimistic, optimisticValid, switchFence])
   const activeOptimistic = optimisticValid ? optimistic : null
 
-  const pickedStamp = switchFence !== null && picked ? pickedAtFence.get(picked) : undefined
-  const staleForFence = switchFence !== null && (pickedStamp?.watermark ?? Infinity) < switchFence
-  const behindPick = switchFence !== null && (pickedStamp?.providerFence ?? -Infinity) > switchFence
+  const staleForFence = switchFence !== null && (pickWatermarkOf(picked) ?? Infinity) < switchFence
+  const behindPick =
+    switchFence !== null && (pickProviderFenceOf(picked) ?? -Infinity) > switchFence
   useEffect(() => {
     if (!watchesPick || !picked || behindPick) {
       return
@@ -297,14 +301,11 @@ export function useNativeChatHarnessSwitch(args: {
       }
       return
     }
-    if (switchFence !== null) {
-      const stamp = pickedAtFence.get(picked)
-      if (!stamp) {
-        pickedAtFence.set(picked, { watermark: switchFence, providerFence: switchFence })
-      } else if ((stamp.providerFence ?? -Infinity) < switchFence) {
-        stamp.watermark = stamp.watermark ?? switchFence
-        stamp.providerFence = switchFence
-      }
+    if (switchFence !== null && (pickProviderFenceOf(picked) ?? -Infinity) < switchFence) {
+      pickedAtFence.set(picked, {
+        watermark: pickWatermarkOf(picked) ?? switchFence,
+        providerFence: switchFence
+      })
     }
   }, [
     activeAgent,
@@ -357,7 +358,9 @@ export function useNativeChatHarnessSwitch(args: {
               ...(options ? { options } : {}),
               ...(modelLabel ? { modelLabel } : {}),
               pickedOnHost: hostId,
-              pickedFromAgent: activeAgent
+              pickedFromAgent: activeAgent,
+              ...(pickWatermark !== null ? { pickedAtFence: pickWatermark } : {}),
+              ...(switchFence !== null ? { pickedAtProviderFence: switchFence } : {})
             }
       if (nextDraft) {
         pickedAtFence.set(nextDraft, { watermark: pickWatermark, providerFence: switchFence })

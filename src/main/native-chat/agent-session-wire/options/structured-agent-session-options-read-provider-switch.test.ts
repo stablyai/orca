@@ -63,14 +63,8 @@ const IDLE_STATE = { ...IDLE, owesWork: false, pendingPromptIds: [] }
 const live = (record: AgentSessionConversationView, provider: string) => {
   const session = { params: { location: record.location, provider } }
   const r0 = { lastActivityAt: 100, state: IDLE_STATE, stopping: false, childWork: {} }
-  return structuredAgentSessionStatusSummary({
-    sessionId: SESSION,
-    session,
-    record,
-    ...r0,
-    namingFailure: undefined,
-    now: () => 100
-  })
+  const args = { sessionId: SESSION, session, record, ...r0, namingFailure: undefined }
+  return structuredAgentSessionStatusSummary({ ...args, now: () => 100 })
 }
 
 describe('options read and status switch-fence tagging', () => {
@@ -84,25 +78,22 @@ describe('options read and status switch-fence tagging', () => {
     const onCtx = () => void (record = view('claude', 3))
     await expect(readOptionsWith(() => record, onCtx)()).rejects.toThrow()
 
-    const base = view('claude')
+    const [base, rt] = [view('claude'), view('claude', 7)]
     const liveBase = live(base, 'claude')
     expect(liveBase).toMatchObject({ agent: 'claude', providerSwitchedAtFence: 0 })
-    const liveCodex = live(view('codex', 5), 'claude')
-    expect(liveCodex).toMatchObject({ agent: 'codex', providerSwitchedAtFence: 5 })
-    const savedBase = savedStructuredAgentSessionStatus(base)
-    const savedRT = savedStructuredAgentSessionStatus(view('claude', 7))
-    const eq = structuredStatusSummariesEqual(savedBase, savedRT)
-    expect([savedBase.providerSwitchedAtFence, savedRT.providerSwitchedAtFence, eq]).toEqual([
-      0,
-      7,
-      false
-    ])
+    expect(live(view('codex', 5), 'claude')).toMatchObject({
+      agent: 'codex',
+      providerSwitchedAtFence: 5
+    })
+    const [sb, sr] = [
+      savedStructuredAgentSessionStatus(base),
+      savedStructuredAgentSessionStatus(rt)
+    ]
+    const eq = structuredStatusSummariesEqual(sb, sr)
+    expect([sb.providerSwitchedAtFence, sr.providerSwitchedAtFence, eq]).toEqual([0, 7, false])
 
-    const perm = {
-      permissionMode: 'accept-edits' as const,
-      launchPermissionMode: 'accept-edits' as const,
-      runningPermissionMode: 'accept-edits' as const
-    }
+    const ae = 'accept-edits' as const
+    const perm = { permissionMode: ae, launchPermissionMode: ae, runningPermissionMode: ae }
     const own = { hostExecutionOwned: true as const, hostExecutionPhase: 'ready' as const }
     const retained = { ...liveBase, ...own, ...perm }
     const deps = (r: AgentSessionConversationView) =>
@@ -115,15 +106,9 @@ describe('options read and status switch-fence tagging', () => {
     expect([r0, r1]).toEqual([null, null])
     const pubs = [{ summary: retained, firstInputSubmissionKey: null }]
     expect(retainedStructuredStatusSummaries(pubs, codex4)).toEqual([retained])
-    const rn = renamedStructuredStatusSummary(
-      retained,
-      deps({ ...base, conversationName: 'Renamed' }),
-      SESSION
-    )
-    expect(rn).toMatchObject({
-      agent: 'claude',
-      providerSwitchedAtFence: 0,
-      conversationName: 'Renamed'
-    })
+    const named = deps({ ...base, conversationName: 'Renamed' })
+    const rn = renamedStructuredStatusSummary(retained, named, SESSION)
+    const expRn = { agent: 'claude', providerSwitchedAtFence: 0, conversationName: 'Renamed' }
+    expect(rn).toMatchObject(expRn)
   })
 })

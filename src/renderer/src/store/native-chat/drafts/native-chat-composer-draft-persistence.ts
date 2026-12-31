@@ -1,8 +1,6 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { canonicalExecutionHostId } from '#shared/execution-host/execution-host'
-import { structuredTargetSelectionsEqual } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import * as launches from './native-chat-launch-draft-checkpoint'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
@@ -19,7 +17,6 @@ import {
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
-  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
@@ -262,30 +259,6 @@ export function deleteLoadingNativeChatComposerDraftsWhere(
   }
 }
 
-const effectiveTargetHost = (d: StoredNativeChatComposerDraft): string | undefined => {
-  const legacy = d.owner?.executionHostId
-  const host = d.targetSelection?.pickedOnHost ?? (legacy?.startsWith('ssh:') ? undefined : legacy)
-  return host ? (canonicalExecutionHostId(host) ?? host) : undefined
-}
-
-function preserveAdoptedTargetSelection(
-  before: DraftRecord | undefined,
-  next: StoredNativeChatComposerDraft
-): StoredNativeChatComposerDraft {
-  const [prev, adopted] = [before?.targetSelection, next.targetSelection]
-  const same =
-    before &&
-    prev &&
-    adopted &&
-    prev !== adopted &&
-    structuredTargetSelectionsEqual(prev, adopted) &&
-    prev.modelLabel === adopted.modelLabel &&
-    prev.pickedFromAgent === adopted.pickedFromAgent &&
-    Boolean(prev.pickedOnHost) === Boolean(adopted.pickedOnHost) &&
-    effectiveTargetHost(before) === effectiveTargetHost(next)
-  return same ? { ...next, targetSelection: prev } : next
-}
-
 // Adopt another window’s write only while this window has no unsaved local change.
 function adoptForeignChange(message: unknown): void {
   const scopeKey =
@@ -301,9 +274,8 @@ function adoptForeignChange(message: unknown): void {
       if (hasLocalChange(scopeKey) || (isNativeChatSetupDraft(scopeKey) && value != null)) {
         return
       }
-      const parsed = parseStoredNativeChatComposerDraft(value)
+      const draft = parseStoredNativeChatComposerDraft(value)
       const before = records.get(scopeKey)
-      const draft = parsed ? preserveAdoptedTargetSelection(before, parsed) : null
       reconcileRestoredImageChecks(scopeKey, draft?.images ?? [], before?.images ?? [])
       installNativeChatDraftRecord(scopeKey, draft ?? undefined)
       notifyScope(scopeKey)
