@@ -1,14 +1,17 @@
-import { useMemo, useSyncExternalStore } from 'react'
+import { lazy, Suspense, useMemo, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/page-geometry/bridge-safe-area-insets'
+import { useHomePanes } from '../src/layout/use-home-panes.web'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { SideSafeArea } from '../src/layout/side-safe-area'
 import { isAppPagePathname } from '../src/mobile-web-shell/page-storage/page-storage-keys'
 import { usePageBridgeClient } from '../src/transport/connection/client-context.web'
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { isOverlayPageRoute } from '../src/new-workspace/overlay-page-route'
+
+const HomePanes = lazy(async () => ({ default: (await import('./index.web')).HomePanes }))
 
 // Provide shell insets below ExpoRoot (WebView CSS env insets are zero); pad only sides to avoid DefaultNavigator’s duplicate all-edge SafeAreaView.
 export default function PageRootLayout() {
@@ -20,6 +23,7 @@ export default function PageRootLayout() {
   )
   const { width, height } = useWindowDimensions()
   const pathname = usePathname()
+  const panes = useHomePanes()
   const transparent = isOverlayPageRoute(pathname)
   const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height])
   return (
@@ -34,7 +38,15 @@ export default function PageRootLayout() {
         >
           <SideRailProvider>
             <SideSafeArea>
-              <Slot />
+              {panes ? (
+                <Suspense fallback={null}>
+                  <HomePanes>
+                    <Slot />
+                  </HomePanes>
+                </Suspense>
+              ) : (
+                <Slot />
+              )}
             </SideSafeArea>
           </SideRailProvider>
         </View>

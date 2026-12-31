@@ -1,4 +1,6 @@
+import { useContext } from 'react'
 import { useWindowDimensions } from 'react-native'
+import { PaneWidthContext } from './pane-size'
 import {
   getResponsiveLayoutMetrics,
   type ResponsiveLayoutMetrics
@@ -8,5 +10,6 @@ export type ResponsiveLayout = ResponsiveLayoutMetrics
 
 export function useResponsiveLayout(): ResponsiveLayout {
   const { width, height } = useWindowDimensions()
-  return getResponsiveLayoutMetrics(width, height)
+  const pane = useContext(PaneWidthContext)
+  return getResponsiveLayoutMetrics(pane ?? width, height)
 }
