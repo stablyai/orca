@@ -159,6 +159,13 @@ export function dropMobileNativeChatDrafts(scope: string): boolean {
   return [messages.delete(scope), inBox.delete(scope)].includes(true)
 }
 
+/** Whether anything is typed in a chat and not sent: its own message, or an answer, in the box or not. */
+export function hasTypedMobileNativeChatText(scope: string): boolean {
+  return [messages.get(scope), ...(answers.get(scope)?.values() ?? [])].some((draft) =>
+    /\S/.test(typedMobileNativeChatDraft(draft)?.text ?? '')
+  )
+}
+
 /** The draft unless it is prefilled words nobody touched. */
 export function typedMobileNativeChatDraft(
   draft?: MobileNativeChatDraft

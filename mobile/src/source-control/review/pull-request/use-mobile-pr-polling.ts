@@ -136,7 +136,8 @@ export function useMobilePrPolling({
     }, [])
   )
   const pr = state.kind === 'ready' ? state.data.pr : null
-  const running = live !== false && focused && connected && pr !== null && queries !== null
+  const watching = live !== false && focused && connected
+  const running = watching && pr !== null && queries !== null
   const host = queries?.host ?? NO_HOST
   const target = queries?.target ?? NO_TARGET
 
@@ -172,8 +173,9 @@ export function useMobilePrPolling({
         ? Math.max(REVALIDATION_RETRY_FLOOR_MS, review.retryAfterMs)
         : refetchInterval
   })
+  // On from the start: turned on after a failed first read, it would ask again at once.
   const checksRead = useHostQuery(prChecksQuery, host, target, queries?.checksInput ?? NO_CHECKS, {
-    enabled: running && !isGitLab && queries?.checksInput != null,
+    enabled: watching && queries?.checksInput != null,
     refetchInterval
   })
   // Poll GitLab's lightweight checks query (skips diffs/approvals/reviewers); pause while the superset details query is fetching.

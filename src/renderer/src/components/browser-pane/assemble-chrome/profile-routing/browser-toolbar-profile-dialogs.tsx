@@ -12,7 +12,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
-type BrowserToolbarProfileDialogsProps = {
+export type BrowserToolbarProfileDialogsProps = {
   pendingSwitchProfileId: string | null | undefined
   onPendingSwitchChange: (open: boolean) => void
   onConfirmSwitch: () => void

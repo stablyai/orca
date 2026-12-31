@@ -194,6 +194,7 @@ async function connectWithPrompts(
         },
         markCachedPasswordRefused: () => {},
         isKeyboardInteractiveCancelled: () => false,
+        isLastQuestionDeclined: () => false,
         isCurrentAttempt: () => true,
         connect,
         respawnProxy: () => {},

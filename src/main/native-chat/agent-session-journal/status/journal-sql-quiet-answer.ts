@@ -25,7 +25,7 @@ import {
   type TaskTeardownSuffix
 } from '#shared/agent-session/requests/turn-reply-task-teardown'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
-import { isJournalSqlNoWorkWakeTurn } from './journal-sql-wake-turn'
+import { isJournalSqlSkippedWakeTurn } from './journal-sql-wake-turn'
 import {
   compareJournalStatusPositions,
   type JournalStatusItem,
@@ -343,7 +343,7 @@ export function readJournalSqlQuietReplyEndedAt(
       quietTurnItemIds.has(item.itemId) &&
       turn !== null &&
       readAgentJournalTurnOutcome(turn) === 'success'
-    if (!quiet && !commands.has(item.itemId) && !isJournalSqlNoWorkWakeTurn(state.scope, item)) {
+    if (!quiet && !commands.has(item.itemId) && !isJournalSqlSkippedWakeTurn(state.scope, item)) {
       return undefined
     }
   }
