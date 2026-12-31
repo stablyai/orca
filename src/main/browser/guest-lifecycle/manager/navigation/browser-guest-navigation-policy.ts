@@ -126,14 +126,9 @@ export class BrowserGuestNavigationPolicy {
         return
       }
       if (errorCode === -3) {
-        // An abort must restore the error hidden when navigation started.
-        if (this.deps.loadErrors.restoreHidden(guest.id)) {
-          this.deps.notices.guestChanged(guest.id)
-        }
         return
       }
       this.deps.rowState.forgetHttpStatus(guest.id)
-      this.deps.loadErrors.dropHidden(guest.id)
       this.deps.loadErrors.report(
         guest.id,
         errorCode,
@@ -257,6 +252,14 @@ export class BrowserGuestNavigationPolicy {
       }
     }
 
+    // Stop, a download and an answer without a page (204) end a load that never commits or fails.
+    const didStopLoadingHandler = (): void => {
+      if (this.deps.loadErrors.restoreHidden(guest.id)) {
+        this.deps.notices.guestChanged(guest.id)
+      }
+      offscreenStateChangedHandler()
+    }
+
     // Subframe commits and failures (an error page is a failure, not a commit) settle that frame.
     const subframeSettled = (...args: unknown[]): void => {
       const [isMainFrame, processId, routingId] = args.slice(-3)
@@ -283,7 +286,7 @@ export class BrowserGuestNavigationPolicy {
     bind('page-favicon-updated', faviconUpdatedHandler)
     bind('page-title-updated', offscreenStateChangedHandler)
     bind('did-start-loading', offscreenStateChangedHandler)
-    bind('did-stop-loading', offscreenStateChangedHandler)
+    bind('did-stop-loading', didStopLoadingHandler)
     bind('did-frame-navigate', subframeSettled)
     bind('did-fail-provisional-load', subframeSettled)
     bind('ipc-message', subframeUnloaded)
