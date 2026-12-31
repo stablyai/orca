@@ -82,6 +82,41 @@ async function claudeWithMail(composer = claudeComposer, launchAgent: TuiAgent =
   }
 }
 
+it('drops an unused screen before the next process prints ahead of its reply', async () => {
+  const db = createDatabase('orca-mail-reattach-')
+  try {
+    const { runtime } = await createRuntime(db, { headless: true, launchAgent: 'claude' })
+    const { ptyHost, screens, ingestion } = runtime.parts
+    ptyHost.setPtyController({
+      ...ptyHost.ptyController!,
+      attach: async (id) => {
+        screens.headlessSeeds.noteAttachScreen(id, {
+          data: 'old draft',
+          cols: 80,
+          rows: 24,
+          connection: 1
+        })
+        return false
+      }
+    })
+    ptyHost.mainDaemonAttachments.forget(PTY_ID)
+    ptyHost.mainDaemonAttachments.ensure(PTY_ID)
+    expect(await ptyHost.mainDaemonAttachments.pending(PTY_ID)).toBe(false)
+    ingestion.onPtyData(PTY_ID, 'new', 1)
+    screens.synchronizePtyOutputSequenceFromProvider(
+      PTY_ID,
+      { generation: 'reset', value: 0, connection: 2 },
+      0
+    )
+    await screens.headlessTerminals.get(PTY_ID)!.writeChain
+    expect(
+      screens.terminalScreens.caughtUpModel(PTY_ID)?.emulator.getVisibleLines()[0].trimEnd()
+    ).toBe('new')
+  } finally {
+    db.close()
+  }
+})
+
 it('keeps mail out of an unsent draft when the first output after restart announces idle', async () => {
   vi.useFakeTimers()
   const db = createDatabase('orca-mail-restart-')

@@ -59,7 +59,7 @@ export function createHeadlessScreenReads(
       getModel,
       prefersProvider,
       pendingAttach: (ptyId) => ptyHost.mainDaemonAttachments.pending(ptyId),
-      isHydrating: (ptyId) => state.hydration.get(ptyId) === 'pending',
+      isHydrating: state.isHydrating,
       getOutputSequence,
       getLifecycleGeneration,
       isMailGuardTarget: (ptyId) => agents().antigravityMailGuard.isTarget(ptyId)

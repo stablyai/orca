@@ -60,6 +60,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
       live: this.headlessTerminals,
       providerPreferred: this.providerSnapshotPreferredPtys,
       prefersProvider: (ptyId: string) => this.prefersProviderSnapshot(ptyId),
+      isHydrating: (ptyId: string) => this.isHydrating(ptyId),
       hydration: this.headlessHydrationState
     }
     const models = createHeadlessScreenModels(deps, state)
@@ -102,9 +103,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
   }
 
   isHydrating(ptyId: string): boolean {
+    const model = this.headlessTerminals.get(ptyId)
     return (
       this.headlessHydrationState.get(ptyId) === 'pending' ||
-      (!this.headlessTerminals.has(ptyId) &&
+      (!!model && model.outputSequence < (model.attachment?.through ?? 0)) ||
+      ((!model || this.prefersProviderSnapshot(ptyId)) &&
         !!this.deps.ptyHost.mainDaemonAttachments.pending(ptyId))
     )
   }
@@ -124,7 +127,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
 
   synchronizePtyOutputSequenceFromProvider(
     ptyId: string,
-    providerSequence: { value: number; generation: 'continued' | 'reset'; connection?: number },
+    providerSequence: AttachProviderSequence,
     runtimeSequenceAtSpawnStart?: number
   ): number {
     const { output, pruning } = this.deps
@@ -138,10 +141,12 @@ export class HeadlessScreensPart implements HeadlessScreens {
       return output.getPtyOutputSequence(ptyId)
     }
     const headless = this.headlessTerminals.get(ptyId)
-    const sameStream =
-      providerSequence.connection !== undefined &&
-      headless?.attachedConnection === providerSequence.connection
-    if (synchronized.snapshotMayCoverMissingState && !sameStream) {
+    this.headlessSeeds.startFromAttachScreen(ptyId)
+    const attachment = this.headlessTerminals.get(ptyId)?.attachment
+    const { connection } = providerSequence
+    if (connection !== undefined && attachment?.connection === connection) {
+      attachment.through = output.outputSequences.resolveSnapshot(ptyId, providerSequence)
+    } else if (synchronized.snapshotMayCoverMissingState) {
       // Why: bytes can cross the control and stream sockets around attach, so the model may be partial
       // until a full renderer or provider snapshot is available.
       this.providerSnapshotPreferredPtys.add(ptyId)

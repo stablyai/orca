@@ -19,7 +19,7 @@ type HeadlessTerminalSeedsHost = {
 
 /** Fills a new headless model with the history a daemon or a mounted renderer still holds. */
 export class HeadlessTerminalSeeds {
-  private readonly attachScreens = new Map<string, PtyAttachScreen>()
+  readonly attachScreens = new Map<string, PtyAttachScreen>()
 
   constructor(
     private readonly host: HeadlessTerminalSeedsHost,
@@ -27,20 +27,23 @@ export class HeadlessTerminalSeeds {
     private readonly retention: HeadlessTerminalRetention
   ) {}
 
-  noteAttachScreen(ptyId: string, screen: PtyAttachScreen): void {
-    if (!this.models.live.has(ptyId)) {
-      this.attachScreens.set(ptyId, screen)
+  noteAttachScreen(ptyId: string, screen: PtyAttachScreen | null): void {
+    if (this.models.live.has(ptyId)) {
+      return
     }
-  }
-
-  forgetAttachScreen(ptyId: string): void {
-    this.attachScreens.delete(ptyId)
+    if (screen) {
+      this.attachScreens.set(ptyId, screen)
+    } else {
+      this.host.providerPreferred.add(ptyId)
+    }
   }
 
   // A later history overlay can include the very bytes we are about to write.
   startFromAttachScreen(ptyId: string): void {
-    if (this.attachScreens.has(ptyId)) {
-      this.seed(ptyId, '')
+    const screen = this.attachScreens.get(ptyId)
+    if (screen) {
+      this.attachScreens.delete(ptyId)
+      this.seed(ptyId, screen)
     }
   }
 
@@ -139,17 +142,11 @@ export class HeadlessTerminalSeeds {
   // Adopted daemon sessions need retained-history hydration after relaunch or the empty headless model hides history from mobile.
   seed(
     ptyId: string,
-    data: string,
+    input: string | PtyAttachScreen,
     size?: { cols: number; rows: number },
     metadata: HeadlessSeedMetadata = {}
   ): void {
-    const attached = this.attachScreens.get(ptyId)
-    if (attached) {
-      this.attachScreens.delete(ptyId)
-      data = attached.data
-      size = attached
-      metadata = attached
-    } else if (!data) {
+    if (!input) {
       return
     }
     const existing = this.models.live.get(ptyId)
@@ -161,11 +158,14 @@ export class HeadlessTerminalSeeds {
       }
       return
     }
-    const dims = size ?? this.models.sizeOf(ptyId)
+    const attached = typeof input === 'string' ? undefined : input
+    const data = typeof input === 'string' ? input : input.data
+    const dims = attached ?? size ?? this.models.sizeOf(ptyId)
     const state = this.models.create(ptyId, dims)
     const seededSequence = this.host.getOutputSequence(ptyId)
     if (attached) {
-      state.attachedConnection = attached.connection
+      metadata = attached
+      state.attachment = { connection: attached.connection }
       this.host.hydration.set(ptyId, 'pending')
     }
     this.models.live.set(ptyId, state)

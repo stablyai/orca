@@ -88,7 +88,7 @@ export class DaemonPtySpawnRequest {
       historySeed: string | undefined,
       historySeedTransferId: string | undefined
     ): Promise<CreateOrAttachReply> => {
-      const { opts } = context
+      const { opts, sessionId } = context
       if (isHostStoppingOrShuttingDown()) {
         throw new Error('Terminal startup canceled during shutdown')
       }
@@ -151,17 +151,13 @@ export class DaemonPtySpawnRequest {
               opts.signal
             )
           : this.parts.client.request<CreateOrAttachResult>('createOrAttach', payload)
-      const created = await this.parts.focusTracker.trackCreateOrAttach(
-        context.sessionId,
+      const { routing, focusTracker } = this.parts
+      const claim = !!opts.agentSessionEnsure
+      const created = await focusTracker.trackCreateOrAttach(
+        sessionId,
         opts.isNewSession || context.minted
           ? request
-          : () =>
-              this.parts.routing.screenFirst(
-                context.sessionId,
-                answeringConnection,
-                request,
-                !!opts.agentSessionEnsure
-              )
+          : () => routing.screenFirst(sessionId, answeringConnection, request, claim)
       )
       return { ...created, answeringConnection }
     }

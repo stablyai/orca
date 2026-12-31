@@ -1,3 +1,4 @@
+import type { PtyAttachScreen } from '../../../providers/pty/events'
 import type { DaemonCreateOrAttachResult } from '../../protocol/daemon-create-or-attach-result'
 import { STREAM_INGEST_TURN_BYTES } from '../../transport/framing/daemon-stream-ingest-turn-bound'
 import { STREAM_ENTRY_OVERHEAD_BYTES } from '../../transport/stream/daemon-stream-entry-accounting'
@@ -45,20 +46,14 @@ export class DaemonPtyEventRouting {
     }
     const queue = { events: new Array<DaemonEvent>(), bytes: 0 }
     this.held.set(id, queue)
+    let screen
     try {
       const reply = await request()
-      const screen = daemonAttachScreen(id, reply, connection, claimRequested)
-      if (screen && this.held.get(id) === queue) {
-        try {
-          this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen })
-        } catch (error) {
-          console.warn('[daemon] Attach screen listener failed:', id, error)
-        }
-      }
+      screen = daemonAttachScreen(id, reply, connection, claimRequested)
       return reply
     } finally {
       if (this.held.get(id) === queue) {
-        this.release(id, queue.events)
+        this.release(id, queue.events, screen)
       }
     }
   }
@@ -67,11 +62,15 @@ export class DaemonPtyEventRouting {
     this.held.forEach((queue, id) => this.release(id, queue.events))
   }
 
-  private release(id: string, events: DaemonEvent[]): void {
+  private release(id: string, events: DaemonEvent[], screen?: PtyAttachScreen | null): void {
     this.held.delete(id)
-    for (const event of events) {
+    for (const event of screen === undefined ? events : [screen, ...events]) {
       try {
-        this.dispatch(event)
+        if (event && 'event' in event) {
+          this.dispatch(event)
+        } else {
+          this.parts.events.emitBackgroundStreamEvent({ kind: 'attachScreen', id, screen: event })
+        }
       } catch (error) {
         console.warn('[daemon] Held terminal event failed:', id, error)
       }
@@ -93,7 +92,7 @@ export class DaemonPtyEventRouting {
         queue.events.push(event)
         return
       }
-      this.release(event.sessionId, queue.events)
+      this.release(event.sessionId, queue.events, event.event === 'exit' ? undefined : null)
     }
     this.dispatch(event)
   }

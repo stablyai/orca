@@ -91,7 +91,7 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     this.chunkTails.noteGap(ptyId)
     output.forgetScanState(ptyId)
     records.terminalCwds.dropPartialReport(ptyId)
-    screens.headlessSeeds.forgetAttachScreen(ptyId)
+    screens.headlessSeeds.attachScreens.delete(ptyId)
     screens.headlessRetention.dispose(ptyId)
     // The gap may hold the program's end, and the fresh parser no longer knows its records.
     const entry = output.titleTrackers.get(ptyId)

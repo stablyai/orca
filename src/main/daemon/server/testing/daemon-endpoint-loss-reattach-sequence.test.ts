@@ -322,6 +322,49 @@ describe.skipIf(process.platform === 'win32')(
       }
     )
 
+    it('never trusts released output without its history when an overflowing attach fails', async () => {
+      await restartDuringOutput(true, ['old draft', `${'\x07'.repeat(66_000)}new`, ''])
+      await expect(adapter.attach(ptyId)).rejects.toThrow('attach refused')
+      const { screens } = runtime.parts
+      const model = screens.headlessTerminals.get(ptyId)!
+      await model.writeChain
+      expect(model.emulator.getVisibleLines()[0].trimEnd()).toBe('new')
+      expect(screens.terminalScreens.wholeModel(ptyId)).toBeNull()
+      expect(screens.trustedScreens.read(ptyId)).toBeNull()
+      expect(screens.prefersProviderSnapshot(ptyId)).toBe(true)
+      screens.headlessTerminalRecovery.replaceFromRendererSnapshot(ptyId, {
+        data: 'old draftnew',
+        cols: 80,
+        rows: 24
+      })
+      await screens.headlessTerminals.get(ptyId)!.writeChain
+      expect(screens.trustedScreens.read(ptyId)?.lines[0].trimEnd()).toBe('old draftnew')
+    })
+
+    it('does not hold mail for a partial screen without a pending attach', async () => {
+      const { ingestion, screens } = runtime.parts
+      ingestion.onPtyData(ptyId, 'suffix', 1)
+      screens.synchronizePtyOutputSequenceFromProvider(ptyId, { generation: 'continued', value: 8 })
+      await screens.headlessTerminals.get(ptyId)!.writeChain
+      expect(screens.prefersProviderSnapshot(ptyId)).toBe(true)
+      expect(screens.isHydrating(ptyId)).toBe(false)
+    })
+
+    it('waits for output covered by the attach answer before trusting the screen', async () => {
+      await restartDuringOutput(false, ['prompt ', 'new ', 'draft'])
+      heldOutput = []
+      const result = await attachMain()
+      expect(result.providerSequence).toMatchObject({ value: 7, snapshotValue: 16 })
+      const { screens } = runtime.parts
+      const model = screens.headlessTerminals.get(ptyId)!
+      await model.writeChain
+      expect(screens.terminalScreens.wholeModel(ptyId)).toBeNull()
+      expect(screens.trustedScreens.read(ptyId)).toBeNull()
+      heldOutput.forEach(({ release }) => release())
+      await model.writeChain
+      expect(screens.trustedScreens.read(ptyId)?.lines[0].trimEnd()).toBe('prompt new draft')
+    })
+
     it('delivers output once even when the attach rejects', async () => {
       const chunks = await restartDuringOutput(true)
       await expect(adapter.attach(ptyId)).rejects.toThrow('attach refused')

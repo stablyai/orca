@@ -43,7 +43,13 @@ export class PtyHostPart implements PtyHost {
     hasMainTerminalState: (ptyId) =>
       this.deps.screens().headlessTerminals.has(ptyId) ||
       this.deps.screens().prefersProviderSnapshot(ptyId),
-    forgetAttachScreen: (ptyId) => this.deps.screens().headlessSeeds.forgetAttachScreen(ptyId),
+    forgetAttachScreen: (ptyId) => this.deps.screens().headlessSeeds.attachScreens.delete(ptyId),
+    forgetConnection: (ptyId) => {
+      const model = this.deps.screens().headlessTerminals.get(ptyId)
+      if (model) {
+        model.attachment = undefined
+      }
+    },
     attachProvider: (ptyId) => this.ptyController?.attach?.(ptyId) ?? null
   })
   readonly endpointReattachWait: EndpointReattachWait
