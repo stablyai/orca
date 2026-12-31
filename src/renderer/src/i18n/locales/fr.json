@@ -32082,6 +32082,7 @@
       "earlierRunQueued": "Une exécution planifiée précédente attendait encore de démarrer, Orca a donc ignoré celle-ci.",
       "mailSenderNotConfirmed": "Un nouvel e-mail correspondait à cette règle, mais Orca n'a pas pu confirmer son expéditeur à partir des vérifications de Gmail, il a donc été ignoré.",
       "chatMoveInProgress": "Le déplacement de cette discussion est en cours. Aucun message n’a été envoyé.",
+      "gitIndexLocked": "Le fichier index.lock de Git bloque cet espace de travail, Orca a donc ignoré cette exécution. Attendez que Git ait terminé. Si aucune commande Git n’est en cours ici, supprimez le fichier et réessayez. Pour le trouver, exécutez ceci dans l’espace de travail : git rev-parse --git-path index.lock",
       "sessionBusy": "Session occupée",
       "precheckDidNotExit": "La vérification préalable ne s'est pas terminée en {{seconds}} s.",
       "newWorkspaceDidNotStart": "Le nouvel espace de travail et son agent n'ont pas démarré en {{seconds}} s.",
@@ -35991,6 +35992,7 @@
         "slackRefusedReason": "Slack a refusé de configurer l’app : {{reason}}",
         "unknownBot": "Orca Cloud n’a pas encore vu ce bot. Réessayez dans une minute.",
         "wrongWorkspace": "L’app Slack de ce bot se trouve dans un autre espace de travail. Retirez-la d’abord de Slack.",
+        "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
@@ -36276,12 +36278,6 @@
       "homeTitle": "Home",
       "teammateHomeDetail": "Accueil : votre chat principal avec cet agent. Vos demandes et ses réponses arrivent ici.",
       "personHomeDetail": "Accueil de {{name}} : son chat principal avec cet agent."
-    },
-    "lookAroundEvery": {
-      "every4h": "Toutes les 4 heures, de 8 h à 20 h",
-      "every2h": "Toutes les 2 heures, de 8 h à 20 h",
-      "twiceDaily": "Deux fois par jour, à 8 h et à 13 h",
-      "mornings": "Chaque matin à 8 h"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
