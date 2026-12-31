@@ -162,13 +162,17 @@ try {
   )
   const { frames, end } = await page.evaluate(watchLiveLine, Number(maxSeconds) * 1000)
   const first = frames.findIndex(({ rows }) => rows.length > 0)
-  const stop = frames.findIndex(({ rows }, index) => index > first && rows.length === 0)
-  const live = frames.slice(first, stop === -1 ? undefined : stop)
+  if (first === -1) {
+    throw new Error(`No live line appeared in "${scenario}".`)
+  }
+  // Prose between two runs hides the line for a while, so only the empty end is left out.
+  const stop = frames.findLastIndex(({ rows }) => rows.length > 0) + 1
+  const live = frames.slice(first, stop)
   for (const { t, rows } of live) {
     const line = rows.map(({ parts }) => parts.map(({ text }) => text.trim()).join(' | '))
     console.log((t / 1000).toFixed(2).padStart(6), line.join('  //  '))
   }
-  const score = scoreFrames(live, stop === -1 ? end : frames[stop].t)
+  const score = scoreFrames(live, frames[stop]?.t ?? end)
   console.log(
     Object.entries(score)
       .map(([name, value]) => `${name} ${Number(value.toFixed(1))}`)
