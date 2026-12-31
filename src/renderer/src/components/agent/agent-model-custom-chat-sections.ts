@@ -5,6 +5,8 @@ import type {
 } from './AgentModelPickerSection'
 import { choiceMatches, type AgentPickerChoice } from './agent-picker-search-rows'
 import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
+import { splitAgentPickerGroupModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
+import { AGENT_PICKER_SEARCH_LIMIT } from '#shared/agent-launch/picker/agent-launch-picker-search'
 
 /** Custom ACP chat choices have no launch-profile entries, so they are split from other choices. */
 export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
@@ -21,25 +23,38 @@ export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
 }
 
 /** Model rows for custom ACP chat choices, placed near the top of the home list and at search end. */
-export function customChatSections(
-  baseSections: readonly Section[],
-  customChoices: readonly AgentPickerChoice[],
-  searching: boolean,
-  search: string | null,
-  onClose: () => void,
+export function customChatSections({
+  baseSections,
+  customChoices,
+  search,
+  expanded,
+  onToggle,
+  onClose,
+  t
+}: {
+  baseSections: readonly Section[]
+  customChoices: readonly AgentPickerChoice[]
+  search: string
+  expanded: ReadonlySet<string>
+  onToggle: (group: string, firstNew?: string) => void
+  onClose: () => void
   t: Translate
-): Section[] {
-  const query = search?.trim().toLowerCase()
+}): Section[] {
+  const query = search.trim().toLowerCase()
   const words = query ? query.split(/\s+/) : []
   const sections: Section[] = []
+  let listed = 0
   for (const choice of customChoices) {
     const chat = choice.customChat
+    // Search results have no rail.
+    const jumps = query ? undefined : [{ key: choice.id, label: choice.label, icon: [choice] }]
     if (!chat) {
-      if (search && !choiceMatches(choice, search)) {
+      if (query && !choiceMatches(choice, search)) {
         continue
       }
       sections.push({
         key: choice.id,
+        jumps,
         rows: [
           {
             key: choice.id,
@@ -54,17 +69,23 @@ export function customChatSections(
           }
         ]
       })
+      listed += 1
       continue
     }
-    const agentMatch = !search || choiceMatches(choice, search)
+    const agentMatch = !query || choiceMatches(choice, search)
     const modelText = (model: AgentPickerModel): string =>
       `${model.label} ${model.id} ${choice.label} ${chat.agent} ${model.description ?? ''}`.toLowerCase()
-    const models = agentMatch
-      ? chat.models
-      : chat.models.filter((model) => words.every((word) => modelText(model).includes(word)))
-    if (!agentMatch && models.length === 0) {
-      continue
-    }
+    const open = expanded.has(choice.id)
+    const { top, more } = query
+      ? {
+          top: (agentMatch
+            ? chat.models
+            : chat.models.filter((model) => words.every((word) => modelText(model).includes(word)))
+          ).slice(0, Math.max(0, AGENT_PICKER_SEARCH_LIMIT - listed - (agentMatch ? 1 : 0))),
+          more: []
+        }
+      : splitAgentPickerGroupModels(chat.models, choice.checked ? chat.model : undefined)
+    const modelKey = (model: AgentPickerModel): string => `${choice.id}\u0000${model.id}`
     const rows: Row[] = []
     if (agentMatch) {
       rows.push({
@@ -79,9 +100,9 @@ export function customChatSections(
         }
       })
     }
-    for (const model of models) {
+    for (const model of open ? [...top, ...more] : top) {
       rows.push({
-        key: `${choice.id}\u0000${model.id}`,
+        key: modelKey(model),
         icon: choice.icon,
         label: model.label,
         detail: model.description,
@@ -93,11 +114,26 @@ export function customChatSections(
         }
       })
     }
+    if (!open && more.length > 0) {
+      rows.push({
+        key: `more:${choice.id}`,
+        label: t('agentPicker.countMore', '{{count}} more', { count: more.length }),
+        toggles: 'closed',
+        onSelect: () => onToggle(choice.id, modelKey(more[0]))
+      })
+    }
     if (rows.length > 0) {
-      sections.push({ key: choice.id, title: choice.label, rows })
+      sections.push({
+        key: choice.id,
+        title: choice.label,
+        rows,
+        jumps,
+        onFold: open && more.length > 0 ? () => onToggle(choice.id) : undefined
+      })
+      listed += rows.length
     }
   }
-  if (searching) {
+  if (query) {
     return [...baseSections, ...sections]
   }
   return baseSections.length > 0

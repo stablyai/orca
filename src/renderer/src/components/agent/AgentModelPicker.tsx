@@ -215,7 +215,15 @@ export function AgentModelPicker({
           t
         })
       : []
-  const sections = customChatSections(baseSections, customChoices, searching, query, onClose, t)
+  const sections = customChatSections({
+    baseSections,
+    customChoices,
+    search: query,
+    expanded,
+    onToggle: toggle,
+    onClose,
+    t
+  })
   const rows = sections.flatMap((section) => section.rows)
   const highlight = usePickerHighlight(
     rows.flatMap((row) => (row.disabled ? [] : [row.key])),
