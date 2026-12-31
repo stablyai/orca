@@ -440,7 +440,6 @@ export function MobileNativeChatView({
           >
             <MobileNativeChatScrollRootsBoundary
               {...{ rowKeys, layoutKey, roots: disclosures.roots }}
-              runPlacements={rowKeys.runPlacements}
             >
               <MobileWorkerApprovalReceiptsContext value={workerReceipts}>
                 <MobileNativeChatChangedFilesCardContext value={drawsChangedFilesCard}>
