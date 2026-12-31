@@ -5209,7 +5209,7 @@
         "gitlabViewIssues": "议题",
         "gitlabViewMrs": "MR",
         "gitlabInvolvementEveryone": "所有人",
-        "gitlabInvolvementReviewing": "审阅中",
+        "gitlabInvolvementReviewing": "评审中",
         "gitlabViewTodos": "我的待办",
         "startWorkspaceFromMr": "从 MR {{number}} 启动工作区",
         "startWorkspaceFromIssue": "从议题 {{number}} 启动工作区",
@@ -22866,8 +22866,8 @@
         },
         "plan": {
           "file": "计划文件",
-          "reviewTitle": "审阅建议的计划",
-          "refineHint": "优化计划会关闭审阅，以便你发送要更改的内容",
+          "reviewTitle": "评审建议的计划",
+          "refineHint": "优化计划会关闭评审，以便你发送要更改的内容",
           "approve": "批准计划",
           "keepPlanning": "继续规划"
         },
@@ -31703,7 +31703,7 @@
       },
       "review": {
         "title": "代码评审",
-        "lede": "审阅更改，留下有针对性的反馈，再发送给智能体"
+        "lede": "评审更改，留下有针对性的反馈，再发送给智能体"
       }
     },
     "steps": {

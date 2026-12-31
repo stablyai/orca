@@ -1734,7 +1734,7 @@
       "no": "否",
       "approvePlan": "批准计划",
       "keepPlanning": "继续规划",
-      "planReviewTitle": "审阅建议的计划",
+      "planReviewTitle": "评审建议的计划",
       "applyFileChangesTitle": "应用文件更改？",
       "writeAccess": "写入权限：{{value0}}",
       "runCommandTitle": "运行命令？",
@@ -3404,7 +3404,7 @@
       "nothingWasWaiting": "截至 {{time}}，没有等待你处理的事项",
       "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
-        "plan": "计划等待你审阅",
+        "plan": "计划等待你评审",
         "runProgram": "想运行 {{program}}",
         "runCommand": "想运行命令",
         "browser": "想使用浏览器",
