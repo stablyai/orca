@@ -182,7 +182,6 @@ const AccountReading = React.memo(function AccountReading({
         return (
           <UsageReadingTooltip
             key={label}
-            account
             read={() =>
               formatUsageReading(
                 limits,
