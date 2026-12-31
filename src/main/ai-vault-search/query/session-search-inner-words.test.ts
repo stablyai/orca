@@ -11,7 +11,7 @@ import { SessionSearchEngine } from './session-search-engine'
 type Message = [role: TranscriptMessageRole, text: string]
 
 /** Session ids count from 1 in the given order, each one day newer than the one before. */
-async function openIndexOf(sessions: readonly Message[][]) {
+async function openIndexOf(sessions: readonly Message[][], titles: readonly string[] = []) {
   const index = await openSessionSearchIndexFile('ss-inner-words')
   const store = new SessionSearchStore(index.path, (error) => {
     throw error
@@ -25,7 +25,12 @@ async function openIndexOf(sessions: readonly Message[][]) {
     for (const [role, text] of messages) {
       write?.add({ role, text, timestamp })
     }
-    const session = syntheticSession({ sessionId, filePath: path, updatedAt: timestamp })
+    const session = syntheticSession({
+      sessionId,
+      filePath: path,
+      updatedAt: timestamp,
+      ...(titles[at] !== undefined && { title: titles[at] })
+    })
     expect(write?.commit({ session, byteOffset: 50, incomplete: false })).toBe(true)
   })
   return {
@@ -36,6 +41,27 @@ async function openIndexOf(sessions: readonly Message[][]) {
     }
   }
 }
+
+it('finds title words after sound marks and preserves Unicode case matches across them', async () => {
+  const titles = ['apiーk', 'apiーK', 'apiｰK', 'サーバーAPI', 'ｻｰﾊﾞｰAPI']
+  const index = await openIndexOf(
+    titles.map(() => [['user', 'hello']]),
+    titles
+  )
+  try {
+    const matches = (query: string) =>
+      index.engine
+        .search({ query })
+        .hits.map((hit) => hit.title)
+        .sort()
+
+    expect(matches('apiーk')).toEqual(['apiーk', 'apiーK'])
+    expect(matches('apiｰk')).toEqual(['apiｰK'])
+    expect(matches('api')).toEqual(titles)
+  } finally {
+    await index.close()
+  }
+})
 
 it('finds words written inside a path or before a full stop, after those written alone', async () => {
   const index = await openIndexOf([
