@@ -6,6 +6,22 @@ import {
   clearMarkdownPreviewSearchHighlights,
   setActiveMarkdownPreviewSearchMatch
 } from './markdown-preview-search'
+import { getMarkdownPreviewAnchorScrollTop } from '../viewport/markdown-preview-anchor-navigation'
+
+function revealMatch(match: Range): void {
+  const parent = match.startContainer.parentElement
+  parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
+  const preview = parent?.closest<HTMLElement>('.markdown-preview')
+  if (!preview) {
+    return
+  }
+  // Centering a tall code block can leave the match off screen; an unrendered match has no height.
+  const bounds = match.getBoundingClientRect()
+  const viewport = preview.getBoundingClientRect()
+  if (bounds.height > 0 && (bounds.top < viewport.top || bounds.bottom > viewport.bottom)) {
+    preview.scrollTo({ top: getMarkdownPreviewAnchorScrollTop(preview, match, 'center') })
+  }
+}
 
 export function useMarkdownPreviewDomSearch(
   foundation: MarkdownPreviewFoundation,
@@ -74,5 +90,9 @@ export function useMarkdownPreviewDomSearch(
       matchesRef.current,
       activeMatchIndex
     )
+    const active = matchesRef.current[activeMatchIndex]
+    if (active) {
+      revealMatch(active)
+    }
   }, [activeMatchIndex, disabled, matchCount, matchesRef, searchInstanceRef, searchRevision])
 }

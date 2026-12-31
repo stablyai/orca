@@ -68,26 +68,7 @@ export function applyMarkdownPreviewSearchHighlights(
 export function setActiveMarkdownPreviewSearchMatch(
   instanceId: MarkdownPreviewSearchInstance,
   matches: readonly Range[],
-  activeIndex: number,
-  options: { scrollIntoView?: boolean } = {}
+  activeIndex: number
 ): void {
-  const active = activeIndex >= 0 ? matches[activeIndex] : undefined
-  previewHighlights.setActive(instanceId, active)
-
-  if (active && options.scrollIntoView !== false) {
-    const parent = active.startContainer.parentElement
-    parent?.scrollIntoView({ block: 'center', inline: 'nearest' })
-    const preview = parent?.closest<HTMLElement>('.markdown-preview')
-    if (preview) {
-      // A tall plain code block can contain every Find hit in a single text node.
-      // Centering its parent may leave the active range outside the reading viewport.
-      const bounds = active.getBoundingClientRect()
-      const viewport = preview.getBoundingClientRect()
-      if (bounds.top < viewport.top || bounds.bottom > viewport.bottom) {
-        preview.scrollTo({
-          top: preview.scrollTop + bounds.top - viewport.top - (viewport.height - bounds.height) / 2
-        })
-      }
-    }
-  }
+  previewHighlights.setActive(instanceId, activeIndex >= 0 ? matches[activeIndex] : undefined)
 }
