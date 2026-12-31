@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
 import { runGenerationRequest } from './agent-generation-request'
+import { cancelLocalGeneration } from './execution/source-control-generation-lanes'
 import type {
   CommitMessageGenerationTarget,
   SpawnSourceControlAgent
@@ -129,6 +130,24 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
       spawnAgent: profileRun.spawnAgent
     })
     expect(profileRun.execCalls[0]).not.toContain('--model')
+
+    // A dotted override outranks the active profile's provider in config.toml
+    const dottedRun = fakeLocalCodexSpawner()
+    await runGenerationRequest({
+      params: {
+        agentId: 'codex',
+        model: 'gpt-5.6-terra',
+        usesOrcaDefaultModel: true,
+        thinkingLevel: 'low',
+        agentArgs: '-c profiles.gateway.model_provider=openai',
+        agentCommandOverride: process.execPath
+      },
+      prompt: 'Name this chat.',
+      target: { kind: 'local', cwd: profileHome, env: { CODEX_HOME: profileHome } },
+      operation: 'conversation-name',
+      spawnAgent: dottedRun.spawnAgent
+    })
+    expect(dottedRun.execCalls[0]).toContain('gpt-5.6-terra')
 
     // 3. Explicit user model pick (usesOrcaDefaultModel absent) still passes --model
     const explicitRun = fakeLocalCodexSpawner()
@@ -345,5 +364,83 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
     if (!bothFailedResult.success) {
       expect(bothFailedResult.errorCode).not.toBe('planModelUnavailable')
     }
+  })
+
+  it.each([
+    [
+      'a picked model named in an overload',
+      { model: 'picked-model' },
+      '503 Service Unavailable: capacity exceeded for picked-model'
+    ],
+    [
+      'a picked model named in an outage',
+      { model: 'picked-model' },
+      '503 Service Unavailable: picked-model is temporarily unavailable'
+    ],
+    [
+      'a recipe model without an upstream',
+      { model: 'gpt-5.6-terra', usesOrcaDefaultModel: true, agentArgs: '--model recipe-model' },
+      '503 Service Unavailable: No available upstream candidate'
+    ],
+    [
+      'a recipe model with the same ID as the Orca default',
+      { model: 'gpt-5.6-terra', usesOrcaDefaultModel: true, agentArgs: '--model gpt-5.6-terra' },
+      '503 Service Unavailable: No available upstream candidate'
+    ],
+    [
+      'an overload whose only refusal wording is the status line',
+      { model: 'gpt-5.6-terra', usesOrcaDefaultModel: true },
+      '503 Service Unavailable: overload for gpt-5.6-terra'
+    ]
+  ])('never swaps the model for %s', async (_name, params, error) => {
+    const calls: string[][] = []
+    const result = await runGenerationRequest({
+      params: { agentId: 'codex', thinkingLevel: 'low', ...params },
+      prompt: 'Name this chat.',
+      target: {
+        kind: 'remote',
+        cwd: '/repo',
+        missingBinaryLocation: 'remote host',
+        execute: async (plan) => {
+          calls.push([...plan.args])
+          return {
+            stdout: '',
+            stderr: `ERROR: unexpected status ${error}\n`,
+            exitCode: 1,
+            timedOut: false
+          }
+        }
+      },
+      operation: 'conversation-name',
+      spawnAgent: () => {
+        throw new Error('remote targets never spawn locally')
+      }
+    })
+    expect(result.success).toBe(false)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('does not start Codex when a cancel arrives while config.toml is read', async () => {
+    const home = makeCodexHome('model_provider = "custom"\n')
+    const run = fakeLocalCodexSpawner()
+    const pending = runGenerationRequest({
+      params: {
+        agentId: 'codex',
+        model: 'gpt-5.6-terra',
+        usesOrcaDefaultModel: true,
+        agentCommandOverride: process.execPath
+      },
+      prompt: 'Name this chat.',
+      target: { kind: 'local', cwd: home, env: { CODEX_HOME: home } },
+      operation: 'conversation-name',
+      spawnAgent: run.spawnAgent
+    })
+    // Microtasks alone finish the program lookup but never the file read.
+    for (let tick = 0; tick < 50; tick += 1) {
+      await Promise.resolve()
+    }
+    cancelLocalGeneration('conversation-name', home)
+    expect(await pending).toMatchObject({ success: false, canceled: true })
+    expect(run.execCalls).toHaveLength(0)
   })
 })

@@ -14,46 +14,56 @@ import { escapeRegex } from '../../../shared/text/regex-escaping'
 import type { AgentGenerationFailureOutput } from './agent-failure-output'
 
 const UNAVAILABLE_MODEL_PHRASE =
-  /\b(?:does not exist|not found|not supported|not available|unavailable|unknown model|invalid model|not a valid model|no available (?:upstream(?: candidate)?|channel|provider|deployment|route))\b/i
+  /\b(?:does not exist|not found|not supported|unknown model|invalid model|not a valid model)\b/i
 
-const NO_UPSTREAM_CANDIDATE_PHRASE = /\bno available (?:upstream(?: candidate)?|channel|model)\b/i
+// Gateways also word an outage this way, so these count only against a model Orca chose itself.
+const UNROUTED_MODEL_PHRASE = /\b(?:not available|unavailable|no available)\b/i
+const NO_UPSTREAM_PHRASE = /\bno available (?:upstream|channel|model)\b/i
 
-type RetryParams = Pick<
-  ResolvedSourceControlAiGenerationParams,
-  'thinkingLevel' | 'usesOrcaDefaultModel'
->
+type RetryParams = Pick<ResolvedSourceControlAiGenerationParams, 'thinkingLevel'>
 
-type ModelUnavailableKind = 'confirmed' | 'unrouted-default'
-
-function classifyModelUnavailableFailure(
-  model: string,
-  failure: AgentGenerationFailureOutput | undefined,
-  usesOrcaDefaultModel: boolean
-): ModelUnavailableKind | null {
+function failedTurnMessage(failure: AgentGenerationFailureOutput | undefined): string | undefined {
   if (!failure?.exitCode) {
-    return null
+    return undefined
   }
   // `codex exec` prints the failed turn's error last, as `ERROR: <message>`; earlier lines can be non-fatal.
-  const message = stripAnsiControlSequences(failure.stderr)
+  return stripAnsiControlSequences(failure.stderr)
     .split(/\r?\n/)
     .map((line) => /^ERROR: (.+)$/.exec(line)?.[1])
     .findLast((line) => line !== undefined && !line.startsWith('Reconnecting...'))
+}
+
+function namesModel(message: string, model: string): boolean {
+  return new RegExp(`(?<![\\w.-])${escapeRegex(model)}(?![\\w-]|\\.\\w)`).test(message)
+}
+
+function isModelUnavailableFailure(
+  model: string,
+  failure: AgentGenerationFailureOutput | undefined
+): boolean {
+  const message = failedTurnMessage(failure)
   if (!message) {
-    return null
+    return false
   }
   // Codex's model_not_found error when the provider sent no message.
   if (message === 'model_not_found') {
-    return 'confirmed'
+    return true
   }
   // Any other error, a 404 included, must name the passed model so an unrelated 404 is not rerun.
-  const namesModel = new RegExp(`(?<![\\w.-])${escapeRegex(model)}(?![\\w-]|\\.\\w)`)
-  if (namesModel.test(message) && UNAVAILABLE_MODEL_PHRASE.test(message)) {
-    return 'confirmed'
-  }
-  // Custom gateways often answer Orca's hardcoded fallback model with 503 no-upstream-candidate without echoing the model ID.
-  return usesOrcaDefaultModel && NO_UPSTREAM_CANDIDATE_PHRASE.test(message)
-    ? 'unrouted-default'
-    : null
+  return namesModel(message, model) && UNAVAILABLE_MODEL_PHRASE.test(message)
+}
+
+/** A gateway has no route for the model Orca chose; many answer 503 without naming it. */
+export function isCodexDefaultModelUnrouted(
+  model: string,
+  failure: AgentGenerationFailureOutput | undefined
+): boolean {
+  // The status line's own "Service Unavailable" says nothing about the model.
+  const body = failedTurnMessage(failure)?.replace(/^unexpected status \d{3}[^:]*: /, '')
+  return (
+    body !== undefined &&
+    (NO_UPSTREAM_PHRASE.test(body) || (namesModel(body, model) && UNROUTED_MODEL_PHRASE.test(body)))
+  )
 }
 
 type SentModel = { model: string; spans: { index: number; consumed: number }[] }
@@ -86,12 +96,15 @@ function sentCodexModel(tokens: readonly string[], spec: CommitMessageAgentSpec)
   return model ? { model, spans } : null
 }
 
+export function codexSentModel(args: readonly GenerationArgument[]): string | null {
+  const spec = getCommitMessageAgentSpec('codex')
+  return spec ? (sentCodexModel(generationOptionTokens(args), spec)?.model ?? null) : null
+}
+
 export type CodexUnavailableModelRetry<T extends GenerationArgument> = {
   plan: CommitMessagePlan<T>
   /** The model Codex refused; the retry runs Codex's own default for the signed-in account. */
   refusedModel: string
-  /** True when the error explicitly rejected the model; false for unrouted-default proxy heuristics. */
-  confirmedModelRefusal: boolean
 }
 
 /** Codex refused the model it was sent (a stale pick, a retired default, another account's model): rerun once on Codex's own default. */
@@ -103,10 +116,7 @@ export function codexUnavailableModelRetryPlan<T extends GenerationArgument>(
   const spec = getCommitMessageAgentSpec('codex')
   const tokens = generationOptionTokens(plan.args)
   const sent = spec ? sentCodexModel(tokens, spec) : null
-  const kind = sent
-    ? classifyModelUnavailableFailure(sent.model, failure, params.usesOrcaDefaultModel === true)
-    : null
-  if (!sent || !kind) {
+  if (!sent || !isModelUnavailableFailure(sent.model, failure)) {
     return null
   }
   // Generated args precede recipe args, so Orca's effort is the plan's first effort override.
@@ -130,7 +140,6 @@ export function codexUnavailableModelRetryPlan<T extends GenerationArgument>(
   }
   return {
     plan: { ...plan, args: plan.args.filter((_argument, index) => !removed.has(index)) },
-    refusedModel: sent.model,
-    confirmedModelRefusal: kind === 'confirmed'
+    refusedModel: sent.model
   }
 }

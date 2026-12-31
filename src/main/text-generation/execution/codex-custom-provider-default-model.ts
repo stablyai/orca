@@ -8,10 +8,19 @@ import {
   generationOptionTokens,
   type GenerationArgument
 } from '#shared/source-control/ai/generation/generation-argument'
+import {
+  planCommitMessageGeneration,
+  type CommitMessagePlanInput
+} from '#shared/source-control/ai/generation/commit-message-plan'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-path-resolution'
 import { readCodexHomeFile } from '../../codex/structured/launch/codex-configured-launch-defaults'
 import { readCodexTopLevelModelProvider } from '../../codex/structured/launch/codex-model-provider-config'
+import type { AgentGenerationFailureOutput } from '../failures/agent-failure-output'
+import {
+  codexSentModel,
+  isCodexDefaultModelUnrouted
+} from '../failures/codex-unavailable-model-retry'
 import type { CommitMessageGenerationTarget } from '../source-control-text-generation-types'
 
 const CODEX_VALUE_OPTIONS = [
@@ -41,15 +50,12 @@ function configuredString(value: unknown): string | null {
 }
 
 /** Whether a Codex `config.toml` resolves to a non-OpenAI `model_provider` (top-level or active profile). */
-function codexConfigUsesNonOpenAiProvider(config: string, cliProfile?: string | null): boolean {
-  if (!config.trim()) {
-    return false
-  }
+function codexConfigUsesNonOpenAiProvider(config: string, cli: CliProviderOverrides): boolean {
   try {
     const parsed = parseToml(config)
-    const activeProfile = cliProfile?.trim() || configuredString(parsed.profile)
-    let profileProvider: string | null = null
-    if (activeProfile && isPlainRecord(parsed.profiles)) {
+    const activeProfile = cli.profile ?? configuredString(parsed.profile)
+    let profileProvider = cli.profileProviders.get(activeProfile ?? '') ?? null
+    if (!profileProvider && activeProfile && isPlainRecord(parsed.profiles)) {
       const table = parsed.profiles[activeProfile]
       if (isPlainRecord(table)) {
         profileProvider = configuredString(table.model_provider)
@@ -63,14 +69,19 @@ function codexConfigUsesNonOpenAiProvider(config: string, cliProfile?: string | 
   }
 }
 
-function readCliProviderOverrides(args: readonly GenerationArgument[]): {
+type CliProviderOverrides = {
   provider: string | null
   profile: string | null
+  /** `-c profiles.<name>.model_provider=...`, by profile name. */
+  profileProviders: Map<string, string>
   localProvider: boolean
-} {
+}
+
+function readCliProviderOverrides(args: readonly GenerationArgument[]): CliProviderOverrides {
   const tokens = generationOptionTokens(args)
   let provider: string | null = null
   let profile: string | null = null
+  const profileProviders = new Map<string, string>()
   let localProvider = false
   let found = findOptionOccurrence(tokens, ['-c', '--config'], true, CODEX_VALUE_OPTIONS)
   while (found) {
@@ -86,6 +97,11 @@ function readCliProviderOverrides(args: readonly GenerationArgument[]): {
       if (parsed) {
         profile = parsed
       }
+    }
+    const profileKey = /^profiles\.(.+)\.model_provider$/.exec(match?.[1] ?? '')
+    const profileProvider = unquoteTomlScalar(match?.[2] ?? '')
+    if (profileKey && profileProvider) {
+      profileProviders.set(profileKey[1], profileProvider)
     }
     found = findOptionOccurrence(
       tokens,
@@ -115,14 +131,14 @@ function readCliProviderOverrides(args: readonly GenerationArgument[]): {
   ) {
     localProvider = true
   }
-  return { provider, profile, localProvider }
+  return { provider, profile, profileProviders, localProvider }
 }
 
 /**
  * Whether a Codex text-generation run targets a non-OpenAI `model_provider`, so Orca's hardcoded
  * OpenAI fallback model should be omitted in favor of Codex's configured default.
  */
-export async function codexUsesNonOpenAiProvider(input: {
+async function codexUsesNonOpenAiProvider(input: {
   args: readonly GenerationArgument[]
   planEnv?: Record<string, string>
   target: CommitMessageGenerationTarget
@@ -134,6 +150,10 @@ export async function codexUsesNonOpenAiProvider(input: {
   }
   if (cli.localProvider) {
     return true
+  }
+  const cliProfileProvider = cli.profileProviders.get(cli.profile ?? '')
+  if (cliProfileProvider) {
+    return cliProfileProvider !== 'openai'
   }
   if (input.target.kind !== 'local') {
     return false
@@ -160,8 +180,45 @@ export async function codexUsesNonOpenAiProvider(input: {
       : getSystemCodexHomePath()
   try {
     const config = await readCodexHomeFile(codexHome, 'config.toml')
-    return codexConfigUsesNonOpenAiProvider(config, cli.profile)
+    return codexConfigUsesNonOpenAiProvider(config, cli)
   } catch {
     return false
+  }
+}
+
+type GenerationPlan = Extract<ReturnType<typeof planCommitMessageGeneration>, { ok: true }>
+
+/** Lets Codex run its own configured model where Orca's default may not exist; a model the user or a recipe picked stays. */
+export function planCodexDefaultModel(input: {
+  params: CommitMessagePlanInput & { usesOrcaDefaultModel?: boolean }
+  prompt: string
+  planned: GenerationPlan
+  target: CommitMessageGenerationTarget
+}): {
+  firstPlan: GenerationPlan | Promise<GenerationPlan>
+  planAfterUnroutedModel: (
+    ran: GenerationPlan,
+    failure: AgentGenerationFailureOutput | undefined
+  ) => GenerationPlan | null
+} {
+  const { params, prompt, planned, target } = input
+  const unchanged = { firstPlan: planned, planAfterUnroutedModel: () => null }
+  if (params.agentId !== 'codex' || !params.usesOrcaDefaultModel) {
+    return unchanged
+  }
+  const sentModel = codexSentModel(planned.localArgs)
+  const ownModelPlan = planCommitMessageGeneration({ ...params, omitDefaultModel: true }, prompt)
+  // The same model without Orca's default means a recipe names it.
+  if (!sentModel || !ownModelPlan.ok || codexSentModel(ownModelPlan.localArgs) === sentModel) {
+    return unchanged
+  }
+  return {
+    firstPlan: codexUsesNonOpenAiProvider({
+      args: planned.localArgs,
+      planEnv: planned.plan.env,
+      target
+    }).then((usesOwnModel) => (usesOwnModel ? ownModelPlan : planned)),
+    planAfterUnroutedModel: (ran, failure) =>
+      ran === planned && isCodexDefaultModelUnrouted(sentModel, failure) ? ownModelPlan : null
   }
 }
