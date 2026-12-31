@@ -1,7 +1,7 @@
 import {
   AGENT_PROMPT_POST_PASTE_SUBMIT_DELAY_MS,
   getTerminalPasteIngestMs
-} from '../../../../../../shared/agent-launch/startup/agent-prompt-injection'
+} from '#shared/agent-launch/startup/agent-prompt-injection'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'

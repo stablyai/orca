@@ -13,7 +13,7 @@ import {
 } from '../workspace-layout-model'
 
 /** A pane the commit removed whose terminal no pane holds any more. */
-export type DroppedLeaf = {
+type DroppedLeaf = {
   /** The partition the pane was in: the host that runs its terminal and stops it. */
   hostId: ExecutionHostId
   worktreeId: string
@@ -46,10 +46,7 @@ const terminalKey = (leaf: Pick<DroppedLeaf, 'ptyId' | 'incarnationId'>): string
   `${leaf.ptyId}\0${leaf.incarnationId ?? ''}`
 
 /** Panes bound in `before` whose leaf `after` no longer has, and whose terminal no pane holds. */
-export function droppedLeavesOf(
-  before: WorkspaceLayoutModel,
-  after: WorkspaceLayoutModel
-): DroppedLeaf[] {
+function droppedLeavesOf(before: WorkspaceLayoutModel, after: WorkspaceLayoutModel): DroppedLeaf[] {
   const held = new Set<string>()
   for (const workspace of Object.values(after.workspaces)) {
     for (const leaf of boundLeaves(workspace)) {
@@ -71,7 +68,7 @@ export function droppedLeavesOf(
 }
 
 /** What a live edit does with the panes it dropped: records each terminal's pane for its exit. */
-export function onDroppedLeaves(
+function onDroppedLeaves(
   model: WorkspaceLayoutModel,
   dropped: readonly DroppedLeaf[],
   _reason: DroppedLeafReason,

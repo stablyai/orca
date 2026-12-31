@@ -67,7 +67,7 @@ export type SpawnRequestFacts = {
   deadlineAt: number
 }
 
-export const SPAWN_INTENTS = [
+const SPAWN_INTENTS = [
   'interactive',
   'user-resume',
   'automatic-restore',

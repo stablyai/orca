@@ -4,10 +4,10 @@ import {
   isExpectedAgentProcess,
   recognizeAgentProcess,
   recognizeCustomCliAgentProcess
-} from '../../../../shared/agent-status/process/agent-process-recognition'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import type {

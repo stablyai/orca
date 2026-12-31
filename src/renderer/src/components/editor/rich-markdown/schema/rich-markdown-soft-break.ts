@@ -33,7 +33,7 @@ type HeldComposition = {
   historyId?: unknown
 }
 
-export class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
+class SoftBreakDomChangeParser extends ProseMirrorDOMParser {
   private composition: HeldComposition | null = null
 
   constructor(

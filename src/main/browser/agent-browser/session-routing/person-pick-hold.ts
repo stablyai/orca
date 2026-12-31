@@ -6,6 +6,9 @@ export const AGENT_PAGE_ACTIVITY_IDLE_MS = 20_000
 
 export type BrowserPagePicker = 'agent' | 'person'
 
+/** The tab a person last selected in one workspace. */
+export type PersonPick = { pageId: string; at: number }
+
 /** An agent's CLI picks for the agent; a person's window, phone or relayed input picks for the person. */
 export function activeRpcBrowserPagePicker(): BrowserPagePicker {
   return isAgentRpcCaller(getActiveRpcCaller()) ? 'agent' : 'person'

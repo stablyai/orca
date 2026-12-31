@@ -11,7 +11,7 @@ export type DirEntryCursor = { name: string; isDirectory: boolean }
 export type DirEntryPage = { entries: DirEntry[]; total: number; hasMore: boolean }
 
 /** The index of the first entry of `sorted` strictly after `after`; 0 without a cursor. */
-export function dirEntryIndexAfter(
+function dirEntryIndexAfter(
   sorted: readonly DirEntry[],
   after: DirEntryCursor | undefined
 ): number {

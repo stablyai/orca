@@ -1,11 +1,11 @@
 // ACP has no standard skill delivery; use each agent's per-process configuration.
 
-import { hasReachedAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { readOpenCodeInlineConfig } from '../../opencode/opencode-inline-config'
 import type { NativeChatSkillRoot } from '../../native-chat/native-chat-skill-roots'
 
-export type AcpSkillRootsInput = {
+type AcpSkillRootsInput = {
   roots: readonly NativeChatSkillRoot[]
   version: string | null
   env: Readonly<Record<string, string>>
@@ -39,7 +39,7 @@ export const loadGrokSkillRoots: AcpSkillRootsLoader = async ({ roots, version }
     : null
 
 /** Extend inline skill paths only when the existing configuration can be preserved. */
-export function withOpenCodeSkillsPaths(
+function withOpenCodeSkillsPaths(
   content: string | undefined,
   skillsRoots: readonly string[]
 ): string | null {

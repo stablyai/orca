@@ -73,6 +73,16 @@ describe('provider titles made of Orca context', () => {
   })
 })
 
+it('keeps a CJK name over an English provider title, but not over a rename made in Codex', async () => {
+  const chat = sideChat({ conversationName: '解释 OTP 和 FeatureId.xlsx 的 API' })
+
+  expect(await chat.namer.setProviderName('chat-1', 'Explain OTP and FeatureId API')).toBe(false)
+  expect(chat.record().conversationName).toBe('解释 OTP 和 FeatureId.xlsx 的 API')
+
+  await chat.namer.setProviderName('chat-1', 'Login fix', { mayBeUserRename: true })
+  expect(chat.record().conversationName).toBe('Login fix')
+})
+
 it('discards a clipped recent-chats title so history can use the wire prompt', () => {
   const clipped = `${recentChats.slice(0, 48)}…`
   expect(normalizeTitleText(clipped)).toBeNull()

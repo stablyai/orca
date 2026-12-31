@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 /** Whether one Settings visit offers Sidebar appearance: only to people on Tinted, and until Settings
  *  closes, so switching to Default can be undone. */
