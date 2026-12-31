@@ -190,22 +190,13 @@ export function RemoteFileBrowser({
   // Why: while a listing loads only the spinner renders, so the prior rows can't be targeted.
   const listing = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
   const repos = useAppStoreKey('repos')
+  const showFolders = !loading && !error && !preview && filter === ''
   const projectFolders = useMemo(
     () =>
-      loading || error || preview || filter !== ''
-        ? NO_ENTRIES
-        : remoteProjectFolders(repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor),
-    [
-      loading,
-      error,
-      preview,
-      filter,
-      repos,
-      runtimeEnvironmentId,
-      targetId,
-      resolvedPath,
-      pathFlavor
-    ]
+      showFolders
+        ? remoteProjectFolders(repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor)
+        : NO_ENTRIES,
+    [showFolders, repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor]
   )
   const displayEntries = useMemo(
     () => (projectFolders.length ? [...projectFolders, ...listing] : listing),
@@ -218,11 +209,7 @@ export function RemoteFileBrowser({
         highlight.preview === preview &&
         highlight.filter === filter
       ? highlight.index
-      : initialRemoteFileBrowserHighlight(
-          listing,
-          preview !== null && preview.filter === '',
-          projectFolders.length
-        )
+      : initialRemoteFileBrowserHighlight(listing, preview?.filter === '', projectFolders.length)
   const moveHighlight = useCallback(
     (index: number) => setHighlight({ entries: displayEntries, preview, filter, index }),
     [displayEntries, preview, filter]
