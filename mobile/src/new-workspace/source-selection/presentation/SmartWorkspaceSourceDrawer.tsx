@@ -267,8 +267,8 @@ export function SmartWorkspaceSourceDrawer({
             }
             trailing={
               page
-                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
-                : { label: t('common.done', 'Done'), onPress: finish }
+                ? { label: t('common.cancel', 'Cancel'), symbol: 'close', onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), symbol: 'check', onPress: finish }
             }
           />
         </View>
