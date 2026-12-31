@@ -256,9 +256,9 @@ function InheritedToolsRow(props: {
               ) : (
                 <BotToolLogo name={tool.name} size="sm" />
               )}
-              {/* The badge drops below a name it would squeeze under 88px, about "Superpowers" wide. */}
+              {/* The badge drops below only when the name would get under 88px and less than its own width. */}
               <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
-                <span className="min-w-0 grow basis-22 wrap-anywhere">
+                <span className="min-w-0 grow basis-[calc-size(max-content,min(size,5.5rem))] wrap-anywhere">
                   {botToolTitle(tool.name)}
                 </span>
                 {tool.plugin ? (
