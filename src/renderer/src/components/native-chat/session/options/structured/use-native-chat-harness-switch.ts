@@ -16,7 +16,6 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
-  harnessSwitchModelLabel,
   structuredTargetSelectionsEqual,
   type AgentSessionChangeSurface,
   type StructuredAgentSessionStagedTargetSelection
@@ -30,6 +29,8 @@ import {
 
 export type { NativeChatHarnessSwitchUnavailable, NativeChatHarnessSwitchUnavailableReason }
 import {
+  confirmedHarnessSwitchAgent,
+  pickedSwitchModelLabel,
   pickedSwitchSummary,
   resolveHarnessSwitchCurrent,
   sendableTargetSelection,
@@ -63,6 +64,8 @@ export type NativeChatHarnessSwitchControl = {
   queuedSwitch?: { agent: string } | null
   /** Effective harness displayed in the composer switcher pill. */
   selectedAgent: string
+  /** The agent the host has confirmed: its kept pick, else the running one; never a pick still being saved. */
+  confirmedAgent?: string
   /** True while a composer selection is being applied. */
   switching: boolean
   /** Worktree owning this chat; used to load multi-agent inventory only when the popover opens. */
@@ -208,6 +211,8 @@ export function useNativeChatHarnessSwitch(args: {
   stagedTargetSelection?: StructuredAgentSessionStagedTargetSelection | null
   worktreeId?: string
   transportEnabled: boolean
+  /** Set where a send can't carry the pick, so switching needs a host that keeps it. */
+  needsStagedTarget?: boolean
   queuedCards?: readonly QueuedMessageCard[]
   hidePendingSwitchNotice?: boolean
   onSwitched?: () => void
@@ -223,7 +228,8 @@ export function useNativeChatHarnessSwitch(args: {
     queuedCards,
     hidePendingSwitchNotice
   } = args
-  const { released, supported, unavailable } = useHarnessSwitchAvailability(target)
+  const availability = useHarnessSwitchAvailability(target, args.needsStagedTarget)
+  const { released, supported, unavailable } = availability
   const stagedTargetCapability = useStructuredAgentSessionHostCapabilityState(
     target.kind === 'local' ? null : target,
     AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
@@ -289,17 +295,18 @@ export function useNativeChatHarnessSwitch(args: {
     watchesPick
   ])
 
-  const current = useMemo(
-    () =>
-      resolveHarnessSwitchCurrent({
-        activeAgent,
-        picked,
-        activeOptimistic,
-        stagedTargetSelection,
-        stagedTargetSupported
-      }),
+  const state = useMemo(
+    () => ({
+      activeAgent,
+      picked,
+      activeOptimistic,
+      stagedTargetSelection,
+      stagedTargetSupported
+    }),
     [activeAgent, picked, activeOptimistic, stagedTargetSelection, stagedTargetSupported]
   )
+  const current = useMemo(() => resolveHarnessSwitchCurrent(state), [state])
+  const confirmedAgent = confirmedHarnessSwitchAgent(state)
   const clearingPick = activeOptimistic?.clearingPick
   const hasPick = Boolean(current || clearingPick)
   const switchTo = useCallback(
@@ -382,7 +389,7 @@ export function useNativeChatHarnessSwitch(args: {
       }
       if (!latest) {
         // A new agent pick supersedes the stage, but only a newer clear replaces the live options.
-        return !failure && request.isLastClear()
+        return !failure && (nextDraft !== undefined || request.isLastClear())
       }
       if (failure) {
         setOptimistic(null)
@@ -449,6 +456,7 @@ export function useNativeChatHarnessSwitch(args: {
         : null,
       queuedSwitch: queuedSwitchAgent ? { agent: queuedSwitchAgent } : null,
       selectedAgent: current?.agent ?? activeAgent,
+      confirmedAgent,
       clearingPick: Boolean(clearingPick),
       switching: false,
       target,
@@ -462,11 +470,7 @@ export function useNativeChatHarnessSwitch(args: {
       ...(current
         ? {
             pickedTargetSelection: sendableTargetSelection(current),
-            targetModelLabel:
-              current.modelLabel ??
-              (current.options?.model
-                ? harnessSwitchModelLabel(current.agent, current.options.model)
-                : undefined)
+            targetModelLabel: pickedSwitchModelLabel(current)
           }
         : {}),
       ...(hidePendingSwitchNotice ? { hidePendingSwitchNotice: true } : {})
@@ -477,6 +481,7 @@ export function useNativeChatHarnessSwitch(args: {
     released,
     activeAgent,
     clearingPick,
+    confirmedAgent,
     current,
     queuedSwitchAgent,
     target,

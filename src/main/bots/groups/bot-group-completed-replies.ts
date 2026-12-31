@@ -12,6 +12,7 @@ import { isQuietBotResult, stripQuietBotMarker } from '#shared/bot-quiet-result'
 import { botChatReads } from '../chats/bot-chat-reads'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { groupTurnRanOn } from './bot-group-turn-agent'
 
 /** Each finished turn's reply text, keyed by operation: saved when the turn ended, or a retired
  *  member's from its frozen rows. Only turns saved before replies were read their member's chat. */
@@ -85,13 +86,15 @@ export async function completedGroupReplies(
     Pick<
       BotGroupTurn,
       'reply' | 'outcome' | 'durationMs' | 'endedAt' | 'continuedBy' | 'openerKeepsTurn'
-    >
+    > & { agent?: BotGroupTurn['agent'] }
   >()
   for (const [operationId, { items, continuedBy, openerKeepsTurn }] of read) {
     const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
     if (replies.has(operationId) || row) {
       const end = row ? botGroupTurnEndFields(row) : {}
+      const agent = row && groupTurnRanOn(items, row.itemId)
       settled.set(operationId, {
+        ...(agent ? { agent } : {}),
         reply: replies.get(operationId) ?? null,
         ...(continuedBy ? { continuedBy } : {}),
         // The opener keeps how this turn ended.

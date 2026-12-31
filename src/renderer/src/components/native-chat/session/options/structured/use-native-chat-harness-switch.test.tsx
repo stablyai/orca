@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { useNativeChatHarnessSwitch } from './use-native-chat-harness-switch'
 import {
   readNativeChatComposerDraft,
@@ -115,6 +116,28 @@ it('refuses a pick before saved drafts load, so the saved text survives', async 
   const store = await import('@/store/native-chat/drafts/native-chat-composer-draft-store')
   expect(store.readNativeChatComposerDraft(scope).text).toBe('Review the migration')
   hook.unmount()
+})
+
+it('locks switching on an older .v2 host where sends cannot carry the pick', async () => {
+  remoteCapability.mockImplementation((_target, capability) =>
+    capability === AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY ? 'supported' : 'unsupported'
+  )
+  const hook = renderHook(() =>
+    useNativeChatHarnessSwitch({
+      ...args,
+      target: { kind: 'environment', environmentId: 'env-old' },
+      needsStagedTarget: true
+    })
+  )
+  await act(async () => {
+    expect(await hook.result.current?.switchTo('codex', CODEX.options)).toBe(false)
+  })
+  expect(hook.result.current).toMatchObject({
+    unavailable: { reason: 'host-unsupported' },
+    selectedAgent: 'claude',
+    pendingSwitch: null
+  })
+  expect(readNativeChatComposerDraft(scope).targetSelection).toBeUndefined()
 })
 
 it('ignores out-of-order earlier switchTo RPC failure so it does not clobber a newer pick', async () => {

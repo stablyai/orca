@@ -233,6 +233,29 @@ it('moves a room to the saved agent once its running turn ends, queued posts too
   expect(ran[3]).toBe('claude:claude-opus-4-6')
 })
 
+it('keeps an agent picked in the room until the assistant is saved on another one', async () => {
+  const { rig, ran, save, post, settle } = await switchRoom()
+  await rig.store.updateRecord(SEAT, {
+    kind: 'staged-target-selection',
+    targetSelection: { agent: 'codex', options: { model: 'gpt-5.4' } },
+    now: HOST_TEST_NOW
+  })
+  await post('Picked here.')
+  await settle(0)
+  await post('Still the pick.')
+  await settle(1)
+  await save(claude)
+  await post('Only the model was saved.')
+  await settle(2)
+  expect(ran).toEqual(['codex:gpt-5.4', 'codex:gpt-5.4', 'codex:gpt-5.4'])
+
+  await save(codex)
+  await save(claude)
+  await post('Now follow the save.')
+  await settle(3)
+  expect(ran[3]).toBe('claude:claude-opus-4-6')
+})
+
 it('lets a later room edit run after a stalled catalog stamp on clear', async () => {
   const { groups, rig, save, post, settle } = await switchRoom()
   await save(codex)

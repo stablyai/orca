@@ -9,6 +9,9 @@ import { mintAgentSessionOperationId } from '../../runtime/orchestration/mailbox
 import { completedGroupReplies } from './bot-group-completed-replies'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { placeRemoteAnswers } from './bot-group-remote-answers'
+import { groupMemberTurnAgent } from './bot-group-turn-agent'
+
+type ReservationOptions = { isCurrent?: () => boolean; isCommand?: boolean }
 
 /** One turn per bot in `botIds` that is a member, each with the room history its session has not
  *  seen (remote members' answers included), owed until native admission; and that history. */
@@ -20,7 +23,7 @@ export async function reserveGroupTurns(
   botIds: readonly string[],
   /** A turn's own operation id, such as an automation run's derived message id. */
   operationIdOf: (botId: string) => string | undefined = () => undefined,
-  isCurrent: () => boolean = () => true
+  { isCurrent = () => true, isCommand = false }: ReservationOptions = {}
 ): Promise<{
   turns: BotGroupTurn[]
   contexts: Map<string, string>
@@ -61,7 +64,7 @@ export async function reserveGroupTurns(
         avatar,
         ...(avatarColor ? { avatarColor } : {}),
         ...(avatarOutfit ? { avatarOutfit } : {}),
-        agent,
+        agent: groupMemberTurnAgent(member.sessionId, agent, isCommand),
         sessionId: member.sessionId,
         placed: true as const
       }

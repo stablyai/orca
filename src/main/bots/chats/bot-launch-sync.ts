@@ -92,22 +92,29 @@ async function syncGroupSeats(
     runtime.parts.host.requireStore().getSettings(),
     committed
   )
+  const agentSaved = previousSetup?.agent !== committed.agent
   // Batched so writing thousands of seats never holds the main process for a frame.
   for (let i = 0; i < seatIds.length; i += SEAT_BATCH) {
-    await host.mutations.applyLaunchOptionsBatch(seatIds.slice(i, i + SEAT_BATCH), {
+    const batch = seatIds.slice(i, i + SEAT_BATCH)
+    // Seats that stayed on an agent picked in the room follow this save.
+    const stageTargets = agentSaved
+      ? batch.flatMap((sessionId) =>
+          host.deps.store.getRecord(sessionId)?.defaultSwitchDismissedAt !== undefined
+            ? [{ sessionId, targetSelection: null }]
+            : []
+        )
+      : []
+    await host.mutations.applyLaunchOptionsBatch(batch, {
       provider: committed.agent,
       options,
       editedKeys,
-      ...(changedBy ? { changedBy } : {})
+      ...(changedBy ? { changedBy } : {}),
+      ...(stageTargets.length > 0 ? { stageTargets } : {})
     })
   }
   const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   // A paused bot's queued post would fail for good if its queue looked now.
-  if (
-    previousSetup?.agent === committed.agent ||
-    bot?.paused ||
-    !runtime.parts.bots.records.enabled()
-  ) {
+  if (!agentSaved || bot?.paused || !runtime.parts.bots.records.enabled()) {
     return
   }
   // A post held by the old agent's usage limit can start on the new one now.

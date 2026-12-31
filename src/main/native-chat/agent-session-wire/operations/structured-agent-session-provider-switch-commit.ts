@@ -241,6 +241,15 @@ async function commitProviderSwitchRecord(
     target.source !== 'default-follow' &&
     !failed &&
     record.confirmedHomeKey === onSw?.ownerHomeSwitchKey?.(record, target.provider, typedBy)
+  // A room follows the saved agent, so one picked there holds only while marked as staying off it.
+  const staysOffSaved =
+    target.source !== 'default-follow' &&
+    isBotGroupMemberSession(sessionId) &&
+    context.deps.resolveDefaultTargetSelection?.({
+      ...record,
+      provider: target.provider,
+      defaultSwitchDismissedAt: undefined
+    }) !== undefined
   // The record commit is the switch; its divider row is derived from it, here or at next open.
   const updated = await context.deps.store
     .updateRecord(
@@ -267,6 +276,7 @@ async function commitProviderSwitchRecord(
                 }
               }
             : {}),
+          ...(staysOffSaved ? { defaultSwitchDismissedAt: now } : {}),
           ...(restorePrevious ? { restorePrevious: true } : { switchBoundaryOperationId }),
           now
         }

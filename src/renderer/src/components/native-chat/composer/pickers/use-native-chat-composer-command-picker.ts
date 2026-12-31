@@ -59,7 +59,7 @@ export function useNativeChatComposerCommandPicker(
   const pickedAgent = pick?.agent
   const pickedMenu = useNativeChatPickedAgentCommands(
     structuredTransport?.harnessSwitch?.target,
-    structuredTransport?.sessionId,
+    structuredTransport?.switchSessionId ?? structuredTransport?.sessionId,
     pick,
     /^\s*[/$]/.test(pickerArgs.draft)
   )

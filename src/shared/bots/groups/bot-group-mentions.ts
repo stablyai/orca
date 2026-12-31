@@ -375,8 +375,9 @@ export function formatBotGroupAudience(
 export function botGroupSingleRecipient(
   draft: string,
   group: Room,
-  bots: readonly Named[]
+  bots: readonly Named[],
+  noCommand = false
 ): string | null {
-  const audience = botGroupDraftAudience(draft, group, bots)
+  const audience = botGroupDraftAudience(draft, group, bots, noCommand)
   return audience !== 'invalid' && audience.ids.length === 1 ? audience.ids[0] : null
 }

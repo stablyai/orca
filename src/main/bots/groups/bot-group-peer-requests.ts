@@ -18,6 +18,7 @@ import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/m
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { groupMemberTurnAgent } from './bot-group-turn-agent'
 import type { BotActingTurn } from '../access/bot-request-asker'
 import {
   mailAnswererSession,
@@ -270,7 +271,7 @@ export function reserveGroupMailTurn(
         avatar: bot.avatar,
         ...(bot.avatarColor ? { avatarColor: bot.avatarColor } : {}),
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
-        agent: bot.agent,
+        agent: groupMemberTurnAgent(member.sessionId, bot.agent),
         sessionId: member.sessionId,
         mailbox: true,
         placed: true

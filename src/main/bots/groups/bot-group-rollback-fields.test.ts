@@ -417,10 +417,12 @@ describe('answers from another computer', () => {
       })
     }
     // Asked right after the wait for the members' chats.
-    const { history } = await reserveGroupTurns(groups, group, undefined, [], [], undefined, () => {
-      arrive('q-1', 'Green on main.')
-      remoteRoomMailArrived(groups, group.id)
-      return true
+    const { history } = await reserveGroupTurns(groups, group, undefined, [], [], undefined, {
+      isCurrent: () => {
+        arrive('q-1', 'Green on main.')
+        remoteRoomMailArrived(groups, group.id)
+        return true
+      }
     })
     expect(history.at(-1)?.id).toBe('reply:q-1')
   })

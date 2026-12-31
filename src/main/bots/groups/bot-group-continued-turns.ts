@@ -6,6 +6,7 @@ import {
   type BotGroupTakesOver
 } from '#shared/bots/groups/bot-group-turn-takeovers'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { groupTurnRanOn } from './bot-group-turn-agent'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 type TurnSnapshot = Parameters<typeof botGroupTurnContinued>[0]
@@ -54,6 +55,7 @@ export function settleContinuedGroupTurns(
     const end = row ? botGroupTurnEndFields(row) : {}
     const settled = {
       ...turn,
+      agent: groupTurnRanOn(snapshot.items, turnItemId) ?? turn.agent,
       reply: said && !isQuietBotResult(said) ? said : null,
       ...(openerKeepsTurn ? { openerKeepsTurn, endedAt: end.endedAt } : { continuedBy, ...end })
     }

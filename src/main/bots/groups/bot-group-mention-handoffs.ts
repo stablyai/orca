@@ -80,7 +80,7 @@ export async function handOffGroupMentions(
       bots,
       targets,
       undefined,
-      isCurrent
+      { isCurrent }
     )
     if (!isCurrent()) {
       return []
