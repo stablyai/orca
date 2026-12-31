@@ -1,5 +1,5 @@
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { recordAgentSessionProviderHandle } from '../../../runtime/agent-session/ownership/agent-session-provider-handle-transition'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionProviderOpenResult } from './structured-agent-session-provider-open-contract'

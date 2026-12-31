@@ -1,18 +1,18 @@
-import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type { AgentStatusIpcPayload } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   ConnectorActsFor,
   ConnectorEvent,
   ConnectorFailure,
   ConnectorPrompt,
   ConnectorTurnOrigin
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import type { ConnectorWorkLink } from '../../shared/connector-work-link-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import type { StructuredAgentSessionPromptStanding } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-standing'
 import type { PendingPromptsRead } from './external-conversation-answered-prompts'
 import type { ChatNews } from './external-conversation-chat'
@@ -149,6 +149,8 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  /** Whether the chat's only work is a `/compact`, from its send on. */
+  runsCommand?: (sessionId: string) => boolean
   /** The turn-opening message behind an open async question, kept once its turn ends. */
   asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']

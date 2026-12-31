@@ -1,6 +1,6 @@
 name: Plan Daemon JIT Runtime
 
-# Called by publish-mac-daemon-jit-runtime.yml, publish-bun-linux-server.yml and publish-guest-helpers.yml.
+# Called by publish-mac-daemon-jit-runtime.yml and publish-bun-linux-server.yml.
 on:
   workflow_call:
     inputs:
@@ -44,11 +44,24 @@ jobs:
               prefix=orca-server-bun-linux suffix=.tar.zst arches='x64 arm64'
               # Tags whose app cannot fetch the arm64 file.
               arm64_reader=src/main/orcad/bun-linux-server/bun-linux-server-delivery.ts arm64_marker=orca-server-bun-linux-arm64 ;;
-            guest-helpers)
-              builder=config/scripts/remote-host-build/guest-program/build-guest-program.mjs marker=packReleaseAsset
-              prefix=orca-guest-helpers-linux suffix=-glibc.zst arches=x64 ;;
             *) echo "::error::Unknown platform $PLATFORM."; exit 1 ;;
           esac
+          # A signed Mac test build: only of a commit already on main, and the caller never publishes it.
+          if [[ "$PLATFORM" == darwin && "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-adhoc\.[0-9]{14}$ ]]; then
+            notes="$(gh api "repos/stablyai/orca-adhoc/releases/tags/$TAG" --jq .body)"
+            if ! [[ "$notes" =~ https://github\.com/stablyai/orca/commit/([0-9a-f]{40})\) ]]; then
+              echo "::error::$TAG does not name its source commit."
+              exit 1
+            fi
+            sha="${BASH_REMATCH[1]}"
+            status="$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...main" --jq .status)"
+            if [[ "$status" != ahead && "$status" != identical ]]; then
+              echo "::error::$TAG was built from $sha, which is not on main."
+              exit 1
+            fi
+            echo "builds=$(jq -nc --arg tag "$TAG" --arg sha "$sha" '["x64", "arm64"] | map({ tag: $tag, arch: ., sha: $sha })')" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
           # Leaves out drafts, mobile releases and suffixed test builds.
           releases="$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=50" | jq -c --arg tag "$TAG" '
             map(select(.draft == false and (.tag_name | test("^v[0-9]+\\.[0-9]+\\.[0-9]+(-rc\\.[0-9]+)?$"))))

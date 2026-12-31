@@ -3,10 +3,7 @@
 // listener; a phone, the web or the CLI pastes the address its browser ended on and sends only its
 // query. Tokens and the PKCE verifier never leave this host.
 import { randomInt, randomUUID } from 'node:crypto'
-import type {
-  BotToolSignInAttemptView,
-  BotToolSignInFailure
-} from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView, BotToolSignInFailure } from '#shared/bot-tool-sign-in'
 import { readBotToolOAuth } from '../tools/bot-tool-credentials'
 import { BotToolSignInError, now, type BotToolOAuthKey } from './bot-tool-oauth'
 import type { BotToolSignInAttempt } from './bot-tool-oauth-sign-in'
@@ -258,14 +255,21 @@ export async function finishBotToolSignInAttempt(
   return pending.view
 }
 
-/** Ends the attempt unless its code is already being exchanged; answers how it stands. */
+export function isBotToolSignInOpen(flowId: string): boolean {
+  const state = attempts.get(flowId)?.view.state
+  return state === 'waiting' || state === 'finishing'
+}
+
+/** Ends the attempt unless its code is already being exchanged (`evenExchanging`: then too); answers
+ *  how it stands. */
 export function cancelBotToolSignInAttempt(
   owner: string,
-  flowId: string
+  flowId: string,
+  { evenExchanging = false } = {}
 ): BotToolSignInAttemptView {
   const pending = own(owner, flowId)
   const { state } = pending.view
-  if (state !== 'done' && state !== 'failed' && !pending.flow.completing) {
+  if (state !== 'done' && state !== 'failed' && (evenExchanging || !pending.flow.completing)) {
     pending.flow.controller.abort(new BotToolSignInError('cancelled'))
   }
   return pending.view

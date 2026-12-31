@@ -190,8 +190,9 @@ function abortProviderWaitForStop(
   const journal = context.sessions.get(envelope.sessionId)?.journal
   const move = journal && moving.get(journal)
   if (
-    (turnId !== undefined && move?.turn?.turnId !== turnId) ||
-    (prompt && move?.turn?.promptRevisions.get(prompt.itemId) !== prompt.expectedRevision) ||
+    (!move?.chatMove &&
+      ((turnId !== undefined && move?.turn?.turnId !== turnId) ||
+        (prompt && move?.turn?.promptRevisions.get(prompt.itemId) !== prompt.expectedRevision))) ||
     !agentSessionMutationAdmitsNow({
       store,
       callerKey: caller.callerKey,
@@ -252,6 +253,7 @@ export async function setStructuredAgentSessionOption(
         if (picked.ok && params.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
           applyStructuredAgentSessionPermissionPick(context, ctx)
           context.deps.onPermissionPicked?.(ctx.sessionId, caller.callerKey)
+          context.wakeDelivery(ctx.sessionId)
         } else if (picked.ok) {
           const confirming = confirmIdleStructuredAgentSessionOption(context, ctx, params)
           context.trackProviderOperation?.(confirming)

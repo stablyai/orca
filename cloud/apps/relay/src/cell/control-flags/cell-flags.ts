@@ -34,8 +34,8 @@ export const CELL_FLAG_DEFAULTS: CellFlags = {
   phonePath: 'db'
 }
 
-export const READ_TIMEOUT_MARGIN_MIN_MS = 1_000
-export const READ_TIMEOUT_MARGIN_MAX_MS = 60_000
+const READ_TIMEOUT_MARGIN_MIN_MS = 1_000
+const READ_TIMEOUT_MARGIN_MAX_MS = 60_000
 
 // Until each cell's accept rate is measured.
 export function defaultIntakePerSec(region: string | undefined): number {
@@ -63,7 +63,7 @@ const CellFlagsSchema = z.object({
 })
 const KNOWN_FLAG_KEYS = new Set(Object.keys(CellFlagsSchema.shape))
 
-export type SupportedCellFlag =
+type SupportedCellFlag =
   | { type: 'boolean' }
   | { type: 'enum'; values: string[] }
   | { type: 'number'; min?: number; max?: number; integer?: boolean }

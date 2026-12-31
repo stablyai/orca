@@ -142,7 +142,9 @@ export function zoomViewAt({
   contain?: boolean
   insets?: PanZoomInsets
 }): PanZoomView {
-  const zoom = clampPanZoom(nextZoom, fitScale)
+  const candidate = clampPanZoom(nextZoom, fitScale)
+  // Resizing can leave the current zoom outside the new bounds.
+  const zoom = (candidate - view.zoom) * (nextZoom - view.zoom) > 0 ? candidate : view.zoom
   const from = { x: anchor.x - viewport.width / 2, y: anchor.y - viewport.height / 2 }
   const to = { x: target.x - viewport.width / 2, y: target.y - viewport.height / 2 }
   const scale = fitScale * view.zoom

@@ -1,9 +1,9 @@
 // Revalidate every mount against the owner host; cache revisions to spare bytes, never failures.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   AGENT_SESSION_VISUAL_READ_ERRORS,
   type AgentSessionReadVisualResult,
@@ -80,7 +80,7 @@ export function nativeChatVisualImageCall(
         { timeoutMs: READ_TIMEOUT_MS }
       )
     } catch (error) {
-      return hasRuntimeRpcErrorCode(error, 'method_not_found') ? 'unsupported' : 'unreachable'
+      return isMethodMissing(error, HOSTS_BEFORE.v1_4_292) ? 'unsupported' : 'unreachable'
     }
   }
 }
@@ -137,8 +137,13 @@ function interpret(
     if ('unchanged' in result) {
       const cached = cache.get(key)
       if (cached?.revision === result.revision) {
-        remember(key, cached)
-        return { ok: true, document: cached }
+        // A fork can acquire its own copy while the page bytes stay identical.
+        const document =
+          typeof result.path === 'string' && result.path !== cached.path
+            ? { ...cached, path: result.path }
+            : cached
+        remember(key, document)
+        return { ok: true, document }
       }
       return { ok: false, reason: 'unavailable' }
     }

@@ -15,7 +15,7 @@ export const NATIVE_CHAT_TIMELINE_ICON_SLOT_CLASS =
   'flex size-4 shrink-0 items-center justify-center'
 
 /** Fixed 20px right affordance slot pinned to the row edge; always keeps its width so nothing shifts. */
-export const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
+const NATIVE_CHAT_TIMELINE_RIGHT_SLOT_CLASS =
   'pointer-events-none relative ms-auto flex size-5 shrink-0 items-center justify-center text-chat-foreground-faint group-hover/timeline-row:text-chat-foreground'
 
 /** Hover/focus-only visibility on hover-capable devices; always visible on touch devices or while open. */

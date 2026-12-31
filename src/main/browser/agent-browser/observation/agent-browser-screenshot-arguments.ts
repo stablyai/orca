@@ -1,13 +1,13 @@
-import type { BrowserScreenshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserScreenshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import { randomUUID } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   BrowserScreenshotAnnotation,
   BrowserScreenshotResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../browser-error'
 
 const Annotation: z.ZodType<BrowserScreenshotAnnotation> = lazyZodSchema(() =>

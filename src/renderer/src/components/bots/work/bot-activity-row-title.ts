@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
-import type { BotSessionActivityRow } from '../../../../../shared/bots/work/bot-activity-model'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
+import type { BotSessionActivityRow } from '#shared/bots/work/bot-activity-model'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 
 /** What an Activity row is called: a worker's task, a run's automation or a thread's title. */
 export function botActivityRowTitle(row: BotSessionActivityRow): string {

@@ -5,8 +5,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
-} from '../../../../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import type { DetectedWorktree } from '../../../../../../shared/worktree/types'
+} from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import type { DetectedWorktree } from '#shared/worktree/types'
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 
 function makeDetectedWorktree(repoId: string, index: number): DetectedWorktree {

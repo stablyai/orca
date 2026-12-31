@@ -71,11 +71,14 @@ export type FolderWorkspaceRowContext = {
   ) => void
 } & Pick<
   WorktreeItemRowContext,
-  'getActiveSurfaceVariant' | 'worktreeDragState' | 'nativeLineageDropTargetIdentity'
+  | 'getActiveSurfaceVariant'
+  | 'worktreeDragState'
+  | 'nativeLineageDropTargetIdentity'
+  | 'startPageFocused'
 >
 
 /** The folder's own nested workspaces: its disclosure, and their cards when shown inline. */
-export type FolderRowLineage = {
+type FolderRowLineage = {
   onToggle: LineageToggleHandler | undefined
   children?: React.ReactNode
   childIsActive?: boolean
@@ -110,6 +113,8 @@ export function renderFolderWorkspaceOption(args: {
       worktreeId: ctx.activeWorktreeId,
       hostId: ctx.activeWorkspaceExecutionHostId ?? null
     })
+  const isInFront = isActiveWorktree && !ctx.startPageFocused
+  const isMultiSelected = ctx.selectedWorktreeIds.has(folderWorktreeIdentity)
   const pathStatus = ctx.getCachedFolderWorkspacePathStatus({
     scope: 'folder-workspace',
     folderWorkspaceId: row.folderWorkspace.id
@@ -140,8 +145,8 @@ export function renderFolderWorkspaceOption(args: {
       key={vItem?.key ?? row.key}
       id={getWorktreeOptionId(rowKey)}
       role="option"
-      aria-selected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
-      aria-current={isActiveWorktree ? 'page' : undefined}
+      aria-selected={isMultiSelected}
+      aria-current={isInFront ? 'page' : undefined}
       data-worktree-id={folderWorktree.id}
       data-worktree-host-identity={folderWorktreeIdentity}
       data-worktree-row-key={rowKey}
@@ -173,9 +178,9 @@ export function renderFolderWorkspaceOption(args: {
             isPathInsideOrEqual(row.projectGroup.parentPath, row.folderWorkspace.folderPath)
           }
           isActive={isActiveWorktree}
-          isMultiSelected={ctx.selectedWorktreeIds.has(folderWorktreeIdentity)}
+          isMultiSelected={isMultiSelected}
           // A child-active folder looks active without the active card's side effects.
-          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isActiveWorktree)}
+          isActiveSurface={!isWindowMarker && (lineage?.childIsActive === true || isInFront)}
           isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === folderWorktree.id}
           windowMarkerLabel={windowMarkerLabel}
           windowMarkerOwnerKey={windowMarkerOwnerKey}

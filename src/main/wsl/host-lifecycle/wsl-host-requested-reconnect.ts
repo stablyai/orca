@@ -1,13 +1,13 @@
 /** A person's own request reconnects a host whose distro runs but whose server or bridge is down. */
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectCount
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
+import { WslOrcadNotInstalledError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BOT_AGENTS } from '../../bot-types'
+import { BotAgentSchema } from '../../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
@@ -39,7 +39,7 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
     /** Its end is saved where the room then stands; absent on turns older builds started. */
@@ -108,9 +108,7 @@ export const BotGroupRemoteAskSchema = lazyZodSchema(() =>
           kind: z.literal('answer'),
           text: z.string(),
           /** Shortened here; the whole answer is in this computer's mail. */
-          truncated: z.literal(true).optional(),
-          /** The bot's final text, sent when it gave no reply; its own reply still replaces it. */
-          finalText: z.literal(true).optional()
+          truncated: z.literal(true).optional()
         }),
         /** That computer told this one the bot won't answer. */
         z.object({ kind: z.literal('notice') })

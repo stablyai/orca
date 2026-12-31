@@ -4,18 +4,20 @@ import {
   mapLinearIssueRead,
   type LinearIssueRead
 } from '@/store/slices/linear/linear-issue-read-lifecycle'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
-import type { LinearCollectionResult } from '../../../../../shared/linear/workspace-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearCollectionResult } from '#shared/linear/workspace-types'
 import { linearIssueViewError } from '@/lib/work-items/linear/linear-read-error'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useEffect, useMemo, useRef } from 'react'
 import { searchRuntimeRepoBaseRefDetails } from '@/runtime/source-control/references/runtime-repo-client'
 import { lookupLinearIssueUrl } from '@/lib/work-items/linear/linear-issue-url-lookup'
-import { linearWorkspaceScopeSignature } from '../../../../../shared/linear/workspace-types'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
-import { getSmartWorkspaceLinearSearchQuery } from '../../../../../shared/new-workspace/smart-workspace-linear-intent'
+import { linearWorkspaceScopeSignature } from '#shared/linear/workspace-types'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import { getSmartWorkspaceLinearSearchQuery } from '#shared/new-workspace/smart-workspace-linear-intent'
+import { parseLinearIssueUrlIntent } from '#shared/linear/links'
+import { findLinkInText } from '#shared/text/link-in-text'
 import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
-import { getBranchSearchRequest } from '../../../../../shared/new-workspace/smart-workspace-source-results'
+import { getBranchSearchRequest } from '#shared/new-workspace/smart-workspace-source-results'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
 
@@ -53,7 +55,13 @@ export function useSmartWorkspaceSecondarySearches({
   // react-doctor-disable-next-line react-doctor/no-ref-current-in-render
   linearReadMethodsRef.current = foundation
   const failedLinearReadRef = useRef<readonly unknown[] | null>(null)
-  const linearScopeSignature = linearUrlIntent
+  const linearLinkIntent = useMemo(
+    () =>
+      linearUrlIntent ??
+      (shouldQueryLinear ? findLinkInText(linearQuery, parseLinearIssueUrlIntent) : null),
+    [linearQuery, linearUrlIntent, shouldQueryLinear]
+  )
+  const linearScopeSignature = linearLinkIntent
     ? linearWorkspaceScopeSignature(linearStatus)
     : getSelectedWorkspaceId(linearStatus, { workspaceId: linearWorkspaceIdOverride })
   const readScope = JSON.stringify([linearSource, linearWorkspaceIdOverride, linearScopeSignature])
@@ -68,9 +76,11 @@ export function useSmartWorkspaceSecondarySearches({
         selectedRepoId: selectedRepo?.id ?? null,
         query: foundation.debouncedQuery,
         limit: RESULT_LIMIT,
-        excludedCount: excludedBranchCount
+        excludedCount: excludedBranchCount,
+        listsBranches: foundation.listsBranches
       }),
     [
+      foundation.listsBranches,
       foundation.branchesEnabled,
       foundation.debouncedQuery,
       disabled,
@@ -190,7 +200,8 @@ export function useSmartWorkspaceSecondarySearches({
           }
           void linearReadMethodsRef.current.refreshLinearSourceConnection(
             view,
-            linearWorkspaceIdOverride
+            // A link's own organization can fail while the selected workspace is fine.
+            linearLinkIntent ? null : linearWorkspaceIdOverride
           )
           consumeLinearRead(lease, view, {
             ...(view.data
@@ -205,11 +216,11 @@ export function useSmartWorkspaceSecondarySearches({
         }
       )
     const query = getSmartWorkspaceLinearSearchQuery(trimmed)
-    const release = linearUrlIntent
+    const release = linearLinkIntent
       ? observe(
           mapLinearIssueRead(
             lookupLinearIssueUrl({
-              intent: linearUrlIntent,
+              intent: linearLinkIntent,
               knownStatus: linearReadMethodsRef.current.linearStatus,
               sourceContext: linearSource,
               fetchLinearIssue: (identifier, workspaceId, options) =>
@@ -242,6 +253,7 @@ export function useSmartWorkspaceSecondarySearches({
     linearSource,
     linearWorkspaceIdOverride,
     linearUrlIntent,
+    linearLinkIntent,
     setLinearIssues,
     setLinearLoading,
     setLinearReadError,

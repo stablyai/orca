@@ -1,4 +1,4 @@
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
 
 export type ArtifactDeleteOutcome = 'deleted' | 'stale' | 'failed'
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { createLegacyProviderTimelineIdentityScheme } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { PiRpcDialogCallbacks } from './rpc-dialog-callbacks'
 
 function harness(send?: (frame: JsonlRpcRecord) => Promise<void>) {

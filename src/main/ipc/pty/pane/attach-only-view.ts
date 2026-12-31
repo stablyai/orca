@@ -1,5 +1,5 @@
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { PANE_NOT_LIVE_ERROR } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   consumeHiddenRendererPtyDropMemory,
   hiddenRendererPtyDropEpisode,
@@ -7,7 +7,7 @@ import {
   isRuntimeOwnedHiddenRendererPty,
   markRuntimeOwnedHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { attachingRendererViewPtys } from '../delivery/visibility-state'
+import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
 import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 

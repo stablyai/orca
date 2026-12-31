@@ -9,14 +9,14 @@ import { isDeepStrictEqual } from 'node:util'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   PTY_SESSION_ID_SEPARATOR,
   WORKTREE_ID_SEPARATOR
-} from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { MARKDOWN_PREVIEW_ID_PREFIX } from '../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { MARKDOWN_PREVIEW_ID_PREFIX } from '#shared/workspace-layout/editor-tabs/markdown-preview-file-id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   parseEditorFileId,
   WSL_MOVE_FREE_TEXT_KEYS
@@ -84,19 +84,17 @@ export function createWslDriveUncRewriter(scope: WslDriveUncRewriteScope): WslDr
     }
     return paths.bare(value)
   }
-  // Its id names no path, so it stays the same; at a drive path its terminals may be Windows ones.
+  // Its id names no path, so it stays the same.
   const isMovedFolderWorkspace = (id: string): boolean =>
     parseWorkspaceKey(id)?.type === 'folder' && ownerInScope(id)
-  const { inDistro } = paths
-  return inDistro
+  const { fromDistro } = paths
+  return fromDistro
     ? {
         identity,
         startFolder: (worktreeId, folder) =>
-          isMovedFolderWorkspace(worktreeId)
-            ? inDistro(folder, 'drive')
-            : identity(worktreeId) === worktreeId
-              ? folder
-              : inDistro(folder)
+          isMovedFolderWorkspace(worktreeId) || identity(worktreeId) !== worktreeId
+            ? fromDistro(folder)
+            : folder
       }
     : { identity }
 }

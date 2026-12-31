@@ -6,7 +6,7 @@ import { useMountedTerminalAppearance } from '../appearance/use-mounted-terminal
 import { useTerminalGpuPreference } from '../appearance/use-terminal-gpu-preference'
 import { useMountedTerminalScrollback } from '../appearance/use-mounted-terminal-scrollback'
 import { useTerminalMouseHidePreference } from '../input/pointer/use-terminal-mouse-hide-preference'
-import { normalizeDesktopTerminalScrollbackRows } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { normalizeDesktopTerminalScrollbackRows } from '#shared/terminal/replay/terminal-scrollback-policy'
 import type { UseTerminalPaneLifecycleDeps } from '../mounting/terminal-pane-lifecycle-types'
 import { useTerminalPaneMountLifecycle } from '../mounting/use-terminal-pane-mount-lifecycle'
 import { useTerminalPaneLifecycleRefs } from '../mounting/use-terminal-pane-lifecycle-refs'

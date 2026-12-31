@@ -1,6 +1,6 @@
 import { translate } from '../../../i18n/mobile-i18n'
-import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
-import { CLEARED_HOSTED_REVIEW_SELECTION_UPDATES } from '../../../../../src/shared/worktree/hosted-review/hosted-review-links'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import { CLEARED_HOSTED_REVIEW_SELECTION_UPDATES } from '#shared/worktree/hosted-review/hosted-review-links'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import {
@@ -11,7 +11,7 @@ import {
 
 // Use the desktop worktree metadata fields so follow-up reads share authoritative review hints.
 
-export type MobilePrLinkOutcome = { ok: true } | { ok: false; error: string }
+type MobilePrLinkOutcome = { ok: true } | { ok: false; error: string }
 
 function buildWorktreeSetLinkParams(
   worktreeId: string,
@@ -25,7 +25,7 @@ export type WorktreeGitHubPRLink = Pick<
   'linkedPR' | 'linkedGitLabMR' | 'suppressedGitHubPR' | 'pushTarget'
 >
 
-export function buildWorktreeSetHostedReviewLinkParams(
+function buildWorktreeSetHostedReviewLinkParams(
   worktreeId: string,
   provider: string,
   number: number | null,
@@ -123,7 +123,7 @@ export function unlinkMobileHostedReview(
   return unlinkMobilePr(client, worktreeId, reviewNumber)
 }
 
-export function unlinkMobilePr(
+function unlinkMobilePr(
   client: UnvalidatedRpcRequestPort,
   worktreeId: string,
   prNumber: number

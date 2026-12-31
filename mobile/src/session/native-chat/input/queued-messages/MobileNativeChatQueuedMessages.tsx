@@ -19,24 +19,25 @@ import {
   useMobileQueuedCardActions,
   type MobileQueuedCardActions
 } from './mobile-queued-card-actions'
-import { headSendableQueuedMessageCard } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
+import { headSendableQueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { queuedMessageCardSendNowAction } from '#shared/agent-session/view/queued-message-send-now-action'
 import {
   queueBatchBlockText,
   type AgentSessionQueuePause
-} from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
-import type { QueueBatchControl } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { QueueBatchControl } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type { MobileQueuedMessageEdit } from './use-mobile-structured-queued-message-controls'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
 import { MobileQueuedMessageCardRow, useQueuedCommandStopSheet } from './MobileQueuedMessageCardRow'
 import { MobileQueuedCardHeader } from './MobileQueuedCardHeader'
+import { MobileQueuedDeleteAll } from './MobileQueuedDeleteAll'
 import { MobileQueuedMessageScrollList } from './MobileQueuedMessageScrollList'
 import { useQueuedRowShow } from './mobile-queued-row-frame'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
 import {
   agentMessagePrimarySender,
   agentMessageSenderCanOpen
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   MobileAgentMessageOpenContext,
   useMobileAgentMessageName
@@ -91,6 +92,8 @@ export type MobileNativeChatQueuedMessagesProps = {
   onMove?: (move: DragReorderMove) => Promise<boolean>
   pause?: AgentSessionQueuePause | null
   onResume?: () => Promise<boolean>
+  /** The host would likely refuse a send now; an estimate, so Send now stays in each menu. */
+  limitHolds?: boolean
   steerHeld?: boolean
   /** Lights the head card while the composer previews sending it (Steer queued). */
   headLight?: MobileQueuedHeadLight
@@ -115,6 +118,7 @@ export function MobileNativeChatQueuedMessages({
   onMove,
   pause,
   onResume,
+  limitHolds = false,
   steerHeld = false,
   headLight,
   agentWorking = false,
@@ -206,6 +210,8 @@ export function MobileNativeChatQueuedMessages({
   const sendingAll = busyIds.get(QUEUE_KEY) === 'sendAll'
   const actionReason =
     sendAll?.block && !sendingAll ? queueBatchBlockText(sendAll.block, t) : undefined
+  // Above a prompt card, keep the header to one line by omitting a blocked Send all and its reason.
+  const shownSendAll = abovePrompt && actionReason ? undefined : sendAll
   // The card the steer shortcut presses.
   const headId = headSendableQueuedMessageCard(cards, agentWorking, steerInterrupts)?.messageId
   const messageIds = cards.map((card) => card.messageId)
@@ -223,7 +229,19 @@ export function MobileNativeChatQueuedMessages({
     setMenuFor(null)
   }
   const pausedActionStyle = [styles.headerAction, { gap: spacing.xxs, paddingHorizontal: 0 }]
-  // A paused queue keeps a header for Resume and Clear all; an unpaused one offers Clear all in each menu.
+  // At a limit the host marks the queue instead of pausing it; only its own list may be deleted.
+  const offersDeleteAll = pause ? clearIds.length > 0 : cards[0]?.limitHeld && heldIds?.length
+  const deleteAll =
+    onClearAll && offersDeleteAll ? (
+      <MobileQueuedDeleteAll
+        ids={clearIds}
+        pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
+        disabled={clearBusy}
+        givesSendAllGap={pause != null && shownSendAll !== undefined}
+        onConfirm={clearAll}
+      />
+    ) : null
+  // A paused queue keeps a header for Resume and Clear all; an offline one offers Clear all in each menu.
   const headerActions = pause ? (
     <>
       <MobilePendingButton
@@ -240,20 +258,11 @@ export function MobileNativeChatQueuedMessages({
         disabled={queueBusy}
         onPress={() => void run(QUEUE_KEY, onResume && (() => onResume()), undefined, 'resume')}
       />
-      {onClearAll && clearIds.length > 0 ? (
-        <MobilePendingButton
-          label={t('chat.queuedMessages.deleteAll', 'Delete all')}
-          icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
-          iconOnly
-          style={[styles.headerAction, styles.card]}
-          spinnerColor={colors.textPrimary}
-          pending={busyIds.get(QUEUE_KEY) === 'deleteAll'}
-          disabled={clearBusy}
-          onPress={clearAll}
-        />
-      ) : null}
+      {deleteAll}
     </>
-  ) : null
+  ) : (
+    deleteAll
+  )
   const toggleFold = () => {
     setShowRowId(null)
     setOpenChoice({ open: !showAll, abovePrompt })
@@ -273,6 +282,12 @@ export function MobileNativeChatQueuedMessages({
         busyControl={busyIds.get(card.messageId)}
         headLight={card.messageId === headId ? headLight : undefined}
         steerHeld={steerHeld}
+        sendInMenuOnly={
+          limitHolds &&
+          card.limitHeld === true &&
+          !card.needsAttention &&
+          (card.command === true || !card.targetsOtherAgent)
+        }
         agentWorking={agentWorking}
         steerInterrupts={steerInterrupts}
         divided
@@ -306,12 +321,13 @@ export function MobileNativeChatQueuedMessages({
           attention={attention}
           actions={headerActions}
           sendAll={
-            sendAll && {
+            shownSendAll && {
               style: pause ? pausedActionStyle : styles.headerAction,
               accessibilityHint: actionReason,
               pending: sendingAll,
               disabled: Boolean(actionReason) || busyIds.size > 0,
-              onPress: () => void run(QUEUE_KEY, sendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
+              onPress: () =>
+                void run(QUEUE_KEY, shownSendAll.send, [MOVE_KEY, ...messageIds], 'sendAll')
             }
           }
           onToggle={toggleFold}

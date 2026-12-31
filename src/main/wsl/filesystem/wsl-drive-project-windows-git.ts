@@ -5,19 +5,17 @@
  * repo's worktrees.
  */
 import { win32 } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import type { ProjectExecutionRuntimeResolution } from '../../../shared/execution-host/project-execution-runtime'
-import type { Project } from '../../../shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
+import { isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import type { Project } from '#shared/project/project-types'
 import {
   projectRunsWindowsGit,
   type LocalWindowsRuntimePreference
-} from '../../../shared/execution-host/project-runtime-preference'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/project-runtime-preference'
+import type { Repo } from '#shared/repository/repo-types'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   isForeignLink,
   WorktreeLinksUnreadableError
@@ -25,10 +23,11 @@ import {
 import { getErrorCode } from '../../git/worktrees/worktree-operation-options'
 import { convertedWslAuthoredWorktreePaths } from './wsl-drive-converted-worktree-links'
 import type {
+  WslDriveProjectBlocker,
   WslDriveProjectConversionResult,
   WslDriveProjectPreview,
   WslDriveProjectTarget
-} from '../../../shared/wsl-move/wsl-drive-project-types'
+} from '#shared/wsl-move/wsl-drive-project-types'
 
 /** Windows Git only: the runner never routes through WSL. */
 export type WindowsGitRunner = (args: string[], cwd: string) => Promise<string>
@@ -69,6 +68,9 @@ export async function previewWslDriveProjectWindowsGit(
     (target === 'windows-git' && runtime.runtime.git === 'windows-host')
   ) {
     preview.blockers.push({ kind: 'not-wsl-runtime' })
+    if (target === 'windows') {
+      preview.blockers.push(...(await linksLeftFromWsl(deps, project)))
+    }
     return preview
   } else {
     preview.distro = runtime.runtime.distro
@@ -80,11 +82,11 @@ export async function previewWslDriveProjectWindowsGit(
       (repo) =>
         project.sourceRepoIds.includes(repo.id) &&
         !isFolderRepo(repo) &&
-        (target === 'windows-git' || getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID)
+        (target === 'windows-git' || isRepoOnCatalogHost(repo))
     )
   for (const repo of repos) {
     if (
-      getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID ||
+      !isRepoOnCatalogHost(repo) ||
       !isWindowsDrivePath(repo.path) ||
       deps.driveMapsIntoWsl?.(repo.path) === true
     ) {
@@ -166,39 +168,57 @@ export async function convertWslDriveProjectToWindowsGit(
   return { ok: true, preference, alignedLineEndingRepoIds }
 }
 
-/** The `windows` target's opt-in line-ending write, run after its runtime was saved. */
+type LineEndingDeps = Pick<
+  WslDriveProjectDeps,
+  'getProjects' | 'getRepos' | 'runWindowsGit' | 'driveMapsIntoWsl'
+>
+
+/** The repos whose `core.autocrlf` couldn't be read or written; the others were done. */
+export class LineEndingsNotSetError extends Error {
+  constructor(
+    readonly repoPaths: string[],
+    options: ErrorOptions
+  ) {
+    super(`${repoPaths.join(', ')}: ${errorMessage(options.cause)}`, options)
+  }
+}
+
+/** The opt-in line-ending write once the project's Git is saved; one repo's failure stops no other. */
 export async function alignWslDriveProjectLineEndings(
-  deps: WslDriveProjectDeps,
+  deps: LineEndingDeps,
   projectId: string
 ): Promise<string[]> {
   const project = deps.getProjects().find((entry) => entry.id === projectId)
   if (!project) {
     throw new Error('wsl_drive_project_missing')
   }
-  const repos = deps
-    .getRepos()
-    .filter(
-      (repo) =>
-        project.sourceRepoIds.includes(repo.id) &&
-        !isFolderRepo(repo) &&
-        getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
-        isWindowsDrivePath(repo.path) &&
-        deps.driveMapsIntoWsl?.(repo.path) !== true
-    )
-  const previews: WslDriveProjectPreview['repos'] = []
+  const repos = localWindowsDriveRepos(deps, project)
+  const aligned: string[] = []
+  const failed: string[] = []
+  let cause: unknown
   for (const repo of repos) {
-    previews.push(await readRepoLineEndings(deps.runWindowsGit, repo))
+    try {
+      const preview = await readRepoLineEndings(deps.runWindowsGit, repo, true)
+      aligned.push(...(await alignRepoLineEndings(deps.runWindowsGit, [preview])))
+    } catch (error) {
+      failed.push(repo.path)
+      cause ??= error
+    }
   }
-  return alignRepoLineEndings(deps.runWindowsGit, previews)
+  if (failed.length > 0) {
+    throw new LineEndingsNotSetError(failed, { cause })
+  }
+  return aligned
 }
 
 async function readRepoLineEndings(
   run: WindowsGitRunner,
-  repo: Repo
+  repo: Repo,
+  strict = false
 ): Promise<WslDriveProjectPreview['repos'][number]> {
   const [windowsAutocrlf, localAutocrlf] = await Promise.all([
-    readConfig(run, repo.path, []),
-    readConfig(run, repo.path, ['--local'])
+    readConfig(run, repo.path, [], strict),
+    readConfig(run, repo.path, ['--local'], strict)
   ])
   return { repoId: repo.id, path: repo.path, windowsAutocrlf, localAutocrlf }
 }
@@ -218,7 +238,42 @@ async function alignRepoLineEndings(
 }
 
 function isAlreadyWindows(preview: WslDriveProjectPreview): boolean {
-  return preview.blockers.length === 1 && preview.blockers[0]?.kind === 'not-wsl-runtime'
+  return preview.blockers[0]?.kind === 'not-wsl-runtime'
+}
+
+/** Worktrees WSL Git linked in a project that has left WSL since. Best effort: they block nothing. */
+async function linksLeftFromWsl(
+  deps: WslDriveProjectDeps,
+  project: Project
+): Promise<WslDriveProjectBlocker[]> {
+  const found: WslDriveProjectBlocker[] = []
+  for (const repo of localWindowsDriveRepos(deps, project)) {
+    try {
+      const paths = await convertedWslAuthoredWorktreePaths(deps, repo.path)
+      if (paths.length > 0) {
+        found.push({ kind: 'wsl-authored-worktrees', repoId: repo.id, paths })
+      }
+    } catch (error) {
+      console.warn('[wsl-drive-project] Could not read the worktree links:', repo.id, error)
+    }
+  }
+  return found
+}
+
+function localWindowsDriveRepos(
+  deps: Pick<WslDriveProjectDeps, 'getRepos' | 'driveMapsIntoWsl'>,
+  project: Project
+): Repo[] {
+  return deps
+    .getRepos()
+    .filter(
+      (repo) =>
+        project.sourceRepoIds.includes(repo.id) &&
+        !isFolderRepo(repo) &&
+        isRepoOnCatalogHost(repo) &&
+        isWindowsDrivePath(repo.path) &&
+        deps.driveMapsIntoWsl?.(repo.path) !== true
+    )
 }
 
 function isWindowsDrivePath(path: string): boolean {
@@ -270,13 +325,17 @@ export async function wslAuthoredWorktreePaths(
 async function readConfig(
   run: WindowsGitRunner,
   repoPath: string,
-  scope: string[]
+  scope: string[],
+  strict: boolean
 ): Promise<string | null> {
   try {
     const value = (await run(['config', ...scope, '--get', 'core.autocrlf'], repoPath)).trim()
     return value || null
-  } catch {
+  } catch (error) {
     // Exit 1 means unset.
+    if (strict && !(error instanceof Error && 'code' in error && error.code === 1)) {
+      throw error
+    }
     return null
   }
 }

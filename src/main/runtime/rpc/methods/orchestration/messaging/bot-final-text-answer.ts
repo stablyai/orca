@@ -21,7 +21,7 @@ export async function readFinalTextAnswer(
   sessionId: string,
   question: MessageRow
 ): Promise<string | null> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const operationId = question.whole_offer_operation_id
   if (
     !operationId ||
@@ -72,8 +72,7 @@ export function sendFinalTextAnswer(
     conversationId: conversation.conversation_id,
     id: generateId('msg'),
     from: question.to_handle,
-    body,
-    finalText: true
+    body
   })
   queueMicrotask(() => notifyPeerMailQueued(db.db))
   return true

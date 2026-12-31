@@ -7,7 +7,7 @@ import {
   clearFailedOpenedDirectoryLink,
   type FileExplorerDirectoryListing
 } from '../tree/file-explorer-directory-listing'
-import { forEachWithConcurrency } from '../../../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { describeFileExplorerReadError } from '../panel/file-explorer-read-error'
 import {
   clearFileExplorerDirsLoading,
@@ -16,12 +16,12 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from '../tree/file-explorer-dir-load-state'
 
-export type RefreshFileExplorerTreeDir = {
+type RefreshFileExplorerTreeDir = {
   dirPath: string
   depth: number
 }
 
-export type RefreshFileExplorerExpandedDirsParams = {
+type RefreshFileExplorerExpandedDirsParams = {
   dirs: RefreshFileExplorerTreeDir[]
   worktreePath: string
   dirLoadTracker: FileExplorerDirLoadTracker

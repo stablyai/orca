@@ -1,6 +1,6 @@
 import { specPaths, type CommandSpec } from './command-spec'
-import { levenshtein } from '../../shared/text/edit-distance'
-import { isTerminalHandle } from '../../shared/terminal/terminal-handle-prefix'
+import { levenshtein } from '#shared/text/edit-distance'
+import { isTerminalHandle } from '#shared/terminal/terminal-handle-prefix'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 
 const SUGGESTION_THRESHOLD = 3
@@ -49,7 +49,7 @@ function intendsDestruction(inputToken: string, verbs: Set<string> | undefined):
   return false
 }
 
-export type CommandErrorData = {
+type CommandErrorData = {
   suggestions: string[]
   nextSteps: string[]
 }
@@ -130,7 +130,7 @@ export function unknownCommandData(specs: CommandSpec[], commandPath: string[]):
   return { suggestions, nextSteps }
 }
 
-export type FlagErrorData = {
+type FlagErrorData = {
   validFlags: string[]
   suggestions: string[]
   nextSteps: string[]

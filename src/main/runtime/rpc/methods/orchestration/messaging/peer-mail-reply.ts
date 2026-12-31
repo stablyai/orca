@@ -20,9 +20,9 @@ import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifec
 import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
 import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
-import type { ClientReplyPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import type { ClientReplyPayload } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
-import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
+import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
@@ -31,10 +31,8 @@ export function queueReplyToPeer(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   original: MessageRow,
-  reply: { conversationId: string; id: string; from: string; body: string; finalText?: true }
+  reply: { conversationId: string; id: string; from: string; body: string }
 ): void {
-  // Refuses a group room's second answer, before anything is queued.
-  const { botAnswer } = botAnswerOf(db, original)
   queuePeerMailReply(db, reply.conversationId, reply.id, {
     senderLabel: peerMailSenderLabel(runtime, reply.from),
     fromAddress: reply.from,
@@ -43,13 +41,8 @@ export function queueReplyToPeer(
     threadId: original.thread_id ?? original.id,
     replyTo: original.id,
     sender: peerMailSender(runtime, reply.from),
-    ...(botAnswer
-      ? {
-          botAnswer: reply.finalText
-            ? { ...botAnswer, view: { ...botAnswer.view, finalText: 'true' } }
-            : botAnswer
-        }
-      : {})
+    // Refuses a group room's second answer, before anything is queued.
+    ...botAnswerOf(db, original)
   })
 }
 
@@ -62,9 +55,9 @@ export async function replyOverPeerMail(args: {
   orchestrationCaller: OrchestrationEntryCaller | undefined
   orchestrationMutation: { callerFingerprint: string; requestId: string } | undefined
   recordMutationReceipt: ((receipt: unknown) => void) | undefined
-}): Promise<unknown> {
+}) {
   const { runtime, original, route, params } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const conversation = db.peerMail.getPeerMailConversation(route.conversation_id)
   if (!conversation) {
     throw new OrchestrationError(
@@ -167,7 +160,7 @@ export async function replyOverPeerMail(args: {
       server: server.name,
       ...(held.length > 0 ? { warnings: held } : {})
     },
-    () => runtime.ensureOrchestrationPeerMailRelay(server.environmentId),
+    () => runtime.parts.mail.ensureOrchestrationPeerMailRelay(server.environmentId),
     { kind: 'federation', environmentId: server.environmentId }
   )
 }

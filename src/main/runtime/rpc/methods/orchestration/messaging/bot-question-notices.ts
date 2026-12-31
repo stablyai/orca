@@ -84,7 +84,7 @@ async function finalTexts(
   }
   const live = liveLineageSession(taker.slice('session:'.length))
   for (const id of messageIds) {
-    const question = runtime.getOrchestrationDb().inbox.getMessageById(id)
+    const question = runtime.parts.orchestration.getOrchestrationDb().inbox.getMessageById(id)
     const text = question
       ? await readFinalTextAnswer(runtime, live, question).catch((error: unknown) => {
           console.warn('[bots] could not read the final text for a room question', error)
@@ -104,7 +104,7 @@ export async function botQuestionNotices(
   messageIds: readonly string[],
   readChat?: ChatStateReader
 ): Promise<QuestionNoticeWriter> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   await ensureSenderRecords(
     runtime,
     messageIds.map((id) => db.inbox.getMessageById(id))

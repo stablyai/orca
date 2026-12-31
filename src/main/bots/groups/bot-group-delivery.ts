@@ -1,15 +1,11 @@
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { z } from 'zod'
-import type {
-  BotGroupMessage,
-  BotGroupSend,
-  BotGroupTurn
-} from '../../../shared/bots/groups/bot-group'
-import { isBotGroupPersonPost } from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import { botGroupPostReach } from '../../../shared/bots/groups/bot-group-post-reach'
+import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '#shared/bots/groups/bot-group'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupPostReach } from '#shared/bots/groups/bot-group-post-reach'
 import { titleThread } from './bot-group-thread-rename'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from '../chats/bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
@@ -31,7 +27,7 @@ import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
-import { collectRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
+import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
 import { presentBotGroupPageMessage } from './bot-group-turn-rows'
 
@@ -74,7 +70,7 @@ export async function sendBotGroupMessage(
     const requestedImages = input.images ?? []
     const { audience, command } = botGroupPostReach(input.text, requestedImages.length, group, bots)
     if (requestedImages.length > 0 || hasAttachmentStoreReference(input.text)) {
-      await groups.runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await groups.runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
     }
     const images = await admitBotGroupMessageAttachments(
       {
@@ -160,8 +156,8 @@ export async function deliverTurn(
         const replay = message.automationRun
         const saved =
           replay &&
-          groups.runtime
-            .listAutomationRuns(replay.automation.id)
+          groups.runtime.parts.commands.automations
+            .listRuns(replay.automation.id)
             .find((entry) => entry.id === replay.runId)
         if (saved?.status !== 'dispatching' && saved?.status !== 'dispatched') {
           throw new AutomationLaunchWithdrawnError()
@@ -181,8 +177,9 @@ export async function deliverTurn(
           message,
           original,
           botName: turn.botName,
-          roomName: botGroupRoomTitle(group, message.threadId),
-          peerNames: groups.runtime.bots
+          roomName: group.name,
+          threadTitle: message.threadId ? botGroupRoomTitle(group, message.threadId) : undefined,
+          peerNames: groups.runtime.parts.bots.records
             .list()
             .filter(
               (bot) =>
@@ -292,10 +289,13 @@ export function readBotGroup(
   threadId?: string
 ) {
   const group = groups.store.room(groupId, threadId)
-  const messages = collectRemoteAnswers(
-    groups,
-    groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
-  )
+  const read = () => groups.store.roomMessages(groupId, threadId, 40, beforeSequence)
+  const stored = read()
+  const { outdated } = placeRemoteAnswers(groups, stored)
+  const messages = outdated ? read() : stored
+  if (outdated) {
+    groups.changed(groupId)
+  }
   settleDeadGroupMailTurns(groups, messages)
   const page = presentPageAnswers(messages).map(presentBotGroupPageMessage)
   let start = page.length

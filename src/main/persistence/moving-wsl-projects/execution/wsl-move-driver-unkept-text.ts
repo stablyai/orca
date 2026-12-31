@@ -1,12 +1,11 @@
 import {
   WSL_MOVE_EARLIER_MOVE_WAITS_DETAIL,
+  WSL_MOVE_TEXT_NOT_KEPT_DETAIL,
   type WslMoveRefusal
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMoveUnsavedFile } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+} from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveUnsavedFile } from '#shared/wsl-move/wsl-move-typing-lock'
 import { wslMoveWindowUnsavedFiles } from '../quiescence/wsl-move-window-write-hold'
 import { unsavedFilesReloadLoses } from '../terminal-state/wsl-move-unsaved-text'
-
-export const WSL_MOVE_TEXT_NOT_KEPT_DETAIL = 'unsaved-text-not-kept'
 
 export function unsavedTextRefusal(
   lost: readonly WslMoveUnsavedFile[],

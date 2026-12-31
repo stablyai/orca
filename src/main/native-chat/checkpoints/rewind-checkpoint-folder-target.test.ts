@@ -7,17 +7,17 @@ import { afterEach, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { RawWorkspaceBackup } from './git/git-checkpoint-raw-backup'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 
 installRealWorkerThreadChildProcesses()
 
-const target = vi.hoisted(() => ({ read: async (): Promise<string | null> => null }))
+const target = vi.hoisted(() => ({ read: async (): Promise<string | null | undefined> => null }))
 vi.mock('./rewind-checkpoint-folder-target', async (importOriginal) => ({
   ...(await importOriginal<typeof FolderTarget>()),
   readRewindCheckpointFolderTarget: () => target.read()
@@ -53,7 +53,7 @@ function memoryStorage(): RewindCheckpointStorage {
 }
 
 /** A symlink stands in for the drive letter. */
-async function checkpointThroughLetter() {
+async function checkpointThroughLetter(ledTo: string | null = '//wsl/ubuntu/home/dev') {
   const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-letter-rewind-')))
   cleanups.push(() => rm(root, { recursive: true, force: true }))
   const [main, own, sibling, letter] = ['main', 'own', 'sibling', 'letter'].map((name) =>
@@ -76,7 +76,7 @@ async function checkpointThroughLetter() {
     error: () => {}
   })
   const chat = { sessionId: 'chat', itemId: 'message' }
-  target.read = async () => '//wsl/ubuntu/home/dev'
+  target.read = async () => ledTo ?? undefined
   await service.captureTurnBaseline({ ...chat, cwd: letter, wslDistro: null })
   await writeFile(path.join(sibling, 'file.txt'), 'other work\n')
   await writeFile(path.join(sibling, 'new.txt'), 'other work\n')
@@ -96,6 +96,9 @@ async function checkpointThroughLetter() {
       Promise.all(['file.txt', 'new.txt'].map((name) => readFile(path.join(sibling, name), 'utf8')))
   }
 }
+
+/** The same without a drive letter that could move. */
+const checkpointThroughLink = () => checkpointThroughLetter(null)
 
 /** Tracked files are back, so the answer given then is the last before the search for new files. */
 function moveLetterOnceRestored(chat: { remap: () => Promise<void> }, ownFile: string): void {
@@ -118,10 +121,28 @@ it('leaves a sibling worktree alone once the drive letter leads to it, however l
   await expect(chat.check()).resolves.toEqual({ canRestoreFiles: false, reason: 'folder-changed' })
   await expect(chat.restore()).resolves.toEqual({ ok: false, reason: 'folder-changed' })
   // Changed after the restore began: only its check right before writing sees it.
+  const late = await checkpointThroughLetter()
   target.read = vi
     .fn(async () => '//wsl/debian/home/dev')
     .mockResolvedValueOnce('//wsl/ubuntu/home/dev')
-  await expect(chat.restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
+    .mockImplementationOnce(async () => {
+      await late.remap()
+      return '//wsl/debian/home/dev'
+    })
+  await expect(late.restore()).resolves.toEqual({ ok: false, reason: 'file-restore-failed' })
+  for (const { siblingFiles } of [chat, late]) {
+    await expect(siblingFiles()).resolves.toEqual(['other work\n', 'other work\n'])
+  }
+})
+
+it('leaves a sibling worktree alone once a link in the path leads to it', async () => {
+  const chat = await checkpointThroughLink()
+  await writeFile(path.join(chat.own, 'new.txt'), 'agent\n')
+  await expect(chat.restore()).resolves.toEqual({ ok: true })
+  await expect(readFile(path.join(chat.own, 'new.txt'))).rejects.toThrow('ENOENT')
+  await chat.remap()
+  await expect(chat.preflight()).resolves.toBe('folder-changed')
+  await expect(chat.restore()).resolves.toEqual({ ok: false, reason: 'folder-changed' })
   await expect(chat.siblingFiles()).resolves.toEqual(['other work\n', 'other work\n'])
 })
 
@@ -146,6 +167,9 @@ it('keeps the backup and says where it is when the letter changes between two ro
   expect(restored).toMatchObject({ partlyRestored: { folder: chat.letter } })
   await expect(readFile(path.join(chat.own, 'file.txt'), 'utf8')).resolves.toBe('before\n')
   await expect(readFile(path.join(backupDir!, 'blob-1'), 'utf8')).resolves.toBe('edited\n')
+  await expect(readFile(path.join(backupDir!, 'files.txt'), 'utf8')).resolves.toBe(
+    `blob-1: ${path.join(chat.own, 'file.txt')}\n`
+  )
 })
 
 it("keeps a sibling worktree's new file when the letter moves there during the clean-up", async () => {

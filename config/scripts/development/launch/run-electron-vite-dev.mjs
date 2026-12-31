@@ -16,6 +16,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { assertMacGuiLaunchAllowed } from '../../gui-launch/macos-gui-launch-preflight.mjs'
+import { buildDevCli } from './dev-cli-build.mjs'
 import { prepareDevCliTerminalWrappers } from './dev-cli-terminal-wrapper.mjs'
 import { attachDevLauncherShutdown } from './dev-launcher-shutdown.mjs'
 import {
@@ -41,12 +42,12 @@ import {
   seedDevProfile
 } from '../profile-seeding/dev-profile-seed.mjs'
 import {
-  captureDevWebClientInputs,
-  isDevWebClientFresh,
+  getDevWebClientBuildInputs,
   recordDevWebClientInputs
 } from '../web-client/dev-web-client-freshness.mjs'
 import { withRolldownThreadLimit } from '../../tool-invocation/rolldown-thread-limit.mjs'
 import { withDevRolldownRuntimeEnv } from './dev-rolldown-runtime-env.mjs'
+import { planDevBuild } from '../../../build-plugins/dev-bundle-cache.mjs'
 import { copyPrivateTree } from '../../artifact-storage/reflink-copy/space-sharing-copy.mjs'
 import { buildDevSwiftCliHelpers } from '../../native-build/macos/swift-cli-helper-macos.mjs'
 import { prepareStandaloneDevMenuBar } from './dev-menu-bar.mjs'
@@ -485,9 +486,16 @@ if (!isHelpOrVersion) {
   await prepareDevProfile(devProfile)
 }
 
+const devBuild = planDevBuild(repoRoot, forwardedRaw, process.env)
+let cliReady = true
 if (process.env.ORCA_SKIP_DEV_CLI_PREPARE !== '1') {
+  // The CLI compiler also emits into out/main, so these builds can only be reused together.
+  if (!isHelpOrVersion && !devBuild?.reuse) {
+    cliReady = await buildDevCli()
+  }
   prepareDevCliWrapper(devProfile.userDataPath)
 }
+const recordBuild = cliReady && devBuild?.record?.()
 
 prepareStandaloneDevMenuBar(useStableElectronName && !isHelpOrVersion)
 if (!useStableElectronName && process.env.ORCA_SKIP_DEV_ELECTRON_APP_PREPARE !== '1') {
@@ -517,10 +525,10 @@ function prepareDevWebClient() {
     )
     return
   }
-  if (isDevWebClientFresh(repoRoot)) {
+  const inputs = getDevWebClientBuildInputs(repoRoot)
+  if (!inputs) {
     return
   }
-  const inputs = captureDevWebClientInputs(repoRoot)
   console.error('[orca-dev] Building web client for pairing in the background...')
   // Pairing reads out/web per request, so a stale bundle must not delay Electron startup.
   // Stage then swap, so an interrupted build never leaves out/web empty.
@@ -590,10 +598,13 @@ if (!isHelpOrVersion) {
   forwardedExtras = ports.forwardedExtras
   announceDevInstance({ repoRoot, profile: devProfile, ...ports })
 }
+if (devBuild?.reuse) {
+  forwardedExtras.unshift('--rendererOnly')
+}
 const forwardedArgs = ['dev', ...forwardedRaw, ...forwardedExtras]
 const child = spawn(process.execPath, [electronViteCli, ...forwardedArgs], {
   stdio: 'inherit',
-  env: withDevRolldownRuntimeEnv(process.env),
+  env: { ...withDevRolldownRuntimeEnv(process.env), ...recordBuild },
   // Own process group so Ctrl+C terminates electron-vite’s Electron descendants on macOS too.
   detached: process.platform !== 'win32'
 })

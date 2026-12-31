@@ -49,16 +49,16 @@ beforeEach(() => {
   receiveBotHomeMail(peer.runtime, helper)
   const side = openSide()
   room = { ...side, groups: new BotGroupRuntime(side.runtime) }
-  vi.spyOn(side.runtime, 'ensureOrchestrationPeerMailRelay').mockImplementation(() => {})
-  vi.spyOn(side.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+  vi.spyOn(side.runtime.parts.mail, 'ensureOrchestrationPeerMailRelay').mockImplementation(() => {})
+  vi.spyOn(side.runtime.parts.orchestration, 'resolveOrchestrationWorkerServer').mockResolvedValue({
     environmentId: 'peer',
     name: 'Peer',
     peerFingerprint: 'pairing'
   })
-  vi.spyOn(side.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+  vi.spyOn(side.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
     async (_environment, method, params) =>
       method === 'status.get'
-        ? peer.runtime.getStatus()
+        ? peer.runtime.parts.host.getStatus()
         : deliverPeerMailToBot(
             peer.runtime,
             PeerMailDeliverParams.parse(params),
@@ -174,7 +174,10 @@ function pull() {
     storePeerReply(room.runtime, room.db, conversation, message_id!, reply)
   }
   remoteRoomMailArrived(room.groups, 'room')
-  return { queued: queued.length, reply: room.groups.store.message('post')!.remoteAsks![0]!.reply }
+  const replies = room.groups.store
+    .roomMessages('room', undefined, 10)
+    .flatMap(({ remoteAsks = [] }) => remoteAsks.flatMap(({ reply }) => (reply ? [reply] : [])))
+  return { queued: queued.length, replies }
 }
 
 const replyExplicitly = (body: string) =>
@@ -188,13 +191,16 @@ const replyExplicitly = (body: string) =>
     recordMutationReceipt: undefined
   })
 
-it('sends the final text once, and a later explicit reply replaces it', async () => {
+it('sends the final text once, and a later explicit reply shows below it', async () => {
   await askedAndEnded('Yes, still building.')
-  const shown = { kind: 'answer', text: 'Yes, still building.', finalText: true }
-  expect(await settle()).toEqual({ queued: 1, reply: shown })
-  expect(await settle()).toEqual({ queued: 1, reply: shown })
+  const shown = { kind: 'answer', text: 'Yes, still building.' }
+  expect(await settle()).toEqual({ queued: 1, replies: [shown] })
+  expect(await settle()).toEqual({ queued: 1, replies: [shown] })
   await replyExplicitly('The build passed.')
-  expect(pull()).toEqual({ queued: 2, reply: { kind: 'answer', text: 'The build passed.' } })
+  expect(pull()).toEqual({
+    queued: 2,
+    replies: [shown, { kind: 'answer', text: 'The build passed.' }]
+  })
 })
 
 it('never adds the final text to an explicit reply', async () => {
@@ -202,7 +208,7 @@ it('never adds the final text to an explicit reply', async () => {
   const write = await botQuestionNotices(peer.runtime, `session:${HOME}`, [ASK])
   await replyExplicitly('Yes.')
   reconcileQuestions(peer.db, RESTING, write, `session:${HOME}`)
-  expect(pull()).toEqual({ queued: 1, reply: { kind: 'answer', text: 'Yes.' } })
+  expect(pull()).toEqual({ queued: 1, replies: [{ kind: 'answer', text: 'Yes.' }] })
 })
 
 it.each([
@@ -211,7 +217,7 @@ it.each([
   ['a silent turn', 'NO_REPLY', {}]
 ])('keeps the words of %s out of the room', async (_name, text, turn) => {
   await askedAndEnded(text, turn)
-  expect(await settle()).toEqual({ queued: 1, reply: { kind: 'notice' } })
+  expect(await settle()).toEqual({ queued: 1, replies: [{ kind: 'notice' }] })
 })
 
 function startWorker() {
@@ -242,17 +248,32 @@ function passOn() {
     throw new Error('the request was not stored')
   }
   const { id } = admission.message
-  peer.db.db.prepare('UPDATE bot_requests SET awaiting = 1 WHERE message_id = ?').run(id)
-  return () => peer.db.botRequestOutcomes.recordBotRequestOutcome(id, 'unanswered')
+  // The computer's clock was set back before it was sent on.
+  peer.db.db
+    .prepare("UPDATE bot_requests SET awaiting = 1, created_at = '2000-01-01' WHERE message_id = ?")
+    .run(id)
+  return () => {
+    peer.db.botRequestOutcomes.recordBotRequestOutcome(id, 'unanswered')
+    peer.db.inbox.markAsRead([id], { kind: 'orca' })
+  }
+}
+
+function passOnToDeletedBot() {
+  const settleWork = passOn()
+  return () => {
+    settleWork()
+    peer.db.botRequests.pruneSettledBotRequests('agent_other')
+  }
 }
 
 it.each([
   ['a worker', startWorker],
-  ['another bot', passOn]
+  ['another bot', passOn],
+  ['a bot deleted since', passOnToDeletedBot]
 ])('never posts a promise as the answer once %s took over the question', async (_name, handOn) => {
   await askedAndEnded("I started on it, I'll report back.")
   const settleWork = handOn()
-  expect(await settle()).toEqual({ queued: 0, reply: undefined })
+  expect(await settle()).toEqual({ queued: 0, replies: [] })
   settleWork()
-  expect(await settle()).toEqual({ queued: 1, reply: { kind: 'notice' } })
+  expect(await settle()).toEqual({ queued: 1, replies: [{ kind: 'notice' }] })
 })

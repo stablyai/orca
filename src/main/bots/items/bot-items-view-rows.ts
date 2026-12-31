@@ -2,10 +2,11 @@
 import {
   botItemEventId,
   isOpenBotItemStatus,
+  parseBotItemNumber,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
-import { botItemQuestionShape } from '../../../shared/bots/items/bot-item-ask'
-import { botItemQuestionPairing } from '../../../shared/bots/items/bot-item-question-answers'
+} from '#shared/bots/items/bot-items'
+import { botItemQuestionShape } from '#shared/bots/items/bot-item-ask'
+import { botItemQuestionPairing } from '#shared/bots/items/bot-item-question-answers'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_EVENT_NOT_BY_VIEWER, BOT_ITEM_OWNER_VIEWER } from './bot-item-author'
 import { BotItemError } from './bot-item-error'
@@ -272,13 +273,13 @@ export function readOwnerShowRows(
   db.exec('BEGIN')
   try {
     const trimmed = query.ref.trim()
-    const numeric = /^\d+$/.test(trimmed)
-    const record = numeric ? tables.byNumber(Number(trimmed)) : tables.get(trimmed)
+    const number = parseBotItemNumber(trimmed)
+    const record = number === null ? tables.get(trimmed) : tables.byNumber(number)
     if (!record) {
       throw new BotItemError(
         'not_found',
-        numeric
-          ? `No item ${trimmed} on this computer. \`orca bot item list --all\` lists them.`
+        number !== null
+          ? `No item ${number} on this computer. \`orca bot item list --all\` lists them.`
           : `Item ${trimmed} was never made: a request named it, but making it failed. If it is still wanted, add it with \`orca bot item add\`.`
       )
     }

@@ -2,12 +2,14 @@
  *  workers that computer runs: the notice goes there the way the answer would, as coordinator mail
  *  to the worker's Dispatch, and its outcome is recorded once the computer has taken it. */
 
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getOpenRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
-import { callRemoteOwnedServer } from '../../../../orchestration/federation/remote-owned/remote-owned-calls'
+import {
+  callRemoteOwnedServer,
+  type RemoteOwnedRuntime
+} from '../../../../orchestration/federation/remote-owned/remote-owned-calls'
 import { isRemoteServerUnreachable } from '../../../../orchestration/federation/remote-owned/remote-server-unreachable'
 import { workerAskNoticeText } from './worker-ask-notices'
 import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
@@ -39,19 +41,8 @@ function endRemoteAsk(db: OrchestrationDb, messageId: string, ended: 'unanswered
     .run(ended, messageId)
 }
 
-export function remoteAskNotices(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'getOrchestrationDb'
-    | 'resolveOrchestrationWorkerServer'
-    | 'callOrchestrationWorkerServer'
-    | 'readMachineName'
-    | 'getRuntimeId'
-    | 'notifyMessageArrived'
-  >,
-  taker: string
-): QuestionNoticeWriter {
-  const db = runtime.getOrchestrationDb()
+export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): QuestionNoticeWriter {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const dropped = taker.startsWith('dropped:') ? taker.slice('dropped:'.length) : null
   return ({ messageId }) => {
     const question = getRemoteOwnedQuestion(db, messageId)
@@ -70,7 +61,7 @@ export function remoteAskNotices(
     sending.add(messageId)
     // A reset while it was out leaves nothing here to record.
     const ended = (outcome: 'unanswered' | 'dropped') => {
-      if (runtime.getOrchestrationDb() === db) {
+      if (runtime.parts.orchestration.getOrchestrationDb() === db) {
         endRemoteAsk(db, messageId, outcome)
       }
     }

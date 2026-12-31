@@ -2,9 +2,9 @@ import { translate } from '@/i18n/i18n'
 import {
   GITHUB_CHECK_DETAILS_TIMEOUT_MESSAGE,
   isGitHubCheckDetailsTimeout
-} from '../../../../shared/github/checks/check-details-deadline'
+} from '#shared/github/checks/check-details-deadline'
 
-export const GITHUB_CHECK_DETAILS_TIMEOUT_MS = 30_000
+const GITHUB_CHECK_DETAILS_TIMEOUT_MS = 30_000
 
 function translatedTimeoutError(): Error {
   return new Error(

@@ -329,3 +329,109 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     expect(withoutFolders).toEqual([100, 280])
   }
 )
+
+const meta = (id: string) => ({ type: 'session_meta', payload: { id, cwd: folder } })
+const turn = (day: string, turnId: string, total: number) => {
+  const timestamp = new Date(`${day}T12:00:00`).toISOString()
+  const info = { total_token_usage: { input_tokens: total } }
+  return [
+    { type: 'turn_context', timestamp, payload: { turn_id: turnId, model: 'gpt-5.1-codex' } },
+    { type: 'event_msg', timestamp, payload: { type: 'token_count', info } }
+  ]
+}
+
+it('keeps original Codex usage dates when a newer fork is archived', async () => {
+  const original = '00000000-0000-4000-8000-0000000000b1'
+  const fork = '00000000-0000-4000-8000-0000000000b2'
+  const activeFork = '00000000-0000-4000-8000-0000000000b3'
+  const originalPath = [
+    '.codex',
+    'sessions',
+    '2026',
+    '11',
+    '01',
+    `rollout-2026-11-01T12-00-00-${original}.jsonl`
+  ]
+  await saveSession(originalPath, [
+    meta(original),
+    ...turn('2026-11-01', 'first', 100),
+    ...turn('2026-11-02', 'second', 160)
+  ])
+  const before = await scanCodexUsageFiles(worktrees, [])
+  await saveSession(
+    ['.codex', 'sessions', '2026', '12', '01', `rollout-2026-12-01T12-00-00-${activeFork}.jsonl`],
+    [meta(activeFork), ...turn('2026-12-01', 'first', 100), ...turn('2026-12-01', 'second', 160)]
+  )
+  await saveSession(
+    ['.codex', 'archived_sessions', `rollout-2026-12-29T12-00-00-${fork}.jsonl`],
+    [
+      meta(fork),
+      ...turn('2026-12-29', 'first', 100),
+      ...turn('2026-12-29', 'second', 160),
+      ...turn('2026-12-29', 'new', 190)
+    ]
+  )
+
+  const incremental = await scanCodexUsageFiles(worktrees, before.processedFiles)
+  const cold = await scanCodexUsageFiles(worktrees, [])
+  for (const scan of [incremental, cold]) {
+    expect(scan.dailyAggregates.filter((row) => row.model === 'gpt-5.1-codex')).toMatchObject([
+      { day: '2026-11-01', totalTokens: 100 },
+      { day: '2026-11-02', totalTokens: 60 },
+      { day: '2026-12-29', totalTokens: 30 }
+    ])
+    expect(scan.sessions.filter((row) => [original, fork].includes(row.sessionId))).toMatchObject([
+      { sessionId: fork, totalTokens: 30 },
+      { sessionId: original, totalTokens: 160 }
+    ])
+  }
+
+  // Rewrite in place so both unchanged forks must reclaim the released turns.
+  await saveSession(originalPath, [meta(original)])
+  const reclaimed = await scanCodexUsageFiles(worktrees, incremental.processedFiles)
+  const fresh = await scanCodexUsageFiles(worktrees, [])
+  for (const scan of [reclaimed, fresh]) {
+    expect(scan.sessions.filter((row) => [activeFork, fork].includes(row.sessionId))).toMatchObject(
+      [
+        { sessionId: fork, totalTokens: 30 },
+        { sessionId: activeFork, totalTokens: 160 }
+      ]
+    )
+  }
+})
+
+it('lets a cached archived fork reclaim released Codex usage before a newly discovered fork', async () => {
+  const original = '00000000-0000-4000-8000-0000000000c1'
+  const older = '00000000-0000-4000-8000-0000000000c2'
+  const newer = '00000000-0000-4000-8000-0000000000c3'
+  const originalPath = [
+    '.codex',
+    'sessions',
+    '2026',
+    '11',
+    '03',
+    `rollout-2026-11-03T12-00-00-${original}.jsonl`
+  ]
+  const saveFork = (id: string, day: string) =>
+    saveSession(
+      ['.codex', 'archived_sessions', `rollout-${day}T12-00-00-${id}.jsonl`],
+      [meta(id), ...turn(day, 'kept', 100), ...turn(day, 'released', 160)]
+    )
+  const kept = [meta(original), ...turn('2026-11-03', 'kept', 100)]
+  await saveSession(originalPath, [...kept, ...turn('2026-11-03', 'released', 160)])
+  await saveFork(older, '2026-11-04')
+  const before = await scanCodexUsageFiles(worktrees, [])
+
+  await saveSession(originalPath, kept)
+  await saveFork(newer, '2026-11-05')
+  const incremental = await scanCodexUsageFiles(worktrees, before.processedFiles)
+  const cold = await scanCodexUsageFiles(worktrees, [])
+  for (const scan of [incremental, cold]) {
+    expect(
+      scan.sessions.filter((row) => [original, older, newer].includes(row.sessionId))
+    ).toMatchObject([
+      { sessionId: older, totalTokens: 60 },
+      { sessionId: original, totalTokens: 100 }
+    ])
+  }
+})

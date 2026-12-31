@@ -1,3 +1,5 @@
+import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
+import { hiddenKeybindingActionIds } from './hidden-actions'
 import type { GlobalSettings } from '../settings/global-settings-types'
 import type { KeybindingActionId, KeybindingOverrides } from './types'
 import { isWorkspaceBoardAvailable } from '../settings/workspace-board-availability'
@@ -37,4 +39,37 @@ export function maskUnavailableKeybindingOverrides(
     dispatchable[actionId] = []
   }
   return dispatchable
+}
+
+export type AgentShortcutContext = {
+  worktreeId: string | null
+  disabled: readonly TuiAgent[]
+  floating: readonly TuiAgent[]
+}
+
+export function maskDisabledAgentOverrides(
+  overrides: KeybindingOverrides,
+  disabledTuiAgents?: readonly TuiAgent[]
+): KeybindingOverrides {
+  return disabledTuiAgents?.length
+    ? maskUnavailableKeybindingOverrides(
+        overrides,
+        hiddenKeybindingActionIds({ disabledTuiAgents })
+      )
+    : overrides
+}
+
+/** The floating workspace always launches locally, even over a paired workspace. */
+export function agentShortcutOverrides(
+  overrides: KeybindingOverrides,
+  context: AgentShortcutContext
+) {
+  const active = maskDisabledAgentOverrides(overrides, context.disabled)
+  return {
+    active,
+    floating:
+      context.disabled === context.floating
+        ? active
+        : maskDisabledAgentOverrides(overrides, context.floating)
+  }
 }

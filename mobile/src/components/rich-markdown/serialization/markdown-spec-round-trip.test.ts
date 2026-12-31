@@ -36,6 +36,7 @@ const CORPUS: readonly string[] = [
   '| foo | bar |\n| --- | --- |\n| baz | bim |',
   '| f\\|oo  |\n| ------ |\n| b `\\|` az |\n| b **\\|** im |',
   '| abc | def |\n| --- | --- |\n| bar | baz |\n> bar',
+  '| abc | def |\n| --- | --- |\n| bar | baz |\nbar\n\nbar',
   '| abc | def |\n| --- | --- |\n| bar |\n| bar | baz | boo |',
   '| abc | def |\n| --- | --- |',
   '| abc | defghi |\n:-: | -----------:\nbar | baz',

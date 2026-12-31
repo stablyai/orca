@@ -31,6 +31,7 @@ import {
 } from '../environment/structured-agent-shell-environment'
 import { inheritWindowsDiscoveryPath } from '../../../pty/environment/windows-app-path'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
 import { nativeChatShellEnvironmentPolicy } from '../../../../shared/native-chat/settings/native-chat-shell-environment'
 import { getProfileUserDataPath } from '../../../orca-profiles/profile-storage-paths'
 import { structuredChatUnavailableOnPlatform } from '../../../../shared/agent-session/capabilities/structured-chat-platform-support'
@@ -50,7 +51,7 @@ export type LaunchEnvironmentSettings = Pick<
   AgentLaunchProfileSettings
 
 /** What the check reads from the runtime asking it. */
-type LaunchSettingsRuntime = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
+type LaunchSettingsHost = { requireStore(): { getSettings(): LaunchEnvironmentSettings } }
 
 // Opening a new chat asks twice in a row, and some CLIs take a second to say their version. Only that
 // pre-check reuses an answer: a Refresh and the launch itself read the version again.
@@ -63,7 +64,7 @@ const recentReady = new BoundedMap<string, { checked: AgentCliVersionCheck; at: 
 export async function observeStructuredAgentLaunch(
   agent: string,
   cwd: () => Promise<string>,
-  runtime: LaunchSettingsRuntime,
+  host: LaunchSettingsHost,
   refreshShellOnMiss: boolean,
   reuseRecent = false
 ): Promise<AgentCliVersionCheck | null> {
@@ -71,7 +72,7 @@ export async function observeStructuredAgentLaunch(
   if (!check) {
     return null
   }
-  const settings = runtime.requireStore().getSettings()
+  const settings = host.requireStore().getSettings()
   let directory: Promise<string> | undefined
   const once = () => (directory ??= cwd())
   // Resolved as a launch resolves, sharing its refresh, so an agent installed since the shell was
@@ -95,14 +96,13 @@ export async function observeStructuredAgentLaunch(
     return { status: 'missing', version: null }
   }
   const input = {
+    agent,
     program: launch.command,
     prefixArgs: [...launch.prefixArgs, ...(check.versionArgs ?? [])],
     cwd: await once(),
     env: launch.env
   }
-  const key = createHash('sha256')
-    .update(JSON.stringify([agent, input]))
-    .digest('hex')
+  const key = createHash('sha256').update(JSON.stringify(input)).digest('hex')
   const recent = reuseRecent ? recentReady.get(key) : undefined
   if (recent && performance.now() - recent.at < READY_REUSE_MS) {
     return recent.checked
@@ -117,13 +117,13 @@ export async function observeStructuredAgentLaunch(
 /** Whether a new chat would start on the host's own program, as its account home selects one. */
 export async function structuredAgentHostAlternativeReady(
   agent: string,
-  runtime: LaunchSettingsRuntime
+  host: LaunchSettingsHost
 ): Promise<boolean> {
   const program = structuredAgentRuntimeMetadata(agent)?.chatProgram
   if (!program?.hostAlternative) {
     return false
   }
-  const settings = runtime.requireStore().getSettings()
+  const settings = host.requireStore().getSettings()
   const env = await resolveHostStructuredAgentLaunchEnvironment(agent, settings)
   return program.hostAlternative(env, settings).catch(() => false)
 }
@@ -136,7 +136,7 @@ export async function structuredAgentHostAlternativeReady(
 export async function structuredAgentLaunchAdmission(
   agent: string,
   cwd: () => Promise<string>,
-  runtime: LaunchSettingsRuntime,
+  host: LaunchSettingsHost,
   admitMissingCli: boolean,
   reuseRecent = false
 ): Promise<{
@@ -146,10 +146,10 @@ export async function structuredAgentLaunchAdmission(
   installedVersion?: string
 }> {
   if (structuredAgentRuntimeMetadata(agent)?.chatProgram?.onlyHostAlternative?.()) {
-    return { supported: await structuredAgentHostAlternativeReady(agent, runtime) }
+    return { supported: await structuredAgentHostAlternativeReady(agent, host) }
   }
   try {
-    const release = await observeStructuredAgentLaunch(agent, cwd, runtime, true, reuseRecent)
+    const release = await observeStructuredAgentLaunch(agent, cwd, host, true, reuseRecent)
     if (release?.status === 'tooOld' && isTuiAgent(agent)) {
       const { version: installedVersion, minimumVersion } = release
       return { supported: false, installation: { agent, installedVersion, minimumVersion } }
@@ -200,8 +200,11 @@ export async function resolveHostStructuredAgentLaunchEnvironment(
 /** What a chat start of `agent` on this host launches from, for a child that serves no chat. */
 export async function structuredAgentHostLaunchSources(
   agent: StructuredAgentId,
-  runtime: LaunchSettingsRuntime & {
-    resolveStructuredAgentAccountHome(agent: StructuredAgentId): Promise<AgentSessionAccountHome>
+  runtime: {
+    parts: {
+      host: LaunchSettingsHost
+      chatHost: Pick<StructuredChatHost, 'resolveStructuredAgentAccountHome'>
+    }
   },
   signal: AbortSignal
 ): Promise<{
@@ -210,7 +213,7 @@ export async function structuredAgentHostLaunchSources(
   commandSettings: StructuredAgentCommandSettings
   dataDirectory: string
 }> {
-  const settings = runtime.requireStore().getSettings()
+  const settings = runtime.parts.host.requireStore().getSettings()
   const policy = nativeChatShellEnvironmentPolicy(settings)
   const overlay = structuredAgentSettingsEnv(agent, settings)
   const environment = createStructuredAgentEnvironmentResolvers({
@@ -225,7 +228,7 @@ export async function structuredAgentHostLaunchSources(
     release()
   }
   return {
-    accountHome: await runtime.resolveStructuredAgentAccountHome(agent),
+    accountHome: await runtime.parts.chatHost.resolveStructuredAgentAccountHome(agent),
     env: await environment.resolveAgentEnvironment(agent),
     commandSettings: settings,
     // The chat host's own state root (ensureStructuredAgentSessionHost).
@@ -239,7 +242,7 @@ export async function resolveHostStructuredAgentCreateSupport(input: {
   /** The folder a new chat would start in, where its CLI is resolved and its version read. */
   workspacePath: () => Promise<string>
   location: AgentSessionExecutionLocation
-  runtime: LaunchSettingsRuntime
+  runtime: LaunchSettingsHost
   /** For launches with no chat tab to offer an install. */
   requireInstalledChatProgram?: boolean
   /** A CLI conversation moving into the chat, whose refusal keeps its working terminal. */

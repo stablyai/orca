@@ -1,13 +1,16 @@
 import React, { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   DistroWorktreeMovePlan,
   DistroWorktreeMoveResult
 } from '#shared/wsl-move/distro-worktree-move-types'
+import { WslDriveOfflineGitHint } from './WslDriveOfflineGitHint'
 import { WslDriveWorktreeMoveDialog } from './WslDriveWorktreeMoveDialog'
 import {
   closeChatsFirst,
+  driveBlockedReason,
   worktreeMoveBlockerMessage,
   worktreeMoveProblem
 } from './wsl-drive-worktree-move-copy'
@@ -19,6 +22,7 @@ type CheckedPlan = Extract<DistroWorktreeMovePlan, { outcome: 'checked' }>
 export function WslDriveWorktreeMoveCard({
   projectId,
   plan,
+  runsWindowsGit,
   isChecking,
   hasOtherBlockers,
   offersLineEndings,
@@ -27,6 +31,8 @@ export function WslDriveWorktreeMoveCard({
 }: {
   projectId: string
   plan: DistroWorktreeMovePlan
+  /** Already on Git for Windows, so the move only brings the workspaces. */
+  runsWindowsGit: boolean
   isChecking: boolean
   /** Git for Windows couldn't take the project over even with these moved. */
   hasOtherBlockers: boolean
@@ -36,13 +42,15 @@ export function WslDriveWorktreeMoveCard({
   onResultCleared: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const isOffline = useAppStoreKey('wslBridgeOffline')
   const [isConfirming, setIsConfirming] = useState(false)
   const [problem, setProblem] = useState<string[] | null>(null)
   if (plan.outcome === 'not-applicable') {
     return null
   }
-  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, t) : []
-  const canMove = plan.outcome === 'checked' && reasons.length === 0
+  const reasons = plan.outcome === 'checked' ? reasonsToStay(plan, isOffline, t) : []
+  const onDrive = plan.outcome === 'checked' ? plan.onDrive : undefined
+  const canMove = plan.outcome === 'checked' && reasons.length === 0 && !onDrive?.blocked.length
   const check = (startDistro: boolean): void => {
     if (problem) {
       setProblem(null)
@@ -52,7 +60,7 @@ export function WslDriveWorktreeMoveCard({
   }
   const showResult = (result: DistroWorktreeMoveResult): void => {
     setIsConfirming(false)
-    setProblem(worktreeMoveProblem(result, t))
+    setProblem(worktreeMoveProblem(result, runsWindowsGit, isOffline, t))
     void onCheck({ startDistro: false })
   }
   return (
@@ -65,18 +73,7 @@ export function WslDriveWorktreeMoveCard({
         </div>
       ) : null}
       {plan.outcome === 'checked' ? (
-        <p>
-          {t(
-            'wslDriveWorktreeMove.card.text',
-            '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.',
-            {
-              count: plan.worktrees.length,
-              distro: plan.distro,
-              defaultValue_one:
-                'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.'
-            }
-          )}
-        </p>
+        <p>{moveOffer(plan, runsWindowsGit, t)}</p>
       ) : (
         <p>{unknownPlanMessage(plan, t)}</p>
       )}
@@ -90,16 +87,30 @@ export function WslDriveWorktreeMoveCard({
                 )
               : t('wslDriveWorktreeMove.card.notYet', 'It can’t move yet:')}
           </p>
-          <ul className="list-disc space-y-1 pl-5">
-            {reasons.map(({ path, text }) => (
-              <li key={path}>
-                <span className="text-foreground">{path}</span>
-                <br />
-                {text}
-              </li>
-            ))}
-          </ul>
+          <WorkspaceReasons reasons={reasons} />
         </>
+      ) : null}
+      {onDrive?.blocked.length ? (
+        <>
+          <p>
+            {t(
+              'wslDriveWorktreeMove.card.driveBlocked',
+              'Git for Windows can’t take over these workspaces on your Windows drive yet, so nothing can move:'
+            )}
+          </p>
+          <WorkspaceReasons
+            reasons={onDrive.blocked.map((record) => driveBlockedReason(record, t))}
+          />
+        </>
+      ) : null}
+      {canMove && onDrive ? (
+        <p>
+          {t(
+            'wslDriveWorktreeMove.card.onDrive',
+            'These workspaces are already on your Windows drive. They switch to Git for Windows with the move: {{paths}}',
+            { paths: onDrive.paths.join(', ') }
+          )}
+        </p>
       ) : null}
       {canMove ? (
         <Button
@@ -130,6 +141,7 @@ export function WslDriveWorktreeMoveCard({
         <WslDriveWorktreeMoveDialog
           projectId={projectId}
           plan={plan}
+          runsWindowsGit={runsWindowsGit}
           offersLineEndings={offersLineEndings}
           onCancel={() => setIsConfirming(false)}
           onNotMoved={showResult}
@@ -139,15 +151,61 @@ export function WslDriveWorktreeMoveCard({
   )
 }
 
-function reasonsToStay(
-  { worktrees, chats }: CheckedPlan,
+type Reason = { path: string; text: string; hint?: React.ReactNode }
+
+function WorkspaceReasons({ reasons }: { reasons: readonly Reason[] }): React.JSX.Element {
+  return (
+    <ul className="list-disc space-y-1 pl-5">
+      {reasons.map(({ path, text, hint }) => (
+        <li key={path}>
+          <span className="text-foreground">{path}</span>
+          <br />
+          {text}
+          {hint}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function moveOffer(
+  { worktrees, distro }: CheckedPlan,
+  runsWindowsGit: boolean,
   t: ReturnType<typeof useTranslate>
-): { path: string; text: string }[] {
+): string {
+  return runsWindowsGit
+    ? t(
+        'wslDriveWorktreeMove.card.onWindowsGit',
+        '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive. The old folders stay on disk; Orca deletes nothing in them.',
+        {
+          count: worktrees.length,
+          distro,
+          defaultValue_one:
+            'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive. The old folder stays on disk; Orca deletes nothing in it.'
+        }
+      )
+    : t(
+        'wslDriveWorktreeMove.card.text',
+        '{{count}} workspaces of this project are inside {{distro}}, where Git for Windows can’t use them. Orca can recreate them on your Windows drive and switch this project to Git for Windows. The old folders stay on disk; Orca deletes nothing in them.',
+        {
+          count: worktrees.length,
+          distro,
+          defaultValue_one:
+            'One workspace of this project is inside {{distro}}, where Git for Windows can’t use it. Orca can recreate it on your Windows drive and switch this project to Git for Windows. The old folder stays on disk; Orca deletes nothing in it.'
+        }
+      )
+}
+
+function reasonsToStay(
+  { worktrees, chats, distro }: CheckedPlan,
+  isOffline: boolean,
+  t: ReturnType<typeof useTranslate>
+): Reason[] {
   return worktrees.flatMap((worktree) => {
     const { path } = worktree
     const openChats = chats?.filter((chat) => chat.isOpen && chat.path === path) ?? []
     const texts = [
-      ...(worktree.canMove ? [] : [worktreeMoveBlockerMessage(worktree.blocker, t)]),
+      ...(worktree.canMove ? [] : [worktreeMoveBlockerMessage(worktree.blocker, isOffline, t)]),
       ...(openChats.length > 0
         ? [
             closeChatsFirst(
@@ -157,7 +215,11 @@ function reasonsToStay(
           ]
         : [])
     ]
-    return texts.length > 0 ? [{ path, text: texts.join(' ') }] : []
+    const hint =
+      worktree.canMove || !isOffline ? null : (
+        <WslDriveOfflineGitHint blocker={worktree.blocker} distro={distro} path={path} />
+      )
+    return texts.length > 0 ? [{ path, text: texts.join(' '), hint }] : []
   })
 }
 

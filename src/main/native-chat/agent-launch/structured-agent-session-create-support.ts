@@ -1,7 +1,7 @@
-import type { AgentCliInstallationProblem } from '../../../shared/agent-launch/catalog/agent-cli-installation-problem'
-import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { StructuredAgentId } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import type { AgentCliInstallationProblem } from '#shared/agent-launch/catalog/agent-cli-installation-problem'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 export type StructuredAgentSessionCreateSupport = {
   supported: boolean
@@ -36,7 +36,7 @@ export function resolveStructuredAgentSessionCreateSupport(input: {
   return { supported: true }
 }
 
-export type StructuredAgentSessionCreateSupportCheck = 'location' | 'installed-agent'
+type StructuredAgentSessionCreateSupportCheck = 'location' | 'installed-agent'
 
 /** Log the failing check once per terminal fallback; omit paths and environment values. */
 export function warnStructuredAgentSessionCreateUnsupported(

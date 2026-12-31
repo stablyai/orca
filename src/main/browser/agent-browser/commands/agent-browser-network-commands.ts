@@ -6,13 +6,14 @@ import type {
   BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserNetworkLogResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,
   type AgentBrowserConsoleOutput,
+  type AgentBrowserErrorsOutput,
   type AgentBrowserNetworkOutput
-} from '../observation/agent-browser-log-entries'
+} from '#shared/browser/automation/agent-browser-output'
 import { toInterceptList } from '../protocol/agent-browser-intercept'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 
@@ -96,7 +97,10 @@ export class AgentBrowserNetworkCommands {
       const output = await this.executor.execAgentBrowser<AgentBrowserConsoleOutput>(sessionName, [
         'console'
       ])
-      return toBrowserConsoleResult(output, limit)
+      const uncaught = await this.executor
+        .execAgentBrowser<AgentBrowserErrorsOutput>(sessionName, ['errors'])
+        .catch(() => undefined)
+      return toBrowserConsoleResult({ ...output, ...uncaught }, limit)
     })
   }
 
