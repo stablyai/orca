@@ -10,7 +10,6 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   GitHubProjectOwnerType,
-  GitHubProjectSettings,
   GitHubProjectViewSummary
 } from '#shared/github/projects/project-types'
 import {
@@ -36,7 +35,10 @@ import {
 } from './project-picker-runtime'
 import type { ProjectPickerChoice, ResolvedProjectSelection } from './project-picker-selection'
 import { useProjectPickerBrowse } from './useProjectPickerBrowse'
-import { appStoreActions } from '@/store/actions'
+import {
+  EMPTY_PROJECT_SETTINGS,
+  updateGitHubProjectSettings
+} from '../github-project-settings-write'
 
 type Props = {
   activeProject: {
@@ -50,20 +52,12 @@ type Props = {
   sourceTarget: RuntimeClientTarget
 }
 
-const EMPTY_PROJECT_SETTINGS: GitHubProjectSettings = {
-  pinned: [],
-  recent: [],
-  lastViewByProject: {},
-  activeProject: null
-}
-
 export default function ProjectPicker({
   activeProject,
   onSelect,
   sourceTarget
 }: Props): React.JSX.Element {
   const settings = useAppStoreKey('settings')
-  const updateSettings = appStoreActions.updateSettings
   const t = useTranslate()
   const mountedRef = useMountedRef()
   const projectSettings = useMemo(
@@ -101,13 +95,6 @@ export default function ProjectPicker({
     }
   }, [loadBrowse, open, viewPickFor])
 
-  const updateProjectSettings = useCallback(
-    async (mutate: (previous: GitHubProjectSettings) => GitHubProjectSettings) => {
-      await updateSettings({ githubProjects: mutate(projectSettings) })
-    },
-    [projectSettings, updateSettings]
-  )
-
   const commitSelection = useCallback(
     async (selection: ResolvedProjectSelection) => {
       const key = githubProjectIdentityKey({
@@ -116,7 +103,7 @@ export default function ProjectPicker({
         number: selection.projectNumber,
         host: selection.host
       })
-      await updateProjectSettings((previous) => {
+      await updateGitHubProjectSettings((previous) => {
         const recent = [
           {
             owner: selection.owner,
@@ -149,7 +136,7 @@ export default function ProjectPicker({
       setQuery('')
       setViewPickFor(null)
     },
-    [mountedRef, onSelect, updateProjectSettings]
+    [mountedRef, onSelect]
   )
 
   const handleChooseProject = useCallback(
@@ -322,7 +309,7 @@ export default function ProjectPicker({
               cancelPendingPaste()
               return handleChooseProject(choice)
             }}
-            onUpdateSettings={updateProjectSettings}
+            onUpdateSettings={updateGitHubProjectSettings}
             pasteInput={pasteInput}
             pasteError={pasteError}
             pasteBusy={pasteBusy}
