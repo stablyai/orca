@@ -4477,6 +4477,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Compte {{agent}} supprimé",
+      "removedDetail": "La conversation de ce terminal a été supprimée avec lui.",
+      "unreadable": "Impossible de lire le compte {{agent}}",
+      "tryAgain": "Réessayer"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Masquer le clavier",
       "sendKey": "Envoyer {{label}}",
