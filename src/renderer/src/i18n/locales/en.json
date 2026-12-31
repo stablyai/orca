@@ -23963,7 +23963,7 @@
         "changedInChat": "Changed in this chat · {{when}}",
         "changedAt": "Changed · {{when}}",
         "recapFailed": "Could not generate the recap.",
-        "recapTitle": "Codex reconstruction",
+        "recapReady": "Codex recap ready.",
         "recapLoading": "Codex is reconstructing the context…",
         "recapRetry": "Try again",
         "askCodexRecap": "See what Codex remembers",

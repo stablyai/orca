@@ -118,58 +118,50 @@ function RecapBody({
   const locale = useMobileUiLocale()
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
-  if (state?.status === 'ready') {
-    return (
-      <>
-        <Text style={[styles.planTitle, scaledType(14, fontScale)]}>
-          {t('chat.notice.recapTitle', 'Codex reconstruction')}
-        </Text>
+  const status = state?.status
+  const canRequest = recap.messageId === messageId && status !== 'loading' && status !== 'ready'
+  const hint = t(
+    'chat.notice.recapHint',
+    'Uses one model request to reconstruct the current context, including later messages.'
+  )
+  return (
+    <>
+      <Text
+        accessibilityLiveRegion="polite"
+        style={
+          status === 'ready'
+            ? [styles.planTitle, scaledType(14, fontScale)]
+            : [{ color: colors.textMuted }, scaledType(13, fontScale)]
+        }
+      >
+        {status === 'ready'
+          ? t('chat.notice.recapReady', 'Codex recap ready.')
+          : status === 'loading'
+            ? t('chat.notice.recapLoading', 'Codex is reconstructing the context…')
+            : status === 'failed'
+              ? t('chat.notice.recapFailed', 'Could not generate the recap.')
+              : hint}
+      </Text>
+      {state?.status === 'ready' && (
         <Text
           style={[{ color: colors.textPrimary }, scaledType(14, fontScale)]}
           selectable={INLINE_TEXT_SELECTION}
         >
           {state.text}
         </Text>
-      </>
-    )
-  }
-  if (state?.status === 'loading') {
-    return (
-      <Text
-        style={[{ color: colors.textMuted }, scaledType(13, fontScale)]}
-        accessibilityLiveRegion="polite"
-      >
-        {t('chat.notice.recapLoading', 'Codex is reconstructing the context…')}
-      </Text>
-    )
-  }
-  if (recap.messageId !== messageId) {
-    return state?.status === 'failed' ? (
-      <Text style={[{ color: colors.textMuted }, scaledType(13, fontScale)]}>
-        {t('chat.notice.recapFailed', 'Could not generate the recap.')}
-      </Text>
-    ) : null
-  }
-  const hint =
-    state?.status === 'failed'
-      ? t('chat.notice.recapFailed', 'Could not generate the recap.')
-      : t(
-          'chat.notice.recapHint',
-          'Uses one model request to reconstruct the current context, including later messages.'
-        )
-  return (
-    <>
-      <MobileNativeChatNoticePill
-        label={
-          state?.status === 'failed'
-            ? t('chat.notice.recapRetry', 'Try again')
-            : t('chat.notice.askCodexRecap', 'See what Codex remembers')
-        }
-        Icon={MessageCircleQuestion}
-        accessibilityHint={hint}
-        onPress={() => void requestCodexRecap(recap, messageId, locale)}
-      />
-      <Text style={[{ color: colors.textMuted }, scaledType(13, fontScale)]}>{hint}</Text>
+      )}
+      {canRequest && (
+        <MobileNativeChatNoticePill
+          label={
+            status === 'failed'
+              ? t('chat.notice.recapRetry', 'Try again')
+              : t('chat.notice.askCodexRecap', 'See what Codex remembers')
+          }
+          Icon={MessageCircleQuestion}
+          accessibilityHint={hint}
+          onPress={() => void requestCodexRecap(recap, messageId, locale)}
+        />
+      )}
     </>
   )
 }

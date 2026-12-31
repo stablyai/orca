@@ -145,9 +145,11 @@ export function NativeChatNoticeRow({
     )
   }
   if (look.kind === 'compaction') {
-    const divider = <NativeChatCompactionNotice look={look} agentName={agentName} />
+    const divider = (disclosure: boolean) => (
+      <NativeChatCompactionNotice look={look} agentName={agentName} disclosure={disclosure} />
+    )
     return look.failure ? (
-      divider
+      divider(false)
     ) : (
       <CodexCompactionRecap messageId={messageId}>{divider}</CodexCompactionRecap>
     )

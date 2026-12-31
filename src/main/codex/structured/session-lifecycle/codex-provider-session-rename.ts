@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -144,13 +145,23 @@ export async function runCodexProviderAppServer<T>(
     passive,
     ...session
   } = options
-  const cwd = await codexProviderProbeCwd(record, invocation, passive)
-  const { command, prefixArgs, environment } = await resolveCodexStructuredInvocation({
-    ...invocation,
-    ...(options.signal ? { signal: options.signal } : {}),
-    resolveWorkingDirectory: () => cwd
-  })
-  const args = codexStructuredLaunchArgs(await invocation.resolveLaunchArgs())
+  options.signal?.throwIfAborted()
+  const cwd = await waitForPromiseWithSignal(
+    codexProviderProbeCwd(record, invocation, passive),
+    options.signal
+  )
+  const { command, prefixArgs, environment } = await waitForPromiseWithSignal(
+    resolveCodexStructuredInvocation({
+      ...invocation,
+      ...(options.signal ? { signal: options.signal } : {}),
+      resolveWorkingDirectory: () => cwd
+    }),
+    options.signal
+  )
+  const args = codexStructuredLaunchArgs(
+    await waitForPromiseWithSignal(Promise.resolve(invocation.resolveLaunchArgs()), options.signal)
+  )
+  options.signal?.throwIfAborted()
   const env = Object.fromEntries(
     Object.entries(environment ?? {}).filter(
       (entry): entry is [string, string] => entry[1] !== undefined

@@ -739,7 +739,7 @@
       "recapFailed": "Impossible de générer le récapitulatif.",
       "recapLoading": "Codex reconstitue le contexte…",
       "recapRetry": "Réessayer",
-      "recapTitle": "Reconstitution par Codex",
+      "recapReady": "Le récapitulatif de Codex est prêt.",
       "compactionTokens": "{{before}} → {{after}} jetons",
       "compactionTokensBefore": "depuis {{before}} jetons",
       "compactionTokensAfter": "maintenant {{after}} jetons",

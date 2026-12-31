@@ -10,6 +10,7 @@ export function NativeChatCompactionRow({
   label,
   sizes,
   detail,
+  disclosure = false,
   state = 'compacted'
 }: {
   label: string
@@ -17,6 +18,7 @@ export function NativeChatCompactionRow({
   sizes?: string
   /** A failure's whole provider detail, which the sentence may cut. */
   detail?: string
+  disclosure?: boolean
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
@@ -25,10 +27,10 @@ export function NativeChatCompactionRow({
     'h-px w-7 bg-size-[clamp(0px,(100%-12px)*999,100%)_100%] bg-no-repeat from-transparent',
     failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   )
-  const Icon = failed ? AlertCircle : state === 'running' ? Minimize2 : ChevronRight
+  const Icon = failed ? AlertCircle : disclosure ? ChevronRight : Minimize2
   return (
     <span
-      role={state === 'compacted' ? undefined : 'separator'}
+      role={disclosure ? undefined : 'separator'}
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
@@ -48,7 +50,7 @@ export function NativeChatCompactionRow({
             aria-hidden
             className={cn(
               'me-1.5 inline size-3.5 align-[-0.125em]',
-              state === 'compacted' &&
+              disclosure &&
                 'transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none'
             )}
           />

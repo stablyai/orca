@@ -92,9 +92,10 @@ export const COMPACTION_RECAP_METHOD = defineMethod({
           throw new Error('The source conversation has changed')
         }
       }
-      const result = adapter
-        .recapCompaction(record, language, signal, checkSource)
-        .finally(() => pending.delete(sessionId))
+      const result = waitForPromiseWithSignal(
+        adapter.recapCompaction(record, language, signal, checkSource),
+        signal
+      ).finally(() => pending.delete(sessionId))
       request = { key, viewers: 0, stop, result }
       pending.set(sessionId, request)
     }

@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
-import { MessageCircleQuestion, ChevronRight } from 'lucide-react'
+import { MessageCircleQuestion } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
@@ -61,7 +61,7 @@ export function CodexCompactionRecap({
   children
 }: {
   messageId?: string
-  children: React.JSX.Element
+  children: (disclosure: boolean) => React.JSX.Element
 }): React.JSX.Element {
   const source = useContext(CodexCompactionRecapContext)
   const state = useSyncExternalStore(subscribeToCodexRecaps, () =>
@@ -72,13 +72,12 @@ export function CodexCompactionRecap({
     false
   )
   if (!source || !messageId || (messageId !== source.messageId && !state)) {
-    return children
+    return children(false)
   }
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
       <CollapsibleTrigger variant="chat" className="w-full items-center justify-center">
-        <ChevronRight aria-hidden className="size-3 shrink-0 group-data-[state=open]:rotate-90" />
-        {children}
+        {children(true)}
       </CollapsibleTrigger>
       <CollapsibleContent>
         <div className="mt-1 rounded-lg border border-border px-3 py-2.5 text-sm text-chat-foreground">
@@ -100,52 +99,54 @@ function RecapBody({
 }) {
   const t = useTranslate()
   const locale = useIntlLocale()
-  if (state?.status === 'ready') {
-    return (
-      <div className="space-y-1.5" aria-live="polite">
-        <div className="text-xs font-medium">
-          {t('components.native-chat.notices.recapTitle', 'Codex reconstruction')}
-        </div>
+  const status = state?.status
+  const canRequest = source.messageId === messageId && status !== 'loading' && status !== 'ready'
+  return (
+    <div className="space-y-1.5">
+      <div
+        role="status"
+        className={
+          status === 'ready' ? 'text-xs font-medium' : 'text-xs text-chat-foreground-faint'
+        }
+      >
+        {status === 'ready'
+          ? t('components.native-chat.notices.recapReady', 'Codex recap ready.')
+          : status === 'loading'
+            ? t(
+                'components.native-chat.notices.recapLoading',
+                'Codex is reconstructing the context…'
+              )
+            : status === 'failed'
+              ? t('components.native-chat.notices.recapFailed', 'Could not generate the recap.')
+              : null}
+      </div>
+      {state?.status === 'ready' && (
         <div className="max-h-80 overflow-y-auto whitespace-pre-wrap break-words select-text scrollbar-sleek">
           {state.text}
         </div>
-      </div>
-    )
-  }
-  if (state?.status === 'loading') {
-    return (
-      <div role="status" className="text-xs text-chat-foreground-faint">
-        {t('components.native-chat.notices.recapLoading', 'Codex is reconstructing the context…')}
-      </div>
-    )
-  }
-  if (source.messageId !== messageId) {
-    return state?.status === 'failed' ? (
-      <span role="status" className="text-xs text-chat-foreground-faint">
-        {t('components.native-chat.notices.recapFailed', 'Could not generate the recap.')}
-      </span>
-    ) : null
-  }
-  return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => void requestCodexRecap(source, messageId, locale)}
-      >
-        <MessageCircleQuestion aria-hidden />
-        {state?.status === 'failed'
-          ? t('components.native-chat.notices.recapRetry', 'Try again')
-          : t('components.native-chat.notices.askCodexRecap', 'See what Codex remembers')}
-      </Button>
-      <span className="text-xs text-chat-foreground-faint">
-        {state?.status === 'failed'
-          ? t('components.native-chat.notices.recapFailed', 'Could not generate the recap.')
-          : t(
-              'components.native-chat.notices.recapHint',
-              'Uses one model request to reconstruct the current context, including later messages.'
-            )}
-      </span>
+      )}
+      {canRequest && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void requestCodexRecap(source, messageId, locale)}
+          >
+            <MessageCircleQuestion aria-hidden />
+            {status === 'failed'
+              ? t('components.native-chat.notices.recapRetry', 'Try again')
+              : t('components.native-chat.notices.askCodexRecap', 'See what Codex remembers')}
+          </Button>
+          {!status && (
+            <span className="text-xs text-chat-foreground-faint">
+              {t(
+                'components.native-chat.notices.recapHint',
+                'Uses one model request to reconstruct the current context, including later messages.'
+              )}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
