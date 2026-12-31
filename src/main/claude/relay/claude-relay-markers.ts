@@ -85,9 +85,12 @@ export const CLAUDE_RELAY_WORK_MARKERS: ProviderRelayWorkMarkers = {
 /** Background tasks open when the last app let go, and those that ended since, from an attach. */
 export function claudeRelayAttachTaskIds(
   attach: Pick<ProviderRelayAttachResult, 'openWork' | 'endedWork'> | null
-): string[] {
-  const work = [...(attach?.openWork?.task ?? []), ...(attach?.endedWork?.task ?? [])]
-  return [...new Set(work.flatMap(([id]) => id ?? []))]
+): { taskIds: string[]; endedTaskIds: string[] } {
+  const open = (attach?.openWork?.task ?? []).flatMap(([id]) => id ?? [])
+  // A list can name a task again after leaving it out, and the daemon keeps both.
+  const ended = (attach?.endedWork?.task ?? []).flatMap(([id]) => id ?? [])
+  const endedTaskIds = ended.filter((id) => !open.includes(id))
+  return { taskIds: [...new Set([...open, ...endedTaskIds])], endedTaskIds }
 }
 
 /** The chat's open work for a detached idle stop, keyed as `CLAUDE_RELAY_WORK_MARKERS` key it. */

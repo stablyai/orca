@@ -92,6 +92,7 @@ export async function cleanupStoredWorktreeCompanions(
     force?: boolean
     discardSubmoduleWork?: boolean
     keepCompanionChanges?: boolean
+    beforeCompanionDelete?: (path: string) => Promise<void>
     deleteBranch?: boolean
     hostId?: ExecutionHostId
     isRetry?: boolean
@@ -113,6 +114,7 @@ export async function cleanupStoredWorktreeCompanions(
     force: options?.force,
     discardSubmoduleWork: options?.discardSubmoduleWork,
     keepCompanionChanges: options?.keepCompanionChanges,
+    beforeCompanionDelete: options?.beforeCompanionDelete,
     deleteBranch: options?.deleteBranch,
     isRetry: options?.isRetry,
     onRemainingMembers: (remaining) => {
@@ -139,6 +141,7 @@ export async function cleanupCompanionMembersForWorktree(args: {
   force?: boolean
   discardSubmoduleWork?: boolean
   keepCompanionChanges?: boolean
+  beforeCompanionDelete?: (path: string) => Promise<void>
   forceBranchDelete?: boolean
   deleteBranch?: boolean
   isRetry?: boolean

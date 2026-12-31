@@ -1,6 +1,7 @@
 import { readReduceMotion } from '../../../../platform/accessibility/use-reduced-motion.web'
 import { spacing } from '../../../../theme/mobile-theme'
 import { createMobileNativeChatGlideSpring } from './mobile-native-chat-glide-spring'
+import { underComposer } from './mobile-native-chat-send-pin'
 
 /** More of the view than this at once is a chat catching up, not a reply growing: it cuts. */
 const MAX_VIEW_SHARE = 2 / 3
@@ -13,6 +14,7 @@ type Marks = {
   rows: ReadonlyMap<Element, number>
   /** The end of the rows above the end of the chat. */
   under: number
+  viewHeight: number
 }
 
 type MobileNativeChatFollowGlide = {
@@ -45,7 +47,12 @@ export function markMobileNativeChatRows(
     row = rowTop > view.top ? row.previousElementSibling : null
   }
   const end = box.parentElement?.getBoundingClientRect().bottom ?? bottom
-  return { box, rows, under: end - bottom + lowered }
+  return {
+    box,
+    rows,
+    under: end - bottom + lowered,
+    viewHeight: scroller.clientHeight - underComposer(scroller)
+  }
 }
 
 /** How much came in under the highest row noted both times. Read from the notes: the rows may be sliding now. */
@@ -103,7 +110,8 @@ export function createMobileNativeChatFollowGlide(): MobileNativeChatFollowGlide
         stop()
         return
       }
-      if (!before || !eases) {
+      // The keyboard or the box resized the view: empty room changed, the reply did not.
+      if (!before || !eases || before.viewHeight !== marks.viewHeight) {
         return
       }
       const { box } = marks

@@ -256,6 +256,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       const created = {
         url: outcome.url,
         warning: outcome.warning ?? null,
+        existing: outcome.number === undefined,
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
