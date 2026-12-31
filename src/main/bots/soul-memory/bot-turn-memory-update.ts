@@ -20,7 +20,7 @@ import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { quotedBotMemory } from '../turns/bot-preamble'
 
 /** Bounds on the topic files read each turn and on what is said of them. */
-export const BOT_MEMORY_TOPICS = {
+const BOT_MEMORY_TOPICS = {
   /** Files read; the rest of memory/ goes unwatched. */
   files: 100,
   /** A file larger than this (bytes) is never read: remembered by size and time, said by name. */
@@ -131,7 +131,7 @@ export function botMemoryUpdateText(had: string | null, now: string | null): str
 }
 
 /** What the agent has of a topic file: its fingerprint, and its text when short enough to diff. */
-export type BotMemoryTopic = { fingerprint: string; text: string | null }
+type BotMemoryTopic = { fingerprint: string; text: string | null }
 export type BotMemoryTopics = ReadonlyMap<string, BotMemoryTopic>
 
 /** memory/<topic>.md as it is now, by file name, in name order up to the bound. */
