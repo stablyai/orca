@@ -16618,7 +16618,12 @@
           "invalidPathRepeatedSeparators": "Caminho inválido: separadores repetidos",
           "invalidPathControlCharacters": "Caminho inválido: caracteres de controle não são permitidos",
           "parentFolder": "Pasta pai",
-          "homeFolder": "Pasta pessoal"
+          "homeFolder": "Pasta pessoal",
+          "newFolder": "Nova pasta",
+          "newFolderName": "Nome da pasta",
+          "createFolder": "Criar pasta",
+          "cancelNewFolder": "Cancelar nova pasta",
+          "newFolderHostTooOld": "Atualize o Orca neste servidor para criar pastas aqui"
         },
         "SetupScriptPromptCard": {
           "ff1e819a11": "Adicionar um script de configuração",

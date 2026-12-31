@@ -8333,7 +8333,12 @@
           "invalidPathRepeatedSeparators": "無効なパス: 区切り文字が連続しています",
           "invalidPathControlCharacters": "無効なパス: 制御文字は使用できません",
           "parentFolder": "親フォルダー",
-          "homeFolder": "ホームフォルダー"
+          "homeFolder": "ホームフォルダー",
+          "newFolder": "新規フォルダー",
+          "newFolderName": "フォルダー名",
+          "createFolder": "フォルダーを作成",
+          "cancelNewFolder": "新規フォルダーをキャンセル",
+          "newFolderHostTooOld": "ここでフォルダーを作成するには、このサーバーの Orca を更新してください"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "ワークスペースをスリープ",

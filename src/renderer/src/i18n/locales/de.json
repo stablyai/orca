@@ -9692,7 +9692,12 @@
           "invalidPathRepeatedSeparators": "Ungültiger Pfad: wiederholte Trennzeichen",
           "invalidPathControlCharacters": "Ungültiger Pfad: Steuerzeichen sind nicht erlaubt",
           "parentFolder": "Übergeordneter Ordner",
-          "homeFolder": "Home-Ordner"
+          "homeFolder": "Home-Ordner",
+          "newFolder": "Neuer Ordner",
+          "newFolderName": "Ordnername",
+          "createFolder": "Ordner erstellen",
+          "cancelNewFolder": "Neuen Ordner abbrechen",
+          "newFolderHostTooOld": "Aktualisiere Orca auf diesem Server, um hier Ordner zu erstellen"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Arbeitsbereich in Ruhezustand versetzen",

@@ -9337,7 +9337,12 @@
           "invalidPathRepeatedSeparators": "Chemin invalide : séparateurs répétés",
           "invalidPathControlCharacters": "Chemin invalide : les caractères de contrôle ne sont pas autorisés",
           "parentFolder": "Dossier parent",
-          "homeFolder": "Dossier personnel"
+          "homeFolder": "Dossier personnel",
+          "newFolder": "Nouveau dossier",
+          "newFolderName": "Nom du dossier",
+          "createFolder": "Créer le dossier",
+          "cancelNewFolder": "Annuler le nouveau dossier",
+          "newFolderHostTooOld": "Mettez à jour Orca sur ce serveur pour créer des dossiers ici"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Mettre en veille l’espace de travail",

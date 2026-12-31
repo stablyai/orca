@@ -8538,7 +8538,12 @@
           "invalidPathRepeatedSeparators": "Ruta no válida: separadores repetidos",
           "invalidPathControlCharacters": "Ruta no válida: no se permiten caracteres de control",
           "parentFolder": "Carpeta padre",
-          "homeFolder": "Carpeta personal"
+          "homeFolder": "Carpeta personal",
+          "newFolder": "Nueva carpeta",
+          "newFolderName": "Nombre de la carpeta",
+          "createFolder": "Crear carpeta",
+          "cancelNewFolder": "Cancelar nueva carpeta",
+          "newFolderHostTooOld": "Actualiza Orca en este servidor para crear carpetas desde aquí"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Suspender espacio de trabajo",

@@ -9691,7 +9691,12 @@
           "invalidPathRepeatedSeparators": "無效路徑：分隔符號重複",
           "invalidPathControlCharacters": "無效路徑：不允許使用控制字元",
           "parentFolder": "上層資料夾",
-          "homeFolder": "家目錄"
+          "homeFolder": "家目錄",
+          "newFolder": "新增資料夾",
+          "newFolderName": "資料夾名稱",
+          "createFolder": "建立資料夾",
+          "cancelNewFolder": "取消新增資料夾",
+          "newFolderHostTooOld": "請更新此伺服器上的 Orca，才能在這裡建立資料夾"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "讓工作區進入休眠",

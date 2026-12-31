@@ -10156,7 +10156,12 @@
           "invalidPathRepeatedSeparators": "Недопустимый путь: повторяющиеся разделители",
           "invalidPathControlCharacters": "Недопустимый путь: управляющие символы запрещены",
           "parentFolder": "Родительская папка",
-          "homeFolder": "Домашняя папка"
+          "homeFolder": "Домашняя папка",
+          "newFolder": "Новая папка",
+          "newFolderName": "Имя папки",
+          "createFolder": "Создать папку",
+          "cancelNewFolder": "Отменить создание папки",
+          "newFolderHostTooOld": "Обновите Orca на этом сервере, чтобы создавать папки здесь"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Перевести рабочее пространство в сон",

@@ -8335,7 +8335,12 @@
           "invalidPathRepeatedSeparators": "잘못된 경로: 구분자가 반복됨",
           "invalidPathControlCharacters": "잘못된 경로: 제어 문자는 사용할 수 없음",
           "parentFolder": "상위 폴더",
-          "homeFolder": "홈 폴더"
+          "homeFolder": "홈 폴더",
+          "newFolder": "새 폴더",
+          "newFolderName": "폴더 이름",
+          "createFolder": "폴더 만들기",
+          "cancelNewFolder": "새 폴더 취소",
+          "newFolderHostTooOld": "여기서 폴더를 만들려면 이 서버의 Orca를 업데이트하세요"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "워크스페이스 절전",

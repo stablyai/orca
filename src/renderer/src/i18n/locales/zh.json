@@ -8335,7 +8335,12 @@
           "invalidPathRepeatedSeparators": "无效路径：分隔符重复",
           "invalidPathControlCharacters": "无效路径：不允许使用控制字符",
           "parentFolder": "上级文件夹",
-          "homeFolder": "主文件夹"
+          "homeFolder": "主文件夹",
+          "newFolder": "新建文件夹",
+          "newFolderName": "文件夹名称",
+          "createFolder": "创建文件夹",
+          "cancelNewFolder": "取消新建文件夹",
+          "newFolderHostTooOld": "请更新此服务器上的 Orca，以便在此处创建文件夹"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "休眠工作区",

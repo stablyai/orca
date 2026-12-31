@@ -9692,7 +9692,12 @@
           "invalidPathRepeatedSeparators": "Geçersiz yol: yinelenen ayırıcılar",
           "invalidPathControlCharacters": "Geçersiz yol: kontrol karakterlerine izin verilmez",
           "parentFolder": "Üst klasör",
-          "homeFolder": "Ana klasör"
+          "homeFolder": "Ana klasör",
+          "newFolder": "Yeni klasör",
+          "newFolderName": "Klasör adı",
+          "createFolder": "Klasör oluştur",
+          "cancelNewFolder": "Yeni klasörü iptal et",
+          "newFolderHostTooOld": "Buradan klasör oluşturmak için bu sunucudaki Orca'yı güncelleyin"
         },
         "SleepTwinWorkspaceDialog": {
           "title": "Çalışma alanını uyut",

@@ -91,7 +91,7 @@ export function RemoteFileBrowserNewFolderRow({
       }
       setCreating(false)
       setError(
-        isMethodMissing(err, HOSTS_BEFORE.v1_4_329)
+        isMethodMissing(err, HOSTS_BEFORE.v1_4_330)
           ? t(
               'auto.components.sidebar.RemoteFileBrowser.newFolderHostTooOld',
               'Update Orca on this server to create folders from here'

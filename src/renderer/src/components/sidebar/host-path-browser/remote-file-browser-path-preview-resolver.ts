@@ -23,7 +23,6 @@ type ResolvePathInputArgs = {
   pathFlavor: FilesystemPathFlavor
   fetchListing: FetchListing
   homePathRef: RefObject<string | null>
-  inputRef: RefObject<HTMLInputElement | null>
   previewGenRef: RefObject<number>
   lastCommittedPrefixRef: RefObject<string>
   setPreview: Dispatch<SetStateAction<PreviewState | null>>
@@ -35,7 +34,6 @@ export async function resolvePathInput({
   pathFlavor,
   fetchListing,
   homePathRef,
-  inputRef,
   previewGenRef,
   lastCommittedPrefixRef,
   setPreview
@@ -97,13 +95,21 @@ export async function resolvePathInput({
     basePath = resolvedPath
   }
 
-  setPreview((prev) => ({
-    resolvedPath: prev?.resolvedPath ?? basePath,
-    entries: prev?.entries ?? [],
-    filter: prev?.filter ?? '',
-    error: null,
-    loading: true
-  }))
+  // Reading the previewed path again leaves its listing usable, also when the read fails.
+  const rereads = committedPrefix(raw) === lastCommittedPrefixRef.current
+  const keptListing = (prev: PreviewState | null): PreviewState | null =>
+    rereads && prev && !prev.loading && !prev.error ? prev : null
+
+  setPreview(
+    (prev) =>
+      keptListing(prev) ?? {
+        resolvedPath: prev?.resolvedPath ?? basePath,
+        entries: prev?.entries ?? [],
+        filter: prev?.filter ?? '',
+        error: null,
+        loading: true
+      }
+  )
 
   let currentPath = basePath
   try {
@@ -137,28 +143,28 @@ export async function resolvePathInput({
       return
     }
     lastCommittedPrefixRef.current = committedPrefix(raw)
-    // The filter after an unchanged path can be edited while its listing loads.
-    const input = inputRef.current?.value ?? raw
-    const latest =
-      committedPrefix(input) === committedPrefix(raw) ? parsePathInput(input, pathFlavor) : parsed
-    setPreview({
+    setPreview((prev) => ({
       resolvedPath: finalListing.resolvedPath,
       entries: finalListing.entries,
-      filter: latest.mode === 'path' ? latest.trailingFilter : parsed.trailingFilter,
+      // A listing kept on screen can be filtered further meanwhile.
+      filter: keptListing(prev)?.filter ?? parsed.trailingFilter,
       error: null,
       loading: false
-    })
+    }))
   } catch (err) {
     if (gen !== previewGenRef.current) {
       return
     }
-    setPreview({
-      resolvedPath: currentPath,
-      entries: [],
-      filter: '',
-      error: readIpcErrorDetail(err) ?? String(err),
-      loading: false
-    })
+    setPreview(
+      (prev) =>
+        keptListing(prev) ?? {
+          resolvedPath: currentPath,
+          entries: [],
+          filter: '',
+          error: readIpcErrorDetail(err) ?? String(err),
+          loading: false
+        }
+    )
   }
 }
 

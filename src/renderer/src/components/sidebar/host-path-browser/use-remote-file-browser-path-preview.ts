@@ -104,13 +104,12 @@ export function useRemoteFileBrowserPathPreview({
         pathFlavor,
         fetchListing,
         homePathRef,
-        inputRef,
         previewGenRef,
         lastCommittedPrefixRef,
         setPreview
       })
     },
-    [resolvedPath, fetchListing, pathFlavor, homePathRef, inputRef]
+    [resolvedPath, fetchListing, pathFlavor, homePathRef]
   )
 
   const refreshPreview = useCallback(() => {
