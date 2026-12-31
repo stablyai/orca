@@ -325,6 +325,24 @@ export function setMcpServerWorkspaces(
   )
 }
 
+export function setMcpServerToolLoading(
+  id: string,
+  mode: 'direct' | 'on-demand',
+  folder = mcpHostListFolder()
+): Promise<McpServer> {
+  return changeMcpServerExtras(
+    id,
+    ({ extras }) => {
+      if (mode === 'on-demand') {
+        return { ...extras, onDemand: true }
+      }
+      const { onDemand: _removed, ...direct } = extras
+      return direct
+    },
+    folder
+  )
+}
+
 export function setMcpServerSharedProcess(
   id: string,
   enabled: boolean,

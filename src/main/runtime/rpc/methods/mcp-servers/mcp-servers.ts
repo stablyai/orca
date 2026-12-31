@@ -10,6 +10,7 @@ import {
   McpServerSessions,
   McpServerSetAgentEnabled,
   McpServerSetSharedProcess,
+  McpServerSetToolLoading,
   McpServerSetWorkspaces,
   McpServerTarget,
   McpServerUpdate,
@@ -30,6 +31,7 @@ import {
   removeMcpServer,
   setMcpServerAgentEnabled,
   setMcpServerSharedProcess,
+  setMcpServerToolLoading,
   setMcpServerWorkspaces,
   updateMcpServer
 } from '../../../../mcp-servers/mcp-host-list'
@@ -247,6 +249,18 @@ export const MCP_SERVER_METHODS = [
           changed(
             await setMcpServerWorkspaces(params.id, params.workspaces, { base: params.base })
           ),
+        'written'
+      )
+  }),
+  defineMethod({
+    name: 'mcpServers.setToolLoading',
+    ...notShared('workspace'),
+    callers: { phone: 'execution-host', teammate: 'refused' },
+    params: McpServerSetToolLoading,
+    handler: (params, context): Promise<RpcResultByMethod['mcpServers.setToolLoading']> =>
+      onHost(
+        context,
+        async () => changed(await setMcpServerToolLoading(params.id, params.mode)),
         'written'
       )
   }),

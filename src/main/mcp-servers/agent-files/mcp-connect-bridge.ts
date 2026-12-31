@@ -21,13 +21,13 @@ export type RunMcpCommand = (
 
 /** Bridges until the agent closes stdin (or the command ends); resolves to the exit code. */
 export async function bridgeMcpServer(
+  connection: McpServerConnection,
   connect: Connect,
   version: string,
   runCommand: RunMcpCommand,
   cwd = process.cwd(),
   options: { normalizeForAntigravity?: boolean } = {}
 ): Promise<number> {
-  const connection = await connect()
   if (!connection.on) {
     await serveNoTools(version)
     return 0

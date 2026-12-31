@@ -7,6 +7,7 @@ import type { BotToolServer } from '#shared/bot-tools'
 import { mcpServerWorkspaceKeyOf } from '#shared/mcp-servers/mcp-servers'
 import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { thisAppOrcaCliLauncher } from '../../cli/launchers/this-app-orca-cli-launcher'
+import { mcpAgentFileEntry } from '../agent-files/mcp-agent-file-entry'
 import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 import {
   mcpServerEntriesForLaunch,
@@ -49,7 +50,10 @@ export function terminalMcpFingerprint(
 
 /** The `orca` launcher this host's terminals run, and the user data it names its Orca by; null when
  *  this host has none to run (a dev serve never installs one). */
-async function orcaCliLauncher(): Promise<{ launcher: string; userDataPath: string } | null> {
+export async function orcaCliLauncher(): Promise<{
+  launcher: string
+  userDataPath: string
+} | null> {
   if (!hasAppEnvironment()) {
     return null
   }
@@ -120,7 +124,7 @@ export async function terminalServers(
 }> {
   const folder = deps.hostFolder ?? mcpHostListFolder()
   const key = workspaceId ? mcpServerWorkspaceKeyOf(workspaceId) : null
-  const { entries, sharedProcesses, digestOf } = await mcpServerEntriesForLaunch(
+  const { entries, sharedProcesses, digestOf, onDemandIds } = await mcpServerEntriesForLaunch(
     agent,
     { key },
     folder,
@@ -131,7 +135,12 @@ export async function terminalServers(
     !('url' in server) && !shared(server) && Object.keys(server.env ?? {}).length > 0
   const relayed = (server: BotToolServer): boolean =>
     'url' in server ? server.credential !== undefined : shared(server)
-  const needsOrca = entries.some(({ server }) => savedEnv(server) || (wsl && relayed(server)))
+  // A guest-only stdio command must still start in the distro, never on the Windows host.
+  const onDemand = (server: BotToolServer): boolean =>
+    onDemandIds.has(server.name) && (!wsl || 'url' in server || shared(server))
+  const needsOrca = entries.some(
+    ({ server }) => onDemand(server) || savedEnv(server) || (wsl && relayed(server))
+  )
   const cli = wsl || !needsOrca ? null : await orcaCliLauncher()
   let resolvedWslDistro = wsl?.distro ?? null
   if (wsl && entries.length > 0) {
@@ -143,8 +152,22 @@ export async function terminalServers(
   const wslLaunch = { agent, workspaceId, launcher: guest }
   const bridged: BotToolServer[] = []
   const relayedDigests: [string, string][] = []
+  const directShared = new Map(sharedProcesses)
   const servers = entries.flatMap((entry) => {
     const { server } = entry
+    if (entry.id && onDemand(server)) {
+      directShared.delete(server.name)
+      const bridge = wsl
+        ? wslConnectServer(entry, wslLaunch)
+        : cli && {
+            name: server.name,
+            ...mcpAgentFileEntry(cli, entry.id, agent, process.platform, workspaceId)
+          }
+      if (bridge) {
+        relayedDigests.push([server.name, digestOf(server)])
+      }
+      return bridge ? [bridge] : []
+    }
     const shaped = !wsl
       ? shared(server)
         ? server
@@ -167,7 +190,7 @@ export async function terminalServers(
   return {
     folder,
     servers,
-    sharedProcesses: wsl ? new Map() : sharedProcesses,
+    sharedProcesses: wsl ? new Map() : directShared,
     bridged,
     relayedDigests
   }

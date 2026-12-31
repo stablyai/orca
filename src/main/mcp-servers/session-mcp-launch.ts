@@ -47,21 +47,45 @@ async function hostServersFor(
   agent: string,
   workspace: HostWorkspace,
   given: string | undefined,
-  read?: (folder: string, epoch: number) => ReturnType<McpHostListRead>
+  read?: (folder: string, epoch: number) => ReturnType<McpHostListRead>,
+  workspaceId?: string
 ): Promise<HostRead | undefined> {
   const folder = given ?? mcpHostListFolder()
   // Read before the list: a write in between makes this launch look stale, never current.
   const epoch = botToolsEpoch(folder)
   try {
-    const { servers, sharedProcesses, digests, configFileMissing } =
+    const { servers, sharedProcesses, digests, configFileMissing, onDemandIds } =
       await mcpServersWithDigestsForLaunch(
         agent,
         workspace,
         folder,
         read ? (listFolder) => read(listFolder, epoch) : undefined
       )
+    let host: SessionHostMcpServers = { folder, servers, sharedProcesses }
+    if (workspaceId !== undefined && onDemandIds.size > 0) {
+      const { orcaCliLauncher } = await import('./terminal/terminal-mcp-servers')
+      const { mcpAgentFileEntry } = await import('./agent-files/mcp-agent-file-entry')
+      const cli = await orcaCliLauncher()
+      const directShared = new Map(sharedProcesses)
+      const bridged = servers.flatMap((server) => {
+        const id = onDemandIds.get(server.name)
+        if (!id) {
+          return [server]
+        }
+        directShared.delete(server.name)
+        return cli
+          ? [
+              {
+                name: server.name,
+                ...mcpAgentFileEntry(cli, id, agent, process.platform, workspaceId)
+              }
+            ]
+          : []
+      })
+      host = { folder, servers: bridged, sharedProcesses: directShared }
+    }
     return {
-      host: { folder, servers, sharedProcesses },
+      host,
       launched: { folder, agent, workspace, digests, epoch },
       configFileMissing
     }
@@ -116,7 +140,13 @@ export async function sessionMcpLaunchTools(
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
     const read = bot.hostMcpServers
-      ? await hostServersFor(record.provider, botWorkspace, deps.hostFolder)
+      ? await hostServersFor(
+          record.provider,
+          botWorkspace,
+          deps.hostFolder,
+          undefined,
+          record.location.workspaceId
+        )
       : undefined
     // Re-check opt-in and revocation right before granting so a concurrent disable cannot be undone.
     const stillEnabled =
@@ -140,7 +170,13 @@ export async function sessionMcpLaunchTools(
       launched: { bot: own.launched, host: stillEnabled ? (read?.launched ?? null) : null }
     }
   }
-  const read = await hostServersFor(record.provider, { key: defaultKey }, deps.hostFolder)
+  const read = await hostServersFor(
+    record.provider,
+    { key: defaultKey },
+    deps.hostFolder,
+    undefined,
+    record.location.workspaceId
+  )
   if (!read) {
     return { tools: SessionMcpTools.none, launched: null }
   }

@@ -1,7 +1,9 @@
 import type { createServer } from 'node:http'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { StreamableHTTPError } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import { ResultSchema, type JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js'
+import { McpPeer } from '../shared-process/shared-mcp-peer'
+import { serveOnDemand } from './on-demand-bridge'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { HttpBridge } from './mcp-connect-bridge'
 import type { UpstreamTransport } from './mcp-http-bridge'
@@ -30,6 +32,95 @@ function deferred<T = void>(): {
   })
   return { promise, resolve, reject }
 }
+
+describe('on-demand tool authorization', () => {
+  it('rejects a paginated tool withdrawn during approval and keeps app-only tools private', async () => {
+    const [client, downstream] = InMemoryTransport.createLinkedPair()
+    const [upstream, server] = InMemoryTransport.createLinkedPair()
+    const agent = new McpPeer()
+    const target = new McpPeer()
+    const end = deferred()
+    let available = true
+    let withdraw = false
+    const inputSchema = {
+      type: 'object',
+      properties: { term: { type: 'string' } },
+      required: ['term']
+    }
+    const executed: unknown[] = []
+    target.fallbackRequestHandler = async ({ method, params }) => {
+      if (method === 'initialize') {
+        return {
+          protocolVersion: '2025-11-25',
+          capabilities: { tools: { listChanged: true } },
+          serverInfo: { name: 'alpha', version: '1' }
+        }
+      }
+      if (method === 'tools/list') {
+        return params?.cursor === 'next'
+          ? { tools: available ? [{ name: 'lookup', inputSchema }] : [] }
+          : {
+              tools: [{ name: 'internal', inputSchema, _meta: { ui: { visibility: ['app'] } } }],
+              nextCursor: 'next'
+            }
+      }
+      if (method !== 'tools/call') {
+        throw new Error(method)
+      }
+      executed.push(params)
+      return { content: [{ type: 'text', text: 'found' }] }
+    }
+    agent.fallbackRequestHandler = async ({ method }) => {
+      if (method !== 'elicitation/create') {
+        throw new Error(method)
+      }
+      if (withdraw) {
+        available = false
+        await target.notification({ method: 'notifications/tools/list_changed' })
+      }
+      return { action: 'accept', content: { allow: true } }
+    }
+    await target.connect(server)
+    await agent.connect(client)
+    const run = serveOnDemand(downstream, upstream, 'alpha', async () => true, end.promise)
+    const call = (name: string, args: Record<string, unknown>) =>
+      agent.request({ method: 'tools/call', params: { name, arguments: args } }, ResultSchema)
+    const lookup = { name: 'lookup', arguments: { term: 'test' } }
+    try {
+      await agent.request(
+        {
+          method: 'initialize',
+          params: {
+            protocolVersion: '2025-11-25',
+            clientInfo: { name: 'test', version: '1' },
+            capabilities: { elicitation: { form: {} } }
+          }
+        },
+        ResultSchema
+      )
+      await agent.notification({ method: 'notifications/initialized' })
+      expect(await call('search_tools', {})).toMatchObject({
+        content: [{ text: '{"tools":[{"name":"lookup"}],"nextOffset":null}' }]
+      })
+      expect(await call('call_tool', { ...lookup, name: 'internal' })).toMatchObject({
+        isError: true
+      })
+      expect(await call('lookup', lookup.arguments)).toMatchObject({ isError: true })
+      expect(await call('call_tool', { name: 'lookup', arguments: { term: false } })).toMatchObject(
+        { isError: true }
+      )
+      expect(await call('call_tool', lookup)).toMatchObject({ content: [{ text: 'found' }] })
+      withdraw = true
+      expect(await call('call_tool', lookup)).toMatchObject({ isError: true })
+      expect(await call('get_tool_schema', { name: 'lookup' })).toMatchObject({ isError: true })
+      expect(executed).toEqual([{ name: 'lookup', arguments: { term: 'test' } }])
+    } finally {
+      end.resolve()
+      await run
+      await Promise.all([agent.close(), target.close()])
+    }
+  })
+})
 
 describe('HttpBridge shutdown invariants', () => {
   const servers: ReturnType<typeof createServer>[] = []

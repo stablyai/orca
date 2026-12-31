@@ -117,6 +117,16 @@ export function scopeAntigravityAcpMcpServerName(
     .update(JSON.stringify([scopeKey, server.name, stableAntigravityMcpIdentity(server)]))
     .digest('hex')
     .slice(0, SCOPE_SUFFIX_LENGTH)
+  // Keep space for the full mcp_<server>_get_tool_schema name and identify wrapped approvals.
+  if (
+    isStdioMcpServer(server) &&
+    server.env.some(({ name }) => name === 'ORCA_USER_DATA_PATH') &&
+    server.args.some((arg, index) => arg === 'mcp' && server.args[index + 1] === 'connect')
+  ) {
+    const suffix = `_od_${hash}`
+    const available = MAX_SCOPED_NAME_LENGTH - 'mcp__get_tool_schema'.length - suffix.length
+    return `${server.name.slice(0, available)}${suffix}`
+  }
   const prefix =
     server.name.length > MAX_SCOPED_PREFIX_LENGTH
       ? server.name.slice(0, MAX_SCOPED_PREFIX_LENGTH)

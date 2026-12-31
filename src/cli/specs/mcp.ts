@@ -15,6 +15,21 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
     examples: ['orca mcp list --json']
   },
   {
+    path: ['mcp', 'set-loading'],
+    summary: 'Choose direct or on-demand tool loading for one MCP server',
+    usage: 'orca mcp set-loading <id> --mode <direct|on-demand> [--json]',
+    allowedFlags: [...CLI_GLOBAL_FLAGS, 'id', 'mode'],
+    positionalArgs: ['id'],
+    notes: [
+      'Use the server ID from orca mcp list. Start a fresh agent session after switching.',
+      'Calls use Antigravity chat permissions or require a client with MCP approval forms.'
+    ],
+    examples: [
+      'orca mcp set-loading <id> --mode on-demand',
+      'orca mcp set-loading <id> --mode direct'
+    ]
+  },
+  {
     path: ['mcp', 'connect'],
     summary: "Run one of this host's MCP servers over stdio for an agent's own MCP config",
     usage: 'orca mcp connect <id> --agent <agent> [--workspace <id> | --outside-workspace]',

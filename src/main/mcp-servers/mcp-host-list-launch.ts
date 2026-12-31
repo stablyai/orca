@@ -27,7 +27,10 @@ import { isFileMissing } from '../../shared/errors/errno-code'
 // An entry whose workspaces Orca can't read is on nowhere, never everywhere.
 const NO_WORKSPACES: McpServerWorkspaces = { later: false, on: [], off: [] }
 
-export type McpServerSettings = Pick<McpServer, 'agentsOff' | 'workspaces' | 'sharedProcess'>
+export type McpServerSettings = Pick<
+  McpServer,
+  'agentsOff' | 'workspaces' | 'sharedProcess' | 'onDemand'
+>
 
 export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerSettings {
   const agentsOff = Array.isArray(extras.agentsOff)
@@ -43,7 +46,8 @@ export function mcpServerSettingsOf(extras: Record<string, unknown>): McpServerS
   return {
     agentsOff: [...new Set(agentsOff)],
     workspaces,
-    sharedProcess: extras.sharedProcess === true
+    sharedProcess: extras.sharedProcess === true,
+    ...(extras.onDemand === true ? { onDemand: true } : {})
   }
 }
 
@@ -110,20 +114,21 @@ export async function mcpServersWithDigestsForLaunch(
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder(),
   read: McpHostListRead = readBotToolsSnapshot
-): Promise<McpLaunchServers & { digests: Record<string, string>; configFileMissing: boolean }> {
-  const entries = await launchEntries(agent, workspace, folder, read)
-  const { servers, sharedProcesses } = launchServersIn(entries)
-  const digests = Object.fromEntries(
-    servers.map((server) => [
-      server.name,
-      cachedDigestOf(server, entries.snapshot, sharedProcesses)
-    ])
-  )
+): Promise<
+  McpLaunchServers & {
+    digests: Record<string, string>
+    configFileMissing: boolean
+    onDemandIds: ReadonlyMap<string, string>
+  }
+> {
+  const { entries, sharedProcesses, digestOf, configFileMissing, onDemandIds } =
+    await mcpServerEntriesForLaunch(agent, workspace, folder, read)
   return {
-    servers,
+    servers: entries.map(({ server }) => server),
     sharedProcesses,
-    digests,
-    configFileMissing: entries.snapshot.text === null
+    digests: Object.fromEntries(entries.map(({ server }) => [server.name, digestOf(server)])),
+    configFileMissing,
+    onDemandIds
   }
 }
 
@@ -133,7 +138,8 @@ const digestsBySnapshot = new WeakMap<BotToolsSnapshot, Map<string, string>>()
 function cachedDigestOf(
   server: BotToolServer,
   snapshot: BotToolsSnapshot,
-  sharedProcesses: ReadonlyMap<string, string>
+  sharedProcesses: ReadonlyMap<string, string>,
+  onDemandId?: string
 ): string {
   const known = digestsBySnapshot.get(snapshot) ?? new Map<string, string>()
   digestsBySnapshot.set(snapshot, known)
@@ -141,7 +147,7 @@ function cachedDigestOf(
   if (existing !== undefined) {
     return existing
   }
-  const digest = digestOf(server, snapshot, sharedProcesses)
+  const digest = digestOf(server, snapshot, sharedProcesses, onDemandId)
   known.set(server.name, digest)
   return digest
 }
@@ -149,7 +155,8 @@ function cachedDigestOf(
 function digestOf(
   server: BotToolServer,
   snapshot: BotToolsSnapshot,
-  sharedProcesses: ReadonlyMap<string, string>
+  sharedProcesses: ReadonlyMap<string, string>,
+  onDemandId?: string
 ): string {
   return (
     createHash('sha256')
@@ -162,6 +169,7 @@ function digestOf(
       )
       // Re-adding the same shared command changes the id in its relay URL.
       .update(sharedProcesses.get(server.name) ?? '')
+      .update(onDemandId ? `on-demand:${onDemandId}` : '')
       .digest('hex')
   )
 }
@@ -172,11 +180,23 @@ export async function mcpServerForLaunch(
   agent: string,
   workspace: LaunchWorkspace,
   folder = mcpHostListFolder()
-): Promise<BotToolServer | null> {
-  const entry = (await launchEntries(agent, workspace, folder)).on.find(
-    (candidate) => candidate.extras.id === id
+) {
+  const { entries, digestOf, onDemandIds } = await mcpServerEntriesForLaunch(
+    agent,
+    workspace,
+    folder
   )
-  return entry?.server ?? null
+  const entry = entries.find((candidate) => candidate.id === id)
+  if (!entry) {
+    return null
+  }
+  const { server } = entry
+  return {
+    server,
+    onDemand: onDemandIds.has(server.name)
+      ? { name: server.name, revision: digestOf(server) }
+      : undefined
+  }
 }
 
 type LaunchEntries = { snapshot: BotToolsSnapshot; all: BotToolEntry[]; on: BotToolEntry[] }
@@ -206,11 +226,14 @@ export async function mcpServerEntriesForLaunch(
   read?: McpHostListRead
 ): Promise<{
   entries: McpLaunchEntry[]
+  configFileMissing: boolean
+  onDemandIds: ReadonlyMap<string, string>
   sharedProcesses: ReadonlyMap<string, string>
   digestOf: (server: BotToolServer) => string
 }> {
   const { snapshot, all, on } = await launchEntries(agent, workspace, folder, read)
   const seen = new Set<string>()
+  const onDemandIds = new Map<string, string>()
   const entries = on.map(({ server, extras }) => {
     const given =
       typeof extras.id === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(extras.id) ? extras.id : null
@@ -218,14 +241,20 @@ export async function mcpServerEntriesForLaunch(
     if (given) {
       seen.add(given)
     }
+    if (id && extras.onDemand === true) {
+      onDemandIds.set(server.name, id)
+    }
     return { id, server }
   })
   const names = new Set(on.map(({ server }) => server.name))
   const sharedProcesses = new Map([...sharedIds(all)].filter(([name]) => names.has(name)))
   return {
     entries,
+    configFileMissing: snapshot.text === null,
     sharedProcesses,
-    digestOf: (server) => cachedDigestOf(server, snapshot, sharedProcesses)
+    onDemandIds,
+    digestOf: (server) =>
+      cachedDigestOf(server, snapshot, sharedProcesses, onDemandIds.get(server.name))
   }
 }
 

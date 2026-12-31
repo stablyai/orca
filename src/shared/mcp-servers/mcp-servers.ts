@@ -132,6 +132,8 @@ export type McpServer = {
   workspaces: McpServerWorkspaces
   /** A command server Orca runs once for every agent instead of once per session. */
   sharedProcess: boolean
+  /** Only set for servers whose tools are discovered through the Orca bridge. */
+  onDemand?: boolean
   /** Present on a server a plugin adds: its settings are the plugin's, and it goes with the plugin. */
   plugin?: { key: string; name: string }
 }
@@ -141,10 +143,17 @@ export type McpServer = {
  * caller), an HTTP address with the headers to send (Orca's relay and its token when Orca holds the
  * sign-in), or the command that starts it. It carries a token and secret env, so it's never logged.
  */
+type OnDemandConnection = { onDemand?: { name: string; revision: string } }
+
 export type McpServerConnection =
   | { on: false }
-  | { on: true; url: string; headers: Record<string, string> }
-  | { on: true; command: string; args: string[]; env: Record<string, string> }
+  | (OnDemandConnection & { on: true; url: string; headers: Record<string, string> })
+  | (OnDemandConnection & {
+      on: true
+      command: string
+      args: string[]
+      env: Record<string, string>
+    })
 
 /** A server set up in an agent's own config or a repo's files, merged across agents by URL or command. */
 export type DiscoveredMcpServer = {

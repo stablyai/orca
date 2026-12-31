@@ -4,6 +4,7 @@
 // anything but the protocol: a failure is one line on stderr.
 import type { McpServerConnection } from '#shared/mcp-servers/mcp-servers'
 import {
+  ORCA_ACP_DIRECT_MCP_AGENT_ENV,
   readInjectedAgentSessionId,
   readInjectedBotToken
 } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -78,16 +79,26 @@ const connect: CommandHandler = async ({ flags, client, cwd }) => {
   }
   let initial = true
   try {
+    const resolve = () => {
+      // After an Orca restart, resolve against this profile again, ignoring ambient remote selectors.
+      const current =
+        initial || client.isRemote
+          ? client
+          : new RuntimeClient(client.userDataPath, undefined, null, null)
+      initial = false
+      return readConnection(current, { id, agent, cwd, given })
+    }
+    const first = await resolve()
+    if (first.on && first.onDemand) {
+      const { runOnDemandBridge } = await import('./mcp-on-demand.js')
+      const acpApproval =
+        agent === 'antigravity' && process.env[ORCA_ACP_DIRECT_MCP_AGENT_ENV] === agent
+      process.exitCode = await runOnDemandBridge(first, resolve, cwd, acpApproval)
+      return
+    }
     process.exitCode = await bridgeMcpServer(
-      () => {
-        // Reconnects after an Orca restart use a fresh local client so ambient remote selectors don't redirect them.
-        const current =
-          initial || client.isRemote
-            ? client
-            : new RuntimeClient(client.userDataPath, undefined, null, null)
-        initial = false
-        return readConnection(current, { id, agent, cwd, given })
-      },
+      first,
+      resolve,
       readOrcaCliVersion() ?? '0.0.0',
       runMcpCommandBridge,
       cwd,

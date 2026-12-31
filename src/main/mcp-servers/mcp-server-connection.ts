@@ -132,13 +132,27 @@ export async function mcpServerConnection(
   const { workspace, relayOwner } = callerTarget(runtime, caller, tokenRelay)
   const hostGen = relay.hostRevocationGeneration?.(relayOwner)
   const folder = deps.folder ?? mcpHostListFolder()
-  const server = await mcpServerForLaunch(caller.id, caller.agent, workspace, folder)
+  const entry = await mcpServerForLaunch(caller.id, caller.agent, workspace, folder)
   if (
-    !server ||
-    (caller.cwd && (await projectNamesIn(caller.agent, caller.cwd)).has(server.name))
+    !entry ||
+    (caller.cwd && (await projectNamesIn(caller.agent, caller.cwd)).has(entry.server.name))
   ) {
     return { on: false }
   }
+  const { server, onDemand } = entry
+  // A client's name filter cannot check the inner target of call_tool.
+  if (onDemand) {
+    const { agentOwnMcpConfig } = await import('./agent-own-mcp-server-names')
+    const own = await agentOwnMcpConfig(caller.agent, process.env, caller.cwd ?? null)
+    if (
+      own.disabledBridged.includes(server.name) ||
+      own.restrictedBridged.includes(server.name) ||
+      own.folderDisabled.has(server.name)
+    ) {
+      return { on: false }
+    }
+  }
+  const mode = onDemand ? { onDemand } : {}
   const viaRelay = async (address: (origin: string) => string) => {
     // Re-check owner, opt-in, and revocation generation right before granting so a delete or disable wins.
     const latest = callerTarget(runtime, caller, tokenRelay)
@@ -158,6 +172,7 @@ export async function mcpServerConnection(
     )
     return {
       on: true as const,
+      ...mode,
       url: address(origin),
       headers: { authorization: `Bearer ${token}` }
     }
@@ -166,14 +181,14 @@ export async function mcpServerConnection(
     // A command Orca runs once for every agent is reached through the relay, as chats reach it.
     return (await sharedMcpProcessServer(caller.id, folder))?.name === server.name
       ? viaRelay((origin) => relayProcessUrl(origin, caller.id))
-      : { on: true, command: server.command, args: server.args, env: server.env ?? {} }
+      : { on: true, ...mode, command: server.command, args: server.args, env: server.env ?? {} }
   }
   if (!server.credential) {
     // Header values live in the credential store; one still in the file was never moved, so it
     // never launches (as SessionMcpTools refuses it).
     return Object.keys(server.headers ?? {}).length > 0
       ? { on: false }
-      : { on: true, url: server.url, headers: {} }
+      : { on: true, ...mode, url: server.url, headers: {} }
   }
   const { credential } = server
   return viaRelay((origin) => relayToolUrl(origin, 'host', credential))

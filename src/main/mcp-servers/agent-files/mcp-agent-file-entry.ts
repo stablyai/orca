@@ -1,9 +1,6 @@
-// The entry Orca keeps for one of its servers in Grok's, Cursor's or Droid's own MCP file: this
-// app's CLI by absolute path, running `orca mcp connect`, pinned to this Orca's data folder so a dev
-// build and the installed app each answer for their own list.
+// A managed MCP file or an on-demand launch connects to one server in this Orca profile.
 import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
-import type { McpFileAgent } from '#shared/mcp-servers/mcp-servers'
 import type { ManagedTomlMarkers } from '../../agent-hooks/installation/configuration/managed-toml-ownership'
 import { cmdShimArguments } from '../../windows/windows-cmd-shim-command'
 
@@ -15,10 +12,14 @@ export type McpAgentFileInstance = { userDataPath: string; launcher: string }
 export function mcpAgentFileEntry(
   instance: McpAgentFileInstance,
   serverId: string,
-  agent: McpFileAgent,
-  platform: NodeJS.Platform
+  agent: string,
+  platform: NodeJS.Platform,
+  workspaceId?: string | null
 ): McpAgentFileEntry {
   const args = ['mcp', 'connect', serverId, '--agent', agent]
+  if (workspaceId !== undefined) {
+    args.push(...(workspaceId ? ['--workspace', workspaceId] : ['--outside-workspace']))
+  }
   const env = { ORCA_USER_DATA_PATH: instance.userDataPath }
   // A dev build's launcher is a .cmd script, which the agents can only start through cmd.
   return platform === 'win32' && /\.(cmd|bat)$/i.test(instance.launcher)

@@ -149,6 +149,10 @@ export const McpServerSetWorkspaces = lazyZodSchema(() =>
   })
 )
 
+export const McpServerSetToolLoading = lazyZodSchema(() =>
+  z.strictObject({ id: ServerId, mode: z.enum(['direct', 'on-demand']) })
+)
+
 export const McpServerSetSharedProcess = lazyZodSchema(() =>
   z.object({ id: ServerId, enabled: z.boolean() })
 )
