@@ -38,7 +38,7 @@ export function stretchDoubleTap(ms: number): void {
 export function noteRowsMoving(ms: number): void {
   if (last !== null && performance.now() < last.causesUntil) {
     stretchDoubleTap(ms + TOO_SOON_TO_REPEAT_MS)
-    last.rowsUntil = performance.now() + ms + TOO_SOON_TO_ANSWER_MS
+    last.rowsUntil = Math.max(last.rowsUntil, performance.now() + ms + TOO_SOON_TO_ANSWER_MS)
   }
 }
 
@@ -84,7 +84,13 @@ function isPassingBy({ control, x, y }: Down, tap: Tap): boolean {
   for (let at: Element | null = control; at && !at.contains(tap.control); at = at.parentElement) {
     for (const { effect, playState } of at.getAnimations()) {
       const end = effect instanceof KeyframeEffect && effect.getKeyframes().at(-1)?.transform
-      if (playState !== 'running' || !end || effect.getComputedTiming().endTime === Infinity) {
+      if (
+        playState !== 'running' ||
+        typeof end !== 'string' ||
+        // A share of its own size, as only a page on its way out goes: a matrix can't be read from it.
+        end.includes('%') ||
+        effect?.getComputedTiming().endTime === Infinity
+      ) {
         continue
       }
       const style = getComputedStyle(at)
@@ -97,7 +103,7 @@ function isPassingBy({ control, x, y }: Down, tap: Tap): boolean {
       const meant = new DOMMatrix()
         .translate(centerX, centerY)
         .multiply(now)
-        .multiply(new DOMMatrix(String(end)).inverse())
+        .multiply(new DOMMatrix(end).inverse())
         .translate(-centerX, -centerY)
         .transformPoint({ x, y })
       return !covers(control.getBoundingClientRect(), meant.x, meant.y)
