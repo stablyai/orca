@@ -29,11 +29,21 @@ export function pairedTeammateView(bind: (args: Binding) => Promise<void>) {
       if (!isPersonWorkspaceKey(args.view)) {
         return bind(args)
       }
+      const selector = teammateViewOwner(args.view)
+      const opening = views.get(selector)
+      if (
+        opening?.pending &&
+        !opening.bound &&
+        opening.args.environmentId === args.environmentId &&
+        opening.args.view === args.view
+      ) {
+        return opening.pending
+      }
       const view = {
         args: { view: args.view, environmentId: args.environmentId },
-        selector: teammateViewOwner(args.view)
+        selector
       }
-      views.set(view.selector, view)
+      views.set(selector, view)
       return ensureBound(view)
     },
     disconnected(): void {

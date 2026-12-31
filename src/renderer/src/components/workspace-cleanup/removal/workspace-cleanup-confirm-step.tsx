@@ -18,9 +18,7 @@ const COLLAPSED_ROW_COUNT = 5
 // A section only collapses when it is long enough that "Show more" hides a meaningful stretch.
 const COLLAPSE_THRESHOLD = 8
 
-export function splitWorkspaceCleanupConfirmSections(
-  candidates: readonly WorkspaceCleanupCandidate[]
-): {
+function splitWorkspaceCleanupConfirmSections(candidates: readonly WorkspaceCleanupCandidate[]): {
   localFiles: WorkspaceCleanupCandidate[]
   nothingLocal: WorkspaceCleanupCandidate[]
 } {

@@ -10,7 +10,7 @@ export type SandboxTcpCounters = {
 }
 
 // The two `Tcp:` lines of /proc/net/snmp: field names, then values.
-export function parseProcNetSnmpTcp(text: string): SandboxTcpCounters | undefined {
+function parseProcNetSnmpTcp(text: string): SandboxTcpCounters | undefined {
   const [names, values] = text
     .split('\n')
     .filter((line) => line.startsWith('Tcp:'))

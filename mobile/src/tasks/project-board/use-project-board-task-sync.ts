@@ -19,14 +19,14 @@ import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { InvalidateTaskStreamsOptions } from '../task-list/task-stream-cache-sync'
 import type { TasksView } from '../task-list/task-view'
 
-export type ProjectBoardTaskSyncUpdate = {
+type ProjectBoardTaskSyncUpdate = {
   removed?: TaskItem
   mutatedItem?: TaskItem
 }
 
 type SyncTaskLists = (update?: ProjectBoardTaskSyncUpdate) => void
 
-export type ProjectBoardTaskSyncModel = {
+type ProjectBoardTaskSyncModel = {
   client: RpcClient | null
   clientRef?: RefObject<RpcClient | null>
   tasksView?: TasksView

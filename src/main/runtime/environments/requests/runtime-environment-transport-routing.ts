@@ -44,6 +44,8 @@ import { refuseTooOldServer } from './too-old-server-refusal'
 const DEFAULT_REMOTE_RUNTIME_TIMEOUT_MS = 15_000
 const ENVIRONMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+export type ServerPairing = { revision?: number; incarnation?: string }
+
 export type CallOptions = {
   prepareGuard?: Rpc.RuntimeRequestGuard
   prepareRequest?: Rpc.RuntimeRequestPreparation
@@ -63,6 +65,7 @@ export type CallOptions = {
   wake?: boolean
   /** A relayed WSL follow-up already waited for the host to wake. */
   wakeBudget?: false
+  pairing?: ServerPairing
   /** An explicit act, not an inferred gesture: it may reconnect a host whose server is down. */
   personAsked?: boolean
   directSendQueuedAt?: number

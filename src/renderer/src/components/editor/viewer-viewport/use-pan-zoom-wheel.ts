@@ -92,6 +92,31 @@ export function fittedPanZoomView(geometry: PanZoomGeometry): PanZoomView {
   return settleView(getFittedPanZoomView(geometry.content), geometry)
 }
 
+export function panManualView(
+  current: PanZoomView | null,
+  delta: PanZoomPoint,
+  geometry: PanZoomGeometry
+): PanZoomView | null {
+  const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
+  const next = panView(
+    from,
+    delta,
+    geometry.fitScale * from.zoom,
+    geometry.content,
+    geometry.contain ? geometry.viewport : null,
+    geometry.insets
+  )
+  if (
+    current === null &&
+    next.zoom === from.zoom &&
+    next.center.x === from.center.x &&
+    next.center.y === from.center.y
+  ) {
+    return null
+  }
+  return next
+}
+
 /** Wheel pans and pinch (Ctrl+wheel) zooms at the cursor; with `metaZooms`, ⌘+wheel zooms too. */
 export function usePanZoomWheel(
   canvas: HTMLDivElement | null,
@@ -111,12 +136,14 @@ export function usePanZoomWheel(
         return
       }
       event.preventDefault()
-      const fitted = fittedPanZoomView(geometry)
       if (zooms) {
+        if (event.deltaY === 0) {
+          return
+        }
         const rect = canvas.getBoundingClientRect()
         const anchor = { x: event.clientX - rect.left, y: event.clientY - rect.top }
         setManualView((current) => {
-          const from = current ? settleView(current, geometry) : fitted
+          const from = current ? settleView(current, geometry) : fittedPanZoomView(geometry)
           return zoomViewAt({
             ...geometry,
             view: from,
@@ -131,17 +158,7 @@ export function usePanZoomWheel(
       const deltaX = getWheelDeltaPixels(event.deltaX, event.deltaMode)
       const deltaY = getWheelDeltaPixels(event.deltaY, event.deltaMode)
       const delta = sideways ? { x: -deltaY, y: 0 } : { x: -deltaX, y: -deltaY }
-      setManualView((current) => {
-        const from = current ? settleView(current, geometry) : fitted
-        return panView(
-          from,
-          delta,
-          geometry.fitScale * from.zoom,
-          geometry.content,
-          geometry.contain ? geometry.viewport : null,
-          geometry.insets
-        )
-      })
+      setManualView((current) => panManualView(current, delta, geometry))
     }
     // Non-passive so pinch can cancel browser zoom.
     canvas.addEventListener('wheel', onWheel, { passive: false })
