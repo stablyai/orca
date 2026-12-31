@@ -153,6 +153,7 @@ export class Buffer extends Disposable implements IBuffer {
     this.y = 0;
     this.x = 0;
     this.lines = new CircularList<IBufferLine>(this._getCorrectBufferLength(this._rows));
+    this._followedLines = undefined;
     this.scrollTop = 0;
     this.scrollBottom = this._rows - 1;
     this.setupTabStops();
