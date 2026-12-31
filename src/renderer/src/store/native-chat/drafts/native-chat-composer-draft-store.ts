@@ -268,13 +268,19 @@ export function appendToNativeChatComposerDraft(
   if (isNativeChatMemoryOnlyDraft(scopeKey)) {
     return true
   }
-  return journalNativeChatComposerDraftAddition(
+  const journaled = journalNativeChatComposerDraftAddition(
     scopeKey,
     placed,
     after.savedAt,
     independent ? current.text : undefined,
     placed.launchSource ? undefined : after.owner
   )
+  // The ordinary save is still in flight. Its confirmation clears the existing unsaved indicator.
+  if (!journaled && !refusedScopes.has(scopeKey)) {
+    refusedScopes.add(scopeKey)
+    notifyScope(scopeKey)
+  }
+  return journaled
 }
 
 /** Clear only the sent draft’s unchanged portion so late acceptance cannot erase newer typing or attachments. */

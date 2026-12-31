@@ -1,8 +1,14 @@
 // @vitest-environment happy-dom
 import type { JSONContent } from '@tiptap/react'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { FILE_REFERENCE_NODE } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
-import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  isNativeChatComposerDraftUnsaved,
+  readNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import { nativeChatComposerDraftWriteSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { JOURNAL_KEY } from '@/store/native-chat/drafts/native-chat-pane-draft-quota'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { returnMessageToComposer } from './structured-agent-session-message-hand-back'
 
@@ -23,7 +29,7 @@ function collectFileChips(node: JSONContent | undefined): { path?: string; token
   return chips
 }
 
-describe('returnMessageToComposer file chip restoration', () => {
+describe('returnMessageToComposer', () => {
   beforeEach(() => {
     localStorage.clear()
     clearNativeChatComposerDraftsForTests()
@@ -52,5 +58,27 @@ describe('returnMessageToComposer file chip restoration', () => {
       { type: 'text', text: '`@/tmp/inline.pdf` ' },
       { type: FILE_REFERENCE_NODE, attrs: { token: '@/tmp/inline.pdf', path: '/tmp/inline.pdf' } }
     ])
+  })
+  it('reports an unjournaled return until the draft save is confirmed', async () => {
+    await hydrateNativeChatComposerDrafts()
+    const setItem = localStorage.setItem.bind(localStorage)
+    const quota = vi.spyOn(localStorage, 'setItem').mockImplementation((key, value) => {
+      if (key === JOURNAL_KEY) {
+        throw new DOMException('Storage quota exceeded', 'QuotaExceededError')
+      }
+      setItem(key, value)
+    })
+    try {
+      const scope = 'agent-session:hand-back-quota'
+      expect(
+        returnMessageToComposer(scope, 'msg-4', [{ type: 'text', text: 'Recovered prompt' }])
+      ).toBe(false)
+      expect(readNativeChatComposerDraft(scope).text).toBe('Recovered prompt')
+      expect(isNativeChatComposerDraftUnsaved(scope)).toBe(true)
+      expect(await nativeChatComposerDraftWriteSettled(scope)).toBe(true)
+      expect(isNativeChatComposerDraftUnsaved(scope)).toBe(false)
+    } finally {
+      quota.mockRestore()
+    }
   })
 })
