@@ -1,0 +1,70 @@
+# SCRATCH, never merged: seeded runs of the terminal picture handling, main and the proposed change
+name: scratch seeds
+on:
+  push:
+    branches: [nwparker/scratch-picture-seeds]
+    paths: [lab/plan.json]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs:
+      {
+        set: '${{ steps.m.outputs.set }}',
+        jobs: '${{ steps.m.outputs.jobs }}',
+        count: '${{ steps.m.outputs.count }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: |
+          set=$(jq -r .seeds lab/plan.json); count=10; if [ "$set" = trial ]; then count=1; fi
+          { echo "set=$set"; echo "count=$count"; if [ "$set" = none ]; then echo 'jobs=[]'; else echo "jobs=$(jq -nc "[range($count)]")"; fi; } | tee -a "$GITHUB_OUTPUT"
+          if [ "$set" != none ]; then python3 lab/seeds/units.py "$set" 0; fi
+  seeds:
+    needs: plan
+    if: needs.plan.outputs.jobs != '[]'
+    strategy:
+      {
+        fail-fast: false,
+        max-parallel: 10,
+        matrix: { job: '${{ fromJSON(needs.plan.outputs.jobs) }}' }
+      }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      {
+        ORCA_BACKGROUND_LAUNCH: '1',
+        ORCA_TELEMETRY_DISABLED: '1',
+        DO_NOT_TRACK: '1',
+        SET: '${{ needs.plan.outputs.set }}',
+        COUNT: '${{ needs.plan.outputs.count }}',
+        JOB: '${{ matrix.job }}'
+      }
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { node-version: '24', cache-pnpm-store-lookup-only: 'true' }
+      - name: Lay out the trees
+        run: |
+          echo "TREES=$RUNNER_TEMP/trees" >> "$GITHUB_ENV"; echo "OUT=$RUNNER_TEMP/out" >> "$GITHUB_ENV"; mkdir "$RUNNER_TEMP/out"
+          TREES="$RUNNER_TEMP/trees" bash lab/seeds/trees.sh "$(jq -r .main lab/plan.json)" "$(jq -r .ours lab/plan.json)" | tee "$RUNNER_TEMP/out/trees.txt"
+      - name: Run this job's seeds, four at a time
+        run: |
+          set -o pipefail
+          python3 lab/seeds/units.py "$SET" "$COUNT" "$JOB" > "$OUT/units-$JOB.jsonl"; test -s "$OUT/units-$JOB.jsonl"
+          status=0; tr '\n' '\0' < "$OUT/units-$JOB.jsonl" | xargs -0 -P 4 -I{} python3 lab/seeds/run-unit.py {} | tee "$OUT/result-$JOB.txt" || status=$?
+          for f in $(grep ^FAIL "$OUT/result-$JOB.txt" | awk '{print $3}'); do tail -30 "$OUT/chain-$f.out"; done
+          [ "$(grep -c ^OK "$OUT/result-$JOB.txt")" = "$(wc -l < "$OUT/units-$JOB.jsonl")" ]; exit $status
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          {
+            name: 'seeds-${{ needs.plan.outputs.set }}-${{ matrix.job }}',
+            path: '${{ runner.temp }}/out',
+            compression-level: 6,
+            retention-days: 14
+          }
