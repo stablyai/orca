@@ -173,8 +173,12 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     skillPrefix: '/',
     skillSourceOwner: 'codebuddy'
   },
-  // Mistral Vibe reports skills as commands once a session starts; Orca knows no skill folders yet.
-  'mistral-vibe': null,
+  // Mistral Vibe reports skills as commands only once a session starts, so resting chats rely on
+  // the scan of `.vibe/skills` and the shared `.agents/skills`; it expands a leading `/name` itself.
+  'mistral-vibe': {
+    skillPrefix: '/',
+    skillSourceOwner: 'mistral-vibe'
+  },
   // Muse loads skills from `~/.config/muse/skills` and shared `.agents/skills`.
   muse: {
     skillPrefix: '/',
