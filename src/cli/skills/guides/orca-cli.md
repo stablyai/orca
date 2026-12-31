@@ -73,6 +73,7 @@ ORCA worktree rm --worktree id:<repoId>::<path> --json
 ```
 
 - Leave out `--repo` and `--project` to stay in your own project. Your folder decides the project, not what the app shows. For another project pass `--repo id:<repoId>` from `repo list`.
+- Before cloning, check `ORCA repo list --json` or `ORCA project list --json`. Reuse an existing checkout on the target host. If there's none, use `project setup-clone` as shown on the `worktrees` page.
 - `--parent-worktree active` is for related work, `--no-parent` for independent work. Neither chooses the Git base: leave out `--base-branch` to start from the project's default, and never start from the current feature branch unless the user asks.
 - Name a workspace with `id:<repoId>::<path>`, `name:<name>`, `path:<path>`, `branch:<branch>`, `issue:<number>`, `identity:<key>`, `folder:<folderId>`, or `active` for the one you are in. Quote it.
 - Removing a workspace can also stop the agents working in it. `worktree rm` needs an exact selector, not `active`. If it refuses, for example over uncommitted work, stop and tell the user; `--force` throws that work away, so add it only when the user agrees to lose it.
