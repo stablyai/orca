@@ -90,6 +90,18 @@ it('shows actual child edits and deletions after the submodule HEAD moves', asyn
   })
 })
 
+it('counts a local deletion from the recorded submodule commit when the file grew upstream', async () => {
+  await writeFile(join(child, 'range.txt'), 'range A\nextra line\n')
+  await git(child, ['add', 'range.txt'])
+  await commit(child, 'grow range.txt')
+  await rm(join(child, 'range.txt'))
+
+  const { entries } = await getSubmoduleStatus(parent, 'vendor')
+  expect(entries).toMatchObject([
+    { path: 'range.txt', area: 'unstaged', status: 'deleted', added: 0, removed: 1 }
+  ])
+})
+
 it('keeps the rename source when a conflict replaces the submodule range row', async () => {
   await git(child, ['mv', 'range.txt', 'moved.txt'])
   await commit(child, 'rename')
