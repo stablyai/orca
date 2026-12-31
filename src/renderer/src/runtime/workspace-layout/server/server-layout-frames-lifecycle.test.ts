@@ -206,6 +206,48 @@ describe('paired server layout frames lifecycle', () => {
     ])
   })
 
+  it('keeps the mirror out after contact is lost until the server answers without layout frames', async () => {
+    const store = harness.mirroredStore()
+    const connect = (capable: boolean): void =>
+      harness.setServers(store, [{ ...CAPABLE, capable, remoteClient: capable }])
+    const loseContact = (): void =>
+      store.setState({
+        runtimeStatusByEnvironmentId: new Map([[ENV, { status: null, checkedAt: 2 }]])
+      })
+    const tabs = (): string[] | undefined => store.getState().groupsByWorktree[WT]?.[0]?.tabOrder
+    // The mirror also lists the tab another window shows.
+    const mirrorAnswers = (version: number): void =>
+      mirrorSnapshot(
+        store,
+        ENV,
+        sessionTabs(
+          ['host-tab-1', 'host-tab-2'].map((id) => surface(id, LEAF_ID, `terminal-${id}`)),
+          version
+        )
+      )
+    connect(true)
+    harness.install(store)
+    const layout = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
+    mocks.streams!.send(
+      mocks.streams!.openTo(ENV),
+      senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1)
+    )
+    await settle()
+
+    loseContact()
+    mirrorAnswers(2)
+    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+    connect(true)
+    mirrorAnswers(3)
+    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+
+    loseContact()
+    connect(false)
+    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+    mirrorAnswers(4)
+    expect(tabs()).toEqual(['web-terminal-host-tab-1', 'web-terminal-host-tab-2'])
+  })
+
   it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
     const store = harness.mirroredStore(WSL)
     harness.setServers(store, [{ ...CAPABLE, environmentId: WSL, remoteClient: true }])

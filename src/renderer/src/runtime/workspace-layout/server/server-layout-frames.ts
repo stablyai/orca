@@ -44,8 +44,7 @@ import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chat
 import { createOrphanedDesktopOnlyTabPruner } from './prune-orphaned-desktop-only-tabs'
 import {
   isFrameDrawnServerWorkspace,
-  setFrameDrawnServerWorkspaces,
-  setPureClientServerEnvironment
+  setFrameDrawnServerWorkspaces
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
 import { readBrowserPageHandlesEnvRevision } from '@/store/slices/browser/hosts/browser-initialization-presentation-ownership'
@@ -93,6 +92,8 @@ function openServerFrames(
   let gated = inherited
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
+  /** False until the first snapshot gates: tabs opened while no stream ran are handed over first. */
+  let admitted = false
   const orphanPruner = createOrphanedDesktopOnlyTabPruner({
     environmentId,
     getState: () => store.getState(),
@@ -131,11 +132,12 @@ function openServerFrames(
   const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
     selectForFrame ??= createFrameFilter(
       () => store.getState(),
-      () => gated,
+      () => (admitted ? gated : new Set()),
       owns,
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
+    admitted ||= live
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
@@ -334,6 +336,7 @@ function openServerFrames(
   sync.start()
   return {
     gated: () => gated,
+    handBack,
     close: (returnWorkspaces) => {
       orphanPruner.close()
       handleWaitTimer.stop()
@@ -349,13 +352,9 @@ function openServerFrames(
       void ((replayed = new Map()), checkedRev.clear())
       selectForFrame = undefined
       if (returnWorkspaces) {
-        handBack()
-      } else {
-        setPureClientServerEnvironment(environmentId, null)
-        showServerLayoutHeldPanes(environmentId, [])
+        pureFreeze.unfreeze(false)
       }
-      // handBack started a fresh one, which a closed stream never uses.
-      handover.close()
+      showServerLayoutHeldPanes(environmentId, [])
     }
   }
 }

@@ -177,8 +177,9 @@ export function createServerLayoutApplyRoute(options: {
 }
 
 export type ServerLayoutStreamHandle = {
-  /** Hands the server's workspaces back to the mirror unless a replacement stream takes them. */
-  close: (handBack: boolean) => void
+  /** Stops the stream; the mirror stays out until a next stream's snapshot or `handBack`. */
+  close: (returnWorkspaces: boolean) => void
+  handBack: () => void
   /** The workspaces the mirror leaves to this stream now. */
   gated: () => ReadonlySet<string>
 }
@@ -200,6 +201,8 @@ export function createServerStreamReconciler(
   closeAll: () => void
 } {
   const open = new Map<string, { identity: string; frames: ServerLayoutStreamHandle }>()
+  /** Closed without a next stream yet: losing contact does not withdraw a server's layout. */
+  const held = new Map<string, ServerLayoutStreamHandle>()
   const refusedRuntimeByEnv = new Map<string, string>()
   const runtimeIdOf = (statuses: RuntimeStatuses, environmentId: string): string =>
     lastVerifiedRuntimeStatus(statuses.get(environmentId))?.runtimeId ?? ''
@@ -220,7 +223,6 @@ export function createServerStreamReconciler(
         }
       }
       retiring?.forEach((id) => recoveringTexts.delete(id))
-      const replaced = new Map<string, ReadonlySet<string>>()
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
         const currentRuntimeId = runtimeIdOf(statuses, environmentId)
@@ -230,17 +232,24 @@ export function createServerStreamReconciler(
         if (refusalCleared || wanted.get(environmentId)?.identity !== entry.identity) {
           refusedRuntimeByEnv.delete(environmentId)
           open.delete(environmentId)
-          const replacing = wanted.has(environmentId)
-          entry.frames.close(!replacing)
-          if (replacing) {
-            replaced.set(environmentId, entry.frames.gated())
-          }
+          entry.frames.close(!wanted.has(environmentId))
+          held.set(environmentId, entry.frames)
+        }
+      }
+      for (const [id, frames] of held) {
+        const status = statuses.get(id)
+        const known = lastVerifiedRuntimeStatus(status) && !isRuntimeHostContactRevoked(status)
+        if (known ? !wanted.has(id) : !environments.some((environment) => environment.id === id)) {
+          held.delete(id)
+          frames.handBack()
         }
       }
       for (const [environmentId, target] of wanted) {
         if (!open.has(environmentId)) {
           let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
-          const frames = openStream(environmentId, replaced.get(environmentId) ?? new Set(), () => {
+          const inherited = held.get(environmentId)?.gated() ?? new Set<string>()
+          held.delete(environmentId)
+          const frames = openStream(environmentId, inherited, () => {
             if (entry === null || open.get(environmentId) === entry) {
               recoveringTexts.delete(environmentId)
               refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
@@ -254,7 +263,10 @@ export function createServerStreamReconciler(
     closeAll: () => {
       for (const { frames } of open.values()) {
         frames.close(true)
+        frames.handBack()
       }
+      held.forEach((frames) => frames.handBack())
+      held.clear()
       open.clear()
       refusedRuntimeByEnv.clear()
     }
