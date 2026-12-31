@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import {
+  AGENT_CONVERSATION_CHANGED_MESSAGE,
+  AGENT_CONVERSATION_REFUSAL_CODES as CODES,
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendChatTarget,
@@ -78,7 +80,13 @@ export async function waitForAgentSend(
     return { requestId, status: 'unproven', reason: 'receipt_unreadable' }
   }
   if (stored.data.status === 'refused') {
-    return { requestId, status: 'refused', reason: 'send_refused', message: stored.data.message }
+    const conversationChanged = stored.data.code === CODES.conversationChanged
+    return {
+      requestId,
+      status: 'refused',
+      reason: conversationChanged ? 'conversation_changed' : 'send_refused',
+      message: conversationChanged ? AGENT_CONVERSATION_CHANGED_MESSAGE : stored.data.message
+    }
   }
   const { orcaSessionId, chat } = stored.data.receipt
   const host = await installedHostWithin(ctx, chat.sessionId, deadline - Date.now())

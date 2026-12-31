@@ -100,7 +100,10 @@ export class JournalSqlReaderCoalescing {
       ...(response.work ? { work: response.work } : {}),
       ...(response.acceptedUnopened === undefined
         ? {}
-        : { acceptedUnopened: response.acceptedUnopened })
+        : { acceptedUnopened: response.acceptedUnopened }),
+      ...(response.conversationToken === undefined
+        ? {}
+        : { conversationToken: response.conversationToken })
     }
   }
 

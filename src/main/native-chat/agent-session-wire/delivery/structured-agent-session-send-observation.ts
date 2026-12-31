@@ -18,6 +18,12 @@ export type StructuredSendObservationHost = Pick<
 export type StructuredSendObservation = {
   /** Its unsettled card in the queue now, by the send's own id; null once it left. */
   card: QueuedMessageRow | null
+  /** Its withdrawn card row when withdrawn, preserving body fingerprint and refusal reason. */
+  withdrawnCard?: QueuedMessageRow | null
+  /** Non-null when the card was withdrawn due to a refusal reason (e.g. conversation changed). */
+  withdrawnRefusal: string | null
+  /** Current conversation token on the observation snapshot when requested. */
+  conversationToken?: string
   /** The rows that place the send's turn, not the whole chat. */
   journal: AgentJournalSnapshot
   /** What the live agent is asking the person in that turn now, if anything. */
@@ -70,18 +76,42 @@ export async function observeStructuredSend(
   signal?.throwIfAborted()
   const reads = await host.journalReads(sessionId)
   signal?.throwIfAborted()
-  const queued = await reads.queue(
-    { kind: 'get', messageId: clientMessageId, facts: { reopenFloor: null } },
-    options
-  )
-  const row = queued.kind === 'get' ? queued.card : null
-  const card = row && isUnsettledQueuedMessage(row) ? row : null
-  const { snapshot } = await reads.operationWindow(
+  let row: QueuedMessageRow | null | undefined
+  if (!window.sendTurnEvidence) {
+    const queued = await reads.queue(
+      { kind: 'get', messageId: clientMessageId, facts: { reopenFloor: null } },
+      options
+    )
+    row = queued.kind === 'get' ? queued.card : null
+  }
+  const {
+    snapshot,
+    conversationToken,
+    card: windowCard
+  } = await reads.operationWindow(
     { caller: 'send-wait', ...window, operationIds: [clientMessageId] },
     options
   )
+  if (row === undefined) {
+    if (windowCard !== undefined) {
+      row = windowCard
+    } else {
+      const queued = await reads.queue(
+        { kind: 'get', messageId: clientMessageId, facts: { reopenFloor: null } },
+        options
+      )
+      row = queued.kind === 'get' ? queued.card : null
+    }
+  }
+  const card = row && isUnsettledQueuedMessage(row) ? row : null
+  const withdrawnCard = row?.state === 'withdrawn' ? row : null
+  const withdrawnRefusal =
+    withdrawnCard && withdrawnCard.returnedReason !== null ? withdrawnCard.returnedReason : null
   return {
     card,
+    withdrawnCard,
+    withdrawnRefusal,
+    ...(conversationToken !== undefined ? { conversationToken } : {}),
     journal: snapshot,
     // Only the live agent's actionable prompts count: read from currentWork without rescanning tool history.
     asking: async (turnItemId) => {

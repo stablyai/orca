@@ -4,12 +4,14 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ORCHESTRATION_REPLAY_ONLY_CONTRACT_VERSION } from '../../../shared/orchestration/orchestration-runtime-capabilities'
 import { structuredAgentSessionMessageSendMutation } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type {
-  AgentReadResult,
-  AgentSendReceipt,
-  AgentSendResult,
-  AgentWaitResult
-} from '../../../shared/agent-conversations/agent-conversation-contracts'
+import {
+  AGENT_CONVERSATION_CHANGED_MESSAGE,
+  AGENT_CONVERSATION_REFUSAL_CODES,
+  type AgentReadResult,
+  type AgentSendReceipt,
+  type AgentSendResult,
+  type AgentWaitResult
+} from '#shared/agent-conversations/agent-conversation-contracts'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -85,10 +87,19 @@ async function start(
       { id: `rpc-${++rpc}`, authToken: 'test-token', method, params, ...extra },
       options
     )
-  const send = (requestId: string, text: string, options: { now?: true; replayOnly?: true } = {}) =>
+  const send = (
+    requestId: string,
+    text: string,
+    options: { now?: true; replayOnly?: true; ifConversation?: string } = {}
+  ) =>
     dispatch(
       'agent.send',
-      { id: ADDRESS, text, ...(options.now ? { now: true } : {}) },
+      {
+        id: ADDRESS,
+        text,
+        ...(options.now ? { now: true } : {}),
+        ...(options.ifConversation !== undefined ? { ifConversation: options.ifConversation } : {})
+      },
       {
         orchestrationRequestId: requestId,
         ...(options.replayOnly
@@ -725,4 +736,161 @@ it('agent.read skips a refused send returned to a waiting card after a restart w
     limited: false,
     state: 'done'
   })
+})
+
+it('ifConversation guards immediate, queued, manual, recovered, and moved sends across /clear and rewind', async () => {
+  const { send, dispatch, agentWait, restart, rig: current } = await start('codex', undefined, true)
+  const readToken = async () =>
+    resultOf<AgentReadResult>(await dispatch('agent.read', { id: ADDRESS })).conversationToken!
+  const clear = async () => {
+    const env = current.envelope(
+      { command: 'clear' },
+      'agentSession.conversationCommand',
+      hostTestOperationId()
+    )
+    expect(
+      await current.host.conversationCommand(QUEUED_RIG_CALLER, { envelope: env, command: 'clear' })
+    ).toMatchObject({ ok: true })
+  }
+  const refusedWait = {
+    status: 'refused',
+    reason: 'conversation_changed',
+    message: AGENT_CONVERSATION_CHANGED_MESSAGE
+  }
+  const sqlUpdate = (stmt: string) =>
+    restart(() =>
+      withTestAgentSessionDatabase(current.root, (sql) => {
+        sql.prepare(stmt).run(CHAT)
+      })
+    )
+  const finishQueued = async (operationId: string, turn: string) => {
+    const handoff = await handoffOf(current, operationId)
+    await current.settleAccepted(handoff, turn)
+    await writeTurn(current, handoff, turn, 'completed', 'success')
+  }
+
+  const initial = await readToken()
+  expect(initial).toMatch(/^conv-v1:[0-9a-f]{64}$/)
+
+  const firstTurn = await liveTurn(current, 'turn-1')
+  const okQueued = receiptOf(await send(REQUEST_A, 'queued ok', { ifConversation: initial }))
+  expect(okQueued.delivery).toBe('admitted_queued')
+  await writeTurn(current, firstTurn, 'turn-1', 'completed', 'success')
+  await finishQueued(okQueued.chat.operationId, 'turn-2')
+  expect(await agentWait(REQUEST_A)).toMatchObject({ status: 'done', outcome: 'success' })
+  expect(await readToken()).toBe(initial)
+
+  const secondTurn = await liveTurn(current, 'turn-3')
+  const staleQueued = receiptOf(await send(REQUEST_B, 'drop on clear', { ifConversation: initial }))
+  await writeTurn(current, secondTurn, 'turn-3', 'completed', 'failure')
+  await clear()
+  const afterClear = await readToken()
+  expect(afterClear).not.toBe(initial)
+  expect(await agentWait(REQUEST_B)).toMatchObject(refusedWait)
+
+  const callsBeforeManual = current.dispatch.mock.calls.length
+  expect(await current.sendNow(staleQueued.chat.operationId)).toMatchObject({
+    ok: false,
+    refusal: { message: AGENT_CONVERSATION_CHANGED_MESSAGE }
+  })
+  expect(current.dispatch.mock.calls.length).toBe(callsBeforeManual)
+  expect(await current.drafts()).toEqual([])
+
+  // Edited guarded card stays unproven/edited after withdrawal; stale steer ahead of a plain card withdraws only itself.
+  const editTurn = await liveTurn(current, 'turn-edit')
+  const editedReq = '6d2f9f64-c163-41e4-d3a2-9f8071625de4'
+  const editedGuarded = receiptOf(
+    await send(editedReq, 'before edit', { ifConversation: afterClear })
+  )
+  await current.host.queued.queuedMessageEditHold(QUEUED_RIG_CALLER, {
+    sessionId: CHAT,
+    messageId: editedGuarded.chat.operationId,
+    editId: hostTestOperationId(),
+    action: 'acquire',
+    expectedBodyFingerprint: editedGuarded.chat.fingerprint
+  })
+  const steerReq = '7e3a0a75-d274-42f5-e4b3-a09182736ef5'
+  const plainReq = '8f4b1b86-e385-4306-f5c4-b1a293847fa6'
+  const staleSteer = receiptOf(
+    await send(steerReq, 'stale steer', { now: true, ifConversation: afterClear })
+  )
+  expect(staleSteer.delivery).toBe('admitted_queued')
+  const plainLater = receiptOf(await send(plainReq, 'plain after steer'))
+  await writeTurn(current, editTurn, 'turn-edit', 'completed', 'success')
+  await clear()
+  // A fresh person send lifts the /clear pause while editedGuarded's edit hold keeps staleSteer queued.
+  const liftId = await current.workingSend({ personsMessage: true })
+  await current.settleAccepted(liftId, 'turn-after-clear')
+  await writeTurn(current, liftId, 'turn-after-clear', 'running')
+  expect((await current.drafts()).map((c) => c.messageId)).toContain(staleSteer.chat.operationId)
+  expect(await current.sendNow(plainLater.chat.operationId)).toMatchObject({ ok: true })
+  expect((await current.drafts()).map((c) => c.messageId)).not.toContain(
+    staleSteer.chat.operationId
+  )
+  expect(await agentWait(steerReq)).toMatchObject(refusedWait)
+  await writeTurn(current, liftId, 'turn-after-clear', 'completed', 'success')
+  await finishQueued(plainLater.chat.operationId, 'turn-plain')
+  expect(await agentWait(plainReq)).toMatchObject({ status: 'done', outcome: 'success' })
+  const ef = {
+    messageId: editedGuarded.chat.operationId,
+    text: 'after edit',
+    expectedBodyFingerprint: editedGuarded.chat.fingerprint
+  }
+  await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    ...ef,
+    envelope: current.envelope(ef, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+  })
+  expect(await agentWait(editedReq)).toMatchObject({ status: 'unproven', reason: 'edited' })
+  await current.sendNow(editedGuarded.chat.operationId)
+  expect(await agentWait(editedReq)).toMatchObject({ status: 'unproven', reason: 'edited' })
+  const afterThirdClear = await readToken()
+
+  expect(
+    resultOf<AgentSendResult>(await send(REQUEST_C, 'stale immediate', { ifConversation: initial }))
+  ).toMatchObject({
+    status: 'refused',
+    code: AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged,
+    message: AGENT_CONVERSATION_CHANGED_MESSAGE
+  })
+  expect(await agentWait(REQUEST_C)).toMatchObject(refusedWait)
+  expect(
+    resultOf<AgentSendResult>(
+      await send(REQUEST_A, 'queued ok', { ifConversation: initial, replayOnly: true })
+    )
+  ).toMatchObject({
+    status: 'accepted',
+    receipt: { requestId: REQUEST_A, chat: { operationId: okQueued.chat.operationId } }
+  })
+
+  // Restart-recovered guarded send (`holdUnsent`) keeps its token and withdraws on resume after /clear.
+  const requestRecover = '3a9c6c31-9e30-4eb1-a07f-6c5d4e3f2ab1'
+  await current.host.close(CHAT, 'evict')
+  const startsBefore = current.starts.mock.calls.length
+  const releaseStart = current.holdNextStart()
+  const recovered = receiptOf(
+    await send(requestRecover, 'drop on recovered clear', { ifConversation: afterThirdClear })
+  )
+  await eventually(() => expect(current.starts).toHaveBeenCalledTimes(startsBefore + 1))
+  const restarting = restart()
+  releaseStart()
+  await restarting
+  expect(await current.drafts()).toMatchObject([{ messageId: recovered.chat.operationId }])
+  await clear()
+  const afterSecondClear = await readToken()
+  expect(afterSecondClear).not.toBe(afterThirdClear)
+  const callsBeforeResume = current.dispatch.mock.calls.length
+  expect(await current.resume()).toMatchObject({ ok: true })
+  await eventually(async () => expect(await current.drafts()).toEqual([]))
+  expect(current.dispatch.mock.calls.length).toBe(callsBeforeResume)
+  expect(await agentWait(requestRecover)).toMatchObject(refusedWait)
+
+  await sqlUpdate(
+    'UPDATE journal_chat_state SET queue_clear_sequence = queue_clear_sequence + 1 WHERE session_id = ?'
+  )
+  const afterLocalRewind = await readToken()
+  expect(afterLocalRewind).not.toBe(afterSecondClear)
+  await sqlUpdate(
+    'UPDATE journal_chat_state SET context_boundary = MAX(4, last_sequence + 4) WHERE session_id = ?'
+  )
+  expect(await readToken()).not.toBe(afterLocalRewind)
 })

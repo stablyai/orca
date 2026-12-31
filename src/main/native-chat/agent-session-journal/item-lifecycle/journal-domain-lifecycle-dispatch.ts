@@ -94,6 +94,9 @@ export function applyJournalDomainLifecycleDispatches(
             : {}),
           ...(attempt.submission.targetSelection
             ? { targetSelection: attempt.submission.targetSelection }
+            : {}),
+          ...(attempt.admission.expectedConversationToken !== undefined
+            ? { expectedConversationToken: attempt.admission.expectedConversationToken }
             : {})
         }
         insertJournalDomainQueueRow(db, target, card)

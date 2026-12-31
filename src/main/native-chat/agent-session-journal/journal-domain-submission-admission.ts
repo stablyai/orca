@@ -222,6 +222,9 @@ export function applyJournalDomainSubmission(
         origin: input.origin ?? null,
         sourceKind: input.source?.kind ?? null,
         options: input.options ?? null,
+        ...(input.expectedConversationToken !== undefined
+          ? { expectedConversationToken: input.expectedConversationToken }
+          : {}),
         ...(batch && batch.length > 1
           ? { batchMessageIds: batch.map(({ card }) => card.messageId) }
           : {})

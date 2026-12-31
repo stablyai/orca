@@ -34,7 +34,9 @@ export const AgentSendParams = lazyZodSchema(() =>
     id: requiredString('Missing agent ID'),
     text: requiredString('Missing message text'),
     /** Steer the running turn instead of queueing behind it. */
-    now: z.boolean().optional()
+    now: z.boolean().optional(),
+    /** Send only while the chat matches this opaque token from `agent.read`. */
+    ifConversation: requiredString('Missing conversation token').optional()
   })
 )
 

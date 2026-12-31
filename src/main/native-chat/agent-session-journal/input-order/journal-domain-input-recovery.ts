@@ -266,7 +266,10 @@ function holdUnsent(
                 ...(optsAgent ? { optionsAgent: optsAgent } : {})
               }
             : {}),
-          ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {})
+          ...(submission.targetSelection ? { targetSelection: submission.targetSelection } : {}),
+          ...(attempt.admission.expectedConversationToken !== undefined
+            ? { expectedConversationToken: attempt.admission.expectedConversationToken }
+            : {})
         }
         insertJournalDomainQueueRow(db, target, card)
         const sequence = step.cursor.sequence + 1

@@ -44,6 +44,7 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       "Reads the conversation, not a terminal screen: a chat's history, or a terminal agent's own transcript. The agent need not be running, and reading never starts it.",
       '--limit is the number of newest entries (default 20, at most 100).',
+      'With `--json`, chats also return an opaque `conversationToken` to pass to `orca agent send --if-conversation`.',
       'The output can start with a state for the latest turn this history records: `working` means it shows an unfinished turn, so its reply may not be there yet. A terminal agent that exited mid-turn may keep reading `working`; check `orca agent show`. No state means unknown, never done. `orca agent list` and `show` report the last state known to Orca, which may differ.',
       'A terminal agent can be read while Orca knows where its transcript is: while it is open, or asleep in a workspace. On Windows, a sleeping agent that ran in WSL can be read once its tab is reopened.'
     ],
@@ -56,12 +57,14 @@ export const AGENT_CONVERSATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'send'],
     summary: 'Send a message to a chat agent, by its Orca session ID',
     rootHelp: { section: 'Agents' },
-    usage: 'orca agent send <id> <text> [--now] [--retry-request <id>] [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'retry-request'],
+    usage:
+      'orca agent send <id> <text> [--now] [--if-conversation <token>] [--retry-request <id>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'id', 'text', 'now', 'if-conversation', 'retry-request'],
     booleanFlags: ['now'],
     positionalArgs: ['id', 'text'],
     notes: [
       'Sends <text> to the chat <id> names. Add `--environment <host>` for a chat on a paired host.',
+      'Pass `--if-conversation <token>` with the `conversationToken` from `orca agent read --json` to refuse with `agent_conversation_changed` if the chat was cleared, rewound or replaced before the message is handed to the agent.',
       'For a connected terminal agent, find `terminalHandle` in `orca agent show <id> --json`. From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.',
       'A busy chat queues the message. After a failed turn, the message waits behind any held messages. Older paired hosts can send it ahead of the queue. Update Orca on the host to keep that order. When available, choose Resume in Orca to continue in order. Use `--now` to send a separate recovery message or steer a running turn.',
       '"Accepted" means the chat took the message, not that the agent read or answered it. Follow it with `orca agent wait <request-id>`.',

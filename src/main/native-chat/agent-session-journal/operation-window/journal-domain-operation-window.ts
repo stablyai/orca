@@ -4,6 +4,8 @@ import type {
 } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { journalDomainQueueRow } from '../journal-domain-queue-rows'
+import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
+import { readJournalConversationToken } from '../context-epochs/journal-context-epoch'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
@@ -98,6 +100,10 @@ export type JournalOperationWindow = {
   snapshot: AgentJournalSnapshot
   /** The window starts at the conversation's first row, so it holds everything. */
   complete: boolean
+  /** Current opaque conversation token on the same read snapshot (populated for send-wait reads). */
+  conversationToken?: string
+  /** The single anchored queue row on the same read snapshot (populated for send-wait reads). */
+  card?: QueuedMessageRow | null
 }
 
 /**
@@ -243,7 +249,17 @@ export function readJournalDomainOperationWindow(
     },
     complete:
       end === null &&
-      (first === null || first === undefined || (start !== null && start <= Number(first)))
+      (first === null || first === undefined || (start !== null && start <= Number(first))),
+    ...(anchors.sendTurnEvidence
+      ? {
+          conversationToken: readJournalConversationToken(scope.db, scope),
+          ...(anchors.operationIds?.length === 1
+            ? {
+                card: journalDomainQueueRow(scope.db, scope, anchors.operationIds[0])?.card ?? null
+              }
+            : {})
+        }
+      : {})
   }
 }
 

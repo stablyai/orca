@@ -1,8 +1,12 @@
 import { randomUUID } from 'node:crypto'
+import { AGENT_CONVERSATION_REFUSAL_CODES } from '#shared/agent-conversations/agent-conversation-contracts'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { isAgentSessionProviderSwitchReleased } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
-import { QueuedMessageAdmissionUnavailableError } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
+import {
+  QueuedMessageAdmissionUnavailableError,
+  QueuedMessageNotOwedError
+} from '../../agent-session-journal/queued-messages/queued-message-consume-error'
 import { queuePauseHolding } from '../../agent-session-journal/queued-messages/queued-message-pause'
 import {
   journalDomainAdmittedPersonal,
@@ -109,14 +113,27 @@ export async function handOverSteersAheadOfSend(
     if (fit.kind === 'join') {
       markPickedSteer(ctx.journal, clientMessageId)
     }
-    await handOverQueuedCard(context, ctx, card, {
-      clientMessageId,
-      options: fit.options,
-      targetSelection: fit.targetSelection,
-      expect: 'waiting',
-      switchesAgent: false,
-      receipt: deps.store.submissionReceipt(ctx.sessionId)
-    })
+    try {
+      await handOverQueuedCard(context, ctx, card, {
+        clientMessageId,
+        options: fit.options,
+        targetSelection: fit.targetSelection,
+        expect: 'waiting',
+        switchesAgent: false,
+        receipt: deps.store.submissionReceipt(ctx.sessionId)
+      })
+    } catch (error) {
+      if (error instanceof QueuedMessageNotOwedError && error.owed === 'conversation_changed') {
+        await queuedMessages.withdraw(
+          [card.messageId],
+          undefined,
+          false,
+          AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged
+        )
+        continue
+      }
+      throw error
+    }
     deps.onMessageAdmitted?.({
       sessionId: ctx.sessionId,
       workspaceId: record.location.workspaceId,

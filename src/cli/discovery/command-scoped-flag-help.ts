@@ -47,6 +47,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     id: AGENT_ID_FLAG_HELP,
     text: '--text <text>          The message to send',
     now: '--now                  Steer the running turn instead of queueing behind it',
+    'if-conversation':
+      '--if-conversation <token>  Send only while the conversation matches this token from `agent read`',
     'retry-request':
       '--retry-request <id>   Replay the send with this request ID; never sends twice'
   },

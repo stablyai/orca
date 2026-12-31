@@ -58,7 +58,10 @@ export const MoveQueue = lazyZodSchema(() =>
 )
 
 export function captureMoveQueue(db: Database.Database, target: Target): MovedQueue {
-  const rows = readJournalDomainLiveQueueRows(db, target)
+  // Guarded cards bind to this conversation; fail closed by leaving them out of a chat move.
+  const rows = readJournalDomainLiveQueueRows(db, target).filter(
+    ({ card }) => card.expectedConversationToken === undefined
+  )
   const messageIds = rows.map(({ card }) => card.messageId)
   const { clearMembers, ...facts } = readJournalDomainQueuePauseContext(
     db,
@@ -146,6 +149,8 @@ export function installMoveQueue(
       returnedRejection: null,
       // Links a send of the old chat, which is over.
       consumedAs: null,
+      // Guarded cards are omitted at captureMoveQueue so none travel without their guard.
+      expectedConversationToken: undefined,
       // Read from the body, never stored.
       fingerprint: '',
       // Only a person's own cards move.

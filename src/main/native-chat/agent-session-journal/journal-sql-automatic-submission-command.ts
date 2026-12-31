@@ -1,3 +1,4 @@
+import { AGENT_CONVERSATION_REFUSAL_CODES } from '#shared/agent-conversations/agent-conversation-contracts'
 import { checkpointJournalRequestEvents } from './request-failures/journal-writer-request-events'
 import type Database from '../../sqlite/sync-database'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
@@ -10,6 +11,7 @@ import { applyJournalDomainSubmission } from './journal-domain-submission-admiss
 import { applyJournalDomainQueueCommand } from './queued-messages/journal-domain-queue-command'
 import { journalDomainEditLeaseDeadline } from './queued-messages/journal-domain-edit-leases'
 import { JournalSqlScope } from './chat-reads/journal-sql-scope'
+import { journalConversationTokenMatches } from './context-epochs/journal-context-epoch'
 import { journalSqlFailure } from './journal-sql-failure'
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import type { JournalWriterCommand } from './writing/journal-writer-command'
@@ -66,6 +68,19 @@ export function applyJournalSqlAutomaticSubmissionCommand(
   if (selected.card && selected.owed === 'stale') {
     return queueChange(
       { kind: 'queue-withdraw', messageIds: [selected.card.messageId], systemMail: true },
+      { kind: 'withdrawn', messageId: selected.card.messageId }
+    )
+  }
+  if (
+    selected.card &&
+    !journalConversationTokenMatches(db, target, selected.card.expectedConversationToken)
+  ) {
+    return queueChange(
+      {
+        kind: 'queue-withdraw',
+        messageIds: [selected.card.messageId],
+        returnedReason: AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged
+      },
       { kind: 'withdrawn', messageId: selected.card.messageId }
     )
   }

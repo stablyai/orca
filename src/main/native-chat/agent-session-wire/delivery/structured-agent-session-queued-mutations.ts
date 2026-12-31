@@ -16,6 +16,10 @@ import {
   type AgentSessionQueuedMessageDeleteResult
 } from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import {
+  AGENT_CONVERSATION_CHANGED_MESSAGE,
+  AGENT_CONVERSATION_REFUSAL_CODES
+} from '#shared/agent-conversations/agent-conversation-contracts'
+import {
   QueuedMessageNotConsumableError,
   QueuedMessageNotOwedError
 } from '../../agent-session-journal/queued-messages/queued-message-consume-error'
@@ -220,13 +224,21 @@ export async function sendQueuedStructuredAgentMessage(
               )
             }
           }
-          await ctx.journal.queuedMessages.withdraw([messageId], undefined, true)
+          const changed = error.owed === 'conversation_changed'
+          await ctx.journal.queuedMessages.withdraw(
+            [error.messageId],
+            undefined,
+            !changed,
+            changed ? AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged : undefined
+          )
           return {
             ok: false,
             refusal: refuse(
               'agent_session_operation_invalid',
               { reason: 'continuationSuperseded' },
-              'This message no longer applies to this chat, so it was removed.'
+              changed
+                ? AGENT_CONVERSATION_CHANGED_MESSAGE
+                : 'This message no longer applies to this chat, so it was removed.'
             )
           }
         }

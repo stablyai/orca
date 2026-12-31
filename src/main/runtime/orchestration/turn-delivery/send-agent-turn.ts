@@ -38,6 +38,8 @@ export type StructuredSessionTurn = {
   expectedRuntimeFence: number
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  /** Refuses fresh admission and later handover if the conversation token changed. */
+  expectedConversationToken?: string
   steerIntoTurnItemId?: string
   /** No settings were chosen: a steer joins the running turn on that turn's own. */
   steerWithRunningTurnOptions?: true
@@ -187,6 +189,9 @@ async function sendStructuredSessionTurn(
       ...(turn.admitting ? { admitting: turn.admitting } : {}),
       ...(turn.admitted ? { admitted: turn.admitted } : {}),
       ...(turn.expectedEpoch !== undefined ? { expectedEpoch: turn.expectedEpoch } : {}),
+      ...(turn.expectedConversationToken !== undefined
+        ? { expectedConversationToken: turn.expectedConversationToken }
+        : {}),
       ...(turn.personsMessage ? { personsMessage: turn.personsMessage } : {})
     }
   )

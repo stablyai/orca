@@ -22,6 +22,8 @@ export type JournalSendAdmission = {
   expectedContinuationLaunch?: JournalContinuationLaunch
   /** Refuses fresh admission if the conversation's public epoch changed before this write ran. */
   expectedEpoch?: string
+  /** Refuses fresh admission and later handover if the conversation token changed. */
+  expectedConversationToken?: string
 }
 
 export type JournalSendAdmissionResult =

@@ -29,6 +29,7 @@ import {
 import { assertQueuedCardConsumable } from '../queued-messages/journal-queue-mail-eligibility'
 import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { QueuedMessageNotOwedError } from '../queued-messages/queued-message-consume-error'
+import { journalConversationTokenMatches } from '../context-epochs/journal-context-epoch'
 import { queuedForSavedAgent, type QueuedMessageRow } from '../queued-messages/queued-message-table'
 
 type Submission = Extract<JournalWriterOperation, { kind: 'submission' }>
@@ -340,6 +341,12 @@ export function selectJournalDomainSubmissionCard(
     },
     current?.card ?? null
   )
+  if (
+    current &&
+    !journalConversationTokenMatches(db, target, current.card.expectedConversationToken)
+  ) {
+    throw new QueuedMessageNotOwedError(consume.messageId, 'conversation_changed')
+  }
   const owed = consume.owed ? (facts.owed ?? 'unavailable') : 'owed'
   if (owed !== 'owed') {
     throw new QueuedMessageNotOwedError(consume.messageId, owed)

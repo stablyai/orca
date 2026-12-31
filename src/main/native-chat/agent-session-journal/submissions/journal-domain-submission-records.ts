@@ -42,6 +42,7 @@ export type JournalDomainSubmissionAdmission = {
   origin: 'client' | 'host' | null
   sourceKind: string | null
   options: AgentSessionExecutionOptions | null
+  expectedConversationToken?: string
 }
 
 export type JournalDomainSubmissionHandover = {

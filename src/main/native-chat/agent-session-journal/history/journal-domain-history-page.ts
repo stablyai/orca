@@ -33,7 +33,10 @@ import type { JournalSqlWorkRead, JournalSqlWorkResult } from '../current-work/j
 import { sameJournalCursor } from '../replay/journal-cursor'
 import { readJournalDomainSourceHeaders } from '../items/journal-domain-source-items'
 import { readJournalDomainAcceptedSendUnopened } from '../submissions/journal-domain-accepted-unopened'
-import { journalContextEpoch } from '../context-epochs/journal-context-epoch'
+import {
+  journalContextEpoch,
+  journalConversationToken
+} from '../context-epochs/journal-context-epoch'
 import {
   latestTurnItem,
   readJournalDomainForwardHistory,
@@ -68,6 +71,7 @@ export type JournalDomainHistoryHead = {
   epoch: string
   /** Public context identity of the physical epoch. */
   cursor: AgentJournalSnapshot['cursor']
+  conversationToken: string
   retainedSequence: number
   bounded?: boolean
 }
@@ -86,6 +90,7 @@ export type JournalDomainHistoryFrame = {
   result: AgentSessionHistoryResult
   work?: JournalSqlWorkResult
   acceptedUnopened?: boolean
+  conversationToken?: string
 }
 
 export function readJournalDomainHistoryPage(
@@ -149,7 +154,8 @@ export function readJournalDomainHistoryFrame(
     return {
       result,
       ...(answered ? { work: answered } : {}),
-      ...(acceptedUnopened === undefined ? {} : { acceptedUnopened })
+      ...(acceptedUnopened === undefined ? {} : { acceptedUnopened }),
+      ...(request.acceptedUnopened ? { conversationToken: head.conversationToken } : {})
     }
   } catch (error) {
     // SQLite may already have rolled back (IOERR, FULL); keep the read's own error.
@@ -165,8 +171,11 @@ function readHead(
   { sessionId, reader }: JournalDomainHistoryRequest
 ): JournalDomainHistoryHead {
   const row = db
-    .prepare(`SELECT epoch, last_sequence, retained_sequence, context_boundary FROM journal_chat_state
-    WHERE session_id=? AND epoch IS NOT NULL`)
+    .prepare(
+      `SELECT epoch, last_sequence, retained_sequence, context_boundary,
+        queue_clear_operation_id, queue_clear_sequence FROM journal_chat_state
+      WHERE session_id=? AND epoch IS NOT NULL`
+    )
     .get(sessionId)
   if (!row) {
     throw new Error('journal history targets a chat without domain state')
@@ -180,6 +189,7 @@ function readHead(
       epoch: journalContextEpoch(epoch, Number(row.context_boundary)),
       sequence: Number(row.last_sequence)
     },
+    conversationToken: journalConversationToken(sessionId, epoch, row),
     retainedSequence: Number(row.retained_sequence)
   }
 }

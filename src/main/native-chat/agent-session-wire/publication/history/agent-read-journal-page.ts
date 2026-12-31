@@ -26,6 +26,7 @@ export type AgentReadJournalPage = {
   entries: AgentReadEntry[]
   limited: boolean
   state?: AgentStatusState
+  conversationToken?: string
 }
 
 /** One bounded root-only history window, from one snapshot. Stop at its latest `/clear`
@@ -70,7 +71,12 @@ export async function readAgentJournalPage(
         item.body.resolution.state === 'pending'
     )
   )
-  return { entries: shown.entries, limited: shown.limited, ...(state ? { state } : {}) }
+  return {
+    entries: shown.entries,
+    limited: shown.limited,
+    ...(state ? { state } : {}),
+    ...(frame.conversationToken ? { conversationToken: frame.conversationToken } : {})
+  }
 }
 
 type ShownEntries = { entries: AgentReadEntry[]; limited: boolean; newest?: AgentJournalRenderItem }

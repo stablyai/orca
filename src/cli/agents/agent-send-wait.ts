@@ -1,6 +1,6 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -9,6 +9,7 @@ import { getOptionalPositiveIntegerValueFlag } from '../orchestration/numeric-fl
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { normalizeAgentReference } from '../tab-reference/copied-tab-reference'
 import {
+  AGENT_SEND_IF_CONVERSATION_RUNTIME_CAPABILITY,
   AGENT_WAIT_DEFAULT_MS,
   AGENT_WAIT_MAX_MS,
   type AgentSendResult,
@@ -20,24 +21,57 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
   'agent send': async ({ flags, client, json }) => {
     const retryRequest = readRetryRequestFlag(flags)
+    const ifConversation = getPresentNonBlankStringFlag(flags, 'if-conversation')
     const params = {
       id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
       text: getRequiredStringFlag(flags, 'text'),
-      ...(flags.get('now') === true ? { now: true } : {})
+      ...(flags.get('now') === true ? { now: true } : {}),
+      ...(ifConversation !== undefined ? { ifConversation } : {})
     }
+    const callOptions = retryRequest
+      ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true as const }
+      : ifConversation !== undefined
+        ? {
+            requestSelection: {
+              paramsForStatus: (raw: unknown) => {
+                const capabilities =
+                  typeof raw === 'object' &&
+                  raw !== null &&
+                  'capabilities' in raw &&
+                  Array.isArray(raw.capabilities)
+                    ? raw.capabilities
+                    : undefined
+                if (!capabilities?.includes(AGENT_SEND_IF_CONVERSATION_RUNTIME_CAPABILITY)) {
+                  throw new RuntimeClientError(
+                    'incompatible_runtime',
+                    `This Orca host doesn't support \`--if-conversation\` yet. Update Orca on ${hostName(client)}. Nothing was sent.`,
+                    { requestSent: false }
+                  )
+                }
+                return params
+              },
+              separateSocketRefusal: `Orca could not verify \`--if-conversation\` support on ${hostName(client)} over this relayed connection. Nothing was sent.`
+            }
+          }
+        : {}
     const response = await client
       .call(
         'agent.send',
         params,
         // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
-        retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
+        callOptions
       )
       .catch((error: unknown) => {
         throw agentSendError(error, client, retryRequest !== undefined)
       })
     const result = response.result
     if (result.status === 'refused') {
-      throw new RuntimeClientError(result.code, `${result.message} Nothing was sent.`)
+      throw new RuntimeClientError(
+        result.code,
+        result.message.endsWith('Nothing was sent.')
+          ? result.message
+          : `${result.message} Nothing was sent.`
+      )
     }
     printResult(response, json, (accepted) =>
       formatAgentSend(accepted, flags, client, params.now === true)

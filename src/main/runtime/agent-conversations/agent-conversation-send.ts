@@ -1,6 +1,7 @@
 import { chatMoveNotice } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { createHash } from 'node:crypto'
 import {
+  AGENT_CONVERSATION_CHANGED_MESSAGE,
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
   type AgentSendReceipt,
   type AgentSendResult
@@ -29,7 +30,7 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation, terminalAgentSendRefusal } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean; ifConversation?: string }
 
 /** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
@@ -76,6 +77,9 @@ export async function sendToAgentConversation(
       operationId: target.chat.operationId,
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
+      ...(request.ifConversation !== undefined
+        ? { expectedConversationToken: request.ifConversation }
+        : {}),
       delivery: request.now ? 'now' : 'queue',
       ...(request.now ? { steerWithRunningTurnOptions: true } : { queueBehindFailure: true }),
       personsMessage: true
@@ -85,9 +89,20 @@ export async function sendToAgentConversation(
     // The chat can't say whether it took the message: keep the pending receipt for a replay.
     throw unknownOutcome(mutation.requestId)
   }
+  const conversationChanged =
+    outcome.kind === 'refused' &&
+    request.ifConversation !== undefined &&
+    outcome.refusal.details?.reason === 'continuationSuperseded' &&
+    outcome.refusal.message === AGENT_CONVERSATION_CHANGED_MESSAGE
   const result: AgentSendResult =
     outcome.kind === 'refused'
-      ? { status: 'refused', code: outcome.refusal.code, message: outcome.refusal.message }
+      ? conversationChanged
+        ? {
+            status: 'refused',
+            code: CODES.conversationChanged,
+            message: AGENT_CONVERSATION_CHANGED_MESSAGE
+          }
+        : { status: 'refused', code: outcome.refusal.code, message: outcome.refusal.message }
       : {
           status: 'accepted',
           receipt: receiptOf(

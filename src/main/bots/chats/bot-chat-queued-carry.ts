@@ -4,6 +4,7 @@ import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow
 } from '../../native-chat/agent-session-journal/queued-messages/queued-message-table'
+import { AGENT_CONVERSATION_REFUSAL_CODES } from '#shared/agent-conversations/agent-conversation-contracts'
 import { QUEUED_MESSAGE_PAUSED_SEND_FAILED } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import type { MoveRunChat } from '../../automations/run-history/run-writer'
 import { moveBotRunSends } from '../runs/bot-run-send-follow'
@@ -94,6 +95,15 @@ export async function carryQueuedMessages(
           // Its reply is owed from the chat that took it: withdrawn there, its sender is told it
           // stopped, and its next message reaches the new Chat.
           await source.withdraw([messageId])
+          return
+        }
+        if (card.expectedConversationToken !== undefined) {
+          await source.withdraw(
+            [messageId],
+            undefined,
+            false,
+            AGENT_CONVERSATION_REFUSAL_CODES.conversationChanged
+          )
           return
         }
         const hold = card.state === 'returned' ? QUEUED_MESSAGE_PAUSED_SEND_FAILED : card.holdReason

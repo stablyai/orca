@@ -68,6 +68,8 @@ export type AgentReadResult = {
    *  `agent list`/`show` may differ. A terminal agent that exited mid-turn may keep reading
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
+  /** Opaque token for this chat's current conversation; changes on /clear, rewind or replacement. */
+  conversationToken?: string
   entries: AgentReadEntry[]
   /** Conversation content was omitted or an entry was shortened. */
   limited: boolean
@@ -85,8 +87,15 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  conversationChanged: 'agent_conversation_changed'
 } as const
+
+export const AGENT_CONVERSATION_CHANGED_MESSAGE =
+  'The conversation changed before the message was handed to the agent. Nothing was sent.'
+
+export const AGENT_SEND_IF_CONVERSATION_RUNTIME_CAPABILITY =
+  'agent.send-if-conversation.v1' as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
 export const AGENT_WAIT_MAX_MS = 600_000

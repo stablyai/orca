@@ -34,6 +34,7 @@ export type AgentSessionHistoryFrame<T> = {
   result: T
   work?: JournalSqlWorkResult
   acceptedUnopened?: boolean
+  conversationToken?: string
 }
 
 /** The page and any requested work share one reader snapshot. `inLane`: the caller already holds
