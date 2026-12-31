@@ -7,9 +7,11 @@ import {
   Palette,
   Pencil,
   Plus,
-  Trash2
+  Trash2,
+  Users
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -49,7 +51,7 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
     return null
   }
   const { folder } = row
-  const { pins, manualOrder, edit, newBot } = menu
+  const { pins, manualOrder, edit, newBot, openGroupChat, groupChatBlockedReason } = menu
   const pinned = pins?.own?.has(row.id) === true
   // Pinned and unpinned folders each move among their own kind.
   const rootIds = pinned ? pins.listed : menu.rootIds.filter((id) => !pins?.own?.has(id))
@@ -64,9 +66,27 @@ function FolderActions({ row, context = false }: { row: FolderRow<Entry>; contex
   }
   const Item = context ? ContextMenuItem : DropdownMenuItem
   const Separator = context ? ContextMenuSeparator : DropdownMenuSeparator
+  const groupChatLabel = t('bots.folders.openGroupChat', 'Open group chat')
+  const groupBlockedReason = groupChatBlockedReason?.(folder) ?? null
   return (
     <>
       <PinItem id={row.id} Item={Item} />
+      {openGroupChat && (
+        <>
+          <MenuItemBlockedReason
+            reason={groupBlockedReason}
+            label={groupChatLabel}
+            side="right"
+            render={(blocked) => (
+              <Item {...blocked} onSelect={() => openGroupChat(folder)}>
+                <Users />
+                {groupChatLabel}
+              </Item>
+            )}
+          />
+          <Separator />
+        </>
+      )}
       {newBot && (
         <Item onSelect={() => newBot(folder.id)}>
           <Plus />

@@ -16,8 +16,12 @@ import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import type { Bot } from '../../../../../shared/bot-types'
+import { folderGroupDraftRoster } from '../groups/bot-group-members-dialog-roster'
+import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
-import { moveToFolder } from './bot-sidebar-folders'
+import { moveToFolder, type BotFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
 import type {
@@ -29,6 +33,8 @@ const FolderDialog = lazyWithPreload(
   () => import('./BotFolderDialog').then((m) => ({ default: m.BotFolderDialog })),
   { reloadKey: 'bot-folder-dialog' }
 )
+
+export type BotGroupDraft = { name?: string; selected?: readonly string[] }
 
 /** Once a menu has closed, puts lost focus back on the row, else beside it. Never takes newer focus. */
 function keepRowFocus(list: HTMLElement | null, ids: readonly (string | undefined)[]): void {
@@ -56,7 +62,9 @@ export function BotFolderProvider({
   selectionForEntry,
   listRef,
   endForReveal,
-  onNewBotInFolder
+  onNewBotInFolder,
+  bots,
+  onOpenGroupChat
 }: {
   startWithFolder?: boolean
   children: ReactNode
@@ -69,6 +77,8 @@ export function BotFolderProvider({
   listRef: RefObject<HTMLDivElement | null>
   onNewBotInFolder?: (folderId: string) => void
   endForReveal: () => void
+  bots?: readonly Bot[]
+  onOpenGroupChat?: (initial: BotGroupDraft) => void
 }) {
   const t = useTranslate()
   const shownFolders = shown.folders
@@ -121,6 +131,43 @@ export function BotFolderProvider({
     },
     [endForReveal, selectionForEntry, savedEntries]
   )
+  const canMixNewGroup = !isPairedWebClientWindow()
+  // Host reachability can change while the bots array keeps its identity.
+  const liveBotHostIds = useLiveBotHostIds(Boolean(bots))
+  const groupChatBlockedReason = useCallback(
+    (folder: BotFolder): string | null => {
+      if (!bots || bots.length < 2) {
+        return t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+      }
+      void liveBotHostIds
+      const { botCount, eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
+      if (botCount === 0) {
+        return t('bots.folders.noBotsForGroup', 'This folder has no bots yet.')
+      }
+      if (eligibleKeys.length === 0) {
+        return t(
+          'bots.groups.pairedComputersOnly',
+          'Groups can add bots only from paired computers.'
+        )
+      }
+      if (eligibleKeys.length < 2) {
+        return t('bots.groups.needsTwoBots', 'A group needs at least two bots.')
+      }
+      return null
+    },
+    [bots, canMixNewGroup, liveBotHostIds, t]
+  )
+  const openGroupChat = useMemo(
+    () =>
+      onOpenGroupChat && bots
+        ? (folder: BotFolder) => {
+            void liveBotHostIds
+            const { eligibleKeys } = folderGroupDraftRoster(folder.keys, bots, canMixNewGroup)
+            onOpenGroupChat({ name: folder.name, selected: eligibleKeys })
+          }
+        : undefined,
+    [onOpenGroupChat, bots, canMixNewGroup, liveBotHostIds]
+  )
   const pins = useMemo(() => {
     if (!canPin) {
       return null
@@ -166,6 +213,8 @@ export function BotFolderProvider({
               revision.current++
               setFolderAction(action)
             },
+            openGroupChat,
+            groupChatBlockedReason,
             move: (keys: readonly string[], id: string | null) => {
               const ticket = ++revision.current
               void saveFolders((l) => {
@@ -191,6 +240,8 @@ export function BotFolderProvider({
       order,
       finishFolderEdit,
       onNewBotInFolder,
+      openGroupChat,
+      groupChatBlockedReason,
       t
     ]
   )

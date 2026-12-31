@@ -213,6 +213,8 @@ export const FolderMenuContext = createContext<{
   manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
+  openGroupChat?: (folder: BotFolder) => void
+  groupChatBlockedReason?: (folder: BotFolder) => string | null
   newBot?: (folderId: string) => void
   pins: PinMenu | null
 } | null>(null)
