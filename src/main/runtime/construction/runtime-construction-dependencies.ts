@@ -124,6 +124,7 @@ export type RuntimeConstructionDependencies = {
   /** Live headless-model depth; a host with no renderer to reveal from needs only its PTY provider's live window. */
   headlessTerminalScrollbackRows?: number
   agentSessionClaimSigner?: AgentSessionClaimSigner
+  persistBotEdits?: boolean
   skillTransactionRecovery?: Promise<unknown>
   applySessionSearchSettings?: SessionSearchSettingsApply
   orchestrationEnvironmentTransport?: OrchestrationEnvironmentTransport

@@ -21,6 +21,7 @@ export function createBotRecords(
   const listAutomations = () => host.store?.listAutomations() ?? []
   return new BotController({
     getStore: () => host.store,
+    persistBotEdits: host.inputs.persistBotEdits,
     notifyBotsWritten: parts.written,
     createFolderWorkspace: async (input) =>
       (await projects().projectGroups.createFolderWorkspace(input)).folderWorkspace,

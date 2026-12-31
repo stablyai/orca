@@ -32,6 +32,7 @@ import type {
 
 export type SharedRuntimeConstructionOptions = {
   store: RuntimeStore
+  persistBotEdits?: boolean
   stats: StatsCollector
   agentSessionClaimSigner?: RuntimeConstructionDependencies['agentSessionClaimSigner']
   agentHookServer: AgentHookServer
@@ -98,6 +99,7 @@ export function buildSharedRuntimeConstructionDeps(options: SharedRuntimeConstru
       ? { headlessTerminalScrollbackRows: ptyHost.headlessTerminalScrollbackRows }
       : {}),
     ...pairedEnvironments,
+    ...(options.persistBotEdits ? { persistBotEdits: true } : {}),
     ...(options.workspaceSleepPlatform
       ? { workspaceSleepPlatform: options.workspaceSleepPlatform }
       : {}),

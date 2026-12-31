@@ -63,6 +63,7 @@ export type BotOrigin = Partial<Pick<Bot, 'sharedFrom' | 'templateId'>>
 
 export type BotControllerDependencies = {
   getStore: () => RuntimeStore | null
+  persistBotEdits?: boolean
   /** A bot record was saved or removed; `catalogChanged` when its home workspace was added, renamed
    *  or removed with it, which the project catalog also announces. */
   notifyBotsWritten: (catalogChanged: boolean) => void
@@ -283,12 +284,30 @@ export class BotController {
         await writeBotHome(this.deps.filesystem, botHomeFolder(next, this.deps.botsRoot()), next)
         this.specialties.delete(bot.id)
       }
-      if (next.name !== bot.name) {
-        store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
-      }
+      const renamed =
+        next.name !== bot.name
+          ? store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
+          : null
       store.saveBot(next)
       if (updates.shares) {
         await this.persistShares(store, stored)
+      } else if (this.deps.persistBotEdits) {
+        try {
+          await persistBotStore(store)
+        } catch (error) {
+          store.saveBot(stored)
+          if (renamed?.name === next.name) {
+            store.updateFolderWorkspace(bot.folderWorkspaceId, { name: bot.name })
+          }
+          if (home.known) {
+            await writeBotHome(
+              this.deps.filesystem,
+              botHomeFolder(bot, this.deps.botsRoot()),
+              bot
+            ).catch(() => undefined)
+          }
+          throw error
+        }
       }
       this.shareNames.saved(bot, next)
       this.deps.notifyBotsWritten(next.name !== bot.name)

@@ -17,6 +17,7 @@ type Defaulted =
   | 'getSetupTerminalTitle'
   | 'headlessTerminalScrollbackRows'
   | 'legacyStructuredSessionTabIds'
+  | 'persistBotEdits'
   | 'readObservedAgentStatusPaneIdentity'
   | 'skillTransactionRecovery'
   | 'subscribeAgentStatusRowChanges'
@@ -74,6 +75,7 @@ export function runtimeInputs(
     onTerminalProgramStatusFacet: given.onTerminalProgramStatusFacet ?? null,
     onTerminalSideEffects: given.onTerminalSideEffects ?? null,
     orchestrationEnvironmentTransport: given.orchestrationEnvironmentTransport ?? null,
+    persistBotEdits: given.persistBotEdits ?? false,
     prepareAiVaultSessionResume: given.prepareAiVaultSessionResume ?? null,
     prepareClaudeAuth: given.prepareClaudeAuth ?? null,
     prepareCodexCatalogProbeHome: given.prepareCodexCatalogProbeHome ?? null,
