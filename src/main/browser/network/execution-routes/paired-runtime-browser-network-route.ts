@@ -250,10 +250,13 @@ export class PairedRuntimeBrowserNetworkRoute {
 
   // Tunnel subscriptions fail independently of the host channel, so they need their own recovery.
   private beginRecovery(error: Error): void {
-    if (this.closed || !this.started || this.recovery) {
+    if (this.closed || !this.started) {
       return
     }
     this.options.onTunnelChange?.(false)
+    if (this.recovery) {
+      return
+    }
     const abort = new AbortController()
     // Assigned before the first attempt so a synchronous rebuild failure re-enters this guard.
     const recovery = { abort, promise: Promise.resolve() }
