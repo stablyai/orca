@@ -14,6 +14,7 @@ export function TabAgentSurfaceChoiceRow({
   other,
   label,
   disabled,
+  defaultDisabled,
   terminalPending,
   runLaunch,
   children
@@ -22,6 +23,7 @@ export function TabAgentSurfaceChoiceRow({
   other: NewTabAgentMenuRow
   label: string
   disabled: boolean
+  defaultDisabled?: boolean
   terminalPending?: boolean
   runLaunch: (row: NewTabAgentMenuRow) => boolean | void | Promise<boolean>
   children: React.ReactNode
@@ -56,9 +58,12 @@ export function TabAgentSurfaceChoiceRow({
           event.target === event.currentTarget && release && release.event.eventPhase !== Event.NONE
             ? release.target
             : event.target
-        const result = runLaunch(
-          target instanceof Node && otherButton.current?.contains(target) ? other : row
-        )
+        const explicitSurface = target instanceof Node && otherButton.current?.contains(target)
+        if (defaultDisabled && !explicitSurface) {
+          event.preventDefault()
+          return
+        }
+        const result = runLaunch(explicitSurface ? other : row)
         if (result === false) {
           event.preventDefault()
         }
@@ -72,7 +77,9 @@ export function TabAgentSurfaceChoiceRow({
     >
       <span
         role="button"
-        aria-disabled={!!terminalPendingReason(terminalPending, row, t) || undefined}
+        aria-disabled={
+          defaultDisabled || !!terminalPendingReason(terminalPending, row, t) || undefined
+        }
         aria-description={terminalPendingReason(terminalPending, row, t)}
         className="contents"
       >

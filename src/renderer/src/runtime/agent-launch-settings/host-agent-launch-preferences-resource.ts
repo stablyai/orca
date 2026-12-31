@@ -136,7 +136,6 @@ function hasActiveLaunch(entry: Resource): boolean {
   return hasLaunch(entry) && hasRecentUserGestureFor(entry.owner.environmentId)
 }
 function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void {
-  entry.surface = { state: 'pending' }
   const id = entry.owner.environmentId
   const relay = !!parseRelayedWslHostEnvironmentId(id)
   const passive = reason !== 'launch' && (relay || !entry.holders.size)
@@ -148,11 +147,15 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
     (passive && relay && !admitted) ||
     isRuntimeHostContactRevoked(readRuntimeHostStatusEntry(id))
   ) {
+    entry.surface = trustedSurface(entry)
+    settleRead(entry, false)
     return
   }
   const controller = new AbortController()
   entry.controller = controller
+  entry.surface = { state: 'pending' }
   entry.launchTimedOut = false
+  publish(entry)
   const live = (): boolean => entry.controller === controller
   void readHostAgentLaunchDefaults(
     entry.owner,
@@ -310,7 +313,10 @@ export function acquire(entry: Resource, listener: () => void, observe: boolean)
     entry.snapshot = null
     publish(entry)
   }
-  if (!entry.controller && (observe || entry.snapshot === null)) {
+  const needsRead = observe
+    ? entry.stale || entry.answer === null || entry.surface.state === 'pending'
+    : entry.snapshot === null
+  if (!entry.controller && needsRead) {
     refresh(entry, observe ? 'observe' : 'launch')
   }
   if (entry.snapshot === null && !entry.controller) {

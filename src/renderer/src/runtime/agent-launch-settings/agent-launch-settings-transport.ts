@@ -29,13 +29,13 @@ export type AgentLaunchSettingsOwner = {
   runtimeId?: string
 }
 
-export type HostAgentLaunchDefaults = {
+type HostAgentLaunchDefaults = {
   settings: AgentLaunchSettingsSource
   structuredKnown: boolean
   surface: HostAgentSurfacePreference
 }
 
-export type HostAgentLaunchProgress = {
+type HostAgentLaunchProgress = {
   settings: AgentLaunchSettingsSource
   surface: HostAgentSurfacePreference
 }
@@ -211,6 +211,28 @@ export function hostAgentLaunchSettingsSource(
   }
 }
 
+export async function readHostAgentLaunchSettingsOnly(
+  owner: AgentLaunchSettingsOwner,
+  signal?: AbortSignal,
+  background?: boolean
+): Promise<AgentLaunchSettingsSource | null> {
+  const snapshot = await readHostAgentLaunchSettings(owner, signal, background)
+  if (!usableAgentPickerDefaultSettings(snapshot)) {
+    return null
+  }
+  const platform = lastVerifiedRuntimeStatus(
+    readRuntimeHostStatusEntry(owner.environmentId)
+  )?.hostPlatform
+  return hostAgentLaunchSettingsSource(snapshot, platform)
+}
+
+function completedHostSurfacePreference(
+  value: AgentLaunchSettingsSource['nativeChatDefaults']
+): HostAgentSurfacePreference {
+  const surface = projectHostAgentSurfacePreference(value, true)
+  return surface.state === 'pending' ? { state: 'unavailable' } : surface
+}
+
 export async function readHostAgentStartupSettings(
   owner: AgentLaunchSettingsOwner,
   signal?: AbortSignal,
@@ -284,7 +306,7 @@ export async function readHostAgentLaunchDefaults(
     return {
       settings: hostAgentLaunchSettingsSource(snapshot, platform, value),
       structuredKnown: false,
-      surface: present ? projectHostAgentSurfacePreference(value, true) : { state: 'unavailable' }
+      surface: completedHostSurfacePreference(value)
     }
   }
   const settings = await readHostAgentStartupSettings(owner, signal, background)
@@ -292,9 +314,7 @@ export async function readHostAgentLaunchDefaults(
     ? {
         settings,
         structuredKnown: true,
-        surface: Object.hasOwn(settings, 'nativeChatDefaults')
-          ? projectHostAgentSurfacePreference(settings.nativeChatDefaults, true)
-          : { state: 'unavailable' }
+        surface: completedHostSurfacePreference(settings.nativeChatDefaults)
       }
     : null
 }

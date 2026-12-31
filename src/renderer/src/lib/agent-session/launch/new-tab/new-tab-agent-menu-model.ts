@@ -19,6 +19,7 @@ export type NewTabAgentMenuModel =
       /** The default these rows were ordered by, so the new-agent badge marks the same agent. */
       defaultTuiAgent?: GlobalSettings['defaultTuiAgent']
       terminalPending?: boolean
+      pendingDefaultSurface?: boolean
       pickerContext?: {
         launchCwd?: string | null
         workspace: ProspectiveWorkspace
@@ -57,6 +58,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
     [
       a.defaultTuiAgent,
       a.terminalPending,
+      a.pendingDefaultSurface,
       x?.key,
       x?.launchCwd,
       x?.executionHostId,
@@ -93,6 +95,7 @@ export function sameAgentLaunchPickerModel(a: NewTabAgentMenuModel, b: NewTabAge
     [
       b.defaultTuiAgent,
       b.terminalPending,
+      b.pendingDefaultSurface,
       y?.key,
       y?.launchCwd,
       y?.executionHostId,

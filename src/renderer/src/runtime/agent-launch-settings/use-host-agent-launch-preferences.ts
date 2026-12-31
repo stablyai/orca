@@ -82,7 +82,13 @@ export function readAnsweredAgentLaunchPreferencesForWorkspace(
   workspace: ProspectiveWorkspace
 ): AgentLaunchPreferences | null {
   const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace, 'fresh')
-  return owner && snapshot === null
+  const surface = owner
+    ? cachedHostSurfacePreference(
+        owner.environmentId,
+        snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+      )
+    : null
+  return owner && (snapshot === null || surface?.state === 'pending')
     ? null
     : effectiveAgentLaunchPreferences(owner, desktop, snapshot)
 }
