@@ -1,3 +1,4 @@
+import { TaskNavigationMenu } from './TaskNavigation'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { MoveToBotFolder } from '../../folders/BotFolderMenu'
 import React from 'react'
@@ -73,6 +74,7 @@ function BotSidebarRowMenuItems({
   return (
     <>
       {menuHeader}
+      {hostId === 'local' && !actionsDisabled && <TaskNavigationMenu />}
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
         {t('bots.row.rename', 'Rename')}

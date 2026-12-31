@@ -71,6 +71,8 @@ const workerSchema = lazyZodSchema(() =>
     note: salvagedOptional('note', z.enum(WORKER_NOTES)),
     waitsOnBackground: salvagedOptional('waitsOnBackground', z.literal(true)),
     idle: salvagedOptional('idle', z.literal(true)),
+    completedSuccessfully: salvagedOptional('completedSuccessfully', z.literal(true)),
+    chatSessionId: salvagedOptional('chatSessionId', z.string()),
     dispatchId: salvagedOptional('dispatchId', z.string()),
     hostId: salvagedOptional('hostId', z.string()),
     agent: salvagedOptional('agent', z.string()),
@@ -81,6 +83,10 @@ const workerSchema = lazyZodSchema(() =>
 
 const chatSchema = lazyZodSchema(() =>
   z.looseObject({
+    delegations: salvagedOptional(
+      'delegations',
+      z.array(z.object({ target: z.string(), at: z.number() }))
+    ),
     chatId: z.string(),
     title: z.string(),
     // A newer origin draws as a side chat.

@@ -50,6 +50,7 @@ export function BotRowMarkGlyph({ mark }: { mark: BotRowMark }): React.JSX.Eleme
 export function BotRowText({
   children,
   value = null,
+  controlsEnd,
   secondLine = null,
   secondLineEnd = null,
   fold = null,
@@ -60,6 +61,7 @@ export function BotRowText({
   children: React.ReactNode
   /** The time, or what stands in for it. */
   value?: React.ReactNode
+  controlsEnd?: React.ReactNode
   secondLine?: React.ReactNode
   secondLineEnd?: React.ReactNode
   /** A button, or only the arrow (`onToggle` left out) where the whole row folds. */
@@ -71,7 +73,7 @@ export function BotRowText({
   describedBy?: string
 }): React.JSX.Element {
   const badgeId = useId()
-  const controls = fold !== null || menu !== null
+  const controls = !controlsEnd && (fold !== null || menu !== null)
   const underControls = controls && UNDER_CONTROLS
   const covered = cn(
     // Touch keeps the chevron on screen, so the text ends before it. The margin and padding keep
@@ -144,6 +146,31 @@ export function BotRowText({
           {badge}
         </span>
       ) : null}
+      {controlsEnd && (
+        <span className="flex shrink-0 items-center">
+          <span className="hidden group-hover/row-end:flex group-focus-within/row-end:flex">
+            {menu}
+          </span>
+          {fold && 'onToggle' in fold ? (
+            <button
+              type="button"
+              className="flex size-6 items-center justify-center rounded-sm hover:bg-accent"
+              aria-expanded={fold.open}
+              aria-label={fold.name}
+              onClick={(event) => {
+                event.stopPropagation()
+                fold.onToggle(event)
+              }}
+              onKeyDown={(event) => event.stopPropagation()}
+            >
+              <ChevronDown className={cn('size-3', !fold.open && '-rotate-90')} />
+            </button>
+          ) : (
+            <span className="size-6" />
+          )}
+          {controlsEnd}
+        </span>
+      )}
     </>
   )
 }

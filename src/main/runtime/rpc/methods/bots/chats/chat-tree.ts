@@ -124,6 +124,41 @@ export const BOT_CHAT_TREE_METHODS = [
           : { ...params, chatId: hostChatId(params.chatId, viewer.person) }
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const view = botChatTreeForViewer(parts.tree, viewer, { page: params.chatId !== undefined })
+      // Only enrich the owner's response. Builds are shared with search and teammate reads.
+      if (!botShareScopeOf(context) && context.caller?.kind === 'desktop' && parts.records) {
+        const enrich = (worker: BotChatTreeChat['running'][number]) => {
+          const record = worker.dispatchId && parts.records?.get(worker.dispatchId)
+          return record
+            ? {
+                ...worker,
+                ...(record.chatSessionId ? { chatSessionId: record.chatSessionId } : {}),
+                ...(record.state === 'completed' ? { completedSuccessfully: true as const } : {})
+              }
+            : worker
+        }
+        const links = new Map<string, NonNullable<BotChatTreeChat['delegations']>>()
+        const ids = view.chats.filter((c) => c.chatId && !c.closed).map((c) => c.chatId)
+        if (params.chatId === undefined && ids.length) {
+          const db = runtime.parts.orchestration.getOrchestrationDb()
+          const rows = db.db
+            .prepare(
+              'SELECT source,target,last_at FROM worker_dock_delegations WHERE source IN (SELECT value FROM json_each(?))'
+            )
+            .all(JSON.stringify(ids))
+          for (const row of rows) {
+            const source = String(row.source)
+            const list = links.get(source) ?? []
+            list.push({ target: String(row.target), at: Number(row.last_at) })
+            links.set(source, list)
+          }
+        }
+        view.chats = view.chats.map((chat) => ({
+          ...chat,
+          delegations: links.get(chat.chatId),
+          running: chat.running.map(enrich),
+          finished: chat.finished.map(enrich)
+        }))
+      }
       return botChatOriginsForClient(
         withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts)),
         context

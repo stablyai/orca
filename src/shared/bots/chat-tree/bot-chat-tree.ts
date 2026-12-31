@@ -29,6 +29,9 @@ export type BotChatTreeWorker = {
    *  that id for the fold when two hosts already share it; nothing shows it as the row's workspace. */
   placedWorktreeId?: string
   paneKey?: string
+  /** Stable across dispatches continued in the same chat. */
+  chatSessionId?: string
+  completedSuccessfully?: true
   note?: 'handed-over' | 'from-closed-chat' | 'automation-terminal'
   /** Running, but its turn is over and it waits on background tasks it started. Absent from older hosts. */
   waitsOnBackground?: true
@@ -57,6 +60,7 @@ export type BotChatPerson = { accountId: string; name: string }
 export type BotChatWhose = 'owner' | BotChatPerson
 
 export type BotChatTreeChat = {
+  delegations?: { target: string; at: number }[]
   chatId: string
   title: string
   origin: BotChatOrigin
