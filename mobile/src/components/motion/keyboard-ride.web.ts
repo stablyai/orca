@@ -9,7 +9,7 @@ import {
   subscribeInteractiveKeyboardDragSettled,
   takeDraggedKeyboardInset
 } from '../../mobile-web-shell/bridge/page-geometry/bridge-chat-dismiss-zone'
-import { keyboardMotionMs } from '../../platform/keyboard/keyboard-occlusion'
+import { keyboardMotion } from '../../platform/keyboard/keyboard-occlusion'
 import { KEYBOARD_CURVE } from './keyboard-follow'
 import type { KeyboardRideRest } from './keyboard-ride'
 import { KEYBOARD_RIDE_LAID } from './keyboard-ride-laid'
@@ -63,6 +63,7 @@ function createKeyboardRide(
   let following = true
   let first: Element | null = null
   let motions: Animation[] = []
+  let riding: ReturnType<typeof keyboardMotion> | undefined
   let release: (() => void) | null = null
 
   const announce = () => scroller.dispatchEvent(new Event(KEYBOARD_RIDE_LAID, { bubbles: true }))
@@ -98,11 +99,20 @@ function createKeyboardRide(
     queueMicrotask(announce)
     settle()
   }
-  const slide = (element: HTMLElement, from: number, to: number, duration: number) => {
+  const slide = (
+    element: HTMLElement,
+    from: number,
+    to: number,
+    { duration, startTime }: { duration: number; startTime: number | null }
+  ) => {
     const motion = element.animate(
       [{ transform: `translateY(${from}px)` }, { transform: `translateY(${to}px)` }],
       { duration, easing: EASING, fill: 'both' }
     )
+    if (startTime !== null) {
+      // The keys are on their way, so whatever this took to get drawn is skipped, not added.
+      motion.startTime = startTime
+    }
     motions.push(motion)
     return motion
   }
@@ -132,7 +142,9 @@ function createKeyboardRide(
       return
     }
     target = next
-    const duration = keyboardMotionMs()
+    riding = keyboardMotion(riding)
+    const { ms: duration, passedMs } = riding
+    const timing = { duration, startTime: passedMs > 0 ? performance.now() - passedMs : null }
     const shown =
       dragged === null ? laid - translatedY(column) : Math.max(dragged - next.below, next.floor)
     const parts = readingPartsOf(column)
@@ -162,9 +174,9 @@ function createKeyboardRide(
     const scrollerTo = endOf(now, lift) - now - lift
     if (Math.abs(scrollerFrom) >= 0.5 || Math.abs(scrollerTo) >= 0.5) {
       body.style.overflow = scroller === body ? '' : 'hidden'
-      slide(scroller, scrollerFrom, scrollerTo, duration)
+      slide(scroller, scrollerFrom, scrollerTo, timing)
     }
-    slide(column, from, lift, duration).onfinish = () => flushSync(land)
+    slide(column, from, lift, timing).onfinish = () => flushSync(land)
     release ??= startKeyboardRide(land)
   }
   return { to, settle, dragSettled: writePadding }
