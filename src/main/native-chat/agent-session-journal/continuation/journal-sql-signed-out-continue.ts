@@ -44,7 +44,7 @@ const isFailedTurn = (
 
 type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number; noSubscription?: boolean }
 
-function turnSignedOut(
+export function turnSignedOut(
   state: JournalSqlStatusContext,
   turnItemId: string,
   floor: number

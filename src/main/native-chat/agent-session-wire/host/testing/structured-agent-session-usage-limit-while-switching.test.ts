@@ -1,6 +1,12 @@
+import { createAutomaticSwitchNoteWriter } from '../../structured-agent-session-orca-note'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { QUEUED_RIG_CALLER } from './structured-agent-session-queued-message-rig.test-fixture'
 import { readTestJournalSnapshot } from '../../../agent-session-journal/chat-reads/journal-observation.test-support'
 import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
-import { automaticSwitchMovedTurnItemIds } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import {
+  NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE,
+  automaticSwitchMovedTurnItemIds
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { automaticSwitchNoteClientMessageId } from '#shared/agent-session/journal/automatic-switch-note'
 import { manualPickChat } from './structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
 import { expect, it } from 'vitest'
@@ -18,6 +24,7 @@ import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
+  hostTestOperationId,
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
 import { usageLimitRefusal } from '../../delivery/structured-agent-session-queued-gate'
@@ -386,3 +393,64 @@ it('recovers a missing move after a restart and leaves a committed move alone', 
   expect((await note())!.revision).toBe(revision)
   expect(chat.current.dispatch).toHaveBeenCalledTimes(1)
 })
+
+it.each(['Continue', 'new message'] as const)(
+  'records the move when %s wins the race with auto-continue',
+  async (action) => {
+    const chat = await manualPickChat({ switchingOn: true, continueOn: false })
+    const journal = await chat.journal()
+    const cut = (await journal.reads.usageLimitCut())!
+    const writer = createAutomaticSwitchNoteWriter(
+      chat.host,
+      () => true,
+      (error) => {
+        throw error
+      }
+    )
+    const home = chat.current.store.getRecord(SESSION)!.accountHome
+    await chat.pickB(1_000, false, false, 'c')
+    const signedOut = action === 'Continue'
+    await writer.writeResult(
+      {
+        id: SESSION,
+        cut: { ...cut, turnEndedAt: NOW },
+        home,
+        movedTo: 'C',
+        movedFrom: 'B',
+        onwardCause: signedOut ? 'signed-out' : 'quota'
+      },
+      'Codex',
+      () => true
+    )
+    const note = () =>
+      journal.reads.item(
+        agentJournalSubmissionKey(automaticSwitchNoteClientMessageId(cut.turnItemId))
+      )
+    expect(await note()).toBeFalsy()
+    const id = hostTestOperationId()
+    const body = hostTestMessage(
+      signedOut ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE : 'Check the build'
+    )
+    const fields = {
+      body: agentSessionMessagePayload(body),
+      ...(signedOut ? { usageLimitContinuationOfTurnItemId: cut.turnItemId } : {})
+    }
+    const result = await chat.host.send(QUEUED_RIG_CALLER, {
+      envelope: chat.current.envelope(fields, 'agentSession.send', id),
+      ...fields,
+      body,
+      userSend: true
+    })
+    expect(result.ok).toBe(true)
+    await eventually(async () =>
+      expect((await chat.current.submission(id))?.handedOverAt).toBeDefined()
+    )
+    await completeTurn(chat.current, journal, chat.fence, id, NOW + 5_000, 'reply')
+    await eventually(async () =>
+      expect((await note())?.body).toMatchObject({
+        text: signedOut ? "B isn't signed in. Switched to C." : 'Moved to C.'
+      })
+    )
+    expect(chat.current.dispatch).toHaveBeenCalledTimes(1)
+  }
+)

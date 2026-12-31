@@ -226,6 +226,11 @@ export function automaticAccountSwitchReasonText(
   }
 }
 
+// Desktops and phones read this exact English (readAutomaticSwitchMove) and show their own words.
+export function automaticAccountSwitchOnwardMovedText(from: string, to: string): string {
+  return `${from} isn't signed in. Switched to ${to}.`
+}
+
 export function automaticAccountSwitchOnwardStoppedText(from: string, agent: string): string {
   return translate(
     'accounts.automaticSwitchReason.onwardStopped',

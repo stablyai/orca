@@ -21,6 +21,7 @@ import {
 } from '../../providers/accounts/automatic-switch-reason'
 import type { StructuredAgentSessionHost } from './host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from './host/structured-agent-session-provider-child'
+import { rememberAccountSwitch } from './recovery/structured-agent-session-move-note'
 import type { HostUsageLimitCut } from './recovery/structured-agent-session-usage-limit-chain'
 
 /** Writing the same id again revises the note in place. */
@@ -132,6 +133,20 @@ export function createAutomaticSwitchNoteWriter(
       canWriteReason: (cut: AutomaticAccountSwitchCut) => boolean
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
+        for (const { id, cut } of result.handled?.length ? result.handled : [result]) {
+          if (isOpen(id)) {
+            try {
+              const { journal } = await host.conversation(id)
+              rememberAccountSwitch(
+                journal,
+                cut,
+                (result.onwardCause ?? 'signed-out') === 'signed-out' ? result.movedFrom : undefined
+              )
+            } catch (error) {
+              onError(error)
+            }
+          }
+        }
         for (const skip of result.skippedReasons ?? []) {
           const { cut, reason, onwardFrom, hop, profiles } = skip
           if (canWriteReason(cut) && shouldExplainSkip(skip)) {

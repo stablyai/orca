@@ -28,7 +28,7 @@ export type JournalInputSingleRead =
   | { kind: 'signed-out-at'; fence: number }
   | { kind: 'submission-at'; sequence: number }
   | { kind: 'stopped-history-inputs'; excluding: string; afterSequence?: number }
-  | { kind: 'account-move'; recovering: boolean; messageId?: string }
+  | { kind: 'account-move'; recovering: boolean; messageId?: string; switchedCut?: string }
   | { kind: 'newest-turn' }
   | {
       kind: 'earlier-operations'

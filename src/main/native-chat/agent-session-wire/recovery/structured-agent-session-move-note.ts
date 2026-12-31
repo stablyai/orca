@@ -9,14 +9,28 @@ import {
   cutPredatesProviderSwitch,
   isUsageLimitChatOpen
 } from './structured-agent-session-usage-limit-disposition'
-import { usageLimitMessageTag } from './structured-agent-session-usage-limit-chain'
+import { automaticAccountSwitchOnwardMovedText } from '../../../providers/accounts/automatic-switch-reason'
+import {
+  usageLimitMessageTag,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
+
+const switches = new WeakMap<AgentSessionJournal, { cut: string; from?: string }>()
+
+export function rememberAccountSwitch(
+  journal: AgentSessionJournal,
+  cut: HostUsageLimitCut,
+  from?: string
+) {
+  switches.set(journal, { cut: cut.turnItemId, from })
+}
 
 type Watch = { busy: boolean; again: boolean; accepted?: string; activity?: string }
 
-function needsCheck(watch: Watch, commit: JournalWriterCommit) {
+function needsCheck(watch: Watch, commit: JournalWriterCommit, switched: boolean) {
   const publication = commit.publication
   const accepted = publication?.promptDispatches?.find(
-    (d) => d.state === 'accepted' && usageLimitMessageTag(d.clientMessageId)
+    (d) => d.state === 'accepted' && (switched || usageLimitMessageTag(d.clientMessageId))
   )
   if (accepted) {
     watch.accepted = accepted.clientMessageId
@@ -59,7 +73,7 @@ export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDep
     if (!commit) {
       watch.accepted = undefined
     }
-    if (commit && !needsCheck(watch, commit)) {
+    if (commit && !needsCheck(watch, commit, switches.has(journal))) {
       return
     }
     pending.set(journal, watch)
@@ -75,9 +89,11 @@ export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDep
       do {
         watch.again = false
         try {
+          const picked = switches.get(journal)
           const { move } = await journal.reads.input({
             kind: 'account-move',
             recovering,
+            switchedCut: picked?.cut,
             messageId: watch.accepted
           })
           recovering = false
@@ -102,19 +118,37 @@ export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDep
             continue
           }
           const name = label(record.provider, move.accountId)
-          if (!name || move.existing === name) {
+          const from = move.signedOutId
+            ? label(record.provider, move.signedOutId)
+            : picked && move.cutIds.includes(picked.cut)
+              ? picked.from
+              : undefined
+          if (!name) {
+            continue
+          }
+          const text = from
+            ? automaticAccountSwitchOnwardMovedText(from, name)
+            : automaticSwitchMovedToSentence(name)
+          if (move.existing === text) {
             continue
           }
           await journal.appendItem(
             { provider: 'orca', clientMessageId: move.clientMessageId },
             {
               kind: 'status',
-              text: automaticSwitchMovedToSentence(name),
+              text,
               tone: 'notice',
               presentation: AGENT_SESSION_TURN_NOTICE_PRESENTATION
             },
-            { fence, turnScope: { kind: 'turn', turnItemId: move.turnItemId } }
+            {
+              fence,
+              atHandoverOf: move.messageId,
+              turnScope: { kind: 'turn', turnItemId: move.turnItemId }
+            }
           )
+          if (picked === switches.get(journal)) {
+            switches.delete(journal)
+          }
         } catch (error) {
           logger.warn('Could not record account move', {
             scope: 'usage-limit-continue',

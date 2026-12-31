@@ -1,3 +1,4 @@
+import { turnSignedOut } from '../continuation/journal-sql-signed-out-continue'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   automaticSwitchNoteClientMessageId,
@@ -29,6 +30,9 @@ export type JournalAccountMove = {
   waitingFor?: string
   fence: number
   existing?: string
+  signedOutId?: string
+  cutIds: string[]
+  messageId: string
 }
 
 // A refused Continue can open a turn without ever doing work.
@@ -49,7 +53,11 @@ function worked(state: JournalSqlStatusContext, id: string) {
 
 export function readJournalAccountMove(
   scope: JournalSqlScope,
-  { recovering, messageId }: { recovering: boolean; messageId?: string }
+  {
+    recovering,
+    messageId,
+    switchedCut
+  }: { recovering: boolean; messageId?: string; switchedCut?: string }
 ): JournalAccountMove | null {
   const state = new JournalSqlStatusContext(scope)
   const turns = state
@@ -81,11 +89,18 @@ export function readJournalAccountMove(
       return null
     }
     const tag = hostUsageLimitContinueTag(send)
-    const cut = send?.continuesTurnItemId
+    // A person's direct send can beat the host to the same switched cut.
+    const direct =
+      n === 0 &&
+      send?.origin === 'client' &&
+      !send.queuedMessageId &&
+      send.source?.kind !== 'agent' &&
+      switchedCut
+    const cut = send?.continuesTurnItemId ?? (direct || undefined)
     if (
       !cut ||
-      !tag ||
-      send.dispatchState !== 'accepted' ||
+      (!tag && !direct) ||
+      send?.dispatchState !== 'accepted' ||
       (opener !== send.providerItemId && opener !== agentJournalSubmissionKey(send.clientMessageId))
     ) {
       break
@@ -96,7 +111,7 @@ export function readJournalAccountMove(
     }
     linked = cut
     const limit = send.usageLimitContinuation ? {} : readJournalSqlTurnUsageLimit(state, cut)
-    if (!limit || !matchesLimit(send, cut, limit, tag)) {
+    if (direct ? cut !== switchedCut : !limit || !matchesLimit(send, cut, limit, tag)) {
       return null
     }
     const previous = turns.next().value?.item
@@ -167,7 +182,7 @@ export function readJournalAccountMove(
         return null
       }
       if (name === clientMessageId && active) {
-        existing = move.to
+        existing = row.body.kind === 'status' ? row.body.text : undefined
       } else {
         stale.push(name)
       }
@@ -175,6 +190,12 @@ export function readJournalAccountMove(
   }
   return {
     turnItemId: latest.itemId,
+    messageId,
+    cutIds: cuts,
+    signedOutId:
+      turnSignedOut(state, cuts[0]!, 0)?.noSubscription === false
+        ? state.itemLaunchAccount(cuts[0]!)?.accountId
+        : undefined,
     fence: to.fence,
     clientMessageId,
     accountId: active ? to.accountId : undefined,
