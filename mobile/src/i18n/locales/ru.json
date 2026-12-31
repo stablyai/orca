@@ -1988,7 +1988,7 @@
       "continueWith": "Продолжить через {{account}}",
       "removed": "Аккаунт удалён",
       "sendWith": "Отправить через {{account}}",
-      "signInOnHost": "Войдите в {{account}} на {{host}}.",
+      "signedOutOnHost": "На {{host}} выполнен выход из {{account}}.",
       "signedOut": "Выполнен выход из {{account}}."
     }
   },

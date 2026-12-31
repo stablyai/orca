@@ -33,7 +33,7 @@ export function MobileKeptAccountLine({
   const text = removed
     ? t('chat.keptAccount.removed', 'Account removed')
     : hostName
-      ? t('chat.keptAccount.signInOnHost', 'Sign in to {{account}} on {{host}}.', {
+      ? t('chat.keptAccount.signedOutOnHost', '{{account}} is signed out on {{host}}.', {
           account: name,
           host: hostName
         })
