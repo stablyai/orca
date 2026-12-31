@@ -1,46 +1,52 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   canQueueWorkspaceCleanupCandidate,
+  getKnownWorkspaceCleanupActivityAt,
   getWorkspaceCleanupMergeReasons,
   WORKSPACE_CLEANUP_BULK_SELECT_EXCLUSIONS,
   WORKSPACE_CLEANUP_IDLE_MS,
+  type WorkspaceCleanupBlocker,
   type WorkspaceCleanupCandidate
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import { getWorkspaceCleanupGitState } from '../candidate-evidence/workspace-cleanup-git-state'
 
 export const WORKSPACE_CLEANUP_PRESETS = ['all', 'merged', 'idle', 'clean', 'changed'] as const
 export type WorkspaceCleanupPreset = (typeof WORKSPACE_CLEANUP_PRESETS)[number]
-export type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
+type WorkspaceCleanupPresetCounts = Record<WorkspaceCleanupPreset, number>
 
 export type WorkspaceCleanupPickRow = {
   candidate: WorkspaceCleanupCandidate
   identity: string
-  /** Lowercased name, project and branch. */
+  /** Folded name, project and branch. */
   searchText: string
   /** Presets the row belongs to; `all` is always present. */
   presets: ReadonlySet<WorkspaceCleanupPreset>
   /** The one tag the row shows: unsaved files, then merged, idle, no changes. */
   reason: Exclude<WorkspaceCleanupPreset, 'all'> | null
-  /** Listed but never selectable: a stopped WSL distro's last-known row (E9). */
+  /** Listed but never selectable: a Git-locked worktree, or a stopped WSL distro's last-known row. */
   locked: boolean
 }
 
 const REASON_PRIORITY = ['changed', 'merged', 'idle', 'clean'] as const
 
-function isOnlyHeldByStoppedWslDistro(candidate: WorkspaceCleanupCandidate): boolean {
-  return (
-    candidate.blockers.includes('wsl-stopped') &&
-    canQueueWorkspaceCleanupCandidate({
-      blockers: candidate.blockers.filter((blocker) => blocker !== 'wsl-stopped')
-    })
-  )
+// Holds the user can clear, so the row stays listed to name them.
+const LISTED_LOCK_BLOCKERS: ReadonlySet<WorkspaceCleanupBlocker> = new Set([
+  'wsl-stopped',
+  'locked-by-git'
+])
+
+function isQueueableWithoutListedLocks(candidate: WorkspaceCleanupCandidate): boolean {
+  return canQueueWorkspaceCleanupCandidate({
+    blockers: candidate.blockers.filter((blocker) => !LISTED_LOCK_BLOCKERS.has(blocker))
+  })
 }
 
-/** Deletable rows, plus a stopped distro's kept rows locked; oldest activity first, unknown last. */
+/** Deletable rows, plus Git-locked and stopped-distro rows locked; oldest activity first, unknown last. */
 export function buildWorkspaceCleanupPickRows(
   candidates: readonly WorkspaceCleanupCandidate[],
   now: number
@@ -50,12 +56,13 @@ export function buildWorkspaceCleanupPickRows(
     const listed = {
       candidate,
       identity: getWorkspaceCleanupCandidateIdentity(candidate),
-      searchText: `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`.toLowerCase()
+      searchText: foldSearchText(
+        `${candidate.displayName} ${candidate.repoName} ${candidate.branch}`
+      )
     }
     if (!canQueueWorkspaceCleanupCandidate(candidate)) {
-      // Its Git state is the last snapshot's, so it shows under All only, with no reason tag.
-      // Only when the stopped distro is all that holds it: a main checkout stays unlisted.
-      if (isOnlyHeldByStoppedWslDistro(candidate)) {
+      // Not deletable now, so it shows under All only; a main checkout or folder stays unlisted.
+      if (isQueueableWithoutListedLocks(candidate)) {
         rows.push({ ...listed, presets: new Set(['all']), reason: null, locked: true })
       }
       continue
@@ -74,10 +81,8 @@ export function buildWorkspaceCleanupPickRows(
     if (getWorkspaceCleanupMergeReasons(candidate.git.merge).includes('merged')) {
       presets.add('merged')
     }
-    if (
-      candidate.lastActivityAt > 0 &&
-      now - candidate.lastActivityAt >= WORKSPACE_CLEANUP_IDLE_MS
-    ) {
+    const activityAt = getKnownWorkspaceCleanupActivityAt(candidate)
+    if (activityAt > 0 && now - activityAt >= WORKSPACE_CLEANUP_IDLE_MS) {
       presets.add('idle')
     }
     rows.push({
@@ -87,7 +92,8 @@ export function buildWorkspaceCleanupPickRows(
       locked: false
     })
   }
-  const age = (row: WorkspaceCleanupPickRow): number => row.candidate.lastActivityAt || Infinity
+  const age = (row: WorkspaceCleanupPickRow): number =>
+    getKnownWorkspaceCleanupActivityAt(row.candidate) || Infinity
   return rows.sort((left, right) => age(left) - age(right))
 }
 
@@ -99,7 +105,7 @@ export function queryWorkspaceCleanupPickRows(
   newestFirst: boolean
 ): { shown: WorkspaceCleanupPickRow[]; counts: WorkspaceCleanupPresetCounts } {
   const counts: WorkspaceCleanupPresetCounts = { all: 0, merged: 0, idle: 0, clean: 0, changed: 0 }
-  const needle = toComposedSearchQuery(query.trim())
+  const needle = toComposedSearchQuery(foldSearchText(query.trim()))
   const shown: WorkspaceCleanupPickRow[] = []
   for (const row of rows) {
     if (needle.lower && !includesComposedSearchText(row.searchText, needle)) {
@@ -112,7 +118,12 @@ export function queryWorkspaceCleanupPickRows(
       shown.push(row)
     }
   }
-  return { shown: newestFirst ? shown.toReversed() : shown, counts }
+  if (!newestFirst) {
+    return { shown, counts }
+  }
+  // Unknown activity sorts last in both directions.
+  const known = shown.filter((row) => getKnownWorkspaceCleanupActivityAt(row.candidate))
+  return { shown: [...known.toReversed(), ...shown.slice(known.length)], counts }
 }
 
 /** Ignored and bot-held rows stay individually removable, but select-all never sweeps them. */

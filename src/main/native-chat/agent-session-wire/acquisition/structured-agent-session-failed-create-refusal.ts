@@ -5,20 +5,19 @@ import {
   refuseUnclassified,
   withAgentSessionRefusalFacts,
   type AgentSessionWireRefusal
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type {
   AgentSessionAttachResult,
   AgentSessionMutationResult
-} from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionRefusalDetailsByCode } from '../../../../shared/agent-session/failures/agent-session-refusal-details'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionRefusalDetailsByCode } from '#shared/agent-session/failures/agent-session-refusal-details'
 import type {
   AgentSessionOperationOutcome,
   AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import { agentSessionLeaseOwnerVerdict } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import { agentSessionLeaseOwnerVerdict } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAcquisitionExitProof } from '../../../runtime/agent-session/ownership/agent-session-acquisition-failure-settlement'
-import '../providers/structured-agent-session-adapter'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -33,6 +32,7 @@ import {
   startupAcquisitionRefusal,
   providerExitObserved,
   startFailureDiagnosticOf,
+  wslOfflineOf,
   structuredAgentSessionStartFailure
 } from '../startup/structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
@@ -43,7 +43,8 @@ import {
 } from '../../../provider-process/provider-executable-missing'
 import { argumentProblemOf } from '../../agent-launch/structured-agent-arguments-error'
 import { agentCliInstallationProblemOf } from '../../agent-launch/agent-cli-installation-error'
-import { agentCliInstallationFacts } from '../../../../shared/agent-launch/catalog/agent-cli-installation-problem'
+import { agentCliInstallationFacts } from '#shared/agent-launch/catalog/agent-cli-installation-problem'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type FailedAcquisitionWording = {
   record: AgentSessionRecord | null
@@ -95,7 +96,7 @@ export function failedAcquisitionSettlement(
           ? 'kill-delivered'
           : 'root-exit-observed'
         : 'exit-proven'
-  const raw = error instanceof Error ? error.message : String(error)
+  const raw = errorMessage(error)
   const details = failedAcquisitionDetails(error)
   const message =
     failedAcquisitionRefusal(error, wording)?.refusal.message ??
@@ -143,7 +144,8 @@ function failedAcquisitionDetails(
     return { reason: typed.reason, ...(typed.account ? { account: typed.account } : {}) }
   }
   if (isAgentSessionPreSpawnError(error) && error.reason) {
-    return { reason: error.reason }
+    const wslOffline = wslOfflineOf(error)
+    return { reason: error.reason, ...(wslOffline ? { wslOffline } : {}) }
   }
   if (isSpawnSettledAcquisitionFailure(error) && providerExecutableMissing(error)) {
     return { reason: 'cliMissing' }

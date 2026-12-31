@@ -1,14 +1,13 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { legacyItemBody } from '../../../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { decodePiSessionEntryLine } from '../../../native-chat/agent-session-journal/history-import/journal-pi-active-branch'
-import '../../../native-chat/agent-session-journal/writing/journal-row-builders'
 import { journalLifecycleItemMutation } from '../../../native-chat/agent-session-journal/writing/journal-lifecycle-mutation'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads'
-import { journalKeyBatches } from '../../../native-chat/agent-session-journal/journal-key-batches'
+import { journalKeyBatches } from '../../../native-chat/agent-session-journal/history/journal-key-batches'
 import {
   continuedOutsideNotice,
   continuedOutsideRecordId,

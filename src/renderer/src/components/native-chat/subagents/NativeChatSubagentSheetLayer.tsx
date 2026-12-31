@@ -10,18 +10,18 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import { focusNativeChatPromptCard } from '../prompts/use-native-chat-prompt-card-focus'
+import { focusNativeChatPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import {
   closeNativeChatSubagentOnEscape,
   openNativeChatSubagent,
   takeNativeChatSubagentPromptFocus,
   useNativeChatOpenSubagent
-} from './native-chat-open-subagent'
+} from '@/lib/agent-session/navigation/native-chat-open-subagent'
 import { NativeChatComposerTrayProvider } from '../composer/tray/NativeChatComposerTrayStack'
 import { NativeChatInSubagentSheet } from './native-chat-subagent-sheet-context'
 import { trapNativeChatSubagentSheetTab } from './native-chat-subagent-sheet-tab'
 
-export type NativeChatSubagentSheetHostValue = {
+type NativeChatSubagentSheetHostValue = {
   paneKey: string
   element: HTMLElement | null
   /** The sheet reports itself mounted, which makes the rest of the pane inert. */

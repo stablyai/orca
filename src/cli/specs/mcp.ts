@@ -1,4 +1,4 @@
-import { CLI_GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import type { CommandSpec } from '../discovery/command-spec'
 import { LOCAL_COMMAND_FLAGS } from '../arguments/args'
 
@@ -6,6 +6,7 @@ export const MCP_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['mcp', 'list'],
     summary: 'List the MCP servers configured in Orca on the selected host',
+    rootHelp: { section: 'MCP servers' },
     usage: 'orca mcp list [--json]',
     allowedFlags: [...CLI_GLOBAL_FLAGS],
     notes: [

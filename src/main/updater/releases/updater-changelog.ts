@@ -1,5 +1,5 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
-import type { ChangelogData } from '../../../shared/updater/update-status-types'
+import type { ChangelogData } from '#shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
 
 type ChangelogEntry = {
@@ -62,6 +62,9 @@ export async function fetchChangelog(
   for (let i = 0; i < entries.length; i++) {
     const candidate = entries[i]
     if (!isValidEntry(candidate) || !hasRichContent(candidate)) {
+      continue
+    }
+    if (compareVersions(candidate.version, incomingVersion) > 0) {
       continue
     }
 

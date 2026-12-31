@@ -1,3 +1,7 @@
+import {
+  beginSavedBrowserTabLoad,
+  forgetSavedBrowserTabConsumer
+} from '../tabs-and-windows/backend-saved-browser-tabs'
 import { ipcMain } from 'electron'
 import {
   BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
@@ -5,12 +9,12 @@ import {
   BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
   BROWSER_EXTENSION_INVOKE_CHANNEL,
   type BrowserExtensionInvokeResult
-} from '../../../../shared/browser/extensions/browser-extension-channels'
+} from '#shared/browser/extensions/browser-extension-channels'
 import {
   getChromeExtensionOrigin,
   parseChromeExtensionUrl
-} from '../../../../shared/browser/extensions/browser-extension-url'
-import { BROWSER_EXTENSION_API_SCHEME } from '../../../../shared/browser/extensions/browser-extension-worker-api'
+} from '#shared/browser/extensions/browser-extension-url'
+import { BROWSER_EXTENSION_API_SCHEME } from '#shared/browser/extensions/browser-extension-worker-api'
 import type { BrowserExtensionCaller } from './browser-extension-namespace-registry'
 import { detachWorkerEventStream } from './browser-extension-worker-event-stream'
 import {
@@ -21,7 +25,7 @@ import {
   forgetExtensionContexts,
   forgetHostSession,
   getHostSessionState,
-  readBrowserExtensionActiveTabIds,
+  seedBrowserExtensionActiveTabIds,
   setFrameListening,
   type HostSessionState,
   type WorkerContext
@@ -101,7 +105,7 @@ export function installBrowserExtensionApiHost(): void {
       BROWSER_EXTENSION_ACTIVE_TABS_EVENT
     )
     setFrameListening(state, caller.extension.id, event.sender, frame, key, true)
-    return readBrowserExtensionActiveTabIds(caller.session)
+    return seedBrowserExtensionActiveTabIds(caller.session, state)
   })
 }
 
@@ -181,9 +185,13 @@ function listenToSession(sess: Electron.Session): void {
       sweepRunningWorkers(sess, state)
     }
   })
-  sess.extensions.on('extension-unloaded', (_event, extension) =>
+  sess.extensions.on('extension-loaded', (_event, extension) => {
+    void beginSavedBrowserTabLoad(sess, extension.id)
+  })
+  sess.extensions.on('extension-unloaded', (_event, extension) => {
+    forgetSavedBrowserTabConsumer(sess, extension.id)
     forgetExtensionContexts(sess, extension.id)
-  )
+  })
 }
 
 /** Called by the session loader whenever a local browser-profile session starts running extensions. */

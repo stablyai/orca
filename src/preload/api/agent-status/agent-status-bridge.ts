@@ -5,10 +5,10 @@ import {
   type AgentStatusClearIpcPayload,
   type AgentStatusIpcPayload,
   type MigrationUnsupportedPtyEntry
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentInterruptInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
-import type { AgentListVerdictUpdate } from '../../../shared/agent-status/presentation/agent-list-status'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentInterruptInferenceRequest } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import type { AgentQuestionAnsweredInferenceRequest } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import type { AgentListVerdictUpdate } from '#shared/agent-status/presentation/agent-list-status'
 import type { PreloadApi } from '../../api-types'
 
 export const agentStatusApi = {
@@ -22,8 +22,8 @@ export const agentStatusApi = {
       callback(data)
     return subscribeToIpc('agentStatus:clear', listener)
   },
-  getSnapshot: (): Promise<AgentStatusIpcPayload[]> =>
-    ipcRenderer.invoke('agentStatus:getSnapshot'),
+  getSnapshot: (paneKeys?: readonly string[]): Promise<AgentStatusIpcPayload[]> =>
+    ipcRenderer.invoke('agentStatus:getSnapshot', paneKeys),
   inferInterrupt: (request: AgentInterruptInferenceRequest): Promise<boolean> =>
     ipcRenderer.invoke('agentStatus:inferInterrupt', request),
   hasVerifiableAgentProcess: (paneKey: string): Promise<boolean> =>

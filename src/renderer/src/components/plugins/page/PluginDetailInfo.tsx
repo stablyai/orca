@@ -12,15 +12,17 @@ import {
 } from '../presentation/plugin-install-count'
 import { usePluginRollbackVersion } from '../state/use-plugin-rollback-version'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   pluginRepositoryHostName,
   pluginRepositoryPageUrl
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
+} from '#shared/plugins/catalog/plugin-repository-link'
 import type { PluginAuthor } from '../presentation/plugin-author'
 import {
   pluginAuthorGithubUrl,
   pluginSourceGitUrl,
-  pluginSourceReadmeUrl
+  pluginSourceReadmeUrl,
+  pluginWebPageUrl
 } from '../presentation/plugin-source-links'
 import { PluginAuthorCard } from './PluginAuthor'
 
@@ -47,7 +49,16 @@ function InfoRow({
   )
 }
 
-function ExternalLink({ url, label }: { url: string | null; label: string }) {
+function ExternalLink({
+  url,
+  label,
+  systemBrowser = false
+}: {
+  url: string | null
+  label: string
+  /** Always this computer's browser, whatever the link setting or workspace host says. */
+  systemBrowser?: boolean
+}) {
   if (!url) {
     return null
   }
@@ -56,7 +67,9 @@ function ExternalLink({ url, label }: { url: string | null; label: string }) {
       variant="link"
       size="xs"
       className="-ml-1.5"
-      onClick={(event) => openAppHttpLink(url, { event })}
+      onClick={(event) =>
+        systemBrowser ? void openSystemHttpLink(url) : openAppHttpLink(url, { event })
+      }
     >
       {label}
       <ArrowUpRight />
@@ -80,15 +93,14 @@ export function PluginDetailInfo({
   const intlLocale = useIntlLocale()
   const plugin = entry.installed
   const listing = entry.listing
-  const rollbackVersion = usePluginRollbackVersion(
-    plugin?.source?.kind === 'marketplace' ? plugin.pluginKey : null
-  )
+  const rollbackVersion = usePluginRollbackVersion(plugin)
   const installCount = usePluginInstallCount(entry)
   const updated = formatPluginReleaseDate(listing?.updatedAt, intlLocale)
   const license = plugin?.license ?? listing?.license
   const sourceUrl = pluginSourceGitUrl(entry)
   const repository = sourceUrl ? pluginRepositoryPageUrl(sourceUrl) : null
   const readme = pluginSourceReadmeUrl(entry)
+  const webPage = pluginWebPageUrl(entry)
 
   return (
     <aside className="@max-2xl/plugin-detail:mt-6">
@@ -162,8 +174,13 @@ export function PluginDetailInfo({
             mono
           />
         </dl>
-        {repository || readme ? (
+        {webPage || repository || readme ? (
           <div className="mt-2 flex flex-col items-start border-t border-border/50 pt-2">
+            <ExternalLink
+              url={webPage}
+              label={t('auto.components.settings.PluginDetailInfo.webPage', 'View on orca.dev')}
+              systemBrowser
+            />
             <ExternalLink
               url={repository}
               label={t('auto.components.settings.PluginDetailPage.repository', 'Repository')}

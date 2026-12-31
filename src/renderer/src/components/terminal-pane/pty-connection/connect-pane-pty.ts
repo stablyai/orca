@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isMainTerminalSideEffectAuthorityForPty } from '../pty-transport/output/terminal-side-effect-facts-handler'
 import { isRendererHiddenPtyDeliveryGateEnabled } from '../pty-transport/delivery/terminal-hidden-delivery-gate'
 import { installPtyKittyFileReader } from './host-ownership/pty-kitty-file-reader'
@@ -9,7 +9,7 @@ import { useAppStore } from '@/store'
 import { createPaneWindowsPtyModel } from './geometry/pane-windows-pty-model'
 import { buildTerminalKeyboardProtocolOptions } from '@/lib/pane-manager/terminal-protocol/terminal-keyboard-protocol'
 import { resolvePaneKeyboardProtocolAgent } from '../input/keyboard/terminal-keyboard-protocol-pane-agent'
-import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
+import { TerminalKittyKeyboardModeTracker } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import type { PtyConnectionDeps } from './pty-connection-deps'
 import { registerTerminalPaneRecoveryInstance } from '../render-health/recovery/terminal-pane-recovery'
 import { captureTabRecoveryGeneration } from '@/store/terminals/pty/terminal-tab-recovery-ledger'
@@ -17,19 +17,18 @@ import { TerminalIdleCursorReset } from '../emulation/terminal-idle-cursor-reset
 import { TerminalStreamPosition } from '../pty-transport/delivery/terminal-stream-position'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { createTerminalStructuralReplayCoordinator } from '@/lib/pane-manager/terminal-replay/terminal-structural-replay-coordinator'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 
 import { shouldWritePtyOutputForeground } from './output/foreground-output-visibility'
+import { ReattachLiveDataDeferral } from './output/reattach-live-data-deferral'
+import { initializeHiddenOutputRestoreState } from './output-restore/hidden-output-restore-state'
 import { exposeE2eTerminalPtyOutputDebug } from './instrumentation/e2e-terminal-pty-harness'
 
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
-import {
-  isAgentTaskCompleteNotificationEnabled,
-  isAgentTaskCompleteTrackingEnabled
-} from './notifications/agent-task-complete-settings'
 
+import { announceVisiblePane } from './attach/visible-pane-first'
 import { installRunDeferredConnect } from './run-deferred-connect'
 
 import { installSleepingRecordAccess } from './startup/sleeping-record-access'
@@ -49,8 +48,8 @@ import { installPaneTitleObservation } from './agent-identity/pane-title-observa
 import { bindInitialAgentStatus } from './startup/initial-agent-status'
 import { bindCommandCodeOutputStatus } from './agent-identity/command-code-pane-status'
 import { installActivePanePtyBinding } from './lifecycle/active-pane-pty-binding'
-import { installTerminalBellCompletionArbitration } from './notifications/terminal-bell-completion-arbitration'
-import { installAgentTaskCompleteNotify } from './notifications/agent-task-complete-notify'
+import { TerminalBellCompletionArbitration } from './notifications/terminal-bell-completion-arbitration'
+import { RendererOrderedSequence } from './output/renderer-ordered-sequence'
 import { installPaneAgentTitleLifecycle } from './agent-identity/pane-agent-title-lifecycle'
 import { initializePaneConnectionContext } from './pane-connection-context'
 import { installNativeWindowsPanePolicy } from './emulation/native-windows-pane-policy'
@@ -70,7 +69,7 @@ import {
 } from './emulation/pane-capability-replies'
 import { bindHiddenPaneMode2031Facts } from './emulation/pane-mode-2031-state'
 
-import { installPaneViewportClaim } from './geometry/pane-viewport-claim'
+import { PaneViewportClaim } from './geometry/pane-viewport-claim'
 import { installPtyInputRecovery } from './lifecycle/pty-input-recovery'
 import { installAgentPreReadyTypedDraft } from './startup/agent-pre-ready-typed-draft'
 import { installPtyInputForward } from './input/pty-input-forward'
@@ -92,9 +91,8 @@ export function connectPanePty(
   session.tabGeneration = terminalTab?.generation ?? 0
   // Recovery belongs to this xterm instance; late requests cannot replace its already-remounted successor.
   session.terminalRecoveryGeneration = captureTabRecoveryGeneration(terminalTab)
-  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(session.deps.tabId)
+  session.terminalRecoveryInstance = registerTerminalPaneRecoveryInstance(deps.tabId, pane.leafId)
   session.mountFollowsTerminalPark = session.deps.mountFollowsTerminalPark
-  session.authoritativeReattachGeneration = 0
   exposeE2eTerminalPtyOutputDebug()
   session.disposed = false
   session.structuralReplayCoordinator = createTerminalStructuralReplayCoordinator(
@@ -109,26 +107,12 @@ export function connectPanePty(
   session.pendingHiddenSnapshotFit = null
   session.pendingReattachFit = null
   session.cancelFreshSpawnFollowReset = (): void => {}
-  session.cleanupHiddenOutputRestoreDeferredRetry = (): void => {}
-  session.cleanupHiddenOutputRestoreForegroundDeadline = (): void => {}
-  session.cleanupHiddenOutputRestoreFloodRepaint = (): void => {}
+  initializeHiddenOutputRestoreState(session)
   session.flushRemoteProgramRedraw = (): void => {}
-  session.resetRendererOrderedSeqForPtyExit = () => {}
+  session.rendererSequence = new RendererOrderedSequence(session)
   session.cleanupStartupDraftPasteTimers = (): void => {}
   session.unregisterE2ePtyDataInjection = (): void => {}
   session.startupInjectTimer = null
-  session.agentTaskCompleteNotificationGraceTimer = null
-  session.agentTaskCompleteNotificationMaxTimer = null
-  session.hookOwnedIdleAbsorbsBell = false
-  session.agentTaskCompleteStatusUnsubscribe = null
-  session.agentTaskCompleteSettingsUnsubscribe = null
-  session.agentTaskCompleteNotificationGeneration = 0
-  session.wasAgentTaskCompleteTrackingEnabled = isAgentTaskCompleteTrackingEnabled()
-  session.requiresFreshWorkingForAgentTaskCompleteNotification =
-    !session.wasAgentTaskCompleteTrackingEnabled
-  session.wasAgentTaskCompleteOsNotificationEnabled = isAgentTaskCompleteNotificationEnabled()
-  session.terminalBellNotificationTimer = null
-  session.pendingTerminalBellNotification = false
   session.reattachIdleAgentCursorResetTimer = null
   session.shiftEnterReconfirmTimer = null
   session.synchronizedForegroundOutputActive = false
@@ -147,7 +131,6 @@ export function connectPanePty(
   session.handleRendererOwnedAgentStatus = () => {}
   session.remoteOutputGatedPtyId = null
   session.remoteOutputFactConsumerPtyId = null
-  session.suppressViewportClaimTerminalResize = false
   session.suppressNativeWindowsIdleCodexFocusReports = false
   session.setFocusReportSuppressionForAgentCompletion = (
     title: string | undefined,
@@ -207,9 +190,6 @@ export function connectPanePty(
   installHibernatedPaneWake(session)
   bindPanePtyExit(session)
 
-  // Seed idle cache timing only on reattach; already-idle restored Claude emits no transition, while fresh idle launches have no prompt cache.
-  session.hasConsideredInitialCacheTimerSeed = false
-  session.allowInitialIdleCacheSeed = false
   bindPaneAgentStatusRouting(session)
   installSpawnDeferredSleep(session)
   installPaneTitleObservation(session)
@@ -217,8 +197,7 @@ export function connectPanePty(
   bindCommandCodeOutputStatus(session)
 
   installActivePanePtyBinding(session)
-  installTerminalBellCompletionArbitration(session)
-  installAgentTaskCompleteNotify(session)
+  session.bellCompletionArbitration = new TerminalBellCompletionArbitration(session)
   installPaneAgentTitleLifecycle(session)
   const initialState = useAppStore.getState()
   initializePaneConnectionContext(session, initialState)
@@ -294,9 +273,7 @@ export function connectPanePty(
   initializeTerminalInputActivityState(session)
 
   session.hasReceivedPtyOutput = false
-  session.deferredReattachLiveData = null
-  session.reattachLiveDataDeferralDepth = 0
-  session.deferredReattachLiveDataOwners = new Map<number, { failed: boolean }>()
+  session.reattachDeferral = new ReattachLiveDataDeferral(session)
   session.transportStreamGeneration = 0
   installTerminalInputActivity(session)
   bindAcceptedTerminalInputActivity(session)
@@ -306,7 +283,7 @@ export function connectPanePty(
 
   session.deps.paneTransportsRef.current.set(session.pane.id, session.transport)
   installPaneCapabilityReplies(session)
-  installPaneViewportClaim(session)
+  session.viewportClaim = new PaneViewportClaim(session)
   installPtyInputRecovery(session)
   installAgentPreReadyTypedDraft(session)
   // Async callbacks may outlive PaneManager; use durable leaf identity and require current transport ownership.
@@ -337,6 +314,7 @@ export function connectPanePty(
   installPtyInputForward(session)
   installPtyResizeForward(session)
   installPtyResizeGeometry(session)
+  announceVisiblePane(session)
   installRunDeferredConnect(session)
   return createPanePtyBinding(session)
 }

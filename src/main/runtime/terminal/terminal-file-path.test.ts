@@ -20,4 +20,19 @@ describe('resolveTerminalAbsolutePath', () => {
   ])('resolves %s against %s (worktree %s)', (expanded, base, worktreePath, expected) => {
     expect(resolveTerminalAbsolutePath({ base, expanded, worktreePath })).toBe(expected)
   })
+
+  it.each([
+    ['/D:/repo/docs/a.html', 'C:\\repo', 'D:/repo/docs/a.html'],
+    ['/C:/repo/a.md', '\\\\wsl.localhost\\Ubuntu\\home\\u\\repo', 'C:/repo/a.md'],
+    ['/C:/repo/a.md', '/home/u/repo', '/C:/repo/a.md'],
+    ['//home/u/repo/a.html', '/home/u/repo', '/home/u/repo/a.html'],
+    ['//nas/share/a.html', 'C:\\repo', '//nas/share/a.html'],
+    ['\\\\nas\\share\\a.html', 'C:\\repo', '\\\\nas\\share\\a.html']
+  ])('reads extra leading slashes in %s as the host of %s does', (expanded, root, expected) => {
+    for (const connectionId of [undefined, 'ssh-1']) {
+      expect(
+        resolveTerminalAbsolutePath({ base: root, expanded, worktreePath: root, connectionId })
+      ).toBe(expected)
+    }
+  })
 })

@@ -1,11 +1,13 @@
+import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
 import { FONT_FILE_MIME_TYPES } from '../../../shared/file-preview/font-file-extensions'
+import { IMAGE_AND_PDF_PREVIEW_MIME_TYPES } from '../../../shared/file-preview/file-preview-kind'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { isDocPreviewHtmlPath } from '../../../shared/document-preview/doc-preview-file-access'
-import { callRuntimeEnvironment } from '../../ipc/runtime-environments/requests/runtime-environment-transport-routing'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
 import {
   resolveDocPreviewAuthorityPaths,
   resolveDocPreviewCandidatePath,
@@ -15,7 +17,7 @@ import {
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
 import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
   readDocPreviewTerminalFile
@@ -44,9 +46,6 @@ const UNSERVABLE_ASSET_PREVIEW_MESSAGE = 'This workspace cannot send this file t
 // Reject clamped text rather than rendering a partial document.
 const TRUNCATED_PREVIEW_MESSAGE = 'This document is too large for the server to send in full.'
 
-const RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE =
-  'Secure document previews require a newer Orca on the paired machine. Update it and try again.'
-
 function isTooLargeReadError(error: unknown): boolean {
   return error instanceof Error && error.message === RUNTIME_TOO_LARGE_ERROR
 }
@@ -67,15 +66,7 @@ const DOC_PREVIEW_CONTENT_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
   '.md': 'text/plain; charset=utf-8',
   '.csv': 'text/plain; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.bmp': 'image/bmp',
-  '.ico': 'image/x-icon',
-  '.pdf': 'application/pdf',
+  ...IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
   ...FONT_FILE_MIME_TYPES,
   ...MEDIA_FILE_MIME_TYPES
 }
@@ -148,7 +139,7 @@ async function readRuntimeDocPreviewFile(
   params: RuntimeDocPreviewReadParams,
   intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
-  const response = await callRuntimeEnvironment(
+  const response = await (desktopServerCalls?.call ?? callRuntimeEnvironment)(
     getRuntimeEnvironmentRegistryRoot(),
     environmentId,
     'files.readDocPreview',
@@ -159,12 +150,7 @@ async function readRuntimeDocPreviewFile(
     intent
   )
   if (!response.ok) {
-    // Old hosts lack scoped reads; report the required update instead of method_not_found.
-    throw new Error(
-      response.error.code === 'method_not_found'
-        ? RUNTIME_DOC_PREVIEW_UPDATE_REQUIRED_MESSAGE
-        : response.error.message
-    )
+    throw new Error(response.error.message)
   }
   const preview = response.result as RuntimeFilePreviewResult
   return {
@@ -231,7 +217,7 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
-  const intent = takeDocPreviewReadIntent(grant, relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath, mediaRequest.signal)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =

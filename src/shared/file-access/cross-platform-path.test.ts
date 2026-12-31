@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
-  getRuntimePathBasename,
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison,
+  rebasePathInsideRoot,
   relativePathInsideRoot,
   resolveRuntimePath
 } from './cross-platform-path'
@@ -140,20 +140,14 @@ describe('resolveRuntimePath', () => {
   })
 })
 
-describe('getRuntimePathBasename', () => {
-  it('extracts the final segment across POSIX, Windows, trailing-separator, and root-only paths', () => {
-    expect(getRuntimePathBasename('a1/task-2824')).toBe('task-2824')
-    expect(getRuntimePathBasename('a1/task-2824///')).toBe('task-2824')
-    expect(getRuntimePathBasename('C:\\dir\\sub\\file.ts\\\\')).toBe('file.ts')
-    expect(getRuntimePathBasename('task-only')).toBe('task-only')
-    expect(getRuntimePathBasename('///\\\\')).toBe('')
-    expect(getRuntimePathBasename('')).toBe('')
-  })
-
-  it('keeps backslashes in absolute POSIX names but splits them in Windows and relative paths', () => {
-    expect(getRuntimePathBasename('/home/u/report\\draft.txt')).toBe('report\\draft.txt')
-    expect(getRuntimePathBasename('/home/u/dir\\/')).toBe('dir\\')
-    expect(getRuntimePathBasename('\\\\wsl.localhost\\Ubuntu\\home\\a.txt')).toBe('a.txt')
-    expect(getRuntimePathBasename('docs\\a.txt')).toBe('a.txt')
+describe('rebasePathInsideRoot', () => {
+  it('preserves a trailing literal backslash in a POSIX destination directory', () => {
+    expect(rebasePathInsideRoot('/repo/old/file.md', '/repo/old', '/repo/new\\')).toBe(
+      '/repo/new\\/file.md'
+    )
+    expect(rebasePathInsideRoot('C:\\old\\file.md', 'C:\\old', 'C:\\new\\')).toBe(
+      'C:\\new\\file.md'
+    )
+    expect(rebasePathInsideRoot('/repo/old/file.md', '/repo/old', '/')).toBe('/file.md')
   })
 })

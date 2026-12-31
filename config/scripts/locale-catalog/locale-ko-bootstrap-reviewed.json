@@ -77,7 +77,7 @@
   {
     "key": "auto.components.status.bar.PetStatusSegment.2021d4f6db",
     "en": "Pet bundle import needs a full app restart (not just reload).",
-    "ko": "애완동물 번들 가져오기에는 전체 앱을 다시 시작해야 합니다(단순히 다시 로드하는 것이 아님)."
+    "ko": "펫 번들을 가져오려면 앱을 완전히 다시 시작해야 합니다(새로고침만으로는 적용되지 않음)."
   },
   {
     "key": "auto.components.status.bar.StatusBar.3325d996cb",

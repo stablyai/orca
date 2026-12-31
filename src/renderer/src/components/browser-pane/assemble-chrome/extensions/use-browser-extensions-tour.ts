@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
-import { isContextualTourSessionConsumed } from '@/store/slices/ui/ui-slice-tour-actions'
-import type { ContextualTourId } from '../../../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type { FeatureInteractionState } from '../../../../../../shared/feature-education/interactions/feature-interactions'
+import { isContextualTourSessionConsumed } from '@/store/slices/ui/contextual-tour-start-gates'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
 import {
   activeBrowserExtensionsBanner,
   type BrowserExtensionsBannerAssignmentReply
-} from '../../../../../../shared/browser/extensions/browser-extensions-banner'
+} from '#shared/browser/extensions/browser-extensions-banner'
 import { requestContextualTourWhenReady } from '@/components/contextual-tours/request-contextual-tour-when-ready'
 
 // Why renderer start: "a later visit" means the browser was first opened before this app session.
@@ -15,7 +15,7 @@ const SESSION_STARTED_AT =
     ? performance.timeOrigin
     : Date.now()
 
-export type BrowserExtensionsTourEligibilityInput = {
+type BrowserExtensionsTourEligibilityInput = {
   persistedUIReady: boolean
   extensionsEnabled: boolean
   seenIds: readonly ContextualTourId[]
@@ -30,9 +30,7 @@ export type BrowserExtensionsTourEligibilityInput = {
  * Import keeps the first browser visit: the extensions announcement waits for a later app session,
  * never shares a session with another tour, and shows at most once (seen is stamped on first paint).
  */
-export function shouldRequestBrowserExtensionsTour(
-  input: BrowserExtensionsTourEligibilityInput
-): boolean {
+function shouldRequestBrowserExtensionsTour(input: BrowserExtensionsTourEligibilityInput): boolean {
   if (!input.persistedUIReady || !input.extensionsEnabled || input.onboardingVisible) {
     return false
   }

@@ -1,3 +1,5 @@
+import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { isEquivalentPaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -59,7 +61,7 @@ export class AgentSessionResumeClaims {
     const held = this.find(session)
     if (held) {
       // Why: overlapping opens of one pane resume alongside each other (claimSleepRecordForPane).
-      if (exclusive || held.exclusive || held.paneKey !== paneKey) {
+      if (exclusive || held.exclusive || !isEquivalentPaneKey(held.paneKey, paneKey)) {
         return null
       }
       held.unsettled += 1
@@ -90,6 +92,17 @@ export class AgentSessionResumeClaims {
         }
       }) ?? null
     return this.share(hold, request)
+  }
+
+  holdsPty(ptyId: string): boolean {
+    for (const group of this.holds.values()) {
+      for (const hold of group) {
+        if (hold.ptys.has(ptyId)) {
+          return true
+        }
+      }
+    }
+    return false
   }
 
   private find(session: ResumedAgentSession, releaseCovered = true): Hold | undefined {
@@ -164,13 +177,16 @@ export class AgentSessionResumeClaims {
         }
       },
       settleFailure: (dispatched, error) => {
-        // A dispatched spawn without identified PTY may still run after a lost SSH reply.
-        const exitedDuringStart =
-          error instanceof Error && error.message === 'agent_session_exited_during_start'
         if (!open) {
           return
         }
-        if (dispatched && !exitedDuringStart) {
+        // A lost SSH reply can hide a running process. An exact host deferral proves it never started.
+        const exitedOrDeferred =
+          error instanceof Error &&
+          (error.message === 'agent_session_exited_during_start' ||
+            parseTerminalSpawnDeferral(error.message) !== null)
+        if (dispatched && !exitedOrDeferred) {
+          hold.exclusive = false
           // Held until a retry of the same request binds the create it reconciles, or forever.
           if (request) {
             open = false

@@ -17,7 +17,7 @@ const editCounts = new Map<string, number>()
 export function recordPluginDevEdit(root: string, changedPaths: number): void {
   bumpPluginDevRevision(root)
   const key = resolve(root)
-  editCounts.set(key, (editCounts.get(key) ?? 0) + Math.max(1, changedPaths))
+  editCounts.set(key, (editCounts.get(key) ?? 0) + changedPaths)
 }
 
 /** File changes the dev watcher reported under `root` this run. */
@@ -26,7 +26,7 @@ export function pluginDevChangeCount(root: string): number {
 }
 
 /** Changes exactly when the dev watcher saw an edit under `root`; never hashes the tree. */
-export function pluginDevRevision(root: string): string {
+function pluginDevRevision(root: string): string {
   return `dev-${RUN_NONCE}-${revisions.get(resolve(root)) ?? 0}`
 }
 

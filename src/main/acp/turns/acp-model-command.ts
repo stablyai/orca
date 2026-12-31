@@ -5,7 +5,7 @@ import {
   agentSessionFailureFact,
   providerDiagnostic,
   type SubmissionRejectionFact
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { acpPromptErrorDetail } from './acp-prompt-failure'
 import type { AcpAgentError } from '../transport/acp-errors'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
@@ -129,6 +129,7 @@ function acpModelFallback(session: AcpModelCommandSession, bound: AcpOptionWrite
           await applyAcpModelCommand(session, value, bound, throwIfWithdrawn)
         }
       : undefined,
+    throwIfWithdrawn,
     /** Checks in the admission step itself, which may wait before committing. */
     admitting: (commit: () => void) => (): void => {
       if (release) {

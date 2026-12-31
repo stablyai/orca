@@ -1,8 +1,12 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type {
   BrowserClientPageRendererIdentity,
   BrowserClientPageRetiredGuest
-} from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+} from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
+
+export type BrowserClientPageMountOptions = {
+  restoresHistory?: boolean
+}
 
 export type BrowserClientPageRenderer = {
   rendererWebContentsId: number
@@ -10,7 +14,7 @@ export type BrowserClientPageRenderer = {
   mountPage(
     page: Readonly<BrowserClientPageRendererIdentity>,
     signal: AbortSignal,
-    metadataRevision?: number
+    options?: BrowserClientPageMountOptions
   ): Promise<{ webContentsId: number }>
   rekeyPage?(
     previous: Readonly<BrowserClientPageRendererIdentity>,

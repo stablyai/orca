@@ -2,6 +2,8 @@ import { Buffer } from 'node:buffer'
 import type { IncomingHttpHeaders } from 'node:http'
 
 import type { AgentHookSource } from './transport/agent-hook-relay'
+import type { AgentHookEventPayload } from './listener-event'
+import { normalizeAgentStatusPayload } from '../agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '../workspace-layout/stable-pane-id'
 import { MAX_PANE_KEY_LEN, warnOnHookEnvOrVersionMismatch } from './listener-limits'
 import type { HookListenerState } from './listener-state'
@@ -46,6 +48,45 @@ export function isUserEndedSessionEnd(
     reason !== undefined &&
     CLAUDE_USER_END_SESSION_END_REASONS.has(reason)
   )
+}
+
+/** Builds a process-exit SessionEnd event from the normalized envelope and fallback payload. */
+export function buildProcessExitSessionEndEvent(args: {
+  eventName: unknown
+  hookPayload: Record<string, unknown>
+  paneKey: string
+  source: AgentHookSource
+  agentType?: string
+  launchToken?: string
+  tabId?: string
+  worktreeId?: string
+  providerSession?: AgentHookEventPayload['providerSession']
+  agentPresence: NonNullable<AgentHookEventPayload['agentPresence']>
+  previousPayload?: AgentHookEventPayload['payload']
+}): AgentHookEventPayload | null {
+  const payload =
+    args.previousPayload ??
+    normalizeAgentStatusPayload({
+      state: 'done',
+      prompt: '',
+      agentType: args.agentType ?? args.source
+    })
+  if (!payload) {
+    return null
+  }
+  return {
+    paneKey: args.paneKey,
+    source: args.source,
+    launchToken: args.launchToken,
+    tabId: args.tabId,
+    worktreeId: args.worktreeId,
+    connectionId: null,
+    providerSession: args.providerSession,
+    hookEventName: 'SessionEnd',
+    agentPresence: { ...args.agentPresence, ended: true as const },
+    endedByUser: isUserEndedSessionEnd(args.eventName, args.hookPayload) || undefined,
+    payload
+  }
 }
 
 function readHookHeader(headers: IncomingHttpHeaders, name: string): string | undefined {
@@ -178,7 +219,8 @@ export function parseHookEnvelope(
   source: AgentHookSource,
   body: unknown,
   expectedEnv: string,
-  isReplay = false
+  isReplay = false,
+  agentTypeOverride?: string
 ): ParsedHookEnvelope | null {
   if (typeof body !== 'object' || body === null) {
     return null
@@ -209,6 +251,7 @@ export function parseHookEnvelope(
   // own turns; Orca's OpenCode plugin already reports those. Claude session ids are UUIDs (#26189).
   if (
     source === 'claude' &&
+    !agentTypeOverride &&
     'session_id' in hookPayload &&
     typeof hookPayload.session_id === 'string' &&
     hookPayload.session_id.startsWith('ses_')

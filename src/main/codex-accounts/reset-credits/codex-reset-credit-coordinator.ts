@@ -5,14 +5,17 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../shared/agent-accounts/managed-account-types'
 import {
-  buildCodexResetCreditExpectedScope,
-  type CodexResetCreditExpectedScope
+  buildCodexResetOfferRevision,
+  type CodexResetCreditExpectedScope,
+  type ShownCodexResetOffer
 } from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
-  CodexRateLimitResetResult,
   RateLimitState,
-  RateLimitRuntimeTarget
+  RateLimitRuntimeTarget,
+  ShownCodexResetResult
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { nextManagedSwitchState } from '../../providers/accounts/automatic-switch-source-recording'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexRuntimeHomeService } from '../runtime-home-service'
@@ -53,7 +56,7 @@ export class CodexResetCreditCoordinator {
   private readonly ledger: CodexResetCreditLedger
 
   constructor(private readonly dependencies: CodexResetCreditCoordinatorDependencies) {
-    this.ledger = new CodexResetCreditLedger(dependencies.store)
+    this.ledger = new CodexResetCreditLedger(dependencies.store.parts.codexResetCredits)
   }
 
   consume(
@@ -80,75 +83,74 @@ export class CodexResetCreditCoordinator {
     if (attemptKey === idempotencyKey && existing.scopeKey !== resetScopeKey(expectedScope)) {
       return Promise.reject(new Error('That idempotency key belongs to a different reset scope.'))
     }
+    // Preserve the recorded offer and spend key, but answer each caller with its target spelling.
+    const replayScope = { ...existing.expectedScope, target: expectedScope.target }
     if (existing.state === 'settled' && existing.settledOutcome) {
       const outcome = existing.settledOutcome
       return this.dependencies.serializeMutation(async () => {
-        const { rateLimits } = await this.validateScope(existing.expectedScope, {
+        const { rateLimits } = await this.validateScope(replayScope, {
           kind: 'settledReplay'
         })
         return {
           outcome,
-          scope: existing.expectedScope,
+          scope: replayScope,
           codex: await this.dependencies.getSnapshot(),
           rateLimits
         }
       })
     }
     if (existing.promise) {
-      return existing.promise as Promise<CodexResetCreditConsumeResult>
+      const pending = existing.promise as Promise<CodexResetCreditConsumeResult>
+      return pending.then((result) => ({
+        ...result,
+        scope: replayScope,
+        rateLimits:
+          'outcome' in result
+            ? { ...result.rateLimits, codexTarget: replayScope.target }
+            : result.rateLimits
+      }))
     }
-    // Keep the original key and scope so the provider sees one operation.
-    return this.startAttempt(attemptKey, existing.expectedScope, existing)
+    return this.startAttempt(attemptKey, replayScope, existing)
   }
 
-  async consumeCurrent(): Promise<CodexRateLimitResetResult> {
+  /** Spends a reset for this desktop's own window, only while the offer it shows is current. */
+  async consumeShown(shown: ShownCodexResetOffer | null): Promise<ShownCodexResetResult> {
     if (this.ledger.error) {
       throw this.ledger.error
     }
-    const initialRateLimits = await this.dependencies.rateLimits.getState()
-    const initialTarget = { ...initialRateLimits.codexTarget }
-    const initialSettings = this.dependencies.store.getSettings()
-    const selectedAccountId = getSelectedCodexAccountIdForTarget(initialSettings, initialTarget)
-    if (selectedAccountId) {
-      const account = initialSettings.codexManagedAccounts.find(
-        (candidate) => candidate.id === selectedAccountId
-      )
-      const pendingAttempt = account
-        ? this.ledger.getPendingForAccount(initialTarget, account)
-        : null
-      const expectedScope =
-        pendingAttempt?.expectedScope ??
-        (account
-          ? buildCodexResetCreditExpectedScope({
-              target: initialTarget,
-              account: this.dependencies.toSummary(account),
-              limits: initialRateLimits.codex
-            })
-          : null)
-      if (!expectedScope) {
-        throw new Error('The managed Codex reset-credit offer is no longer available.')
-      }
+    if (!shown) {
+      return { outcome: null, state: await this.dependencies.rateLimits.getState() }
+    }
+    if (shown.accountId !== null) {
       // consume owns the mutation queue; entering it here first would deadlock.
-      const result = await this.consume(
-        pendingAttempt?.idempotencyKey ?? randomUUID(),
-        expectedScope
-      )
-      if ('status' in result) {
-        throw new Error('The Codex account or reset offer changed before reset.')
+      try {
+        const result = await this.consume(randomUUID(), shown)
+        return { outcome: 'status' in result ? null : result.outcome, state: result.rateLimits }
+      } catch (error) {
+        // An attempt with an unknown outcome must stay an error, so the window keeps offering Retry.
+        if (
+          error instanceof CodexResetCreditScopeRejection &&
+          !this.ledger.getUnresolvedKey(resetAccountScopeKey(shown))
+        ) {
+          return { outcome: null, state: error.rateLimits }
+        }
+        throw error
       }
-      return { outcome: result.outcome, state: result.rateLimits }
     }
 
     return this.dependencies.serializeMutation(async () => {
       if (this.ledger.error) {
         throw this.ledger.error
       }
-      const target = (await this.dependencies.rateLimits.getState()).codexTarget
-      if (!sameTarget(target, initialTarget)) {
-        throw new Error('The active Codex rate-limit target changed before reset.')
-      }
-      if (getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings(), target)) {
-        throw new Error('The selected Codex account changed before reset.')
+      const state = await this.dependencies.rateLimits.getState()
+      const target = state.codexTarget
+      if (
+        !sameTarget(target, shown.target) ||
+        getSelectedCodexAccountIdForTarget(this.dependencies.store.getSettings(), target) ||
+        !state.codex ||
+        buildCodexResetOfferRevision(state.codex) !== shown.offerRevision
+      ) {
+        return { outcome: null, state }
       }
       if (this.ledger.hasPendingForTarget(target)) {
         throw new Error('A previous reset attempt for this target still has an unknown outcome.')
@@ -207,7 +209,7 @@ export class CodexResetCreditCoordinator {
         const { outcome, state } =
           await this.dependencies.rateLimits.consumeCodexRateLimitResetCredit({
             idempotencyKey,
-            target: expectedScope.target,
+            target: validation.rateLimits.codexTarget,
             codexHomePath: validation.managedHomePath
           })
         // Capture selection and usage before releasing the queue to the next account mutation.
@@ -218,6 +220,19 @@ export class CodexResetCreditCoordinator {
           rateLimits: state
         }
         await this.ledger.markSettled(idempotencyKey, attempt, outcome)
+        if (outcome === 'reset' && expectedScope.target.runtime === 'host') {
+          const { store } = this.dependencies
+          const settings = store.getSettings()
+          const marks = codec.indexProviderCooldowns('codex', settings.accountCooldowns?.codex)
+          const payer = codec.cooldownPayerMapKey({ kind: 'managed', id: expectedScope.accountId })
+          const keys = marks.get(payer)?.map((m) => m.key)
+          if (keys?.length) {
+            const empty = codec.emptyCooldownUpdates()
+            store.updateSettings(
+              nextManagedSwitchState(settings, 'codex', empty, [], Date.now(), keys, true)
+            )
+          }
+        }
         return result
       }
     )

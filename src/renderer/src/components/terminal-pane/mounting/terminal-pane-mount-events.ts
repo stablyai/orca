@@ -10,7 +10,7 @@ import { consumePendingWebRuntimeSplitMirrorTelemetry } from '@/runtime/hosted-t
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { splitPaneWithOneShotStartup } from '../layout/split/pane-split-startup'
 import { recordCreatedTerminalPaneSplit } from '../layout/split/terminal-pane-split-completion'
 import { applyTerminalPaneCloseRequest } from '../layout/close/terminal-pane-lifecycle-close'
@@ -37,12 +37,11 @@ export function installTerminalPaneMountEvents(args: {
   deps: {
     tabId: string
     worktreeId: string
-    isActive: boolean
     managerRef: React.RefObject<PaneManager | null>
     showPaneTitle: (paneId: number, title: string | null) => void
     persistLayoutSnapshot: () => void
     syncCanExpandState: () => void
-    queueResizeAll: (focusActive: boolean) => void
+    queueResizeAll: () => void
     detachPaneToNewTab?: DetachTerminalPaneToNewTab
   }
   ptyDeps: PtyConnectionDeps
@@ -82,6 +81,7 @@ export function installTerminalPaneMountEvents(args: {
         return
       }
       const splitOptions = {
+        equalize: detail.equalize,
         ...(detail.newLeafId ? { leafId: detail.newLeafId } : {}),
         ...(detail.ptyId ? { ptyId: detail.ptyId } : {}),
         ...(detail.activate === false ? { activate: false } : {})
@@ -102,6 +102,7 @@ export function installTerminalPaneMountEvents(args: {
       recordCreatedTerminalPaneSplit(createdPane, {
         source: detail.telemetrySource ?? 'command',
         direction: detail.direction,
+        equalize: detail.equalize,
         telemetrySuppressed
       })
     }
@@ -137,7 +138,7 @@ export function installTerminalPaneMountEvents(args: {
     }
     scheduleRuntimeGraphSync()
     deps.syncCanExpandState()
-    deps.queueResizeAll(deps.isActive)
+    deps.queueResizeAll()
     deps.persistLayoutSnapshot()
   })
 

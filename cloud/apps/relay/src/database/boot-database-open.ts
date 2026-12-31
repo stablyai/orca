@@ -1,4 +1,5 @@
-import { openRelayDatabase, type RelayDatabase, type RelayDatabaseOpenInput } from './database.js'
+import type { RelayDatabase } from './database.js'
+import { openRelayDatabase, type RelayDatabaseOpenInput } from './open-relay-database.js'
 import { retryTransientDatabaseStartup } from './database-startup-retry.js'
 import {
   isPostgresPoolConnectFailure,
@@ -33,32 +34,26 @@ export async function openRelayDatabaseAtBoot(
   input: RelayDatabaseOpenInput,
   open: (input: RelayDatabaseOpenInput) => Promise<RelayDatabase> = openRelayDatabase
 ): Promise<RelayDatabase> {
-  return await retryTransientDatabaseStartup(
-    async () => await open(input),
-    BOOT_OPEN_RETRY,
-    {
-      onRetry: ({ attempt, delayMs, error }) =>
-        console.warn(
-          JSON.stringify({
-            event: 'orca_relay_boot_database_retry',
-            attempt,
-            delayMs,
-            ...bootDatabaseErrorFields(error)
-          })
-        ),
-      onRecovered: ({ attempts }) =>
-        console.warn(
-          JSON.stringify({ event: 'orca_relay_boot_database_recovered', attempts })
-        ),
-      onGaveUp: ({ attempts, error, retryable }) =>
-        console.warn(
-          JSON.stringify({
-            event: 'orca_relay_boot_database_failed',
-            attempts,
-            retryable,
-            ...bootDatabaseErrorFields(error)
-          })
-        )
-    }
-  )
+  return await retryTransientDatabaseStartup(async () => await open(input), BOOT_OPEN_RETRY, {
+    onRetry: ({ attempt, delayMs, error }) =>
+      console.warn(
+        JSON.stringify({
+          event: 'orca_relay_boot_database_retry',
+          attempt,
+          delayMs,
+          ...bootDatabaseErrorFields(error)
+        })
+      ),
+    onRecovered: ({ attempts }) =>
+      console.warn(JSON.stringify({ event: 'orca_relay_boot_database_recovered', attempts })),
+    onGaveUp: ({ attempts, error, retryable }) =>
+      console.warn(
+        JSON.stringify({
+          event: 'orca_relay_boot_database_failed',
+          attempts,
+          retryable,
+          ...bootDatabaseErrorFields(error)
+        })
+      )
+  })
 }

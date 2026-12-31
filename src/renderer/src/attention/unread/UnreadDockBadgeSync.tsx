@@ -1,5 +1,6 @@
 import { useEffect, useMemo, type ReactElement } from 'react'
 import { createUnreadBadgeCountSelector } from '@/attention/unread/unread-badge-count-selector'
+import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFloatingWorkspaceHasUnread } from '@/store/workspaces/floating/floating-workspace-unread-selector'
@@ -21,7 +22,10 @@ function ActiveUnreadDockBadgeSync({
 }): null {
   const selectUnreadBadgeCount = useMemo(() => createUnreadBadgeCountSelector(), [])
   // Why capped here: past 99+ the Dock cannot show a change, so this component need not rerender for one.
-  const unreadWorkspaceCount = useAppStore((s) => Math.min(100, selectUnreadBadgeCount(s)))
+  const relayedWslCopies = useRelayedWslCopies()
+  const unreadWorkspaceCount = useAppStore((s) =>
+    Math.min(100, selectUnreadBadgeCount(s, relayedWslCopies))
+  )
   // Why: the floating terminal has no workspace flag, so it counts exactly while its launcher shows the dot.
   // Skipped while the panel is open or the count is capped, where it cannot change the label.
   const floatingTerminalHasUnread = useAppStore(

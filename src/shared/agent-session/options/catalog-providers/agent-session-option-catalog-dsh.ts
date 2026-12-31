@@ -1,7 +1,7 @@
 import type { AgentSessionOptionCatalog } from './agent-session-option-catalog-types'
 
 // DSH ACP advertises model-specific reasoning_effort options; '' maps to 'default' in DSH_ACP_DIALECT.
-export const DSH_EFFORT_LEVELS: readonly string[] = [
+const DSH_EFFORT_LEVELS: readonly string[] = [
   'default',
   'none',
   'off',

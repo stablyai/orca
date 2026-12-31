@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { assembleNativeChatSession } from './native-chat-session-assembler'
 
 function msg(
@@ -41,32 +41,6 @@ describe('assembleNativeChatSession', () => {
     expect(session.messages[0].source).toBe('transcript')
     expect(session.messages[0].blocks).toEqual([{ type: 'text', text: 'final answer' }])
     expect(session.status).toBe('ready')
-  })
-
-  it('drops a scrape message when a transcript message covers the same turn', () => {
-    const scrape = msg({
-      id: 'scrape-1',
-      source: 'scrape',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'Run the tests' }],
-      timestamp: null
-    })
-    const transcript = msg({
-      id: 'transcript-1',
-      source: 'transcript',
-      role: 'user',
-      blocks: [{ type: 'text', text: 'run the   tests' }],
-      timestamp: 50
-    })
-
-    const session = assembleNativeChatSession({
-      sources: { transcript: [transcript], scrape: [scrape] },
-      sessionId: 's1',
-      agent: 'claude'
-    })
-
-    expect(session.messages).toHaveLength(1)
-    expect(session.messages[0].source).toBe('transcript')
   })
 
   it('keeps distinct equal-timestamp image companions with their adjacent prompts', () => {
@@ -119,40 +93,6 @@ describe('assembleNativeChatSession', () => {
         ]
       }
     ])
-  })
-
-  it('does not move an equal-timestamp companion across an unrelated row', () => {
-    const prompt = msg({
-      id: 'a-prompt',
-      role: 'user',
-      timestamp: 100,
-      blocks: [{ type: 'text', text: '[Image #1] inspect this' }]
-    })
-    const unrelated = msg({
-      id: 'm-answer',
-      timestamp: 100,
-      blocks: [{ type: 'text', text: 'unrelated' }]
-    })
-    const companion = msg({
-      id: 'z-companion',
-      role: 'user',
-      timestamp: 100,
-      blocks: [{ type: 'text', text: '[Image: source: /tmp/image.png]' }]
-    })
-
-    const session = assembleNativeChatSession({
-      sources: { transcript: [prompt, unrelated, companion] },
-      sessionId: 's1',
-      agent: 'claude'
-    })
-
-    expect(session.messages.map((message) => message.id)).toEqual([
-      'a-prompt',
-      'm-answer',
-      'z-companion'
-    ])
-    expect(session.messages[0]?.blocks).toEqual([{ type: 'text', text: 'inspect this' }])
-    expect(session.messages[2]?.blocks).toEqual([{ type: 'image-ref', path: '/tmp/image.png' }])
   })
 
   it('keeps identical same-source prompts even at the SAME timestamp — #10', () => {

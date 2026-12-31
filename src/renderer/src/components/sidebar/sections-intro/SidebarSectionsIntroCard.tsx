@@ -1,5 +1,6 @@
 import { useLayoutEffect, useState } from 'react'
 import { ArrowRight, Sparkles, type LucideIcon } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { NoticeCloseButton } from '@/components/ui/notice-close-button'
@@ -13,6 +14,7 @@ export type SidebarSectionsIntroRow = {
   id: string
   icon: LucideIcon
   label: string
+  badge?: string
   checked: boolean
   disabled: boolean
   onChange: (checked: boolean) => void
@@ -86,6 +88,7 @@ export function SidebarSectionsIntroCard({
   stage,
   saving = false,
   rows,
+  threadsOffered,
   onPreview,
   onDismiss,
   onKeep,
@@ -94,6 +97,7 @@ export function SidebarSectionsIntroCard({
   saving?: boolean
   stage: 'intro' | 'preview'
   rows: SidebarSectionsIntroRow[]
+  threadsOffered?: boolean
   onPreview: () => void
   onDismiss: () => void
   onKeep: () => void
@@ -101,6 +105,7 @@ export function SidebarSectionsIntroCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const intro = stage === 'intro'
+  const showThreads = threadsOffered ?? rows.some((row) => row.id === 'threads')
   const left = usePreviewLeft(!intro)
   const notNow = t('settings.sidebarSections.intro.notNow', 'Not now')
   return (
@@ -147,10 +152,15 @@ export function SidebarSectionsIntroCard({
           </h2>
           <p className="mt-1.5 text-[13px] leading-relaxed text-(--notice-description)">
             {intro
-              ? t(
-                  'settings.sidebarSections.intro.body',
-                  'Show only the sections you use: Projects, Bots, or the new Threads view.'
-                )
+              ? showThreads
+                ? t(
+                    'settings.sidebarSections.intro.body',
+                    'Show only the sections you use. Try the new Threads view.'
+                  )
+                : t(
+                    'settings.sidebarSections.intro.bodyWithoutThreads',
+                    'Show only the sections you use.'
+                  )
               : t(
                   'settings.sidebarSections.intro.previewBody',
                   'The sidebar updates as you switch. Go back to undo your changes.'
@@ -162,10 +172,13 @@ export function SidebarSectionsIntroCard({
                 <label
                   key={row.id}
                   htmlFor={`${HEADING_ID}-${row.id}`}
-                  className="flex h-9 items-center gap-2.5 text-[13px]"
+                  className="flex min-h-9 items-center gap-2.5 py-1 text-[13px]"
                 >
                   <row.icon className="size-4 shrink-0 text-muted-foreground" />
-                  <span className="min-w-0 truncate">{row.label}</span>
+                  <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="min-w-0 truncate">{row.label}</span>
+                    {row.badge ? <Badge variant="warning">{row.badge}</Badge> : null}
+                  </span>
                   <Switch
                     id={`${HEADING_ID}-${row.id}`}
                     className="ml-auto"

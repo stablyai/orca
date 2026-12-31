@@ -12,6 +12,7 @@ import type {
   OrcadManagedRuntimeStatus
 } from '../orcad-lifecycle/orcad-managed-runtime'
 import type { UpdateCheckOptions } from '../../updater/update-status-types'
+import { errorMessage } from '../../errors/error-message'
 
 export type RemoteServerUpdatePhase =
   | 'checking'
@@ -44,13 +45,16 @@ export type RemoteServerUpdateEntry = {
   managedOverSsh?: boolean
   /** True when the paired host reported Linux with no Electron desktop window (headless orcad). */
   isLinuxOrcad?: boolean
+  serverTooOld?: boolean
   /** This app's version when it was compared; read through getRemoteServerNewerThanClientVersion. */
   clientVersion?: string | null
   /** The restart the host accepted, so a client can wait for it again. */
   install?: RemoteServerUpdateInstallResult
   /** True when a stale-runtime refusal requires a fresh check before retrying download. */
   needsRecheck?: boolean
-  /** Held for running terminals; only this row's Update anyway sends it, never Update all. */
+  /** The SSH check failed, so an update was never offered; a run must check again first. */
+  managedCheckFailed?: true
+  /** Only this row's Update anyway confirms a handoff warning, never Update all. */
   updateAnyway?: OrcadManagedPastLiveTerminals
 }
 
@@ -97,8 +101,7 @@ export type RemoteServerUpdateTransport = {
 export const describeRemoteServerUpdateError = (
   transport: Pick<RemoteServerUpdateTransport, 'describeError'>,
   error: unknown
-): string =>
-  transport.describeError?.(error) ?? (error instanceof Error ? error.message : String(error))
+): string => transport.describeError?.(error) ?? errorMessage(error)
 
 export type RemoteServerUpdateTiming = {
   operationTimeoutMs: number

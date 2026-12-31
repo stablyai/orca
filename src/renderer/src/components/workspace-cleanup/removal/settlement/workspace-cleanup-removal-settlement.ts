@@ -1,16 +1,31 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupRemoveResult
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import { translate } from '@/i18n/i18n'
-import { getWorkspaceCleanupCandidateHostId } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type WorkspaceCleanupRemovalSettlement =
+export type RemovedRows = Pick<
+  WorkspaceCleanupRemoveResult,
+  'removedIds' | 'removedIdentities' | 'removalGuards'
+>
+
+export function appendRemovedRows(batch: RemovedRows, rows: RemovedRows): void {
+  batch.removedIds.push(...rows.removedIds)
+  batch.removedIdentities.push(...(rows.removedIdentities ?? []))
+  rows.removalGuards?.forEach((current, identity) => {
+    batch.removalGuards ??= new Map()
+    batch.removalGuards.set(identity, current)
+  })
+}
+
+type WorkspaceCleanupRemovalSettlement =
   | { status: 'fulfilled'; result: WorkspaceCleanupRemoveResult }
   | { status: 'rejected'; error: unknown }
 
-export type WorkspaceCleanupRemovalWaitResult =
+type WorkspaceCleanupRemovalWaitResult =
   | WorkspaceCleanupRemovalSettlement
   | { status: 'unresolved'; settlement: Promise<WorkspaceCleanupRemovalSettlement> }
 
@@ -125,7 +140,7 @@ export function createWorkspaceCleanupErrorFailure(
   candidate: WorkspaceCleanupLateSettlementCandidate & { branch?: string },
   error: unknown
 ): WorkspaceCleanupFailure {
-  const errorText = error instanceof Error ? error.message : String(error)
+  const errorText = errorMessage(error)
   return {
     worktreeId: candidate.worktreeId,
     executionHostId: getWorkspaceCleanupCandidateHostId(candidate),

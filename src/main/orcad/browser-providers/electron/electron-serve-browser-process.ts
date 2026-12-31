@@ -1,16 +1,19 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { browserRuntimeMethodName } from '../../../runtime/browser/commands/browser-runtime-method-name'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
 import type { RuntimeBrowserCommands } from '../../../runtime/browser/commands/browser-commands'
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import { BROWSER_UNAVAILABLE_ERROR_CODE } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { notifyRuntimeBrowserEngineTabsChanged } from '../../../runtime/browser/installation/runtime-browser-engine-tab-events'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import { BROWSER_UNAVAILABLE_ERROR_CODE } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { BROWSER_SCREENCAST_LOCAL_STREAM_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { spawnProcess } from '@orca/process-host'
-import { isProcessAlive } from '../../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import { isProcessAlive } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { sendOrcadSidecarRequest } from '../orcad-sidecar-runtime-client'
-import { browserWaitRequestTimeoutMs } from '../../../../shared/browser/automation/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
 import { launchElectronSidecarRuntime } from './electron-sidecar-launch'
 import {
   launchOnElectronSidecarProfile,
@@ -22,11 +25,7 @@ import {
   ElectronSidecarTabRegistry,
   type ElectronSidecarPage
 } from './electron-sidecar-tab-registry'
-import {
-  SidecarBrowserCloseResult,
-  SidecarBrowserPageResult,
-  SidecarBrowserTabListResult
-} from './electron-sidecar-tab-schemas'
+import { SidecarBrowserCloseResult } from './electron-sidecar-tab-schemas'
 import {
   createSidecarSessionTabsReader,
   invokeElectronSidecarScreencast,
@@ -42,20 +41,27 @@ import {
 import {
   assertSidecarExpectUrlSupported,
   buildSidecarRequestParams,
-  electronSidecarRuntimeMethodName,
+  reconcileSidecarTabList,
+  recordSidecarClonedTab,
   recordSidecarSwitchedTab,
   resolveSidecarRequestTarget,
   rewriteSidecarExpectUrlError
 } from './electron-sidecar-method-routing'
 import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
-type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
+type SidecarRequest = <Method extends TypedReplyMethod>(
+  method: Method,
+  params: RpcSendParams<Method>
+) => Promise<RpcResultByMethod[Method]>
 const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
 
 export class ElectronServeBrowserProcess {
   private child: ReturnType<typeof spawnProcess> | null = null
   private metadata: RuntimeMetadata | null = null
-  private readonly tabs = new ElectronSidecarTabRegistry()
+  private readonly tabs = new ElectronSidecarTabRegistry(notifyRuntimeBrowserEngineTabsChanged)
   private readonly hosts = new Set<RuntimeBrowserCommandHost>()
   private sidecarCapabilities: readonly string[] = []
   private sidecarProfile: ElectronSidecarProfile | null = null
@@ -92,6 +98,11 @@ export class ElectronServeBrowserProcess {
     })
     this.sidecarCapabilities = launched.capabilities
     this.metadata = launched.metadata
+    launched.child.once('exit', () => {
+      if (this.child === launched.child && !this.isAvailable()) {
+        notifyRuntimeBrowserEngineTabsChanged()
+      }
+    })
   }
 
   createCommands(host: RuntimeBrowserCommandHost): RuntimeBrowserCommands {
@@ -110,7 +121,9 @@ export class ElectronServeBrowserProcess {
     const kept = !persistent || this.sidecarProfile?.persistent === true
     const { metadata } = this
     return metadata && kept && this.isAvailable() && this.sidecarCapabilities.includes(capability)
-      ? (method, params) => this.request(metadata, method, params)
+      ? <Method extends TypedReplyMethod>(method: Method, params: RpcSendParams<Method>) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a sidecar that advertises the capability answers with that method's own reply.
+          this.request(metadata, method, params) as Promise<RpcResultByMethod[Method]>
       : null
   }
 
@@ -206,10 +219,10 @@ export class ElectronServeBrowserProcess {
       typeof original.worktree === 'string'
         ? (await host.resolveBrowserWorkspace(original.worktree)).id
         : undefined
-    const params = buildSidecarRequestParams(original)
+    const params = buildSidecarRequestParams(method, original)
     const requestedPageId = typeof original.page === 'string' ? original.page : undefined
     const requestedIndex = typeof original.index === 'number' ? original.index : undefined
-    let rpcMethod = electronSidecarRuntimeMethodName(method)
+    let rpcMethod = browserRuntimeMethodName(method)
     // An older sidecar would drop `sites` and import every site; its own method makes it refuse.
     if (method === 'browserProfileImportFromBrowser' && Array.isArray(original.sites)) {
       rpcMethod = 'browser.profileImportSitesFromBrowser'
@@ -283,22 +296,32 @@ export class ElectronServeBrowserProcess {
       })
     }
     const result = await send()
+    // The sidecar's session registry notifies its own process, not desktops paired with orcad.
+    if (this.metadata === metadata) {
+      if (method === 'browserProfileSetDefault') {
+        host.notifyBrowserProfilesChanged?.({ defaultProfileSet: true })
+      } else if (
+        method === 'browserProfileDelete' &&
+        isPlainRecord(result) &&
+        result.deleted === true &&
+        typeof original.profileId === 'string'
+      ) {
+        host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      }
+    }
     if (method === 'browserTabList') {
-      const listed = SidecarBrowserTabListResult.parse(result)
-      const tabs = this.tabs.reconcileTabs(listed.tabs, worktreeId, {
-        onRemoved: (removed) => this.retirePage(host, removed),
-        onChangedWorktree: (id) =>
-          this.canStream() && host.notifyHeadlessBrowserSessionTabsChanged?.(id)
-      })
-      return { ...listed, tabs }
+      return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>
+        this.retirePage(host, p)
+      )
     }
     if (method === 'browserTabSwitch') {
+      const focus = typeof original.focus === 'boolean' ? original.focus : undefined
       return recordSidecarSwitchedTab(
         host,
         this.tabs,
-        SidecarBrowserPageResult.parse(result),
+        result,
         requestedIndex,
-        typeof original.focus === 'boolean' ? original.focus : undefined,
+        focus,
         this.canStream()
       )
     }
@@ -313,16 +336,14 @@ export class ElectronServeBrowserProcess {
       return closed
     }
     if (method === 'browserTabProfileClone') {
-      const cloned = SidecarBrowserPageResult.parse(result)
-      const page = this.tabs.register(cloned.browserPageId, undefined, targetPage?.worktreeId, {
-        ...(targetPage ? { url: targetPage.url, title: targetPage.title } : {}),
-        profileId:
-          typeof original.profileId === 'string' ? original.profileId : targetPage?.profileId
-      })
-      if (page.worktreeId && this.canStream()) {
-        host.notifyHeadlessBrowserSessionTabsChanged?.(page.worktreeId)
-      }
-      return this.tabs.rewriteResult(result)
+      return recordSidecarClonedTab(
+        host,
+        this.tabs,
+        result,
+        targetPage,
+        original.profileId,
+        this.canStream()
+      )
     }
     const out = this.tabs.rewriteResult(result)
     return syncSidecarTabMetadata(host, this.tabs, targetPage, out, this.canStream(), worktreeId)

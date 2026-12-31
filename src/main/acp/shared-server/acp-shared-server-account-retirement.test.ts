@@ -8,7 +8,7 @@ import {
   onAgySharedServersRetire,
   resetAgyDirectLoginRevisionForTesting,
   retireAgySharedServers
-} from '../../antigravity/agy-direct-login-revision'
+} from '../../antigravity/login/agy-direct-login-revision'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import { ACP_PROTOCOL_VERSION } from '../generated/acp-protocol.generated'

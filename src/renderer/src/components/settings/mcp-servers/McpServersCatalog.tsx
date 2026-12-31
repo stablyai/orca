@@ -15,13 +15,13 @@ import { ManageButton } from '@/components/bots/apps/BotAppsRows'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { matchesAppQuery } from '@/components/bots/apps/bot-app-catalog'
 import type { AppsView } from '@/components/bots/apps/BotAppsChips'
-import { botMcpAppLine } from '../../../../../shared/bots/bot-app-lines'
-import { botMcpAppUrlPlace } from '../../../../../shared/bots/bot-mcp-apps'
+import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
+import { botMcpAppUrlPlace } from '#shared/bots/connectors/bot-mcp-apps'
 import {
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogCategory,
   type McpServerCatalogEntry
-} from '../../../../../shared/mcp-servers/mcp-server-catalog'
+} from '#shared/mcp-servers/mcp-server-catalog'
 import type { McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
 import { mcpServerLine, mcpServerTitle } from './mcp-server-words'
 
@@ -55,7 +55,7 @@ export function mcpCategoryName(category: McpServerCatalogCategory, t: Translate
 }
 
 /** The host's server an entry is on as, by its name, its address, or a filled URL template. */
-export function mcpCatalogServer(
+function mcpCatalogServer(
   entry: McpServerCatalogEntry,
   servers: readonly McpServerView[]
 ): McpServerView | undefined {

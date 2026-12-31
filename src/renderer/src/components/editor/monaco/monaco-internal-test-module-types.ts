@@ -49,3 +49,25 @@ declare module 'monaco-editor/esm/vs/editor/common/core/wordHelper.js' {
     textOffset: number
   ): { word: string } | null
 }
+
+declare module 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchCompile.js' {
+  export function compile(languageId: string, language: unknown): unknown
+}
+
+declare module 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchLexer.js' {
+  export class MonarchTokenizer {
+    constructor(
+      languageService: unknown,
+      themeService: unknown,
+      languageId: string,
+      lexer: unknown,
+      configurationService: unknown
+    )
+    getInitialState(): unknown
+    tokenize(
+      line: string,
+      hasEOL: boolean,
+      state: unknown
+    ): { tokens: { type: string }[]; endState: unknown }
+  }
+}

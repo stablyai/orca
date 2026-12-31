@@ -1,7 +1,7 @@
 import type { SessionSearchScope } from './session-search-engine-types'
 import { identifierShadowTerms } from '../storage/session-search-identifier-split'
 
-// Match unicode61 token characters; session-search-fts5-contract.test.ts checks against SQLite.
+// Roughly the characters SQLite keeps inside one token: keep in step with TOKENIZER in session-search-schema.ts.
 const INDEX_TOKEN = /[\p{L}\p{N}\p{M}\p{Co}_./+-]+/gu
 const STOP_WORDS = new Set(
   (
@@ -17,6 +17,9 @@ const MAX_TERMS = 64
 const LITERAL_PATTERN =
   /[A-Za-z0-9_]*[a-z][A-Z][A-Za-z0-9_]*|\b[A-Z][A-Z0-9]{2,}(_[A-Z0-9]+)+\b|\b\w{2,}[._]\w{2,}\b|\b[\w.-]+\/[\w/.-]+\b|\b\w+\.(ts|tsx|js|jsx|py|rs|go|json|md|sh|yml|yaml|toml|c|cc|h|java|sql)\b|#\d{3,}|\b[A-Z]{2,6}-\d{2,}\b|[(){};=]|::|->|--\w|\b(Error|Exception|Traceback|error:|warning:)\b/
 const QUOTED = /"[^"]{3,}"|'[^']{3,}'/
+
+// The pieces of a name like MCPServer are common words, whose newer messages would crowd out the name.
+const ACRONYM_NAME = /^[A-Z]{2,}[a-z]{2}[a-z0-9]*$/
 
 export type SessionSearchQueryPlan = {
   literal: boolean
@@ -65,6 +68,9 @@ export function planSessionSearchQuery(
   const terms = [...new Set(body)]
   const extra: string[] = []
   for (const term of terms) {
+    if (ACRONYM_NAME.test(term)) {
+      continue
+    }
     for (const piece of identifierShadowTerms(term, 12)) {
       if (!terms.includes(piece) && !STOP_WORDS.has(piece) && !extra.includes(piece)) {
         extra.push(piece)

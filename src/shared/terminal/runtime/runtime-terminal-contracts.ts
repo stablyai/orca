@@ -46,11 +46,11 @@ export type RuntimeTerminalSummary = {
 export type RuntimeTerminalAttention = {
   /** A paired client or phone is displaying it. Clients too old to report hidden panes never count. */
   shownRemotely: boolean
-  /** Last user input from any client; null if none reached its current process. */
+  /** Last user input from any client, except hover and wheel reports; null if none reached its current process. */
   lastInputAt: number | null
 }
 
-export type RuntimeTerminalVisualTerminalNode = {
+type RuntimeTerminalVisualTerminalNode = {
   type: 'terminal'
   handle: string
   tabId: string
@@ -131,14 +131,14 @@ export type RuntimeTerminalOrphanAdoptionClaim = {
   leafId: string
 }
 
-export type RuntimeTerminalOrphanTopologyTab = {
+type RuntimeTerminalOrphanTopologyTab = {
   tabId: string
   root: TerminalPaneLayoutNode
   activeLeafId: string
   expandedLeafId: string | null
 }
 
-export type RuntimeTerminalOrphanTopologyGroup = {
+type RuntimeTerminalOrphanTopologyGroup = {
   id: string
   activeTabId: string
   tabOrder: string[]
@@ -192,7 +192,7 @@ export type RuntimeWorktreeTerminalCloseResult = {
   ptyStopReason?: string
 }
 
-export type RuntimeTerminalInteractiveWaitSource = 'hook' | 'prompt-text' | 'title'
+type RuntimeTerminalInteractiveWaitSource = 'hook' | 'prompt-text' | 'title'
 
 export type RuntimeTerminalInteractiveWait = {
   source: RuntimeTerminalInteractiveWaitSource
@@ -215,10 +215,13 @@ export type RuntimeTerminalRowMetadata = {
   trailingSpaces: number
 }
 
-export type RuntimeTerminalProjection = {
+export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tailRows'> & {
   lines: string[]
-  draft?: string
-  tailRows?: RuntimeTerminalRowMetadata[]
+  /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
+  composerDraft?: string
+  /** What the composer shows of a draft too tall to show whole, with empty lines for the hidden rows; both
+   *  draft fields are then left out. */
+  composerScrolledPart?: string
 }
 
 export type RuntimeTerminalRead = {
@@ -234,7 +237,9 @@ export type RuntimeTerminalRead = {
   latestCursor?: string
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
-  /** UI-only composer text, excluded from `tail`. */
+  /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted.
+   *  Of a draft too tall to show whole, the visible part with empty lines for the hidden rows, and only
+   *  when the whole is too tall to clear and is not a launch prompt known to be short enough. */
   draft?: string
 }
 

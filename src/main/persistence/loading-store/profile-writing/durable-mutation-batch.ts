@@ -6,16 +6,13 @@ import {
   restorePartitionRefs
 } from './durable-mutation-partition-refs'
 import type { DurableMutationBatchRunner } from './durable-mutation-single'
+import type { PrimaryStateWriteOperationsContext } from './primary-state-write-context'
 import type {
   AdmittedDurableMutation,
-  PrimaryStateWriteOperationsContext,
   QueuedDurableMutationBatch,
   QueuedDurableMutationEntry
-} from './primary-state-write-context'
-import {
-  markNonLayoutSessionWrite,
-  stopAfterFailedPrimaryStateMutation
-} from './primary-state-write-runtime'
+} from './profile-write-queue'
+import { stopAfterFailedPrimaryStateMutation } from './primary-state-write-runtime'
 import { writeToDiskSync } from './primary-state-write-sync'
 
 /** Bound group-commit batches by count and apply time so bursts yield without blocking main. */
@@ -49,12 +46,12 @@ async function commitAppliedChunk(
   runner: DurableMutationBatchRunner
 ): Promise<CommitChunkFailure | null> {
   const { runtime } = context
-  const requiredGeneration = runtime.writeGeneration
+  const requiredGeneration = runtime.changes.generation
   try {
     const captured = runtime.profileStateAuthority?.asynchronous
       ? await runner.writeAsync()
       : writeToDiskSync(context, { expectedGeneration: requiredGeneration })
-    if (!captured || runtime.lastDurableWriteGeneration < requiredGeneration) {
+    if (!captured || runtime.changes.durableGeneration < requiredGeneration) {
       throw new Error('Profile mutation changed while preparing its durable snapshot')
     }
   } catch (error) {
@@ -105,10 +102,9 @@ export async function executeDurableMutationBatch(
   batch: QueuedDurableMutationBatch,
   runner: DurableMutationBatchRunner
 ): Promise<void> {
-  const { runtime } = context
-  if (context.queuedMutationBatch === batch) {
-    context.queuedMutationBatch = undefined
-  }
+  const { runtime, queue } = context
+  const { admission, changes } = runtime
+  queue.closeBatch(batch)
   if (batch.pendingSnapshotFileWork) {
     try {
       await batch.pendingSnapshotFileWork
@@ -124,9 +120,7 @@ export async function executeDurableMutationBatch(
   let firstWriteError: unknown
   while (cursor < batch.entries.length) {
     try {
-      if (runtime.fatalMutationError) {
-        throw runtime.fatalMutationError
-      }
+      admission.assertNoFatalError()
       if (runtime.profileStateAuthority?.asynchronous) {
         runtime.profileStateAuthority.assertWritable()
       }
@@ -148,25 +142,19 @@ export async function executeDurableMutationBatch(
         break
       }
       const entry = batch.entries[cursor]!
-      const beforeRefs = needsWrite ? capturePartitionRefs(runtime) : null
-      const dirtyBefore =
-        needsWrite && runtime.dirtyProfileStateDomains
-          ? new Set(runtime.dirtyProfileStateDomains)
-          : null
-      const generationBefore = runtime.writeGeneration
-      const nonLayoutGenerationBefore = runtime.lastNonLayoutSessionWriteGeneration
+      const before = needsWrite
+        ? { refs: capturePartitionRefs(runtime), changes: changes.point() }
+        : null
       let mutation: AdmittedDurableMutation
       try {
         mutation = entry.admit((callback) =>
           runner.runAdmittedCallback('mutate', callback, (result) => result)
         )
       } catch (error) {
-        if (needsWrite && beforeRefs) {
-          runtime.dirtyProfileStateDomains = dirtyBefore
-          runtime.writeGeneration = generationBefore
-          runtime.lastNonLayoutSessionWriteGeneration = nonLayoutGenerationBefore
-          if (partitionRefsChanged(runtime, beforeRefs)) {
-            runner.runAdmittedCallback('rollback', () => restorePartitionRefs(runtime, beforeRefs))
+        if (before) {
+          changes.rewind(before.changes)
+          if (partitionRefsChanged(runtime, before.refs)) {
+            runner.runAdmittedCallback('rollback', () => restorePartitionRefs(runtime, before.refs))
           }
           // Persist the clean prefix that applied before the throwing entry so those entries are not lost.
           const prefixFailure = await commitAppliedChunk(context, applied, runner).catch(() => null)
@@ -188,9 +176,7 @@ export async function executeDurableMutationBatch(
       chunkEntries++
       const skipPersist =
         mutation.persist === false ||
-        (mutation.persist === 'if-dirty' &&
-          !needsWrite &&
-          runtime.lastDurableWriteGeneration >= runtime.writeGeneration)
+        (mutation.persist === 'if-dirty' && !needsWrite && changes.isDurable)
       if (!needsWrite && skipPersist) {
         mutation.resolve()
         continue
@@ -198,8 +184,7 @@ export async function executeDurableMutationBatch(
       if (mutation.persist !== false) {
         needsWrite = true
         // Advance immediately so later mutations in the same chunk see non-durable state.
-        runtime.writeGeneration++
-        markNonLayoutSessionWrite(runtime, runtime.dirtyProfileStateDomains)
+        changes.recordEditTo(changes.dirtyDomains)
       }
       applied.push({ entry, mutation })
     }

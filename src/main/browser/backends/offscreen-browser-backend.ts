@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { BrowserWindow } from 'electron'
-import '../../../shared/orca-profiles/constants'
-import { mapSettledWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { BrowserBackend, BrowserBackendCreateTab } from '../browser-backend'
 import type { BrowserManager } from '../guest-lifecycle/manager/browser-manager'
 import type { AgentBrowserBridge } from '../agent-browser/agent-browser-bridge'
@@ -29,7 +28,7 @@ import {
   startOffscreenPageLoad,
   type PendingOffscreenCreate
 } from './offscreen-page-window-lifecycle'
-import type { BrowserSessionProfile } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 // orca serve has no renderer for webviews; hidden offscreen BrowserWindows host its pages.
 // Headless Linux requires Xvfb; Electron --headless segfaults.

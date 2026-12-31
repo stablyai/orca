@@ -5,13 +5,13 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { basename, join } from 'node:path'
-import type { Bot } from '../../shared/bot-types'
-import type { GoogleSetupKeyCandidate } from '../../shared/rpc-contract/google-setup-params'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
-import { HostCopyError } from '../../shared/host-copy/host-copy-error'
-import { googleSetupAwaitsKey } from '../../shared/google/google-setup-run'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { botHomeFolder } from '../bots/bot-home'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleSetupKeyCandidate } from '#shared/rpc-contract/google-setup-params'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
+import { googleSetupAwaitsKey } from '#shared/google/google-setup-run'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { botHomeFolder } from '../bots/workspaces/bot-home'
 import { BROWSER_CLIENT_DOWNLOAD_WORKSPACE_DIRECTORY } from '../runtime/browser/downloads/browser-client-download-transfers'
 import { clientDownloadCommits } from '../runtime/browser/downloads/client-download-provenance'
 import { parseGoogleClientFile } from './google-client-file'
@@ -21,7 +21,7 @@ import { googleSetupRuns } from './google-setup-runs'
 
 type SavedKeyCandidate = GoogleSetupKeyCandidate
 
-export type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
+type SavedKeyImport = { found: true } | { found: false; candidates: SavedKeyCandidate[] }
 
 const MAX_CANDIDATES = 10
 
@@ -97,7 +97,8 @@ export async function importGoogleSetupKeySavedHere(
   keyArrived: () => Promise<unknown>,
   pick?: { name: string; id: string }
 ): Promise<SavedKeyImport> {
-  const run = googleSetupRuns().get(bot.id)
+  await googleSetupRuns().load(bot.id)
+  const run = googleSetupRuns().get(bot.id, 'saved')
   const connect = await resolveGoogleConnect()
   if (run?.id !== runId || !googleSetupAwaitsKey(run) || !connect) {
     return { found: false, candidates: [] }
@@ -152,7 +153,11 @@ export async function importGoogleSetupKeySavedHere(
   // Cancelled or started over while reading: nothing is imported, and the file stays.
   const stillWaiting = (): boolean => {
     const now = googleSetupRuns().get(bot.id)
-    return now?.id === run.id && googleSetupAwaitsKey(now)
+    return (
+      now?.id === run.id &&
+      googleSetupAwaitsKey(now) &&
+      (!now.projectId || now.projectId === (parsed.projectId ?? run.projectId))
+    )
   }
   if (!stillWaiting()) {
     await putBack()

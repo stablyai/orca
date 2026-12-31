@@ -1,16 +1,13 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcCompatibleReader } from '../../transport/rpc/rpc-operation-contract'
+import { isRecord } from '#shared/validation/record'
 
-export type MobileRepoBaseRefSummary = {
+type MobileRepoBaseRefSummary = {
   readonly id: string
   readonly worktreeBaseRef: string | null
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 const repoBaseRefSummariesReader: RpcCompatibleReader<
@@ -47,15 +44,26 @@ export const repoBaseRefListRead = bindDeferredRpcOperation(
   })
 )
 
-const defaultBaseRefReader: RpcCompatibleReader<unknown, 'default-base-ref', string | null> = (
-  raw
-) => ({
+export type MobileDefaultBaseRef = {
+  readonly baseRef: string | null
+  // The host's stopped WSL distro kept it from looking, so a null base is unknown rather than none.
+  readonly refused: boolean
+}
+
+const defaultBaseRefReader: RpcCompatibleReader<
+  unknown,
+  'default-base-ref',
+  MobileDefaultBaseRef
+> = (raw) => ({
   compatible: true,
   variant: 'default-base-ref',
-  value:
-    isRecord(raw) && typeof raw.defaultBaseRef === 'string'
-      ? raw.defaultBaseRef.trim() || null
-      : null,
+  value: {
+    baseRef:
+      isRecord(raw) && typeof raw.defaultBaseRef === 'string'
+        ? raw.defaultBaseRef.trim() || null
+        : null,
+    refused: isRecord(raw) && typeof raw.refusedWslDistro === 'string'
+  },
   salvage: { droppedPaths: [], droppedCount: 0 }
 })
 
@@ -70,7 +78,7 @@ export const repoDefaultBaseRefRead = bindDeferredRpcOperation(
 )
 
 // Both search representations are supported; consumers choose refDetails or refs without requiring both.
-export const repoBaseRefSearchSchema = z.looseObject({
+const repoBaseRefSearchSchema = z.looseObject({
   refs: salvagedOptional('refs', salvagingArray(z.string())),
   refDetails: salvagedOptional(
     'refDetails',

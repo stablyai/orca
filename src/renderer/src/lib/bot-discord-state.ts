@@ -1,16 +1,14 @@
 // Each host account's Discord links and servers as Orca Cloud reports them, read on demand and
 // shared by every Discord surface for that host (createConnectorHostState).
 import { useEffect, useState } from 'react'
-import {
-  BOT_DISCORD_OFF,
-  type ConnectorDiscordState
-} from '../../../shared/connector-bot-discord-contract'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { BOT_DISCORD_OFF, type ConnectorDiscordState } from '#shared/connector-bot-discord-contract'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { botDiscordServers } from '#shared/bot-types'
+import { botsExpect } from './bot-catalog-snapshot'
 import { botDiscordCalls } from './bot-connector-host-calls'
 import { connectorReturnUrl } from './browser-return-watch'
 import {
-  type AwaitConnectorOptions,
   type ConnectorAwait,
   type ConnectorWait,
   createConnectorHostState
@@ -26,8 +24,6 @@ export type BotDiscordView =
 
 export type DiscordAwait = ConnectorAwait
 export type DiscordWait = ConnectorWait
-export type AwaitDiscordOptions = AwaitConnectorOptions
-
 let lastCallbackOriginUrl: string | null = null
 
 /** Extracts the connector callback URL from a Discord authorize URL so browser returns refresh faster. */
@@ -70,6 +66,28 @@ function linkShape(current: BotDiscordView): string | null {
 const discord = createConnectorHostState<BotDiscordView>({
   loading: { status: 'loading' },
   ask: askDiscord,
+  connector: 'discord',
+  // Done once linked, with Orca in every server a bot answers in.
+  setupOf: (view, hostId) => {
+    if (view.status !== 'ready') {
+      return view.status === 'off' ? 'done' : 'unfinished'
+    }
+    const { accounts, guilds } = view.discord
+    const joined = new Set(guilds.map(({ guildId }) => guildId))
+    if (
+      guilds.some((guild) => !guild.installed || !guild.joined) ||
+      botsExpect(hostId, (bot) =>
+        botDiscordServers(bot).some(({ guildId }) => !joined.has(guildId))
+      )
+    ) {
+      return 'unfinished'
+    }
+    return accounts.length > 0 && guilds.length > 0
+      ? 'done'
+      : accounts.length + guilds.length > 0
+        ? 'unfinished'
+        : 'none'
+  },
   shape: linkShape,
   followBotsSettings: () => true,
   returnUrl: () => lastCallbackOriginUrl
@@ -77,7 +95,7 @@ const discord = createConnectorHostState<BotDiscordView>({
 
 const PENDING_INSTALL_REOPEN_GRACE_MS = 5 * 60_000
 
-export type PendingDiscordInstall = {
+type PendingDiscordInstall = {
   readonly botId: string
   readonly account: string | null
   readonly baselineGuildIds: ReadonlySet<string>
@@ -134,11 +152,11 @@ export function resumeDiscordInstallWatch(
 
 export const readBotDiscord = discord.read
 export const refreshBotDiscord = discord.refresh
-export const subscribeBotDiscord = discord.subscribe
+const subscribeBotDiscord = discord.subscribe
 export const readDiscordAwait = discord.readAwait
-export const isDiscordWaitRunning = discord.isWaitRunning
+const isDiscordWaitRunning = discord.isWaitRunning
 export const stopAwaitingDiscord = discord.stopAwaiting
-export const awaitDiscordChange = discord.awaitChange
+const awaitDiscordChange = discord.awaitChange
 export const useBotDiscordRead = discord.useRead
 export const useBotDiscord = discord.useView
 export const useDiscordAwait = discord.useAwait

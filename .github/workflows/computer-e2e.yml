@@ -16,6 +16,8 @@ on:
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-processes.mjs'
       - 'config/scripts/performance/macos-computer-owner/macos-computer-helper-owner-loss-trial-cleanup.mjs'
       - 'config/scripts/runtime-verification/daemon-lifecycle/daemon-boot-smoke.mjs'
+      - 'config/scripts/test-runtime/environment/detached-desktop-session.mjs'
+      - 'config/scripts/test-runtime/environment/isolated-home-environment.mjs'
       - 'config/scripts/runtime-verification/daemon-lifecycle/daemon-endpoint-handover-smoke.mjs'
       - 'config/scripts/diagnostics/runtime-lifecycle/windows-daemon-workspace-close-repro.mjs'
       - 'config/scripts/runtime-verification/desktop-transport/verify-computer-native.mjs'
@@ -25,18 +27,16 @@ on:
       - 'src/main/daemon/**'
       - '!src/main/daemon/**/*.test.ts'
       - '!src/main/daemon/providers/lifecycle/testing/daemon-init-dependency-mocks.ts'
-      - '!src/main/daemon/providers/lifecycle/testing/daemon-init-test-harness.ts'
-      - '!src/main/daemon/providers/lifecycle/testing/daemon-init-fresh-import.ts'
       - '!src/main/daemon/providers/lifecycle/testing/daemon-init-mock-types.ts'
       - '!src/main/daemon/emulation/testing/serialize-grid-roundtrip.ts'
       - '!src/main/daemon/pty-subprocess/testing/mock-descendant-sweep.ts'
       - '!src/main/daemon/executable-host/windows/testing/daemon-host-relocation.test-fixture.ts'
-      - '!src/main/daemon/endpoint/publication/testing/daemon-endpoint-reachability-test-harness.ts'
       - 'src/main/providers/local-pty/local-pty-provider.ts'
       - 'src/main/providers/shell-launch/windows/shell-args.ts'
       - 'native/computer-use-macos/**'
       - 'native/computer-use-linux/**'
       - 'native/computer-use-windows/**'
+      - 'native/rust-toolchain.toml'
       - 'native/windows-cli-launcher/**'
       - 'skills/orca-computer-use/SKILL.md'
       - 'src/cli/**'
@@ -82,6 +82,7 @@ jobs:
         !/*/
         /.github/actions/
         /config/
+        !/config/reliability-gates.jsonc
         /mobile/pnpm-lock.yaml
         /native/
         /resources/build/icon.ico
@@ -116,6 +117,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y python3 python3-gi gir1.2-atspi-2.0 at-spi2-core
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: node
       - wait: [full-source, linux-apt]
       - name: Verify native computer helpers
@@ -174,6 +176,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y build-essential python3 python3-gi gir1.2-atspi-2.0 gedit at-spi2-core xvfb xclip xdotool
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - wait: linux-e2e-apt
       - run: pnpm verify:computer-native
@@ -183,7 +186,8 @@ jobs:
 
   windows:
     if: github.event_name != 'pull_request'
-    runs-on: windows-2022
+    # The 2022 desktop shows only 3% of the test cover over Notepad. Keep native smoke on 2022.
+    runs-on: windows-2025
     timeout-minutes: 180
     env:
       ORCA_COMPUTER_E2E: '1'
@@ -196,6 +200,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
       - run: pnpm verify:computer-native
       - run: pnpm build:cli

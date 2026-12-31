@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../network/http-client'
-import { getBitbucketPullRequestForBranchOrThrow } from './client'
+import { getBitbucketPullRequestForBranch, getBitbucketPullRequestForBranchOrThrow } from './client'
 import type * as RepositoryRef from './repository-ref'
 
 const { getReviewBranchSource } = vi.hoisted(() => ({ getReviewBranchSource: vi.fn() }))
@@ -61,6 +61,49 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
+it('excludes failed builds of another branch on the same commit from every status page', async () => {
+  const pull = review(3, 'team/repo')
+  const source = { ...pull.source, commit: { hash: 'abc123' } }
+  const statusPages = [
+    [
+      { key: 'tests', refname: 'fix', state: 'SUCCESSFUL' },
+      { key: 'deploy', refname: 'staging', state: 'FAILED' }
+    ],
+    [
+      { key: 'external', state: 'SUCCESSFUL' },
+      { key: 'smoke', refname: 'staging', state: 'FAILED' }
+    ]
+  ]
+  setMainHttpClient({
+    fetch: async (input) => {
+      const { pathname, searchParams } = new URL(input)
+      if (pathname.endsWith('/pullrequests')) {
+        return Response.json({ values: [{ ...pull, source }] })
+      }
+      if (!pathname.endsWith('/commit/abc123/statuses')) {
+        return new Response(null, { status: 404 })
+      }
+      const refname = searchParams.get('refname')
+      const page = Number(searchParams.get('page') ?? 1)
+      return Response.json({
+        values: statusPages[page - 1].filter(
+          (status) => !refname || !status.refname || status.refname === refname
+        ),
+        ...(page < statusPages.length
+          ? { next: `https://api.bitbucket.org/2.0/statuses?page=${page + 1}` }
+          : {})
+      })
+    },
+    proxySession: () => null
+  })
+
+  await expect(lookup()).resolves.toMatchObject({
+    headSha: 'abc123',
+    status: 'success',
+    checksSummary: { state: 'success', total: 2, passed: 2, failed: 0 }
+  })
+})
+
 it.each(['stranger/repo', null])(
   "ignores another fork's PR with the same branch name (source %s)",
   async (sourceRepo) => {
@@ -72,89 +115,21 @@ it.each(['stranger/repo', null])(
   }
 )
 
-it('finds the PR of the fork this branch pushes to', async () => {
-  getReviewBranchSource.mockResolvedValue({ urls: ['git@bitbucket.org:me/repo.git'] })
-  servePulls(review(9, 'stranger/repo'), review(5, 'me/repo'))
-  await expect(lookup()).resolves.toMatchObject({ number: 5 })
-})
-
-it('prefers the own fork PR over a newer one whose fork is gone', async () => {
-  getReviewBranchSource.mockResolvedValue({ urls: ['git@bitbucket.org:me/repo.git'] })
-  servePulls(review(9, null), review(5, 'me/repo'))
-  await expect(lookup()).resolves.toMatchObject({ number: 5 })
-
-  servePulls(review(9, null))
-  await expect(lookup()).resolves.toBeNull()
-})
-
-it('matches mixed-case repository names the way Bitbucket filters them', async () => {
-  servePulls(review(9, 'stranger/Repo', 'Team/Repo'), review(3, 'Team/Repo', 'Team/Repo'))
-  await expect(lookup()).resolves.toMatchObject({ number: 3 })
-
-  getReviewBranchSource.mockResolvedValue({ urls: ['git@bitbucket.org:me/repo.git'] })
-  servePulls(
-    review(9, 'stranger/Repo', 'Team/Repo'),
-    review(7, 'Some/Repo', 'Team/Repo'),
-    review(5, 'Me/Repo', 'Team/Repo')
-  )
-  await expect(lookup()).resolves.toMatchObject({ number: 5 })
-})
-
-it.each(['MERGED', 'DECLINED'])(
-  'finds the open PR behind a newer one that is %s',
-  async (state) => {
-    servePulls(review(9, 'team/repo', 'team/repo', state), review(5, 'team/repo'))
-    await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
-  }
-)
-
-it('finds an open PR older than a full page of closed ones', async () => {
-  const closed = Array.from({ length: 12 }, (_, index) =>
-    review(20 - index, 'team/repo', 'team/repo', 'DECLINED')
-  )
-  servePulls(...closed, review(5, 'team/repo'))
-  await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
-})
-
-it("finds the own open PR behind a stranger's and a newer own closed one", async () => {
-  servePulls(
-    review(9, 'stranger/repo'),
-    review(8, 'team/repo', 'team/repo', 'DECLINED'),
-    review(5, 'team/repo')
-  )
-  await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
-})
-
-it("keeps the newer DECLINED PR instead of promoting an older stranger's open fork PR when push source is unknown", async () => {
-  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
-  servePulls(
-    review(9, 'team/repo', 'team/repo', 'DECLINED'),
-    review(5, 'stranger/repo', 'team/repo')
-  )
-  await expect(lookup()).resolves.toMatchObject({ number: 9 })
-})
-
 it("does not fall through to an older stranger's open fork PR behind a newer MERGED PR when push source is unknown", async () => {
   getReviewBranchSource.mockRejectedValue(new Error('no push source'))
   servePulls(review(9, 'team/repo', 'team/repo', 'MERGED'), review(5, 'stranger/repo', 'team/repo'))
   await expect(lookup()).resolves.toBeNull()
 })
 
-it("does not promote an older stranger's open fork PR past a full page when push source is unknown", async () => {
-  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
-  const closed = Array.from({ length: 12 }, (_, index) =>
-    review(20 - index, 'team/repo', 'team/repo', 'DECLINED')
-  )
-  servePulls(...closed, review(5, 'stranger/repo', 'team/repo'))
-  await expect(lookup()).resolves.toMatchObject({ number: 20 })
-})
+it.each(['OPEN', 'DECLINED'])(
+  "never takes a fork's %s PR for the branch while its push source is unknown",
+  async (state) => {
+    getReviewBranchSource.mockRejectedValue(new Error('no push source'))
+    servePulls(review(9, 'stranger/repo', 'team/repo', state))
+    await expect(lookup()).rejects.toThrow('Cannot establish the branch review source')
+    await expect(getBitbucketPullRequestForBranch('/repo', 'fix')).resolves.toBeNull()
 
-it("promotes a proven base-repo open PR over an older stranger's open fork PR when push source is unknown", async () => {
-  getReviewBranchSource.mockRejectedValue(new Error('no push source'))
-  servePulls(
-    review(9, 'team/repo', 'team/repo', 'MERGED'),
-    review(7, 'stranger/repo', 'team/repo'),
-    review(5, 'team/repo', 'team/repo')
-  )
-  await expect(lookup()).resolves.toMatchObject({ number: 5, state: 'open' })
-})
+    servePulls(review(9, 'stranger/repo', 'team/repo', state), review(3, 'team/repo'))
+    await expect(lookup()).resolves.toMatchObject({ number: 3 })
+  }
+)

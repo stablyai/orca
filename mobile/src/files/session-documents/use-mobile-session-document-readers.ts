@@ -1,3 +1,4 @@
+import type { MobileSessionGroups } from '../../session/mobile-session-groups'
 import { isFloatingWorkspaceWorktreeId } from '../../session/floating-workspace'
 import { mobileTaskFilePath } from './mobile-task-file-path'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
@@ -5,7 +6,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { translate } from '../../i18n/mobile-i18n'
 import { resolveMobileFileTabDoc } from './mobile-file-tab-doc'
-import { shouldIgnoreTrimWhitespace } from '../../../../src/shared/source-control/diff/diff-whitespace'
+import { shouldIgnoreTrimWhitespace } from '#shared/source-control/diff/diff-whitespace'
 import { useMobileSourceControlSettings } from '../../source-control/settings/mobile-source-control-settings'
 import { filePreviewTextRead } from '../preview/mobile-file-preview-operations'
 import { markdownTabRead } from './mobile-markdown-tab-operations'
@@ -25,19 +26,15 @@ import {
 } from './mobile-session-document-read-settlement'
 import type { FileDocState, MarkdownDocState } from './session-document-state'
 import type { MobileSessionTab } from '../../session/tabs/mobile-session-tabs'
-import type { MobileSessionTabApplicationModel } from '../../session/tabs/use-mobile-session-tab-application'
+import { askableRead } from '../../query/askable-reads'
 
-export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicationModel) {
-  const {
-    hostId,
-    worktreeId,
-    client,
-    connState,
-    markdownDocsRef,
-    setMarkdownDocs,
-    setFileDocs,
-    sessionTabsRef
-  } = scope
+export function useMobileSessionDocumentReaders(
+  scope: Pick<MobileSessionGroups, 'route' | 'connection' | 'tabState' | 'documents'>
+) {
+  const { hostId, worktreeId } = scope.route
+  const { client, connState } = scope.connection
+  const { markdownDocsRef, setMarkdownDocs, setFileDocs } = scope.documents
+  const { sessionTabsRef } = scope.tabState
   const { diffShowWhitespace } = useMobileSourceControlSettings(hostId, client, connState).settings
   const taskFolders = useOptionalRouteCapability('mobile.task-folders.v1')
   // Restored desktop tabs may still carry checkout-relative names. Git diffs keep that spelling.
@@ -107,10 +104,9 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         })
       }
       try {
-        const response = await markdownTabRead.request(client, {
-          worktree: `id:${worktreeId}`,
-          tabId: tab.id
-        })
+        const response = await askableRead(() =>
+          markdownTabRead.request(client, { worktree: `id:${worktreeId}`, tabId: tab.id })
+        )
         if (response.ok) {
           const result = markdownTabRead.interpret(response)
           publish({
@@ -162,7 +158,11 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
   )
 
   const readFileTab = useCallback(
-    async (tab: Extract<MobileSessionTab, { type: 'file' }>) => {
+    async (
+      tab: Extract<MobileSessionTab, { type: 'file' }>,
+      /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
+      wakeWslDistro = false
+    ) => {
       if (!client) {
         return
       }
@@ -171,32 +171,45 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
       setFileDocs((prev) =>
         installDocumentReadPlaceholder(prev, tab.id, loading, keepFileVisibleDuringRead)
       )
-      const publish = (nextDoc: FileDocState) => {
+      const publish = (nextDoc: FileDocState, diffTooLarge = false) => {
         setFileDocs((prev) => {
           if (!documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq)) {
             return prev
           }
-          return commitDocumentRead(prev, tab.id, loading, nextDoc, settleFileRead)
+          // A confirmed size limit supersedes stale lines. Transient failures keep the preview.
+          return commitDocumentRead(
+            prev,
+            tab.id,
+            loading,
+            nextDoc,
+            diffTooLarge ? () => nextDoc : settleFileRead
+          )
         })
       }
       let resolvedPath: string | undefined
       try {
         resolvedPath = await tabPath(tab)
-        const doc = await resolveMobileFileTabDoc(client, {
-          worktreeId,
-          relativePath: resolvedPath,
-          diffSource: tab.diffSource,
-          ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
-          ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
-          isCurrent: () =>
-            documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
-            sessionTabsRef.current.some((open) => open.id === tab.id)
-        })
+        const relativePath = resolvedPath
+        const doc = await askableRead(() =>
+          resolveMobileFileTabDoc(client, {
+            worktreeId,
+            relativePath,
+            diffSource: tab.diffSource,
+            stagedInSubmodule: tab.stagedInSubmodule,
+            ...(tab.oldPath ? { oldPath: tab.oldPath } : {}),
+            ignoreTrimWhitespace: shouldIgnoreTrimWhitespace(diffShowWhitespace),
+            wakeWslDistro,
+            isCurrent: () =>
+              documentReadIsCurrent(fileReadSeqRef.current, tab.id, seq) &&
+              sessionTabsRef.current.some((open) => open.id === tab.id)
+          })
+        )
         publish(doc)
       } catch (err) {
+        const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
           err,
-          tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
+          gitDiff
             ? translate('session.documentReaders.diffFailed', "Couldn't load diff preview")
             : translate('session.documentReaders.fileFailed', "Couldn't load file preview")
         )
@@ -204,11 +217,14 @@ export function useMobileSessionDocumentReaders(scope: MobileSessionTabApplicati
         // Why: diff tabs show git revisions, so only a plain file tab can share its bytes on disk.
         const shareable =
           !tab.diffSource && (refusal === 'binary_file' || refusal === 'file_too_large')
-        publish({
-          status: 'error',
-          message: previewMessage,
-          ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
-        })
+        publish(
+          {
+            status: 'error',
+            message: previewMessage,
+            ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
+          },
+          gitDiff && refusal === 'file_too_large'
+        )
       }
     },
     [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
@@ -237,6 +253,3 @@ function documentReadErrorMessage(err: unknown, fallback: string): string {
   }
   return fallback
 }
-
-export type MobileSessionDocumentReadersModel = MobileSessionTabApplicationModel &
-  ReturnType<typeof useMobileSessionDocumentReaders>

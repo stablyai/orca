@@ -4,9 +4,9 @@ import { captureActiveRpcCall } from '../../rpc/callers/active-call'
 import { retainBrowserMemoryPageForAgent } from '../../../browser/guest-lifecycle/browser-page-memory'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
-import type { BrowserTabCreateRequest } from '../../../../shared/browser/workspaces/browser-tab-create-request'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BrowserTabSplitDirection } from '#shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateRequest } from '#shared/browser/workspaces/browser-tab-create-request'
 import {
   resolveReadyBrowserTargetWindow,
   type BrowserTargetWindowHost
@@ -22,6 +22,10 @@ type BrowserTabCreatePlace = {
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
+  onThisDevice?: boolean
+  thisDeviceSelector?: string
+  thisDeviceWslFolder?: string
+  signal?: AbortSignal
 }
 
 export async function createBrowserTabInRenderer(
@@ -54,6 +58,7 @@ export async function createBrowserTabInRenderer(
     totalTimeoutMs
   )
   assertNotRevoked()
+  place?.signal?.throwIfAborted()
   if (targetWindow.remainingMs <= 0) {
     throw new Error('Tab creation timed out')
   }
@@ -81,6 +86,9 @@ export async function createBrowserTabInRenderer(
     ...(fallbackWorktreeId ? { fallbackWorktreeId } : {}),
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
+    ...(place?.onThisDevice ? { onThisDevice: true } : {}),
+    ...(place?.thisDeviceSelector ? { thisDeviceSelector: place.thisDeviceSelector } : {}),
+    ...(place?.thisDeviceWslFolder ? { thisDeviceWslFolder: place.thisDeviceWslFolder } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
     ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
     ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})

@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react'
 import { translate } from '../../../../i18n/mobile-i18n'
 import {
-  buildAskAnswerKeys,
-  buildCodexAskAnswerKeys,
   formatAskAnswer,
   hasAskAnswer
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskAnswerSelection } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { buildAskAnswerKeysForAgent } from '#shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
-import { NATIVE_CHAT_QUESTION_STEP_MS } from '../../../../../../src/shared/native-chat/input/questions/native-chat-answer-stepping'
+import { NATIVE_CHAT_QUESTION_STEP_MS } from '#shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   openMobileNativeChatSendBudget,
   sendMobileNativeChatMessageWithOutcome
@@ -21,10 +20,9 @@ import {
 } from '../../composer/delivery/mobile-native-chat-terminal-write-lock'
 import {
   nativeChatAskRequiresTerminal,
-  resolveNativeChatTranscriptAgent,
   shouldStepNativeChatAskAnswer
-} from '../../../../../../src/shared/native-chat/native-chat-agent-support'
-import { buildNativeChatPasteBytes } from '../../../../../../src/shared/native-chat/input/composer/native-chat-paste-bytes'
+} from '#shared/native-chat/native-chat-agent-support'
+import { buildNativeChatPasteBytes } from '#shared/native-chat/input/composer/native-chat-paste-bytes'
 
 export type MobileNativeChatAnswerSend = {
   answerAsk: (prompt: AskPrompt, selections: AskAnswerSelection[]) => Promise<boolean>
@@ -231,10 +229,7 @@ export function useMobileNativeChatAnswerSend(args: {
             )) || fail()
           return sent && writeTurnsRef.current.get(handle) === turn
         }
-        const groups =
-          resolveNativeChatTranscriptAgent(agentRef.current) === 'codex'
-            ? buildCodexAskAnswerKeys(prompt, selections)
-            : buildAskAnswerKeys(prompt, selections)
+        const groups = buildAskAnswerKeysForAgent(agentRef.current, prompt, selections)
         for (let index = 0; index < groups.length; index += 1) {
           if (generationRef.current !== generation) {
             return false

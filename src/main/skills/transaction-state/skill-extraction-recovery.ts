@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { basename, dirname, join, resolve } from 'node:path'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { writeSkillStateFile } from './skill-install-provenance'
 import {
   nativeSkillInstallFilesystem,
@@ -15,7 +15,7 @@ const MAX_EXTRACTION_JOURNAL_BYTES = 64 * 1024
 const OWNER_TOKEN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const EXTRACTION_ROOT_PREFIX = '.orca-skill-extract-'
 
-export type SkillExtractionJournalV1 = {
+type SkillExtractionJournalV1 = {
   schemaVersion: 1
   operation: 'extract'
   ownerToken: string
@@ -24,7 +24,7 @@ export type SkillExtractionJournalV1 = {
   wslDistro?: string
 }
 
-export type SkillExtractionRecoveryReport = {
+type SkillExtractionRecoveryReport = {
   scanned: number
   recovered: number
   /** Journals kept for a stopped distro; they replay once it runs. */
@@ -100,7 +100,13 @@ export async function beginSkillExtractionRecovery(
     ...(wslDistro ? { wslDistro } : {})
   }
   liveOwnerTokens.add(ownerToken)
-  await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  try {
+    await writeSkillStateFile(journalPath(stateDirectory, ownerToken), journal)
+  } catch (error) {
+    // The caller gets no journal to finish.
+    liveOwnerTokens.delete(ownerToken)
+    throw error
+  }
   return journal
 }
 
@@ -154,7 +160,7 @@ export async function recoverPendingSkillExtractions(
       if (!isJournal(parsed, journalKey)) {
         throw new Error('skill-extraction-journal-invalid')
       }
-      // Startup is no user act (E9): a stopped distro keeps its journal until it runs.
+      // Startup is no user act: a stopped distro keeps its journal until it runs.
       if (parsed.wslDistro && !(await isWslDistroRunningForBackgroundWork(parsed.wslDistro))) {
         report.deferred.push({ distro: parsed.wslDistro, journalKey })
         continue

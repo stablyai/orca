@@ -3,7 +3,7 @@ import { memo, type JSX } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 import { DeleteWorktreeRelativePath } from './delete-worktree-relative-path'
 import type { DeleteWorktreeDirtyChangePreview } from './delete-worktree-dirty-change-counts'
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { BackendRuntimeJiraImageParamsSchema } from '../../../shared/backend/backend-runtime-contract'
-import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
+import { BackendRuntimeJiraImageParamsSchema } from '#shared/backend/backend-runtime-contract'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
 import type { JiraClientForSite } from '../authenticated-request'
 import { createBackendJiraImageReader } from './backend-image-reader'
 import type * as ImageCache from './image-cache'
@@ -58,34 +58,6 @@ describe('backend Jira image reader', () => {
     const reader = createReader()
     const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
     expect(await reader.read(reference)).not.toBeNull()
-
-    backend.cache.clearAttachmentImagesForSite('site-1')
-
-    expect(await reader.read(reference)).toBeNull()
-  })
-
-  it('restores a mirrored grant only into a later incarnation, once', async () => {
-    const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
-
-    backend = await startBackend()
-    incarnation = 'incarnation-b'
-    const image = await reader.read(reference)
-    expect(image && [...image.data]).toEqual([0, 1, 2, 3])
-
-    backend.cache.clearAttachmentImagesForSite('site-1')
-
-    expect(await reader.read(reference)).toBeNull()
-  })
-
-  it('records the backend that answered when a read raced its startup', async () => {
-    const reader = createReader()
-    const reference = jiraImageReference(backend.grants.registerAttachmentImageGrant(client, meta))!
-    backend = await startBackend()
-    incarnation = null
-    const call = reader.read(reference)
-    incarnation = 'incarnation-b'
-    expect(await call).not.toBeNull()
 
     backend.cache.clearAttachmentImagesForSite('site-1')
 

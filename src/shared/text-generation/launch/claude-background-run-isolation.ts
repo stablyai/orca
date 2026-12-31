@@ -8,7 +8,7 @@ const EFFORT_REFUSAL = "unknown option '--effort'"
 const SESSION_PERSISTENCE_REFUSAL = "unknown option '--no-session-persistence'"
 
 /** Built-in tools text generation may call: prompts carry their context, but saved templates may name repo files to read. */
-export const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
+const CLAUDE_TEXT_GENERATION_TOOLS: readonly string[] = ['Read', 'Grep', 'Glob']
 
 // Every built-in tool name in CLIs 1.0.69-2.0.42, which need the legacy syntax; fixed, since they no longer change.
 const LEGACY_CLAUDE_BUILTIN_TOOLS = [
@@ -35,6 +35,14 @@ const LEGACY_CLAUDE_BUILTIN_TOOLS = [
   'LSP',
   'ListMcpResourcesTool',
   'ReadMcpResourceTool'
+]
+
+/** Claude adds the resource tools with any server that has resources, past `--tools` or an empty `tools`. */
+export const MANAGED_MCP_DISALLOWED_TOOLS: readonly string[] = [
+  'mcp__*',
+  'ListMcpResourcesTool',
+  'ReadMcpResourceTool',
+  'ReadMcpResourceDirTool'
 ]
 
 /** Background policy is generated separately from user arguments. */
@@ -77,7 +85,9 @@ export function claudeTextGenerationToolArgs(attempt: {
     // dontAsk refuses reads outside the checkout unless the tools are also granted.
     ...(tools.length > 0 ? ['--allowedTools', tools.join(',')] : []),
     // Without strict MCP, managed servers load; deny their tools so this attempt matches the strict one.
-    ...(attempt.strictMcp === false ? ['--disallowedTools', 'mcp__*'] : []),
+    ...(attempt.strictMcp === false
+      ? ['--disallowedTools', MANAGED_MCP_DISALLOWED_TOOLS.join(',')]
+      : []),
     '--permission-mode',
     'dontAsk'
   ]
@@ -115,7 +125,7 @@ export async function runClaudeBackgroundAttempts<T>(input: {
   return input.run(false)
 }
 
-export type ClaudeGenerationAttempt = {
+type ClaudeGenerationAttempt = {
   strictMcp: boolean
   legacyToolPolicy: boolean
   omitEffort: boolean

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { filterEntries, parsePathInput } from './remote-file-browser-entry-actions'
+import {
+  parsePathInput,
+  resolveSegmentStep,
+  typedBrowsePath
+} from './remote-file-browser-entry-actions'
 
 describe('parsePathInput', () => {
   it.each([
@@ -44,13 +48,61 @@ describe('parsePathInput', () => {
   })
 })
 
-describe('filterEntries', () => {
-  it('finds a decomposed remote name from composed text and keeps its spelling', () => {
-    const entries = [
-      { name: '한글폴더'.normalize('NFD'), isDirectory: true },
-      { name: 'Docs', isDirectory: true }
-    ]
-    expect(filterEntries(entries, ' 글폴 '.normalize('NFC'))).toEqual([entries[0]])
-    expect(filterEntries(entries, 'doc')).toEqual([entries[1]])
+describe('typedBrowsePath', () => {
+  it.each([
+    ['~/proj', 'posix', '~/proj'],
+    ['~/proj/src/', 'posix', '~/proj/src'],
+    ['/srv/a /', 'posix', '/srv/a /'],
+    ['/srv/a\\b', 'posix', '/srv/a\\b'],
+    ['../other', 'posix', '/srv/app/../other'],
+    ['C:\\Projects\\app', 'win32', 'C:\\Projects\\app'],
+    ['c:', 'win32', 'C:\\'],
+    ['/M:/data', 'win32', 'M:\\data'],
+    ['~//proj', 'posix', null],
+    ['proj', 'posix', null]
+  ] as const)('opens exactly the folder typed as %s on a %s host', (raw, pathFlavor, expected) => {
+    expect(typedBrowsePath(raw, '/srv/app', pathFlavor)).toBe(expected)
+  })
+
+  it('reads a Windows path pasted with "Copy as path" quotes, on a Windows host only', () => {
+    expect(typedBrowsePath(' "C:\\Program Files\\App" ', null, 'win32')).toBe(
+      'C:\\Program Files\\App'
+    )
+    expect(typedBrowsePath('"C:/me"', '/srv', 'posix')).toBe('/srv/"C:/me"')
+    // The preview is kept while the closing quote is edited, so the opening one reads the same.
+    expect(typedBrowsePath('"C:\\me', 'D:\\', 'win32')).toBe('C:\\me')
+    expect(typedBrowsePath('"me\\app"', 'D:\\', 'win32')).toBe('D:\\"me\\app"')
+    expect(typedBrowsePath('C:\\me\\Program ', null, 'win32')).toBe('C:\\me\\Program /')
+  })
+
+  it('does not guess a relative folder before the current one is known', () => {
+    expect(typedBrowsePath('src/app', null, 'posix')).toBeNull()
+    expect(typedBrowsePath('~/proj', null, 'posix')).toBe('~/proj')
+  })
+})
+
+describe('resolveSegmentStep', () => {
+  it('opens the folder in the typed Unicode spelling when only case differs', () => {
+    const composed = { name: 'caf\u00e9', isDirectory: true }
+    const decomposed = { name: 'cafe\u0301', isDirectory: true }
+
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed, composed])).toEqual({
+      type: 'descend',
+      name: 'caf\u00e9'
+    })
+    expect(resolveSegmentStep('CAFE\u0301', '/srv', [composed, decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(resolveSegmentStep('CAF\u00c9', '/srv', [decomposed])).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
+    expect(
+      resolveSegmentStep('CAF\u00c9', '/srv', [{ ...composed, isDirectory: false }, decomposed])
+    ).toEqual({
+      type: 'descend',
+      name: 'cafe\u0301'
+    })
   })
 })

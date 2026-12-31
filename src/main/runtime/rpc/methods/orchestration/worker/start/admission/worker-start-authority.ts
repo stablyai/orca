@@ -5,7 +5,7 @@ import { selectExistingWorkerStartRun } from './worker-start-run-authority'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { OrchestrationEntryCaller } from '../../../../../../orchestration/addressing/orchestration-caller-identity'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import type {
   DispatchContextRow,
   RunRow,
@@ -14,7 +14,7 @@ import type {
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { resolveDispatchCreator } from '../../../runs/dispatch-creator'
 import { createBoundRun } from '../../../runs/runs'
-import { ROOT_DISPATCH_DEPTH } from '../../../../../../../../shared/orchestration/workers/nested-worker-depth'
+import { ROOT_DISPATCH_DEPTH } from '#shared/orchestration/workers/nested-worker-depth'
 import { readCustodyCohort } from '../../../../../../orchestration/db/worker-terminal/worker-terminal-transfer'
 import { createHelperStartScope } from './helper-start-scope'
 import { requireOrchestrationAdmission } from '../../../../../../orchestration/addressing/orchestration-admission'
@@ -35,19 +35,20 @@ export function resolveWorkerStartRun(
     taskReferences: readonly string[]
   }
 ): { bindRun: () => WorkerStartRunBinding; helperCreator?: DispatchContextRow } {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const coordinator = args.coordinator
-  const coordinated = coordinator ? db.getCurrentRunForCoordinator(coordinator) : undefined
+  const coordinated = coordinator ? db.runs.getCurrentRunForCoordinator(coordinator) : undefined
   let dispatchCreator: ReturnType<typeof resolveDispatchCreator> | undefined
   const authority = selectExistingWorkerStartRun(
     coordinated,
     args.runId,
-    () => (coordinator && args.runId ? db.getCoordinatedRun(coordinator, args.runId) : undefined),
+    () =>
+      coordinator && args.runId ? db.runs.getCoordinatedRun(coordinator, args.runId) : undefined,
     () => {
       dispatchCreator = resolveDispatchCreator(runtime, args.from, args.callerSession)
-      const creatorId = db.resolveCreatorDispatchId(dispatchCreator)
-      const creator = creatorId ? db.getDispatchContextById(creatorId) : undefined
-      const run = creator ? db.getRun(creator.run_id) : undefined
+      const creatorId = db.dispatchDepth.resolveCreatorDispatchId(dispatchCreator)
+      const creator = creatorId ? db.dispatches.getDispatchContextById(creatorId) : undefined
+      const run = creator ? db.runs.getRun(creator.run_id) : undefined
       return creator && run ? { creator, run } : undefined
     }
   )
@@ -63,7 +64,7 @@ export function resolveWorkerStartRun(
     args.coordinator &&
     args.objective &&
     !args.runId &&
-    db.resolveCreatorDepth(dispatchCreator) === ROOT_DISPATCH_DEPTH
+    db.dispatchDepth.resolveCreatorDepth(dispatchCreator) === ROOT_DISPATCH_DEPTH
   ) {
     if (args.taskReferences.length > 0) {
       // No Run is bound yet, so no existing Task can belong to the one this start would create.
@@ -77,7 +78,7 @@ export function resolveWorkerStartRun(
     let binding: WorkerStartRunBinding | undefined
     // Resolved at bind time with no await, so a parallel first start that bound a Run during preflight is reused.
     const bindCurrentOrNew = (): WorkerStartRunBinding => {
-      const current = db.getCurrentRunForCoordinator(caller)
+      const current = db.runs.getCurrentRunForCoordinator(caller)
       return current
         ? { run: current, created: false }
         : { run: createBoundRun(runtime, caller, args.from, objective), created: true }
@@ -102,9 +103,9 @@ export function assertHelperStartScope(
   requireOrchestrationAdmission(
     createHelperStartScope(
       {
-        dispatch: (id) => db.getDispatchContextById(id),
-        taskDispatch: (id) => db.getDispatchContext(id),
-        owned: (id) => db.getWorkerTerminalResourceByOwner(id),
+        dispatch: (id) => db.dispatches.getDispatchContextById(id),
+        taskDispatch: (id) => db.dispatches.getDispatchContext(id),
+        owned: (id) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
         cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host)
       },
       creator
@@ -145,19 +146,20 @@ export function qualifyLiveWorkerFollowUp(
   runId: string,
   followUp: Parameters<ReturnType<typeof createWorkerFollowUpQualification>>[1]
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   return requireOrchestrationAdmission(
     createWorkerFollowUpQualification({
-      coordinated: () => (coordinator ? db.getCurrentRunForCoordinator(coordinator) : undefined),
-      named: (id) => (coordinator ? db.getCoordinatedRun(coordinator, id) : undefined),
-      run: (id) => db.getRun(id),
-      dispatch: (id) => db.getDispatchContextById(id),
-      taskDispatch: (id) => db.getDispatchContext(id),
-      owned: (id) => db.getWorkerTerminalResourceByOwner(id),
+      coordinated: () =>
+        coordinator ? db.runs.getCurrentRunForCoordinator(coordinator) : undefined,
+      named: (id) => (coordinator ? db.runs.getCoordinatedRun(coordinator, id) : undefined),
+      run: (id) => db.runs.getRun(id),
+      dispatch: (id) => db.dispatches.getDispatchContextById(id),
+      taskDispatch: (id) => db.dispatches.getDispatchContext(id),
+      owned: (id) => db.workerTerminals.getWorkerTerminalResourceByOwner(id),
       cohort: (incarnation, host) => readCustodyCohort(db, incarnation, host),
       caller: () =>
         liveDispatchCreatorEvaluation(db, resolveDispatchCreator(runtime, from, session)),
-      maxDepth: () => runtime.getNestedWorkerMaxDepth()
+      maxDepth: () => runtime.parts.orchestration.getNestedWorkerMaxDepth()
     })(runId, followUp)
   )
 }

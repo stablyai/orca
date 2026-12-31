@@ -28,7 +28,7 @@ export function AccountButton({
   const scheme = useMobileColorScheme()
   const styles = useThemedStyles(stylesSheet)
   const ink =
-    tone === 'apple' ? appleInk(scheme) : tone === 'primary' ? colors.bgBase : colors.textPrimary
+    tone === 'apple' ? appleInk(scheme) : tone === 'primary' ? colors.onAccent : colors.textPrimary
   return (
     <MobilePendingButton
       label={label}
@@ -47,7 +47,7 @@ export function AccountButton({
 const stylesSheet = themedStyleSheet((colors, scheme) => ({
   button: {
     minHeight: 50,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -55,7 +55,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm
   },
-  primary: { backgroundColor: colors.textPrimary },
+  primary: { backgroundColor: colors.accentBlue },
   secondary: {
     backgroundColor: colors.bgPanel,
     borderWidth: 1,

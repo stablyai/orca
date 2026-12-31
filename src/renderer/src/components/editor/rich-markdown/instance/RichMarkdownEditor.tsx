@@ -8,6 +8,7 @@ import { useRichMarkdownSearch } from '../search/useRichMarkdownSearch'
 import type { LinkBubbleState } from '../links/RichMarkdownLinkBubble'
 import { useLinkBubble } from '../links/useLinkBubble'
 import { useEditorScrollRestore } from '../viewport/useEditorScrollRestore'
+import { useRichMarkdownSelectionSnapshot } from '../viewport/rich-markdown-selection-restore'
 import { useRichMarkdownViewport } from '../viewport/useRichMarkdownViewport'
 import { useModifierHeldClass } from '../viewport/useModifierHeldClass'
 import { useRichMarkdownTableOfContents } from '../viewport/use-rich-markdown-table-of-contents'
@@ -35,6 +36,7 @@ import {
 import type { RichMarkdownEditorProps } from './rich-markdown-editor-props'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 
 export default function RichMarkdownEditor({
   fileId,
@@ -124,6 +126,10 @@ export default function RichMarkdownEditor({
     rootRef,
     scrollContainerRef,
     noteSource,
+    // A scroll key can be a bare path, which copies on two hosts share.
+    viewKey: commentOwner
+      ? `${diffCommentOwnerKey(commentOwner)}\0${scrollCacheKey}`
+      : scrollCacheKey,
     worktreeId,
     worktreeRoot
   })
@@ -135,6 +141,7 @@ export default function RichMarkdownEditor({
   )
 
   const reconcileRoundTripRef = useRichMarkdownReconcileRoundTrip({
+    codec,
     htmlSuperscriptLinkContext,
     filePath,
     externalSshTargetId,
@@ -163,6 +170,8 @@ export default function RichMarkdownEditor({
     htmlSuperscriptLinkContext,
     content,
     filePath,
+    scrollCacheKey,
+    viewStateId,
     worktreeId,
     worktreeRoot,
     externalSshTargetId,
@@ -248,6 +257,7 @@ export default function RichMarkdownEditor({
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
 
   useEditorScrollRestore(scrollContainerRef, scrollCacheKey, editor)
+  useRichMarkdownSelectionSnapshot(editor, scrollCacheKey, fileId, viewStateId)
 
   useModifierHeldClass(rootRef, isMac)
 
@@ -257,6 +267,7 @@ export default function RichMarkdownEditor({
     editor,
     markdownComments: review.markdownComments,
     markdownSourceLineOffset,
+    reopenKeptAnnotation: review.reopenKeptAnnotation,
     scrollContainerRef,
     syncAnnotationTarget: review.syncAnnotationTarget
   })
@@ -330,6 +341,7 @@ export default function RichMarkdownEditor({
 
   return (
     <RichMarkdownEditorSurface
+      scrollCacheKey={scrollCacheKey}
       commentOwner={commentOwner}
       editor={editor}
       editorFontZoomLevel={editorFontZoomLevel}
@@ -393,6 +405,7 @@ export default function RichMarkdownEditor({
       onCloseEmojiMenu={() => menu.setEmojiMenu(null)}
       onCloseSlashMenu={() => menu.setSlashMenu(null)}
       onCloseDocLinkMenu={() => menu.setDocLinkMenu(null)}
+      onAnnotationBodyChange={review.onAnnotationBodyChange}
       onOpenAnnotationPopover={review.openAnnotationPopover}
       onCancelAnnotationPopover={() => {
         review.setAnnotationPopover(null)

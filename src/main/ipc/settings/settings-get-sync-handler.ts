@@ -1,5 +1,5 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 function isPromiseLike<T>(value: T | Promise<T>): value is Promise<T> {
   return (

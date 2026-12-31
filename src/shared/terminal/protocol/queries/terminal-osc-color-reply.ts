@@ -8,10 +8,8 @@ export type TerminalOscColorQuerySlot = 10 | 11
 const OSC = '\u001b]'
 const BEL = '\u0007'
 const STRING_TERMINATOR = '\u001b\\'
-const TERMINAL_OSC_COLOR_QUERY_PREFIXES = [
-  { slot: 10, prefix: `${OSC}10;` },
-  { slot: 11, prefix: `${OSC}11;` }
-] as const
+const OSC_FOREGROUND = `${OSC}10;`
+const OSC_BACKGROUND = `${OSC}11;`
 const TERMINAL_OSC_COLOR_QUERY_BODIES = {
   10: [
     { body: '?', slots: [10] },
@@ -28,7 +26,7 @@ export type TerminalOscColorQueryParseResult =
   | { kind: 'partial' }
   | { kind: 'none' }
 
-export type TerminalOscTerminatorParseResult =
+type TerminalOscTerminatorParseResult =
   | { kind: 'complete'; endIndex: number }
   | { kind: 'partial' }
   | { kind: 'none' }
@@ -100,7 +98,7 @@ function clampByte(value: number): number {
   return Math.min(255, Math.max(0, Math.round(value)))
 }
 
-export function terminalOscColorQueryReply(
+function terminalOscColorQueryReply(
   colors: TerminalOscColorQueryReplyColors,
   slot: TerminalOscColorQuerySlot
 ): string | null {
@@ -143,7 +141,8 @@ export function findOscTerminatorStart(data: string, from: number): number {
 
 export function parseTerminalOscTerminator(
   data: string,
-  offset: number
+  offset: number,
+  recovering = false
 ): TerminalOscTerminatorParseResult {
   if (offset >= data.length) {
     return { kind: 'partial' }
@@ -153,6 +152,9 @@ export function parseTerminalOscTerminator(
   }
   if (data.startsWith(STRING_TERMINATOR, offset)) {
     return { kind: 'complete', endIndex: offset + STRING_TERMINATOR.length }
+  }
+  if (recovering && (data[offset] === '\x1b' || data[offset] === '\x9c')) {
+    return { kind: 'complete', endIndex: offset + 1 }
   }
   if (data[offset] === '\x1b' && offset + 1 >= data.length) {
     // Why: streamed PTY chunks can split the ST terminator between ESC and \\.
@@ -176,7 +178,8 @@ function completeTerminalOscColorQuery(
 function parseTerminalOscColorQueryBody(
   data: string,
   bodyStart: number,
-  slot: TerminalOscColorQuerySlot
+  slot: TerminalOscColorQuerySlot,
+  recovering: boolean
 ): TerminalOscColorQueryParseResult {
   if (bodyStart >= data.length) {
     return { kind: 'partial' }
@@ -184,7 +187,7 @@ function parseTerminalOscColorQueryBody(
   if (data[bodyStart] !== '?') {
     return { kind: 'none' }
   }
-  const singleQueryTerminator = parseTerminalOscTerminator(data, bodyStart + 1)
+  const singleQueryTerminator = parseTerminalOscTerminator(data, bodyStart + 1, recovering)
   if (singleQueryTerminator.kind !== 'none') {
     return completeTerminalOscColorQuery(slot, '?', singleQueryTerminator)
   }
@@ -197,24 +200,34 @@ function parseTerminalOscColorQueryBody(
   if (data[bodyStart + 2] !== '?') {
     return { kind: 'none' }
   }
-  return completeTerminalOscColorQuery(slot, '?;?', parseTerminalOscTerminator(data, bodyStart + 3))
+  return completeTerminalOscColorQuery(
+    slot,
+    '?;?',
+    parseTerminalOscTerminator(data, bodyStart + 3, recovering)
+  )
 }
 
 export function parseTerminalOscColorQuery(
   data: string,
-  offset: number
+  offset: number,
+  recovering = false
 ): TerminalOscColorQueryParseResult {
-  const entry = TERMINAL_OSC_COLOR_QUERY_PREFIXES.find(({ prefix }) =>
-    data.startsWith(prefix, offset)
-  )
-  if (!entry) {
-    const fragment = data.slice(offset)
-    return TERMINAL_OSC_COLOR_QUERY_PREFIXES.some(({ prefix }) => prefix.startsWith(fragment))
-      ? { kind: 'partial' }
-      : { kind: 'none' }
+  const c1 = recovering && data[offset] === '\x9d'
+  const foreground = c1 ? '\x9d10;' : OSC_FOREGROUND
+  const background = c1 ? '\x9d11;' : OSC_BACKGROUND
+  if (data.startsWith(foreground, offset)) {
+    return parseTerminalOscColorQueryBody(data, offset + foreground.length, 10, recovering)
   }
-  const bodyStart = offset + entry.prefix.length
-  return parseTerminalOscColorQueryBody(data, bodyStart, entry.slot)
+  if (data.startsWith(background, offset)) {
+    return parseTerminalOscColorQueryBody(data, offset + background.length, 11, recovering)
+  }
+  if (data.length - offset >= foreground.length) {
+    return { kind: 'none' }
+  }
+  const fragment = data.slice(offset)
+  return foreground.startsWith(fragment) || background.startsWith(fragment)
+    ? { kind: 'partial' }
+    : { kind: 'none' }
 }
 
 export function sendTerminalOscColorQueryReplies(

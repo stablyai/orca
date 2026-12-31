@@ -34,7 +34,6 @@ export {
 
 /** One icon vocabulary with the manifest's panel icons; unknown names draw a fallback glyph. */
 export const PLUGIN_DECLARATIVE_ICONS = PLUGIN_PANEL_ICONS
-export type PluginDeclarativeIconName = (typeof PLUGIN_DECLARATIVE_ICONS)[number]
 export const PLUGIN_DECLARATIVE_ICON_SET: ReadonlySet<string> = new Set(PLUGIN_DECLARATIVE_ICONS)
 
 const stackProps = lazyZodSchema(() => z.object({ gap, align }).strict())

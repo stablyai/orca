@@ -1,5 +1,5 @@
-import { ReverseIndexedMap } from '../../../../../shared/collections/reverse-indexed-map'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   verifyShownEditorEntityOutsideOracle,
   verifyShownOutsideOracle
@@ -207,4 +207,18 @@ export function shownEditorEntityOutside(
     }
     return result
   }
+}
+
+/** Editor entity ids shown in the framed workspaces `keys`. */
+export function shownEditorEntities(
+  unifiedTabsByWorktree: Readonly<Record<string, readonly Tab[]>>,
+  keys: readonly string[]
+): Set<string> {
+  return new Set(
+    keys.flatMap((key) =>
+      (unifiedTabsByWorktree[key] ?? []).flatMap((tab) =>
+        isEditorTabContentType(tab.contentType) ? [tab.entityId] : []
+      )
+    )
+  )
 }

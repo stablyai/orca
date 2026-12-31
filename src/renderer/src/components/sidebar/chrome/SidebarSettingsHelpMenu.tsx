@@ -21,8 +21,7 @@ export function SettingsTooltipLabel(): React.JSX.Element {
           keys={settingsShortcut.keys}
           doubleTap={settingsShortcut.doubleTap}
           className="gap-0.5"
-          keyCapClassName="min-w-0 border-background/20 bg-background/10 px-1 py-0 text-[10px] text-background shadow-none"
-          separatorClassName="text-[10px] text-background/70"
+          size="compact"
         />
       ) : null}
     </>
@@ -30,7 +29,7 @@ export function SettingsTooltipLabel(): React.JSX.Element {
 }
 
 /** Milestones to show in Help, or null once core setup is done. Runs setup-guide refresh work while mounted. */
-export function useSetupMilestones(): SetupMilestones | null {
+function useSetupMilestones(): SetupMilestones | null {
   const setupProgress = useSetupGuideProgress(true, false, false)
   const show = setupProgress.ready && setupProgress.coreDoneCount < setupProgress.coreTotal
   const done = setupProgress.coreDoneCount

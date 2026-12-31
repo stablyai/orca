@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   applySidecarTabMetaPatch,
@@ -6,7 +6,6 @@ import {
   sidecarTabMetaPatch
 } from './electron-sidecar-session-tabs'
 import {
-  ElectronSidecarTabSchema,
   rewriteSidecarResult,
   rewriteSidecarTab,
   type ElectronSidecarPage,
@@ -14,7 +13,7 @@ import {
   type ElectronSidecarTab
 } from './electron-sidecar-tab-schemas'
 
-export { ElectronSidecarTabSchema, type ElectronSidecarPage, type ElectronSidecarPageMetaPatch }
+export type { ElectronSidecarPage, ElectronSidecarPageMetaPatch }
 
 const EMPTY_WORKTREE_PAGES: ReadonlySet<ElectronSidecarPage> = new Set()
 const EMPTY_PROJECTED_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
@@ -29,12 +28,18 @@ export class ElectronSidecarTabRegistry {
     readonly RuntimeMobileSessionBrowserTab[]
   >()
 
+  constructor(private readonly onTabsChanged?: () => void) {}
+
   clear(): void {
+    const hadPages = this.pagesByPublicId.size > 0
     this.pagesByPublicId.clear()
     this.pagesBySidecarId.clear()
     this.pagesByWorktree.clear()
     this.activePageIdByWorktree.clear()
     this.projectedTabsByWorktree.clear()
+    if (hadPages) {
+      this.onTabsChanged?.()
+    }
   }
 
   register(
@@ -63,11 +68,11 @@ export class ElectronSidecarTabRegistry {
   ) {
     const previousPublic = this.pagesByPublicId.get(publicPageId)
     if (previousPublic) {
-      this.delete(previousPublic)
+      this.remove(previousPublic)
     }
     const previousSidecar = this.pagesBySidecarId.get(sidecarPageId)
     if (previousSidecar) {
-      this.delete(previousSidecar)
+      this.remove(previousSidecar)
     }
     const page: ElectronSidecarPage = {
       publicPageId,
@@ -90,6 +95,7 @@ export class ElectronSidecarTabRegistry {
     }
     bucket.add(page)
     this.projectedTabsByWorktree.delete(worktreeId ?? '')
+    this.onTabsChanged?.()
     return page
   }
 
@@ -193,8 +199,14 @@ export class ElectronSidecarTabRegistry {
   }
 
   delete(page: ElectronSidecarPage): void {
+    if (this.remove(page)) {
+      this.onTabsChanged?.()
+    }
+  }
+
+  private remove(page: ElectronSidecarPage): boolean {
     if (this.pagesByPublicId.get(page.publicPageId) !== page) {
-      return
+      return false
     }
     this.pagesByPublicId.delete(page.publicPageId)
     this.pagesBySidecarId.delete(page.sidecarPageId)
@@ -215,6 +227,7 @@ export class ElectronSidecarTabRegistry {
         this.activePageIdByWorktree.delete(key)
       }
     }
+    return true
   }
 
   publicPageId(sidecarPageId: string): string {
@@ -237,32 +250,32 @@ export class ElectronSidecarTabRegistry {
       }
     }
     const changedWorktrees = new Set<string>()
-    const result = tabs
-      .flatMap((tab) => {
-        const existing = this.pagesBySidecarId.get(tab.browserPageId)
-        const page = existing ?? this.adoptListedPage(tab, worktreeId)
-        if (!page) {
-          return []
-        }
-        const metaChanged = this.updateMetadata(page.publicPageId, sidecarTabMetaPatch(tab))
-        const activeChanged =
-          tab.active === true && this.activePageId(page.worktreeId) !== page.publicPageId
-        if (tab.active === true) {
-          this.setActive(page)
-        }
-        if (page.worktreeId && (!existing || metaChanged || activeChanged)) {
-          changedWorktrees.add(page.worktreeId)
-        }
-        if (worktreeId && page.worktreeId !== worktreeId) {
-          return []
-        }
-        return [rewriteSidecarTab(tab, this.rewriteLookup)]
-      })
-      .map((tab, index) => ({ ...tab, index }))
+    const listed = tabs.flatMap((tab) => {
+      const existing = this.pagesBySidecarId.get(tab.browserPageId)
+      const page = existing ?? this.adoptListedPage(tab, worktreeId)
+      if (!page) {
+        return []
+      }
+      const metaChanged = this.updateMetadata(page.publicPageId, sidecarTabMetaPatch(tab))
+      const activeChanged =
+        tab.active === true && this.activePageId(page.worktreeId) !== page.publicPageId
+      if (tab.active === true) {
+        this.setActive(page)
+      }
+      if (page.worktreeId && (!existing || metaChanged || activeChanged)) {
+        changedWorktrees.add(page.worktreeId)
+      }
+      if (worktreeId && page.worktreeId !== worktreeId) {
+        return []
+      }
+      return [tab]
+    })
     for (const id of changedWorktrees) {
       callbacks?.onChangedWorktree?.(id)
     }
-    return result
+    // Rewritten only now: a later row can still move its workspace's active page.
+    const lookup = worktreeId ? this.rewriteLookup : this.unscopedListLookup
+    return listed.map((tab, index) => ({ ...rewriteSidecarTab(tab, lookup), index }))
   }
 
   // A popup joins its opener's workspace without taking focus; other unknown pages need an unscoped listing.
@@ -288,7 +301,8 @@ export class ElectronSidecarTabRegistry {
     return rewriteSidecarResult(result, this.rewriteLookup)
   }
 
-  // The sidecar has no workspace catalog, so a reply's worktreeId is null. Scope lives on the page registered here.
+  // The sidecar has no workspace catalog, so a reply's worktreeId is null and its active flag is global.
+  // Scope and per-workspace active state live on the pages registered here.
   private readonly rewriteLookup = {
     publicPageId: (sidecarPageId: string) => this.publicPageId(sidecarPageId),
     projectedWorktreeId: (
@@ -297,6 +311,24 @@ export class ElectronSidecarTabRegistry {
     ): string | null => {
       const page = sidecarPageId ? this.pagesBySidecarId.get(sidecarPageId) : undefined
       return page ? (page.worktreeId ?? null) : (reported ?? null)
+    },
+    projectedActive: (
+      sidecarPageId: string,
+      reported: boolean | undefined
+    ): boolean | undefined => {
+      if (reported !== false) {
+        return reported
+      }
+      const page = this.pagesBySidecarId.get(sidecarPageId)
+      return page?.worktreeId && this.activePageId(page.worktreeId) === page.publicPageId
+        ? true
+        : reported
     }
+  }
+
+  // Unscoped listings keep the sidecar's single global active flag, matching desktop's global route.
+  private readonly unscopedListLookup = {
+    publicPageId: this.rewriteLookup.publicPageId,
+    projectedWorktreeId: this.rewriteLookup.projectedWorktreeId
   }
 }

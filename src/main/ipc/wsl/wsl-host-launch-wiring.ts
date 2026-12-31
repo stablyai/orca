@@ -2,10 +2,12 @@
 import { app, BrowserWindow, type IpcMain } from 'electron'
 import { isHiddenHelperContents } from '../../browser/hidden-helper-window'
 import { runAfterFirstWindowShown } from '../../startup/main-window/first-window-deferral'
-import { setWslHostConnectOnLaunch } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { mainWindowWebContents } from '../../window/app-window-registry'
+import { checkEveryWslMoveDistro } from './wsl-move-orchestrator-start'
 import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
 import {
   createWslFocusRecheck,
@@ -70,9 +72,12 @@ export function startWslHostServiceThenLaunchConnect(
     .catch(() => {})
     .then(() =>
       runAfterFirstAppWindowPaint(() => {
-        void service.connectRunningHostsAtLaunch().catch((error: unknown) => {
-          console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
-        })
+        void service
+          .connectRunningHostsAtLaunch()
+          .catch((error: unknown) => {
+            console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
+          })
+          .finally(() => mainWindowWebContents() && checkEveryWslMoveDistro())
       }, LAUNCH_CONNECT_FALLBACK_MS)
     )
 }

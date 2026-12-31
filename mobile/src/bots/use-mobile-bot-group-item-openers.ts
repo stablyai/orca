@@ -1,25 +1,28 @@
 // Where a group's Items rows lead: a member's chat (this group's room in place, its Home, or that chat
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
-import { useEffect, useMemo } from 'react'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/bot-group'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
+import { useCallback, useEffect, useMemo } from 'react'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { findBotGroupRoomOfSession, type BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
-  parseExecutionHostId,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
+import type { MobileGroupRoomTarget } from '../session/native-chat/agent-session/mobile-group-member-room'
 import { openMobileStructuredSession } from '../session/native-chat/agent-session/open-mobile-structured-session'
 import { botCardChatOpener } from '../session/native-chat/transcript/bot-cards/mobile-bot-card-chat-open'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
-import { botHomeWorktreeId } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { botGroupRouteHref } from './bot-group-room-host'
+import { botHomeWorktreeId } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-file-open'
 import { openBotItemWorker } from './items/bot-item-worker-open'
-import { useOpenBotHome } from './use-open-bot-home'
+import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-context-contract'
+import { useOpenBotHome } from './chats/use-open-bot-home'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function useMobileBotGroupItemOpeners({
   client,
@@ -38,10 +41,19 @@ export function useMobileBotGroupItemOpeners({
   onOpenRoom: (threadId: string | undefined) => void
   showToast: (message: string) => void
 }) {
+  const clients = useOptionalRpcClientContext()
   const openMobileSession = useOpenMobileSession()
   const openBotHome = useOpenBotHome()
   const router = useRouteHandoff()
   const t = useMobileTranslation()
+  const currentGroupId = group?.id
+  const openRoom = useCallback(
+    ({ groupId, threadId }: MobileGroupRoomTarget) =>
+      groupId === currentGroupId
+        ? onOpenRoom(threadId)
+        : router.push(botGroupRouteHref(hostId, groupId, executionHost, threadId)),
+    [router, hostId, executionHost, currentGroupId, onOpenRoom]
+  )
   const chatOpener = useMemo(
     () =>
       botCardChatOpener({
@@ -64,6 +76,7 @@ export function useMobileBotGroupItemOpeners({
             paneKey: chatPaneKey(chatId),
             name: bot.name
           }),
+        room: openRoom,
         home: (bot, current) =>
           openBotHome(
             { pairedHostId: hostId, executionHost: executionHost ?? LOCAL_EXECUTION_HOST_ID },
@@ -73,7 +86,7 @@ export function useMobileBotGroupItemOpeners({
             }
           )
       }),
-    [client, hostId, executionHost, openMobileSession, openBotHome]
+    [client, hostId, executionHost, openMobileSession, openBotHome, openRoom]
   )
   useEffect(() => chatOpener.cancel, [chatOpener])
   return {
@@ -93,42 +106,26 @@ export function useMobileBotGroupItemOpeners({
     /** `current`: false once the view that asked is gone, so a late lookup opens nothing. */
     worker: (worker: BotChatTreeWorker, current: () => boolean) => {
       chatOpener.cancel()
-      const relayedGroup = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
-      const isOtherRemoteHost = (candidateHostId: string | undefined) =>
-        relayedGroup &&
-        Boolean(candidateHostId) &&
-        candidateHostId !== LOCAL_EXECUTION_HOST_ID &&
-        candidateHostId !== executionHost
-      // Refuse a worker on a different server before dispatch resolution when already inside a relayed group.
-      if (isOtherRemoteHost(worker.hostId)) {
-        return
-      }
       openBotItemWorker(worker, {
         client,
+        hostId,
+        executionHost,
+        getAllClients: clients?.getAllClients,
         loaded: [],
         open: (target) => {
-          if (target.worktreeId) {
-            if (isOtherRemoteHost(target.hostId)) {
-              return
-            }
-            const workerHost = parseExecutionHostId(target.hostId)
-            onClose()
-            const targetHost =
-              workerHost?.kind === 'runtime'
-                ? workerHost.id
-                : relayedGroup
-                  ? executionHost
-                  : undefined
-            openMobileSession({
-              hostId,
-              worktreeId: target.worktreeId,
-              ...(target.paneKey ? { paneKey: target.paneKey } : {}),
-              ...(targetHost ? { executionHost: targetHost } : {})
-            })
+          onClose()
+          openMobileSession(target)
+        },
+        room: (room, directHostId) => {
+          onClose()
+          if (directHostId) {
+            router.push(botGroupRouteHref(directHostId, room.groupId, undefined, room.threadId))
+          } else {
+            openRoom(room)
           }
         },
         current,
-        showToast
+        showToast: (message) => failToast(showToast, message)
       })
     },
     file: (
@@ -146,7 +143,7 @@ export function useMobileBotGroupItemOpeners({
         worktreeId: botHomeWorktreeId(bot),
         shareViewer: bot.shareViewer,
         t,
-        toast: showToast,
+        toast: (message) => failToast(showToast, message),
         onRequestClose: onClose,
         current,
         ...options

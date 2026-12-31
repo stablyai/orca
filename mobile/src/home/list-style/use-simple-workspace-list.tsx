@@ -1,6 +1,9 @@
 import { useCallback, type ReactElement } from 'react'
-import { FoldRow } from '../../host-screen/workspace-list/host-list-fold'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
+import { FoldFooter, FoldRow } from '../../components/list/section-fold'
+import { useHostListFolds } from '../../host-screen/workspace-list/host-list-fold'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import type { MobileLineageScope } from '../../worktree/agent-lineage/mobile-workspace-lineage'
 import { getWorktreeRowIdentity } from '../../worktree/row-presentation/worktree-host-row-identity'
 import {
   getWorktreeDotStatus,
@@ -34,19 +37,24 @@ function unscoped(id: string, computer: string | undefined): string {
 export function useSimpleWorkspaceList(props: {
   sections: readonly Section[]
   allRows: readonly Worktree[]
+  lineageScopeOf: (row: Worktree) => MobileLineageScope | undefined
   collapsedGroups: ReadonlySet<string>
   searching: boolean
   computerOf: (row: Worktree) => string | undefined
   computerTitle: (row: Worktree) => string | null
+  /** Its computer isn't answering: dimmed, with no state, menu or swipe. */
+  isAway: (row: Worktree) => boolean
   /** Project headings already name each row's project, except a child from another one. */
   groupByRepo: boolean
-  onOpen: (row: Worktree) => void
+  onOpen: (row: Worktree, computerId?: string) => void
+  onOpenMenu: (row: Worktree, computerId?: string) => void
+  onDelete: (row: Worktree, computerId?: string) => void
   onToggleCollapsed: (key: string) => void
   onToggleLineage: (item: WorkspaceListItem) => void
   /** Bot rows keep their own drawing. */
   renderBotItem: (info: { item: WorkspaceListItem }) => ReactElement
 }) {
-  const { searching, collapsedGroups, onToggleCollapsed, computerOf } = props
+  const { searching, collapsedGroups, computerOf } = props
   const reduced = useReduceMotion()
   const keyOf = useCallback(
     (item: WorkspaceListItem) =>
@@ -61,12 +69,23 @@ export function useSimpleWorkspaceList(props: {
     },
     [computerOf]
   )
-  const childrenNeedingYou = useChildrenNeedingYou(props.allRows, attentionKeyOf)
+  const childrenNeedingYou = useChildrenNeedingYou(
+    props.allRows,
+    attentionKeyOf,
+    props.lineageScopeOf
+  )
   const holdsAttention = useCallback(
     ({ row }: WorkspaceListItem) => (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0) > 0,
     [childrenNeedingYou, attentionKeyOf]
   )
-  const folds = useInactiveFolds(props.sections, !searching, holdsAttention)
+  const inactive = useInactiveFolds(props.sections, !searching, holdsAttention, reduced)
+  const folds = useHostListFolds({
+    sections: inactive.sections,
+    collapsedGroups,
+    toggleCollapsed: props.onToggleCollapsed,
+    reduced
+  })
+  const { toggle: toggleCollapsed, phaseOf: sectionPhaseOf } = folds
   const lineage = useLineageFolds({
     sections: folds.sections,
     onToggle: props.onToggleLineage,
@@ -83,54 +102,74 @@ export function useSimpleWorkspaceList(props: {
           section={section}
           first={section.key === firstKey}
           collapsed={searching ? false : collapsedGroups.has(collapseKey)}
-          onToggle={searching ? undefined : () => onToggleCollapsed(collapseKey)}
+          onToggle={searching ? undefined : () => toggleCollapsed(collapseKey)}
         />
       )
     },
-    [collapsedGroups, searching, onToggleCollapsed, firstKey]
+    [collapsedGroups, searching, toggleCollapsed, firstKey]
   )
 
-  const { renderFooter } = folds
+  const { renderFooter } = inactive
   const renderSectionFooter = useCallback(
-    ({ section }: { section: Section }) => renderFooter(section),
-    [renderFooter]
+    ({ section }: { section: Section }) => (
+      <FoldFooter phase={sectionPhaseOf(section, 0)} reduced={reduced}>
+        {renderFooter(section)}
+      </FoldFooter>
+    ),
+    [renderFooter, sectionPhaseOf, reduced]
   )
 
-  const { computerTitle, onOpen, renderBotItem, groupByRepo } = props
+  const { computerTitle, isAway, onOpen, onOpenMenu, onDelete, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
-  const phaseFor = useCombinedFoldPhase(lineage.phaseOf, folds.phaseOf)
+  const rowPhaseOf = useCombinedFoldPhase(lineage.phaseOf, inactive.phaseOf)
+  const phaseFor = useCombinedFoldPhase(sectionPhaseOf, rowPhaseOf)
   const renderItem = useCallback(
     (info: { item: WorkspaceListItem; index: number; section: Section }) => {
       const { row, view } = info.item
       if (view.botFacts || view.botChatLine || view.botWorkspace) {
-        return renderBotItem(info)
+        return (
+          <FoldRow phase={sectionPhaseOf(info.section, info.index)} reduced={reduced}>
+            <RowBoundary of={[info.item]}>{renderBotItem(info)}</RowBoundary>
+          </FoldRow>
+        )
       }
+      const away = isAway(row)
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
-          <SimpleWorkspaceRow
-            item={row}
-            view={view}
-            status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
-            computer={computerTitle(row)}
-            hideProject={groupByRepo && !view.showProjectName}
-            childrenNeedingYou={childrenNeedingYou.get(attentionKeyOf(row)) ?? 0}
-            lastChild={isLastLineageChild(info.section.data, info.index)}
-            onPress={onOpen}
-            onToggleLineage={searching ? undefined : toggleLineage}
-          />
+          <RowBoundary of={[info.item]}>
+            <SimpleWorkspaceRow
+              item={row}
+              view={away ? { ...view, dimmed: true } : view}
+              status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+              computer={computerTitle(row)}
+              hideProject={groupByRepo && !view.showProjectName}
+              childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
+              lastChild={isLastLineageChild(info.section.data, info.index)}
+              computerId={computerOf(row)}
+              onPress={onOpen}
+              onLongPress={away ? undefined : onOpenMenu}
+              onDelete={away ? undefined : onDelete}
+              onToggleLineage={searching ? undefined : toggleLineage}
+            />
+          </RowBoundary>
         </FoldRow>
       )
     },
     [
       renderBotItem,
       computerTitle,
+      isAway,
       groupByRepo,
       childrenNeedingYou,
       attentionKeyOf,
+      computerOf,
       onOpen,
+      onOpenMenu,
+      onDelete,
       searching,
       toggleLineage,
       phaseFor,
+      sectionPhaseOf,
       reduced
     ]
   )

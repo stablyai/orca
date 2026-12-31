@@ -87,7 +87,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingHorizontal: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     // bgRaised is sheetGroup in dark, so the button would vanish into its group.
     backgroundColor: colors.translucentFill
   },

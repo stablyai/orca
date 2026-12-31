@@ -1,23 +1,20 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type {
-  GitHubCommentResult,
-  PRComment
-} from '../../../../../shared/github/comments/comment-types'
+import type { GitHubCommentResult, PRComment } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
 import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
-import {
-  restoreReactionOnSubject,
-  setReactionOnSubject
-} from '@/lib/source-control/review/comments/pr-comment-reactions'
+import { callRememberedRuntimeWrite } from '../../../runtime/rpc/calls/remembered-runtime-write'
+import { setReactionOnSubject } from '@/lib/source-control/review/comments/pr-comment-reactions'
 import { prCommentsCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-identity'
 import { withBoundedCacheEntry } from '../cache/cache-policy'
 import { hasUsableCommentPayload, mergePRCommentIntoList } from './pr-comment-cache'
-import { inflightCommentsRequests } from '../requests/request-coordination'
+import {
+  inflightCommentsRequests,
+  pendingPRCommentReactions
+} from '../requests/request-coordination'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -25,8 +22,8 @@ import {
 } from '../work-items/work-item-routing'
 
 export const createCommentMutationActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'addPRReviewCommentReply' | 'setPRCommentReaction'> => ({
   addPRReviewCommentReply: async (repoPath, prNumber, commentId, body, options) => {
     try {
@@ -38,16 +35,16 @@ export const createCommentMutationActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
       const requestContext = getGitHubWorkItemRequestContext(
         get(),
         getGitHubSourceTarget(get(), repo, options?.sourceContext),
@@ -57,7 +54,7 @@ export const createCommentMutationActions = (
       )
       const result: GitHubCommentResult =
         requestContext.target.kind === 'environment'
-          ? await callRuntimeRpc<GitHubCommentResult>(
+          ? await callRememberedRuntimeWrite(
               { kind: 'environment', environmentId: requestContext.target.environmentId },
               'github.addPRReviewCommentReply',
               {
@@ -135,38 +132,37 @@ export const createCommentMutationActions = (
       )
       const repoId = options?.repoId ?? repo?.id
       const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-      const cacheKey = sourceScopedRepoCacheKey(
+      const cacheKey = sourceScopedRepoCacheKey({
         repoPath,
         repoId,
-        prCommentsCacheSuffix(prNumber, options?.prRepo),
-        requestSettings,
-        repo?.connectionId,
-        repo?.executionHostId,
-        options?.sourceContext,
-        repo !== undefined
-      )
-      const previousComment = get().commentsCache[cacheKey]?.data?.find(
-        (comment) => comment.reactionSubjectId === reactionSubjectId
-      )
-      const previousReaction = previousComment?.reactions?.find(
-        (reaction) => reaction.content === content
-      )
-      set((state) => {
-        const entry = state.commentsCache[cacheKey]
-        if (!entry?.data) {
-          return state
-        }
-        return {
-          commentsCache: {
-            ...state.commentsCache,
-            [cacheKey]: {
-              ...entry,
-              data: setReactionOnSubject(entry.data, reactionSubjectId, content, reacted)
+        suffix: prCommentsCacheSuffix(prNumber, options?.prRepo),
+        settings: requestSettings,
+        connectionId: repo?.connectionId,
+        executionHostId: repo?.executionHostId,
+        sourceContext: options?.sourceContext,
+        hasRepoOwner: repo !== undefined
+      })
+      const applyToCache = (viewerReacted: boolean): void => {
+        set((state) => {
+          const entry = state.commentsCache[cacheKey]
+          if (!entry?.data) {
+            return state
+          }
+          return {
+            commentsCache: {
+              ...state.commentsCache,
+              [cacheKey]: {
+                ...entry,
+                data: setReactionOnSubject(entry.data, reactionSubjectId, content, viewerReacted)
+              }
             }
           }
-        }
-      })
+        })
+      }
+      applyToCache(reacted)
 
+      const pendingReaction = { cacheKey, reactionSubjectId, content, reacted }
+      pendingPRCommentReactions.add(pendingReaction)
       let ok = false
       try {
         const requestContext = getGitHubWorkItemRequestContext(
@@ -178,7 +174,7 @@ export const createCommentMutationActions = (
         )
         ok =
           requestContext.target.kind === 'environment'
-            ? await callRuntimeRpc<boolean>(
+            ? await callRuntimeRpc(
                 { kind: 'environment', environmentId: requestContext.target.environmentId },
                 'github.setPRCommentReaction',
                 {
@@ -202,28 +198,15 @@ export const createCommentMutationActions = (
               })
       } catch (err) {
         console.error('Failed to update PR comment reaction:', err)
+      } finally {
+        pendingPRCommentReactions.delete(pendingReaction)
       }
-      if (!ok && previousComment) {
-        set((state) => {
-          const entry = state.commentsCache[cacheKey]
-          if (!entry?.data) {
-            return state
-          }
-          return {
-            commentsCache: {
-              ...state.commentsCache,
-              [cacheKey]: {
-                ...entry,
-                data: restoreReactionOnSubject(
-                  entry.data,
-                  reactionSubjectId,
-                  content,
-                  previousReaction
-                )
-              }
-            }
-          }
-        })
+      if (ok) {
+        inflightCommentsRequests
+          .get(cacheKey)
+          ?.savedReactions.push({ reactionSubjectId, content, reacted })
+      } else {
+        applyToCache(!reacted)
       }
       return ok
     } catch {

@@ -29,6 +29,7 @@ export type BoundedNodeFileRead = {
 }
 
 type NodeFileReadOptions = {
+  beforeOpen?: () => void
   regularFileOnly?: boolean
   signal?: AbortSignal
   window?: { offset: number; length?: number }
@@ -57,6 +58,7 @@ export async function readNodeFileWithinLimit(
   const flags = options.regularFileOnly
     ? constants.O_RDONLY | (process.platform === 'win32' ? 0 : constants.O_NONBLOCK)
     : 'r'
+  options.beforeOpen?.()
   const handle = await open(filePath, flags)
   try {
     return await readNodeFileHandleWithinLimit(handle, maxBytes, options)

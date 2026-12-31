@@ -1,6 +1,6 @@
 /**
- * A passive restore of a WSL bridge pane whose distro is not proven running: held, never started
- * (E9). The state says whether the read found it stopped or could not tell.
+ * A passive restore of a WSL bridge pane whose distro is not proven running: held, never started.
+ * The state says whether the read found it stopped or could not tell.
  */
 export type WslDistroHoldState = 'stopped' | 'unverifiable'
 

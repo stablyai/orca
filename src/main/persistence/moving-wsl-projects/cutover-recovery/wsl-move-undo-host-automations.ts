@@ -2,14 +2,14 @@
  * What an older build's undo left behind: host automation copies it turned off and recorded on the
  * move, settled at startup and retried, and the local automation writes a re-take still uses.
  */
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutovers, writeWslMoveCutover } from './wsl-move-cutover-journal'
 import { runWslMoveHostAutomationsTurn } from './wsl-move-host-automations-lock'
 
-export type WslMoveLocalAutomationStateUpdate = { id: string; enabled: boolean }
+type WslMoveLocalAutomationStateUpdate = { id: string; enabled: boolean }
 
-export type WslMoveLocalAutomationWriteResult = {
+type WslMoveLocalAutomationWriteResult = {
   applied: WslMoveLocalAutomationStateUpdate[]
   error?: unknown
 }
@@ -135,10 +135,15 @@ export type WslMoveHostAutomationRetryHost = {
 /** Turns back on what refused undos left off; true while any is still left off. */
 export async function retryWslMoveHostAutomationsLeftOff(
   userDataPath: string,
-  host: WslMoveHostAutomationRetryHost
+  host: WslMoveHostAutomationRetryHost,
+  /** Only this host's moves; every host's when absent. */
+  environmentId?: string
 ): Promise<boolean> {
   let remaining = false
-  for (const { migrationId } of listWslMoveCutovers(userDataPath)) {
+  for (const { migrationId, destinationEnvironmentId } of listWslMoveCutovers(userDataPath)) {
+    if (environmentId !== undefined && destinationEnvironmentId !== environmentId) {
+      continue
+    }
     const left = await runWslMoveHostAutomationsTurn(async (signal) => {
       // Fresh inside the turn: an undo may have released the move, or a pass advanced it.
       const cutover = readMove(userDataPath, migrationId)

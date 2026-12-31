@@ -3,22 +3,22 @@ import { Pressable, Text, View } from 'react-native'
 import {
   mcpToolIdentity,
   type NativeChatWebSearchResult
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/native-chat-tool-identity'
 import {
   nativeChatToolCategory,
   nativeChatToolIconName
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
+} from '#shared/native-chat/tools/native-chat-tool-icon'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
-import { nativeChatToolLineView } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-view'
-import { nativeChatCommandLanguage } from '../../../../../../src/shared/native-chat/tools/native-chat-command-language'
+import { nativeChatToolLineView } from '#shared/native-chat/tools/native-chat-tool-line-view'
+import { nativeChatCommandLanguage } from '#shared/native-chat/tools/native-chat-command-language'
 import {
   nativeChatFullCommand,
   nativeChatPlainCommandInput
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+} from '#shared/native-chat/tools/native-chat-tool-input-text'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileNativeChatToolGlyph } from './MobileNativeChatToolIcon'
@@ -34,7 +34,7 @@ import {
   MobileNativeChatSubagentStepDetail
 } from './MobileNativeChatSubagentStepDetail'
 import { useMobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
-import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
+import { agentJournalToolCallLifecycle } from '#shared/agent-session/journal/agent-journal-tool-call-lifecycle'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
@@ -42,13 +42,12 @@ import { useThemedStyles } from '../../../../theme/themed-styles'
 import {
   mobileNativeChatLoadedSkill,
   mobileNativeChatStepCommandDetail,
-  mobileNativeChatStepDescription,
   mobileNativeChatStepDuration,
   mobileNativeChatStepExitCode,
-  mobileNativeChatStepHasHiddenCommand,
-  mobileNativeChatSubagentReport
+  mobileNativeChatStepHasHiddenCommand
 } from './mobile-native-chat-step-words'
-import { nativeChatTidyCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
+import { subagentHandBackReport } from '#shared/native-chat/transcript/subagents/subagent-hand-back-report'
 
 function subagentPrompt(input: unknown): string | null {
   if (typeof input !== 'object' || input === null) {
@@ -68,6 +67,7 @@ function MobileNativeChatToolLineSheetHost({
   status,
   duration,
   call,
+  hasDiffRow,
   body,
   commandDetail,
   commandLanguage,
@@ -86,6 +86,7 @@ function MobileNativeChatToolLineSheetHost({
   status: 'running' | 'done' | 'failed' | 'stopped' | null
   duration: string | null
   call: NativeChatToolCallBlock | undefined
+  hasDiffRow: boolean
   body: NativeChatToolResultBlock | undefined
   commandDetail: string | null
   commandLanguage: string | null
@@ -108,7 +109,7 @@ function MobileNativeChatToolLineSheetHost({
     call && spawnsAgent
       ? {
           prompt: subagentPrompt(call.input),
-          answer: sheetOutput.text ? mobileNativeChatSubagentReport(sheetOutput.text) : null
+          answer: sheetOutput.text ? subagentHandBackReport(sheetOutput.text) : null
         }
       : null
   return (
@@ -145,6 +146,7 @@ function MobileNativeChatToolLineSheetHost({
             memberId={memberId}
             disclosureKey={disclosureKey}
             call={call}
+            hasDiffRow={hasDiffRow}
             body={body}
             fullCommand={commandDetail}
             commandLanguage={commandLanguage}
@@ -171,12 +173,15 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   memberId,
   block,
   result,
+  hasDiffRow,
   disclosureKey,
   fontScale
 }: {
   memberId?: string
   block: NativeChatToolCallBlock | NativeChatToolResultBlock
   result?: NativeChatToolResultBlock
+  /** The run also draws this call's change as a Diff row. */
+  hasDiffRow: boolean
   disclosureKey?: string
   fontScale: number
 }): React.JSX.Element {
@@ -186,8 +191,8 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
   const t = useMobileTranslation()
   const [sheet, setSheet] = useState<'closed' | 'open' | 'closing'>('closed')
   const { call, label, body, resultPreview, failed, results, hasDetail } = useMemo(
-    () => nativeChatToolLineView(block, result),
-    [block, result]
+    () => nativeChatToolLineView(block, result, hasDiffRow),
+    [block, result, hasDiffRow]
   )
   const duration = call ? mobileNativeChatStepDuration(call.durationMs, t) : null
   const hasExecutionDetails =
@@ -208,22 +213,14 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
       ? `${mcp.server} / ${mcp.tool}`
       : call.name
     : t('chat.nativeChatToolLine.result', 'Result')
-  // A shell step says what it was for, and a skill which one it loaded, never its raw input. Without a
-  // description, a command is cut to what it runs; the whole command is in the details.
+  // A skill's step says which one it loaded, never its raw input.
   const skill = call ? mobileNativeChatLoadedSkill(call.name, call.input) : null
-  const description =
-    call && label?.command
-      ? mobileNativeChatStepDescription(call.input)
-      : skill
-        ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
-        : null
-  const target = description
-    ? description
-    : label
-      ? label.command
-        ? nativeChatTidyCommand(label.target)
-        : label.target
-      : resultPreview
+  const description = label?.described
+    ? label.target
+    : skill
+      ? t('chat.nativeChatToolLine.loadedSkill', 'Loaded {{value0}} skill', { value0: skill })
+      : null
+  const target = description ?? label?.target ?? resultPreview
   const commandAlone = label?.command === true && verb !== null && target.length > 0
   // A step that left a task running reads as that task: its row says how the task stands.
   const task = useMobileNativeChatLaunchedTask(call?.callId, t)
@@ -259,6 +256,11 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           onPress={() => (canOpenDetail ? setSheet('open') : openFile ? openFile() : undefined)}
           disabled={!canOpenDetail && !openFile}
           accessibilityRole="button"
+          accessibilityValue={
+            label?.fullCommand && label.fullCommand !== target
+              ? { text: truncateToolDetail(label.fullCommand) }
+              : undefined
+          }
           accessibilityHint={
             canOpenDetail
               ? t('chat.nativeChatToolLine.opensDetails', 'Opens its details')
@@ -305,6 +307,7 @@ export const MobileNativeChatToolLine = memo(function MobileNativeChatToolLine({
           status={status}
           duration={duration}
           call={call}
+          hasDiffRow={hasDiffRow}
           body={body}
           commandDetail={
             commandDetail ?? (quietExecution ? nativeChatFullCommand(call.input) : null)
