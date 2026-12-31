@@ -211,7 +211,9 @@ export function MobileSessionSurface({
         </SessionStepStage>
       </MobileSessionSidebarStage>
       {/* On an opened iPhone Duo Home's list and tabs are right here. */}
-      {inRail && !keysInRail && !opensBeside ? <SessionThreads controller={controller} /> : null}
+      {inRail && !keysInRail && !opensBeside ? (
+        <SessionThreads controller={controller} covered={sidebar.open && !sidebar.docked} />
+      ) : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {
