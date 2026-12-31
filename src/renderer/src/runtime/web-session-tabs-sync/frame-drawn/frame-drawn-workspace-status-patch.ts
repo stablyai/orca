@@ -14,7 +14,7 @@ import {
 } from '../agent-status/closed-mirror-session-records'
 import { closedHostTabIds } from '../../hosted-terminals/recovery/surfaces/web-session-terminal-orphan-recovery-surface-index'
 import { replacePendingBrowserActivity } from './frame-drawn-browser-activity'
-import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
+import { adoptFrameDrawnBrowserHandles } from './frame-drawn-desktop-browser-handles'
 import { buildFrameDrawnWorkspaceFollowPatch } from './frame-drawn-workspace-follow'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
 import type { WebSessionTabsBatchContext, WebSessionTabsSyncState } from '../state'
@@ -150,13 +150,7 @@ export function buildFrameDrawnWorkspaceStatusPatch(
   }
 
   const patch: Partial<WebSessionTabsSyncState> = {
-    ...adoptFrameDrawnClientHostedBrowserHandles(
-      state,
-      snapshot,
-      environmentId,
-      worktreeId,
-      batchContext
-    ),
+    ...adoptFrameDrawnBrowserHandles(state, snapshot, environmentId, worktreeId, batchContext),
     ...agentStatusPatch,
     ...retractedTabSweepPatch,
     ...sessionRecordsPatch,

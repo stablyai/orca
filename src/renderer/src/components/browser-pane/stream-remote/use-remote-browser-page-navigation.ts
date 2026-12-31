@@ -8,6 +8,7 @@ import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-
 import { readRemoteBrowserPage } from './remote-browser-page-observation'
 import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { browserNavigationLeavesFaviconOrigin } from '#shared/browser/browser-favicon-url'
 import {
@@ -144,6 +145,20 @@ export function useRemoteBrowserPageNavigation({
       useAppStore
         .getState()
         .setBrowserPageCertificateFailure(browserTab.id, tab.certificateFailure ?? null)
+      // Only fills a gap: a session row is newer than an answer that was already on its way.
+      const handle = useAppStore.getState().remoteBrowserPageHandlesByPageId[browserTab.id]
+      if (
+        tab.profileId &&
+        tab.profileId !== 'default' &&
+        handle?.remotePageId === tab.browserPageId &&
+        !handle.staged &&
+        !handle.browserProfileId
+      ) {
+        appStoreActions.setRemoteBrowserPageHandle(browserTab.id, {
+          ...handle,
+          browserProfileId: tab.profileId
+        })
+      }
     },
     [applyRemoteTabMetadata, browserTab.id]
   )

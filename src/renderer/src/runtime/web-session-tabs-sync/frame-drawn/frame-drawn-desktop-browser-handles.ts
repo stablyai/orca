@@ -27,8 +27,8 @@ import {
   type RuntimeBrowserClientPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
 
-/** Frames own client-hosted tabs; session.tabs gives their pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
-export function adoptFrameDrawnClientHostedBrowserHandles(
+/** Frames own browser tabs; session.tabs gives a streamed page's handle its profile, and client-hosted pages the placement: a staged handle's landing, a handle for a page the frame drew without one, and each placement the server gives the page after that. */
+export function adoptFrameDrawnBrowserHandles(
   state: WebSessionTabsSyncState,
   snapshot: RuntimeMobileSessionTabsResult,
   environmentId: string,
@@ -44,7 +44,8 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
   let pagesByWorkspace = state.browserPagesByWorkspace
   const hydratedWorkspaceIds = new Set<string>()
   for (const tab of snapshot.tabs) {
-    if (!isReadyBrowserTab(tab) || tab.placement?.kind !== 'client') {
+    const placement = isReadyBrowserTab(tab) ? tab.placement : undefined
+    if (!isReadyBrowserTab(tab) || (placement?.kind !== 'client' && !tab.browserProfileId)) {
       continue
     }
     // A frame names its page by the server's id, so a page it drew has no handle to match by.
@@ -62,6 +63,21 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       !handle.staged &&
       (handle.environmentId !== environmentId || handle.remotePageId !== tab.browserPageId)
     ) {
+      continue
+    }
+    if (placement?.kind !== 'client') {
+      // The stream pane writes a streamed page's handle; the row only says which profile it runs in.
+      if (handle && !handle.staged && handle.browserProfileId !== tab.browserProfileId) {
+        if (handles === state.remoteBrowserPageHandlesByPageId) {
+          handles = writableWebSessionTabsRecord(
+            state,
+            'remoteBrowserPageHandlesByPageId',
+            batchContext
+          )
+        }
+        annotateBrowserPageHandles(handles, [pageId])
+        handles[pageId] = { ...handle, browserProfileId: tab.browserProfileId }
+      }
       continue
     }
     const hydratedPage = hydratePlaceholderClientPage(page, tab)
@@ -83,7 +99,7 @@ export function adoptFrameDrawnClientHostedBrowserHandles(
       snapshot,
       tab,
       remotePageId: tab.browserPageId,
-      placement: tab.placement,
+      placement,
       workspace,
       handle,
       environmentId,
