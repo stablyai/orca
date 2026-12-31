@@ -10,6 +10,7 @@ import { botLookAround, type UpNextState } from '#shared/bots/look-around/bot-lo
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { BotAutomationCardRow } from '../automations/bot-automation-card'
 import { useBotAccess } from '@/lib/bots/use-bot-member-limit'
+import { botMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
 import { everyText, ranText, upcomingAt } from '../automations/bot-upcoming-copy'
 import {
@@ -39,8 +40,6 @@ function useLastLookStop(bot: Bot, sessionId: string | undefined): BotUsageLimit
   return sessionId ? (stops.find((stop) => stop.sessionId === sessionId) ?? null) : null
 }
 
-const NOT_LOOKED: UpNextState = { running: false, seenAt: 0 }
-
 export function LookAroundRow({
   bot,
   row,
@@ -54,10 +53,12 @@ export function LookAroundRow({
   now: number
   folded: boolean
 }): React.JSX.Element | null {
-  const canChange = useBotAccess(bot) !== 'use'
+  // An older host lets a teammate pause it, not open its settings or start a look.
+  const canOpen = useBotAccess(bot) !== 'use'
+  const canPause = botMemberReason(bot) === null
   const t = useTranslate()
   const setting = botLookAround(bot)
-  const { looking, lookNowClicked } = useLooking(bot, state ?? NOT_LOOKED)
+  const { looking, lookNowClicked } = useLooking(bot, state)
   // Its last look stopped on the usage limit: the stop says so in place of Failed.
   const stop = useLastLookStop(bot, looking ? undefined : state?.lastSessionId)
   // A look already running outlasts its bot's pause.
@@ -127,12 +128,12 @@ export function LookAroundRow({
           ...(state?.lastLookedAt ? [{ text: ranText(state.lastLookedAt, now) }] : [])
         ]
       }}
-      onOpen={canChange ? settings.onSelect : undefined}
+      onOpen={canOpen ? settings.onSelect : undefined}
       actionsShown={looking}
       actions={
-        canChange ? (
+        canPause ? (
           <>
-            {setting.on ? (
+            {setting.on && canOpen ? (
               <BotRowIconButton label={lookNow.label} disabled={looking} onClick={lookNowClicked}>
                 {looking ? (
                   <AgentWorkingSpinner
@@ -146,7 +147,12 @@ export function LookAroundRow({
             ) : (
               <PauseResumeButton item={toggle} />
             )}
-            <BotRowMoreMenu groups={[setting.on ? [lookNow, toggle] : [toggle], [settings]]} />
+            <BotRowMoreMenu
+              groups={[
+                setting.on && canOpen ? [lookNow, toggle] : [toggle],
+                canOpen ? [settings] : []
+              ]}
+            />
           </>
         ) : undefined
       }
