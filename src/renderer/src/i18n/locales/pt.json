@@ -5021,19 +5021,6 @@
           "disk": "disco"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Manter o acesso à rede local nos terminais",
-        "description": "Evita que os terminais deste Mac percam sua rede local após uma atualização ou falha do Orca.",
-        "copy": "Sem esta opção, os terminais deste Mac podem perder sua rede local (“No route to host”) após uma atualização do Orca ou uma falha no serviço de terminais. Ativar ou desativar só tem efeito depois de reiniciar o serviço de terminais. Isso encerra as sessões em execução; sair do Orca não basta.",
-        "restartBanner": "Reinicie o serviço de terminais para aplicar a alteração. Isso encerra as sessões em execução.",
-        "restart": "Reiniciar terminais",
-        "kw": {
-          "localNetwork": "rede local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
@@ -27437,6 +27424,14 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "terminalInstall": {
+        "installing": "Instalando {{agent}}",
+        "terminal": "É instalado em um terminal.",
+        "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+        "website": "Abre o site do {{agent}}.",
+        "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+        "checkCommand": "Verifique seu Comando em Configurações › Agentes"
       }
     },
     "tab": {
@@ -38589,10 +38584,20 @@
     "description": "Escolha um espaço de trabalho do mesmo host."
   },
   "pullRequestSidebar": {
+    "changes": "Alterações",
     "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChanges": "Não foi possível carregar os arquivos alterados",
     "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChangedFiles": "Carregando arquivos alterados",
     "loadingChecks": "Carregando verificações",
+    "noChangedFiles": "Nenhum arquivo alterado",
     "noChecksYet": "Nenhuma verificação ainda",
-    "openOnProvider": "Abrir no {{provider}}"
+    "openOnProvider": "Abrir no {{provider}}",
+    "retry": "Tentar novamente",
+    "statusChangeFailed": "Não foi possível alterar o status",
+    "statusRefreshFailed": "Não foi possível atualizar o status",
+    "writePermissionDenied": "Você não tem permissão para alterar este {{review}}.",
+    "writeUnreachable": "Não é possível acessar {{host}}.",
+    "writeFailureDetails": "Detalhes"
   }
 }

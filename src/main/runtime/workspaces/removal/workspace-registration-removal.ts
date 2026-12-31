@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from './local-terminal-inventory'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
@@ -103,7 +104,11 @@ export async function removeOrphanOrFolderWorktree({
     await beforeCallerStop?.({ warning: forgotten })
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
     if (!externalOrphanHost) {
-      await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+      await verifyLocalTerminalInventory(
+        runtime.parts.ptyHost,
+        removalTarget.id,
+        allowUnverifiedPtyStop
+      )
     }
     const ptyProvider = runtime.parts.host.getLocalProvider()
     if (ptyProvider) {
@@ -228,6 +233,7 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
+        allowUnverifiedStop: allowUnverifiedPtyStop,
         getLocalProvider: () => runtime.parts.host.getLocalProvider(),
         onPtyStopped: runtime.parts.host.onPtyStopped
       },

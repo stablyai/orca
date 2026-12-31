@@ -49,6 +49,7 @@ type Entry = MobileSessionTabEntry<MobileSessionTabRow>
 // Memoized: a session update that leaves the tabs alone redraws the sidebar's shell, not every row.
 export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   activeSessionTabId,
+  askAboutUnsavedNote,
   handleCloseSessionTab,
   tabs,
   now,
@@ -61,6 +62,7 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
   onCurrentLayout
 }: {
   activeSessionTabId: MobileSessionGroups['tabState']['activeSessionTabId']
+  askAboutUnsavedNote: MobileSessionGroups['closeActions']['askAboutUnsavedNote']
   handleCloseSessionTab: MobileSessionGroups['closeActions']['handleCloseSessionTab']
   tabs: readonly MobileSessionTabSummary[]
   now: number
@@ -121,6 +123,10 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
       if (closingKeysRef.current.has(key)) {
         return
       }
+      // Before the row folds: a note that asks may stay.
+      if (closing.some((row) => askAboutUnsavedNote(row.tab))) {
+        return
+      }
       // Any pane still running asks first, whatever the split's most urgent state says.
       const stop = mobileSessionTabStopPrompt(closing, keepsRunningOnClose, holdsUnsent)
       if (stop) {
@@ -156,7 +162,14 @@ export const MobileSessionSidebarTabs = memo(function MobileSessionSidebarTabs({
         })()
       }, CONTENT_RESIZE_MS)
     },
-    [handleCloseSessionTab, holdsUnsent, keepsRunningOnClose, onRowClosing, onStopTabs]
+    [
+      askAboutUnsavedNote,
+      handleCloseSessionTab,
+      holdsUnsent,
+      keepsRunningOnClose,
+      onRowClosing,
+      onStopTabs
+    ]
   )
 
   // Only mount Presence/AutoHeight when a row is actually closing so opening the sidebar triggers zero per-row ResizeObservers.

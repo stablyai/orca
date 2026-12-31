@@ -8,7 +8,6 @@ import {
   type DesktopDaemonLaunch
 } from './desktop-daemon-startup'
 import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
-import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import {
   initializeDesktopProviderScope,
   installDesktopDaemonProviderRoutes,
@@ -46,7 +45,6 @@ export function handlePtyExit(id: string, exitSequence: number): void {
 }
 
 export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServices {
-  const macTerminalHostChoiceSaved = followMacTerminalHostIdentitySetting(state.store)
   const initializeProviderScope = (): void => {
     if (!state.isServeMode) {
       initializeDesktopProviderScope()
@@ -60,7 +58,6 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       service: 'daemon-pty-provider',
       ...(lazy ? { lazy: true } : {})
     })
-    await macTerminalHostChoiceSaved
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await startDesktopDaemonProvider(options, {

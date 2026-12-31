@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from '../../../runtime/workspaces/removal/local-terminal-inventory'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -91,7 +92,11 @@ export async function removeFolderWorkspace(
       // Fence by resolved repo ownership; same-ID metadata can describe another host's workspace.
       const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
       if (!externalHost) {
-        await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+        await verifyLocalTerminalInventory(
+          runtime.parts.ptyHost,
+          args.worktreeId,
+          args.allowUnverifiedPtyStop
+        )
       }
       await killAllProcessesForWorktree(args.worktreeId, {
         runtime,

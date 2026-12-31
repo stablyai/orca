@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from '../../runtime/workspaces/removal/local-terminal-inventory'
 // A tab moved to another workspace keeps working in the folder it started in, so an open one holds that folder.
 import { realpath } from 'node:fs/promises'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -89,7 +90,7 @@ function listOpenTerminalTabs(store: RuntimeStore): OpenWork[] {
 }
 
 async function listLiveTerminals(runtime: WorkspaceCleanupTerminalRuntime): Promise<OpenWork[]> {
-  await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+  await verifyLocalTerminalInventory(runtime.parts.ptyHost)
   const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     throw new Error('terminal_provider_unavailable')

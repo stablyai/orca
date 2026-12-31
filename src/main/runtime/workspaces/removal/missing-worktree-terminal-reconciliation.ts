@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from './local-terminal-inventory'
 import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -67,7 +68,11 @@ export async function stopMissingWorktreeTerminals(
   // The serving host runs runtime-stamped repos natively or through its nested SSH target.
   const connectionId = getRepoRoutingConnectionId(repo)
   if (!connectionId) {
-    await deps.runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+    try {
+      await verifyLocalTerminalInventory(deps.runtime.parts.ptyHost)
+    } catch {
+      return { stoppedWorktreeIds: [] }
+    }
   }
   const ownedProvider = connectionId ? null : deps.getLocalProvider()
   const provider = ownedProvider ? withSharedProcessSnapshot(ownedProvider) : ownedProvider

@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from '../../../runtime/workspaces/removal/local-terminal-inventory'
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   RemoveWorktreeResult,
@@ -119,7 +120,7 @@ export function registerWorktreeForgetHandlers(
         const ownerHost = parseExecutionHostId(ownerHostId)
         const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
         if (!externalHost) {
-          await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+          await verifyLocalTerminalInventory(runtime.parts.ptyHost)
         }
         // Off-host teardown must never include same-ID local inventory.
         await killAllProcessesForWorktree(args.worktreeId, {

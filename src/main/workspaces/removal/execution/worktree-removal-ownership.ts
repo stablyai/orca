@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from '../../../runtime/workspaces/removal/local-terminal-inventory'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
@@ -28,7 +29,7 @@ export async function stopPtysForDestructiveWorktreeRemoval(
   if (connectionId) {
     throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
   }
-  await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+  await verifyLocalTerminalInventory(runtime.parts.ptyHost, worktreeId, allowUnverifiedStop)
   const teardownResult = await killAllProcessesForWorktree(worktreeId, {
     runtime,
     // Path-derived IDs repeat across hosts; exact ownership prevents ambiguous selectors or cross-host sweeps.
