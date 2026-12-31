@@ -10,7 +10,7 @@ export const ANDROID_USAGE_WIDGET_SLOT = '%s'
 const UNIT_PROBE = 987_654
 
 /** What OrcaUsageWidgetProvider renders, in the app's UI language: the widget can't run app code. */
-export type AndroidUsageWidgetPayload = {
+type AndroidUsageWidgetPayload = {
   version: 1
   display: UsagePercentageDisplay
   hosts: {

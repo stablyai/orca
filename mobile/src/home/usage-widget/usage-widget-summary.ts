@@ -67,9 +67,9 @@ const LegacySummarySchema = z.object({
 
 /** What home screen widgets may know about each desktop: no emails, org names or other logins leave the app. */
 export type UsageWidgetSummary = z.infer<typeof UsageWidgetSummarySchema>
-export type UsageWidgetHost = UsageWidgetSummary['hosts'][number]
-export type UsageWidgetProvider = UsageWidgetHost['providers'][number]
-export type UsageWidgetWindow = UsageWidgetProvider['windows'][number]
+type UsageWidgetHost = UsageWidgetSummary['hosts'][number]
+type UsageWidgetProvider = UsageWidgetHost['providers'][number]
+type UsageWidgetWindow = UsageWidgetProvider['windows'][number]
 
 // Every window the Usage tab draws, so Fable, monthly, plan and pool limits reach the widget too.
 // As read, without usageAfterReset(): the widget shows 0% itself when a reset passes, app closed or not.

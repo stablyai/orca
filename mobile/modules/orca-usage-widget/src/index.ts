@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo-modules-core'
 
-export type OrcaUsageWidgetModule = {
+type OrcaUsageWidgetModule = {
   /** Stores the widget payload JSON and redraws every placed usage widget. */
   updateSummary(json: string): void
   /** Forgets the stored payload; placed widgets fall back to their open-the-app state. */

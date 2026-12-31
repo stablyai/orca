@@ -4,7 +4,7 @@ export type UsageRefreshRequest = { id: number; hostId: string | null }
 /** A widget tap not yet served: its desktop, and whether the tab was pointed at it. */
 export type PendingUsageRefresh = { hostId: string | null; picked: boolean }
 
-export type UsageRefreshStep = {
+type UsageRefreshStep = {
   pending: PendingUsageRefresh | null
   /** Persist this desktop as the tab's pick, so another one connecting first can't take its place. */
   pick: string | null
