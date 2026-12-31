@@ -63,6 +63,10 @@ export function resolveTabDragCollisions(
   const pointer = args.pointerCoordinates
   const panel =
     pointer && geometry ? findTabGroupPanelUnderPointer(worktreeId, pointer, { geometry }) : null
+  // Dropping outside every panel cancels instead of snapping to the nearest tab.
+  if (pointer && geometry && geometry.entries.length > 0 && !panel) {
+    return []
+  }
   const scrollerRects = new Map<Element, ClientRect>()
   const droppableContainers: DroppableContainer[] = []
   const droppableRects = new Map<UniqueIdentifier, ClientRect>()
