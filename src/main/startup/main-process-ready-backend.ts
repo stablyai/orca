@@ -1,3 +1,4 @@
+import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
@@ -173,6 +174,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
+  let stopHttp1Sync: (() => void) | undefined
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -296,6 +298,11 @@ export async function initializeBackendOwnedMainProcessReady(
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
+        stopHttp1Sync ??= followHttp1CompatibilityMode(
+          nativeSettings,
+          canonicalUserDataPath,
+          profile.profile.id
+        )
         hydrateKeybindings(next)
         notifications.settingsReady()
         backendBrowser.onSettingsSnapshot(next)
@@ -428,6 +435,7 @@ export async function initializeBackendOwnedMainProcessReady(
     disposePowerSignals()
     disposeFocusAndWslSignals()
     disposeUiChromeBridge()
+    stopHttp1Sync?.()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()
