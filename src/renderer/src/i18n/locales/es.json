@@ -36015,12 +36015,6 @@
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
       "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
     },
-    "lookAroundEvery": {
-      "every4h": "Cada 4 horas, de 8:00 a 20:00",
-      "every2h": "Cada 2 horas, de 8:00 a 20:00",
-      "twiceDaily": "Dos veces al día, a las 8:00 y a las 13:00",
-      "mornings": "Cada mañana a las 8:00"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "Lista de revisión de pull requests",
