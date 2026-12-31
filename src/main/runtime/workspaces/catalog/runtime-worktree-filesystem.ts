@@ -1,22 +1,18 @@
 import { randomUUID } from 'node:crypto'
 import { stat } from 'node:fs/promises'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '../../../../shared/worktree/id'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR } from '#shared/worktree/id'
 import {
   getProjectHostSetupWorktreeMeta,
   getWorkspaceOwnershipUpdates
-} from '../../../../shared/project/host-setup/project-host-setup-lookup'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type {
-  DetectedWorktree,
-  DetectedWorktreeListResult,
-  Worktree
-} from '../../../../shared/worktree/types'
+} from '#shared/project/host-setup/project-host-setup-lookup'
+import type { Repo } from '#shared/repository/repo-types'
+import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import { isENOENT } from '../../../filesystem/local-file-io/filesystem-path-containment'
 import { getLocalWorktreePathAccess } from '../../../workspaces/removal/local-worktree-filesystem'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getRepoOwnedWorktreeMeta } from '../../../workspaces/catalog/worktree-metadata-ownership'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   getRuntimeFolderWorkspaceRootId,
   mergeRuntimeFolderWorkspace
@@ -34,8 +30,8 @@ import {
   createWorktreeVisibilitySourceMatcher,
   resolveCustomWorktreeVisibilitySources,
   type WorktreeVisibilitySourceMatcher
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
+} from '#shared/worktree/visibility/visibility-sources'
+import { resolveConfiguredWorktreeBasePaths } from '#shared/worktree/paths/configured-worktree-base-path'
 import { readRuntimeListingMetadata } from './runtime-listing-metadata'
 
 /** Callers hold a local removal route; an `ssh:` or `runtime:` host is refused before this. */

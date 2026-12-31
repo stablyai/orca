@@ -1,15 +1,12 @@
 // An automation save that names a webhook: its hook is made (or kept) before the save, and the make
 // is settled after it, or given up when the save fails.
 import { randomUUID } from 'node:crypto'
-import {
-  isWebhookTrigger,
-  type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { Bot } from '../../shared/bot-types'
+import { isWebhookTrigger, type AutomationEventTrigger } from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { Bot } from '#shared/bot-types'
 import { WEBHOOKS_NOT_CONNECTED } from './webhook-hooks'
 import type { AutomationWebhooks } from './webhook-host-service'
-import type { OrcaSignInServer } from '../../shared/bots/hosts/host-orca-sign-in'
+import type { OrcaSignInServer } from '#shared/bots/hosts/host-orca-sign-in'
 
 export class AutomationWebhookSaves {
   // Only a desktop signed in to Orca Cloud hosts the connector, so only it makes webhooks.

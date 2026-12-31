@@ -3,8 +3,8 @@ import { open } from 'node:fs/promises'
 import {
   assertClipboardImageByteLengthWithinLimit,
   assertClipboardImageDimensionsWithinLimit
-} from '../../../shared/clipboard/clipboard-image'
-import { readRasterImageDimensions } from '../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/clipboard/clipboard-image'
+import { readRasterImageDimensions } from '#shared/file-preview/raster-image-dimensions'
 import { encodeClipboardNativeImagePng } from './clipboard-image-png-encode'
 import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardImageSource } from './clipboard-image-source'

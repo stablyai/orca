@@ -13,23 +13,23 @@ import {
   type SessionOptionDescriptor,
   type SessionOptionSelectChoice,
   type SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionOptionActionLabel,
   nativeChatSessionOptionLabel
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   loneFastTier,
   speedButtonTiers
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+} from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import { mobileNativeChatSessionOptionSay } from './native-chat-session-option-copy'
 import { mobileSessionOptionChoiceCopy } from './mobile-native-chat-session-option-labels'
-import { modelPickerSections } from '../../../../../../src/shared/agent-session/options/model-catalog/legacy-agent-models'
-import { orderEffortLevels } from '../../../../../../src/shared/agent-session/options/view/effort-level-order'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { orderEffortLevels } from '#shared/agent-session/options/view/effort-level-order'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { HostUpdateNotice } from '../../../../host-update-notice/HostUpdateNotice'
-import { LEGACY_HOST_PERMISSION_VALUE } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
-import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../src/shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { LEGACY_HOST_PERMISSION_VALUE } from '#shared/agent-session/options/permissions/structured-agent-session-permission-option'
+import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '#shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 
 export function SessionOptionCaption({ children }: { children: string }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)

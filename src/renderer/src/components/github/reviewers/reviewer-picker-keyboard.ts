@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
 import type { ReviewerPickerRows } from './use-reviewer-picker-rows'
 
 export function handleReviewerPickerKeyDown(

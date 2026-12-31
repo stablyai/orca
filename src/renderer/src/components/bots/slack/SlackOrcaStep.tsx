@@ -8,7 +8,7 @@ import type {
   SlackAdminPress,
   SlackAdminStep as SlackAdminStepState,
   SlackOrcaStep as SlackOrcaStepState
-} from '../../../../../shared/bots/slack-orca-setup'
+} from '#shared/bots/slack-orca-setup'
 
 export function SlackConnectOnlyButton({
   botName,

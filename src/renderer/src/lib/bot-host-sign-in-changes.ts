@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { readBotHostConnectorStatus, subscribeToBotChanges } from './bot-catalog-snapshot'
 import { onBotsChanged } from './bots-changed-window-event'
 

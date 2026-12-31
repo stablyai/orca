@@ -7,8 +7,8 @@ import { computeDiffEditorFontSize, computeEditorFontSize } from './editor-font-
 
 export const EDITOR_FONT_SIZE_MIN = 10
 export const EDITOR_FONT_SIZE_MAX = 24
-export const EDITOR_LINE_HEIGHT_MIN = 1
-export const EDITOR_LINE_HEIGHT_MAX = 3
+const EDITOR_LINE_HEIGHT_MIN = 1
+const EDITOR_LINE_HEIGHT_MAX = 3
 /** At or above this a line height is read as pixels, matching Monaco's own `lineHeight` rule. */
 const EDITOR_LINE_HEIGHT_PIXEL_THRESHOLD = 8
 export const EDITOR_REGULAR_FONT_WEIGHT = 400
@@ -16,7 +16,7 @@ const FALLBACK_EDITOR_FONT_SIZE = 13
 
 export type EditorLigaturesMode = NonNullable<EditorTypographySettings['editorLigatures']>
 /** Editor keys plus the terminal values an unset editor key follows. */
-export type EditorTypographyInputs = EditorTypographySettings &
+type EditorTypographyInputs = EditorTypographySettings &
   Partial<Pick<GlobalSettings, 'terminalFontFamily' | 'terminalFontSize'>>
 
 /** Diff gutters render slightly smaller than file editors. */
@@ -57,10 +57,9 @@ function trimmedText(value: unknown): string {
 
 /** Monaco adds fallback fonts itself; other code surfaces need an explicit stack or unknown names can fall back to serif. */
 export function resolveEditorFontStack(settings?: EditorTypographyInputs | null): string {
-  const family =
+  return buildFontFamily(
     trimmedText(settings?.editorFontFamily) || trimmedText(settings?.terminalFontFamily)
-  // A comma list is already a CSS stack; quoting it would make it one unknown family name.
-  return family.includes(',') ? family : buildFontFamily(family)
+  )
 }
 
 function isPositiveNumber(value: unknown): value is number {

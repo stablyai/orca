@@ -6,7 +6,7 @@ import type {
   BrowserCaptureStopResult,
   BrowserConsoleResult,
   BrowserNetworkLogResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   toBrowserConsoleResult,
   toBrowserNetworkLogResult,

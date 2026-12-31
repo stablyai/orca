@@ -13,7 +13,7 @@ export const CONTROL_RACE_DEGRADED_STAGGER_MS = 6_000
 /** claim() runs when a leg's valid host-challenge arrives; abort closes a leg before it answers. */
 export type ControlRaceLeg = { claim: () => boolean; signal: AbortSignal }
 
-export type ControlRaceHost = {
+type ControlRaceHost = {
   primaryUrl: string
   alternateUrl: string | undefined
   isClosed: () => boolean
@@ -21,7 +21,7 @@ export type ControlRaceHost = {
   staggerMs?: number
 }
 
-export type RacedControl = OpenedControl & { dialUrl: string }
+type RacedControl = OpenedControl & { dialUrl: string }
 
 export async function openRacedControl(host: ControlRaceHost): Promise<RacedControl> {
   if (!host.alternateUrl || host.alternateUrl === host.primaryUrl) {

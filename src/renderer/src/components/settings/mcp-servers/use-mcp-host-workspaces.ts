@@ -7,13 +7,10 @@ import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { AppState } from '@/store/types'
 import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
@@ -97,7 +94,7 @@ export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolea
   return useAppStore((state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY)
 }
 
-export type HostCatalogRefreshState = {
+type HostCatalogRefreshState = {
   loading: boolean
   retrying: boolean
   canRetry: boolean

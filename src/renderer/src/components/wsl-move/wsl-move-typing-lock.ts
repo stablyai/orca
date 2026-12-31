@@ -6,10 +6,10 @@ import type {
   WslMoveTypingLockResponse,
   WslMoveUnsavedFile,
   WslMoveWindowSave
-} from '../../../../shared/wsl-move/wsl-move-typing-lock'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/wsl-move/wsl-move-typing-lock'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { unsavedCombinedDiffSections } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 import { filesWithUnsavedEdits } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import {

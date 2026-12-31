@@ -1,7 +1,7 @@
-import { foldComparableBitbucketHost } from '../../shared/git/remotes/git-remote-host-alias'
+import { foldComparableBitbucketHost } from '#shared/git/remotes/git-remote-host-alias'
 import { isLocalFilesystemRemote, parseScpRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { localGitRuntimeDistro } from '../git/command-runner/host-routing/local-git-runtime-router'
 import {
   createRemoteRefProbeCache,

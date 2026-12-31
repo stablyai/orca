@@ -30,6 +30,7 @@ export class AgentBrowserBridge {
 
   readonly isRoutedPage = (pageId: string) => this.parts.routing.isRoutedPage(pageId)
   readonly isAgentUsingPage = (pageId: string) => this.browser.control.isAgentUsingPage(pageId)
+  readonly personPick = (worktreeId: string) => this.parts.routing.personPick(worktreeId)
   readonly getActiveWebContentsId = () => this.parts.targets.getActiveWebContentsId()
   readonly getRoutedPageId = (worktreeId?: string) => this.parts.targets.getRoutedPageId(worktreeId)
   readonly getPageInfo = (...scope: PageScope) => this.parts.targets.getPageInfo(...scope)

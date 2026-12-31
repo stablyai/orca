@@ -2,12 +2,12 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
 import { ProviderSegment } from './StatusBarProviderSegment'
 import { UsageUnitLabel } from './usage-unit-label'
 import { UsageOverflowChip } from './usage-overflow-chip'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 
 const NOW = Date.now()
 const HOUR = 60 * 60_000

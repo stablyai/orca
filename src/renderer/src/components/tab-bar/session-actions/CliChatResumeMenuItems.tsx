@@ -2,7 +2,7 @@ import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime
 import { useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-menu'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { CliChatResumeMenuItem } from './CliChatResumeMenuItem'
 import { resolveCliChatResumeSource } from './cli-chat-resume-source'
 import { runCliChatResume, useCliChatResumePending } from './cli-chat-resume-run'
