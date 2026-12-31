@@ -13,7 +13,7 @@ import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 
-export type SkillInstallHostBlockReason =
+type SkillInstallHostBlockReason =
   | 'server-files-missing'
   | 'turned-off'
   | 'removal-pending'

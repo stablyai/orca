@@ -1,5 +1,5 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import type { JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -7,8 +7,11 @@ import {
   dollarAmountWordScanner,
   isDollarAmount,
   rejectsSingleDollarClose,
+  singleDollarRejection,
   rejectsSingleDollarOpen
-} from '../../../../../../shared/markdown/markdown-math-rules'
+} from '#shared/markdown/markdown-math-rules'
+import { paragraphInlineTokens } from './rich-markdown-paragraph-tokens'
+import type { EncodeText } from './rich-markdown-prose-entities'
 
 /** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */
 export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly MarkdownToken[]) {
@@ -28,7 +31,10 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     const char = src[end]
     if (char === '$' && !escaped) {
       const latex = src.slice(1, end)
-      return rejectsSingleDollarClose(src[end - 1], src[end + 1]) || isDollarAmount(latex)
+      // In a paragraph, a `$$` run closes no single-dollar formula, as in chat.
+      return (src[end + 1] === '$' && paragraphInlineTokens.has(tokens)) ||
+        rejectsSingleDollarClose(latex, src, end, previous?.raw?.at(-1)) ||
+        isDollarAmount(latex)
         ? undefined
         : // Untrimmed: the rule leaves no edge whitespace, and trimming is what glued `cost $300`.
           { type: 'inlineMath', raw: src.slice(0, end + 1), latex }
@@ -39,6 +45,86 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
     escaped = !escaped && char === '\\'
   }
   return undefined
+}
+
+// These could end the bold, italic, strike or link around the formula.
+const MARK_DELIMITER = /[*~[\]]/
+// Read before formulas: HTML from a `<` on, a `[[link]]`, and a list or heading on a new line.
+const READ_BEFORE_MATH = /<[a-z/!?]|\[\[|\n/i
+
+/** Saves a typed `$x_1$` as typed, since it reopens as LaTeX, where an escape counts. */
+export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
+  const childIndexes = new WeakMap<JSONContent, Map<JSONContent, number>>()
+  const sibling = (offset: -1 | 1, node: JSONContent, parentNode?: JSONContent) => {
+    // Marked text has its delimiter in between.
+    if (!parentNode?.content || node.marks?.length) {
+      return undefined
+    }
+    let indexes = childIndexes.get(parentNode)
+    if (!indexes) {
+      indexes = new Map(parentNode.content.map((child, index) => [child, index]))
+      childIndexes.set(parentNode, indexes)
+    }
+    const index = indexes.get(node)
+    return index === undefined ? undefined : parentNode.content[index + offset]
+  }
+  return (text, node, parentNode) => {
+    const encoded = encode(text, node, parentNode)
+    let dollar = encoded === text ? -1 : text.indexOf('$')
+    let result = ''
+    let proseStart = 0
+    while (dollar !== -1) {
+      const stop = findMathStop(text, dollar + 1)
+      const body = text.slice(dollar + 1, stop)
+      const after = stop === text.length - 1 ? sibling(1, node, parentNode) : undefined
+      // On reopen an adjacent node adds a delimiter, and emphasis may start a variable name.
+      const source =
+        after?.text && after.marks?.some((m) => m.type === 'bold' || m.type === 'italic')
+          ? `${text}*${after.text}`
+          : after
+            ? `${text} `
+            : text
+      // Every `$` skipped before a stop is escaped and stays prose, so no text is scanned twice.
+      if (
+        text[stop] !== '$' ||
+        after?.type === 'inlineMath' ||
+        text[stop + 1] === '$' ||
+        rejectsSingleDollarClose(body, source, stop, text[dollar - 1]) ||
+        // Prose punctuation after the closer reopens with a leading escape.
+        (/[`*_[\]~]/.test(text[stop + 1] ?? '') &&
+          singleDollarRejection(body, '\\', text[dollar - 1]) === true)
+      ) {
+        dollar = text.indexOf('$', stop)
+        continue
+      }
+      const raw =
+        dollar === 0 && sibling(-1, node, parentNode)?.type === 'inlineMath'
+          ? '$'
+          : text.slice(0, dollar)
+      const before = { type: 'text', raw }
+      const latex = tokenizeRichMarkdownInlineMath(text.slice(dollar), [before])?.latex
+      if (
+        latex &&
+        !READ_BEFORE_MATH.test(latex) &&
+        !(node.marks?.length && MARK_DELIMITER.test(latex))
+      ) {
+        // Each `$` stays with the prose, whose encoding depends on its neighbors.
+        result += encode(text.slice(proseStart, dollar + 1), node, parentNode) + latex
+        proseStart = stop
+      }
+      dollar = text.indexOf('$', latex ? stop + 1 : stop)
+    }
+    return proseStart === 0 ? encoded : result + encode(text.slice(proseStart), node, parentNode)
+  }
+}
+
+/** The first `$` or backtick that ends a formula; an escaped `$` does not. */
+function findMathStop(text: string, from: number): number {
+  let index = from
+  while (index < text.length && text[index] !== '$' && text[index] !== '`') {
+    index += text[index] === '\\' && text[index + 1] !== '`' ? 2 : 1
+  }
+  return index
 }
 
 let mathFontsRequested = false

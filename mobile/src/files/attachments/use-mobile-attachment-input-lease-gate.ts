@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type CurrentRef<T> = { readonly current: T }
 
@@ -51,7 +52,8 @@ export function useMobileAttachmentInputLeaseGate({
       if (nativeChatInputLeaseReadyRef.current) {
         return true
       }
-      showToast(
+      failToast(
+        showToast,
         translate(
           'session.useAttachmentInputLeaseGate.reconnecting',
           'Attach failed (reconnecting)'

@@ -6,10 +6,10 @@ import {
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS,
   type GitWorktreeExecOptions
 } from '../../git/worktrees/worktree-operation-options'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { parseWorktreeList } from '../../../shared/git/worktrees/git-worktree-porcelain-parser'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseWorktreeList } from '#shared/git/worktrees/git-worktree-porcelain-parser'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { checkoutIdentityVerdict } from './worktree-removal-path-identity'
 
 const WORKTREE_HEADER = 'worktree '

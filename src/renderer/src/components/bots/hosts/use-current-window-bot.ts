@@ -1,8 +1,8 @@
-import type { Bot } from '../../../../../shared/bot-types'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { BotWindowClaim } from '../../../../../shared/window-ownership/window-claims'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { BotWindowClaim } from '#shared/window-ownership/window-claims'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Resolves the bot claimed by a bot window on its exact execution host. */
 export function findBotForWindowClaim(

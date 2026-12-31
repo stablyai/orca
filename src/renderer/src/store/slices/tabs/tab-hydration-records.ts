@@ -28,7 +28,7 @@ export function selectHydratedActiveGroupId(
 }
 
 /** Hydration must remove duplicate IDs left by editor-owner migration; repeated React keys otherwise strand ghost rows. */
-export function dedupeTabsById<T extends { id: string }>(tabs: T[]): T[] {
+function dedupeTabsById<T extends { id: string }>(tabs: T[]): T[] {
   const seen = new Set<string>()
   return tabs.filter((tab) => {
     if (seen.has(tab.id)) {

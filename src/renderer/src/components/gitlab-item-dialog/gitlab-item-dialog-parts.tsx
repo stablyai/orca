@@ -11,7 +11,7 @@ import type {
   GitLabPipelineJob,
   GitLabWorkItem,
   MRComment
-} from '../../../../shared/gitlab/gitlab-types'
+} from '#shared/gitlab/gitlab-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
@@ -27,7 +27,7 @@ export type JobTraceState = {
   error?: string
 }
 
-export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
+const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
   opened: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
   closed: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
   merged: 'bg-violet-500/15 text-violet-700 dark:text-violet-300',
@@ -36,7 +36,7 @@ export const STATE_TONE: Record<GitLabWorkItem['state'], string> = {
 }
 
 // Keep status tones in the renderer to avoid importing the main-process mapper.
-export function jobStatusTone(status: string): string {
+function jobStatusTone(status: string): string {
   switch (status) {
     case 'success':
       return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'

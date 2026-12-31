@@ -28,7 +28,7 @@ export type AgentPromptRenderGate = {
   dispose: () => void
 }
 
-export type AgentPromptRenderGateHost = {
+type AgentPromptRenderGateHost = {
   getPtyAgent(ptyId: string): TerminalAgent | null
   /** Settles once the screen model has caught up; nullish when the pane has no screen to read. */
   catchUpScreen(ptyId: string): Promise<object | null | undefined>

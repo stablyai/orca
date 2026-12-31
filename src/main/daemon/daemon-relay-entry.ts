@@ -64,6 +64,17 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   process.once('exit', () => daemonLog.close())
 
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
+  if (daemonScope) {
+    const [
+      { initializeTerminalScopes, wrapProviderOwnerInTerminalScope },
+      { installProviderOwnerScope }
+    ] = await Promise.all([
+      import('./process-scopes/terminal-scopes-runtime'),
+      import('../provider-process/provider-process-spawn')
+    ])
+    initializeTerminalScopes(daemonScope, (event, details) => daemonLog.log(event, details))
+    installProviderOwnerScope(wrapProviderOwnerInTerminalScope)
+  }
   startDaemonScopeDeathWatch({
     daemonScope,
     log: (event, details) => daemonLog.log(event, details)

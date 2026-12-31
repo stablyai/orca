@@ -6,10 +6,8 @@ import { link, lstat, mkdir, open, realpath, unlink, type FileHandle } from 'nod
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNativeChatVisualImageFileName } from '#shared/native-chat/visuals/native-chat-visual-directive'
-import {
-  NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES,
-  findNativeChatVisualImageRefs
-} from '#shared/native-chat/visuals/native-chat-visual-images'
+import { NATIVE_CHAT_VISUAL_IMAGE_MAX_BYTES } from '#shared/native-chat/visuals/native-chat-visual-image-source'
+import { findNativeChatVisualImageRefs } from '#shared/native-chat/visuals/native-chat-visual-images'
 import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { readLocalFileBounded } from '../../filesystem/local-file-io/local-regular-file-read'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
@@ -172,7 +170,8 @@ export async function copyNativeChatScratchFolder(
   sourceSessionId: string,
   targetSessionId: string,
   visualFiles: ReadonlySet<string> | undefined,
-  logger?: StructuredAgentSessionLogger
+  logger?: StructuredAgentSessionLogger,
+  limits = LIMITS
 ): Promise<void> {
   if (!stateDirectory || sourceSessionId === targetSessionId || !visualFiles?.size) {
     return
@@ -193,12 +192,12 @@ export async function copyNativeChatScratchFolder(
       sourceReal,
       target,
       targetReal: await realpath(target),
-      files: LIMITS.files,
-      bytes: LIMITS.bytes,
+      files: limits.files,
+      bytes: limits.bytes,
       seen: new Set(),
       logger
     }
-    for (const file of [...visualFiles].slice(-LIMITS.visuals)) {
+    for (const file of [...visualFiles].slice(-limits.visuals)) {
       if (ctx.files <= 0 || ctx.bytes <= 0) {
         break
       }

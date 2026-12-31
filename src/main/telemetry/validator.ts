@@ -4,8 +4,8 @@ import {
   commonPropsSchema,
   type EventName,
   type EventProps
-} from '../../shared/telemetry/telemetry-event-classification'
-import { eventSchemas } from '../../shared/telemetry/telemetry-event-registry'
+} from '#shared/telemetry/telemetry-event-classification'
+import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 
 export type ValidationResult<N extends EventName> =
   | { ok: true; props: EventProps<N> }

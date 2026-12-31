@@ -8,7 +8,7 @@ import {
 import {
   normalizeJiraQuickFilterState,
   type JiraQuickFilterState
-} from '../../../../../../shared/jira/jira-quick-filters'
+} from '#shared/jira/jira-quick-filters'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'

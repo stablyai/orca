@@ -5,8 +5,8 @@ import { expect, it } from 'vitest'
 import type {
   AutomationRun,
   AutomationDispatchResult
-} from '../../../shared/automations/history/automation-run'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/automations/history/automation-run'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   updateAutomationRun,
   type AutomationRunOperations

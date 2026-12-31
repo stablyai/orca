@@ -58,14 +58,14 @@ export type FeatureInteractionId =
   | 'voice-dictation'
   | 'workspace-cleanup'
 
-export type FeatureInteractionDefinition = {
+type FeatureInteractionDefinition = {
   id: FeatureInteractionId
   /** The product action that counts as "the user has interacted with this feature." */
   interaction: string
 }
 
 // These IDs persist in product state; changing them breaks discovery tracking.
-export const FEATURE_INTERACTIONS = [
+const FEATURE_INTERACTIONS = [
   { id: 'workspace-board', interaction: 'workspace board opened' },
   {
     id: 'workspace-agent-sessions',

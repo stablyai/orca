@@ -73,6 +73,9 @@ const rowZ = () =>
     windowId: u(),
     crashed: z.boolean(),
     focused: z.boolean(),
+    focusRank: u().optional(),
+    visible: z.boolean().optional(),
+    minimized: z.boolean().optional(),
     loading: z.boolean()
   })
 const relRespZ = () =>
@@ -113,6 +116,12 @@ const workspaceRefZ = () =>
     workspaceKey: s()
   })
 
+const statusBarVisibleZ = () =>
+  z.object({
+    whenMainVisible: z.boolean(),
+    whenMainHidden: z.boolean()
+  })
+
 export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
   z.object({
     live: z.boolean(),
@@ -121,12 +130,16 @@ export const BackendWindowVisibilityStateSchema = lazyZodSchema(() =>
     battery: z.boolean(),
     reconnected: z.boolean().optional(),
     labels: labelsZ().optional(),
+    statusBarVisible: statusBarVisibleZ().optional(),
     windows: z.array(rowZ()).default([])
   })
 )
 export type BackendWindowVisibilityState = z.infer<typeof BackendWindowVisibilityStateSchema>
 export type BackendWindowTableRow = BackendWindowVisibilityState['windows'][number]
 export type BackendWindowLabels = NonNullable<BackendWindowVisibilityState['labels']>
+export type BackendStatusBarVisibilitySnapshot = NonNullable<
+  BackendWindowVisibilityState['statusBarVisible']
+>
 export const BackendWindowOpenResultSchema = lazyZodSchema(() =>
   z.object({ ok: z.boolean(), row: rowZ().optional() })
 )
@@ -219,7 +232,10 @@ export const BackendWindowHostCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ windowKey: s(), bounds: cz(rect).nullable() })
     }),
     z.object({ call: z.literal('snapshot') }),
-    z.object({ call: z.literal('otherWindowTabs'), args: z.object({ askingWindowKey: s() }) }),
+    z.object({
+      call: z.literal('otherWindowTabs'),
+      args: z.object({ askingWindowKey: s(), alsoIn: z.array(workspaceRefZ()).optional() })
+    }),
     z.object({ call: z.literal('settled') }),
     z.object({ call: z.literal('waitReady'), args: z.object({ windowKey: s(), timeoutMs: nn() }) }),
     z.object({

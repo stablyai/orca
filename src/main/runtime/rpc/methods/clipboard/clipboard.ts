@@ -8,7 +8,7 @@ import {
   CommitImageUpload,
   SaveImageAsTempFile,
   StartImageUpload
-} from '../../../../../shared/rpc-contract/clipboard/clipboard-params'
+} from '#shared/rpc-contract/clipboard/clipboard-params'
 import { decodeClipboardImageUpload } from './clipboard-image-upload-decoding'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 export const CLIPBOARD_IMAGE_UPLOAD_MAX_CONCURRENT = 8

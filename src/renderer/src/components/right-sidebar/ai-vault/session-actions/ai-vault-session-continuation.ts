@@ -1,14 +1,14 @@
 import {
   buildAgentSessionContinuationPrompt,
   type AgentSessionContinuationRequest
-} from '../../../../../../shared/agent-session/conversation-context/agent-session-continuation'
-import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
+} from '#shared/agent-session/conversation-context/agent-session-continuation'
+import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import {
   prepareAiVaultSessionContinuation,
   type AiVaultSessionContinuationTarget
-} from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/ai-vault/resume/ai-vault-session-continuation'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 /** The row's host prepares this one conversation first; null when nothing usable came back. */
 export async function loadHostPreparedAiVaultContinuation(

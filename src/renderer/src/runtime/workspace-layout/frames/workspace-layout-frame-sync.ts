@@ -8,7 +8,7 @@ import {
 import { useAppStore } from '@/store/index'
 import { createDraftOverlay } from '@/store/status-transaction/draft-overlay'
 import type { AppState } from '@/store/types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createFrameClosedTerminalTabs } from '@/store/workspace-layout/frames/frame-closed-terminal-tabs'
 import { MutableWorkspaceLayoutCache } from '@/store/workspace-layout/workspace-layout-cache'
 
@@ -16,7 +16,7 @@ import {
   layoutHoldsBoundPane,
   onWorkspaceStartsDrawing
 } from './workspace-layout-frame-drawn-workspaces'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import { framePaneTreesPatch } from './workspace-layout-frame-pane-trees'
 import { reconcileFramePanes } from './mounted-pane-tree-reconcilers'
 import { recoverLatePaneDrafts } from './frame-moved-terminal-panes'
@@ -137,7 +137,9 @@ export function openWorkspaceLayoutFrameSync(
       return
     }
     const cache = cacheStore.current
-    const state = keepMissingTexts(store, pending.keys(), cache)
+    const kept = keepMissingTexts(store, pending.keys(), cache)
+    const renamed = isLocalSource ? removed.renamedPatch(kept, cache) : {}
+    const state = hasPatchKeys(renamed) ? { ...kept, ...renamed } : kept
     const drawn = source.draws(state)
     const rowFieldsTaken = new Map<string, Partial<TerminalTab>>()
     const holds = layoutFrameSourceHolds(source, state, rowFieldsTaken, drawnElsewhere)
@@ -147,7 +149,7 @@ export function openWorkspaceLayoutFrameSync(
     const { changed, fullBuilt, workspaceBuilt, rebound } = flushed
     removed.takeInto(cache, (source.owns ?? source.draws)(state), workspaceBuilt)
     // One update: a move's or rename's content rekeys with the frame that shows it.
-    const rekeyed = shownContentRekeyPatch(state, cache)
+    const rekeyed = { ...renamed, ...shownContentRekeyPatch(state, cache) }
     const { heldDrags, base, restoredDrag } = restoreHeldDragEndsForFlush(
       state,
       hasPatchKeys(rekeyed) ? { ...state, ...rekeyed } : state,

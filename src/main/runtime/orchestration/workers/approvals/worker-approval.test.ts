@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentJournalApprovalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalApprovalItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+} from '#shared/orchestration/approvals/worker-approval-payload'
 import { codexApprovalItem } from '../../../../codex/structured/prompts/codex-structured-prompt-items'
 import {
   CODEX_COMMAND_APPROVAL_METHOD,

@@ -56,7 +56,7 @@ function resolveMuseForkTurnId(providerSessionId: string, turnId?: string): stri
   }
 }
 
-export type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
+type MuseMspSessionAdapterDeps = MuseMspSessionDeps & {
   resolveLaunch: (input: {
     identity: StructuredAgentSessionAcquireInput['identity']
     spawnToken: string

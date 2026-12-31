@@ -8,7 +8,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry } from '#shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { Input } from '@/components/ui/input'
@@ -206,7 +206,7 @@ function PortForwardForm({
     try {
       const change = {
         localPort: lPort,
-        remoteHost: remoteHost || 'localhost',
+        remoteHost: remoteHost.trim() || 'localhost',
         remotePort: rPort,
         label: label || undefined
       }

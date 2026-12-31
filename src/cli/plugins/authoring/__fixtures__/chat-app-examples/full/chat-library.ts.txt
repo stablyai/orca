@@ -41,15 +41,13 @@ type Click = {
   user: User
   note(text: string): Promise<void>
   showForm(questions: Question[], note?: string): Promise<void>
-  change(look: { text: string; buttons?: Button[] }): Promise<void>
+  change(look: { text?: string; buttons?: Button[] }): Promise<void>
 }
 type Reaction = Confirmed & { id?: string; at: MessageAt; emoji: string; user: User }
 type RoomChange = Confirmed & {
-  what: 'joined' | 'left' | 'moved'
   room: Room
-  oldId?: string
   by?: User
-}
+} & ({ what: 'joined' | 'left' } | { what: 'moved'; oldId: string })
 export type App = {
   botId: string
   botName: string

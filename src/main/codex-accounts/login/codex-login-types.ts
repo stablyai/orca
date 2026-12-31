@@ -26,6 +26,7 @@ export type CodexLoginSpawnRequest = {
 }
 
 export type CodexLoginSessionDependencies = {
+  resolveBaseEnvironment?: () => Promise<Record<string, string>>
   proxyEnv: Record<string, string>
   copyLink?: boolean
   wslCommand: string

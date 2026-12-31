@@ -106,7 +106,7 @@ export function collectOwnedTabAndLeafIds(
   return { ownedTabIds, ownedLeafIds }
 }
 
-export function addStoredTabsAndLeaves(
+function addStoredTabsAndLeaves(
   stored: WorkspaceSessionState,
   tabs: readonly { readonly id: string }[],
   tabSet: Set<string>,

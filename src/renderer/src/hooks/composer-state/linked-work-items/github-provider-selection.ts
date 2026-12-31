@@ -1,16 +1,16 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
 import {
   buildGitHubWorkspaceSource as toGitHubLinkedWorkItem,
   shouldApplyWorkspaceSourceAutoName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 import { getLinkedItemDisplayName } from '@/lib/workspace/creation/folder/folder-workspace-source-selection'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
-import { getForkPushWarning } from '../../../../../shared/new-workspace/fork-push-warning'
+import { getForkPushWarning } from '#shared/new-workspace/fork-push-warning'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
