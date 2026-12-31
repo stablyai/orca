@@ -3057,6 +3057,7 @@
     "unsavedEditsOffer": {
       "unsavedFrom": "Unsaved edits from {{time}}",
       "changedSince": "Changed on desktop since your edits from {{time}}",
+      "closedSince": "No longer open on your computer. Your edits from {{time}} are only here.",
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
@@ -3214,9 +3215,9 @@
       "cli": "CLI",
       "cliOnly": "CLI only",
       "chatOnly": "Chat only",
-      "saveChangesTo": "Save changes to {{name}}?",
-      "saveChangesToNotes": "Save changes to {{count}} notes?",
-      "editsOnPhone": "Your edits are only on this phone.",
+      "saveChanges": "Save changes?",
+      "editsToNoteOnPhone": "Your edits to {{name}} are only on this phone.",
+      "editsToNotesOnPhone": "Your edits to {{count}} notes are only on this phone.",
       "saveAll": "Save all",
       "dontSave": "Don’t save",
       "discardChanges": "Discard changes",
@@ -4059,6 +4060,7 @@
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
+      "unsent": "You have a message here that you haven't sent. Send or clear it, then continue in chat.",
       "terminalChanged": "This terminal changed while Orca checked it. Try again.",
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",

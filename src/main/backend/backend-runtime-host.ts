@@ -379,14 +379,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       store,
       callHost,
       coreIpcHost,
-      (sender, args) => {
+      (sender, channel, args) => {
         void coreIpcHost
-          .invoke({ channel: 'speech:feedAudio', senderId: sender.id, args }, abortSignal, sender)
+          .invoke({ channel, senderId: sender.id, args }, abortSignal, sender)
           .catch(() => {})
       }
     ),
     ...createBackendRuntimeControl({
       incarnation: args.incarnation,
+      userDataPath: config.paths.userData,
       plugins: activatedServices.plugins,
       control,
       store,

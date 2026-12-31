@@ -3708,6 +3708,11 @@
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
     }
   },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "The computer this WSL host runs on is disconnected."
+    }
+  },
   "resourceManager": {
     "cleanup": {
       "orphanCount_one": "{{count}} orphan terminal",
