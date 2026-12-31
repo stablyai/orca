@@ -193,7 +193,11 @@ export function start(
   const fill = conversationReplyFill(
     () => journal,
     () => {},
-    usageLimitReplyPause(() => journal, options.usageLimitDisposition ?? (async () => 'ended')),
+    usageLimitReplyPause(
+      () => journal,
+      async (id, turn) =>
+        (await options.usageLimitDisposition?.(id, turn)) === 'pending' ? turn : undefined
+    ),
     undefined,
     retry
   )
