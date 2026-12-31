@@ -37,7 +37,7 @@ export type GoneFolderGroupKeptCounts = {
   stillAllowedFalse: number
 }
 
-export type GoneFolderSweepScope<T = unknown> = {
+type GoneFolderSweepScope<T = unknown> = {
   store: RuntimeStore
   signal?: AbortSignal
   /** Read before each deletion: the user may turn the setting off while a long scan runs. */
