@@ -224,7 +224,11 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       if (modal === 'add-repo' || modal === 'create-worktree') {
         get().recordFeatureInteraction?.('workspace-creation')
       }
-      const evicted = get().modalData
+      const { modalData: evicted, hookQuestionOverComposer: evictedQuestion } = get()
+      if (evictedQuestion) {
+        set({ hookQuestionOverComposer: null })
+        settleEvictedModalData(evictedQuestion)
+      }
       if (opensStartPage) {
         // A modal focus hint must not distinguish otherwise identical start-page drafts.
         const { restoreBrowserFocus: _focus, ...pageData } = data
@@ -240,16 +244,8 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       settleEvictedModalData(evicted)
     },
     closeModal: () => {
-      const { modalData: evicted, hookQuestionOverComposer: question } = get()
-      set(
-        question
-          ? {
-              activeModal: 'confirm-orca-yaml-hooks',
-              modalData: question,
-              hookQuestionOverComposer: null
-            }
-          : { activeModal: 'none', modalData: {} }
-      )
+      const evicted = get().modalData
+      set({ activeModal: 'none', modalData: {} })
       settleEvictedModalData(evicted)
     },
     askHookQuestion: (question) => {
