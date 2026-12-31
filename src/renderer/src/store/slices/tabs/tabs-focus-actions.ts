@@ -1,8 +1,7 @@
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { isGroupUnderStartPage } from '@/lib/workspace/creation/worktree-creation-surface'
 import type { TabsSlice } from './tabs-slice-contract'
-import { findTabAndWorktree, findTabByEntityInGroup } from './tab-group-state'
-import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { findTabAndWorktree, findTabByEntityInGroup, withoutServerMark } from './tab-group-state'
 import { recordRecentTabActivation } from './tab-selection-history'
 import { selectActiveTabForWorktree } from './active-tab-selection'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
@@ -117,20 +116,6 @@ export function tabActivationPatch(
   }
 }
 
-function tabsWithoutServerMark(
-  { unifiedTabsByWorktree }: Pick<AppState, 'unifiedTabsByWorktree'>,
-  worktreeId: string,
-  tabId: string
-): AppState['unifiedTabsByWorktree'] {
-  const tabs = unifiedTabsByWorktree[worktreeId] ?? []
-  return replaceTabBuckets(unifiedTabsByWorktree, [
-    [
-      worktreeId,
-      tabs.map((tab) => (tab.id === tabId ? omitStoredFields(tab, ['serverEntityId']) : tab))
-    ]
-  ])
-}
-
 export function createTabsFocusActions(
   _set: AppStoreSet,
   get: AppStoreGet
@@ -168,7 +153,7 @@ export function createTabsFocusActions(
       ),
 
     keepReopenedTab: (tabId, worktreeId) =>
-      set((s) => ({ unifiedTabsByWorktree: tabsWithoutServerMark(s, worktreeId, tabId) })),
+      set((s) => withoutServerMark(s.unifiedTabsByWorktree, worktreeId, tabId)),
 
     activateTab: (tabId, opts) => {
       const promoted: Tab[] = []
@@ -219,7 +204,7 @@ export function createTabsFocusActions(
           lastFocusRecorded.tabId === tab.id &&
           lastFocusRecorded.stampedAt === tab.lastFocusedAt
         const kept = opts?.keepHere
-          ? { unifiedTabsByWorktree: tabsWithoutServerMark(state, worktreeId, tabId) }
+          ? withoutServerMark(state.unifiedTabsByWorktree, worktreeId, tabId)
           : undefined
         const patch = tabActivationPatch(
           kept ? { ...state, ...kept } : state,
