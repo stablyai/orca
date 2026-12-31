@@ -355,6 +355,27 @@ async function containsSubmoduleCheckout(
   return false
 }
 
+/** Whether an unpopulated gitlink may have lost its checkout: submodules were initialized here, so it can't be told from a deinitialized one. */
+export async function mayMissSubmoduleCheckout(
+  worktreePath: string,
+  gitOptions: GitWorktreeExecOptions,
+  adminDirectory: string
+): Promise<boolean> {
+  if (await isWorktreePathMissing(join(adminDirectory, 'modules'))) {
+    return false
+  }
+  const { execution } = removalCheckExecution(worktreePath, gitOptions)
+  const { gitlinks } = await readCheckoutIndex(
+    checkoutExecution(worktreePath, execution, adminDirectory)
+  )
+  for (const gitlink of gitlinks) {
+    if (await isWorktreePathMissing(join(worktreePath, gitlink, '.git'))) {
+      return true
+    }
+  }
+  return false
+}
+
 /** Exclude only the untracked shared links tolerated by the caller. */
 function getBlockingUntrackedStatusEntries(
   status: string,

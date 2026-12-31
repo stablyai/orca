@@ -25,7 +25,7 @@ vi.mock('../../../filesystem/asar-transparent-fs', async (original) => {
     ...real,
     rm: async (path: string, options: object) => {
       if (locked.folder && path.endsWith(locked.folder)) {
-        await real.rm(locked.deletedFirst)
+        await real.rm(locked.deletedFirst, { recursive: true })
         throw Object.assign(new Error('EPERM'), { code: 'EPERM', syscall: 'unlink', path })
       }
       await real.rm(path, options)
@@ -296,15 +296,22 @@ it('native Windows removal keeps an edit made while the submodules were scanned'
 }, 60_000)
 
 // Real Git starts many processes here, which is slow on Windows runners.
-it('native Windows removal does not report a submodule as put back when its files are missing', async () => {
-  locked.folder = 'third_party'
-  locked.deletedFirst = join(lib, '.gitmodules')
-  await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
-    /could not be deleted.*could not put all of them back/
-  )
-  expect(existsSync(join(worktree, '.gitmodules'))).toBe(true)
-  expect(existsSync(locked.deletedFirst)).toBe(false)
-}, 60_000)
+it.each([
+  ['its files are', '.gitmodules'],
+  ['all of it is', '']
+])(
+  'native Windows removal does not report a submodule as put back when %s missing',
+  async (_, path) => {
+    locked.folder = 'third_party'
+    locked.deletedFirst = join(lib, path)
+    await expect(removeWindowsCheckout(repo, worktree, false, {})).rejects.toThrow(
+      /could not be deleted.*could not put all of them back/
+    )
+    expect(existsSync(join(worktree, '.gitmodules'))).toBe(true)
+    expect(existsSync(join(lib, '.gitmodules'))).toBe(false)
+  },
+  60_000
+)
 
 // Each case builds three repositories and several submodule clones, and expects Git's own refusal, which Windows does not use.
 describe.skipIf(process.platform === 'win32')(

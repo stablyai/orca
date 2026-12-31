@@ -130,14 +130,16 @@ async function finishInterruptedLocalWorktreeRemoval(
     { checkoutRegistrationAfterTrash },
     { removeStaleLocalWorktreeRegistration },
     { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval },
-    { restoreHalfDeletedCheckout }
+    { restoreHalfDeletedCheckout },
+    { runUnderWorktreeDeleteLimit }
   ] = await Promise.all([
     import('../../../git/worktrees/removal/windows-worktree-removal'),
     import('../../../git/worktrees/removal/worktree-removal'),
     import('../../../workspaces/removal/worktree-registration-after-trash'),
     import('../../../workspaces/removal/local-worktree-removal-recovery'),
     import('./runtime-local-worktree-removal-finish'),
-    import('../../../git/worktrees/removal/half-deleted-checkout-restore')
+    import('../../../git/worktrees/removal/half-deleted-checkout-restore'),
+    import('../../../git/worktrees/removal/worktree-delete-limit')
   ])
   const localOptions = {
     ...getWorktreeRemovalGitOptions(store, repo, record.worktreePath),
@@ -258,10 +260,12 @@ async function finishInterruptedLocalWorktreeRemoval(
       await checkNotReplaced()
       if (mode === 'startup' && !record.force && record.gitdir) {
         // The clean check would take files the interrupted delete removed for the user's own changes.
-        await restoreHalfDeletedCheckout(record.worktreePath, record.gitdir, {
-          ...localOptions,
-          checkoutDeleteSignal: args.stopSignal
-        })
+        await runUnderWorktreeDeleteLimit(() =>
+          restoreHalfDeletedCheckout(record.worktreePath, record.gitdir, {
+            ...localOptions,
+            checkoutDeleteSignal: args.stopSignal
+          })
+        )
         throwIfSignalAborted(args.stopSignal)
       }
     }

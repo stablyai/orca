@@ -21,7 +21,8 @@ import {
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
 import {
   assertRemovableSubmodules,
-  assertWorktreeCleanForRemoval
+  assertWorktreeCleanForRemoval,
+  mayMissSubmoduleCheckout
 } from './worktree-removal-preflight'
 import {
   FORCED_HALF_DELETE_NOTE,
@@ -135,11 +136,11 @@ export async function removeWindowsCheckout(
         options
       )
       // Only the parent's files are put back, so a submodule can still miss some.
-      const restored = parentRestored && (await hasRemovableSubmodules(root, options))
-      halfDeletedNote = restored ? note : NOT_RESTORED_NOTE
+      const submodules = parentRestored ? await readHalfDeletedSubmodules(root, options) : null
+      halfDeletedNote = submodules?.complete ? note : NOT_RESTORED_NOTE
       retryDeadline ??= performance.now() + HALF_DELETE_RETRY_BUDGET_MS
       // The next pass checks for changes again, and would take a file that is still missing for the user's own change.
-      return !restored || performance.now() >= retryDeadline
+      return !submodules?.removable || performance.now() >= retryDeadline
     }
   ).catch((error: unknown) => {
     if (halfDeletedNote && error instanceof Error && !options.checkoutDeleteSignal?.aborted) {
@@ -150,21 +151,22 @@ export async function removeWindowsCheckout(
   return submodulesChecked
 }
 
-async function hasRemovableSubmodules(
+/** A submodule deleted whole looks uninitialized: the next pass may delete on, but its files are not back. */
+async function readHalfDeletedSubmodules(
   root: string,
   options: RemoveWorktreeOptions
-): Promise<boolean> {
+): Promise<{ removable: boolean; complete: boolean }> {
+  const gitOptions = { ...options, signal: options.checkoutDeleteSignal ?? options.signal }
   try {
-    await assertRemovableSubmodules(
-      root,
-      true,
-      { ...options, signal: options.checkoutDeleteSignal ?? options.signal },
-      await readCheckoutAdminDirectory(root)
-    )
-    return true
+    const adminDirectory = await readCheckoutAdminDirectory(root)
+    await assertRemovableSubmodules(root, true, gitOptions, adminDirectory)
+    return {
+      removable: true,
+      complete: !(await mayMissSubmoduleCheckout(root, gitOptions, adminDirectory))
+    }
   } catch (error) {
     console.warn(`[git] submodules of the half-deleted worktree ${root} are not intact`, error)
-    return false
+    return { removable: false, complete: false }
   }
 }
 
