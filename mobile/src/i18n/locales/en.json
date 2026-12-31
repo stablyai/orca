@@ -5594,7 +5594,16 @@
       "orCheckCommand": "Or check its Command in Settings › Agents",
       "website": "Opens {{agent}}'s website.",
       "pairedTerminal": "Installs in a terminal on the computer running this chat.",
-      "terminalShort": "Installs in a terminal"
+      "terminalShort": "Installs in a terminal",
+      "downloading": "Downloading {{agent}}",
+      "unpacking": "Unpacking {{agent}}",
+      "checking": "Checking the download",
+      "progressOf": "{{done}} of {{total}} MB",
+      "failed": "Installation failed. Try again.",
+      "unavailable": "{{agent}} is not available on this host.",
+      "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadShort": "{{size}} MB download"
     }
   },
   "sourceControl": {
@@ -10366,8 +10375,8 @@
       "back": "Back in your list",
       "markedDone": "Marked as done",
       "deleteTitle": "Delete thread “{{title}}”?",
-      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
-      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteClosed": "This removes the thread from your list on all your devices. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list on all your devices. Saved sessions and workspace files are kept.",
       "delete": "Delete thread",
       "snoozeTime": "Time",
       "pickTime": "Pick a time",

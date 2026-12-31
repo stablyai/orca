@@ -2011,7 +2011,16 @@
       "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
       "website": "Abre el sitio web de {{agent}}.",
       "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
-      "terminalShort": "Se instala en un terminal"
+      "terminalShort": "Se instala en un terminal",
+      "downloading": "Descargando {{agent}}",
+      "unpacking": "Descomprimiendo {{agent}}",
+      "checking": "Comprobando la descarga",
+      "progressOf": "{{done}} de {{total}} MB",
+      "failed": "La instalación falló. Inténtalo de nuevo.",
+      "unavailable": "{{agent}} no está disponible en este host.",
+      "download": "Descarga única de {{size}} MB. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
+      "downloadNoSize": "Descarga única. La comparten los chats de {{agent}} en el equipo que ejecuta este chat.",
+      "downloadShort": "Descarga de {{size}} MB"
     }
   },
   "common": {
@@ -7842,8 +7851,8 @@
       "failed": "No se pudo actualizar el hilo.",
       "undo": "Deshacer",
       "back": "De vuelta en tu lista",
-      "deleteClosed": "Se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
-      "deleteOpen": "Se cerrará su pestaña, se detendrá cualquier agente en ejecución y se quitará el hilo de tu lista. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "deleteClosed": "Se quitará el hilo de tu lista en todos tus dispositivos. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
+      "deleteOpen": "Se cerrará su pestaña, se detendrá cualquier agente en ejecución y se quitará el hilo de tu lista en todos tus dispositivos. Se conservarán las sesiones guardadas y los archivos del espacio de trabajo.",
       "pickTime": "Elegir hora",
       "snoozeTime": "Hora",
       "pickLater": "Elige una hora posterior",

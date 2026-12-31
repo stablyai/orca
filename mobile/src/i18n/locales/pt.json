@@ -2011,7 +2011,16 @@
       "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
       "website": "Abre o site do {{agent}}.",
       "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
-      "terminalShort": "É instalado em um terminal"
+      "terminalShort": "É instalado em um terminal",
+      "downloading": "Baixando {{agent}}",
+      "unpacking": "Descompactando {{agent}}",
+      "checking": "Verificando o download",
+      "progressOf": "{{done}} de {{total}} MB",
+      "failed": "A instalação falhou. Tente novamente.",
+      "unavailable": "O {{agent}} não está disponível neste host.",
+      "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadShort": "Download de {{size}} MB"
     }
   },
   "common": {
@@ -7842,8 +7851,8 @@
       "failed": "Não foi possível atualizar a thread.",
       "undo": "Desfazer",
       "back": "De volta à sua lista",
-      "deleteClosed": "A thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
-      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "deleteClosed": "A thread será removida da sua lista em todos os seus dispositivos. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista em todos os seus dispositivos. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
       "pickTime": "Escolher horário",
       "snoozeTime": "Horário",
       "pickLater": "Escolha um horário posterior",
