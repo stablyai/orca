@@ -27747,6 +27747,13 @@
     "paneHeader": {
       "split": "Split",
       "buttons": "Header buttons"
+    },
+    "taskPage": {
+      "newGitHubIssue": {
+        "notAddedReason": "You may not have permission to add them in this repository.",
+        "labelsNotAdded": "Labels not added: {{labels}}",
+        "assigneesNotAdded": "Assignees not added: {{assignees}}"
+      }
     }
   },
   "dashboardPopout": {

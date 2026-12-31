@@ -10,6 +10,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { issueFieldsNotAppliedNotice } from './issue-fields-not-applied-notice'
 export function useTaskPageGitHubIssueCreation(
   groups: Pick<TaskPageGroups, 'githubLoad' | 'codeHostDetail' | 'newGitHubIssue'>
 ) {
@@ -108,7 +109,13 @@ export function useTaskPageGitHubIssueCreation(
             }
           : undefined
       }
-      if (result.bodySaveWarning) {
+      const { notApplied } = result
+      if (notApplied) {
+        toast.warning(createdIssueToast, {
+          ...createdIssueToastOptions,
+          ...issueFieldsNotAppliedNotice(notApplied, result.bodySaveWarning)
+        })
+      } else if (result.bodySaveWarning) {
         toast.warning(createdIssueToast, {
           ...createdIssueToastOptions,
           description: result.bodySaveWarning
@@ -141,8 +148,8 @@ export function useTaskPageGitHubIssueCreation(
         title,
         state: 'open',
         url: result.url,
-        labels: newIssueLabels,
-        assignees: newIssueAssignees,
+        labels: newIssueLabels.filter((label) => !notApplied?.labels?.includes(label)),
+        assignees: newIssueAssignees.filter(({ login }) => !notApplied?.assignees?.includes(login)),
         updatedAt: new Date().toISOString(),
         author: null
       }

@@ -4,7 +4,14 @@ export type GitHubCreateIssueFields = {
 }
 
 export type GitHubCreateIssueResult =
-  | { ok: true; number: number; url: string; bodySaveWarning?: string }
+  | {
+      ok: true
+      number: number
+      url: string
+      bodySaveWarning?: string
+      /** Requested names missing from the issue GitHub created; older hosts omit it. */
+      notApplied?: GitHubCreateIssueFields
+    }
   | { ok: false; error: string }
 
 export const GITHUB_ISSUE_CLOSE_REASONS = ['completed', 'not_planned', 'duplicate'] as const
