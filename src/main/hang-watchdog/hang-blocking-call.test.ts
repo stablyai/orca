@@ -32,13 +32,11 @@ describe('orcad event-loop stall probe', () => {
     let stallOffsetMs = 0
     const fakeNow = performance.now.bind(performance)
     vi.spyOn(performance, 'now').mockImplementation(() => fakeNow() + stallOffsetMs)
-    const records: { name?: string; attributes?: Record<string, unknown> }[] = []
-    setActiveSink({
-      push: (record) =>
-        records.push(record as { name?: string; attributes?: Record<string, unknown> }),
-      flush: () => {},
-      close: () => {}
-    })
+    // With tracing off nothing could read the summary, so the server starts no timer.
+    startEventLoopDelayProbe('orcad', '/unused', {})
+    expect(vi.getTimerCount()).toBe(0)
+    const records: unknown[] = []
+    setActiveSink({ push: (record) => records.push(record), flush: () => {}, close: () => {} })
     const db = new SyncDatabase(':memory:')
     try {
       db.exec('CREATE TABLE items (name TEXT)')
@@ -59,14 +57,18 @@ describe('orcad event-loop stall probe', () => {
       db.prepare(sql).get()
       vi.advanceTimersByTime(62_000)
 
-      expect(records).toHaveLength(1)
-      expect(records[0]?.name).toBe('eventLoop.stalls')
-      expect(records[0]?.attributes).toMatchObject({
-        'eventLoop.process': 'orcad',
-        'eventLoop.maxGapMs': 2500,
-        'eventLoop.longGapSyncCall': ":memory:: SELECT stall_clock() FROM items WHERE name = '?'",
-        'eventLoop.longGapSyncCallMs': 2500
-      })
+      expect(records).toMatchObject([
+        {
+          name: 'eventLoop.stalls',
+          attributes: {
+            'eventLoop.process': 'orcad',
+            'eventLoop.maxGapMs': 2500,
+            'eventLoop.longGapSyncCall':
+              ":memory:: SELECT stall_clock() FROM items WHERE name = '?'",
+            'eventLoop.longGapSyncCallMs': 2500
+          }
+        }
+      ])
       expect(JSON.stringify(records[0])).not.toContain('secret-value-123')
     } finally {
       db.close()
