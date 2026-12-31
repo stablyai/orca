@@ -188,7 +188,7 @@ export function projectRemoteOwnerChange(
 }
 
 /** Lazy predicate for desktop-only browser tabs still live on the server outside `windowKey`'s share (e.g. popped out to a booting window). */
-export function createDesktopOnlyHeldOutsideWindowCheck(
+function createDesktopOnlyHeldOutsideWindowCheck(
   cache: RemoteServerLayoutCache | undefined,
   shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
   envId: string,
@@ -235,7 +235,7 @@ export function createDesktopOnlyHeldOutsideWindowCheck(
 }
 
 /** Lazy predicate for browser pages still live on the server outside `windowKey`'s share (e.g. moved to another window). */
-export function createBrowserAnnotationHeldOutsideWindowCheck(
+function createBrowserAnnotationHeldOutsideWindowCheck(
   cache: RemoteServerLayoutCache | undefined,
   shareForWindow: (windowKey: string, ws: WorkspaceIdentity) => WorkspaceShare,
   envId: string,

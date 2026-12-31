@@ -7,6 +7,8 @@ import {
   type PutAsideHere
 } from './put-aside-notices'
 
+export { takeThreadPutAside } from './put-aside-notices'
+
 export type TellBeneath = (notice: Omit<PutAsideHere, 'at'>) => boolean
 
 export function useLatestThreadPutAside(): PutAsideHere | null {

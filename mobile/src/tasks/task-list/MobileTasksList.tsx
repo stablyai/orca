@@ -2,8 +2,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
-import type { ListRows } from '../../components/motion/list-moves'
-import { ListMoves, ListMovesRow } from '../../components/motion/ListMoves'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -198,7 +197,6 @@ function TaskRows({
     tasksView,
     workspaceFor
   } = model
-  const [rows] = useState<ListRows>(() => new Map())
   const place = useTaskListPlace({
     tabLists,
     tab: tasksView,
@@ -254,21 +252,18 @@ function TaskRows({
     [colorScheme, workspaceFor, openItem]
   )
   const renderEntry = useCallback(
-    ({ item: entry, index }: { item: TaskListEntry; index: number }) => (
-      <ListMovesRow id={entry.key} rows={rows}>
-        {entry.type === 'section' ? (
-          <Heading title={entry.label} count={entry.count} first={index === 0} />
-        ) : (
-          <TaskListRow
-            item={entry.item}
-            section={entry.section}
-            workspace={workspaceFor(entry.item)}
-            onPress={openItem}
-          />
-        )}
-      </ListMovesRow>
-    ),
-    [openItem, rows, workspaceFor]
+    ({ item: entry, index }: { item: TaskListEntry; index: number }) =>
+      entry.type === 'section' ? (
+        <Heading title={entry.label} count={entry.count} first={index === 0} />
+      ) : (
+        <TaskListRow
+          item={entry.item}
+          section={entry.section}
+          workspace={workspaceFor(entry.item)}
+          onPress={openItem}
+        />
+      ),
+    [openItem, workspaceFor]
   )
   const canLoadMoreGitHub =
     listsGitHub &&
@@ -358,7 +353,7 @@ function TaskRows({
         }
         renderItem={renderEntry}
       />
-      <ListMoves rows={rows} data={displayedEntries} still={place.restoring} />
+      <ListMoves data={displayedEntries} still={place.restoring} />
     </LoadedContent>
   )
 }
