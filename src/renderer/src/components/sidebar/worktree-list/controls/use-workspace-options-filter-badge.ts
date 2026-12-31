@@ -8,7 +8,7 @@ import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Repo } from '#shared/repository/repo-types'
 import { useProjectFilterEntries } from './use-project-filter-entries'
 import { summarizeActiveWorkspaceFilters } from '../../../../../../shared/workspace-view/workspace-row-filters'
-import { isRepoHidden } from '../../../../../../shared/project/catalog/hidden-projects'
+import { isRepoHiddenFromProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import {
   selectSidebarFilterState,
   sidebarWorkspaceRowFilters
@@ -32,7 +32,7 @@ export function useWorkspaceOptionsFilterBadge(): {
     const hiddenRepoIds = new Set<string>()
     if (repos) {
       for (const repo of repos) {
-        if (isRepoHidden(repo)) {
+        if (isRepoHiddenFromProjects(repo)) {
           hiddenRepoIds.add(repo.id)
         } else {
           listedRepos.push(repo)

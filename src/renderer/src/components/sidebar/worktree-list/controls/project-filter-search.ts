@@ -6,7 +6,7 @@ export function searchProjectEntries(
   rawQuery: string
 ): readonly ProjectFilterEntry[] {
   return searchByNameAndPath(entries, rawQuery, (entry) => ({
-    name: entry.label,
+    names: [entry.label, ...entry.names],
     paths: entry.paths
   }))
 }

@@ -138,7 +138,11 @@ function ProjectsPage({ model }: WorkspaceOptionProps) {
   const needle = toComposedSearchQuery(query.trim())
   const selected = model.view.filters.filterRepoIds
   const repos = model.uniqueRepos.filter(
-    (repo) => !needle.lower || includesComposedSearchText(repo.name.toLowerCase(), needle)
+    (repo) =>
+      !needle.lower ||
+      [repo.name, ...repo.names].some((name) =>
+        includesComposedSearchText(name.toLowerCase(), needle)
+      )
   )
   return (
     <>

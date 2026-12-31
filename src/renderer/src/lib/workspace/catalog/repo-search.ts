@@ -11,7 +11,7 @@ import { foldSearchText } from '#shared/locale-lowercase-index'
 const PATH_SCORE_OFFSET = 1000
 const REPO_SEARCH_QUERY_MAX_BYTES = 2 * 1024
 
-type SearchText = { name: string; paths: readonly string[] }
+type SearchText = { names: readonly string[]; paths: readonly string[] }
 
 export function isRepoSearchQueryTooLarge(
   query: string,
@@ -27,7 +27,7 @@ export function toRepoSearchQuery(rawQuery: string): RepoSearchQuery {
 }
 
 // The index is only a ranking score (fallback hits index the composed text).
-export function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
+function indexOfRepoSearchText(text: string, query: RepoSearchQuery): number {
   return matchComposedSearchText(foldSearchText(text), query, indexOfOrNull) ?? -1
 }
 
@@ -36,22 +36,30 @@ function indexOfOrNull(text: string, query: string): number | null {
   return index === -1 ? null : index
 }
 
-function matchScore({ name, paths }: SearchText, query: RepoSearchQuery): number | null {
-  const nameIndex = indexOfRepoSearchText(name, query)
-  if (nameIndex !== -1) {
+function lowestMatchIndex(texts: readonly string[], query: RepoSearchQuery): number | null {
+  const indexes = texts
+    .map((text) => indexOfRepoSearchText(text, query))
+    .filter((index) => index !== -1)
+  return indexes.length > 0 ? Math.min(...indexes) : null
+}
+
+/** Lower is better; null when nothing matches. */
+export function repoSearchScore(
+  { names, paths }: SearchText,
+  query: RepoSearchQuery
+): number | null {
+  const nameIndex = lowestMatchIndex(names, query)
+  if (nameIndex !== null) {
     return nameIndex
   }
-
-  const pathIndexes = paths
-    .map((path) => indexOfRepoSearchText(path, query))
-    .filter((index) => index !== -1)
   // Name hits outrank paths (#379); paths only disambiguate fallback matches.
-  return pathIndexes.length > 0 ? PATH_SCORE_OFFSET + Math.min(...pathIndexes) : null
+  const pathIndex = lowestMatchIndex(paths, query)
+  return pathIndex === null ? null : PATH_SCORE_OFFSET + pathIndex
 }
 
 export function searchRepos(repos: readonly Repo[], rawQuery: string): readonly Repo[] {
   return searchByNameAndPath(repos, rawQuery, (repo) => ({
-    name: repo.displayName,
+    names: [repo.displayName],
     paths: [repo.path]
   }))
 }
@@ -71,7 +79,7 @@ export function searchByNameAndPath<Item>(
 
   const matches: { item: Item; score: number; index: number }[] = []
   for (const [index, item] of items.entries()) {
-    const score = matchScore(textOf(item), query)
+    const score = repoSearchScore(textOf(item), query)
     if (score !== null) {
       matches.push({ item, score, index })
     }

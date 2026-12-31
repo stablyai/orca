@@ -14,6 +14,8 @@ export type WorkspaceSectionRepo = {
   /** Unique per sidebar project: its host copies select together. */
   key: string
   name: string
+  /** Every host copy's own name, for search. */
+  names: string[]
   repoIds: string[]
   color: string
 }
@@ -45,6 +47,7 @@ export function buildFilterRepos(
   return buildProjectFilterEntries(visible, buildProjectGroupingIndex(grouping)).map((entry) => ({
     key: entry.key,
     name: entry.label,
+    names: entry.names,
     repoIds: entry.repoIds,
     color: sectionRepoColor(entry.repo)
   }))

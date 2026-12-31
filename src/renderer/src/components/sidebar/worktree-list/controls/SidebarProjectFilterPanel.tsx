@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/command'
 import RepoBadgeLabel from '@/components/repo/RepoBadgeLabel'
 import {
-  indexOfRepoSearchText,
+  repoSearchScore,
   toRepoSearchQuery,
   type RepoSearchQuery
 } from '@/lib/workspace/catalog/repo-search'
@@ -38,21 +38,9 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
     return 1
   }
 
-  // A grouped row carries every host copy's path, so a search for any one of them finds it.
-  const [displayName = '', ...paths] = keywords ?? []
-  const displayNameIndex = indexOfRepoSearchText(displayName, query)
-  if (displayNameIndex !== -1) {
-    return 2 + 1 / (displayNameIndex + 1)
-  }
-
-  let bestPathScore = 0
-  for (const path of paths) {
-    const pathIndex = indexOfRepoSearchText(path, query)
-    if (pathIndex !== -1) {
-      bestPathScore = Math.max(bestPathScore, 1 + 1 / (pathIndex + 2))
-    }
-  }
-  return bestPathScore
+  const [names = '', ...paths] = keywords ?? []
+  const score = repoSearchScore({ names: names.split('\n'), paths }, query)
+  return score === null ? 0 : 1 / (score + 1)
 }
 
 type SidebarProjectFilterPanelProps = {
@@ -166,7 +154,8 @@ export function SidebarProjectFilterPanel({
             <CommandItem
               key={entry.key}
               value={entry.key}
-              keywords={[entry.label, ...entry.paths]}
+              // The names share the first keyword, so the filter can rank them above paths.
+              keywords={[[entry.label, ...entry.names].join('\n'), ...entry.paths]}
               aria-checked={selection.partial ? 'mixed' : false}
               onSelect={() => {
                 onSelectEntry(entry)
