@@ -413,7 +413,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             />
             {note()}
           </fieldset>
-          {shownScope === 'group' && group.remoteMembers?.length ? (
+          {shownScope === 'group' && members.length > 0 && group.remoteMembers?.length ? (
             <p role="status" className="px-2 text-xs text-muted-foreground">
               {t(
                 'bots.groups.items.pairedScopeNote',
