@@ -1,14 +1,14 @@
 /** Admit, refuse duplicate orcad ownership, connect (possibly booting), then persist the environment and WSL record. */
-import { errorMessage } from '../../../shared/errors/error-message'
-import { addWslHostEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { errorMessage } from '#shared/errors/error-message'
+import { addWslHostEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import {
   pinnableWslLinuxUser,
   type WslHostDeploymentRecord
-} from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+} from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import {
   wslHostEnvironmentLabel,
   type WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   admitWslHostDistro,
   wslHostAddRefusal,

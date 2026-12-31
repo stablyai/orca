@@ -22,7 +22,7 @@ import type { WorkspaceLayoutCache } from '../workspace-layout-cache'
 export const frameEditorFileKey = (worktreeId: string, fileId: string): string =>
   `${worktreeId}\0${fileId}`
 
-export type FramedViewFile = { view: EditorTabView; file: OpenFile }
+type FramedViewFile = { view: EditorTabView; file: OpenFile }
 
 /** Each editor tab's open file as its frame's view rebuilds it, by workspace and file id. */
 export function framedViewFiles(

@@ -9,7 +9,7 @@ import {
 import type { AppState } from '@/store/types'
 import { noteDesktopCreatedServerTab } from '../../../store/workspace-layout/frames/desktop-created-server-tabs'
 
-export type SimulatorTabOpen = {
+type SimulatorTabOpen = {
   worktreeId: string
   label: string
   /** The group the tab joins, or the group a new split goes beside. */
@@ -29,7 +29,7 @@ export function openingSimulatorTabId(worktreeId: string): string | undefined {
   return tabId && isPendingTab(tabId) ? tabId : undefined
 }
 
-/** The proposed tab id, or null when main is not asked and the caller draws as today. */
+/** The proposed tab id, or null when main is not asked and the caller draws the tab itself. */
 export function openSimulatorTabThroughLayoutOwner(
   state: AppState,
   open: SimulatorTabOpen

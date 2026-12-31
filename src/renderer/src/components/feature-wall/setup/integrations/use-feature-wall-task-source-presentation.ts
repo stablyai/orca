@@ -8,7 +8,7 @@ import type { FeatureWallWorkflow } from '#shared/feature-education/explore/feat
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
 import { appStoreActions } from '@/store/actions'
 
-export type FeatureWallTaskSourcePresentation = {
+type FeatureWallTaskSourcePresentation = {
   workflow: FeatureWallWorkflow
   hasConnectedTaskSource: boolean
   // Hide disconnected setup until provider checks settle to prevent flashes for connected users.

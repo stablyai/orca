@@ -28,7 +28,7 @@ export function githubTaskIdentity(item: Pick<GitHubWorkItem, 'url'>): string {
   const link = parseGitHubIssueOrPRLink(item.url)
   return link ? `${githubRepoIdentityKey(link.slug)}\0${link.type}:${link.number}` : item.url
 }
-export function githubTaskContent(
+function githubTaskContent(
   item: Pick<
     GitHubWorkItem,
     'title' | 'state' | 'labels' | 'assignees' | 'author' | 'authorAvatarUrl' | 'updatedAt'
@@ -62,7 +62,7 @@ export function addressedGitHubIssueItem(
     ? { ...item, ...githubTaskContent(loaded) }
     : item
 }
-export function githubTaskSourceKey(source?: TaskSourceContext | null): string {
+function githubTaskSourceKey(source?: TaskSourceContext | null): string {
   return source?.provider === 'github' ? getTaskSourceCacheScope(source) : ''
 }
 export function githubTaskExecutionIdentity(repo: Repo | undefined): string {

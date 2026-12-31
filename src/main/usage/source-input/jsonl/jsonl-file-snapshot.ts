@@ -52,7 +52,7 @@ export function sameJsonlFileSnapshot(left: JsonlFileSnapshot, right: JsonlFileS
   return SNAPSHOT_FIELDS.every((field) => left[field] === right[field])
 }
 
-export async function rejectUnchangedJsonlFileRead(
+async function rejectUnchangedJsonlFileRead(
   filePath: string,
   handle: FileHandle,
   initial: JsonlFileSnapshot

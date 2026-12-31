@@ -32,7 +32,7 @@ export function addBotReadAsk(
 }
 
 /** What one read covers: the whole value, or the named parts; and more of it. */
-export type BotHostReadLoadAsk = {
+type BotHostReadLoadAsk = {
   whole: boolean
   parts: readonly string[]
   more: boolean

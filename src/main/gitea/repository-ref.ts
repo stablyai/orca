@@ -5,14 +5,14 @@ import {
   userlessScpHost
 } from '../github/repositories/github-remote-identity-parsing'
 import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host-alias-resolution'
-import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
+import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import {
   hasEmbeddedUrlScheme,
   isLocalFilesystemRemote,
   parseScpRemoteUrl
-} from '../../shared/git/remotes/git-remote-identity'
-import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
-import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
+} from '#shared/git/remotes/git-remote-identity'
+import { getPublicForgeProviderForHost } from '#shared/git/remotes/public-forge-host'
+import { decodeURIComponentOrOriginal } from '#shared/text/lenient-uri-decoding'
 import { configuredGiteaApiBaseUrlForHost } from './auth-config'
 
 export type GiteaRepoRef = {

@@ -1,8 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotGroup, BotGroupMessage } from '../../../src/shared/bots/groups/bot-group'
-import { BotGroupSend } from '../../../src/shared/bots/groups/bot-group-command-schemas'
+import type { BotGroup, BotGroupMessage } from '#shared/bots/groups/bot-group'
+import { BotGroupSend } from '#shared/bots/groups/bot-group-command-schemas'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../session/native-chat/composer/attachments/mobile-native-chat-image-attachment'
@@ -91,12 +91,12 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
   const changeImages = (next: (held: typeof images) => typeof images): void =>
     updateMobileNativeChatDraftInputs(draft.key, (held) => ({ ...held, images: next(held.images) }))
   let draft: ReturnType<typeof useMobileBotGroupDraft>
-  let send: ReturnType<typeof useMobileBotGroupSend>
+  let posting: ReturnType<typeof useMobileBotGroupSend>
   function Room() {
     draft = useMobileBotGroupDraft('host', group.id, roomId)
     images = useMobileNativeChatDraftInputs(draft.key, 'images')
-    roomError = useMobileBotGroupRoomError()
-    send = useMobileBotGroupSend({
+    roomError = useMobileBotGroupRoomError(roomId)
+    posting = useMobileBotGroupSend({
       client,
       group,
       threadId: roomId === group.id ? undefined : roomId,
@@ -121,7 +121,26 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
   if (room) {
     mounted.push(room)
   }
+  /** Puts the post that failed back in the box. */
+  const putBack = () => {
+    const post = posting.pending.at(-1)
+    if (post?.failed) {
+      posting.pendingActions.edit(post)
+    }
+  }
   return {
+    unsent: () => posting.pending.map(({ text, failed }) => ({ text, failed })),
+    send: (text: string, reply: 'answered' | 'lost') =>
+      act(async () => {
+        replyIsLost = reply === 'lost'
+        draft.edit(text)
+        await posting.send(text)
+      }),
+    sendAgain: () =>
+      act(async () => {
+        replyIsLost = false
+        await posting.pendingActions.sendAgain(posting.pending[0]!)
+      }),
     unmount: () => {
       resetDurableDraftRowsForTests()
       act(() => room?.unmount())
@@ -136,18 +155,19 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
     box: () => draft.text,
     photos: () => images.map(({ path }) => path),
     error: () => roomError.message,
-    setOtherError: (message: string) => act(async () => roomError.setError(message)),
     attach: (path: string) =>
       act(async () => changeImages((held) => [...held, { id: path, path, previewUri: path }])),
     detach: (path: string) =>
       act(async () => changeImages((held) => held.filter((image) => image.path !== path))),
     type: (text: string) => act(async () => draft.edit(text)),
-    post: (text: string, reply: 'answered' | 'lost' = 'answered') =>
-      act(async () => {
+    post: async (text: string, reply: 'answered' | 'lost' = 'answered') => {
+      await act(async () => {
         replyIsLost = reply === 'lost'
         draft.edit(text)
-        await send(text)
-      }),
+        await posting.send(text)
+      })
+      act(putBack)
+    },
     postWhileTyping: async (sentText: string, typedInFlight: string) => {
       const gate = Promise.withResolvers<void>()
       holdSend = gate.promise
@@ -157,7 +177,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
       })
       let pending!: Promise<boolean>
       await act(async () => {
-        pending = send(sentText)
+        pending = posting.send(sentText)
       })
       await act(async () => {
         draft.edit(typedInFlight)
@@ -167,6 +187,7 @@ async function openRoom(posts: Map<string, BotGroupMessage>, roomId = group.id) 
       await act(async () => {
         await pending
       })
+      act(putBack)
     },
     showPosts: () =>
       act(async () => {
@@ -503,18 +524,29 @@ it('reuses a legacy persisted unconfirmedPost retry id without double-posting', 
   expect(posts.size).toBe(1)
 })
 
-it('scopes late confirmation banner dismissal to the matching send without hiding a Stop failure', async () => {
+it('keeps a post that was not sent through a restart and sends it again as the same post', async () => {
   const posts = new Map<string, BotGroupMessage>()
-  const room = await openRoom(posts)
-  await room.post('first follow up', 'lost')
-  expect(room.error()).not.toBeNull()
-  await room.showPosts()
-  expect(room.error()).toBeNull()
+  let room = await openRoom(posts)
+  await room.attach('/tmp/shot.png')
+  await room.send('cut release 2.4', 'lost')
+  expect(room.unsent()).toEqual([{ text: 'cut release 2.4', failed: true }])
+  expect(room.box()).toBe('')
+  await room.type('and tell the docs team')
+  await room.settled()
+  await room.flush()
+  room.unmount()
 
-  await room.post('second follow up', 'lost')
-  expect(room.error()).not.toBeNull()
-  await room.setOtherError('Stop could not be confirmed.')
-  expect(room.error()).toBe('Stop could not be confirmed.')
-  await room.showPosts()
-  expect(room.error()).toBe('Stop could not be confirmed.')
+  room = await openRoom(posts)
+  await vi.waitFor(() => expect(room.unsent()).toEqual([{ text: 'cut release 2.4', failed: true }]))
+  expect(room.box()).toBe('and tell the docs team')
+  expect(room.photos()).toEqual([])
+  await room.sendAgain()
+  expect(room.unsent()).toEqual([])
+  expect([...posts.values()].map(({ text }) => text)).toEqual(['cut release 2.4'])
+  await room.flush()
+  room.unmount()
+
+  room = await openRoom(posts)
+  await room.settled()
+  expect(room.unsent()).toEqual([])
 })

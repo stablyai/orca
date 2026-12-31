@@ -5,7 +5,7 @@ import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
 import type { NetworkSourceClass } from '../transports/websocket/source-admission/network-source-class'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export const NETWORK_SOURCE_POLICY_FILE = 'runtime-network-source-policy.json'
+const NETWORK_SOURCE_POLICY_FILE = 'runtime-network-source-policy.json'
 
 export type NetworkSourcePolicyRecord = {
   // Set only after a paired device authenticated from a public address; never cleared automatically.
@@ -14,7 +14,7 @@ export type NetworkSourcePolicyRecord = {
   guardSince?: number
 }
 
-export function readNetworkSourcePolicy(userDataPath: string): NetworkSourcePolicyRecord {
+function readNetworkSourcePolicy(userDataPath: string): NetworkSourcePolicyRecord {
   try {
     const parsed: unknown = JSON.parse(
       readFileSync(join(userDataPath, NETWORK_SOURCE_POLICY_FILE), 'utf8')

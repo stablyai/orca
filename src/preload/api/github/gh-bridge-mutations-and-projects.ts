@@ -1,18 +1,18 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { GitHubCommentResult } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GitHubLabelListItem } from '../../../shared/github/work-items/label-colors'
-import type { GitHubPRReviewEvent } from '../../../shared/github/pull-requests/pr-review-submission'
-import type { GetRateLimitResult } from '../../../shared/github/api/rate-limit-types'
+import type { GitHubCommentResult } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubLabelListItem } from '#shared/github/work-items/label-colors'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
+import type { GetRateLimitResult } from '#shared/github/api/rate-limit-types'
 import type {
   GhAccountBindingInventory,
   GhAccountBindingValidationResult,
   GhAuthDiagnostic
-} from '../../../shared/github/accounts/auth-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+} from '#shared/github/accounts/auth-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   GetProjectViewTableResult,
   GitHubProjectCommentMutationResult,
@@ -24,7 +24,7 @@ import type {
   ListProjectViewsResult,
   ProjectWorkItemDetailsBySlugResult,
   ResolveProjectRefResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   AddIssueCommentBySlugArgs,
   ClearProjectItemFieldArgs,
@@ -42,9 +42,9 @@ import type {
   UpdateIssueTypeBySlugArgs,
   UpdatePullRequestBySlugArgs,
   UpdateProjectItemFieldArgs
-} from '../../../shared/github/projects/project-request-types'
-import type { GitHubIssueUpdateResult } from '../../../shared/work-items/issue-mutation-types'
-import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
+} from '#shared/github/projects/project-request-types'
+import type { GitHubIssueUpdateResult } from '#shared/work-items/issue-mutation-types'
+import type { AppStarSource } from '#shared/github/repositories/gh-star-source'
 import type { PreloadApi } from '../../api-types'
 
 export const ghMutationsAndProjectsApi = {

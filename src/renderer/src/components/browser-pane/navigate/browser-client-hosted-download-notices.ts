@@ -82,7 +82,7 @@ export function useBrowserClientHostedDownloadNotices(): void {
 }
 
 /** "Downloading report.pdf… 2.1 MB / 8 MB", falling back to the plain line when size is unknown. */
-export function formatBrowserClientHostedDownloadProgress(
+function formatBrowserClientHostedDownloadProgress(
   event: Pick<BrowserDownloadProgressEvent, 'receivedBytes' | 'totalBytes'>,
   filename: string
 ): string {

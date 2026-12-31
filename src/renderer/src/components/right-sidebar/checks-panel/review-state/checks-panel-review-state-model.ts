@@ -6,9 +6,9 @@ import type {
 import type { HostedReviewLookupAuthority as ChecksPanelReviewLookup } from '#shared/source-control/hosted-review/hosted-review-create-confirmation'
 
 /** Refresh failures may preserve a confirmed composer but must never open a new one. */
-export type ChecksPanelComposerMode = 'hidden' | 'confirmed_open' | 'needs_push_open'
+type ChecksPanelComposerMode = 'hidden' | 'confirmed_open' | 'needs_push_open'
 
-export type ChecksPanelWorkflowAction =
+type ChecksPanelWorkflowAction =
   | 'create'
   | 'push_and_create'
   | 'publish_branch'

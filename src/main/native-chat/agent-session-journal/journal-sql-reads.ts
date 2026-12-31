@@ -1,7 +1,7 @@
 import { journalReaderSharesMemory } from './sql-reader/journal-sql-reader-spawn'
 import type { JournalSqlPointRead, JournalSqlPointReadResult } from './journal-sql-point-read'
 import type { JournalSqlReaderPool } from './journal-sql-reader-pool'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   JournalInputAnswer,
   JournalInputRead,
@@ -76,6 +76,8 @@ export function journalSqlReads(
       (await read({ kind: 'naming-prompt', hostStartedAt })).prompt,
     automationRun: async (messageId, inputIds) =>
       (await read({ kind: 'automation-run', messageId, inputIds })).snapshot,
+    turnContinuation: async (turnItemIds) =>
+      (await read({ kind: 'turn-continuation', turnItemIds })).submission,
     botMemorySources: async (after) => (await read({ kind: 'bot-memory-sources', after })).sources,
     botAsks: async (limit) => (await read({ kind: 'bot-asks', limit })).asks,
     automationResultNotes: async () => (await read({ kind: 'automation-result-notes' })).snapshot,

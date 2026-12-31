@@ -11,7 +11,7 @@ import {
 type ThemeBase = 'light' | 'dark'
 
 /** Colors for the code surfaces Orca paints itself (notebook cells, code excerpts, prompt box). */
-export type CodeEditorColors = {
+type CodeEditorColors = {
   background: string
   foreground: string
   mutedForeground: string
@@ -19,7 +19,7 @@ export type CodeEditorColors = {
 }
 
 /** An editor theme chosen apart from the app theme; its base can differ from the app's mode. */
-export type CodeEditorThemeOverride = { base: ThemeBase; colors: CodeEditorColors }
+type CodeEditorThemeOverride = { base: ThemeBase; colors: CodeEditorColors }
 
 export type CodeEditorTheme = {
   /** Null keeps Monaco's built-in vs / vs-dark. */

@@ -112,7 +112,7 @@ function handleMarkdownAnchorAuxClick(
   }
 }
 
-export function createCompactCommentMarkdownComponents(
+function createCompactCommentMarkdownComponents(
   onLinkClick?: CommentMarkdownLinkClickHandler,
   expandImages = false
 ): Components {

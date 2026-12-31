@@ -25,7 +25,7 @@ import {
   type AutomationHostSchedulerOptions
 } from './automation-host-scheduler'
 
-export type AutomationHostQueryControllerOptions = {
+type AutomationHostQueryControllerOptions = {
   legacyPartitionContext: (
     authority: StableAutomationAuthorityRef
   ) => LegacyAutomationPartitionContext
@@ -43,7 +43,7 @@ export type AutomationHostQueryControllerOptions = {
   onSettled?: () => void
 }
 
-export type AutomationHostApplyCatalogOptions = {
+type AutomationHostApplyCatalogOptions = {
   /** The host the user is looking at; it and Desktop + Self jump the queue. */
   selectedStableKey?: string | null
   /** Manual refresh: bypasses TTL for the authorities that are reachable. */

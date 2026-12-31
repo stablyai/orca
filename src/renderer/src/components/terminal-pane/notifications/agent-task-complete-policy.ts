@@ -7,7 +7,7 @@ export {
   AGENT_TASK_COMPLETE_NOTIFICATION_GRACE_MS,
   AGENT_TASK_COMPLETE_NOTIFICATION_MAX_WAIT_MS
 } from '#shared/notifications/terminal-notification-timing'
-export const AGENT_TASK_COMPLETE_NOTIFICATION_DETAIL_MAX_AGE_MS = 10_000
+const AGENT_TASK_COMPLETE_NOTIFICATION_DETAIL_MAX_AGE_MS = 10_000
 
 type NotificationSettingsState = {
   settings: Pick<GlobalSettings, 'notifications'> | null
@@ -28,7 +28,7 @@ export function isAgentTaskCompleteTrackingEnabledFromState(state: {
   return state.settings !== null
 }
 
-export function hasAgentNotificationDetail(entry: AgentStatusEntry | undefined): boolean {
+function hasAgentNotificationDetail(entry: AgentStatusEntry | undefined): boolean {
   return Boolean(
     entry &&
     Date.now() - entry.updatedAt <= AGENT_TASK_COMPLETE_NOTIFICATION_DETAIL_MAX_AGE_MS &&

@@ -23,7 +23,7 @@ import {
 
 export { normalizePathForContainment } from '../../../bots/items/bot-item-file-path-containment'
 
-export type WorktreeReviewView = Pick<
+type WorktreeReviewView = Pick<
   Worktree,
   | 'branch'
   | 'linkedPR'
@@ -57,7 +57,7 @@ export function toWorktreeReviewView(
 
 type GitHubPrIdentity = { host: string; owner: string; repo: string; number: number }
 
-export function parseGitHubPrUrl(raw: string | undefined): GitHubPrIdentity | null {
+function parseGitHubPrUrl(raw: string | undefined): GitHubPrIdentity | null {
   if (!raw) {
     return null
   }

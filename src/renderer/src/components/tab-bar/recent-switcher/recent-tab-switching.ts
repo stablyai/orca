@@ -37,7 +37,7 @@ export type RecentTabSwitcherItem = TypeCyclableTab & {
   ownerWorkspaceKey?: string
 }
 
-export type RecentTabSwitcherModel = {
+type RecentTabSwitcherModel = {
   items: RecentTabSwitcherItem[]
   activeIndex: number
 }

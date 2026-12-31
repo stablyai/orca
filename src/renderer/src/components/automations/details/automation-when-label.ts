@@ -8,7 +8,7 @@ import { formatAutomationNextRun } from '../automation-page-parts'
 import { formatUiAutomationSchedule } from './automation-schedule-label'
 import { shownNextRunAt } from '#shared/automations/scheduling/automation-schedule-spread'
 
-export type AutomationNextRunDisplay = {
+type AutomationNextRunDisplay = {
   label: string
   /** The saved occurrence behind the label, still shown once it is due. */
   scheduledAt: number | null

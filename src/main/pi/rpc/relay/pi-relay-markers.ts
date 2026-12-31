@@ -9,7 +9,7 @@ import {
 import { piRelayAckFloor } from './pi-relay-ack-floor'
 
 /** Recorded with each Pi relay; `rpc-runtime-registration.ts` registers it. */
-export const PI_RELAY_AGENT = 'pi'
+const PI_RELAY_AGENT = 'pi'
 
 export function registerPiRelayAgent(): void {
   registerReattachableProviderRelayAgent(PI_RELAY_AGENT, {

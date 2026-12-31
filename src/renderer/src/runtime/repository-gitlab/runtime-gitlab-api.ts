@@ -21,7 +21,7 @@ export type GitLabApi = NonNullable<PreloadApi['gl']>
 /** Thrown by a transport whose runtime answered that it lacks a call's required capability. */
 export class RuntimeCapabilityMissingError extends Error {}
 
-export type RuntimeGitLabTransport = {
+type RuntimeGitLabTransport = {
   // A required capability is checked on the same runtime that then serves the call.
   call: <Method extends WebGitLabRuntimeMethod>(
     method: Method,

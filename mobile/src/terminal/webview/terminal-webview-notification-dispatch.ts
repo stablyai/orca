@@ -1,5 +1,5 @@
-import { parseTerminalKittyKeyboardFlags } from '../../../../src/shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
-import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
+import { parseTerminalKittyKeyboardFlags } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import {
   parseTerminalKeyboardAvoidanceMetrics,
@@ -7,10 +7,7 @@ import {
   type TerminalSelectionEvents
 } from './terminal-webview-contract'
 
-export type TerminalWebViewNotificationHandlers = Omit<
-  TerminalSelectionEvents,
-  'onTerminalQueryReply'
-> & {
+type TerminalWebViewNotificationHandlers = Omit<TerminalSelectionEvents, 'onTerminalQueryReply'> & {
   reportEngineError: (message: string, fatal: boolean) => void
 }
 

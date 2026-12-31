@@ -5,6 +5,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
@@ -13,7 +14,7 @@ import { isAbsolute, join, relative } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-const disk = vi.hoisted(() => ({ full: false }))
+const disk = vi.hoisted(() => ({ full: false, staged: () => {} }))
 
 // A full disk: the file is opened (an in-place write truncates it), a few bytes land, the rest fails.
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -28,6 +29,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       : actual.writeFile(path, data, options)
   const open: typeof actual.open = async (...args) => {
     const handle = await actual.open(...args)
+    disk.staged()
     if (disk.full) {
       const write = handle.writeFile.bind(handle)
       handle.writeFile = (data: unknown) => failAfter(write(String(data).slice(0, 10)))
@@ -42,6 +44,7 @@ import { findPluginHookFiles, removePluginHookFiles } from './opencode-pi-plugin
 const dirs: string[] = []
 
 afterEach(() => {
+  disk.staged = () => {}
   disk.full = false
   for (const dir of dirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
@@ -68,9 +71,52 @@ function seedPiExtension(agentDir: string, file: string, managed = true): string
 }
 
 const removeOpenCodePlugin = (dir: string) =>
-  removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
+  removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, env: {}, agents: ['opencode'] })
 
 describe('removePluginHookFiles', () => {
+  it.each(['plugin', 'config'])(
+    'keeps a replacement %s made while staging the TUI edit',
+    async (target) => {
+      const { dir, entry, href } = seedTuiPlugin()
+      const config = join(dir, 'tui.json')
+      writeFileSync(config, JSON.stringify({ plugin: [href] }))
+      const path = target === 'plugin' ? entry : config
+      disk.staged = () => writeFileSync(path, 'mine')
+      await removeOpenCodePlugin(dir)
+      expect(readFileSync(path, 'utf8')).toBe('mine')
+      expect(existsSync(entry)).toBe(true)
+    }
+  )
+  it('keeps the TUI plugin when its config cannot be read', async () => {
+    const { dir, entry } = seedTuiPlugin()
+    mkdirSync(join(dir, 'tui.json'))
+    expect((await removeOpenCodePlugin(dir))[0].error).toBeTruthy()
+    expect(existsSync(entry)).toBe(true)
+  })
+  it.each(['shared', 'linked'])('protects the last enabled agent in a %s home', async (mode) => {
+    const { dir } = seedTuiPlugin()
+    const pi = join(dir, '.pi', 'agent')
+    const file = seedPiExtension(pi, 'orca-agent-status.ts')
+    const env: NodeJS.ProcessEnv = {}
+    if (mode === 'shared') {
+      env.PI_CODING_AGENT_DIR = pi
+    } else {
+      mkdirSync(join(dir, '.omp'))
+      symlinkSync(pi, join(dir, '.omp', 'agent'), 'junction')
+    }
+    const off = (agent: string, disabledTuiAgents: ('pi' | 'omp')[]) =>
+      removePluginHookFiles({
+        homeDir: dir,
+        env,
+        agents: [agent],
+        launchSettings: { disabledTuiAgents }
+      })
+    await off('pi', ['pi'])
+    expect(existsSync(file)).toBe(true)
+    await off('omp', ['pi', 'omp'])
+    expect(existsSync(file)).toBe(false)
+  })
+
   it('keeps tui.jsonc whole and tui.js for a retry when the rewrite hits a full disk', async () => {
     const { dir, entry, href } = seedTuiPlugin()
     const configPath = join(dir, 'tui.jsonc')
@@ -160,4 +206,13 @@ describe('removePluginHookFiles', () => {
     expect(existsSync(relativeTargetFile)).toBe(true)
     expect(existsSync(escapedFile)).toBe(true)
   })
+})
+
+it('unregisters a deleted OpenCode plugin without touching other registrations', async () => {
+  const { dir, entry, href } = seedTuiPlugin()
+  rmSync(entry)
+  const config = join(dir, 'tui.json')
+  writeFileSync(config, JSON.stringify({ plugin: [href, 'mine'] }))
+  await removeOpenCodePlugin(dir)
+  expect(JSON.parse(readFileSync(config, 'utf8')).plugin).toEqual(['mine'])
 })

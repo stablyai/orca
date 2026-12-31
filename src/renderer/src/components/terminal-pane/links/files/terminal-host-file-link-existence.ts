@@ -65,7 +65,7 @@ export function checkHostFileLinkTargetExistsBatched(
 }
 
 /** Ask the host directly using click eligibility; reject uncertainty so an outage never masquerades as absence. */
-export async function checkHostFileLinkTargetExists(
+async function checkHostFileLinkTargetExists(
   target: FileLinkTarget,
   options: { terminalHandle?: string | null; hostFileOnly?: boolean } = {}
 ): Promise<boolean> {

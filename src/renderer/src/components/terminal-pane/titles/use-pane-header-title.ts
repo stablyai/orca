@@ -35,7 +35,7 @@ export type PaneHeaderTabSources = {
   leafAgentTypes: Readonly<Record<string, AgentType | undefined>>
 }
 
-export type PaneHeaderTitleView = PaneHeaderTitleResult & {
+type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
   isProgramStatus: boolean
   /** Null while idle: the header shows a glyph only for live or settled agent states. */

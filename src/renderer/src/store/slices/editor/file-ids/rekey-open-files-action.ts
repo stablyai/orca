@@ -12,7 +12,7 @@ import { editorFileWorkspaces } from '../tabs/workspace-editor-files'
 import { editorTabLabelOf } from '../tabs/editor-tab-label'
 
 // The store change is pure, so it can be applied in the frame that shows main's rename.
-export type RekeyOpenFilesPatch =
+type RekeyOpenFilesPatch =
   | { ok: true; patch: Partial<AppState> }
   | Extract<RekeyOpenFilesResult, { ok: false }>
 

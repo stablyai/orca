@@ -37,7 +37,8 @@ export function useTaskPageJiraListEffects(
     | 'jiraListing'
   >
 ) {
-  const { jiraConnected } = groups.providerStatus
+  const { jiraConnected, jiraStatus } = groups.providerStatus
+  const jiraCredentialReadable = jiraStatus.credentialError === undefined
   const { selectedJiraSiteId } = groups.accountScope
   const { taskSource } = groups.sourceState
   const { accountBackedTaskSourceHostId, jiraTaskSourceContext, jiraTaskSourceScopeKey } =
@@ -64,7 +65,8 @@ export function useTaskPageJiraListEffects(
     setJiraError,
     setJiraErrorDetailsOpen,
     setJiraJqlRejection,
-    jiraRefreshNonce
+    jiraRefreshNonce,
+    setJiraRefreshNonce
   } = groups.jiraLoad
   const { availableJiraProjects, jiraProjectsLoading } = groups.jiraProjectList
   const { jiraProjectFilter } = groups.jiraProjectPick
@@ -96,6 +98,14 @@ export function useTaskPageJiraListEffects(
   const jiraKeyLookupProjects =
     !jiraProjectFilter && isBareJiraIssueNumber(jiraRemoteSearch) ? availableJiraProjects : null
   const waitingForJiraProjects = jiraKeyLookupProjects !== null && jiraProjectsLoading
+  const wasJiraCredentialReadableRef = useRef(jiraCredentialReadable)
+  useEffect(() => {
+    // Why: a list read with a locked login is empty without an error and stays cached, so unlocking refreshes it.
+    if (jiraCredentialReadable && !wasJiraCredentialReadableRef.current) {
+      setJiraRefreshNonce((nonce) => nonce + 1)
+    }
+    wasJiraCredentialReadableRef.current = jiraCredentialReadable
+  }, [jiraCredentialReadable, setJiraRefreshNonce])
   const previousJiraRefreshNonceRef = useRef(jiraRefreshNonce)
   useEffect(() => {
     if (!taskResumeApplied) {

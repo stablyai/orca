@@ -1,4 +1,4 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { join, resolve } from 'node:path'
 import { lstat, lstatBigInt, readdir } from '../../../filesystem/asar-transparent-fs'
 import { readCheckoutMarkerFile } from '../../../filesystem/checkout-marker-file'
@@ -9,7 +9,7 @@ import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,
@@ -19,12 +19,20 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from '../../../workspaces/removal/worktree-removal-safety'
 import { listWorktreeGraphSharedStrict } from '../catalog/worktree-scan-cache'
-import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import {
+  assertRemovableSubmodules,
+  assertWorktreeCleanForRemoval,
+  mayMissSubmoduleCheckout
+} from './worktree-removal-preflight'
 import {
   FORCED_HALF_DELETE_NOTE,
+  NOT_RESTORED_NOTE,
   restoreHalfDeletedCheckout
 } from './half-deleted-checkout-restore'
 import { getErrorCode, type RemoveWorktreeOptions } from '../worktree-operation-options'
+
+// Each further pass deletes and puts back the whole checkout, which is slow in a large repository.
+const HALF_DELETE_RETRY_BUDGET_MS = 30_000
 
 export function usesNativeWindowsRemoval(path: string, options: { wslDistro?: string }): boolean {
   return process.platform === 'win32' && !options.wslDistro && !parseWslPath(path)
@@ -48,16 +56,21 @@ export async function nativeWindowsMarkerMissing(
   }
 }
 
-/** Called inside the destructive slot, after teardown; every pass rederives authority from Git/disk. */
+/**
+ * Called inside the destructive slot, after teardown; every pass rederives authority from Git/disk.
+ * Returns whether the registration may go with its submodule repositories: forced, or checked for unpushed work.
+ */
 export async function removeWindowsCheckout(
   repo: string,
   root: string,
   force: boolean,
   options: RemoveWorktreeOptions
-): Promise<void> {
+): Promise<boolean> {
+  let submodulesChecked = force
   let pinnedMarker = options.expectedMarker
   let forbidMarker = options.forbidAnyMarker ?? false
   let halfDeletedNote = ''
+  let retryDeadline: number | undefined
   await removeHostCheckout(
     root,
     async (checkClean) => {
@@ -69,7 +82,7 @@ export async function removeWindowsCheckout(
           throw differentCheckoutAtPathError(root)
         }
       }
-      return authorizeWindowsCheckout(
+      const authorized = await authorizeWindowsCheckout(
         repo,
         root,
         force,
@@ -81,6 +94,12 @@ export async function removeWindowsCheckout(
         false,
         checkClean
       )
+      submodulesChecked ||= checkClean && authorized
+      if (authorized && !checkClean) {
+        // This pass deleted every file, so the note of an earlier one no longer holds.
+        halfDeletedNote = ''
+      }
+      return authorized
     },
     options.checkoutDeleteSignal,
     async (): Promise<boolean> => {
@@ -107,11 +126,21 @@ export async function removeWindowsCheckout(
     },
     undefined,
     async () => {
-      halfDeletedNote = force
-        ? FORCED_HALF_DELETE_NOTE
-        : await restoreHalfDeletedCheckout(root, pinnedMarker, options)
-      // Another unforced pass would take the missing files for the user's own changes.
-      return !force
+      if (force) {
+        halfDeletedNote = FORCED_HALF_DELETE_NOTE
+        return false
+      }
+      const { restored: parentRestored, note } = await restoreHalfDeletedCheckout(
+        root,
+        pinnedMarker,
+        options
+      )
+      // Only the parent's files are put back, so a submodule can still miss some.
+      const submodules = parentRestored ? await readHalfDeletedSubmodules(root, options) : null
+      halfDeletedNote = submodules?.complete ? note : NOT_RESTORED_NOTE
+      retryDeadline ??= performance.now() + HALF_DELETE_RETRY_BUDGET_MS
+      // The next pass checks for changes again, and would take a file that is still missing for the user's own change.
+      return !submodules?.removable || performance.now() >= retryDeadline
     }
   ).catch((error: unknown) => {
     if (halfDeletedNote && error instanceof Error && !options.checkoutDeleteSignal?.aborted) {
@@ -119,6 +148,36 @@ export async function removeWindowsCheckout(
     }
     throw error
   })
+  return submodulesChecked
+}
+
+/** A submodule deleted whole looks uninitialized: the next pass may delete on, but its files are not back. */
+async function readHalfDeletedSubmodules(
+  root: string,
+  options: RemoveWorktreeOptions
+): Promise<{ removable: boolean; complete: boolean }> {
+  const gitOptions = { ...options, signal: options.checkoutDeleteSignal ?? options.signal }
+  try {
+    const adminDirectory = await readCheckoutAdminDirectory(root)
+    await assertRemovableSubmodules(root, true, gitOptions, adminDirectory)
+    return {
+      removable: true,
+      complete: !(await mayMissSubmoduleCheckout(root, gitOptions, adminDirectory))
+    }
+  } catch (error) {
+    console.warn(`[git] submodules of the half-deleted worktree ${root} are not intact`, error)
+    return { removable: false, complete: false }
+  }
+}
+
+async function readCheckoutAdminDirectory(root: string): Promise<string> {
+  const marker = join(root, '.git')
+  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
+  // Match the orphan proof’s rejection of Unicode padding.
+  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
+    throw differentCheckoutAtPathError(root)
+  }
+  return resolve(root, pointer.gitdir)
 }
 
 /** Share ordinary refusal before either entrypoint publishes a retry or tears down resources. */
@@ -274,13 +333,7 @@ async function authorizeWindowsCheckoutReads(
   if (!current && !force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
-  const marker = join(root, '.git')
-  const pointer = await readCheckoutMarkerFile(marker, await lstatBigInt(marker))
-  // Match the orphan proof’s rejection of Unicode padding.
-  if (pointer.kind !== 'file' || pointer.gitdir !== pointer.gitdir.trim()) {
-    throw differentCheckoutAtPathError(root)
-  }
-  const admin = resolve(root, pointer.gitdir)
+  const admin = await readCheckoutAdminDirectory(root)
   checkStopped()
   try {
     await lstat(join(admin, 'locked'))

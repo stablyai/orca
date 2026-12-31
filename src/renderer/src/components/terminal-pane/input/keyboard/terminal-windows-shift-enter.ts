@@ -17,7 +17,7 @@ type WindowsShiftEnterPaneState = {
 
 /** Resolve without key-path PTY I/O; current process/shell evidence overrides
  * launch ownership. Hook status is excluded because PTY output can forge it. */
-export function resolveWindowsShiftEnterEncoding(
+function resolveWindowsShiftEnterEncoding(
   signals: WindowsShiftEnterAgentSignals
 ): WindowsShiftEnterEncoding {
   if (signals.foreground?.shellForeground) {

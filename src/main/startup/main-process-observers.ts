@@ -1,21 +1,20 @@
 import { app, powerMonitor } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
-import type { AutomationUsageClient } from '../../shared/backend/backend-service-contract'
+import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { provideHostUsageAnalytics } from '../usage/host-usage-analytics'
-import { BACKEND_PUBLIC_USAGE_METHOD } from '../../shared/backend/backend-service-contract'
+import { BACKEND_PUBLIC_USAGE_METHOD } from '#shared/backend/backend-service-contract'
 import { AgentAwakeService } from '../power/agent-awake-service'
 import { bindAgentAwakeToHookStatus } from '../power/agent-awake-hook-status-binding'
-import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
+import { normalizeComputerAwakeMode } from '#shared/app-lifecycle/computer-awake-mode'
 import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import { startPRRefreshEaseMonitor } from '../power/pr-refresh-ease-monitor'
 import { recordWakeSignal } from '../power/wake-signal-clock'
 import { installBackgroundRunAwakeHold } from '../power/background-run-awake-hold'
-import { holdPowerSaveBlocker } from '../power/power-save-blocker-hold'
-import { holdWindowsAwakeWithFallback } from '../power/windows-power-request'
+import { holdDesktopForBackgroundRun } from '../power/desktop-background-run-hold'
 import { isKeepAwakeBlockedByTeam } from '../power/keep-awake-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { readDesktopAwayState, warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
 import {
@@ -55,14 +54,7 @@ export function initializeMainProcessObservers(store: Store): void {
     state.unsubscribeWakeSignalClock = feedWakeSignalClock()
   }
   // Bots' Tidy-up and Look around hold off idle sleep while they run; display sleep is fine where the OS allows it.
-  installBackgroundRunAwakeHold(() => {
-    if (isKeepAwakeBlockedByTeam()) {
-      return () => {}
-    }
-    return process.platform === 'win32'
-      ? holdWindowsAwakeWithFallback('An Orca bot is working')
-      : holdPowerSaveBlocker('prevent-app-suspension')
-  })
+  installBackgroundRunAwakeHold(holdDesktopForBackgroundRun)
   const prRefreshEase = startPRRefreshEaseMonitor()
   const stopPresenceReporter = startDesktopPresenceReporter({
     onSample: prRefreshEase.sample,
@@ -137,9 +129,12 @@ export function initializeMainProcessObservers(store: Store): void {
   initTelemetry(
     store,
     (start) => runAfterFirstWindowShown(start, TELEMETRY_CLIENT_START_FALLBACK_MS),
-    getDesktopCoreOwnerStatus().disabledAfterFailure
-      ? { desktopCoreOwner: 'main_after_backend_failure' }
-      : undefined
+    {
+      ...(getDesktopCoreOwnerStatus().disabledAfterFailure
+        ? { desktopCoreOwner: 'main_after_backend_failure' as const }
+        : {}),
+      ...(state.isServeMode ? { isServeMode: true } : {})
+    }
   )
   installTelemetryReporters(store, { profileStateStartup: state.profileStateStartup })
   initializeMainObservabilityAndHangReporting()

@@ -44,7 +44,7 @@ export function useAgentMenuShortcutLabels(
     : undefined
 }
 
-export function agentMenuShortcutLabels(
+function agentMenuShortcutLabels(
   worktreeId: string,
   savedKeybindings: KeybindingOverrides,
   platform: NodeJS.Platform,
