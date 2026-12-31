@@ -227,12 +227,14 @@ export function createInstallPluginsHandler(
       pluginOverlay.installOpenCodeStartupPromptPlugin(env, dir)
     )
     const startupPromptInstalled = promptInstallResults.every(Boolean)
-    const claude = isGuestClaudeSideloadRefused(env)
-      ? null
-      : pluginOverlay.claudeAgentView.materialize(
-          env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
-          env.CLAUDE_CONFIG_DIR
-        )
+    // Omission leaves Claude alone. An explicit empty source removes its managed binding.
+    const claude =
+      typeof claudeAgentView !== 'string' || isGuestClaudeSideloadRefused(env)
+        ? null
+        : pluginOverlay.claudeAgentView.materialize(
+            env[WSL_HOOK_RELAY_INSTANCE_ENV] ?? 'wsl-claude',
+            env.CLAUDE_CONFIG_DIR
+          )
     return {
       installed: {
         opencodeStartupPrompt: startupPromptInstalled,

@@ -39,7 +39,7 @@ export async function requestGuestOpenCodeOverlayDir(
       deps.managedHookSettings?.() ?? null
     )
     const res = await mux.request(AGENT_HOOK_INSTALL_PLUGINS_METHOD, {
-      claudeAgentViewSource: agent === 'claude' ? sources.claudeAgentViewSource : '',
+      ...(agent === 'claude' && { claudeAgentViewSource: sources.claudeAgentViewSource }),
       opencodePluginSource: agent === 'opencode' ? sources.opencodePluginSource : '',
       opencode2PluginSource: agent === 'opencode2' ? sources.opencode2PluginSource : '',
       opencodeStartupPromptSource:
