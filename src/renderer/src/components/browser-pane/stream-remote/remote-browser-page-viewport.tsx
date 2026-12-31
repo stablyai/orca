@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
-import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
+import { BROWSER_CERTIFICATE_TRUST_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import { Globe, Loader2 } from 'lucide-react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import {
@@ -15,15 +15,15 @@ import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import type {
   BrowserCertificateFailure,
   BrowserPage as BrowserPageState
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
-import { resolveRemoteFailureExternalUrl } from '../../../../../shared/browser/navigation/browser-url'
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
-import type { BrowserScreencastPointer } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { resolveRemoteFailureExternalUrl } from '#shared/browser/navigation/browser-url'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastPointer } from '#shared/browser/runtime/runtime-browser-contracts'
 import {
   getRemoteBrowserFrameCursor,
   getRemoteBrowserFrameStyle
-} from './remote-browser-frame-style'
+} from './stream/remote-browser-frame-style'
 import { useAnswersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { RemoteBrowserLinkStatusBubble } from './remote-browser-link-status-bubble'
 import BrowserFind from '../assemble-chrome/find/BrowserFind'
@@ -40,7 +40,7 @@ import {
   canReconnectRemoteBrowserStream,
   remoteBrowserStreamNotice,
   type RemoteBrowserStreamStatus
-} from './remote-browser-stream-status'
+} from './stream/remote-browser-stream-status'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type {
   RemoteBrowserPaneNotice,
@@ -54,7 +54,7 @@ import {
 } from '../assemble-chrome/feedback/browser-page-feedback-badge'
 import { useBrowserAgentCursor } from '../agent-cursor/use-browser-agent-cursor'
 import { RemoteBrowserPageDriverOverlay } from './remote-browser-page-driver-overlay'
-import type { RemoteBrowserPageDriver } from './use-remote-browser-stream-viewer-state'
+import type { RemoteBrowserPageDriver } from './stream/use-remote-browser-stream-viewer-state'
 
 function visibleBrowserError(
   pane: RemoteBrowserPaneNotice | null,

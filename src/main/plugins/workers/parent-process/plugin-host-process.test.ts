@@ -3,10 +3,11 @@ import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import {
   pluginEvent,
+  pluginRequest,
   pluginResult,
   type PluginEnvelope
-} from '../../../../shared/plugins/frames/plugin-protocol'
-import { WORKER_EVENTS } from '../../../../shared/plugins/workers/plugin-host-protocol'
+} from '#shared/plugins/frames/plugin-protocol'
+import { WORKER_EVENTS } from '#shared/plugins/workers/plugin-host-protocol'
 import { startPluginWorker } from './plugin-host-process'
 
 class FakeWorkerProcess extends EventEmitter {
@@ -43,7 +44,10 @@ vi.mock('node:child_process', () => ({
   }
 }))
 
-async function startReadyWorker(holdsConnection = false) {
+async function startReadyWorker(
+  holdsConnection = false,
+  onHostCall: (method: string) => void = () => undefined
+) {
   const lines: string[] = []
   const started = startPluginWorker({
     pluginId: 'test.plugin',
@@ -52,7 +56,10 @@ async function startReadyWorker(holdsConnection = false) {
     entryPath: '/app/plugin-host-entry.js',
     grantedCapabilities: [],
     holdsConnection,
-    executeHostCall: async () => ({ ok: true, value: null }),
+    executeHostCall: async (method) => {
+      onHostCall(method)
+      return { ok: true, value: null }
+    },
     log: (_level, line) => lines.push(line)
   })
   const child = fakeWorker.current
@@ -185,6 +192,17 @@ describe('startPluginWorker event delivery', () => {
     fakeWorker.current?.emit('exit', null)
     await cancelled
     expect(settled).toBe(true)
+  })
+
+  // Both would run, and the answer to one would be taken for the other's.
+  it('runs a second call with the id of an open one not at all', async () => {
+    const calls: string[] = []
+    const { child } = await startReadyWorker(false, (method) => calls.push(method))
+    child.emit('message', pluginRequest(5, 'storage.get'))
+    child.emit('message', pluginRequest(5, 'storage.set'))
+    await new Promise((resolve) => setImmediate(resolve))
+    child.emit('message', pluginRequest(5, 'storage.keys'))
+    expect(calls).toEqual(['storage.get', 'storage.keys'])
   })
 
   it('kills a worker whose unacknowledged backlog passes the queue bound', async () => {

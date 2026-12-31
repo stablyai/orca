@@ -81,7 +81,7 @@ export const mobilePrSidebarStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.md,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: {

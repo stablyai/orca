@@ -1,9 +1,9 @@
 // urlFilter parsing and matching, ported from Chromium's indexed_rule.cc UrlFilterParser and
 // components/url_pattern_index/{url_pattern.cc,fuzzy_pattern_matching.cc}.
 
-export type DnrAnchor = 'none' | 'boundary' | 'subdomain'
+type DnrAnchor = 'none' | 'boundary' | 'subdomain'
 
-export type DnrUrlFilter = {
+type DnrUrlFilter = {
   /** Pattern without anchors; lower-cased when the rule is case-insensitive. */
   pattern: string
   anchorLeft: DnrAnchor

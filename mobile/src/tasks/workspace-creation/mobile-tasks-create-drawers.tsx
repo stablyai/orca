@@ -111,11 +111,13 @@ function MobileTasksCreateDrawer({ model }: { model: ConnectionPresentationModel
           title={t('tasks.tasksCreateDrawers.newIssue', 'New issue')}
           leading={{
             label: t('common.cancel', 'Cancel'),
+            symbol: 'close',
             onPress: close,
             disabled: creatingTask
           }}
           trailing={{
             label: t('tasks.tasksCreateDrawers.create', 'Create'),
+            symbol: 'check',
             onPress: () => void createTask(),
             disabled: !taskUiReady || !createTitle.trim() || chosenRepoGone,
             busy: creatingTask
@@ -312,6 +314,7 @@ export function renderMobileTasksLinearConnectDrawer(model: ConnectionPresentati
         title={t('tasks.tasksCreateDrawers.connectLinear', 'Connect Linear')}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: close,
           disabled: connecting
         }}

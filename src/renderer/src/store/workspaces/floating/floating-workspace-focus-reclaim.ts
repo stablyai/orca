@@ -1,4 +1,4 @@
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Capture keyboard ownership before close removes DOM; if the panel empties, reclaim for the next Cmd/Ctrl+T. Clear on genuine outside release rather than mirroring transient blur.
 let floatingPanelReclaimIntent = false

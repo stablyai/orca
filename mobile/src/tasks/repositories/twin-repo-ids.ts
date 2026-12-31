@@ -1,8 +1,8 @@
 import {
   canonicalExecutionHostId,
   parseExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 // A server repo keeps the same id even if its desktop twin arrives late or disconnects.
 const SEPARATOR = '\u0001'

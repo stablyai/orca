@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
+import { botErrorText, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -28,6 +28,7 @@ import {
   botGroupUnchanged
 } from '../../../src/shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
+import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../theme/themed-styles'
 
@@ -130,7 +131,7 @@ export function MobileBotGroupMembers({
           )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }
@@ -145,11 +146,13 @@ export function MobileBotGroupMembers({
         }
         leading={{
           label: t('bots.groups.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: onClose,
           disabled: busy
         }}
         trailing={{
           label: group ? t('bots.groups.save', 'Save') : t('bots.groups.create', 'Create'),
+          symbol: 'check',
           onPress: () => void save(),
           disabled: missing !== null || unchanged,
           busy
@@ -185,7 +188,12 @@ export function MobileBotGroupMembers({
           maxLength={BOT_GROUP_NAME_MAX_LENGTH}
         />
         {suggestion ? (
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setName(suggestion)}>
+          <Pressable
+            accessibilityRole="button"
+            disabled={busy}
+            onPress={() => setName(suggestion)}
+            style={({ pressed }) => pressed && pressedStyle}
+          >
             <Text style={[styles.label, styles.centered, styles.suggestion]}>
               {t('bots.groups.useSuggestion', 'Use “{{name}}”', { name: suggestion })}
             </Text>

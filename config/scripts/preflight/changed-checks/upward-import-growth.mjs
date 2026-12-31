@@ -44,6 +44,7 @@ const FINISHED_MAIN_FOLDERS = [
   'jira',
   'jsonl-rpc',
   'keybindings',
+  'keyboard',
   'kitty',
   'lark',
   'lib',
@@ -93,18 +94,24 @@ const LAYERS = [
     // Folders not finished yet; delete one once it no longer imports up. Every other folder may not start.
     unfinished:
       /^src\/renderer\/src\/(?:hooks\/(?:ipc-events\/agent-status|useEditorExternalWatch\.ts)|lib\/(?:agent-session\/(?:launch|messaging\/paste|open|resume)|notifications|workspace\/(?:activation|tabs\/close))|runtime\/(?:hosted-terminals\/creation|hosts\/connections|sync-runtime-graph|web-session-tabs-sync)|store\/(?:folder-workspaces|index\.ts|plugins\/updates|projects|slices\/(?:editor|ui|worktrees)|terminals))(?:\/|$)/,
-    // components/ui holds the primitives every layer may use.
+    // components/ui holds the primitives; the next layer keeps store/ out of it.
     upper:
       /^src\/renderer\/src\/(?:components\/(?!ui\/)|app-shell\/(?:app-commands|ipc-events|window-ownership)\/)/,
     advice:
       'Renderer lib/, store/, hooks/ and runtime/ sit below components/ and the app-shell/ wiring. Move what you need down into the lower layer and import it from the component.'
   },
   {
+    lower: /^src\/renderer\/src\/store\//,
+    upper: /^src\/renderer\/src\/components\/ui\//,
+    advice:
+      'store/ holds state and actions. Put what draws something under components/ and let a component show it from state.'
+  },
+  {
     // Start-up files that register the handlers may import them.
     lower:
       /^src\/main\/(?!ipc\/|startup\/|backend\/[^/]+-ipc-registration\.ts$|window\/attach-main-window-services\.ts$)/,
     unfinished:
-      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|emulator|ephemeral-vm|github|host|media|native-chat|opencode|orcad|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
+      /^src\/main\/(?:avatar-generation|backend|backend-desktop|bots|browser|core-desktop|crash-reporting|ephemeral-vm|github|host|media|native-chat|opencode|orcad|plugins|runtime|ssh|star-nag|telemetry|updater|window|workspaces\/removal\/execution)(?:\/|$)/,
     upper: /^src\/main\/ipc\//,
     advice:
       'src/main/ipc only registers handlers. Move the logic into the src/main/<domain> folder that owns it and call it from both.'

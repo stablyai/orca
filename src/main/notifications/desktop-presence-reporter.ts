@@ -1,17 +1,16 @@
 import {
   DESKTOP_PRESENCE_REPORT_INTERVAL_MS,
   NOTIFICATIONS_DESKTOP_PRESENCE_RUNTIME_CAPABILITY
-} from '../../shared/app-lifecycle/presence/desktop-client-presence'
+} from '#shared/app-lifecycle/presence/desktop-client-presence'
 import { getRuntimeEnvironmentStatusSnapshots } from '../runtime/environments/connections/runtime-environment-request-connections'
 import {
   listReadySharedControlSockets,
   type ReadySharedControlSocket
 } from '../runtime/environments/connections/runtime-environment-shared-control-answers'
 import { getSystemPowerState } from '../power/system-power-lifecycle'
+import { RECOVERY_WINDOW_MS, startDesktopPresenceSampling } from './desktop-away-state'
 
-const SAMPLE_INTERVAL_MS = 5_000
-// Wayland reports zero idle for five seconds. Leave two sampling intervals after that.
-const RECOVERY_WINDOW_MS = 3 * SAMPLE_INTERVAL_MS
+const SAMPLE_INTERVAL_MS = RECOVERY_WINDOW_MS / 3
 const REPORT_TIMEOUT_MS = 10_000
 const PERMANENT_REFUSAL_CODES = new Set(['method_not_found', 'forbidden', 'unauthorized'])
 
@@ -23,6 +22,7 @@ export type DesktopPresenceReporterDeps = {
   listTargets: (capability: string) => ReadySharedControlSocket[]
   now?: () => number
   platform?: NodeJS.Platform
+  onReportFailed?: () => void
 }
 
 /** Report desktop presence so headless hosts can honor phones’ away-only policy. */
@@ -150,6 +150,7 @@ export function createDesktopPresenceReporter(
       const clearEntry = (): void => {
         if (sent.get(target.environmentId) === entry) {
           sent.delete(target.environmentId)
+          deps.onReportFailed?.()
         }
       }
       // Permanent refusals wait for keepalive; unrecorded, transient, or unsent reports retry next tick.
@@ -215,11 +216,10 @@ export function startDesktopPresenceReporter(
   }
 ): () => void {
   const reporter = createDesktopPresenceReporter(deps)
-  const timer = setInterval(() => {
+  const stopSampling = startDesktopPresenceSampling(() => {
     reporter.tick()
     deps.onSample()
-  }, SAMPLE_INTERVAL_MS)
-  timer.unref?.()
+  })
   const unsubscribePower = deps.subscribePowerEvents({
     onSuspend: () => reporter.setSuspended(true),
     onResume: () => reporter.setSuspended(false),
@@ -229,7 +229,7 @@ export function startDesktopPresenceReporter(
   const unsubscribeReady = deps.subscribeReady?.(() => reporter.tick())
   reporter.tick()
   return () => {
-    clearInterval(timer)
+    stopSampling()
     unsubscribePower()
     unsubscribeReady?.()
   }
