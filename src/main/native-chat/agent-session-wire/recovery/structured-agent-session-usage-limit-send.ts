@@ -171,7 +171,7 @@ export async function sendUsageLimitContinue(args: {
         const gate: HeldReason | 'ready' =
           !current || attemptIdentity(current) !== attemptIdentity(cut)
             ? 'send_refused'
-            : !eligible(id, current)
+            : !eligible(id, current) || deps.host.chatPaused?.(id)
               ? 'not_eligible'
               : (await holds.moveBlocked(id, current))
                 ? 'queue_or_busy'

@@ -1,3 +1,8 @@
+import {
+  PLUGIN_DESKTOP_METHOD,
+  type PluginDesktopRequest
+} from '../plugins/plugin-desktop-snapshot'
+import type { BackendExposedCoreServices } from './core-runtime'
 import type { Store } from '../persistence/loading-store/store'
 import { savedTabsSaveResult } from './backend-saved-browser-tabs'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -49,6 +54,7 @@ import type { BackendTelemetryHost } from './backend-telemetry-host'
 
 export function createBackendRuntimeControl(args: {
   incarnation: string
+  plugins: BackendExposedCoreServices['plugins']
   control: BackendPortRpc
   store: Store
   runtime: OrcaRuntimeService
@@ -65,7 +71,8 @@ export function createBackendRuntimeControl(args: {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 } {
@@ -84,7 +91,7 @@ export function createBackendRuntimeControl(args: {
   } = args
 
   return {
-    async invokeControl(method, params, signal, binding) {
+    async invokeControl(method, params, signal, binding, ports) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
       }
@@ -120,13 +127,18 @@ export function createBackendRuntimeControl(args: {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
         if (
           process.parentPort &&
-          BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel)
+          (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
+            isDictationChannel(invoke.channel))
         ) {
           const owner = binding && documentLifecycle.deviceSender(binding)
-          if (!owner) {
+          if (
+            !owner ||
+            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            invoke.channel === 'speech:feedAudio'
+          ) {
             throw new Error('The document has ended.')
           }
-          return coreIpcHost.invoke(invoke, signal, owner)
+          return coreIpcHost.invoke(invoke, signal, owner, ports)
         }
         // Settings sends no owner. Quit Completely must never sweep a replacement backend.
         if (
@@ -155,6 +167,15 @@ export function createBackendRuntimeControl(args: {
         const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
+      }
+      if (method === PLUGIN_DESKTOP_METHOD) {
+        const { plugins } = args
+        return plugins?.desktop.receive(
+          plugins.pluginService,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main can call this control method.
+          params as PluginDesktopRequest,
+          signal
+        )
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
@@ -192,4 +213,13 @@ export function createBackendRuntimeControl(args: {
       return invokeHostUsageAnalytics({ method, params })
     }
   }
+}
+
+function isDictationChannel(channel: string): boolean {
+  return (
+    channel === 'speech:startDictation' ||
+    channel === 'speech:stopDictation' ||
+    channel === 'speech:cancelDictation' ||
+    channel === 'speech:feedAudio'
+  )
 }
