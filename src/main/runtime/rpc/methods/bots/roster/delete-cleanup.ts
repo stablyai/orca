@@ -211,6 +211,12 @@ export async function readBotDeletePlan(
   if (!bot) {
     throw new Error('bot_not_found')
   }
+  const bots = runtime.parts.host.requireStore().getBotsIncludingPending()
+  if (
+    bots.some((other) => other.id !== botId && other.folderWorkspaceId === bot.folderWorkspaceId)
+  ) {
+    throw new BotFailureError('deleteSharedWorkspace')
+  }
   const chats = await readBotChats(runtime, bot)
   const db = runtime.parts.orchestration.getExistingOrchestrationDb()
   if (
@@ -236,7 +242,6 @@ async function deleteWholeBot(
   bot: Bot,
   confirmed: BotDeletePlan
 ): Promise<BotDeleted> {
-  const { records } = runtime.parts.bots
   const changedPlan = async () => {
     const plan = await readBotDeletePlan(runtime, bot.id)
     return isDeepStrictEqual(plan, confirmed) ? null : plan
@@ -249,8 +254,7 @@ async function deleteWholeBot(
   const folderGoes = confirmed.folder === 'trash' || confirmed.folder === 'recycle-bin'
   try {
     // Paused, no automation, mail or connector starts a turn; marked, nothing new begins in it.
-    const deleting = { folderGoes, paused: bot.paused }
-    await records.setDeleting(bot.id, { paused: true, deleting })
+    await markDeleting(runtime, bot, 'preparing', confirmed.chats)
     await stopPausedBot(runtime, bot)
     if (!(await botChatStartsEnded(await readBotChats(runtime, bot)))) {
       throw new BotFailureError('deleteChatsUnavailable')
@@ -268,8 +272,16 @@ async function deleteWholeBot(
     await keepBot(runtime, bot)
     return { deleted: false, changed }
   }
-  return finishBotDeletion(runtime, bot, tools)
+  return finishBotDeletion(runtime, bot, confirmed.chats, tools)
 }
+
+const markDeleting = (
+  runtime: OrcaRuntimeService,
+  { id, paused }: Bot,
+  phase: 'preparing' | 'finishing',
+  chats: string[]
+) =>
+  runtime.parts.bots.records.setDeleting(id, { paused: true, deleting: { phase, chats, paused } })
 
 async function keepBot(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   await runtime.parts.bots.records.setDeleting(bot.id, { paused: bot.paused, deleting: undefined })
@@ -278,43 +290,52 @@ async function keepBot(runtime: OrcaRuntimeService, bot: Bot): Promise<void> {
   }
 }
 
-/** Every step does nothing when an earlier try already did it. */
+/** Every step does nothing when an earlier try already did it. Only the confirmed chats go; the bot's row
+ *  goes after them, so a failure leaves a bot to delete again. */
 async function finishBotDeletion(
   runtime: OrcaRuntimeService,
   bot: Bot,
+  confirmedChats: string[],
   tools?: readonly BotToolServer[]
 ): Promise<BotDeleted> {
   const sessionIds = collectBotSessionIds(bot)
+  // Its folder may be gone by now, so no longer "nothing was deleted".
+  const readChats = () =>
+    readBotChats(runtime, bot).catch(() => {
+      throw new BotFailureError('deleteUnfinished')
+    })
+  await markDeleting(runtime, bot, 'finishing', confirmedChats)
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
-  // Its page closes as a whole before its chats go, or a window opens its Home again.
-  await runtime.deleteFolderWorkspace(bot.folderWorkspaceId, {
-    discardUnsavedDrafts: true,
-    allowBotHome: true
+  const { host, chats } = await readChats()
+  await deleteBotChats(runtime, {
+    host,
+    chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
-  // Its folder may be gone by now, so no longer "nothing was deleted".
-  const chats = await readBotChats(runtime, bot).catch(() => {
-    throw new BotFailureError('deleteUnfinished')
-  })
-  await deleteBotChats(runtime, chats)
+  if ((await readChats()).chats.length > 0) {
+    await keepBot(runtime, bot)
+    return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
+  }
   return deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
 }
 
-/** A delete that a quit or a failure cut. A folder that was to go and is still there: nothing was deleted,
- *  and the bot stays. Otherwise the delete is finished. */
+/** A delete that a quit or a failure cut. Still preparing, with its folder there: nothing was deleted, and
+ *  the bot stays. Otherwise it is finished, whatever stands at the folder's place by now. */
 async function settleCutDeletion(
   runtime: OrcaRuntimeService,
   botId: string
 ): Promise<BotDeleted | null> {
-  const bot = findBot(runtime, botId)
-  if (!bot?.deleting) {
+  const marked = findBot(runtime, botId)
+  if (!marked?.deleting) {
     return null
   }
-  if (bot.deleting.folderGoes && !(await isGone(botHomeFolder(bot)))) {
-    await keepBot(runtime, { ...bot, paused: bot.deleting.paused })
+  const { phase, chats, paused } = marked.deleting
+  const bot = { ...marked, paused }
+  if (phase === 'preparing' && !(await isGone(botHomeFolder(bot)))) {
+    await keepBot(runtime, bot)
     return null
   }
-  return finishBotDeletion(runtime, bot)
+  return finishBotDeletion(runtime, bot, chats)
 }
 
 export async function resumeBotDeletions(runtime: OrcaRuntimeService): Promise<void> {
