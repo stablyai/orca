@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   compareOpenCodeClaimPriority,
@@ -99,16 +99,12 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
 }
 
 /** OpenCode 1.x /connect stores opencode-go as an api record with a key in auth.json. */
-export function readOpenCodeAuthFileGoKey(
+export async function readOpenCodeAuthFileGoKey(
   environment: NodeJS.ProcessEnv = process.env,
   homeDirectory?: string
-): string | null {
-  const path = getOpenCodeAuthFilePath(environment, homeDirectory)
-  if (!existsSync(path)) {
-    return null
-  }
+): Promise<string | null> {
   try {
-    const raw = readFileSync(path, 'utf-8')
+    const raw = await readFile(getOpenCodeAuthFilePath(environment, homeDirectory), 'utf-8')
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
@@ -167,10 +163,10 @@ export async function readOpenCodeCredentialDatabaseGoKey(
 }
 
 /** The key OpenCode 1.x would use. */
-function readOpenCodeV1GoKey(
+async function readOpenCodeV1GoKey(
   environment: NodeJS.ProcessEnv,
   inlineHidesAuthFile: boolean
-): OpenCodeGoStoredKey | null {
+): Promise<OpenCodeGoStoredKey | null> {
   const inline = readOpenCodeInlineGoKey(environment)
   if (inline.key) {
     return { key: inline.key, tier: 'opencode-auth-content' }
@@ -178,8 +174,10 @@ function readOpenCodeV1GoKey(
   return inline.configured && inlineHidesAuthFile ? null : readAuthFileGoKey(environment)
 }
 
-function readAuthFileGoKey(environment: NodeJS.ProcessEnv): OpenCodeGoStoredKey | null {
-  const key = readOpenCodeAuthFileGoKey(environment)
+async function readAuthFileGoKey(
+  environment: NodeJS.ProcessEnv
+): Promise<OpenCodeGoStoredKey | null> {
+  const key = await readOpenCodeAuthFileGoKey(environment)
   return key ? { key, tier: 'opencode-auth-file' } : null
 }
 
@@ -224,7 +222,7 @@ export async function resolveOpenCodeGoApiKey(input: {
     const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
     if (fromDatabase.status === 'found') {
       // OpenCode 2 imports auth.json once, so 1.x may since have saved a newer key there.
-      const alternate = versionUnknown ? readOpenCodeV1GoKey(environment, false) : null
+      const alternate = versionUnknown ? await readOpenCodeV1GoKey(environment, false) : null
       return {
         ...fromDatabase,
         tier: 'opencode-credential-database',
@@ -237,9 +235,9 @@ export async function resolveOpenCodeGoApiKey(input: {
   // OpenCode 2 ignores the inline value, so for an unknown version it must not hide auth.json.
   const stored =
     backend === 'v1' || versionUnknown
-      ? readOpenCodeV1GoKey(environment, !versionUnknown)
+      ? await readOpenCodeV1GoKey(environment, !versionUnknown)
       : backend
-        ? readAuthFileGoKey(environment)
+        ? await readAuthFileGoKey(environment)
         : null
   if (stored) {
     return { status: 'found', ...stored, ...(consoleLogin && { consoleLogin }) }
