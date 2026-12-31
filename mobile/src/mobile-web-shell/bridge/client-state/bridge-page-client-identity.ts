@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Swap the page placeholder for the socket’s authenticated identity; terminal.send rejects query replies naming a different client.id.
 

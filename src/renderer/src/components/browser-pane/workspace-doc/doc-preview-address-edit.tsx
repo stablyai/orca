@@ -118,7 +118,7 @@ export function DocPreviewAddressEdit({
         toast.error(
           translate(
             'auto.components.browser.pane.BrowserPane.fileUrlUnsupported',
-            'This browser tab cannot open local files. Use "Open Preview to the Side" on the file instead.'
+            'This browser tab cannot open local files. Use "Open in Orca Browser" on the file instead.'
           )
         )
         // A pick blurs the bar; refocus so a refused one keeps the typed address.

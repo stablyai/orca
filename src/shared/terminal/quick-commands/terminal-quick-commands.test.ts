@@ -239,6 +239,23 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     '(( a; ); b; ); echo $((a; b; ); c; ); cat <((a; b)); (( case x in x) a;; esac; b; ))'
   ],
   [
+    // dash runs these as commands; joined with a space, the first would delete the second line's files.
+    'nested subshells closed like arithmetic',
+    'linux',
+    [
+      '((rm a',
+      'rm b))',
+      '((cp $a $b',
+      '/bin/rm "$c"))',
+      '(( x = y[1]',
+      '- $( (a b) ) * (z)',
+      '/5/2 ))',
+      '(( x = "$(printf %s "4 ")"',
+      '+ 1 ))'
+    ],
+    '((rm a; rm b)); ((cp $a $b; /bin/rm "$c")); (( x = y[1] - $( (a b) ) * (z) /5/2 )); (( x = "$(printf %s "4 ")" + 1 ))'
+  ],
+  [
     'PowerShell method call before an expression',
     'win32',
     ['[Console]::Clear()', '(Get-Date).Year', '{ls}.Invoke()', '(a)'],

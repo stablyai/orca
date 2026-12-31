@@ -33,7 +33,7 @@ export function boundedTimeout(timeoutMs: number | undefined): number {
 }
 
 /** Refusals/malformed lists mean unsupported; timeouts and dropped requests leave support unknown. */
-export async function probeCodexBackgroundTerminals(
+async function probeCodexBackgroundTerminals(
   rpc: CodexTerminalRpc,
   threadId: string,
   timeoutMs: number | undefined

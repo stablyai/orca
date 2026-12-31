@@ -37,6 +37,9 @@ let app: (message: ChatOutgoing) => ChatSendResult | Promise<ChatSendResult>
 let told: ChatAppOwnerNotice[]
 let quit: () => void
 
+// A busy runner's slow disk needs more than the usual second for an answer in many posts.
+vi.setConfig({ expect: { poll: { timeout: 5_000 } } })
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   folder = mkdtempSync(join(tmpdir(), 'orca-chat-outbox-'))

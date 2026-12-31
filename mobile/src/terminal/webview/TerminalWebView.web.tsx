@@ -7,7 +7,7 @@ import { TERMINAL_WEBVIEW_FRAME_STYLES } from './terminal-webview-frame-styles'
 import type { TerminalWebViewCommand } from './terminal-webview-messages'
 import type { TerminalWebDocument } from '../document/terminal-web-document-mount'
 import { useTerminalWebViewController } from './use-terminal-webview-controller'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Props = TerminalWebViewProps
 

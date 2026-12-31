@@ -1,4 +1,5 @@
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
+import { trackArithmetic } from './terminal-quick-command-arithmetic'
 
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
@@ -63,7 +64,7 @@ const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', '
  * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
  * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
- * Records where each `((` closed by a touching `))` starts; a second pass with them reads it as arithmetic.
+ * Records where each arithmetic `((` starts; a second pass with them reads it as such.
  */
 function findOpenSyntax(
   lines: string[],
@@ -73,7 +74,7 @@ function findOpenSyntax(
 ): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
-  const parens = trackArithmetic(arithmeticStarts)
+  const parens = trackArithmetic(lines, arithmeticStarts)
   let nextLineStart = 0
   let recordedStarts = commentStarts
   let hereDocumentEnd = -1
@@ -180,31 +181,6 @@ function findOpenSyntax(
     }
     return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
-}
-
-/** Adds each `((` closed by a touching `))` to `starts`. Offsets are in the whole script. */
-function trackArithmetic(starts: Set<number>) {
-  const opened: number[] = []
-  const closed = new Map<number, number>()
-  return {
-    /** Whether an earlier pass found that arithmetic starts here. */
-    open(depth: number, at: number, before?: string): boolean {
-      // The `(` of `<(` or `>(` holds commands, so `<((a; b))` is a subshell in one.
-      opened[depth] = before === '<' || before === '>' ? -2 : at
-      return starts.has(at)
-    },
-    /** A `case` is a command, so the parentheses right around it are not arithmetic. */
-    holdsCommands(depth: number): void {
-      opened[depth] = -2
-    },
-    close(depth: number, at: number): void {
-      const start = opened[depth]
-      if (closed.get(start + 1) === at - 1) {
-        starts.add(start)
-      }
-      closed.set(start, at)
-    }
-  }
 }
 
 function readOpenParenthesis(

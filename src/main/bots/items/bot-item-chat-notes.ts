@@ -58,7 +58,7 @@ export async function appendBotItemNote(
 }
 
 /** The events one write made on one item: those up to `lastId` sharing its time and author. */
-export function eventsOfOneWrite(
+function eventsOfOneWrite(
   events: readonly BotItemEventRecord[],
   lastId: number
 ): BotItemEventRecord[] {
