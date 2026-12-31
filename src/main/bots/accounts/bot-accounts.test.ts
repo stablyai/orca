@@ -11,6 +11,7 @@ import type { SavedAccountProviders } from '../../saved-accounts/saved-account-p
 import { chosenAccountInputRefusal } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
 import { handOverStructuredAgentSessionCommand } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { performThreadGoalChange } from '../../native-chat/agent-session-wire/operations/structured-agent-session-thread-goal'
+import { createHostSidecarPromptSuggestions } from '../../native-chat/prompt-suggestions/structured-prompt-suggestion-host-factory'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatNamingAgentTarget } from '../../runtime/agent-session/naming/structured-chat-naming-agent-launch'
 import { structuredChatNamingDeps } from '../../runtime/agent-session/naming/structured-chat-naming-runtime'
@@ -247,6 +248,7 @@ it.each(['muse', 'claude'])(
           retitleOpenTab: () => {},
           chosenAccounts: {
             pins: () => resolved === 'account' || !current,
+            hasAnyChoice: () => true,
             resolve: async () => {
               current = !changes
               return resolved === 'none'
@@ -294,6 +296,7 @@ it('refuses a message when the choice changes while its account is being checked
   let current = true
   const accounts = {
     pins: () => true,
+    hasAnyChoice: () => true,
     resolve: async () => {
       current = false
       return {
@@ -309,6 +312,93 @@ it('refuses a message when the choice changes while its account is being checked
   await expect(chosenAccountInputRefusal(accounts, record, home('one'))).resolves.toContain(
     'changed'
   )
+})
+
+it('sends no conversation for a suggested prompt when its bot has any account choice', async () => {
+  type Hook = NonNullable<ReturnType<typeof createHostSidecarPromptSuggestions>>
+  const message = (role: 'user' | 'assistant', text: string) => ({
+    kind: 'message',
+    role,
+    blocks: [{ type: 'text', text }]
+  })
+  const turn = { kind: 'turn', turnId: 't1', state: 'completed', userItemId: 'u1' }
+  const commit = { publication: { items: [{ itemId: 't1', body: turn }] } }
+  const reads = {
+    statusState: async () => ({ pendingPromptIds: [] }),
+    runningTurn: async () => null,
+    itemBody: async () => message('user', 'fix the login button'),
+    continuationContext: async () => ({
+      items: [message('user', 'fix the login button'), message('assistant', 'Fixed.')].map(
+        (body, sequence) => ({ itemId: `i${sequence}`, sequence, body })
+      )
+    }),
+    threadGoalSource: async () => null
+  }
+  const sentBy = async (accounts: BotAccounts | undefined, sessionId = 'home-chat') => {
+    const worker = { id: 'd1', creator_orca_session_id: 'home-chat' }
+    const generateText = vi.fn(async () => 'Now add a test')
+    const read = vi.fn(reads.continuationContext)
+    const published = vi.fn()
+    const location = {
+      workspaceId: sessionId === 'home-chat' ? 'folder:bot-home' : 'repo::/w1',
+      wslDistro: null
+    }
+    const suggestions = createHostSidecarPromptSuggestions(
+      {
+        sidecarPromptSuggestions: {
+          isEnabled: () => true,
+          getSettings: () => ({
+            nativeChatPromptSuggestionPredictor: { mode: 'agent', agentId: 'grok' }
+          })
+        },
+        chosenAccounts: new BotSessionAccounts({
+          bots: () => [{ id: 'bot', name: 'Bot', folderWorkspaceId: 'bot-home', accounts }],
+          accounts: { settings: () => ({}), launchEnv: () => ({}) },
+          groupSeatBotId: () => undefined,
+          chatRoot: (id) => id,
+          workspaceOfSession: () => 'folder:bot-home',
+          dispatchOfWorker: (id) =>
+            id === 'worker'
+              ? { ...worker, creator_pane_key: null, creator_dispatch_id: null }
+              : undefined,
+          dispatchById: () => undefined
+        }),
+        resolveWorkspacePath: async () => '/work'
+      },
+      {
+        getRecord: () =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: suggestions read only these fields
+          ({
+            sessionId,
+            provider: 'grok',
+            accountHome: home('one'),
+            location
+          }) as AgentSessionRecord
+      },
+      { generateText },
+      () => ({ hasChildWorkOpen: () => false, publishPromptSuggestion: published })
+    )!
+    suggestions.interestChanged(sessionId, true)
+    suggestions.observeCommit(
+      sessionId,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: suggestions use only these reads
+      { reads: { ...reads, continuationContext: read } } as unknown as Parameters<
+        Hook['observeCommit']
+      >[1],
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the published items are read
+      commit as unknown as Parameters<Hook['observeCommit']>[2]
+    )
+    // Every stubbed step settles in microtasks.
+    await new Promise((resolve) => setImmediate(resolve))
+    suggestions.dispose()
+    return [read, generateText, published].map(({ mock }) => mock.calls.length)
+  }
+  await expect(sentBy(undefined)).resolves.toEqual([1, 1, 1])
+  await expect(sentBy(undefined, 'worker')).resolves.toEqual([1, 1, 1])
+  // The choice need not be for the chat's own agent, nor one this Orca knows.
+  await expect(sentBy({ claude: 'one' })).resolves.toEqual([0, 0, 0])
+  await expect(sentBy({ claude: 'one' }, 'worker')).resolves.toEqual([0, 0, 0])
+  await expect(sentBy(BotAccountsSchema.parse('damaged'))).resolves.toEqual([0, 0, 0])
 })
 
 it('starts no goal and no compaction on an agent that left its bot’s account', async () => {

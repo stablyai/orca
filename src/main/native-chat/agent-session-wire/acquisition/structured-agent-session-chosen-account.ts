@@ -34,6 +34,8 @@ export type ChosenSessionAccount = {
 export type ChosenSessionAccounts = {
   /** Whether a choice decides this session's account, usable or not; true when Orca can't tell. */
   pins: (session: ChosenAccountSession) => boolean
+  /** Whether its bot has any account choice, for this agent or another; true when Orca can't tell. */
+  hasAnyChoice: (session: ChosenAccountSession) => boolean
   /** Null when the session follows the computer. Throws when its choice can't be kept. */
   resolve: (session: ChosenAccountSession) => Promise<ChosenSessionAccount | null>
 }

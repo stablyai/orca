@@ -31,6 +31,8 @@ export type StructuredPromptSuggestionControllerDeps = {
   getSettings: () => StructuredPromptSuggestionControllerSettings
   onSettingsChanged?: (listener: () => void) => (() => void) | void
   getRecord: (sessionId: string) => AgentSessionRecord | null | undefined
+  /** Predictions run on the computer's account, so a bot with its own gets none. */
+  hasOwnAccount: (record: AgentSessionRecord) => boolean
   resolveWorkspacePath: (workspaceId: string) => Promise<string>
   stateDirectory?: string
   hasChildWorkOpen: (sessionId: string) => boolean

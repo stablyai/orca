@@ -59,6 +59,14 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
     }
   }
 
+  hasAnyChoice({ sessionId, location }: ChosenAccountSession): boolean {
+    try {
+      return this.choosesAny(() => this.botOf({ sessionId }, location.workspaceId))
+    } catch {
+      return true
+    }
+  }
+
   async resolve(session: ChosenAccountSession): Promise<ChosenSessionAccount | null> {
     const pin = this.pinOf(session)
     if (pin === undefined) {
@@ -106,8 +114,7 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
   ): void {
     const pinned =
       agent === null
-        ? this.sources.bots().some(({ accounts }) => accounts) &&
-          this.botOf(starter)?.accounts !== undefined
+        ? this.choosesAny(() => this.botOf(starter))
         : this.pinFor(agent, () => this.botOf(starter)) !== undefined
     if (!pinned) {
       return
@@ -132,6 +139,10 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
     throw new BotAccountError(
       `This bot has its own ${label} account, which that chat isn't set to use. Start a new worker for it, without --terminal.`
     )
+  }
+
+  private choosesAny(botOf: () => BotOnAccounts | null): boolean {
+    return this.sources.bots().some(({ accounts }) => accounts) && botOf()?.accounts !== undefined
   }
 
   private pinOf(session: ChosenAccountSession): string | null | undefined {

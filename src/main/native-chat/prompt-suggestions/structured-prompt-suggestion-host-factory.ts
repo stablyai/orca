@@ -1,3 +1,4 @@
+import type { ChosenSessionAccounts } from '../agent-session-wire/acquisition/structured-agent-session-chosen-account'
 import type { StructuredAgentSessionLogger } from '../agent-session-wire/host/structured-agent-session-logger'
 import { StructuredPromptSuggestionController } from './structured-prompt-suggestion-controller'
 import type {
@@ -15,6 +16,7 @@ export function createHostSidecarPromptSuggestions(
       getAgentEnvResolvers?: StructuredPromptSuggestionControllerDeps['getAgentEnvResolvers']
     }
     resolveWorkspacePath: StructuredPromptSuggestionControllerDeps['resolveWorkspacePath']
+    chosenAccounts?: Pick<ChosenSessionAccounts, 'hasAnyChoice'>
     stateDirectory?: string
     logger?: StructuredAgentSessionLogger
   },
@@ -29,6 +31,7 @@ export function createHostSidecarPromptSuggestions(
     ? new StructuredPromptSuggestionController({
         ...deps.sidecarPromptSuggestions,
         getRecord: (id) => store.getRecord(id),
+        hasOwnAccount: (record) => deps.chosenAccounts?.hasAnyChoice(record) ?? false,
         resolveWorkspacePath: deps.resolveWorkspacePath,
         stateDirectory: deps.stateDirectory,
         hasChildWorkOpen: (id) => getHost()?.hasChildWorkOpen(id) ?? false,

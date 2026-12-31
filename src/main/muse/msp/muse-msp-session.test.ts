@@ -693,6 +693,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       expect(idleForked.sessionId).toBe('muse-fork-1')
       expect(idleLaunches.at(-1)).not.toContain('--no-session-log')
 
+      const request = vi.spyOn(StdioMspConnection.prototype, 'request')
       const generated = await textAdapter.generateText!({
         agent: 'muse',
         prompt: 'Title this chat',
@@ -700,10 +701,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       })
       expect(generated).toBe('Muse native chat title')
       // The chat's account may change while the connection opens.
-      const asked = vi
-        .fn(() => true)
-        .mockReturnValueOnce(true)
-        .mockReturnValue(false)
+      const asked = vi.fn(() => false).mockReturnValueOnce(true)
       const stale = await textAdapter.generateText!({
         agent: 'muse',
         prompt: 'Title this chat',
@@ -711,6 +709,8 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         shouldExecute: asked
       })
       expect(stale).toBeNull()
+      expect(request.mock.calls.filter(([method]) => method === 'model/complete')).toHaveLength(1)
+      request.mockRestore()
       expect(idleLaunches.at(-1)).toContain('--no-session-log')
     } finally {
       await h.adapter.closeAll()
