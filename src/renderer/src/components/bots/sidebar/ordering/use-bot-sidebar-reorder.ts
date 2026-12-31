@@ -25,7 +25,8 @@ import { readBotHostState, readLiveBotHostIds } from '@/lib/bot-catalog-snapshot
 import { poppedOutBotEntryKeys } from '../../hosts/bot-sidebar-entry-keys'
 import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
-import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
+import { canSaveBotOrder, replayBotMove, saveBotOrder } from './bot-order-save'
+import { isBotPin } from './bot-pins'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 
 const NO_KEYS: readonly string[] = []
@@ -40,7 +41,8 @@ export function useBotSidebarReorder(
   selection?: Pick<FolderListDrag, 'selectedEntries' | 'clearSelection'>,
   /** In saved order, also what other windows hold, so a drop keeps their places. */
   everyEntry = entries,
-  pins = NO_KEYS
+  pins = NO_KEYS,
+  snapshotEntries?: readonly BotSidebarSelectionEntry[]
 ) {
   // A pin holds no place among the loose rows, whose order is saved on their hosts.
   const botIdsByBucket = useMemo(() => {
@@ -74,10 +76,18 @@ export function useBotSidebarReorder(
         return
       }
       const sortGuard = captureBotSortSwitchGuard()
-      const saved = saveBotOrder(order, everyEntry, manual ? dragged?.id : undefined)
-      startTransition(() => previewBotOrder(order, saved, sortGuard, showOrder))
+      const next =
+        snapshotEntries && dragged && order.includes(dragged.id)
+          ? replayBotMove(
+              snapshotEntries.filter(({ id }) => !isBotPin(id)).map(({ id }) => id),
+              order,
+              dragged.id
+            )
+          : order
+      const saved = saveBotOrder(next, everyEntry, manual ? dragged?.id : undefined)
+      startTransition(() => previewBotOrder(next, saved, sortGuard, showOrder))
     },
-    [entries, everyEntry, manual, showOrder]
+    [entries, everyEntry, manual, showOrder, snapshotEntries]
   )
   const [draggedKeys, setDraggedKeys] = useState<string[]>([])
   // The list as it was let go over another window, held until that drop is answered.

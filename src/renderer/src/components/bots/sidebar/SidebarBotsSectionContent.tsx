@@ -179,7 +179,8 @@ export function SidebarBotsSectionContent({
       : undefined,
     { selectedEntries, clearSelection },
     windowScoped || list.pinned || list.hiddenBots.size ? allEntries : undefined,
-    list.pinned?.listed
+    list.pinned?.listed,
+    list.snapshotEntries
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
