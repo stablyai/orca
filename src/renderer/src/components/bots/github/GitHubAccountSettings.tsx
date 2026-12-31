@@ -23,7 +23,9 @@ import {
   gitHubLinkedAccounts
 } from '#shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
-import { ConnectorAccountFailure } from '../connectors/ConnectorAccountFailure'
+import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
+import { OrcaCloudSignInLine } from '../connectors/orca-cloud-sign-in'
+import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
@@ -172,6 +174,7 @@ export function GitHubAccountSettings({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const view = useBotGitHub(hostId)
+  const signedOut = useOrcaCloudSignedOut(hostId)
   const connect = useConnectorConnect(hostId, 'github')
 
   // Until the cloud has GitHub, the Connectors list says "Coming soon".
@@ -208,17 +211,26 @@ export function GitHubAccountSettings({
       }
     />
   )
+  if (signedOut && view.status === 'failed' && view.error === BOT_SLACK_DESKTOP_ERRORS.signedOut) {
+    return (
+      <section className={SETTINGS_GROUP_BLOCK_CLASS}>
+        {header}
+        <OrcaCloudSignInLine text={botGitHubErrorMessage(view.error, hostName)} />
+      </section>
+    )
+  }
   if (view.status === 'failed') {
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
-        <ConnectorAccountFailure
-          hostId={hostId}
-          error={view.error}
-          message={botGitHubErrorMessage(view.error, hostName)}
-          retryLabel={t('bots.github.setup.retry', 'Try again')}
-          onRetry={() => refreshBotGitHub(hostId)}
-        />
+        <div className="flex items-center gap-3">
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {botGitHubErrorMessage(view.error, hostName)}
+          </p>
+          <Button size="sm" variant="outline" onClick={() => void refreshBotGitHub(hostId)}>
+            {t('bots.github.setup.retry', 'Try again')}
+          </Button>
+        </div>
       </section>
     )
   }
