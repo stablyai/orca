@@ -211,8 +211,8 @@ export function useActivityInboxKeyboard({
           onMarkAllRead()
           // Under Unreads the focused row can leave with the rest: keep focus in Activity.
           requestAnimationFrame(() => {
-            // Gone with its window: nothing left to keep focus in.
-            const doc = listRef.current?.ownerDocument
+            // The list may be gone but the scroll container stays; gone with its window, nothing to focus.
+            const doc = fallbackFocusRef.current?.ownerDocument
             if (doc && doc.activeElement === doc.body) {
               fallbackFocusRef.current?.focus({ preventScroll: true })
             }
