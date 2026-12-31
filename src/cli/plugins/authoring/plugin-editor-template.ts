@@ -1,4 +1,4 @@
-import { PLUGIN_EDITOR_FRAME_SINCE } from '../../../shared/plugins/manifest/plugin-schema-field-docs'
+import { PLUGIN_EDITOR_FRAME_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 import { PLUGIN_TYPES_DIR } from './plugin-type-files'
 import {
   COMMON_FILES,

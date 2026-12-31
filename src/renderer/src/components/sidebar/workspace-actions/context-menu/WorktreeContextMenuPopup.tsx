@@ -74,10 +74,10 @@ export function WorktreeContextMenuPopup({
     folderWorkspaceId,
     handleAssignWorkspaceStatus,
     handleCloseAutoFocus,
-    handleCloseTerminals,
+    handleSleep,
     handleDelete,
     handleRemoveParentLink,
-    handleRename,
+    handleEditDetails,
     handleSleepSubtree,
     handleSleepSubtreeWithVm,
     handleTogglePin,
@@ -125,7 +125,7 @@ export function WorktreeContextMenuPopup({
       sleepDisabled={deletingContext || sleepableWorktrees.length === 0}
       descendantCount={lineageDescendantCount}
       subtreeSleepDisabled={deletingSubtree || subtreeSleepableWorktrees.length === 0}
-      onSleep={handleCloseTerminals}
+      onSleep={handleSleep}
       onSleepSubtree={handleSleepSubtree}
     />
   )
@@ -180,7 +180,7 @@ export function WorktreeContextMenuPopup({
                     (deletingSubtree &&
                       subtreeSleepableWorktrees.some((target) => target.id !== worktree.id))
                   }
-                  onSleep={handleCloseTerminals}
+                  onSleep={handleSleep}
                   hasActiveDescendants={subtreeSleepableWorktrees.some(
                     (target) => target.id !== worktree.id
                   )}
@@ -208,7 +208,7 @@ export function WorktreeContextMenuPopup({
               )}
               {!isMultiContext && (
                 <>
-                  <DropdownMenuItem onSelect={handleRename} disabled={isDeleting}>
+                  <DropdownMenuItem onSelect={handleEditDetails} disabled={isDeleting}>
                     <Pencil className="size-3.5" />
                     {t('auto.components.sidebar.WorktreeContextMenu.editDetails', 'Edit Details…')}
                   </DropdownMenuItem>

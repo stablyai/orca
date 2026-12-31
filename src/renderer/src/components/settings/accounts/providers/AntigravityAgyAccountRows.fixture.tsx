@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { AntigravityAccountState } from '../../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AntigravityAccountSignIn } from './AntigravityAccountSignIn'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'

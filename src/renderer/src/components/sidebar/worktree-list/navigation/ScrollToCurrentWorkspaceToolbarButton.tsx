@@ -10,7 +10,7 @@ import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { useSidebarListTitle } from '../../use-sidebar-list-title'
 import { showSpaceToReveal } from '../../spaces/space-switching'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
-import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
@@ -42,7 +42,7 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   }
 }
 
-export type RevealCurrentControl = {
+type RevealCurrentControl = {
   label: string
   /** Why nothing can be revealed right now; null when the control works. */
   reasonText: string | null

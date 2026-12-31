@@ -14,6 +14,7 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { sidebarThreads, workerThread } from './sidebar-threads'
 import { NewThreadButton, ThreadDestinationPicker } from './ThreadDestinationPicker'
 import { ThreadDisplayMenu } from './ThreadDisplayMenu'
+import { useHostThreadSync } from './host-sync/use-host-thread-sync'
 import { useThreadHistory } from './thread-history'
 import { ThreadList } from './ThreadList'
 import { ThreadRow } from './ThreadRow'
@@ -65,6 +66,9 @@ export default function SidebarThreads({
     [allThreads, orchestration]
   )
   const history = useThreadHistory(live, storeData, isBotWorkspace, workers)
+  const profile = useAppStoreKey('activeOrcaProfileId')
+  const tabsRestored = useAppStoreKey('workspaceSessionReady')
+  useHostThreadSync(profile, history, tabsRestored)
   const threads = useThreadsInSpace(history.threads)
   const doneThreads = useThreadsInSpace(history.doneThreads)
   const closedThreads = useThreadsInSpace(history.closed.threads)

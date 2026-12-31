@@ -9,11 +9,11 @@ import {
   RUNTIME_ENV_ALLOWLIST
 } from '../../../ai-vault/scan-service/session-scanner-service-env'
 
-export const ADOPTED_DIRECTORY_PROBE_TIMEOUT_MS = 5_000
-export const ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES = 4_096
+const ADOPTED_DIRECTORY_PROBE_TIMEOUT_MS = 5_000
+const ADOPTED_DIRECTORY_PROBE_MAX_OUTPUT_BYTES = 4_096
 
 // Static source travels in both host bundles; paths stay stdin data, never executable text.
-export const ADOPTED_DIRECTORY_PROBE_SOURCE = String.raw`
+const ADOPTED_DIRECTORY_PROBE_SOURCE = String.raw`
 const {realpath} = require('node:fs/promises');
 const {isAbsolute, dirname, sep} = require('node:path');
 // Match normalizeRuntimePathForComparison; never resolve or normalize source dot segments.
@@ -74,7 +74,7 @@ main().catch(() => { process.exitCode = 1; });
 `
 
 /** Logical requests finish independently; process-host retains each child until its close callback. */
-export class AdoptedDirectoryProbes {
+class AdoptedDirectoryProbes {
   private readonly owned = new Set<object>()
 
   get ownedCount(): number {

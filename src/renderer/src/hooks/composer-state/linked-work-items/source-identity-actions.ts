@@ -5,10 +5,10 @@ import { getTaskRepoProjectKey } from '#shared/work-items/task-repo-selection'
 import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import { shouldApplyWorkspaceSourceAutoName } from '../../../../../shared/new-workspace/workspace-source'
-import { resolveComposerManualBranchNameChange } from '../../../../../shared/new-workspace/composer-branch-selection'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { shouldApplyWorkspaceSourceAutoName } from '#shared/new-workspace/workspace-source'
+import { resolveComposerManualBranchNameChange } from '#shared/new-workspace/composer-branch-selection'
 
 function getMountedGitLabIssueContext(repo: Repo | undefined, item: GitLabWorkItem) {
   if (

@@ -18,15 +18,15 @@ import {
 } from '../bots/connectors/bot-connectors'
 import { ConnectorPageBrowserPicker } from '../bots/connectors/ConnectorPageBrowserPicker'
 import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
-import { botLinearWorkspaces, botSlackApps, type Bot } from '../../../../shared/bot-types'
+import { botLinearWorkspaces, botSlackApps, type Bot } from '#shared/bot-types'
 import {
   connectorOfferWorkspace,
   isLinkedConnectorOfferConnected,
   type ConnectorOffer,
   type ConnectorOfferSource,
   type LinkedOfferSource
-} from '../../../../shared/bots/connectors/bot-connector-offer'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,

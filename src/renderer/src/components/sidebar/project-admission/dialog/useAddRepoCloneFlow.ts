@@ -9,7 +9,7 @@ import {
 } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
 import type { CloneTargetArgs } from '#shared/git/clone/clone-target-check'
 import type { Repo } from '#shared/repository/repo-types'
-import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
+import type { AddRepoExistingWorkspaceSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import { getCloneDestinationAutoFill } from '../create/clone-defaults'
 import { rememberCloneParentFolder } from '../create/clone-parent-memory'
 import type { AddRepoDialogStep } from './add-repo-dialog-types'
@@ -23,7 +23,7 @@ import {
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   useCloneFolderOverride,
   type CloneFolderOverride

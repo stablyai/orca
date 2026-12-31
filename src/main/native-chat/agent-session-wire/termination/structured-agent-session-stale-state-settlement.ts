@@ -38,7 +38,7 @@ import { isInProgressStructuredAgentSessionItem } from './structured-agent-sessi
 
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 
-export type StaleStructuredAgentSessionStateJournal = TurnVerdictJournal & {
+type StaleStructuredAgentSessionStateJournal = TurnVerdictJournal & {
   cursor: () => AgentJournalCursor
   statusRead: () => { items: readonly AgentJournalRenderItem[] }
   itemBody: (itemId: string) => AgentJournalItemBody | null

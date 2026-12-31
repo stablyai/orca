@@ -17,7 +17,7 @@ export const BotChatOpenContext = createContext<
 
 /** Opens the chat's bot's panel on a page, as Settings › Memory or an automation's editor (MobileSessionSurface
  *  provides it); null where nothing can (an older host), so a card keeps its plain line. */
-export type BotPanelOpener = {
+type BotPanelOpener = {
   botId: string
   open: (open: BotPanelOpen) => void
   /** The bot's automations as last read, so a run of a deleted one offers no Open. */

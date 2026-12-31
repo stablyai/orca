@@ -1,8 +1,8 @@
 import { toast } from 'sonner'
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { getRepoKind, isGitRepoKind } from '../../../../shared/repository/repo-kind'
-import { getRepoHostIdentity } from '../../../../shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isGitRepoKind } from '#shared/repository/repo-kind'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '../../runtime/rpc/targets/runtime-client-target'
 import { defaultCreationHost } from '@/runtime/hosts/selection/default-creation-host'
@@ -14,7 +14,7 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { RepoSlice } from './repo-state'
 import { ERROR_TOAST_DURATION } from './repo-state'
 import { fetchRuntimeAddProjectPathStatus, getRuntimeEnvironmentDisplayName } from './owner-routing'
@@ -28,8 +28,8 @@ import {
   runExclusiveForRuntimeEnvironment
 } from './pending-runtime-repo-removals'
 import { RuntimeRpcCallError } from '../../runtime/rpc/calls/runtime-rpc-result'
-import { readWslHostWindowsDriveRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { readWslHostWindowsDriveRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 import { showWslHostWindowsDriveRefusal } from '@/lib/workspace/creation/wsl-host-windows-drive-refusal-toast'
 import { selectWslHostEnvironmentUnavailableReason } from '@/runtime/hosts/wsl/wsl-host-connect-gate'
 import { oneClickAddHost, pickDefaultWslHostFolder } from './pick-default-wsl-host-folder'

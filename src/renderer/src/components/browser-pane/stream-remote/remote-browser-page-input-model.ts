@@ -207,7 +207,7 @@ export function readRemoteCssViewportSize(result: unknown): RemoteBrowserViewpor
 }
 
 // A later screencast subscriber can resize the shared page; trust per-frame dimensions once they diverge from our requested viewport, including during resize.
-export function resolveRemoteBrowserCssViewport(input: {
+function resolveRemoteBrowserCssViewport(input: {
   cssViewportSize: RemoteBrowserViewportSize | null
   requestedViewportSize: RemoteBrowserViewportSize | null
   frameMetadata: BrowserScreencastFrameMetadata | null

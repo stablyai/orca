@@ -53,7 +53,7 @@ export async function runTerminalSendPluginHook(
 /** How a write joins its terminal's hook order: `hooked` waits for earlier decisions and holds
  *  later writes while its own runs; `ordered` waits but holds nothing; `bypass` (a person's
  *  input, an interrupt) never waits. */
-export type TerminalHookOrderKind = 'hooked' | 'ordered' | 'bypass'
+type TerminalHookOrderKind = 'hooked' | 'ordered' | 'bypass'
 
 export function terminalHookOrderKind(
   hooked: boolean,

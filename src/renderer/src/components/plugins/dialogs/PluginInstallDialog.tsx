@@ -16,7 +16,7 @@ import {
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs'
-import type { PluginGitSourceResolution } from '../../../../../shared/plugins/installation/plugin-git-resolution'
+import type { PluginGitSourceResolution } from '#shared/plugins/installation/plugin-git-resolution'
 import { parsePluginInstallSource } from '../presentation/plugin-install-source'
 import { pluginInstallErrorMessage } from '../presentation/plugin-error-presentation'
 import {

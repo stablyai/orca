@@ -68,6 +68,11 @@ export function setBrowserSitePermissionDecisions(
   })
 }
 
+/** False while an answer applies but is only in memory. */
+export function browserSitePermissionsSaved(): boolean {
+  return store.isSaved()
+}
+
 export function listBrowserSitePermissions(profileId: string): BrowserSitePermissionEntry[] {
   return store.list(profileId).map(([origin, decisions]) => ({ origin, decisions }))
 }

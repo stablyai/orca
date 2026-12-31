@@ -18,7 +18,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 ## What you can do from mobile
 
-- Use the **Agents** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
+- Use the **Threads** tab to see agents across connected desktops, mark them read, or clear them from the list. Activity status comes from each desktop.
 - See every worktree, its agent, and its current status (working / done / waiting on input). Mobile lists worktrees from every host you're connected to (local desktops and remote Orca servers) in a single view, so switching between them doesn't need a device change. A workspace on an SSH host shows that host's health on its row badge — the same wording the desktop uses — so a machine that dropped is visible at a glance.
 - See desktop project groups in the workspace list.
 - Browse the workspace's full file tree from mobile — including deeply nested paths — so you can jump into any file without waiting for the desktop. Video and music files play in previews on the phone. On iPhone, iPad, and Android 10 or later, choose **Save video** from a workspace video's preview menu to copy it to Photos or the phone's gallery. WebM videos don't offer it on iPhone or iPad; use **Share** instead. Canceling can't stop a copy that has already started.
@@ -43,7 +43,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 
 The mobile app is a companion to the desktop or server that owns your sessions. Some actions require a matching mobile build and an updated host.
 
-On Home, browse **Threads** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, **Activity** is the fourth tab. Open **More** to see **Usage** or customize the tab bar. These Home and Activity features require an updated mobile app as well as an updated desktop.
+On Home, browse **Threads** and **Workspaces** across paired computers, search from **Feed**, and pin favorite tabs. Open **Activity** to review events and filter for unread items. By default, the bar shows **Feed**, **Bots**, **Threads**, **Workspaces**, and **More**. Open **More** for **Activity**, **Usage**, and tab customization. Your saved tab order is preserved. The computer-served Home requires a compatible mobile app and an updated desktop; the built-in Home on older mobile builds requires a mobile app update.
 
 ## Files and projects
 
@@ -84,7 +84,7 @@ The paired desktop can deliver mobile web UI and JavaScript independently of a m
 For supported agents, mobile can open the session in **Chat UI** instead of the raw terminal — the same idea as desktop's [Chat UI](/docs/agents/native-chat): a readable transcript, composer, permissions/questions, and image attachments.
 
 - **Device default** — on first launch, mobile asks how threads should open on this phone. Change it later under **Settings → Default agent view**. The default is terminal until you choose Chat UI.
-- **Per-session** — long-press a session tab and choose **Switch to chat view** or **Switch to terminal view**. That override sticks for that tab without changing the device default.
+- **Per-session** — long-press a session tab and choose **Switch to chat** or **Switch to terminal**. That override sticks for that tab without changing the device default.
 - **Composer** — type a reply, `@` mention workspace files or folders, use agent-aware `/` slash commands from the shared catalog (Claude vs Codex sets, with descriptions), attach a photo, or dictate. Attached images appear as removable thumbnails and ride along on send (including image-only sends and multi-image attachments).
 - **Model and session options** — the composer shows a pill row for the current model and session options. Tap it to pick a model or option (including direct Codex model selection and provider-aware **Fast mode** when the active model supports it) without dropping into the raw terminal.
 - **Desktop still owns the agent** — Chat UI is a view over the paired desktop session, not a separate cloud agent.

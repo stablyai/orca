@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { agentMessageHeading } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { agentMessageHeading } from '#shared/agent-session/view/messages/agent-message-presentation'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
