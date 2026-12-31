@@ -60,7 +60,7 @@ export function finishMaterialized(
 /** An address and the profile it was seen in: they only travel together. */
 export type BrowserPageAddress = { url: string; profileId: string }
 
-export type WebRuntimeBrowserTarget = {
+type WebRuntimeBrowserTarget = {
   url: string | undefined
   profileId: string | null | undefined
   placement: BrowserPageCreationPlacement

@@ -1,7 +1,9 @@
 import type { BrowserPageAddress } from '@/runtime/browser/creation/web-runtime-browser-creation-context'
+import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { isClientHostedBrowserPageHandle } from '@/store/slices/browser/hosts/browser-host-state'
+import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
 import type { AppState } from '@/store/types'
 import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
@@ -24,17 +26,16 @@ export function buildDuplicatedBrowserTabOptions(
 }
 
 function resolveDuplicatedRemoteBrowserProfileId(
-  state: Pick<AppState, 'remoteBrowserPageHandlesByPageId'>,
-  source: Pick<BrowserWorkspace, 'activePageId' | 'pageIds' | 'sessionProfileId'>
+  handle: RemoteBrowserPageHandle | undefined,
+  source: Pick<BrowserWorkspace, 'sessionProfileId'>,
+  frameDrawn: boolean
 ): string {
-  const pageId = source.activePageId ?? source.pageIds?.[0]
-  const handle = pageId ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
-  return handle && !handle.staged && !handle.restoredFromSession
-    ? (handle.browserProfileId ?? 'default')
-    : (handle?.browserProfileId ?? source.sessionProfileId ?? 'default')
+  // Frames keep the row's profile current; elsewhere it can be old, and a live handle without one means Default.
+  const usesRow = frameDrawn || !handle || handle.staged || handle.restoredFromSession
+  return handle?.browserProfileId ?? (usesRow ? source.sessionProfileId : null) ?? 'default'
 }
 
-/** What this desktop last knew of the page, and what its server says now: a streamed page moves on while its tab is hidden. */
+/** The page a copy starts as, and the one its server says the tab shows now: a streamed page moves on while its tab is hidden. */
 export function readDuplicatedRemoteBrowserPage(
   state: Pick<AppState, 'remoteBrowserPageHandlesByPageId'>,
   source: Pick<
@@ -43,13 +44,11 @@ export function readDuplicatedRemoteBrowserPage(
   >,
   worktreeId: string,
   environmentId: string
-): BrowserPageAddress & { shownPage?: Promise<BrowserPageAddress> } {
-  const known = {
-    url: source.url,
-    profileId: resolveDuplicatedRemoteBrowserProfileId(state, source)
-  }
+): BrowserPageAddress & { shownPage: Promise<BrowserPageAddress> } {
   const pageId = source.activePageId ?? source.pageIds?.[0]
   const handle = pageId ? state.remoteBrowserPageHandlesByPageId[pageId] : undefined
+  const frameDrawn = isFrameDrawnServerWorkspace(environmentId, worktreeId)
+  const profileId = resolveDuplicatedRemoteBrowserProfileId(handle, source, frameDrawn)
   // The server may not know the profile of a page that runs on a desktop.
   const isStreamed = handle
     ? handle.environmentId === environmentId &&
@@ -59,13 +58,13 @@ export function readDuplicatedRemoteBrowserPage(
   // A tab not shown since this desktop started has no handle and goes by the server's page id.
   const remotePageId = handle?.remotePageId ?? pageId
   if (!isStreamed || !remotePageId) {
-    return known
+    const known = { url: source.url, profileId }
+    return { ...known, shownPage: Promise.resolve(known) }
   }
-  // Without an answer the known address may be of another profile; only all-Default tabs can't mix them up.
-  const profileId = [known.profileId, source.sessionProfileId].find((id) => id && id !== 'default')
-  const unanswered = profileId ? { url: 'about:blank', profileId } : known
+  // The known address can be older than the profile, so until the answer only Default opens it.
+  const unanswered = { url: profileId === 'default' ? source.url : 'about:blank', profileId }
   return {
-    ...known,
+    ...unanswered,
     shownPage: readShownPage(environmentId, worktreeId, remotePageId).then(
       (shown) => shown ?? unanswered
     )
