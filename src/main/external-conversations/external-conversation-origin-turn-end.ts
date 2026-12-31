@@ -199,7 +199,7 @@ export async function settleReadTurnEnd(input: {
     return
   }
   const { link } = linked
-  if (link.source === 'slack' && !turn.turnAnsweredOthers && !originEnd.reported && end.current()) {
+  if (link.source === 'slack' && !originEnd.reported && end.current()) {
     const prior = heard ? undefined : turn.continuedMessages
     const limited =
       origin === 'delivery' &&
@@ -207,17 +207,21 @@ export async function settleReadTurnEnd(input: {
       turn.failure?.kind === 'usageLimitReached'
     const body = (prior?.[0] ?? turn.opener)?.body
     if (body?.kind === 'message' && body.origin === 'automation-run') {
-      if (
-        (limited || prior?.length === 1) &&
-        answersSlackEvent(deps.store, link, body.automationRun)
-      ) {
-        return endSlackSwitch(end, turn)
+      const resumed = prior?.length === 1
+      const eligible = turn.turnAnsweredOthers
+        ? resumed && turn.turnHasLocalSteer
+        : limited || resumed
+      if (eligible && answersSlackEvent(deps.store, link, body.automationRun)) {
+        return endSlackSwitch(end, turn, {
+          words: originEnd.words(replied),
+          links: await links()
+        })
       }
-    } else if (prior) {
+    } else if (prior && !turn.turnAnsweredOthers) {
       const posts = prior.map((item) => item.itemId).filter((id) => link.mirrorPosts?.[id])
       const mirror = posts.length && deps.mirrorTurn?.(end.news.sessionId, posts)
       if (mirror) {
-        return endSlackSwitch(end, turn, mirror)
+        return endSlackSwitch(end, turn, { mirror, words: turnReply(link, turn) })
       }
     }
   }

@@ -193,24 +193,51 @@ describe('report turn continuation keeps its connector thread link', () => {
     expect(r.postedThreadReplies().turnEndedMessages).toEqual(['answer'])
   })
 
+  it.each(['mirror', 'event'])(
+    'keeps a partial %s answer with a final usage failure',
+    async (mode) => {
+      const r = rig!
+      const opener = await startLocal(mode)
+      await r.endTurn({
+        turnItemId: 't1',
+        opener,
+        outcome: 'failure',
+        at: NOW + 1000,
+        usageLimit: true,
+        assistantText: 'First half https://example.test/pull/1'
+      })
+      expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+        {
+          stopReason: 'failure',
+          failure: { category: 'usage_limit' },
+          lastAssistantMessage: 'First half https://example.test/pull/1'
+        }
+      ])
+    }
+  )
+
   it.each(
     ['mirror', 'event'].flatMap((mode) =>
-      ['restart', 'quit', 'superseded', 'manual', ...(mode === 'event' ? ['steered'] : [])].map(
-        (action) => ({ mode, action })
-      )
+      [
+        'restart',
+        'quit',
+        'superseded',
+        'manual',
+        ...(mode === 'event' ? ['steered', 'steered Continue'] : [])
+      ].map((action) => ({ mode, action }))
     )
   )('settles a held $mode turn on $action', async ({ mode, action }) => {
     const r = rig!
     const opener = await startLocal(mode)
-    if (action === 'steered') {
+    if (action.startsWith('steered')) {
       r.admitMessage(
         'steer',
         { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'private' }] },
-        { answeredInTurn: { turnItemId: 't1', via: 'steer' } }
+        { answeredInTurn: { turnItemId: action === 'steered' ? 't1' : 't2', via: 'steer' } }
       )
     }
     let notice: 'held' | 'superseded' | 'moved' | undefined =
-      action === 'manual' ? undefined : action === 'steered' ? 'moved' : 'held'
+      action === 'manual' ? undefined : action.startsWith('steered') ? 'moved' : 'held'
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch verdict is read.
     setStructuredAgentSessionHost({ usageLimitContinue: { noticeAt: async () => notice } } as never)
     try {
@@ -247,6 +274,9 @@ describe('report turn continuation keeps its connector thread link', () => {
           at: NOW + 1500,
           assistantText: 'answer'
         })
+      }
+      if (action === 'steered Continue') {
+        expect(r.postedThreadReplies().turnEndedMessages).toEqual([])
       }
       expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
         action === 'restart'

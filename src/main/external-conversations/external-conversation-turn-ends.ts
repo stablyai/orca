@@ -91,10 +91,14 @@ export function readTurnWithoutShown(
 export async function endSlackSwitch(
   end: ChatTurnEnd,
   turn: EndedChatTurn,
-  mirror?: SlackMirrorTurn
+  reply: { mirror?: SlackMirrorTurn; words?: string | null; links?: ConnectorWorkLink[] }
 ) {
   await end.workersChecked()
+  const { mirror, links } = reply
+  // A private steer during an event's Continue leaves only the original limit safe to tell.
+  const mixed = !mirror && turn.turnAnsweredOthers
   const { failure } = turnFailure(end, turn)
+  const cut = !mixed && failure?.category === 'usage_limit' && turn.turnItemId
   let delayed = Boolean(turn.continuedMessages)
   let told = false
   const finish = (notice?: Awaited<ReturnType<SlackNotice>>) => {
@@ -105,13 +109,24 @@ export async function endSlackSwitch(
     if (notice === 'moved' || (delayed && end.sameThread?.(Boolean(mirror)) === false)) {
       return end.leave.settle()
     }
-    const words =
-      end.news.outcome === 'success' && connectorReplyWords(turn.turnBotProse ?? '', { bot: true })
+    const share = !mixed && typeof notice !== 'number'
+    const words = failure
+      ? reply.words
+      : end.news.outcome === 'success' &&
+        connectorReplyWords(turn.turnBotProse ?? '', { bot: true })
     const event = {
       ...end.ended,
       ...end.turnFor(turn),
-      ...(words ? { lastAssistantMessage: words } : {}),
-      ...(typeof notice === 'number' ? replyEndState(failure, true, notice) : { failure })
+      ...(share && words ? { lastAssistantMessage: words } : {}),
+      ...(share && links?.length ? { links } : {}),
+      ...(mixed
+        ? {
+            stopReason: 'failure' as const,
+            failure: connectorFailure({ kind: 'usageLimitReached' }, end.agent)
+          }
+        : typeof notice === 'number'
+          ? replyEndState(failure, true, notice)
+          : { failure })
     }
     if (mirror) {
       mirror.release({ ...event, origin: 'local', mirror: true })
@@ -120,9 +135,9 @@ export async function endSlackSwitch(
     }
     end.leave.settle(mirror ? 'held' : 'end')
   }
-  if (failure?.category === 'usage_limit' && turn.turnItemId && end.slackNotice && end.current()) {
+  if (cut && end.slackNotice && end.current()) {
     return end
-      .slackNotice(end.news.sessionId, turn.turnItemId, () => {
+      .slackNotice(end.news.sessionId, cut, () => {
         delayed = true
         return finish
       })
@@ -144,7 +159,7 @@ export function endMirroredTurn(
       return
     }
     if (end.news.outcome === 'failure' && read.failure?.kind === 'usageLimitReached') {
-      return endSlackSwitch(end, read, mirrored)
+      return endSlackSwitch(end, read, { mirror: mirrored, words: turnReply(link, read) })
     }
     await end.workersChecked()
     if (!end.current()) {
