@@ -7,6 +7,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import type { CodexRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { translate } from '@/i18n/i18n'
 import {
   getCodexAccountDisplayDetail,
@@ -118,10 +119,7 @@ export function buildCodexStatusSwitchGroups(
   const makeGroup = (target: CodexStatusRuntimeTarget): CodexStatusSwitchGroup => {
     const activeId = getCodexStatusSelection(state, target)
     const accountsForTarget = getCodexStatusAccountsForTarget(state, target)
-    const systemDefaultLabel = translate(
-      'auto.components.status.bar.StatusBar.c676918adc',
-      'System default'
-    )
+    const systemDefaultLabel = cliLoginLabel('codex', translate)
     return {
       key: getCodexStatusRuntimeKey(target),
       label: getCodexStatusRuntimeLabel(target, options.hostLabel),

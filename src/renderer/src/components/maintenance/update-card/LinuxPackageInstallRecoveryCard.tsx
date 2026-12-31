@@ -3,7 +3,7 @@ import { ChevronRight, ExternalLink, Minus } from 'lucide-react'
 import type {
   LinuxPackageInstallInstructions,
   LinuxPackageInstallRecovery
-} from '../../../../../shared/updater/update-status-types'
+} from '#shared/updater/update-status-types'
 import { Button } from '../../ui/button'
 import { Collapse } from '../../ui/collapse'
 import { translate } from '@/i18n/i18n'

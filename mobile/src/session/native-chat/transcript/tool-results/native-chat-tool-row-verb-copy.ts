@@ -1,4 +1,4 @@
-import type { NativeChatToolRowVerb } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
+import type { NativeChatToolRowVerb } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
 export function nativeChatToolRowVerbCopy(t: Translate): Record<NativeChatToolRowVerb, string> {

@@ -23,13 +23,13 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   GitConflictOperation,
   GitStatusResult,
   GitUpstreamStatus,
   RebaseStopToken
-} from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { SourceControlActionError } from '../sync/action-error'
 import type { CreatePrIntentNotice } from '../commit/commit-area-types'
 import { formatSentCommit, parseSentCommit, type SentCommit } from '../commit/sent-commit'
@@ -74,7 +74,7 @@ export type RebaseStopInspectFailure = {
 }
 
 /** Create PR text for one branch: only what the user or AI filled in, so defaults still apply. */
-export type CreateReviewDraft = {
+type CreateReviewDraft = {
   branch: string
   fields: Partial<PullRequestGenerationFields>
   // Above zero only for a field the user edited.
@@ -82,7 +82,7 @@ export type CreateReviewDraft = {
 }
 
 /** Everything Source Control tracks for one worktree copy; lives past panel/section unmounts. */
-export type WorktreeOperationRecord = {
+type WorktreeOperationRecord = {
   readonly draftKey: string
   draft: string
   createReviewDraft: CreateReviewDraft | null

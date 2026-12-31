@@ -12,7 +12,7 @@ import type {
 } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 
-export type RuntimeWorkspaceNavigationHost = {
+type RuntimeWorkspaceNavigationHost = {
   getNotifier(): Pick<RuntimeNotifier, 'activateWorktree'> | null
   emitClientEvent: RuntimeClientEventBus['emit']
 }
