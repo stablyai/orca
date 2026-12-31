@@ -152,6 +152,8 @@ export function* sqlJournalStatusItems(
     case 'scoped-statuses':
       predicates.push("kind='status' AND turn_item_id=?")
       params.push(selection.turnItemId)
+      // Without stats SQLite walks journal_items_visible_position across the whole chat.
+      indexedBy = 'INDEXED BY journal_items_stop_turn'
       ascending = true
       break
     case 'reply-boundaries': {

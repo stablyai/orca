@@ -18,7 +18,10 @@ import { runJournalTransaction } from './database/journal-database'
 import { writeJournalDomainCurrentItem } from './items/journal-domain-current-item'
 import { readJournalDomainClaudeIdentities } from './provider-history/journal-sql-claude-identities'
 import { JournalSqlStatusContext } from './status/journal-sql-status-context'
-import { readJournalSqlRequestStatus } from './status/journal-sql-status-requests'
+import {
+  readJournalSqlRequestStatus,
+  readJournalSqlTurnFailure
+} from './status/journal-sql-status-requests'
 
 let db: Database.Database
 
@@ -393,4 +396,16 @@ it('skips tool rows when reading an outline on an upgraded journal', async () =>
   db.exec('DROP INDEX journal_items_outline_source')
   const read = () => previewJournalReads(db).conversationOutline(1024)
   expect(await planOf('SELECT outline_source_json', read)).toContain('journal_items_send_place')
+})
+
+it('reads scoped turn statuses by turn instead of walking the chat', async () => {
+  const read = () => {
+    const scope = new JournalSqlScope(db, PREVIEW_TARGET.sessionId, PREVIEW_TARGET.epoch)
+    return readJournalSqlTurnFailure(new JournalSqlStatusContext(scope), 0, null, {
+      itemId: 'turn-1'
+    })
+  }
+  expect(await planOf("kind='status' AND turn_item_id=?", read, 'turn-1', 128)).toContain(
+    'journal_items_stop_turn (session_id=? AND epoch=? AND turn_item_id=?)'
+  )
 })
