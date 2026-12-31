@@ -333,11 +333,18 @@ export function dispatchTerminalNotification(
     return requested
   }
   if (event.source === 'agent-task-complete') {
+    const multiAgentRow =
+      event.agentCompletionSource === 'process-exit'
+        ? agentStatus && freshStoredAgentStatus?.state === 'done'
+          ? freshStoredAgentStatus
+          : null
+        : (freshStoredAgentStatus ?? null)
     const multiAgentDecision = evaluateTerminalMultiAgentAttention({
       state,
       paneKey: event.paneKey,
       turnState,
-      agentStatus: storedAgentStatus,
+      completionSource: event.agentCompletionSource,
+      agentStatus: multiAgentRow,
       notificationId,
       orchestrationContexts: selectVisibleAgentOrchestration(state)
     })

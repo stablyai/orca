@@ -286,6 +286,198 @@ describe('evaluateStructuredMultiAgentAttention', () => {
       shouldMarkUnread: false,
       reason: 'suppressed-active-work'
     })
+
+    // Group with 'inherit' (or unset) preserves replying bot's override before falling back to global (#98724 r1).
+    const inheritedGroup = makeGroup('inherit')
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: makeState({ globalMode: 'progress' }),
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-inherit-group-bot-final',
+        bots,
+        matchedBot: bots[0],
+        groupRoom: { group: inheritedGroup, threadId: undefined },
+        statusSnapshot
+      })
+    ).toMatchObject({
+      shouldNotify: false,
+      shouldMarkUnread: false,
+      reason: 'suppressed-active-work'
+    })
+  })
+
+  it('matches handoff markdown prose semantics for inline code, block quotes, and link targets', () => {
+    const group = makeGroup('final-completion')
+    const bots = [makeBot('bot-alice', 'Alice'), makeBot('bot-bob', 'Bob')]
+    const idleState = makeState({ globalMode: 'final-completion' })
+
+    // Inline code mention does NOT wake Bob -> must notify as final-completion.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-inline-code',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        lastAssistantMessage: 'Use `@Bob` as an example.'
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+
+    resetMultiAgentAttentionLedger()
+
+    // Block quote mention does NOT wake Bob -> must notify as final-completion.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-blockquote',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        lastAssistantMessage: '> @Bob check this'
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+
+    resetMultiAgentAttentionLedger()
+
+    // Hidden link target does NOT wake Bob -> must notify as final-completion.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-link-target',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        lastAssistantMessage: 'See [docs](https://example.com/@Bob) for details.'
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+
+    resetMultiAgentAttentionLedger()
+
+    // Plain prose mention DOES wake Bob -> suppressed as active handoff work.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-real-mention',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        lastAssistantMessage: '@Bob please review the diff.'
+      })
+    ).toMatchObject({
+      shouldNotify: false,
+      shouldMarkUnread: false,
+      reason: 'suppressed-active-work'
+    })
+  })
+
+  it('deduplicates two members completing in the same settled discussion cycle and allows a later independent discussion', () => {
+    const group = makeGroup('final-completion')
+    const bots = [makeBot('bot-alice', 'Alice'), makeBot('bot-bob', 'Bob')]
+    const idleState = makeState({ globalMode: 'final-completion' })
+
+    // Both Alice and Bob are already idle when their completion edges arrive on the completion stream.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: ALICE_SESSION,
+        paneKey: chatPaneKey(ALICE_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-alice-cycle-1',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        statusSummary: { status: 'idle', personSentAt: 1_000 }
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: BOB_SESSION,
+        paneKey: chatPaneKey(BOB_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-bob-cycle-1',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        statusSummary: { status: 'idle', personSentAt: 1_000 }
+      })
+    ).toMatchObject({
+      shouldNotify: false,
+      shouldMarkUnread: false,
+      reason: 'duplicate-final-completion'
+    })
+
+    // A later independent user post (newer personSentAt) notifies once again.
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state: idleState,
+        sessionId: BOB_SESSION,
+        paneKey: chatPaneKey(BOB_SESSION),
+        edgeType: 'completion',
+        agentState: 'done',
+        attentionKey: 'turn-bob-cycle-2',
+        bots,
+        groupRoom: { group, threadId: undefined },
+        statusSummary: { status: 'idle', personSentAt: 2_000 }
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+  })
+
+  it('never drops solo completions for background commands or failed turns with live subagents', () => {
+    const state = makeState({ globalMode: 'final-completion' })
+    const soloPane = chatPaneKey('solo-session-1')
+
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state,
+        sessionId: 'solo-session-1',
+        paneKey: soloPane,
+        edgeType: 'completion',
+        agentState: 'done',
+        outcome: 'success',
+        attentionKey: 'solo-cmd-turn',
+        bots: [],
+        groupRoom: null,
+        statusSummary: {
+          status: 'idle',
+          backgroundTasks: [{ id: 'bg-cmd', kind: 'command', state: 'monitoring' }]
+        }
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'final-completion' })
+
+    expect(
+      evaluateStructuredMultiAgentAttention({
+        state,
+        sessionId: 'solo-session-1',
+        paneKey: soloPane,
+        edgeType: 'completion',
+        agentState: 'done',
+        outcome: 'failure',
+        attentionKey: 'solo-fail-turn',
+        bots: [],
+        groupRoom: null,
+        statusSummary: {
+          status: 'idle',
+          backgroundTasks: [{ id: 'bg-agent', kind: 'agent', state: 'working' }]
+        }
+      })
+    ).toMatchObject({ shouldNotify: true, shouldMarkUnread: true, reason: 'turn-failure' })
   })
 })
 
@@ -369,6 +561,60 @@ describe('evaluateTerminalMultiAgentAttention', () => {
       shouldNotify: false,
       shouldMarkUnread: false,
       reason: 'duplicate-final-completion'
+    })
+  })
+
+  it('does not drop a confirmed process-exit completion when an unretired stored row still has active children', () => {
+    const remotePane = 'tab-remote:leaf-1'
+    const unretiredWorkingRow = makeStatusEntry(remotePane, 'working', {
+      children: [
+        {
+          id: 'sub-1',
+          kind: 'agent',
+          state: 'working',
+          membership: 'live',
+          firstObservedAt: 1,
+          observedAt: 2,
+          stoppable: true,
+          invocation: { invocationId: 'inv-1', generation: 1 }
+        }
+      ]
+    })
+    const state = makeState({
+      globalMode: 'final-completion',
+      statuses: [[remotePane, unretiredWorkingRow]]
+    })
+
+    // Mid-run hook completion with fresh live agent child is still suppressed.
+    expect(
+      evaluateTerminalMultiAgentAttention({
+        state,
+        paneKey: remotePane,
+        turnState: 'done',
+        completionSource: 'hook',
+        agentStatus: unretiredWorkingRow,
+        notificationId: 'notif-hook-mid'
+      })
+    ).toMatchObject({
+      shouldNotify: false,
+      shouldMarkUnread: false,
+      reason: 'suppressed-active-work'
+    })
+
+    // Confirmed process-exit completion (passing null after process-exit/freshness filtering) notifies once.
+    expect(
+      evaluateTerminalMultiAgentAttention({
+        state,
+        paneKey: remotePane,
+        turnState: undefined,
+        completionSource: 'process-exit',
+        agentStatus: null,
+        notificationId: 'notif-exit-1'
+      })
+    ).toMatchObject({
+      shouldNotify: true,
+      shouldMarkUnread: true,
+      reason: 'final-completion'
     })
   })
 })

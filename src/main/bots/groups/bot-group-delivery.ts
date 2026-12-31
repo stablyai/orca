@@ -26,6 +26,7 @@ import { botGroupTurnBody } from './bot-group-turn-body'
 import { botSessionCliCommand } from '../chats/bot-session-cli-command'
 import { botGroupRoomTitle } from './bot-group-member-chat-names'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
+import { flushDeferredGroupUnreadIfSettled } from './bot-group-deferred-unread'
 import { deliverRemoteAsks } from './bot-group-remote'
 import { placeRemoteAnswers, presentPageAnswers } from './bot-group-remote-answers'
 import { remoteAsksFor } from './bot-group-remote-question'
@@ -255,6 +256,12 @@ export async function deliverTurn(
           groups.store.delivered([turn.operationId])
           groups.changed(message.groupId)
         })
+        // A refused handoff produces no completed bot turn; flush any deferred room unread if idle.
+        if ('error' in result) {
+          flushDeferredGroupUnreadIfSettled(groups, message.groupId, message.threadId, {
+            excludeSessionId: turn.sessionId
+          })
+        }
       }
       if (resume) {
         // Keep the live launch gate and operation until the launcher receives the retry's result.

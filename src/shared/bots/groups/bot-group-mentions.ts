@@ -1,7 +1,11 @@
 import type { Bot } from '../../bot-types'
 import { buildSearchFoldIndex, foldSearchText } from '../../locale-lowercase-index'
 import { replaceImageReferences } from '../../native-chat/attachments/native-chat-image-reference'
-import { blankIndentedMentions, maskGroupMentionData } from './bot-group-mention-prose'
+import {
+  blankIndentedMentions,
+  maskGroupMentionData,
+  readReplyMentionProseSync
+} from './bot-group-mention-prose'
 import type { BotGroup, BotGroupRemoteMember } from './bot-group-schema'
 import { botGroupCompactCommand } from './bot-group-compact-command'
 import { mentionStarts } from './bot-group-mention-starts'
@@ -235,6 +239,17 @@ export function botGroupReplyMentions(
     }
   }
   return [...named].map(([id, start]) => ({ id, start }))
+}
+
+/** Synchronous pending reply-handoff mentions using the same prose and link-data rules as `handOffGroupMentions`. */
+export function botGroupPendingReplyMentions(
+  reply: string,
+  group: RoomRoster,
+  bots: readonly Named[],
+  speakerId: string
+): { id: string; start: number }[] {
+  const { prose, linkData } = readReplyMentionProseSync(reply)
+  return botGroupReplyMentions(prose, group, bots, speakerId, linkData)
 }
 
 /** Who the room's reply mode reaches when no one is mentioned; a default that left reaches no one. */

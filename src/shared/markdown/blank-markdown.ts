@@ -4,11 +4,15 @@ import { memoizeSuccessfulLoad } from '../concurrency/memoize-successful-load'
 
 type MarkdownParser = { parse(value: string): Nodes }
 
+let cachedMarkdownParser: MarkdownParser | null = null
+
 // GFM, as replies render: table cells end inline code at a pipe.
 export const loadMarkdownParser = memoizeSuccessfulLoad((): Promise<MarkdownParser> =>
   Promise.all([import('unified'), import('remark-parse'), import('remark-gfm')]).then(
-    ([{ unified }, { default: remarkParse }, { default: remarkGfm }]) =>
-      unified().use(remarkParse).use(remarkGfm)
+    ([{ unified }, { default: remarkParse }, { default: remarkGfm }]) => {
+      cachedMarkdownParser = unified().use(remarkParse).use(remarkGfm)
+      return cachedMarkdownParser
+    }
   )
 )
 
@@ -18,25 +22,11 @@ const LINK_DATA: readonly Nodes['type'][] = ['definition', 'image', 'imageRefere
 
 type SourceRange = readonly [start: number, end: number]
 
-/** `reply` with its Markdown code (fenced, indented, inline) and block quotes, or other `types`,
- *  blanked in place, lines and offsets kept; text with no `@` or `<` names no one. */
-export async function blankMarkdown(
+function extractMarkdownProse(
+  markdown: MarkdownParser,
   reply: string,
-  types?: readonly Nodes['type'][]
-): Promise<string> {
-  return (await readMarkdownProse(reply, types)).prose
-}
-
-/** `blankMarkdown`'s text, and where in it link targets and images sit, in order. Those stay in the
- *  text, as their marks still bound the words beside them. */
-export async function readMarkdownProse(
-  reply: string,
-  types: readonly Nodes['type'][] = [...MARKDOWN_CODE, 'blockquote']
-): Promise<{ prose: string; linkData: SourceRange[] }> {
-  if (!/[@<]/.test(reply)) {
-    return { prose: reply, linkData: [] }
-  }
-  const markdown = await loadMarkdownParser()
+  types: readonly Nodes['type'][]
+): { prose: string; linkData: SourceRange[] } {
   const ranges: [number, number][] = []
   const linkData: SourceRange[] = []
   const pending: Nodes[] = [markdown.parse(reply)]
@@ -78,4 +68,41 @@ export async function readMarkdownProse(
     prose: parts.join(''),
     linkData: linkData.toSorted((left, right) => left[0] - right[0])
   }
+}
+
+/** `reply` with its Markdown code (fenced, indented, inline) and block quotes, or other `types`,
+ *  blanked in place, lines and offsets kept; text with no `@` or `<` names no one. */
+export async function blankMarkdown(
+  reply: string,
+  types?: readonly Nodes['type'][]
+): Promise<string> {
+  return (await readMarkdownProse(reply, types)).prose
+}
+
+/** `blankMarkdown`'s text, and where in it link targets and images sit, in order. Those stay in the
+ *  text, as their marks still bound the words beside them. */
+export async function readMarkdownProse(
+  reply: string,
+  types: readonly Nodes['type'][] = [...MARKDOWN_CODE, 'blockquote']
+): Promise<{ prose: string; linkData: SourceRange[] }> {
+  if (!/[@<]/.test(reply)) {
+    return { prose: reply, linkData: [] }
+  }
+  const markdown = await loadMarkdownParser()
+  return extractMarkdownProse(markdown, reply, types)
+}
+
+/** Synchronous twin of `readMarkdownProse` once the GFM parser is loaded; null while warming up. */
+export function readCachedMarkdownProse(
+  reply: string,
+  types: readonly Nodes['type'][] = [...MARKDOWN_CODE, 'blockquote']
+): { prose: string; linkData: SourceRange[] } | null {
+  if (!/[@<]/.test(reply)) {
+    return { prose: reply, linkData: [] }
+  }
+  if (!cachedMarkdownParser) {
+    void loadMarkdownParser().catch(() => {})
+    return null
+  }
+  return extractMarkdownProse(cachedMarkdownParser, reply, types)
 }

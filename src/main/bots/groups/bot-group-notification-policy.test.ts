@@ -4,6 +4,7 @@ import type { MultiAgentNotificationMode } from '#shared/notifications/notificat
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotGroupStore } from './bot-group-store'
 import {
+  botGroupReplyHasActiveMentionHandoff,
   botGroupRoomHasActiveWork,
   effectiveGroupMultiAgentNotificationMode,
   shouldMarkGroupUnreadOnReply,
@@ -21,6 +22,7 @@ function setupGroup(
   options: {
     globalMode?: MultiAgentNotificationMode
     groupMode?: BotGroup['notificationMode']
+    aliceBotMode?: 'inherit' | 'progress' | 'final-completion'
     activeSessions?: ReadonlySet<string>
   } = {}
 ) {
@@ -35,7 +37,13 @@ function setupGroup(
       avatar: null,
       agent: 'claude' as const,
       folderWorkspaceId: 'folder-alice',
-      paused: false
+      paused: false,
+      notifications: {
+        needsPermission: true,
+        taskComplete: true,
+        couldNotFinish: true,
+        ...(options.aliceBotMode ? { multiAgentMode: options.aliceBotMode } : {})
+      }
     },
     {
       id: 'bot-bob',
@@ -44,7 +52,12 @@ function setupGroup(
       avatar: null,
       agent: 'claude' as const,
       folderWorkspaceId: 'folder-bob',
-      paused: false
+      paused: false,
+      notifications: {
+        needsPermission: true,
+        taskComplete: true,
+        couldNotFinish: true
+      }
     }
   ]
   const runtime = {
@@ -93,7 +106,6 @@ function setupGroup(
   store.put(group)
   const groups: BotGroupNotificationCheckContext = {
     store,
-    db: orchestration,
     runtime
   }
   const isSessionWorking = (sessionId: string) => options.activeSessions?.has(sessionId) === true
@@ -225,5 +237,151 @@ describe('bot group notification mode policy and override persistence', () => {
       shouldMarkUnread: true,
       effectiveMode: 'progress'
     })
+  })
+
+  it('includes the replying bot override when group inherits or omits notificationMode', () => {
+    const botFinal = setupGroup({
+      globalMode: 'progress',
+      groupMode: 'inherit',
+      aliceBotMode: 'final-completion',
+      activeSessions: new Set(['bot-group-member-bob'])
+    })
+    expect(
+      shouldMarkGroupUnreadOnReply(botFinal.groups, botFinal.group, undefined, {
+        excludeSessionId: 'bot-group-member-alice',
+        isSessionWorking: botFinal.isSessionWorking
+      })
+    ).toMatchObject({
+      effectiveMode: 'final-completion',
+      shouldMarkUnread: false
+    })
+
+    const botProgress = setupGroup({
+      globalMode: 'final-completion',
+      aliceBotMode: 'progress',
+      activeSessions: new Set(['bot-group-member-bob'])
+    })
+    expect(
+      shouldMarkGroupUnreadOnReply(botProgress.groups, botProgress.group, undefined, {
+        excludeSessionId: 'bot-group-member-alice',
+        isSessionWorking: botProgress.isSessionWorking
+      })
+    ).toMatchObject({
+      effectiveMode: 'progress',
+      shouldMarkUnread: true
+    })
+
+    const groupWins = setupGroup({
+      globalMode: 'progress',
+      groupMode: 'progress',
+      aliceBotMode: 'final-completion',
+      activeSessions: new Set(['bot-group-member-bob'])
+    })
+    expect(
+      shouldMarkGroupUnreadOnReply(groupWins.groups, groupWins.group, undefined, {
+        excludeSessionId: 'bot-group-member-alice',
+        isSessionWorking: groupWins.isSessionWorking
+      })
+    ).toMatchObject({
+      effectiveMode: 'progress',
+      shouldMarkUnread: true
+    })
+  })
+
+  it('does not exclude the replying member active child work when checking room activity', () => {
+    const { groups, group } = setupGroup({ globalMode: 'final-completion' })
+    expect(
+      botGroupRoomHasActiveWork(groups, group, undefined, {
+        excludeSessionId: 'bot-group-member-alice',
+        isSessionWorking: () => false,
+        hasSessionActiveChildWork: (sessionId) => sessionId === 'bot-group-member-alice'
+      })
+    ).toBe(true)
+  })
+
+  it('matches handoff markdown prose semantics for inline code, block quotes, and link targets', () => {
+    const { group } = setupGroup({ globalMode: 'final-completion' })
+    const bots = [
+      { id: 'bot-alice', name: 'Alice', paused: false },
+      { id: 'bot-bob', name: 'Bob', paused: false }
+    ]
+    expect(
+      botGroupReplyHasActiveMentionHandoff(
+        group,
+        undefined,
+        bots,
+        'bot-group-member-alice',
+        '`@Bob check`'
+      )
+    ).toBe(false)
+    expect(
+      botGroupReplyHasActiveMentionHandoff(
+        group,
+        undefined,
+        bots,
+        'bot-group-member-alice',
+        '> @Bob check'
+      )
+    ).toBe(false)
+    expect(
+      botGroupReplyHasActiveMentionHandoff(
+        group,
+        undefined,
+        bots,
+        'bot-group-member-alice',
+        'See [doc](https://example.com/@Bob)'
+      )
+    ).toBe(false)
+    expect(
+      botGroupReplyHasActiveMentionHandoff(
+        group,
+        undefined,
+        bots,
+        'bot-group-member-alice',
+        '@Bob check'
+      )
+    ).toBe(true)
+  })
+
+  it('detects unanswered remote asks even after more than five newer room messages arrive', () => {
+    const { groups, group, store } = setupGroup({ globalMode: 'final-completion' })
+    store.append({
+      id: 'post-remote-old',
+      groupId: group.id,
+      author: { kind: 'owner' },
+      text: 'Ask remote bot',
+      createdAt: 1,
+      turns: [],
+      remoteAsks: [
+        {
+          requestId: 'req-old-1',
+          environmentId: 'env-1',
+          botId: 'remote-bot-1',
+          chatSessionId: '55555555-5555-4555-8555-555555555553',
+          computer: 'Mac Mini',
+          joinedAfter: 0,
+          name: 'RemoteBob',
+          avatar: null,
+          agent: 'claude',
+          state: 'sent'
+        }
+      ]
+    })
+    for (let i = 1; i <= 6; i += 1) {
+      store.append({
+        id: `post-newer-${i}`,
+        groupId: group.id,
+        author: { kind: 'owner' },
+        text: `Follow-up ${i}`,
+        createdAt: 10 + i,
+        turns: []
+      })
+    }
+    expect(
+      botGroupRoomHasActiveWork(groups, group, undefined, {
+        excludeSessionId: 'bot-group-member-alice',
+        isSessionWorking: () => false
+      })
+    ).toBe(true)
   })
 })

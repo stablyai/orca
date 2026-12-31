@@ -230,7 +230,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   botAttentionDeliveryDeps(): ReturnType<RuntimeBots['botAttentionDeliveryDeps']> {
-    return botAttentionRules(this.deps, this.workspaces, () => this.botSessionHooks)
+    return botAttentionRules(this.deps, this.workspaces, this.records, () => this.botSessionHooks)
   }
 
   agentOrchestrationByPaneKey(): Record<string, AgentStatusOrchestrationContext> | undefined {

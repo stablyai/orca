@@ -6,9 +6,10 @@ import type {
   AgentStatusOrchestrationContext,
   AgentStatusState
 } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import type { Bot } from '#shared/bot-types'
 import { botGroupRoom, type BotGroup } from '#shared/bots/groups/bot-group'
-import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
+import { botGroupPendingReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   classifyMultiAgentNotificationEvent,
   createFinalCompletionLedger,
@@ -19,8 +20,6 @@ import {
   type MultiAgentNotificationDecision,
   type MultiAgentNotificationMode
 } from '#shared/notifications/multi-agent-notification-policy'
-
-const FENCED_CODE_BLOCK_RE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/g
 
 const finalCompletionLedger = createFinalCompletionLedger<() => void>()
 
@@ -38,13 +37,24 @@ type MultiAgentAttentionState = {
   runtimeAgentOrchestrationByPaneKey?: Record<string, AgentStatusOrchestrationContext>
 }
 
-type GroupRoomRef = {
+export type GroupRoomRef = {
   group: BotGroup
   threadId: string | undefined
 }
 
-function stripFencedCodeBlocks(text: string): string {
-  return text.replace(FENCED_CODE_BLOCK_RE, (match) => ' '.repeat(match.length))
+type BotMentionCandidate = Pick<Bot, 'id' | 'name' | 'paused'> & Partial<Pick<Bot, 'notifications'>>
+
+type StatusSummarySlice = Pick<
+  AgentSessionStatusSummary,
+  'status' | 'children' | 'backgroundTasks' | 'personSentAt'
+>
+
+export function groupScopeKey(groupRoom: GroupRoomRef): string {
+  return `bot-group:${groupRoom.group.id}:${groupRoom.threadId ?? 'main'}`
+}
+
+export function paneScopeKey(paneKey: string): string {
+  return `pane:${paneKey}`
 }
 
 function readOrchestrationContexts(
@@ -54,8 +64,26 @@ function readOrchestrationContexts(
   return orchestrationContexts ?? state.runtimeAgentOrchestrationByPaneKey
 }
 
-function groupScopeKey(groupRoom: GroupRoomRef): string {
-  return `bot-group:${groupRoom.group.id}:${groupRoom.threadId ?? 'main'}`
+function findReplyingBotOverride(
+  groupRoom: GroupRoomRef | null,
+  bots: readonly BotMentionCandidate[],
+  sessionId: string,
+  matchedBot?: Pick<Bot, 'notifications'> | null
+) {
+  if (matchedBot?.notifications?.multiAgentMode !== undefined) {
+    return matchedBot.notifications.multiAgentMode
+  }
+  if (!groupRoom) {
+    return undefined
+  }
+  const room = groupRoom.threadId
+    ? botGroupRoom(groupRoom.group, groupRoom.threadId)
+    : groupRoom.group
+  const member = room.members.find((candidate) => candidate.sessionId === sessionId)
+  if (!member) {
+    return undefined
+  }
+  return bots.find((bot) => bot.id === member.botId)?.notifications?.multiAgentMode
 }
 
 function hasActiveMentionHandoff(
@@ -71,12 +99,7 @@ function hasActiveMentionHandoff(
   if (!speaker) {
     return false
   }
-  const mentions = botGroupReplyMentions(
-    stripFencedCodeBlocks(lastAssistantMessage),
-    room,
-    bots,
-    speaker.botId
-  )
+  const mentions = botGroupPendingReplyMentions(lastAssistantMessage, room, bots, speaker.botId)
   return mentions.some(({ id }) => bots.some((bot) => bot.id === id && !bot.paused))
 }
 
@@ -84,30 +107,24 @@ function hasActiveSiblingMembers(args: {
   state: MultiAgentAttentionState
   room: BotGroup
   excludeSessionId: string
-  statusSnapshot?: Pick<
-    ReadonlyMap<string, Pick<AgentSessionStatusSummary, 'status' | 'children' | 'backgroundTasks'>>,
-    'get'
-  >
+  statusSnapshot?: Pick<ReadonlyMap<string, StatusSummarySlice>, 'get'>
   now: number
 }): boolean {
   for (const member of args.room.members) {
+    const summary = args.statusSnapshot?.get(member.sessionId)
+    const entry = args.state.agentStatusByPaneKey.get(chatPaneKey(member.sessionId))
+    const freshEntry = entry && isAgentStatusFresh(entry, args.now) ? entry : undefined
+    const hasChild =
+      (summary !== undefined &&
+        hasActiveChildWork(summary.children, undefined, summary.backgroundTasks)) ||
+      (freshEntry !== undefined && hasActiveChildWork(freshEntry.children, freshEntry.subagents))
+    if (hasChild) {
+      return true
+    }
     if (member.sessionId === args.excludeSessionId) {
       continue
     }
-    const summary = args.statusSnapshot?.get(member.sessionId)
-    if (
-      summary &&
-      (summary.status === 'working' ||
-        hasActiveChildWork(summary.children, undefined, summary.backgroundTasks))
-    ) {
-      return true
-    }
-    const entry = args.state.agentStatusByPaneKey.get(chatPaneKey(member.sessionId))
-    if (
-      entry &&
-      isAgentStatusFresh(entry, args.now) &&
-      (entry.state === 'working' || hasActiveChildWork(entry.children, entry.subagents))
-    ) {
+    if (summary?.status === 'working' || freshEntry?.state === 'working') {
       return true
     }
   }
@@ -120,10 +137,7 @@ function hasActiveGroupDiscussionWork(args: {
   sessionId: string
   bots: readonly Pick<Bot, 'id' | 'name' | 'paused'>[]
   lastAssistantMessage?: string
-  statusSnapshot?: Pick<
-    ReadonlyMap<string, Pick<AgentSessionStatusSummary, 'status' | 'children' | 'backgroundTasks'>>,
-    'get'
-  >
+  statusSnapshot?: Pick<ReadonlyMap<string, StatusSummarySlice>, 'get'>
   orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
   now?: number
 }): { hasActiveWork: boolean; hasMentionHandoff: boolean } {
@@ -194,17 +208,15 @@ export function evaluateStructuredMultiAgentAttention(args: {
   paneKey: string
   edgeType: 'prompt' | 'completion'
   agentState: AgentStatusState
+  outcome?: AgentJournalTurnOutcome
   awaitingUser?: boolean
   attentionKey: string
-  bots: readonly Pick<Bot, 'id' | 'name' | 'paused'>[]
+  bots: readonly BotMentionCandidate[]
   matchedBot?: Pick<Bot, 'notifications'> | null
   groupRoom: GroupRoomRef | null
   lastAssistantMessage?: string
-  statusSummary?: Pick<AgentSessionStatusSummary, 'status' | 'children' | 'backgroundTasks'>
-  statusSnapshot?: Pick<
-    ReadonlyMap<string, Pick<AgentSessionStatusSummary, 'status' | 'children' | 'backgroundTasks'>>,
-    'get'
-  >
+  statusSummary?: StatusSummarySlice
+  statusSnapshot?: Pick<ReadonlyMap<string, StatusSummarySlice>, 'get'>
   orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
 }): MultiAgentNotificationDecision {
   const isNeedsUserInput =
@@ -212,24 +224,26 @@ export function evaluateStructuredMultiAgentAttention(args: {
     args.agentState === 'blocked' ||
     args.agentState === 'waiting' ||
     args.awaitingUser === true
+  const isFailure = args.edgeType === 'completion' && args.outcome === 'failure'
   const mode = resolveEffectiveMultiAgentNotificationMode({
     globalMode: args.state.settings?.notifications?.multiAgentNotificationMode,
     groupOverride: args.groupRoom?.group.notificationMode,
-    botOverride: args.groupRoom ? undefined : args.matchedBot?.notifications?.multiAgentMode
+    botOverride: findReplyingBotOverride(args.groupRoom, args.bots, args.sessionId, args.matchedBot)
   })
-  if (isNeedsUserInput || mode === 'progress') {
+  if (isNeedsUserInput || isFailure || mode === 'progress') {
     return resolveMultiAgentNotificationDecision({
       mode,
-      eventKind: isNeedsUserInput ? 'needs-user-input' : 'final-completion',
+      eventKind: classifyMultiAgentNotificationEvent({ isNeedsUserInput, isFailure }),
       hasActiveFollowUpWork: false
     })
   }
   const row = args.state.agentStatusByPaneKey.get(args.paneKey)
-  const scopeKey = args.groupRoom ? groupScopeKey(args.groupRoom) : `pane:${args.paneKey}`
+  const freshRow = row && isAgentStatusFresh(row, Date.now()) ? row : undefined
+  const scopeKey = args.groupRoom ? groupScopeKey(args.groupRoom) : paneScopeKey(args.paneKey)
   let hasActiveFollowUpWork = hasActivePaneSubtasks({
     state: args.state,
     paneKey: args.paneKey,
-    row,
+    row: freshRow,
     statusSummary: args.statusSummary,
     orchestrationContexts: args.orchestrationContexts
   })
@@ -249,6 +263,7 @@ export function evaluateStructuredMultiAgentAttention(args: {
   }
   const eventKind = classifyMultiAgentNotificationEvent({
     isNeedsUserInput: false,
+    isFailure: false,
     isIntermediateSubtaskTurn: !args.groupRoom && hasActiveFollowUpWork,
     isInterAgentReply
   })
@@ -260,42 +275,84 @@ export function evaluateStructuredMultiAgentAttention(args: {
       hasActiveFollowUpWork: true
     })
   }
+  const personSentAt = args.statusSummary?.personSentAt
+  const cycleAlreadySettled =
+    args.groupRoom !== null &&
+    finalCompletionLedger.isCycleSettled(scopeKey, {
+      completionKey: args.attentionKey,
+      personSentAt
+    })
   const decision = resolveMultiAgentNotificationDecision({
     mode,
     eventKind,
     hasActiveFollowUpWork: false,
     completionKey: args.attentionKey,
-    lastAnnouncedCompletionKey: finalCompletionLedger.getLastAnnounced(scopeKey)
+    lastAnnouncedCompletionKey: finalCompletionLedger.getLastAnnounced(scopeKey),
+    cycleAlreadySettled
   })
   if (decision.shouldNotify) {
-    finalCompletionLedger.claimFinalCompletion(scopeKey, args.attentionKey)
+    finalCompletionLedger.claimFinalCompletion(scopeKey, args.attentionKey, {
+      markCycleSettled: args.groupRoom !== null,
+      personSentAt
+    })
   }
   return decision
+}
+
+export function noteMultiAgentActiveWork(scopeKey: string): void {
+  finalCompletionLedger.noteActiveWork(scopeKey)
+}
+
+export function hasDeferredMultiAgentAttention(scopeKey: string): boolean {
+  return finalCompletionLedger.hasDeferred(scopeKey)
+}
+
+export function listDeferredSoloPaneKeys(): string[] {
+  const panes: string[] = []
+  for (const scopeKey of finalCompletionLedger.listDeferredScopes()) {
+    if (scopeKey.startsWith('pane:')) {
+      panes.push(scopeKey.slice('pane:'.length))
+    }
+  }
+  return panes
 }
 
 export function recordDeferredGroupAttention(groupRoom: GroupRoomRef, flush: () => void): void {
   finalCompletionLedger.recordDeferredCompletion(groupScopeKey(groupRoom), flush)
 }
 
-/** If a final sibling finishes quietly (NO_REPLY), flush any real reply held from the same discussion. */
+export function recordDeferredSoloAttention(paneKey: string, flush: () => void): void {
+  finalCompletionLedger.recordDeferredCompletion(paneScopeKey(paneKey), flush)
+}
+
+/** If a final sibling finishes quietly (NO_REPLY / quiet: true) or becomes idle, flush any held reply once settled. */
 export function flushDeferredGroupAttentionIfSettled(args: {
   state: MultiAgentAttentionState
   groupRoom: GroupRoomRef
   sessionId: string
-  bots: readonly Pick<Bot, 'id' | 'name' | 'paused'>[]
+  bots: readonly BotMentionCandidate[]
+  matchedBot?: Pick<Bot, 'notifications'> | null
   attentionKey: string
-  statusSnapshot?: Pick<
-    ReadonlyMap<string, Pick<AgentSessionStatusSummary, 'status' | 'children' | 'backgroundTasks'>>,
-    'get'
-  >
+  personSentAt?: number
+  statusSnapshot?: Pick<ReadonlyMap<string, StatusSummarySlice>, 'get'>
   orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
-}): void {
+}): boolean {
+  const scopeKey = groupScopeKey(args.groupRoom)
+  if (!finalCompletionLedger.hasDeferred(scopeKey)) {
+    return false
+  }
   const mode = resolveEffectiveMultiAgentNotificationMode({
     globalMode: args.state.settings?.notifications?.multiAgentNotificationMode,
-    groupOverride: args.groupRoom.group.notificationMode
+    groupOverride: args.groupRoom.group.notificationMode,
+    botOverride: findReplyingBotOverride(args.groupRoom, args.bots, args.sessionId, args.matchedBot)
   })
   if (mode !== 'final-completion') {
-    return
+    const deferred = finalCompletionLedger.takeDeferredCompletion(scopeKey)
+    if (deferred) {
+      deferred()
+      return true
+    }
+    return false
   }
   const { hasActiveWork } = hasActiveGroupDiscussionWork({
     state: args.state,
@@ -306,23 +363,64 @@ export function flushDeferredGroupAttentionIfSettled(args: {
     orchestrationContexts: args.orchestrationContexts
   })
   if (hasActiveWork) {
-    return
+    return false
   }
-  const scopeKey = groupScopeKey(args.groupRoom)
+  const deferred = finalCompletionLedger.takeDeferredCompletion(scopeKey)
+  if (
+    deferred &&
+    finalCompletionLedger.claimFinalCompletion(scopeKey, args.attentionKey, {
+      markCycleSettled: true,
+      personSentAt: args.personSentAt
+    })
+  ) {
+    deferred()
+    return true
+  }
+  return false
+}
+
+/** Flush a deferred solo completion once its child subtasks and orchestrated workers settle. */
+export function flushDeferredSoloAttentionIfSettled(args: {
+  state: MultiAgentAttentionState
+  paneKey: string
+  attentionKey: string
+  statusSummary?: Pick<AgentSessionStatusSummary, 'children' | 'backgroundTasks'>
+  orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
+}): boolean {
+  const scopeKey = paneScopeKey(args.paneKey)
+  if (!finalCompletionLedger.hasDeferred(scopeKey)) {
+    return false
+  }
+  const row = args.state.agentStatusByPaneKey.get(args.paneKey)
+  const freshRow = row && isAgentStatusFresh(row, Date.now()) ? row : undefined
+  if (
+    hasActivePaneSubtasks({
+      state: args.state,
+      paneKey: args.paneKey,
+      row: freshRow,
+      statusSummary: args.statusSummary,
+      orchestrationContexts: args.orchestrationContexts
+    })
+  ) {
+    return false
+  }
   const deferred = finalCompletionLedger.takeDeferredCompletion(scopeKey)
   if (deferred && finalCompletionLedger.claimFinalCompletion(scopeKey, args.attentionKey)) {
     deferred()
+    return true
   }
+  return false
 }
 
 export function evaluateTerminalMultiAgentAttention(args: {
   state: MultiAgentAttentionState
   paneKey: string | undefined
   turnState: AgentStatusState | undefined
+  completionSource?: 'hook' | 'title' | 'process-exit'
   agentStatus?: Pick<
     AgentStatusEntry,
     'children' | 'subagents' | 'terminalHandle' | 'orchestration'
-  >
+  > | null
   notificationId?: string | null
   orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
 }): MultiAgentNotificationDecision {
@@ -337,14 +435,26 @@ export function evaluateTerminalMultiAgentAttention(args: {
       hasActiveFollowUpWork: false
     })
   }
-  const storedRow = args.paneKey ? args.state.agentStatusByPaneKey.get(args.paneKey) : undefined
-  const hasActiveFollowUpWork = hasActivePaneSubtasks({
-    state: args.state,
-    paneKey: args.paneKey,
-    row: args.agentStatus ?? storedRow,
-    orchestrationContexts: args.orchestrationContexts
-  })
   const scopeKey = `pane:${args.paneKey ?? 'global'}`
+  // A confirmed process-exit ended the agent work in this pane; do not drop its exit alert behind an unretired row.
+  const hasActiveFollowUpWork =
+    args.completionSource === 'process-exit' && args.agentStatus === null
+      ? false
+      : (() => {
+          let row = args.agentStatus ?? undefined
+          if (args.agentStatus === undefined && args.paneKey) {
+            const stored = args.state.agentStatusByPaneKey.get(args.paneKey)
+            if (stored && isAgentStatusFresh(stored, Date.now())) {
+              row = stored
+            }
+          }
+          return hasActivePaneSubtasks({
+            state: args.state,
+            paneKey: args.paneKey,
+            row,
+            orchestrationContexts: args.orchestrationContexts
+          })
+        })()
   if (hasActiveFollowUpWork) {
     finalCompletionLedger.noteActiveWork(scopeKey)
     return resolveMultiAgentNotificationDecision({

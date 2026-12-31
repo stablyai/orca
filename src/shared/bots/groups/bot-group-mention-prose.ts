@@ -1,4 +1,5 @@
 import { INDENTED_CODE } from '../../markdown/markdown-code-span-scanner'
+import { readCachedMarkdownProse } from '../../markdown/blank-markdown'
 import {
   getMarkdownFenceRanges,
   type MarkdownFenceRanges
@@ -167,4 +168,122 @@ export function botGroupMentionDisplayText(text: string): string {
     }
   }
   return shown + text.slice(from)
+}
+
+const BLOCKQUOTE_INTERRUPTER =
+  /^[ \t]*$|^[ ]{0,3}(?:`{3,}|~{3,}|#{1,6}(?:[ \t]|$)|(?:[-*_][ \t]*){3,}$|(?:[-*+]|\d{1,9}[.)])[ \t])/
+const LINK_DEFINITION_LINE = /^[ ]{0,3}\[[^\]\n]+\]:[^\n]*$/gm
+const IMAGE_OR_LINK = /(!)?\[([^\]\n]*)\](?:\(([^)\n]*)\)|\[([^\]\n]*)\])/g
+
+function blankPreservingNewlines(text: string): string {
+  return text
+    .split('\n')
+    .map((line) => ' '.repeat(line.length))
+    .join('\n')
+}
+
+function blankBlockquotes(source: string): string {
+  const lines = source.split('\n')
+  let inBlockquote = false
+  return lines
+    .map((line) => {
+      if (/^[ ]{0,3}>/.test(line)) {
+        inBlockquote = true
+        return ' '.repeat(line.length)
+      }
+      if (inBlockquote) {
+        if (BLOCKQUOTE_INTERRUPTER.test(line)) {
+          inBlockquote = false
+          return line
+        }
+        return ' '.repeat(line.length)
+      }
+      return line
+    })
+    .join('\n')
+}
+
+function blankInlineCodeSpans(source: string): string {
+  let out = ''
+  let cursor = 0
+  while (cursor < source.length) {
+    const tickStart = source.indexOf('`', cursor)
+    if (tickStart === -1) {
+      out += source.slice(cursor)
+      break
+    }
+    let tickEnd = tickStart
+    while (tickEnd < source.length && source[tickEnd] === '`') {
+      tickEnd += 1
+    }
+    const ticks = source.slice(tickStart, tickEnd)
+    let search = tickEnd
+    let closeEnd = -1
+    while (search < source.length) {
+      const next = source.indexOf('`', search)
+      if (next === -1) {
+        break
+      }
+      let nextEnd = next
+      while (nextEnd < source.length && source[nextEnd] === '`') {
+        nextEnd += 1
+      }
+      if (nextEnd - next === ticks.length) {
+        const span = source.slice(tickEnd, next)
+        if (!/\r?\n[ \t]*\r?\n/.test(span)) {
+          closeEnd = nextEnd
+        }
+        break
+      }
+      search = nextEnd
+    }
+    if (closeEnd !== -1) {
+      out +=
+        source.slice(cursor, tickStart) + blankPreservingNewlines(source.slice(tickStart, closeEnd))
+      cursor = closeEnd
+    } else {
+      out += source.slice(cursor, tickEnd)
+      cursor = tickEnd
+    }
+  }
+  return out
+}
+
+function collectFallbackLinkData(prose: string): (readonly [number, number])[] {
+  const ranges: [number, number][] = []
+  for (const match of prose.matchAll(LINK_DEFINITION_LINE)) {
+    ranges.push([match.index, match.index + match[0].length])
+  }
+  for (const match of prose.matchAll(IMAGE_OR_LINK)) {
+    const start = match.index
+    const end = start + match[0].length
+    if (match[1] === '!') {
+      ranges.push([start, end])
+    } else {
+      const labelEnd = start + 1 + match[2].length
+      ranges.push([labelEnd, end])
+    }
+  }
+  return ranges.toSorted((left, right) => left[0] - right[0])
+}
+
+/** Synchronous prose + link-data projection matching `readMarkdownProse` for pending handoff checks. */
+export function readReplyMentionProseSync(reply: string): {
+  prose: string
+  linkData: (readonly [number, number])[]
+} {
+  const cached = readCachedMarkdownProse(reply)
+  if (cached) {
+    return cached
+  }
+  const fences = getMarkdownFenceRanges(reply)
+  let withoutFences = ''
+  let cursor = 0
+  for (const [start, end] of fences) {
+    withoutFences += reply.slice(cursor, start) + blankPreservingNewlines(reply.slice(start, end))
+    cursor = end
+  }
+  withoutFences += reply.slice(cursor)
+  const prose = blankInlineCodeSpans(blankBlockquotes(blankIndentedMentions(withoutFences)))
+  return { prose, linkData: collectFallbackLinkData(prose) }
 }

@@ -12,6 +12,10 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import { isRemoteAskInFlight } from './bot-group-remote'
 import { markGroupUnread } from './bot-group-unread'
 import { shouldMarkGroupUnreadOnReply } from './bot-group-notification-policy'
+import {
+  flushDeferredGroupUnreadIfSettled,
+  recordDeferredGroupUnread
+} from './bot-group-deferred-unread'
 import { quietBotResultText } from '#shared/bot-quiet-result'
 import { exposeUtcTimestamp } from '../../runtime/orchestration/db/utc-timestamp'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
@@ -85,8 +89,28 @@ type WaitingAnswer = { groupId: string; postId: string; requestId: string; row: 
  * looks up only questions without an answer; `arrived` mail may also hold later answers to others.
  * `outdated`: the room holds more than `messages` now. `tried`: mail placed, or left for a retry.
  */
+type PlaceRemoteAnswersContext = Pick<BotGroupRuntime, 'ownsDatabase' | 'db' | 'store'> &
+  Partial<Pick<BotGroupRuntime, 'deferredUnread'>> & {
+    runtime: Parameters<typeof markGroupUnread>[0] & {
+      parts: {
+        orchestration: { getOrchestrationDb: () => BotGroupRuntime['db'] }
+        bots?: {
+          records?: {
+            list?: () => readonly {
+              id: string
+              notifications?: { multiAgentMode?: 'inherit' | 'progress' | 'final-completion' }
+            }[]
+          }
+        }
+        window?: {
+          windowOwnership?: { isFrozenForQuit: () => boolean } | null
+        }
+      }
+    }
+  }
+
 export function placeRemoteAnswers(
-  groups: BotGroupRuntime,
+  groups: PlaceRemoteAnswersContext,
   messages: readonly BotGroupMessage[],
   arrived = false
 ): { outdated: boolean; tried: ReadonlySet<string> } {
@@ -117,8 +141,13 @@ export function placeRemoteAnswers(
       })
       outdated ||= placed.changed
       // The read mark saved with it keeps an answer from being news twice.
-      if (placed.news && answer.row.read === 0) {
-        noteAnswerNews(groups, answer)
+      if (answer.row.read === 0) {
+        if (placed.news) {
+          noteAnswerNews(groups, answer)
+        } else if (placed.changed) {
+          const threadId = groups.store.message(answer.postId)?.threadId
+          flushDeferredGroupUnreadIfSettled(groups, answer.groupId, threadId)
+        }
       }
     } catch (error) {
       console.warn('[bot-groups] could not place a remote member answer', error)
@@ -133,7 +162,7 @@ function receivedAt(row: MessageRow): number {
 }
 
 /** No turn ends here for a member on another computer, so its mail raises the group's row. */
-function noteAnswerNews(groups: BotGroupRuntime, answer: WaitingAnswer): void {
+function noteAnswerNews(groups: PlaceRemoteAnswersContext, answer: WaitingAnswer): void {
   const at = receivedAt(answer.row)
   if (Date.now() - at > NEWS_MAX_AGE_MS) {
     return
@@ -141,8 +170,15 @@ function noteAnswerNews(groups: BotGroupRuntime, answer: WaitingAnswer): void {
   const group = groups.store.get(answer.groupId)
   const threadId = groups.store.message(answer.postId)?.threadId
   if (!shouldMarkGroupUnreadOnReply(groups, group, threadId).shouldMarkUnread) {
+    recordDeferredGroupUnread(groups, {
+      groupId: group.id,
+      threadId,
+      folderWorkspaceId: group.folderWorkspaceId,
+      at
+    })
     return
   }
+  groups.deferredUnread?.clearRoom(group.id, threadId)
   void markGroupUnread(groups.runtime, group.folderWorkspaceId, at).catch((error: unknown) =>
     console.warn('[bot-groups] could not mark a room unread', error)
   )
@@ -154,7 +190,7 @@ type Placed = { changed: boolean; news?: boolean }
  *  does; any other is a line of its own at the bottom. An answer replaces a notice, never the
  *  reverse. Not `changed` when the post stays as it was. */
 function placeAnswer(
-  { store }: BotGroupRuntime,
+  { store }: Pick<BotGroupRuntime, 'store'>,
   { postId, requestId, row }: WaitingAnswer
 ): Placed {
   const post = store.message(postId)

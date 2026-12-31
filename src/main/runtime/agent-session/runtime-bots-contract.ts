@@ -87,6 +87,7 @@ export type RuntimeBots = {
       groupRoom: BotGroupRoomOfSession | null
       lastAssistantMessage?: string
     }) => boolean
+    onMultiAgentSessionIdle?: (sessionId: string) => void
     isBotHome: (workspaceId: string) => boolean
     isOwnerSession: (sessionId: string) => boolean
     repliesInSlack: (id: string) => boolean

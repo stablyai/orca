@@ -132,6 +132,20 @@ export function loadedBotGroupMemberBotId(
     : undefined
 }
 
+/** Loaded bot-group runtime keyed by `RuntimeKey` (`host.key`), without touching `host.service`. */
+export function loadedBotGroupsForRuntime(
+  runtime: RuntimeKey,
+  memberSessionId?: string
+): BotGroupRuntime | null {
+  try {
+    const groups = botGroupRuntimes.get(runtime)
+    return memberSessionId && !groups?.store.memberOf(memberSessionId) ? null : (groups ?? null)
+  } catch (error) {
+    console.warn('[bot-groups] could not read room storage', error)
+    return null
+  }
+}
+
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
  *  else the room's reply bot, else its first member. */
 export function groupHomeMemberBot(

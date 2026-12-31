@@ -20,6 +20,7 @@ import {
 import { OrchestrationError } from '../../runtime/orchestration/orchestration-error'
 import { botGroupRoomMailAddress } from '../../../shared/bots/groups/bot-group-room-mail'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { flushDeferredGroupUnreadIfSettled } from './bot-group-deferred-unread'
 import { remoteQuestionSummary } from './bot-group-remote-question'
 import { isRemoteServerUnreachable } from '../../runtime/orchestration/federation/remote-owned/remote-server-unreachable'
 import { parseRelayedWslHostEnvironmentId } from '../../../shared/remote-runtime/relay/relayed-wsl-host-id'
@@ -289,6 +290,9 @@ async function settleAsk(
           : ask
       )
     })
+    if (outcome.state === 'failed' || outcome.state === 'unknown') {
+      flushDeferredGroupUnreadIfSettled(groups, current.groupId, current.threadId)
+    }
   })
 }
 

@@ -192,21 +192,119 @@ describe('resolveMultiAgentNotificationDecision', () => {
 })
 
 describe('active child work, active orchestrated workers, and final completion ledger', () => {
-  it('detects active live child work, subagents, and background tasks', () => {
+  it('detects active live agent/workflow child work and subagents while ignoring non-blocking background commands and monitors', () => {
     expect(hasActiveChildWork(undefined, undefined, undefined)).toBe(false)
     expect(
       hasActiveChildWork(
-        [{ membership: 'settled', state: 'done' }],
+        [{ kind: 'agent', membership: 'settled', state: 'done' }],
         [{ state: 'idle' }],
-        [{ state: 'done' }]
+        [{ kind: 'agent', state: 'done' }]
+      )
+    ).toBe(false)
+    // Live agent and workflow child work block final-completion.
+    expect(
+      hasActiveChildWork(
+        [{ kind: 'agent', membership: 'live', state: 'working' }],
+        undefined,
+        undefined
+      )
+    ).toBe(true)
+    expect(
+      hasActiveChildWork(
+        [{ kind: 'workflow', membership: 'live', state: 'monitoring' }],
+        undefined,
+        undefined
+      )
+    ).toBe(true)
+    expect(hasActiveChildWork(undefined, [{ state: 'working' }], undefined)).toBe(true)
+    expect(hasActiveChildWork(undefined, undefined, [{ kind: 'agent', state: 'working' }])).toBe(
+      true
+    )
+    expect(hasActiveChildWork(undefined, undefined, [{ kind: 'workflow' }])).toBe(true)
+    // Background shell commands (e.g., dev server) and monitors are non-blocking and must not suppress completions (#98724 r1).
+    expect(
+      hasActiveChildWork(
+        [{ kind: 'command', membership: 'live', state: 'monitoring' }],
+        undefined,
+        undefined
       )
     ).toBe(false)
     expect(
-      hasActiveChildWork([{ membership: 'live', state: 'working' }], undefined, undefined)
+      hasActiveChildWork(
+        [{ kind: 'monitor', membership: 'live', state: 'monitoring' }],
+        undefined,
+        undefined
+      )
+    ).toBe(false)
+    expect(
+      hasActiveChildWork(undefined, undefined, [
+        { kind: 'command', state: 'monitoring' },
+        { kind: 'monitor', state: 'monitoring' },
+        { kind: 'unknown' }
+      ])
+    ).toBe(false)
+  })
+
+  it('never suppresses failure completions in final-completion mode', () => {
+    const decision = resolveMultiAgentNotificationDecision({
+      mode: 'final-completion',
+      eventKind: classifyMultiAgentNotificationEvent({
+        isNeedsUserInput: false,
+        isFailure: true,
+        isIntermediateSubtaskTurn: true
+      }),
+      hasActiveFollowUpWork: true
+    })
+    expect(decision).toEqual({
+      shouldNotify: true,
+      shouldMarkUnread: true,
+      reason: 'turn-failure'
+    })
+  })
+
+  it('deduplicates a settled group discussion cycle across different members and resets on new active work or newer personSentAt', () => {
+    const ledger = createFinalCompletionLedger<string>()
+    expect(
+      ledger.claimFinalCompletion('bot-group:1:main', 'turn-alice-1', {
+        markCycleSettled: true,
+        personSentAt: 100
+      })
     ).toBe(true)
-    expect(hasActiveChildWork(undefined, [{ state: 'working' }], undefined)).toBe(true)
-    expect(hasActiveChildWork(undefined, undefined, [{ state: 'monitoring' }])).toBe(true)
-    expect(hasActiveChildWork(undefined, undefined, [{}])).toBe(true)
+    // Second sibling finishing in the same settled cycle is deduplicated even with a distinct turn key.
+    expect(
+      ledger.isCycleSettled('bot-group:1:main', {
+        completionKey: 'turn-bob-1',
+        personSentAt: 100
+      })
+    ).toBe(true)
+    expect(
+      ledger.claimFinalCompletion('bot-group:1:main', 'turn-bob-1', {
+        markCycleSettled: true,
+        personSentAt: 100
+      })
+    ).toBe(false)
+
+    // New user prompt (newer personSentAt) opens a fresh cycle even if status working was missed.
+    expect(
+      ledger.isCycleSettled('bot-group:1:main', {
+        completionKey: 'turn-bob-2',
+        personSentAt: 200
+      })
+    ).toBe(false)
+    expect(
+      ledger.claimFinalCompletion('bot-group:1:main', 'turn-bob-2', {
+        markCycleSettled: true,
+        personSentAt: 200
+      })
+    ).toBe(true)
+
+    // Observing active work also resets the settled cycle.
+    ledger.noteActiveWork('bot-group:1:main')
+    expect(
+      ledger.claimFinalCompletion('bot-group:1:main', 'turn-alice-3', {
+        markCycleSettled: true
+      })
+    ).toBe(true)
   })
 
   it('detects unsettled non-restored orchestrated workers belonging to a coordinator', () => {

@@ -8,13 +8,18 @@ import {
   type BotGroupMessage
 } from '#shared/bots/groups/bot-group'
 import { isQuietBotResult } from '#shared/bot-quiet-result'
-import { botWorkAllowed, botWorkAttempt } from '../../runtime/construction/bot-work-allowed'
+import {
+  botWorkAllowed,
+  botWorkAttempt,
+  pendingBotWorkResume
+} from '../../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
-import { isHostShuttingDown } from '../../host/host-shutdown-state'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { botGroupAnsweredOperation } from '#shared/bots/groups/bot-group-turn-operations'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { requireStructuredHost } from '../chats/bot-chat-session'
+import { finalizeRecoveredGroupReplyUnread } from './bot-group-deferred-unread'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
 import {
   isGroupStorageBusy,
@@ -38,15 +43,94 @@ function current(groups: BotGroupRuntime): boolean {
   return !isHostShuttingDown() && (owners.get(groups)?.() ?? true)
 }
 
-export type ReplyTurnSettled = (
+type ReplyTurnSettled = (
   groups: BotGroupRuntime,
   settled: {
     groupId: string
     threadId: string | undefined
     endedAt: number
     wokenCount: number
+    hasReply: boolean
   }
 ) => void
+
+export type ReplyTurnCallbacks = {
+  onSettled?: ReplyTurnSettled
+  onRecovery?: (groups: BotGroupRuntime, intent: BotGroupReplyIntent) => void
+  onFinalized?: () => void
+}
+
+function runReplySettlement(
+  runtime: OrcaRuntimeService,
+  groups: BotGroupRuntime,
+  intent: BotGroupReplyIntent,
+  callbacks: ReplyTurnCallbacks | undefined
+): Promise<void> {
+  let finalized = false
+  let stopShutdown: (() => void) | undefined
+  const finish = (): void => {
+    if (!finalized) {
+      finalized = true
+      stopShutdown?.()
+      callbacks?.onFinalized?.()
+    }
+  }
+  stopShutdown = onHostShutdown(finish)
+  const settle = async (retry: boolean): Promise<void> => {
+    let deferredForQuitVeto = false
+    const allowed = botWorkAllowed(runtime, () => settle(true))
+    const isCurrent = botWorkAttempt(
+      () => current(groups) && groups.ownsDatabase(),
+      () => {
+        if (allowed()) {
+          return true
+        }
+        if (!isHostShuttingDown() && pendingBotWorkResume(runtime)) {
+          deferredForQuitVeto = true
+        }
+        return false
+      }
+    )
+    if (!isCurrent()) {
+      if (!deferredForQuitVeto) {
+        finish()
+      }
+      return
+    }
+    try {
+      if (
+        retry &&
+        groups.db.botGroups.records.readBotGroupRecord(intent.groupId) === 'unreadable'
+      ) {
+        finish()
+        return
+      }
+      const { wokenCount, hasReply } = await settleReply(groups, intent, retry, isCurrent)
+      if (isCurrent()) {
+        groups.store.deleteReplyIntent(intent.reply)
+        callbacks?.onSettled?.(groups, {
+          groupId: intent.groupId,
+          threadId: intent.threadId,
+          endedAt: intent.endedAt,
+          wokenCount,
+          hasReply
+        })
+        finish()
+      } else if (!deferredForQuitVeto) {
+        finish()
+      }
+    } catch (error) {
+      callbacks?.onRecovery?.(groups, intent)
+      finish()
+      const owner = owners.get(groups)
+      if (owner) {
+        void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
+      }
+      throw error
+    }
+  }
+  return settle(false)
+}
 
 /** A member's turn `turnId` ended: its end is saved where the room then stands, once `placed` says
  *  which post it answers. */
@@ -56,9 +140,10 @@ export async function noteBotGroupMemberReply(
   turnId: string,
   verified?: ReplyOwnerVerified,
   placed?: Promise<void>,
-  onSettled?: ReplyTurnSettled
+  callbacks?: ReplyTurnCallbacks
 ): Promise<void> {
   if (!isBotGroupMemberSession(sessionId)) {
+    callbacks?.onFinalized?.()
     return
   }
   const groups = runtimeBotGroups(runtime)
@@ -72,44 +157,17 @@ export async function noteBotGroupMemberReply(
   try {
     intent = await reserveLiveReply(groups, sessionId, turnId, verified)
     if (!intent) {
+      callbacks?.onFinalized?.()
       return
     }
     await placed
+  } catch (error) {
+    callbacks?.onFinalized?.()
+    throw error
   } finally {
     waiting.delete(turn)
   }
-  const settle = async (retry: boolean): Promise<void> => {
-    const allowed = botWorkAllowed(runtime, () => settle(true))
-    const isCurrent = botWorkAttempt(() => current(groups) && groups.ownsDatabase(), allowed)
-    if (!isCurrent()) {
-      return
-    }
-    try {
-      if (
-        retry &&
-        groups.db.botGroups.records.readBotGroupRecord(intent.groupId) === 'unreadable'
-      ) {
-        return
-      }
-      const wokenCount = await settleReply(groups, intent, retry, isCurrent)
-      if (isCurrent()) {
-        groups.store.deleteReplyIntent(intent.reply)
-        onSettled?.(groups, {
-          groupId: intent.groupId,
-          threadId: intent.threadId,
-          endedAt: intent.endedAt,
-          wokenCount
-        })
-      }
-    } catch (error) {
-      const owner = owners.get(groups)
-      if (owner) {
-        void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
-      }
-      throw error
-    }
-  }
-  return settle(false)
+  return runReplySettlement(runtime, groups, intent, callbacks)
 }
 
 export async function resumeBotGroupReplies(
@@ -182,9 +240,10 @@ async function drainReplies(groups: BotGroupRuntime): Promise<boolean> {
       }
       try {
         const isCurrent = botWorkAttempt(() => current(groups))
-        await settleReply(groups, candidate, true, isCurrent)
+        const settled = await settleReply(groups, candidate, true, isCurrent)
         if (isCurrent()) {
           groups.store.deleteReplyIntent(candidate.reply)
+          finalizeRecoveredGroupReplyUnread(groups, candidate, settled)
         }
       } catch (error) {
         failed = true
@@ -195,11 +254,21 @@ async function drainReplies(groups: BotGroupRuntime): Promise<boolean> {
   return failed
 }
 
+type SavedEndResult = {
+  hasReply: boolean
+  handOff?: () => Promise<number>
+}
+
 /** In the room's queue, so a post being sent and this end each see the other whole. */
-async function settleReply(...end: Parameters<typeof saveEnd>): Promise<number> {
+async function settleReply(
+  ...end: Parameters<typeof saveEnd>
+): Promise<{ wokenCount: number; hasReply: boolean }> {
   const [groups, { groupId }] = end
-  const handOff = await runKeyedSerializedOperation(groups.queues, groupId, () => saveEnd(...end))
-  return (await handOff?.()) ?? 0
+  const saved = await runKeyedSerializedOperation(groups.queues, groupId, () => saveEnd(...end))
+  if (!saved) {
+    return { wokenCount: 0, hasReply: false }
+  }
+  return { wokenCount: (await saved.handOff?.()) ?? 0, hasReply: saved.hasReply }
 }
 
 async function saveEnd(
@@ -207,7 +276,7 @@ async function saveEnd(
   intent: BotGroupReplyIntent,
   restoring: boolean,
   isCurrent: () => boolean
-): Promise<(() => Promise<number>) | undefined> {
+): Promise<SavedEndResult | undefined> {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const owner = restoring ? groups.store.memberOf(sessionId) : null
   if (restoring && (owner?.group.id !== groupId || owner.threadId !== threadId)) {
@@ -249,7 +318,8 @@ async function saveEnd(
   const takesOver = botGroupRoomTakesOver(groups, { groupId, threadId })
   const operationId = ended ? botGroupAnsweredOperation(snapshot, ended.itemId, takesOver) : null
   if (ended && !operationId) {
-    return postWokenGroupReply(groups, intent, snapshot, ended, isCurrent)
+    const handOff = await postWokenGroupReply(groups, intent, snapshot, ended, isCurrent)
+    return handOff ? { hasReply: true, handOff } : undefined
   }
   // Found by its operation, however far back in the room its post is.
   const message = operationId ? groups.store.operationMessage(operationId) : null
@@ -315,7 +385,11 @@ async function saveEnd(
     groups.changed(groupId)
   }
   const holder = saved
-  return finished && holder
-    ? () => handOffGroupMentions(groups, holder, turn, finished, isCurrent)
-    : undefined
+  if (finished && holder) {
+    return {
+      hasReply: true,
+      handOff: () => handOffGroupMentions(groups, holder, turn, finished, isCurrent)
+    }
+  }
+  return ended.outcome === 'failure' && holder ? { hasReply: true } : undefined
 }

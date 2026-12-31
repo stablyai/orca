@@ -1,18 +1,32 @@
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentStatusOrchestrationContext } from '#shared/agent-status/contracts/agent-status-types'
 import { botGroupRoom, type BotGroup } from '#shared/bots/groups/bot-group'
-import { botGroupReplyMentions } from '#shared/bots/groups/bot-group-mentions'
+import { botGroupPendingReplyMentions } from '#shared/bots/groups/bot-group-mentions'
 import {
   hasActiveChildWork,
+  hasActiveOrchestratedWorkersForParent,
   resolveEffectiveMultiAgentNotificationMode,
   resolveMultiAgentNotificationDecision,
   type MultiAgentNotificationDecision,
-  type MultiAgentNotificationMode
+  type MultiAgentNotificationMode,
+  type MultiAgentNotificationModeOverride
 } from '#shared/notifications/multi-agent-notification-policy'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotGroupStore } from './bot-group-store'
 
 type NotificationSettingsReader = {
   parts?: {
+    bots?: {
+      agentOrchestrationByPaneKey?: () =>
+        | Record<string, AgentStatusOrchestrationContext>
+        | undefined
+      records?: {
+        list?: () => readonly {
+          id: string
+          notifications?: { multiAgentMode?: MultiAgentNotificationModeOverride }
+        }[]
+      }
+    }
     host?: {
       requireStore?: () => {
         getSettings?: () => {
@@ -24,26 +38,47 @@ type NotificationSettingsReader = {
 }
 
 export type BotGroupNotificationCheckContext = {
-  store: Pick<BotGroupStore, 'pending' | 'roomMessages'>
-  db?: Pick<OrchestrationDb, 'db' | 'isClosed'>
+  store: Pick<BotGroupStore, 'pending' | 'roomMessages'> &
+    Partial<Pick<BotGroupStore, 'hasUnansweredRemoteAsks'>>
   runtime: NotificationSettingsReader
 }
 
-type BotGroupReplyNotificationCheckOptions = {
+export type BotGroupReplyNotificationCheckOptions = {
   excludeSessionId?: string
+  replyingBotId?: string
+  replyingBotOverride?: MultiAgentNotificationModeOverride
   wokenCount?: number
   isSessionWorking?: (sessionId: string) => boolean
+  hasSessionActiveChildWork?: (sessionId: string) => boolean
+  orchestrationContexts?: Readonly<Record<string, AgentStatusOrchestrationContext>>
 }
 
-const FENCED_CODE_BLOCK_RE = /```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)/g
-
-function stripFencedCodeBlocks(text: string): string {
-  return text.replace(FENCED_CODE_BLOCK_RE, (match) => ' '.repeat(match.length))
+export function readReplyingBotNotificationMode(
+  runtime: NotificationSettingsReader,
+  group: BotGroup | null | undefined,
+  threadId: string | undefined,
+  options: { replyingBotId?: string; sessionId?: string }
+): MultiAgentNotificationModeOverride | undefined {
+  let botId = options.replyingBotId
+  if (!botId && group && options.sessionId) {
+    const room = threadId ? botGroupRoom(group, threadId) : group
+    botId = room.members.find((member) => member.sessionId === options.sessionId)?.botId
+  }
+  if (!botId) {
+    return undefined
+  }
+  try {
+    return runtime.parts?.bots?.records?.list?.().find((bot) => bot.id === botId)?.notifications
+      ?.multiAgentMode
+  } catch {
+    return undefined
+  }
 }
 
 export function effectiveGroupMultiAgentNotificationMode(
   runtime: NotificationSettingsReader,
-  group: Pick<BotGroup, 'notificationMode'> | null | undefined
+  group: Pick<BotGroup, 'notificationMode'> | null | undefined,
+  replyingBotOverride?: MultiAgentNotificationModeOverride
 ): MultiAgentNotificationMode {
   let globalMode: unknown
   try {
@@ -54,55 +89,34 @@ export function effectiveGroupMultiAgentNotificationMode(
   }
   return resolveEffectiveMultiAgentNotificationMode({
     globalMode,
-    groupOverride: group?.notificationMode
+    groupOverride: group?.notificationMode,
+    botOverride: replyingBotOverride
   })
 }
 
-function isHostSessionWorking(sessionId: string): boolean {
+function isHostSessionLeadWorking(sessionId: string): boolean {
+  const summary = getStructuredAgentSessionHost()?.readStatusSummary(sessionId)
+  return summary?.status === 'working'
+}
+
+function isHostSessionChildWorkActive(sessionId: string): boolean {
   const summary = getStructuredAgentSessionHost()?.readStatusSummary(sessionId)
   if (!summary) {
     return false
   }
-  return (
-    summary.status === 'working' ||
-    hasActiveChildWork(summary.children, undefined, summary.backgroundTasks)
-  )
-}
-
-function hasActiveGroupWorkerDispatches(
-  db: Pick<OrchestrationDb, 'db' | 'isClosed'> | undefined,
-  groupId: string,
-  threadId: string | undefined
-): boolean {
-  if (!db || db.isClosed) {
-    return false
-  }
-  try {
-    const row = db.db
-      .prepare(
-        `SELECT 1 FROM bot_group_worker_operations w
-           JOIN dispatch_contexts d ON d.id = w.dispatch_id
-           JOIN bot_group_operations o ON o.operation_id = w.operation_id
-           JOIN bot_group_messages m ON m.id = o.message_id
-          WHERE m.group_id = ?
-            AND coalesce(json_extract(m.record, '$.threadId'), '') = ?
-            AND d.status IN ('pending', 'dispatched')
-          LIMIT 1`
-      )
-      .get(groupId, threadId ?? '')
-    return row !== undefined
-  } catch {
-    return false
-  }
+  return hasActiveChildWork(summary.children, undefined, summary.backgroundTasks)
 }
 
 function hasUnansweredRemoteAsks(
-  store: Pick<BotGroupStore, 'roomMessages'>,
+  store: BotGroupNotificationCheckContext['store'],
   groupId: string,
   threadId: string | undefined
 ): boolean {
   try {
-    const recent = store.roomMessages(groupId, threadId, 5)
+    if (store.hasUnansweredRemoteAsks) {
+      return store.hasUnansweredRemoteAsks(groupId, threadId)
+    }
+    const recent = store.roomMessages(groupId, threadId, 40)
     return recent.some((message) =>
       message.remoteAsks?.some(
         (ask) =>
@@ -138,18 +152,25 @@ export function botGroupRoomHasActiveWork(
     return true
   }
   const room = threadId ? botGroupRoom(group, threadId) : group
-  const checkWorking = options.isSessionWorking ?? isHostSessionWorking
-  if (
-    room.members.some(
-      (member) => member.sessionId !== options.excludeSessionId && checkWorking(member.sessionId)
-    )
-  ) {
-    return true
+  const checkLeadWorking = options.isSessionWorking ?? isHostSessionLeadWorking
+  const checkChildWork = options.hasSessionActiveChildWork ?? isHostSessionChildWorkActive
+  // Exclude only the replying member's ended lead turn; its own active child subtasks still block.
+  for (const member of room.members) {
+    if (checkChildWork(member.sessionId)) {
+      return true
+    }
+    if (member.sessionId !== options.excludeSessionId && checkLeadWorking(member.sessionId)) {
+      return true
+    }
   }
   if (hasUnansweredRemoteAsks(groups.store, group.id, threadId)) {
     return true
   }
-  return hasActiveGroupWorkerDispatches(groups.db, group.id, threadId)
+  const contexts =
+    options.orchestrationContexts ?? groups.runtime.parts?.bots?.agentOrchestrationByPaneKey?.()
+  return hasActiveOrchestratedWorkersForParent(contexts, {
+    paneKeys: room.members.map((member) => chatPaneKey(member.sessionId))
+  })
 }
 
 export function shouldMarkGroupUnreadOnReply(
@@ -163,7 +184,13 @@ export function shouldMarkGroupUnreadOnReply(
   shouldMarkUnread: boolean
   decision: MultiAgentNotificationDecision
 } {
-  const effectiveMode = effectiveGroupMultiAgentNotificationMode(groups.runtime, group)
+  const botOverride =
+    options.replyingBotOverride ??
+    readReplyingBotNotificationMode(groups.runtime, group, threadId, {
+      replyingBotId: options.replyingBotId,
+      sessionId: options.excludeSessionId
+    })
+  const effectiveMode = effectiveGroupMultiAgentNotificationMode(groups.runtime, group, botOverride)
   if (effectiveMode === 'progress') {
     const decision = resolveMultiAgentNotificationDecision({
       mode: effectiveMode,
@@ -191,7 +218,7 @@ export function shouldMarkGroupUnreadOnReply(
   }
 }
 
-/** Synchronous heuristic for imminent @Name handoffs before handOffGroupMentions commits. */
+/** Synchronous check for imminent @Name handoffs using the same markdown prose rules as `handOffGroupMentions`. */
 export function botGroupReplyHasActiveMentionHandoff(
   group: BotGroup,
   threadId: string | undefined,
@@ -207,11 +234,6 @@ export function botGroupReplyHasActiveMentionHandoff(
   if (!speaker) {
     return false
   }
-  const mentions = botGroupReplyMentions(
-    stripFencedCodeBlocks(replyText),
-    room,
-    bots,
-    speaker.botId
-  )
+  const mentions = botGroupPendingReplyMentions(replyText, room, bots, speaker.botId)
   return mentions.some(({ id }) => bots.some((bot) => bot.id === id && !bot.paused))
 }

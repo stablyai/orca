@@ -207,3 +207,28 @@ it('keeps a recovered mention replayable if ownership ends while the room queue 
   expect(store.pendingReplyIntents(0)).toEqual([])
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))
 })
+
+it('keeps onFinalized open until a quit-veto retry finishes settlement', async () => {
+  const { groups, append } = room()
+  await resumeBotGroupReplies(groups, () => true)
+  append('veto-turn')
+  journal.mockResolvedValueOnce({ snapshot: snapshot('veto-turn', 'success', say('Done.')) })
+  const onSettled = vi.fn()
+  const onFinalized = vi.fn()
+
+  markHostQuitPending()
+  onTestFinished(clearHostQuitPending)
+  await noteBotGroupMemberReply(groups.runtime, SESSION, 'veto-turn', undefined, undefined, {
+    onSettled,
+    onFinalized
+  })
+  // While the quit veto is pending, onFinalized must NOT run so view tracking stays alive.
+  expect(onSettled).not.toHaveBeenCalled()
+  expect(onFinalized).not.toHaveBeenCalled()
+
+  clearHostQuitPending()
+  await vi.waitFor(() => {
+    expect(onSettled).toHaveBeenCalledTimes(1)
+    expect(onFinalized).toHaveBeenCalledTimes(1)
+  })
+})

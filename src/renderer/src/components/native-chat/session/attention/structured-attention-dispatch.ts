@@ -27,26 +27,22 @@ import { useAppStore } from '@/store'
 import { chatNotificationRequests } from '#shared/notifications/thread-snooze'
 import { noteWorktreeAgentActivity } from '@/store/slices/worktrees/session/worktree-agent-activity'
 import { readBots } from '@/lib/bot-catalog'
-import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { readStructuredChatTabName } from '@/runtime/native-chat/naming/structured-chat-tab-name'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { isOwnBotHome } from '../../../../../../shared/bots/chats/bot-home-of'
-import { findBotGroupRoomOfSession, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
-  evaluateStructuredMultiAgentAttention,
-  flushDeferredGroupAttentionIfSettled,
-  recordDeferredGroupAttention
-} from '@/attention/multi-agent-attention-gate'
+  deliverOrHoldStructuredMultiAgentAttention,
+  findGroupRoomForSession,
+  flushQuietStructuredCompletionDeferredAttention
+} from './structured-attention-multi-agent'
 import { isBotAttentionSilenced } from '../../../../../../shared/bot-notifications'
 import { isQuietBotResult, quietBotResultText } from '../../../../../../shared/bot-quiet-result'
 import { agentSessionPendingQuestionFields } from '../../../../../../shared/notifications/agent-turn-notification-fields'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { isSnoozedFinish } from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
-import {
-  canonicalOrchestrationForRow,
-  selectVisibleAgentOrchestration
-} from '@/runtime/agent-orchestration/visible-agent-orchestration'
+import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { isCoordinatorOnlyChatNews } from '../../../../../../shared/orchestration/workers/dispatched-worker-attention'
 import {
   botSpawnedChatNews,
@@ -243,64 +239,19 @@ function deliverAdmittedStructuredAttention(args: {
   })
 }
 
-function findGroupRoomForSession(sessionId: string) {
-  return isBotGroupMemberSession(sessionId)
-    ? findBotGroupRoomOfSession(readBotGroups(), sessionId)
-    : null
-}
-
-function deliverOrHoldForMultiAgentMode(args: {
-  state: ReturnType<typeof useAppStore.getState>
-  sessionId: string
-  paneKey: string
-  edge: AgentSessionAttentionEdge
-  agentState: NonNullable<ReturnType<typeof agentSessionAttentionNews>>['agentState']
-  attentionKey: string
-  bots: ReturnType<typeof readBots>
-  matchedBot: ReturnType<typeof findBotByWorkspace>
-  groupRoom: ReturnType<typeof findGroupRoomForSession>
-  lastAssistantMessage: string | undefined
-  statusSummary: AgentSessionStatusSummary | undefined
-  statusSnapshot:
-    | ReturnType<ReturnType<typeof getStructuredAgentSessionStatusFeed>['getSnapshot']>
-    | undefined
-  deliver: () => void
-}): void {
-  const multiAgentDecision = evaluateStructuredMultiAgentAttention({
-    state: args.state,
-    sessionId: args.sessionId,
-    paneKey: args.paneKey,
-    edgeType: args.edge.type,
-    agentState: args.agentState,
-    awaitingUser: args.edge.type === 'completion' ? args.edge.completion.awaitingUser : undefined,
-    attentionKey: args.attentionKey,
-    bots: args.bots,
-    matchedBot: args.matchedBot,
-    groupRoom: args.groupRoom,
-    lastAssistantMessage: args.lastAssistantMessage,
-    statusSummary: args.statusSummary,
-    statusSnapshot: args.statusSnapshot,
-    orchestrationContexts: selectVisibleAgentOrchestration(args.state)
-  })
-  if (!multiAgentDecision.shouldNotify && !multiAgentDecision.shouldMarkUnread) {
-    if (args.groupRoom && multiAgentDecision.reason !== 'duplicate-final-completion') {
-      recordDeferredGroupAttention(args.groupRoom, args.deliver)
-    }
-    return
-  }
-  args.deliver()
-}
-
 function dispatchStructuredAttention(
   tab: StructuredTab,
   edge: AgentSessionAttentionEdge,
   subscriptionTarget: RuntimeClientTarget | undefined,
   readFrontiers?: () => StructuredPromptReads,
-  options?: { standIn?: boolean }
+  options?: { standIn?: boolean; bypassMultiAgentGate?: boolean }
 ): void {
   // Host outcomes outrank stale row state; absent outcomes from older hosts remain unknown and quiet.
   const news = agentSessionAttentionNews(edge)
   if (!news) {
+    if (edge.type === 'completion' && edge.completion.sessionId === tab.entityId) {
+      flushQuietStructuredCompletionDeferredAttention(edge.completion, subscriptionTarget)
+    }
     return
   }
   const sessionId = edge.type === 'prompt' ? edge.prompt.sessionId : edge.completion.sessionId
@@ -354,17 +305,7 @@ function dispatchStructuredAttention(
     rawLastAssistantMessage &&
     isQuietBotResult(rawLastAssistantMessage)
   ) {
-    if (groupRoom) {
-      flushDeferredGroupAttentionIfSettled({
-        state,
-        groupRoom,
-        sessionId,
-        bots,
-        attentionKey,
-        statusSnapshot,
-        orchestrationContexts: selectVisibleAgentOrchestration(state)
-      })
-    }
+    flushQuietStructuredCompletionDeferredAttention(edge.completion, subscriptionTarget)
     return
   }
   const decision = resolveAgentAttention(
@@ -424,12 +365,40 @@ function dispatchStructuredAttention(
   ) {
     return
   }
-  deliverOrHoldForMultiAgentMode({
+  const deliverImmediate = () =>
+    deliverAdmittedStructuredAttention({
+      state,
+      tab,
+      edge,
+      news,
+      origin,
+      attentionKey,
+      sessionId,
+      paneKey,
+      botHome,
+      tabLabel,
+      isBotSession,
+      alertsWhileViewed,
+      rawLastAssistantMessage,
+      row,
+      statusSummary,
+      thread,
+      surface,
+      decision,
+      subscriptionTarget,
+      readPrompt
+    })
+  if (options?.bypassMultiAgentGate) {
+    deliverImmediate()
+    return
+  }
+  deliverOrHoldStructuredMultiAgentAttention({
     state,
     sessionId,
     paneKey,
     edge,
     agentState: news.agentState,
+    outcome: news.outcome,
     attentionKey,
     bots,
     matchedBot,
@@ -437,28 +406,12 @@ function dispatchStructuredAttention(
     lastAssistantMessage: rawLastAssistantMessage,
     statusSummary,
     statusSnapshot,
-    deliver: () =>
-      deliverAdmittedStructuredAttention({
-        state,
-        tab,
-        edge,
-        news,
-        origin,
-        attentionKey,
-        sessionId,
-        paneKey,
-        botHome,
-        tabLabel,
-        isBotSession,
-        alertsWhileViewed,
-        rawLastAssistantMessage,
-        row,
-        statusSummary,
-        thread,
-        surface,
-        decision,
-        subscriptionTarget,
-        readPrompt
+    deliverImmediate,
+    // Recompute live admission, viewed state, and workspaceIsActive at deferred flush time.
+    deliverDeferredFresh: () =>
+      dispatchStructuredAttention(tab, edge, subscriptionTarget, readFrontiers, {
+        ...options,
+        bypassMultiAgentGate: true
       })
   })
 }

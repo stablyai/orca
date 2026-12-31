@@ -3,6 +3,7 @@ import {
   isRestoredLineage,
   type AgentStatusOrchestrationContext
 } from '../agent-status/contracts/agent-status-types'
+import { isAgentChildWork } from '../agent-status/child-work/agent-status-child-work-liveness'
 import type { AgentChildWorkView } from '../agent-status/child-work/agent-status-child-work-view'
 import type { AgentSubagentSnapshot } from '../agent-status/contracts/agent-status-subagent-snapshot'
 import type { AgentSessionBackgroundTask } from '../agent-session/background-tasks/agent-session-background-task-wire'
@@ -57,17 +58,22 @@ export function resolveEffectiveMultiAgentNotificationMode(options: {
 
 type MultiAgentNotificationEventKind =
   | 'needs-user-input'
+  | 'failure'
   | 'intermediate-subtask-turn'
   | 'inter-agent-reply'
   | 'final-completion'
 
 export function classifyMultiAgentNotificationEvent(input: {
   isNeedsUserInput: boolean
+  isFailure?: boolean
   isIntermediateSubtaskTurn?: boolean
   isInterAgentReply?: boolean
 }): MultiAgentNotificationEventKind {
   if (input.isNeedsUserInput) {
     return 'needs-user-input'
+  }
+  if (input.isFailure) {
+    return 'failure'
   }
   if (input.isIntermediateSubtaskTurn) {
     return 'intermediate-subtask-turn'
@@ -84,11 +90,13 @@ type MultiAgentNotificationDecisionInput = {
   hasActiveFollowUpWork: boolean
   completionKey?: string
   lastAnnouncedCompletionKey?: string | null
+  cycleAlreadySettled?: boolean
 }
 
 type MultiAgentNotificationDecisionReason =
   | 'progress-mode'
   | 'needs-user-input'
+  | 'turn-failure'
   | 'suppressed-active-work'
   | 'suppressed-intermediate-turn'
   | 'duplicate-final-completion'
@@ -107,6 +115,9 @@ export function resolveMultiAgentNotificationDecision(
   if (input.eventKind === 'needs-user-input') {
     return { shouldNotify: true, shouldMarkUnread: true, reason: 'needs-user-input' }
   }
+  if (input.eventKind === 'failure') {
+    return { shouldNotify: true, shouldMarkUnread: true, reason: 'turn-failure' }
+  }
   if (input.mode === 'progress') {
     return { shouldNotify: true, shouldMarkUnread: true, reason: 'progress-mode' }
   }
@@ -121,8 +132,8 @@ export function resolveMultiAgentNotificationDecision(
     }
   }
   if (
-    input.completionKey !== undefined &&
-    input.lastAnnouncedCompletionKey === input.completionKey
+    input.cycleAlreadySettled === true ||
+    (input.completionKey !== undefined && input.lastAnnouncedCompletionKey === input.completionKey)
   ) {
     return {
       shouldNotify: false,
@@ -135,13 +146,33 @@ export function resolveMultiAgentNotificationDecision(
 
 const ACTIVE_CHILD_STATES = new Set(['working', 'monitoring', 'waiting', 'blocked'])
 
+function isAgentBackgroundTaskKind(kind: AgentSessionBackgroundTask['kind'] | undefined): boolean {
+  return kind === 'agent' || kind === 'workflow'
+}
+
 export function hasActiveChildWork(
-  children: readonly Pick<AgentChildWorkView, 'membership' | 'state'>[] | undefined,
+  children:
+    | readonly (Pick<AgentChildWorkView, 'membership' | 'state'> &
+        Partial<Pick<AgentChildWorkView, 'kind' | 'operation'>>)[]
+    | undefined,
   subagents: readonly Pick<AgentSubagentSnapshot, 'state'>[] | undefined,
-  backgroundTasks?: readonly Pick<AgentSessionBackgroundTask, 'state'>[] | undefined
+  backgroundTasks?:
+    | readonly (Pick<AgentSessionBackgroundTask, 'state'> &
+        Partial<Pick<AgentSessionBackgroundTask, 'kind'>>)[]
+    | undefined
 ): boolean {
   if (
-    children?.some((child) => child.membership === 'live' && ACTIVE_CHILD_STATES.has(child.state))
+    children?.some(
+      (child) =>
+        child.membership === 'live' &&
+        ACTIVE_CHILD_STATES.has(child.state) &&
+        (child.kind === undefined ||
+          isAgentChildWork({
+            kind: child.kind,
+            state: child.state,
+            operation: child.operation
+          }))
+    )
   ) {
     return true
   }
@@ -149,7 +180,11 @@ export function hasActiveChildWork(
     return true
   }
   return Boolean(
-    backgroundTasks?.some((task) => task.state === undefined || ACTIVE_CHILD_STATES.has(task.state))
+    backgroundTasks?.some(
+      (task) =>
+        isAgentBackgroundTaskKind(task.kind) &&
+        (task.state === undefined || ACTIVE_CHILD_STATES.has(task.state))
+    )
   )
 }
 
@@ -192,15 +227,35 @@ export function hasActiveOrchestratedWorkersForParent(
 
 type FinalCompletionScopeState<TDeferred> = {
   lastAnnouncedCompletionKey: string | null
+  cycleSettled: boolean
+  settledPersonSentAt: number | undefined
   deferred: TDeferred | undefined
+}
+
+type FinalCompletionCycleCheckOptions = {
+  completionKey?: string
+  personSentAt?: number
+}
+
+type FinalCompletionClaimOptions = {
+  markCycleSettled?: boolean
+  personSentAt?: number
 }
 
 type FinalCompletionLedger<TDeferred = unknown> = {
   noteActiveWork: (scopeKey: string) => void
+  hasDeferred: (scopeKey: string) => boolean
+  hasAnyDeferred: () => boolean
+  listDeferredScopes: () => readonly string[]
   recordDeferredCompletion: (scopeKey: string, deferred: TDeferred) => void
   takeDeferredCompletion: (scopeKey: string) => TDeferred | undefined
   getLastAnnounced: (scopeKey: string) => string | null
-  claimFinalCompletion: (scopeKey: string, completionKey: string) => boolean
+  isCycleSettled: (scopeKey: string, options?: FinalCompletionCycleCheckOptions) => boolean
+  claimFinalCompletion: (
+    scopeKey: string,
+    completionKey: string,
+    options?: FinalCompletionClaimOptions
+  ) => boolean
   clearScope: (scopeKey: string) => void
   clear: () => void
 }
@@ -214,16 +269,72 @@ export function createFinalCompletionLedger<
   const ensureScope = (scopeKey: string): FinalCompletionScopeState<TDeferred> => {
     let entry = scopes.get(scopeKey)
     if (!entry) {
-      entry = { lastAnnouncedCompletionKey: null, deferred: undefined }
+      entry = {
+        lastAnnouncedCompletionKey: null,
+        cycleSettled: false,
+        settledPersonSentAt: undefined,
+        deferred: undefined
+      }
       scopes.set(scopeKey, entry)
     }
     return entry
+  }
+
+  const checkCycleSettled = (
+    entry: FinalCompletionScopeState<TDeferred> | undefined,
+    options?: FinalCompletionCycleCheckOptions
+  ): boolean => {
+    if (!entry) {
+      return false
+    }
+    if (
+      options?.completionKey !== undefined &&
+      entry.lastAnnouncedCompletionKey === options.completionKey
+    ) {
+      return true
+    }
+    if (!entry.cycleSettled) {
+      return false
+    }
+    if (
+      options?.personSentAt !== undefined &&
+      entry.settledPersonSentAt !== undefined &&
+      options.personSentAt > entry.settledPersonSentAt
+    ) {
+      entry.cycleSettled = false
+      entry.lastAnnouncedCompletionKey = null
+      entry.settledPersonSentAt = undefined
+      return false
+    }
+    return true
   }
 
   return {
     noteActiveWork(scopeKey) {
       const entry = ensureScope(scopeKey)
       entry.lastAnnouncedCompletionKey = null
+      entry.cycleSettled = false
+      entry.settledPersonSentAt = undefined
+    },
+    hasDeferred(scopeKey) {
+      return scopes.get(scopeKey)?.deferred !== undefined
+    },
+    hasAnyDeferred() {
+      for (const entry of scopes.values()) {
+        if (entry.deferred !== undefined) {
+          return true
+        }
+      }
+      return false
+    },
+    listDeferredScopes() {
+      const result: string[] = []
+      for (const [scopeKey, entry] of scopes.entries()) {
+        if (entry.deferred !== undefined) {
+          result.push(scopeKey)
+        }
+      }
+      return result
     },
     recordDeferredCompletion(scopeKey, deferred) {
       const entry = ensureScope(scopeKey)
@@ -241,12 +352,23 @@ export function createFinalCompletionLedger<
     getLastAnnounced(scopeKey) {
       return scopes.get(scopeKey)?.lastAnnouncedCompletionKey ?? null
     },
-    claimFinalCompletion(scopeKey, completionKey) {
+    isCycleSettled(scopeKey, options) {
+      return checkCycleSettled(scopes.get(scopeKey), options)
+    },
+    claimFinalCompletion(scopeKey, completionKey, options) {
       const entry = ensureScope(scopeKey)
-      if (entry.lastAnnouncedCompletionKey === completionKey) {
+      if (
+        entry.lastAnnouncedCompletionKey === completionKey ||
+        (options?.markCycleSettled &&
+          checkCycleSettled(entry, { completionKey, personSentAt: options.personSentAt }))
+      ) {
         return false
       }
       entry.lastAnnouncedCompletionKey = completionKey
+      if (options?.markCycleSettled) {
+        entry.cycleSettled = true
+        entry.settledPersonSentAt = options.personSentAt
+      }
       entry.deferred = undefined
       return true
     },

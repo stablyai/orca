@@ -27,11 +27,6 @@ import type {
   NotificationDispatchRequest,
   NotificationSettings
 } from '#shared/notifications/notification-settings-types'
-import {
-  hasActiveChildWork,
-  resolveEffectiveMultiAgentNotificationMode,
-  resolveMultiAgentNotificationDecision
-} from '#shared/notifications/multi-agent-notification-policy'
 import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
 import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -50,6 +45,10 @@ import { isQuietBotResult } from '#shared/bot-quiet-result'
 import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { agentSessionPendingQuestionFields } from '#shared/notifications/agent-turn-notification-fields'
 import { createStructuredQuestionAttention } from './structured-agent-session-question-attention'
+import {
+  createMobileMultiAgentAttentionGate,
+  type PendingMobileCompletion
+} from './structured-agent-session-mobile-multi-agent'
 
 type StructuredAttentionWorkspaceLabels = { repoLabel?: string; worktreeLabel?: string }
 
@@ -83,6 +82,8 @@ type StructuredAttentionMobileDeliveryDeps = {
     groupRoom: BotGroupRoomOfSession | null
     lastAssistantMessage?: string
   }) => boolean
+  /** Notified when a group session transitions idle with no active child work. */
+  onMultiAgentSessionIdle?: (sessionId: string) => void
   /** O(1) check for whether a workspace is a bot's home, so quiet bot markers never push to phones. */
   isBotHome?: (workspaceId: string) => boolean
   /** Whether the session's work belongs to this host's owner; absent treats every session as the owner's. */
@@ -202,58 +203,113 @@ function chatThreadNotification(
   }
 }
 
-function shouldSuppressMobileMultiAgentCompletion(args: {
-  deps: StructuredAttentionMobileDeliveryDeps
-  settings: NotificationSettings | undefined
-  edge: AgentSessionAttentionEdge
-  news: NonNullable<ReturnType<typeof agentSessionAttentionNews>>
-  summary: AgentSessionStatusSummary | undefined
-  questionId: string | undefined
-  scope: AgentSessionExecutionLocation
-  sessionId: string
-  groupRoom: BotGroupRoomOfSession | null
-  lastAssistantMessage: string | undefined
-}): boolean {
-  const isNeedsUserInput =
-    Boolean(args.questionId) ||
-    args.edge.type === 'prompt' ||
-    args.news.agentState === 'blocked' ||
-    (args.edge.type === 'completion' && args.edge.completion.awaitingUser === true)
-  if (isNeedsUserInput) {
-    return false
-  }
-  const effectiveMode = resolveEffectiveMultiAgentNotificationMode({
-    globalMode: args.settings?.multiAgentNotificationMode,
-    groupOverride: args.groupRoom?.group.notificationMode,
-    botOverride: args.groupRoom
-      ? undefined
-      : args.deps.readBotNotificationMode?.(args.scope.workspaceId)
-  })
-  if (effectiveMode === 'progress') {
-    return false
-  }
-  const hasActiveWork =
-    hasActiveChildWork(args.summary?.children, undefined, args.summary?.backgroundTasks) ||
-    args.deps.hasActiveMultiAgentWork?.({
-      sessionId: args.sessionId,
-      scope: args.scope,
-      groupRoom: args.groupRoom,
-      lastAssistantMessage: args.lastAssistantMessage
-    }) === true
-  return !resolveMultiAgentNotificationDecision({
-    mode: effectiveMode,
-    eventKind: hasActiveWork
-      ? args.groupRoom
-        ? 'inter-agent-reply'
-        : 'intermediate-subtask-turn'
-      : 'final-completion',
-    hasActiveFollowUpWork: hasActiveWork
-  }).shouldNotify
-}
-
 export function createStructuredAttentionMobileDelivery(
   deps: StructuredAttentionMobileDeliveryDeps
 ): StructuredAttentionMobileDelivery {
+  const dispatchPending = (pending: PendingMobileCompletion, questionId?: string): void => {
+    const {
+      edge,
+      news,
+      summary,
+      scope,
+      sessionId,
+      paneKey,
+      groupRoom,
+      isBotSession,
+      lastAssistantMessage
+    } = pending
+    const settings = deps.readNotificationSettings()!
+    const attentionKey = questionId
+      ? agentSessionQuestionAttentionKey(scope, sessionId, questionId)
+      : agentSessionAttentionKey(edge)
+    const request: NotificationDispatchRequest = {
+      source: 'agent-task-complete',
+      surface: 'agent-session',
+      worktreeId: scope.workspaceId,
+      ...readLabels(deps, scope),
+      agentState: news.agentState,
+      ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
+      ...(edge.type === 'completion' && edge.completion.failure
+        ? { agentFailure: edge.completion.failure }
+        : {}),
+      ...(summary ? { agentType: summary.agent } : {}),
+      ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
+      ...(!questionId && news.agentState === 'blocked'
+        ? agentSessionPendingQuestionFields(summary)
+        : {}),
+      ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
+      ...(isBotSession ? { agentBotSession: true as const } : {})
+    }
+    const { title, body } = questionId
+      ? { title: 'Orca', body: 'An agent needs your attention. Open Orca to view.' }
+      : buildNotificationOptions(
+          notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
+            ? { ...request, agentRepliesInSlack: true }
+            : request,
+          getRuntimeDesktopSurface().translateNotification
+        )
+    // Apply the desktop fan-out preferences to phone delivery too.
+    const desktopAllowed = isNotificationSourceEnabled(
+      settings,
+      'agent-task-complete',
+      news.agentState
+    )
+    const origin = questionId ? undefined : structuredAttentionOrigin(edge)
+    const event: MobileNotificationDispatchEvent = {
+      type: 'notification',
+      emittedAt: (deps.now ?? Date.now)(),
+      source: 'agent-task-complete',
+      ...(!desktopAllowed ? { desktopAllowed: false } : {}),
+      title,
+      body,
+      ...tapDestination(groupRoom, scope, paneKey),
+      notificationId: attentionKey,
+      attentionKey,
+      ...(origin ? { structuredOrigin: origin } : {}),
+      agentState: news.agentState
+    }
+    deps.dispatch(
+      event,
+      questionId && edge.type === 'prompt'
+        ? (retryScope) =>
+            delivery.deliver(
+              { type: 'prompt', prompt: { ...edge.prompt, scope: retryScope } },
+              undefined,
+              questionId
+            )
+        : undefined
+    )
+  }
+
+  const canStillDispatch = (pending: PendingMobileCompletion): boolean => {
+    const readOrchestration = () => deps.readOrchestration(pending.paneKey)
+    if (
+      deps.isFinishSnoozed?.(
+        pending.paneKey,
+        chatThreadNotification(pending.edge, pending.summary, pending.news, readOrchestration)
+      )
+    ) {
+      return false
+    }
+    const roomWorkspaceId =
+      pending.groupRoom && folderWorkspaceKey(pending.groupRoom.group.folderWorkspaceId)
+    return !(
+      deps.isMuted(pending.scope, pending.news) ||
+      (roomWorkspaceId &&
+        deps.isMuted({ ...pending.scope, workspaceId: roomWorkspaceId }, pending.news))
+    )
+  }
+
+  const multiAgentGate = createMobileMultiAgentAttentionGate({
+    readNotificationSettings: deps.readNotificationSettings,
+    readBotGroupRoom: deps.readBotGroupRoom,
+    readBotNotificationMode: deps.readBotNotificationMode,
+    hasActiveMultiAgentWork: deps.hasActiveMultiAgentWork,
+    onMultiAgentSessionIdle: deps.onMultiAgentSessionIdle,
+    canStillDispatch,
+    dispatchPayload: (pending) => dispatchPending(pending)
+  })
+
   const delivery = {
     deliver: (
       edge: AgentSessionAttentionEdge,
@@ -262,6 +318,9 @@ export function createStructuredAttentionMobileDelivery(
     ): void => {
       const news = agentSessionAttentionNews(edge)
       if (!news) {
+        if (edge.type === 'completion') {
+          multiAgentGate.onQuietCompletion(edge, summary)
+        }
         return
       }
       const { scope, sessionId } = edge.type === 'prompt' ? edge.prompt : edge.completion
@@ -305,6 +364,7 @@ export function createStructuredAttentionMobileDelivery(
         lastAssistantMessage &&
         isQuietBotResult(lastAssistantMessage)
       ) {
+        multiAgentGate.onQuietCompletion(edge, summary)
         return
       }
       if (
@@ -318,92 +378,43 @@ export function createStructuredAttentionMobileDelivery(
         return
       }
       const settings = deps.readNotificationSettings()!
-      if (
-        shouldSuppressMobileMultiAgentCompletion({
-          deps,
-          settings,
-          edge,
-          news,
-          summary,
-          questionId,
-          scope,
-          sessionId,
-          groupRoom,
-          lastAssistantMessage
-        })
-      ) {
+      const pending: PendingMobileCompletion = {
+        edge,
+        news,
+        summary,
+        scope,
+        sessionId,
+        paneKey,
+        groupRoom,
+        isBotSession,
+        lastAssistantMessage
+      }
+      if (multiAgentGate.admit(pending, settings, questionId) !== 'deliver') {
         return
       }
-      const attentionKey = questionId
-        ? agentSessionQuestionAttentionKey(scope, sessionId, questionId)
-        : agentSessionAttentionKey(edge)
-      const request: NotificationDispatchRequest = {
-        source: 'agent-task-complete',
-        surface: 'agent-session',
-        worktreeId: scope.workspaceId,
-        ...readLabels(deps, scope),
-        agentState: news.agentState,
-        ...(news.outcome ? { agentTurnOutcome: news.outcome } : {}),
-        ...(edge.type === 'completion' && edge.completion.failure
-          ? { agentFailure: edge.completion.failure }
-          : {}),
-        ...(summary ? { agentType: summary.agent } : {}),
-        ...(summary?.latestPrompt ? { agentPrompt: summary.latestPrompt } : {}),
-        ...(!questionId && news.agentState === 'blocked'
-          ? agentSessionPendingQuestionFields(summary)
-          : {}),
-        ...(lastAssistantMessage ? { agentLastAssistantMessage: lastAssistantMessage } : {}),
-        ...(isBotSession ? { agentBotSession: true as const } : {})
-      }
-      const { title, body } = questionId
-        ? { title: 'Orca', body: 'An agent needs your attention. Open Orca to view.' }
-        : buildNotificationOptions(
-            notificationNeedsSlackReplyCheck(request) && deps.repliesInSlack?.(sessionId)
-              ? { ...request, agentRepliesInSlack: true }
-              : request,
-            getRuntimeDesktopSurface().translateNotification
-          )
-      // Apply the desktop fan-out preferences to phone delivery too.
-      const desktopAllowed = isNotificationSourceEnabled(
-        settings,
-        'agent-task-complete',
-        news.agentState
-      )
-      const origin = questionId ? undefined : structuredAttentionOrigin(edge)
-      const event: MobileNotificationDispatchEvent = {
-        type: 'notification',
-        emittedAt: (deps.now ?? Date.now)(),
-        source: 'agent-task-complete',
-        ...(!desktopAllowed ? { desktopAllowed: false } : {}),
-        title,
-        body,
-        ...tapDestination(groupRoom, scope, paneKey),
-        notificationId: attentionKey,
-        attentionKey,
-        ...(origin ? { structuredOrigin: origin } : {}),
-        agentState: news.agentState
-      }
-      deps.dispatch(
-        event,
-        questionId && edge.type === 'prompt'
-          ? (scope) =>
-              delivery.deliver(
-                { type: 'prompt', prompt: { ...edge.prompt, scope } },
-                undefined,
-                questionId
-              )
-          : undefined
-      )
+      dispatchPending(pending, questionId)
     },
     reconcile: deps.reconcile
   }
+  const questionAttention = createStructuredQuestionAttention({
+    deliver: delivery.deliver,
+    reconcile: (scope, sessionId, questionId) =>
+      deps.reconcileQuestion?.(scope, sessionId, questionId),
+    now: deps.now ?? Date.now
+  })
   return {
     ...delivery,
-    ...createStructuredQuestionAttention({
-      deliver: delivery.deliver,
-      reconcile: (scope, sessionId, questionId) =>
-        deps.reconcileQuestion?.(scope, sessionId, questionId),
-      now: deps.now ?? Date.now
-    })
+    observeStatus: (summary, scope, options) => {
+      questionAttention.observeStatus(summary, scope, options)
+      multiAgentGate.observeStatus(summary, scope, options)
+    },
+    forget: (sessionId) => {
+      questionAttention.forget(sessionId)
+      multiAgentGate.forget(sessionId)
+    },
+    clear: () => {
+      questionAttention.clear()
+      multiAgentGate.clear()
+    }
   }
 }
