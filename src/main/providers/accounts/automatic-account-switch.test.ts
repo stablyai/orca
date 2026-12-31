@@ -384,6 +384,9 @@ it.each([
     const rateLimits = new RateLimitService()
     try {
       const restarted = scenario.startsWith('restarted')
+      if (restarted) {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+      }
       const ids =
         scenario === 'late'
           ? [...'abcdefghijkl']
