@@ -23,7 +23,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileCopyResult } from '../../platform/clipboard/use-mobile-copy-feedback'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from '../../session/mobile-session-styles'
-import type { DiffComment } from '../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import type {
   DiffCommentActions,
   DiffSyntaxState,
