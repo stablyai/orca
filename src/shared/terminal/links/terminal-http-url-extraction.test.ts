@@ -33,6 +33,7 @@ const CASES: [line: string, url: string][] = [
   ['[C言語](https://ja.wikipedia.org/wiki/C言語)', 'https://ja.wikipedia.org/wiki/C言語'],
   ['<https://ja.wikipedia.org/wiki/C言語>を参照', 'https://ja.wikipedia.org/wiki/C言語'],
   ['"url": "https://ja.wikipedia.org/wiki/C言語"', 'https://ja.wikipedia.org/wiki/C言語'],
+  ['"https://ja.wikipedia.org/wiki/C言語."', 'https://ja.wikipedia.org/wiki/C言語'],
   ['[C](https://ja.wikipedia.org/wiki/C言語 "t")', 'https://ja.wikipedia.org/wiki/C言語'],
   [
     String.raw`{\"url\":\"https://ja.wikipedia.org/wiki/C言語\"}`,
@@ -56,6 +57,12 @@ describe('terminal http url parentheses', () => {
     ['snake__https://example.com/a__', []]
   ])('reads underscores around a url as emphasis, not as a word, in %s', (line, urls) => {
     expect(extractTerminalHttpLinks(line).map((link) => link.url)).toEqual(urls)
+  })
+
+  it('replaces the dropped web-links addon link of an emphasized url that ends in an Arabic mark', () => {
+    expect(extractTerminalHttpLinks('_https://a.com/foo،_')).toEqual([
+      { url: 'https://a.com/foo', startIndex: 1, endIndex: 18, addonLinkDropped: true }
+    ])
   })
 
   it('drops a URL that continues past the limit', () => {

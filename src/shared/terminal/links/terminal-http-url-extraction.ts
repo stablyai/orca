@@ -1,5 +1,6 @@
 import { TERMINAL_HTTP_URL_MAX_LENGTH } from './terminal-http-link-limits'
 import {
+  findProseUrlEnd,
   HTTP_URL_EXCLUDED_CHARS,
   IPV6_HTTP_HOST_SOURCE,
   isArabicSentenceMark,
@@ -69,20 +70,19 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
     ) {
       continue
     }
-    // Why trim before the split: xterm's web-links addon also judges the prose cut without that punctuation.
+    const addonEndIndex = trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
     const text = lineText.slice(
       startIndex,
-      trimUnderscoreEmphasisCloser(
-        lineText,
-        startIndex,
-        trimHttpUrlTrailingPunctuation(lineText, startIndex, rawEndIndex)
-      )
+      trimUnderscoreEmphasisCloser(lineText, startIndex, addonEndIndex)
     )
     // Why test first: only non-ASCII text can hold CJK prose, and splitting is the slower check.
     const proseCut = /[^ -~]/.test(text) ? splitAtProseUrlTerminators(text) : [text]
-    const pieces = isDelimitedHttpUrl(lineText, startIndex, startIndex + text.length)
-      ? [text]
-      : proseCut
+    const pieces = isDelimitedHttpUrl(lineText, startIndex, rawEndIndex) ? [text] : proseCut
+    // Why the second check: the addon's link keeps an emphasis closer, and the guard judges the link with it.
+    const addonLinkDropped =
+      proseCut.length > 1 ||
+      (startIndex + text.length < addonEndIndex &&
+        findProseUrlEnd(lineText.slice(startIndex, addonEndIndex)) !== -1)
     let pieceEnd = startIndex
     for (const piece of pieces) {
       const pieceStart = pieceEnd
@@ -93,7 +93,7 @@ function* iterateTerminalHttpUrlCandidates(lineText: string): Generator<ParsedTe
           url: lineText.slice(pieceStart, endIndex),
           startIndex: pieceStart,
           endIndex,
-          addonLinkDropped: proseCut.length > 1
+          addonLinkDropped
         }
       }
     }
