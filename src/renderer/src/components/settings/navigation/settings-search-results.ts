@@ -91,6 +91,11 @@ export function buildSettingsSearchResults(
     getSettingsSectionSearchEntries(section).forEach((entry, index) => {
       const shown = resultByTitle.get(entry.title)
       if (shown) {
+        // Why: a same-titled row with its own destination (terminal vs app "Dark theme") stays a
+        // separate candidate; ranking keeps the better-scoring one under the shared key.
+        if (!shown.isPane && entry.targetSectionId && entry.targetSectionId !== shown.targetId) {
+          results.push({ ...shown, entry, targetId: entry.targetSectionId })
+        }
         const base = (mergedByTitle.get(entry.title) ?? shown).entry
         const { description, keywords = [] } = entry
         mergedByTitle.set(entry.title, {
