@@ -34,7 +34,10 @@ import {
   missedBeyondGrace,
   SCHEDULER_TICK_MS
 } from './dispatch-refusal'
-import { describeExistingWorkspaceIndexLockRefusal } from './existing-workspace-index-lock'
+import {
+  describeIndexLockRefusal,
+  existingWorkspaceLockPlace
+} from './existing-workspace-index-lock'
 import {
   automationRunFailure,
   type AutomationRunFailure
@@ -205,9 +208,11 @@ export async function requestAutomationDispatch(
   })
 
   // Checked before the precheck: a one-shot precheck would not pass again on the retry.
-  const lockRefusal = refusalLosesRun(ctx.store, automation, run)
-    ? null
-    : await describeExistingWorkspaceIndexLockRefusal(ctx.store, automation, resolveCurrentTarget())
+  const lockPlace = existingWorkspaceLockPlace(ctx.store, automation, target)
+  const lockRefusal =
+    lockPlace && !refusalLosesRun(ctx.store, automation, run)
+      ? await describeIndexLockRefusal(lockPlace)
+      : null
 
   run = readRun()
   if (run.status !== 'dispatching') {

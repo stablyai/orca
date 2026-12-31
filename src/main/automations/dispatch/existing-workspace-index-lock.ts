@@ -35,11 +35,12 @@ async function indexLockPersists({
   return pathExists(lockPath)
 }
 
-export async function describeExistingWorkspaceIndexLockRefusal(
+/** Where an existing workspace on this computer keeps its lock; null when the check does not apply. */
+export function existingWorkspaceLockPlace(
   store: Store,
   automation: Automation,
   target: AutomationRunTargetResult
-): Promise<AutomationRunFailure | null> {
+): AutomationRunPlace | null {
   if (
     automation.workspaceMode !== 'existing' ||
     !target.ok ||
@@ -48,9 +49,12 @@ export async function describeExistingWorkspaceIndexLockRefusal(
   ) {
     return null
   }
-  const [place] = automationRunPlaces(store, automation, target)
-  const locked =
-    place !== undefined &&
-    (await withTimeout(indexLockPersists(place), INDEX_LOCK_CHECK_LIMIT_MS, false))
+  return automationRunPlaces(store, automation, target)[0] ?? null
+}
+
+export async function describeIndexLockRefusal(
+  place: AutomationRunPlace
+): Promise<AutomationRunFailure | null> {
+  const locked = await withTimeout(indexLockPersists(place), INDEX_LOCK_CHECK_LIMIT_MS, false)
   return locked ? automationRunFailure('gitIndexLocked') : null
 }
