@@ -2,7 +2,7 @@ import { BrowserError } from '../../../browser/browser-error'
 import { BrowserClientAutomationMethod } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import type { AgentOwnTabs, AgentTab } from './agent-own-tabs'
-import { assertRefsFromPage, handsOutRefs } from './agent-ref-page'
+import { assertRefsFromPage, handsOutRefs, UNKNOWN_REFS_PAGE } from './agent-ref-page'
 
 type TabTarget = { page?: string; worktree?: string }
 type TabRow = Record<string, unknown>
@@ -69,7 +69,7 @@ export async function runInAgentTab(tabs: AgentOwnTabs, call: AgentTabCall): Pro
     const answered = isPlainRecord(result) ? text(result.browserPageId) : undefined
     const tab = await own.named(answered ?? target.page)
     tabs.use(agent, tab)
-    own.noteRefs(result, tab)
+    own.noteRefs(result, tab.page)
   }
   return result
 }
@@ -102,13 +102,15 @@ class OwnTab {
   async run(params: Record<string, unknown>): Promise<unknown> {
     const tab = (await this.find()) ?? (await this.adoptCurrent())
     if (!tab) {
-      return this.call.invoke(this.call.params)
+      const result = await this.call.invoke(this.call.params)
+      this.noteRefs(result, UNKNOWN_REFS_PAGE)
+      return result
     }
     assertRefsFromPage(params, this.tabs.of(this.agent).refsPage, tab.page)
     const result = await this.reportingClose(tab, () =>
       this.call.invoke({ ...params, page: tab.page })
     )
-    this.noteRefs(result, tab)
+    this.noteRefs(result, tab.page)
     return result
   }
 
@@ -151,9 +153,9 @@ class OwnTab {
     }
   }
 
-  noteRefs(result: unknown, tab: AgentTab): void {
+  noteRefs(result: unknown, page: string): void {
     if (handsOutRefs(result)) {
-      this.tabs.of(this.agent).refsPage = tab.page
+      this.tabs.of(this.agent).refsPage = page
     }
   }
 
@@ -230,6 +232,18 @@ function noteOpened(
   if (page) {
     tabs.noteOpened(page, agent)
   }
+  for (const opened of tabsOpenedByPage(result)) {
+    tabs.noteOpened(opened, agent)
+  }
+}
+
+/** Tabs a page opened while the agent acted on it, such as a link clicked into a new tab. */
+function tabsOpenedByPage(result: unknown): string[] {
+  const effects = isPlainRecord(result) ? result.effects : undefined
+  const opened: unknown = isPlainRecord(effects) ? effects.newTabs : undefined
+  return Array.isArray(opened)
+    ? opened.flatMap((tab) => (isPlainRecord(tab) ? (text(tab.browserPageId) ?? []) : []))
+    : []
 }
 
 function markRows(

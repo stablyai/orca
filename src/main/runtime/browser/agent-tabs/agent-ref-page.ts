@@ -5,6 +5,9 @@ import { isSnapshotRef } from '../../../browser/agent-browser/session-routing/sn
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { parseShellArgs } from '#shared/shell-args'
 
+/** A snapshot taken where Orca could not tell which page it reached. */
+export const UNKNOWN_REFS_PAGE = ''
+
 /** A snapshot, or an action that reported the page lines it changed, gave the agent new refs. */
 export function handsOutRefs(result: unknown): boolean {
   return (
@@ -27,9 +30,14 @@ export function assertRefsFromPage(
   }
   const ref = elementsOf(params).find(isSnapshotRef)
   if (ref) {
+    const from = refsPage === UNKNOWN_REFS_PAGE ? 'another page' : `page ${refsPage}`
+    const pinned =
+      refsPage === UNKNOWN_REFS_PAGE
+        ? ''
+        : `, or pass --page ${refsPage} if ${ref} came from that page's snapshot`
     throw new BrowserError(
       'browser_stale_ref',
-      `Your latest snapshot was of page ${refsPage}, not your own tab (page ${page}), so ${ref} may point at the wrong element. Run snapshot to get refs for page ${page}, or pass --page ${refsPage} if ${ref} came from that page's snapshot.`
+      `Your latest snapshot was of ${from}, not your own tab (page ${page}), so ${ref} may point at the wrong element. Run snapshot to get refs for page ${page}${pinned}.`
     )
   }
 }
