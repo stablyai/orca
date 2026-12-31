@@ -22,8 +22,12 @@ import {
   releaseProjectRow,
   runProjectAdd
 } from '../../persistence/tracking-repos/project-add-claims'
+import { RuntimeRepositoryCloneController } from '../../runtime/repositories/runtime-repository-clone-controller'
+import { RuntimeRepositoryRegistrationController } from '../../runtime/repositories/runtime-repository-registration-controller'
 import { RuntimeNestedRepoImport } from '../../runtime/repositories/runtime-nested-repo-import'
 import { addLocalRepoFromPath } from './local-repo-registration'
+import { registerRepoCloneHandlers } from './repo-clone-lifecycle'
+import { registerRepoCreationHandlers } from './repo-creation-handlers'
 import { registerNestedRepoImportHandler } from './nested-repo-import-handler'
 
 let sandbox: string
@@ -132,3 +136,44 @@ it('puts a desktop and a client import of one folder into one group', async () =
   expect(store.getProjectGroups()).toHaveLength(1)
   expect(store.getRepos()).toMatchObject([{ projectGroupId: store.getProjectGroups()[0].id }])
 })
+
+it.each(['desktop create', 'client create', 'desktop clone', 'client clone'] as const)(
+  'saves one project when the same folder is added during a %s',
+  async (action) => {
+    const source = join(sandbox, 'source')
+    execFileSync('git', ['init', '--quiet', source])
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'profile', 'data.json') })
+    const desktop = new Map<string, (args: unknown) => unknown>()
+    const register = {
+      handle: (channel: string, listener: (event: never, args: never) => unknown) => {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handlers only read the sender for clone progress.
+        const event = { sender: { isDestroyed: () => true, send: () => {} } } as never
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each call below passes its channel's arguments.
+        desktop.set(channel, (args) => listener(event, args as never))
+      }
+    }
+    registerRepoCreationHandlers(null, store, () => {}, register)
+    registerRepoCloneHandlers(null, store, () => {}, register)
+    const deps = {
+      getStore: () => store,
+      invalidateResolvedWorktrees: () => {},
+      invalidateWorktreeScan: () => {},
+      notifyReposChanged: () => {}
+    }
+    const kind = action.endsWith('create') ? 'folder' : 'git'
+    detection.during = () => addLocalRepoFromPath(store, join(parent, 'api'), kind)
+
+    await {
+      'desktop create': () =>
+        desktop.get('repos:create')?.({ parentPath: parent, name: 'api', kind }),
+      'client create': () =>
+        new RuntimeRepositoryRegistrationController(deps).create(parent, 'api', kind),
+      'desktop clone': () =>
+        desktop.get('repos:clone')?.({ url: source, destination: parent, folderName: 'api' }),
+      'client clone': () =>
+        new RuntimeRepositoryCloneController(deps).clone(source, parent, undefined, 'api')
+    }[action]()
+
+    expect(store.getRepos()).toMatchObject([{ path: join(parent, 'api') }])
+  }
+)

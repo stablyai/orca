@@ -1,6 +1,6 @@
 import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 
-export type CanImportHandoverRequest = {
+type CanImportHandoverRequest = {
   id: string
   type: 'canImportHandover'
 }
@@ -16,7 +16,7 @@ export type CanImportHandoverResult =
         | 'spawns_in_flight'
     }
 
-export type ExportHandoverStateRequest = {
+type ExportHandoverStateRequest = {
   id: string
   type: 'exportHandoverState'
   payload?: { targetProtocolVersion: number }
@@ -34,7 +34,7 @@ export type ExportHandoverStateResult =
       reason: string
     }
 
-export type AbortHandoverStateRequest = {
+type AbortHandoverStateRequest = {
   id: string
   type: 'abortHandoverState'
 }
@@ -58,12 +58,12 @@ export type CompleteHandoverRetirementResult =
   | { retiring: true }
   | { retiring: false; retainedForChats: true }
 
-export type CompleteHandoverRetirementRequest = {
+type CompleteHandoverRetirementRequest = {
   id: string
   type: 'completeHandoverRetirement'
 }
 
-export type RebindEndpointRequest = {
+type RebindEndpointRequest = {
   id: string
   type: 'rebindEndpoint'
   payload: {

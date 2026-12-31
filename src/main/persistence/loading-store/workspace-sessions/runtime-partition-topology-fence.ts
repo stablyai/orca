@@ -8,7 +8,7 @@ import type { StoreRuntimeState } from '../store-runtime-state'
 
 // Why 10s: window saves debounce 150ms, but one already in flight or held by a closed persistence
 // gate can land seconds after main's change; later saves have seen it. Monotonic, so clock steps can't shift it.
-export const RUNTIME_PARTITION_TOPOLOGY_FENCE_MS = 10_000
+const RUNTIME_PARTITION_TOPOLOGY_FENCE_MS = 10_000
 
 type FenceOwner = Pick<StoreRuntimeState, 'state'>
 

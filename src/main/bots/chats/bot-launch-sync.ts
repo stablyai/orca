@@ -22,7 +22,7 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 import { requireStructuredHost } from '../hosts/bot-structured-host'
 
 const SEAT_BATCH = 200
-export type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
+type BotLaunchSyncStatus = 'synced' | 'host_unavailable' | 'superseded' | 'failed'
 const launchSyncQueues = new Map<string, Promise<void>>()
 
 function excludedNonHomeRoots(
