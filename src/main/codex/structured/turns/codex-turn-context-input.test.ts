@@ -16,6 +16,9 @@ import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { createCodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 import { codexTurnParams } from './codex-structured-message-options'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
+import { startCodexTurn } from './codex-structured-turn-start'
+import { steerCodexTurn } from './codex-structured-turn-steer'
+import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
 
 const CLOSE = '\u2500'.repeat(60)
 
@@ -203,4 +206,23 @@ it.each([
 
   host.threadId = 'after a clear'
   expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()
+})
+
+// Otherwise later mail puts a SOUL.md in force that Codex refused and the owner has since undone.
+it('forgets a SOUL.md whose message Codex refused, in a start and in a steer', async () => {
+  const host = codex('0.175.0')
+  const soul = (text: string) => ({ ...mail({}), standing: { text, blocks: [] } })
+  const start = { clientMessageId: 'm1', body: soul('REFUSED') }
+  const refusal = new CodexAppServerRequestError('turn/start', -32600, 'no')
+  host.connection.request = async () => {
+    throw refusal
+  }
+  await expect(startCodexTurn(host, start)).rejects.toBe(refusal)
+  expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()
+
+  codexTurnParams(host, soul('TAKEN'))
+  host.dispatchEchoes.arm('m2')
+  await steerCodexTurn(host, 'turn', { ...start, clientMessageId: 'm2' })
+  const later = (await sent(host, mail({}))).additionalContext?.orca_soul?.value
+  expect(later).toMatch(/^TAKEN/)
 })

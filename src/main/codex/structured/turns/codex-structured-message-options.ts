@@ -10,6 +10,8 @@ import type {
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import { codexTurnContext } from './codex-turn-context-input'
+import { isCodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
+import { isCodexAppServerUnsupportedError } from '../../app-server/codex-app-server-session'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -198,6 +200,28 @@ export function codexTurnParams(
   return {
     input: turnInputFor(host, { ...body, blocks }, mcpAppContext),
     ...(additionalContext ? { additionalContext } : {})
+  }
+}
+
+/** Writes the turn. A soul entry Codex refused is forgotten, so later mail never carries it along. */
+export async function requestCodexTurn(
+  host: CodexTurnHost,
+  method: 'turn/start' | 'turn/steer',
+  message: { body: OutgoingAgentMessage; mcpAppContext?: string },
+  params: Record<string, unknown>,
+  options: Parameters<CodexTurnHost['connection']['request']>[2]
+): Promise<unknown> {
+  const before = host.sentSoul
+  const turn = codexTurnParams(host, message.body, message.mcpAppContext)
+  const { sentSoul } = host
+  try {
+    return await host.connection.request(method, { ...params, ...turn }, options)
+  } catch (error) {
+    const refused = isCodexAppServerRequestError(error) || isCodexAppServerUnsupportedError(error)
+    if (refused && host.sentSoul === sentSoul) {
+      host.sentSoul = before
+    }
+    throw error
   }
 }
 
