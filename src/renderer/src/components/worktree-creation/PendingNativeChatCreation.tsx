@@ -314,8 +314,8 @@ export default function PendingNativeChatCreation({
                                     'Opening chat…'
                                   )
                                 : getCreationProgressLabel(entry, t)}
-                              <span aria-hidden className="opacity-70">
-                                {formatElapsedTime(elapsedMs)}
+                              <span aria-hidden className="whitespace-nowrap opacity-70">
+                                {formatElapsedTime(elapsedMs, t)}
                               </span>
                             </>
                           ) : null}
