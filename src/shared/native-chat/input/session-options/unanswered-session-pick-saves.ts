@@ -3,18 +3,18 @@ import type { NativeChatSessionOptionSettingsMutation } from '../native-chat-ses
 type SavedPicks = Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>
 
 // In the order they were sent.
-const unanswered = new Set<{ save: SavedPicks; replaced: boolean }>()
+const unanswered = new Set<{ host: unknown; save: SavedPicks; replaced: boolean }>()
 
-/** Starts one save. Its answer goes to the returned function, which tells whether a later save has already taken its place. */
-export function beginSessionPickSave(save: SavedPicks): (saved: boolean) => boolean {
-  const entry = { save, replaced: false }
+/** Starts one save. Its answer goes to the returned function, which tells whether a later save on the same host has already taken its place. */
+export function beginSessionPickSave(host: unknown, save: SavedPicks): (saved: boolean) => boolean {
+  const entry = { host, save, replaced: false }
   unanswered.add(entry)
   return (saved) => {
     for (const earlier of unanswered) {
       if (!saved || earlier === entry) {
         break
       }
-      earlier.replaced ||= replaces(save, earlier.save)
+      earlier.replaced ||= earlier.host === host && replaces(save, earlier.save)
     }
     unanswered.delete(entry)
     return entry.replaced

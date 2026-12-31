@@ -19,7 +19,7 @@ function writeMobileNativeChatSessionOptions(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog names the five TUI agents and the two settable option shapes; the composer's own types are wider, and narrowing either here would change the bytes main put on the wire.
   const params = mutation as Parameters<typeof nativeChatSessionOptionsWrite.request>[1]
-  const answered = beginSessionPickSave(mutation)
+  const answered = beginSessionPickSave(client, mutation)
   return nativeChatSessionOptionsWrite
     .request(client, params)
     .then((reply) => {

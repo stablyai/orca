@@ -10,6 +10,7 @@ import type { LaunchAgentInNewTabArgs } from '@/lib/agent-session/launch/new-tab
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isWriteKnownFailed } from '@/runtime/rpc/calls/remembered-runtime-write'
+import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
@@ -56,7 +57,7 @@ export function enqueueSessionOptionSettingsWrite(
   if (mutation.type !== 'apply-picks' || !mutation.sessionId) {
     return Promise.resolve()
   }
-  const answered = beginSessionPickSave(mutation)
+  const answered = beginSessionPickSave(getRuntimeTargetHostId(target), mutation)
   return callRuntimeRpc(target, 'settings.mutateNativeChatSessionOptions', mutation, options)
     .then(() => void answered(true))
     .catch((error: unknown) => {
