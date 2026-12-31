@@ -1,15 +1,26 @@
 // Full offline fake-server E2E suite for the Telegram connector (zero real Telegram calls).
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type * as z from 'zod'
-import { BotSchema, type Bot } from '#shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
+import {
+  FIXED_ISO,
+  FIXED_NOW_MS,
+  FIXED_NOW_SEC,
+  fakeToken,
+  makeBot,
+  makeFakeCloud
+} from './__tests__/telegram-e2e-fixtures'
+import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { sendTelegramActionAttach } from './telegram-action-attach'
+import { sendTelegramActionPost } from './telegram-action-refs'
 import type { TelegramMessage } from './telegram-api-types'
+import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
@@ -24,68 +35,16 @@ import { TelegramStateStore } from './telegram-state-store'
 // Runs the real code; only lets a test await the background step.
 vi.mock('./telegram-initial-text', { spy: true })
 
-const FIXED_NOW_MS = 1_700_000_000_000
-const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
-const FIXED_ISO = '2026-12-09T00:00:00.000Z'
-const fakeToken = (id: string, tag: string) => [id, `TEST_ONLY_${tag}_${'x'.repeat(22)}`].join(':')
-
-function makeFakeCloud(baseUrl: string) {
-  return {
-    call: async <TSchema extends z.ZodType>(
-      path: string,
-      body: unknown,
-      schema: TSchema,
-      opts?: { method?: 'GET' | 'POST' }
-    ) => {
-      const res = await fetch(`${baseUrl}${path}`, {
-        method: opts?.method ?? 'POST',
-        ...(body !== undefined
-          ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
-          : {})
-      })
-      if (!res.ok) {
-        return {
-          ok: false as const,
-          status: res.status,
-          error: `http_${res.status}`,
-          retryAfterMs: null
-        }
-      }
-      const parsed = schema.safeParse(JSON.parse((await res.text()) || 'null'))
-      return parsed.success
-        ? { ok: true as const, value: parsed.data }
-        : { ok: false as const, status: res.status, error: 'invalid_response', retryAfterMs: null }
-    }
-  }
-}
-
-function makeBot(id: string, name: string, members: Bot['members'] = []): Bot {
-  return BotSchema.parse({
-    id,
-    name,
-    hostId: 'local',
-    folder: name.toLowerCase(),
-    folderWorkspaceId: `ws-${id}`,
-    agent: 'claude',
-    avatar: null,
-    paused: false,
-    notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
-    members,
-    slack: null,
-    linear: null,
-    github: null,
-    createdAt: FIXED_NOW_MS,
-    updatedAt: FIXED_NOW_MS
-  })
-}
-
 describe('Telegram connector offline E2E', () => {
   let dir = ''
   let fake: FakeTelegramServer
   let host: TelegramHostService
+  let openHost: () => TelegramHostService
   let bots: Bot[]
   let seamListener: ((e: ConversationEvent) => void) | null = null
   let failStartsLeft = 0
+  /** What the bot had sent before each message a chat took. */
+  let told: string[][] = []
   let seamStarts: { externalId: string; prompt: string; asker: string }[] = []
   let seamSends: { externalId: string; text: string }[] = []
   let seamAnswers: { externalId: string; promptId: string; optionId: string }[] = []
@@ -108,6 +67,7 @@ describe('Telegram connector offline E2E', () => {
     seamStarts = []
     failStartsLeft = 0
     seamSends = []
+    told = []
     seamAnswers = []
     owedReplies = []
     bots = [makeBot('bot-scout', 'Scout'), makeBot('bot-pip', 'Pip')]
@@ -132,12 +92,13 @@ describe('Telegram connector offline E2E', () => {
           _h: unknown,
           key: { source: 'telegram'; externalId: string },
           _d: string,
-          opts: { prompt: string; asker: { userId: string } }
+          opts: { prompt: string; asker: { userId: string }; sentBefore?: { text: string }[] }
         ) => {
           if (failStartsLeft > 0) {
             failStartsLeft -= 1
             throw new Error('seam_busy')
           }
+          told.push(opts.sentBefore?.map((p) => p.text) ?? [])
           seamStarts.push({
             externalId: key.externalId,
             prompt: opts.prompt,
@@ -147,10 +108,16 @@ describe('Telegram connector offline E2E', () => {
         }
       ),
       send: vi.fn(
-        async (_h: unknown, key: { externalId: string }, _d: string, opts: { text: string }) => {
+        async (
+          _h: unknown,
+          key: { externalId: string },
+          _d: string,
+          opts: { text: string; sentBefore?: { text: string }[] }
+        ) => {
           if (!seamStarts.some((s) => s.externalId === key.externalId)) {
             throw new Error('external_conversation_not_found')
           }
+          told.push(opts.sentBefore?.map((p) => p.text) ?? [])
           seamSends.push({ externalId: key.externalId, text: opts.text })
           return { outcome: 'accepted' as const }
         }
@@ -193,18 +160,20 @@ describe('Telegram connector offline E2E', () => {
       })
     } as unknown as ConnectorReplyJournal
 
-    host = new TelegramHostService({
-      userDataPath: dir,
-      getBots: () => bots,
-      seam: () => seamStub,
-      host: () => ({}),
-      replyJournal: () => journalStub,
-      credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
-      stateStore: new TelegramStateStore(join(dir, 'state.json')),
-      isEnabled: () => true,
-      apiBaseUrl: fake.baseUrl,
-      now: () => FIXED_NOW_MS
-    })
+    openHost = () =>
+      new TelegramHostService({
+        userDataPath: dir,
+        getBots: () => bots,
+        seam: () => seamStub,
+        host: () => ({}),
+        replyJournal: () => journalStub,
+        credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
+        stateStore: new TelegramStateStore(join(dir, 'state.json')),
+        isEnabled: () => true,
+        apiBaseUrl: fake.baseUrl,
+        now: () => FIXED_NOW_MS
+      })
+    host = openHost()
     await host.start()
   })
 
@@ -620,6 +589,41 @@ describe('Telegram connector offline E2E', () => {
         )
       ).toBe(true)
     })
+  })
+
+  it('gives what the bot sent first to the next message only, also after a restart', async () => {
+    await attachScoutAndPip()
+    const entry = {
+      client: new TelegramBotApiClient({ token: SCOUT_TOKEN, apiBaseUrl: fake.baseUrl }),
+      label: 'Maya',
+      connected: () => true
+    }
+    const dest = { kind: 'chat', telegramBotId: '800101', chatId: 5001 } as const
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a post reads only these members.
+    const context = { bot: bots[0], sessionId: 's-home', wakingTarget: null } as LocalActionContext
+    const file = { filePath: join(dir, 'route.txt'), text: 'Our route.' }
+    await writeFile(file.filePath, 'Harbour, island, harbour')
+    const { stateStore } = host
+    await sendTelegramActionPost(stateStore, entry, dest, { text: 'Does Friday work?' }, context)
+    await sendTelegramActionAttach(stateStore, entry, dest, file, context)
+
+    host.stop()
+    await host.poller.stopAll()
+    await host.stateStore.flush()
+    host = openHost()
+    await host.start()
+
+    const chat = { id: 5001, type: 'private' as const }
+    const from = { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' }
+    const says = (id: number, text: string) =>
+      fake.pushUpdate(SCOUT_TOKEN, {
+        message: { message_id: 9000 + id, date: FIXED_NOW_SEC, chat, from, text }
+      })
+    says(1, 'Yes')
+    await vi.waitFor(() => expect(told).toHaveLength(1), { timeout: 5000 })
+    says(2, 'Thanks')
+    await vi.waitFor(() => expect(told).toHaveLength(2), { timeout: 5000 })
+    expect(told).toEqual([['Does Friday work?', 'Our route.', 'Sent route.txt'], []])
   })
 
   it('sends only the working status without a sound: a silent answer would be missed', async () => {

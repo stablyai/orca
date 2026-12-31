@@ -137,7 +137,7 @@ export async function drainOrphanedMessages(
 }
 
 /** The missing parent is durable recovery state; normal writers never reuse its AUTOINCREMENT ID. */
-export async function drainOrphanedSessionMessages(
+async function drainOrphanedSessionMessages(
   db: SyncDatabase,
   sessionRowId: number,
   closed: () => boolean,

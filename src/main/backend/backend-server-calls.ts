@@ -3,6 +3,9 @@ import { SERVER_EVENT, type ServerRequest } from '#shared/backend/backend-server
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { readRegisteredPairingRevision } from '../runtime/environments/catalog/runtime-environment-registry-root'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { ensureRemoteRuntimeSharedControlConnection } from '../runtime/environments/connections/runtime-environment-request-connections'
+import { resolveManagedRuntimeEnvironment } from '../runtime/environments/managed-orcad/runtime-environment-managed-tunnel'
 import { onRuntimeEnvironmentTransportGenerationRetired } from '../runtime/environments/connections/runtime-environment-transport-generation'
 import {
   isRuntimeEnvironmentManuallyDisconnected,
@@ -13,7 +16,6 @@ import {
   subscribeRuntimeEnvironment
 } from '../runtime/environments/requests/runtime-environment-transport-routing'
 import { runtimeEnvironmentRevisionFailure } from '../runtime/environments/requests/runtime-environment-revision-guard'
-import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 
 const rangeMethods = new Set([
   'files.readDocPreviewChunk',
@@ -71,19 +73,31 @@ async function streamDownload(
   const method = 'browser.downloadCopyStream'
   const controller = new AbortController()
   const lifetime = AbortSignal.any([signal, controller.signal])
-  const stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
-    if (retired === selector) {
-      controller.abort(new Error('The connection to the server changed. Download it again.'))
-    }
-  })
+  let stop: (() => void) | undefined
   try {
     // An existing download offer, like the normal desktop's, owns a separate one-use stream.
-    const environment = await resolveEnvironment(root, selector)
+    const environment = await resolveManagedRuntimeEnvironment(
+      root,
+      selector,
+      undefined,
+      method,
+      lifetime
+    )
     const changed = runtimeEnvironmentRevisionFailure(environment, revision, method)
     if (changed && !changed.ok) {
       throw new Error(changed.error.message)
     }
     lifetime.throwIfAborted()
+    // Opening the first connection would itself count as a change.
+    ensureRemoteRuntimeSharedControlConnection(
+      environment.id,
+      getPreferredPairedRuntimeConnection(environment)
+    )
+    stop = onRuntimeEnvironmentTransportGenerationRetired((retired) => {
+      if (retired === selector) {
+        controller.abort(new Error('The connection to the server changed. Download it again.'))
+      }
+    })
     const pinned = environment.pairingRevision ?? environment.createdAt
     const opened = subscribeRuntimeEnvironment(
       root,
@@ -123,7 +137,7 @@ async function streamDownload(
       stream.close()
     }
   } finally {
-    stop()
+    stop?.()
     controller.abort()
   }
 }

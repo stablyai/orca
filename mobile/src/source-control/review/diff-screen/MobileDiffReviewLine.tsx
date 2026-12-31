@@ -14,14 +14,15 @@ import {
   clipMobileCodeLineSegments,
   mobileCodeLinePrefixBudget
 } from '../../../files/session-documents/mobile-code-line-display'
-import { mobileDiffLineNumber, mobileDiffLinePrefix } from '../diff-state/mobile-diff-format'
+import {
+  DIFF_LINE_ID_PREFIX,
+  mobileDiffLineNumber,
+  mobileDiffLinePrefix
+} from '../diff-state/mobile-diff-format'
 import { spacing, type } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { MobileSyntaxSegments } from '../../../components/code-presentation/MobileSyntaxSegments'
-
-// Each pickable line row carries this id, so a drag finds the row under the finger in the page itself.
-export const DIFF_LINE_ID_PREFIX = 'orca-review-diff-line-'
 
 type Props = {
   line: MobileHighlightedDiffLine<MobileDiffLine>

@@ -4,7 +4,7 @@ import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 type PluginWorkerOutputSink = (level: 'info' | 'warn' | 'error', line: string) => void
 
-export const PLUGIN_WORKER_OUTPUT_LINE_LIMIT = 8192
+const PLUGIN_WORKER_OUTPUT_LINE_LIMIT = 8192
 const TRUNCATION_SUFFIX = '… [truncated]'
 
 /** Keeps a worker's unterminated output bounded even if it never writes a newline. */

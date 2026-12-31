@@ -10,7 +10,7 @@ import { errorMessage } from '#shared/errors/error-message'
 
 const CRASH_REPORT_LOG_LOOKBACK_MINUTES = 3 * 24 * 60
 
-export type CrashDiagnosticBundleAttachment = {
+type CrashDiagnosticBundleAttachment = {
   readonly diagnosticBundle: CrashReportDiagnosticBundle
   readonly feedbackDiagnosticBundle?: FeedbackDiagnosticBundleAttachment
 }

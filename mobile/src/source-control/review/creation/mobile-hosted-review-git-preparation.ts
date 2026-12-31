@@ -1,4 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
 import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
@@ -60,7 +61,7 @@ export function mobileHostedReviewBranchStillMatches(
   return Boolean(branch && (branch === inputBranch || branch === `refs/heads/${inputBranch}`))
 }
 
-// Refusal without a message uses step copy; transport errors retain their own message and delivery-unknown mark.
+// Refusal without a message uses step copy; other transport errors keep their own message.
 async function settleMobileHostedReviewMutation(
   send: () => Promise<RpcResponse>,
   interpret: (reply: RpcResponse) => unknown,
@@ -70,7 +71,10 @@ async function settleMobileHostedReviewMutation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   try {
     interpret(reply)
