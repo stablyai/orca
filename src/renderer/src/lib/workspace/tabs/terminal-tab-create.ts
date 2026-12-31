@@ -10,6 +10,8 @@ export function createNewTerminalTab(
   shellOverride?: string,
   options?: {
     startupCwd?: string
+    /** A path verified on one computer must not follow a workspace to another. */
+    expectedRuntimeEnvironmentId?: string | null
     command?: string
     /** Reports whether the tab was created; a caller that passes it reports failure itself. */
     onSettled?: (started: boolean) => void
@@ -21,7 +23,11 @@ export function createNewTerminalTab(
   }
   const state = useAppStore.getState()
   const worktreeRoute = resolveTerminalWorktreeRoute(state, activeWorktreeId)
-  if (!worktreeRoute) {
+  if (
+    !worktreeRoute ||
+    (options?.expectedRuntimeEnvironmentId !== undefined &&
+      options.expectedRuntimeEnvironmentId !== worktreeRoute.runtimeEnvironmentId)
+  ) {
     options?.onSettled?.(false)
     return
   }
