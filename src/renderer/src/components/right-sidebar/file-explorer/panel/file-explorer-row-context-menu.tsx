@@ -57,6 +57,10 @@ import {
 } from './file-explorer-row-action-visibility'
 import { copyFileToOsClipboard, downloadRemoteFile } from './file-explorer-row-file-transfer'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import {
+  resolveExplorerPlacementWorkspaceId,
+  useFileExplorerWorkspaceScope
+} from './file-explorer-workspace-context'
 import { appStoreActions } from '@/store/actions'
 
 const isMac = navigator.userAgent.includes('Mac')
@@ -150,19 +154,21 @@ function FileExplorerRowActions({
     runtimeDownloadContext
   )
   const showCopyFileAction = shouldShowCopyFileAction(node, connectionId, selectionSize)
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedWorktreeId = explorerScope?.worktreeId
   const { activeWorktreeId, canOpenInOrcaBrowser, revealOwner } = useAppStoreFields(
     filePreviewKeys,
     useShallow((state) => {
-      const { activeWorktreeId } = state
+      const worktreeId = scopedWorktreeId !== undefined ? scopedWorktreeId : state.activeWorktreeId
       return {
-        activeWorktreeId,
+        activeWorktreeId: worktreeId,
         canOpenInOrcaBrowser:
           !node.isDirectory &&
-          !!activeWorktreeId &&
-          canShowWorkspaceFileBrowserAction(state, activeWorktreeId, node.path),
-        revealOwner: getWorkspaceFileRevealOwner(state, activeWorktreeId, {
+          !!worktreeId &&
+          canShowWorkspaceFileBrowserAction(state, worktreeId, node.path),
+        revealOwner: getWorkspaceFileRevealOwner(state, worktreeId, {
           connectionId,
-          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, activeWorktreeId)
+          runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
         })
       }
     })
@@ -266,19 +272,26 @@ function FileExplorerRowActions({
       )}
       {!node.isDirectory && activeWorktreeId && detectLanguage(node.path) === 'markdown' && (
         <ContextMenuItem
-          onSelect={() =>
-            openMarkdownPreview({
-              filePath: node.path,
-              relativePath: fileExplorerNodeTabRelativePath(node),
-              worktreeId: activeWorktreeId,
-              // Why never undefined: that would read the file from the default host.
-              runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
-                useAppStore.getState(),
-                activeWorktreeId
-              ),
-              language: 'markdown'
-            })
-          }
+          onSelect={() => {
+            const placementId = resolveExplorerPlacementWorkspaceId(
+              activeWorktreeId,
+              explorerScope?.placementWorkspaceId
+            )
+            openMarkdownPreview(
+              {
+                filePath: node.path,
+                relativePath: fileExplorerNodeTabRelativePath(node),
+                worktreeId: activeWorktreeId,
+                // Why never undefined: that would read the file from the default host.
+                runtimeEnvironmentId: runtimeEnvironmentIdOrLocalUnlessTwin(
+                  useAppStore.getState(),
+                  activeWorktreeId
+                ),
+                language: 'markdown'
+              },
+              placementId ? { placementWorkspaceId: placementId } : undefined
+            )
+          }}
         >
           <Eye />
           {t('auto.components.right.sidebar.FileExplorerRow.d87a4c42e1', 'Open Markdown Preview')}

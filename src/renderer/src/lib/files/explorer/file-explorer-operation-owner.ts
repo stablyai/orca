@@ -142,9 +142,10 @@ function operationOwnerFromAuthority({ endpoint, at }: HostAuthority): FileExplo
 }
 
 export function getFileExplorerOperationOwner(
-  worktreeId: string | null | undefined
+  worktreeId: string | null | undefined,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationOwner {
-  return getFileExplorerOperationOwnerFromState(useAppStore.getState(), worktreeId)
+  return getFileExplorerOperationOwnerFromState(useAppStore.getState(), worktreeId, hostId)
 }
 
 export function getFileExplorerOperationRoute(
@@ -178,12 +179,13 @@ export function getFileExplorerOperationRoute(
 
 export function requireMatchingFileExplorerOperationRoute(
   worktreeId: string | null | undefined,
-  expectedOwner: FileExplorerOperationOwner | undefined
+  expectedOwner: FileExplorerOperationOwner | undefined,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationRoute {
   if (!expectedOwner || expectedOwner.kind === 'unresolved') {
     throw ownerUnresolved()
   }
-  const currentOwner = getFileExplorerOperationOwner(worktreeId)
+  const currentOwner = getFileExplorerOperationOwner(worktreeId, hostId)
   if (JSON.stringify(currentOwner) !== JSON.stringify(expectedOwner)) {
     throw ownerUnresolved()
   }
@@ -196,12 +198,13 @@ export function requireMatchingFileExplorerOperationRoute(
 
 export function captureFileExplorerOperationGuard(
   worktreeId: string | null | undefined,
-  expectedOwner: FileExplorerOperationOwner | undefined
+  expectedOwner: FileExplorerOperationOwner | undefined,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationGuard {
   if (!worktreeId) {
     throw ownerUnresolved()
   }
-  const route = requireMatchingFileExplorerOperationRoute(worktreeId, expectedOwner)
+  const route = requireMatchingFileExplorerOperationRoute(worktreeId, expectedOwner, hostId)
   const operationRoute = getFileExplorerGenerationRoute(expectedOwner)
   if (!operationRoute) {
     throw ownerUnresolved()
@@ -211,7 +214,7 @@ export function captureFileExplorerOperationGuard(
     worktreeId,
     operationRoute,
     ownerUnresolved,
-    () => getFileExplorerGenerationRoute(getFileExplorerOperationOwner(worktreeId))
+    () => getFileExplorerGenerationRoute(getFileExplorerOperationOwner(worktreeId, hostId))
   )
   const expectedSshConnectionGeneration = getExpectedSshConnectionGeneration(
     useAppStore.getState(),

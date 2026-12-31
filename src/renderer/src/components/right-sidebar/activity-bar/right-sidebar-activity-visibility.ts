@@ -27,8 +27,8 @@ export function getVisibleRightSidebarActivityItems(
   }: RightSidebarActivityVisibilityState
 ): ActivityBarItem[] {
   if (isGroupHome) {
-    // Plugin panels are app-wide. A group's own folder has no useful workspace panels.
-    return items.filter((item) => item.botOnly || item.pluginKey)
+    // Home leads; Files browses the group's linked project workspace, followed by app-wide plugin panels.
+    return [...items.filter((item) => item.botOnly), ...items.filter((item) => item.onBotPage)]
   }
   if (isBot) {
     // A bot's own tabs lead; Files comes last.

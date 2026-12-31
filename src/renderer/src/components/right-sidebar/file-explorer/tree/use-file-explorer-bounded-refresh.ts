@@ -1,4 +1,5 @@
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DirCache, UseFileExplorerTreeResult } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import type { FileExplorerLoadingDirsUpdater } from './file-explorer-dir-load-state'
@@ -13,6 +14,7 @@ const FOLLOW_LINK = { followProjectFolderLink: true } as const
 export function useFileExplorerBoundedRefresh({
   activeWorktreeId,
   worktreePath,
+  hostId,
   dirCacheRef,
   loadingDirPathsRef,
   staleDirsRef,
@@ -23,6 +25,7 @@ export function useFileExplorerBoundedRefresh({
 }: {
   activeWorktreeId: string | null | undefined
   worktreePath: string | null
+  hostId?: ExecutionHostId
   dirCacheRef: RefObject<Record<string, DirCache>>
   loadingDirPathsRef: RefObject<ReadonlySet<string>>
   staleDirsRef: RefObject<Map<string, symbol>>
@@ -53,11 +56,12 @@ export function useFileExplorerBoundedRefresh({
           return readFileExplorerDirectory(activeWorktreeId, worktreeRoot, dirPath, {
             paged: dirCacheRef.current[dirPath]?.paged,
             minEntries: dirCacheRef.current[dirPath]?.children.length,
+            hostId,
             ...(canFollowFolderLink(dirCacheRef.current, dirPath, false) ? FOLLOW_LINK : {})
           })
         },
         maxConcurrentReads: fileExplorerRefreshConcurrency(
-          getFileExplorerOperationOwner(activeWorktreeId)
+          getFileExplorerOperationOwner(activeWorktreeId, hostId)
         ),
         onDirCommitted: (dirPath) => {
           // An older expanded read must not clear a newer collapsed-directory stale mark.
@@ -75,6 +79,7 @@ export function useFileExplorerBoundedRefresh({
       activeWorktreeId,
       dirCacheRef,
       dirLoadTracker,
+      hostId,
       refreshGenerationRef,
       setDirCache,
       staleDirsRef,

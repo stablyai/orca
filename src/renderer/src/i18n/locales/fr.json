@@ -35008,7 +35008,18 @@
       "pickLocalBot": "Choisissez un bot sur cet ordinateur",
       "claimWindowFailed": "Impossible d’ajouter ce groupe à cette fenêtre.",
       "attachmentsHostUnreachable": "Impossible de joindre {{host}}. Vérifiez qu’il est en ligne et connecté, puis réessayez.",
-      "needsTwoBots": "Un groupe nécessite au moins deux bots."
+      "needsTwoBots": "Un groupe nécessite au moins deux bots.",
+      "files": {
+        "showTooltip": "Afficher les fichiers du projet",
+        "hideTooltip": "Masquer les fichiers du projet",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "Changer d'espace de travail du projet",
+        "noLinkedProjectTitle": "Aucun espace de travail de projet associé",
+        "noLinkedProjectDescription": "Associez un bot membre à un projet pour parcourir les fichiers de son espace de travail ici.",
+        "workspaceUnavailableTitle": "Espace de travail du projet indisponible",
+        "projectWorkspaceUnavailableDescription": "Aucun espace de travail disponible n'a été trouvé pour {{projectName}} sur cet hôte.",
+        "workspaceUnavailableDescription": "L'espace de travail du projet associé est indisponible sur cet hôte."
+      }
     },
     "import": {
       "nudgeOne": "Nous avons trouvé un bot dans {{app}}.",

@@ -304,8 +304,12 @@ export function BotGroupChat({
               />
             ))
           : null}
-        {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader members={headerMembers} title={roomName} />
+        {group && roomName && !surface.find.isOpen ? (
+          <BotGroupChatHeader
+            members={headerMembers}
+            title={roomName}
+            showIdentity={messages.length > 0 || Boolean(pendingRow)}
+          />
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

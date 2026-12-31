@@ -34850,7 +34850,18 @@
       },
       "claimWindowFailed": "Não foi possível adicionar este grupo a esta janela.",
       "attachmentsHostUnreachable": "Não é possível alcançar {{host}}. Verifique se ele está online e conectado e tente novamente.",
-      "needsTwoBots": "Um grupo precisa de pelo menos dois bots."
+      "needsTwoBots": "Um grupo precisa de pelo menos dois bots.",
+      "files": {
+        "showTooltip": "Mostrar arquivos do projeto",
+        "hideTooltip": "Ocultar arquivos do projeto",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "Alternar espaço de trabalho do projeto",
+        "noLinkedProjectTitle": "Nenhum espaço de trabalho de projeto vinculado",
+        "noLinkedProjectDescription": "Vincule um bot membro a um projeto para navegar pelos arquivos do espaço de trabalho aqui.",
+        "workspaceUnavailableTitle": "Espaço de trabalho do projeto indisponível",
+        "projectWorkspaceUnavailableDescription": "Nenhum espaço de trabalho disponível foi encontrado para {{projectName}} neste host.",
+        "workspaceUnavailableDescription": "O espaço de trabalho do projeto vinculado está indisponível neste host."
+      }
     },
     "host": {
       "botWorkspaceUnavailable": "O espaço de trabalho deste agente não está disponível aqui agora, então a página não pode ser aberta nele.",

@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DirCache } from '@/lib/files/explorer/file-explorer-types'
 import type { FileExplorerDirLoadTracker } from './file-explorer-dir-load-tracker'
 import {
@@ -28,6 +29,7 @@ export type FileExplorerDirLoadOptions = {
   failOnError?: boolean
   wakeWslDistro?: boolean
   onRootReadFailed?: () => void
+  hostId?: ExecutionHostId
 }
 
 export async function loadFileExplorerDir({
@@ -102,6 +104,7 @@ export async function loadFileExplorerDir({
       wakeWslDistro: options?.wakeWslDistro,
       paged,
       minEntries,
+      hostId: options?.hostId,
       ...(canFollowFolderLink(cache, dirPath, options?.wakeWslDistro)
         ? { followProjectFolderLink: true }
         : {})

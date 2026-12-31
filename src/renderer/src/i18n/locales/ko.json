@@ -34842,7 +34842,18 @@
       "claimWindowFailed": "이 그룹을 이 창에 추가할 수 없습니다.",
       "attachmentsHostUnreachable": "{{host}}에 연결할 수 없습니다. 온라인 상태이고 연결되어 있는지 확인한 후 다시 시도하세요.",
       "needsTwoBots": "그룹에는 봇이 두 개 이상 필요합니다.",
-      "noBotAsked": "요청을 받은 봇이 없습니다. @이름으로 봇을 멘션하거나 답장 설정을 변경하세요."
+      "noBotAsked": "요청을 받은 봇이 없습니다. @이름으로 봇을 멘션하거나 답장 설정을 변경하세요.",
+      "files": {
+        "showTooltip": "프로젝트 파일 표시",
+        "hideTooltip": "프로젝트 파일 숨기기",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "프로젝트 워크스페이스 전환",
+        "noLinkedProjectTitle": "연결된 프로젝트 워크스페이스 없음",
+        "noLinkedProjectDescription": "멤버 봇을 프로젝트에 연결하면 여기에서 워크스페이스 파일을 탐색할 수 있습니다.",
+        "workspaceUnavailableTitle": "프로젝트 워크스페이스를 사용할 수 없음",
+        "projectWorkspaceUnavailableDescription": "이 호스트에서 {{projectName}}의 사용 가능한 워크스페이스를 찾을 수 없습니다.",
+        "workspaceUnavailableDescription": "연결된 프로젝트 워크스페이스를 이 호스트에서 사용할 수 없습니다."
+      }
     },
     "import": {
       "nudgeOne": "{{app}}에서 봇을 찾았습니다.",

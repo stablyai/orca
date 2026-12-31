@@ -6,7 +6,9 @@ import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getRouteForLocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
-import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { FileExplorerWorkspaceContext } from './file-explorer-workspace-context'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import {
   getExplorerDisplayRootOptions,
@@ -57,10 +59,19 @@ import { appStoreActions } from '@/store/actions'
 import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 /** Coordinates scoped navigation while retaining the actual worktree root for file operations and runtime routing. */
-function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): React.JSX.Element {
+function FileExplorerFiles({
+  owner,
+  activeWorktreeId,
+  targetHostId,
+  toolbarHeader
+}: {
+  owner: FileExplorerOperationOwner
+  activeWorktreeId: string | null
+  targetHostId?: ExecutionHostId
+  toolbarHeader?: React.ReactNode
+}): React.JSX.Element {
   useUiLanguageRevision()
   const t = useTranslate()
-  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
   // An agent's folder shared with this account: browsed and opened here, never changed.
   const readOnly = fileExplorerOwnerReadOnly(owner)
   const runtimeEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (s) =>
@@ -68,7 +79,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
   )
   const wslHostUnavailable = useWslHostUnavailableReason(activeWorktreeId)
   const stoppedWslHost = useWslHostReadOutage(activeWorktreeId)
-  const activeWorktree = useActiveWorktree()
+  const activeWorktree = useWorktreeById(activeWorktreeId, targetHostId)
   const activeRepo = useRepoById(activeWorktree?.repoId ?? null)
   // Why: a folder workspace has no repo row, so only the catalog owner names its SSH host.
   const openInOwner = useAppStoreFields(workspaceOwnerKeys, (s) =>
@@ -316,6 +327,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
         }
         className="flex min-h-0 flex-1 flex-col outline-none"
       >
+        {toolbarHeader}
         <FileExplorerToolbar
           repoName={repoName}
           repoTitle={threadFolder ?? repoName}
@@ -418,16 +430,54 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
 
 const FileExplorerFilesMemo = React.memo(FileExplorerFiles)
 
-function FileExplorer({ onMount }: { onMount?: () => void }): React.JSX.Element {
+type FileExplorerProps = {
+  onMount?: () => void
+  /** Explicit workspace id to browse instead of `activeWorktreeId` (e.g. a bot group's linked project workspace). */
+  targetWorktreeId?: string | null
+  /** Owning execution host for `targetWorktreeId` when distinct from the active page host. */
+  targetHostId?: ExecutionHostId
+  /** Workspace page where opened editor tabs should land; defaults to the browsed workspace. */
+  placementWorkspaceId?: string | null
+  /** Optional header strip above the toolbar (e.g. linked workspace switcher). */
+  toolbarHeader?: React.ReactNode
+}
+
+function FileExplorer({
+  onMount,
+  targetWorktreeId,
+  targetHostId,
+  placementWorkspaceId,
+  toolbarHeader
+}: FileExplorerProps): React.JSX.Element {
   React.useLayoutEffect(() => onMount?.(), [onMount])
+  const storeActiveWorktreeId = useAppStoreKey('activeWorktreeId')
+  const worktreeId = targetWorktreeId !== undefined ? targetWorktreeId : storeActiveWorktreeId
+  const scope = useMemo(
+    () => ({
+      worktreeId,
+      placementWorkspaceId: placementWorkspaceId ?? worktreeId,
+      hostId: targetHostId
+    }),
+    [worktreeId, placementWorkspaceId, targetHostId]
+  )
   // A changed role changes the owner below.
-  useWorkspaceMemberReason(useAppStoreKey('activeWorktreeId'))
+  useWorkspaceMemberReason(worktreeId)
   const owner = useAppStoreFields(
     workspaceOwnerKeys,
-    useShallow((state) => getFileExplorerOperationOwnerFromState(state, state.activeWorktreeId))
+    useShallow((state) => getFileExplorerOperationOwnerFromState(state, worktreeId, targetHostId))
   )
   // Different hosts can expose the same path; their explorer caches must have separate lifetimes.
-  return <FileExplorerFilesMemo key={JSON.stringify(owner)} owner={owner} />
+  return (
+    <FileExplorerWorkspaceContext value={scope}>
+      <FileExplorerFilesMemo
+        key={JSON.stringify(owner)}
+        owner={owner}
+        activeWorktreeId={worktreeId}
+        targetHostId={targetHostId}
+        toolbarHeader={toolbarHeader}
+      />
+    </FileExplorerWorkspaceContext>
+  )
 }
 
 export default React.memo(FileExplorer)

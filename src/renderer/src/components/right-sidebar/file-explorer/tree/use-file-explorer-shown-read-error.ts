@@ -4,13 +4,15 @@ import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/work
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { useOfflineRuntimeHostLabel } from '@/runtime/hosts/connections/use-offline-runtime-host'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 /** An offline host's read error can be another computer's raw, untranslated words: name the host instead. */
 export function useFileExplorerShownReadError(): (readError: string | null) => string | null {
   const t = useTranslate()
-  const offlineHostLabel = useOfflineRuntimeHostLabel(
-    useWorkspaceRuntimeEnvironmentId(useAppStoreKey('activeWorktreeId'))
-  )
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const storeActiveWorktreeId = useAppStoreKey('activeWorktreeId')
+  const worktreeId = explorerScope ? explorerScope.worktreeId : storeActiveWorktreeId
+  const offlineHostLabel = useOfflineRuntimeHostLabel(useWorkspaceRuntimeEnvironmentId(worktreeId))
   return (readError) => {
     if (readError === null) {
       return null

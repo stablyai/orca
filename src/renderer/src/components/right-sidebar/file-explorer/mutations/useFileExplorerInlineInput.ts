@@ -36,6 +36,10 @@ import { translate } from '@/i18n/i18n'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { appStoreActions } from '@/store/actions'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
+import {
+  resolveExplorerPlacementWorkspaceId,
+  useFileExplorerWorkspaceScope
+} from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerInlineInputParams = {
   activeWorktreeId: string | null
@@ -116,6 +120,9 @@ export function useFileExplorerInlineInput({
   scrollRef,
   refreshDir
 }: UseFileExplorerInlineInputParams): UseFileExplorerInlineInputResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const toggleDir = appStoreActions.toggleDir
   const openFile = appStoreActions.openFile
   const [inlineInput, setInlineInput] = useState<InlineInput | null>(null)
@@ -155,10 +162,10 @@ export function useFileExplorerInlineInput({
         parentPath,
         type,
         depth,
-        operationOwner: getFileExplorerOperationOwner(activeWorktreeId)
+        operationOwner: getFileExplorerOperationOwner(activeWorktreeId, scopedHostId)
       })
     },
-    [activeWorktreeId, displayRootPath, expanded, toggleDir]
+    [activeWorktreeId, displayRootPath, expanded, scopedHostId, toggleDir]
   )
 
   const startRename = useCallback(
@@ -218,7 +225,8 @@ export function useFileExplorerInlineInput({
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
-              inlineInput.operationOwner
+              inlineInput.operationOwner,
+              scopedHostId
             )
             const operationRoute = operationGuard.route
             const fileContext = {
@@ -262,6 +270,10 @@ export function useFileExplorerInlineInput({
                 cancelScrollFocusFrame()
                 scrollRef.current?.focus()
               }
+              const placementId = resolveExplorerPlacementWorkspaceId(
+                activeWorktreeId,
+                scopedPlacementId
+              )
               await openFile(
                 {
                   filePath: fullPath,
@@ -275,7 +287,8 @@ export function useFileExplorerInlineInput({
                   suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
                   newlyCreated: true,
                   // A slow host can answer after the user has moved on to another field.
-                  focusEditor: typingFocusTarget() === null
+                  focusEditor: typingFocusTarget() === null,
+                  ...(placementId ? { placementWorkspaceId: placementId } : {})
                 }
               )
             }
@@ -307,6 +320,8 @@ export function useFileExplorerInlineInput({
       worktreePath,
       refreshDir,
       openFile,
+      scopedHostId,
+      scopedPlacementId,
       cancelScrollFocusFrame,
       scheduleScrollFocus,
       scrollRef

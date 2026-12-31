@@ -3,6 +3,7 @@ import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view
 import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type { SearchFileResult, SearchMatch } from '#shared/file-search/code-search-types'
+import { resolveExplorerPlacementWorkspaceId } from '../panel/file-explorer-workspace-context'
 
 const pendingReveals = new WeakMap<React.RefObject<number | null>, object>()
 
@@ -27,8 +28,13 @@ export function openMatchResult(params: {
       mode: 'edit'
       runtimeEnvironmentId: string | null
     },
-    options: { suppressActiveRuntimeFallback: boolean; requireSelectionForResult: boolean }
+    options: {
+      suppressActiveRuntimeFallback: boolean
+      requireSelectionForResult: boolean
+      placementWorkspaceId?: string
+    }
   ) => string | Promise<string | undefined>
+  placementWorkspaceId?: string | null
   setMarkdownViewMode: (fileId: string, mode: 'source') => void
   setPendingEditorReveal: (reveal: PendingEditorReveal | null) => void
   revealRafRef: React.RefObject<number | null>
@@ -39,6 +45,7 @@ export function openMatchResult(params: {
     fileResult,
     match,
     openFile,
+    placementWorkspaceId,
     setMarkdownViewMode,
     setPendingEditorReveal,
     revealRafRef,
@@ -50,6 +57,10 @@ export function openMatchResult(params: {
   }
 
   const language = detectLanguage(fileResult.relativePath)
+  const placementId = resolveExplorerPlacementWorkspaceId(
+    resultOwner.worktreeId,
+    placementWorkspaceId
+  )
   const opened = openFile(
     {
       filePath: fileResult.filePath,
@@ -61,7 +72,8 @@ export function openMatchResult(params: {
     },
     {
       suppressActiveRuntimeFallback: resultOwner.runtimeEnvironmentId === null,
-      requireSelectionForResult: true
+      requireSelectionForResult: true,
+      ...(placementId ? { placementWorkspaceId: placementId } : {})
     }
   )
   cancelRevealFrame(revealRafRef)

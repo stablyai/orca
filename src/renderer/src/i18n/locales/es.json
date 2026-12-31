@@ -35488,7 +35488,18 @@
       "renameThreadNeedsHostUpdate": "Actualiza Orca en {{host}} para renombrar hilos.",
       "claimWindowFailed": "No se pudo añadir este grupo a esta ventana.",
       "attachmentsHostUnreachable": "No se puede conectar con {{host}}. Comprueba que esté en línea y conectado e inténtalo de nuevo.",
-      "needsTwoBots": "Un grupo necesita al menos dos bots."
+      "needsTwoBots": "Un grupo necesita al menos dos bots.",
+      "files": {
+        "showTooltip": "Mostrar archivos del proyecto",
+        "hideTooltip": "Ocultar archivos del proyecto",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "Cambiar espacio de trabajo del proyecto",
+        "noLinkedProjectTitle": "No hay espacio de trabajo de proyecto vinculado",
+        "noLinkedProjectDescription": "Vincula un bot miembro a un proyecto para explorar los archivos de su espacio de trabajo aquí.",
+        "workspaceUnavailableTitle": "Espacio de trabajo del proyecto no disponible",
+        "projectWorkspaceUnavailableDescription": "No se encontró ningún espacio de trabajo disponible para {{projectName}} en este host.",
+        "workspaceUnavailableDescription": "El espacio de trabajo del proyecto vinculado no está disponible en este host."
+      }
     },
     "import": {
       "nudgeOne": "Hemos encontrado un bot en {{app}}.",

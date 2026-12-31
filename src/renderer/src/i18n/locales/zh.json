@@ -34349,7 +34349,18 @@
       "pickLocalBot": "选择本机上的 bot",
       "claimWindowFailed": "无法将此群组添加到此窗口。",
       "attachmentsHostUnreachable": "无法连接到 {{host}}。请检查它是否在线且已连接，然后重试。",
-      "needsTwoBots": "群组至少需要两个 bot。"
+      "needsTwoBots": "群组至少需要两个 bot。",
+      "files": {
+        "showTooltip": "显示项目文件",
+        "hideTooltip": "隐藏项目文件",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "切换项目工作区",
+        "noLinkedProjectTitle": "未关联项目工作区",
+        "noLinkedProjectDescription": "将成员机器人关联到项目后，即可在此浏览工作区文件。",
+        "workspaceUnavailableTitle": "项目工作区不可用",
+        "projectWorkspaceUnavailableDescription": "此主机上未找到 {{projectName}} 的可用工作区。",
+        "workspaceUnavailableDescription": "关联的项目工作区在此主机上不可用。"
+      }
     },
     "settingsView": {
       "project": "项目",

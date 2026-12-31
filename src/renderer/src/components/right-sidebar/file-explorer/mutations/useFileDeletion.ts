@@ -51,6 +51,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
@@ -82,6 +83,8 @@ export function useFileDeletion({
   setSelectedPaths,
   isWindows
 }: UseFileDeletionParams): UseFileDeletionResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
   const confirm = useFileOperationConfirmation()
   const deleteShortcutLabel = useShortcutLabel('fileExplorer.delete')
   // Deduplicate in-flight deletes per path without rerendering.
@@ -102,7 +105,8 @@ export function useFileDeletion({
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
-              node.operationOwner
+              node.operationOwner,
+              scopedHostId
             )
             // Remote deletes bypass Trash and may be unrecoverable; batches confirm once up front.
             const isWslDelete =
@@ -127,7 +131,9 @@ export function useFileDeletion({
             // Confirmation/autosave may outlive reconnects; require the row’s original owner generation.
             operationGuard.assertCurrent()
             const state = useAppStore.getState()
-            const worktree = activeWorktreeId ? state.getKnownWorktreeById(activeWorktreeId) : null
+            const worktree = activeWorktreeId
+              ? state.getKnownWorktreeById(activeWorktreeId, scopedHostId)
+              : null
             const fileContext = {
               target: operationRoute.target,
               worktreeId: activeWorktreeId,
@@ -232,7 +238,7 @@ export function useFileDeletion({
         }
       )
     },
-    [activeWorktreeId, closeFile, confirm, isWindows, refreshDir]
+    [activeWorktreeId, closeFile, confirm, scopedHostId, isWindows, refreshDir]
   )
 
   const requestDelete = useCallback(

@@ -19,6 +19,7 @@ import { useFileExplorerKeys } from '../selection/useFileExplorerKeys'
 import type { OpenExplorerSearchOptions } from '../selection/file-explorer-search-shortcut'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
 import { appStoreActions } from '@/store/actions'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerNodeCommandsParams = {
   activeWorktreeId: string | null
@@ -85,6 +86,8 @@ export function useFileExplorerNodeCommands({
   onOpenSearch,
   pathOwner
 }: UseFileExplorerNodeCommandsParams): UseFileExplorerNodeCommandsResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedWorktreeId = explorerScope?.worktreeId
   const collapseDirSubtree = appStoreActions.collapseDirSubtree
   const openModal = appStoreActions.openModal
   const showRightSidebarSearch = appStoreActions.showRightSidebarSearch
@@ -172,10 +175,11 @@ export function useFileExplorerNodeCommands({
         return
       }
       showRightSidebarSearch({
-        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath)
+        includePattern: folderRelativePathToIncludeGlob(node.relativePath, worktreePath),
+        ...(scopedWorktreeId ? { worktreeId: scopedWorktreeId } : {})
       })
     },
-    [activeWorktreeId, showRightSidebarSearch, worktreePath]
+    [activeWorktreeId, scopedWorktreeId, showRightSidebarSearch, worktreePath]
   )
 
   const handleAddFolderAsProject = useCallback(

@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useBotGroupForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { BotGroupFileExplorerPanel } from '../bots/groups/BotGroupFileExplorerPanel'
 import { EmptyFileExplorer } from './file-explorer/panel/EmptyFileExplorer'
 import { lazyWithPreload as lazy } from '@/app-shell/startup/lazy-with-retry'
 import type { ActiveRightSidebarTab } from '../../../../shared/ui-chrome/ui-chrome-types'
@@ -28,7 +30,9 @@ function ExplorerPanel({
   fallback: React.ReactNode
   recoveryEnabled: boolean
 }): React.JSX.Element {
-  const hasWorkspace = useAppStoreKey('activeWorktreeId', (id) => id !== null)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const hasWorkspace = activeWorktreeId !== null
+  const group = useBotGroupForWorkspace(activeWorktreeId)
   // Only a committed explorer has SSH generations and cache guards to retain across ownership gaps.
   const [mounted, setMounted] = useState(false)
   const returnFocus = useRef(false)
@@ -41,8 +45,12 @@ function ExplorerPanel({
   }, [])
   const linkedFolder = useAppStoreFields(
     ['linkedExplorerFolder', 'activeWorktreeId', 'rightSidebarRouteRequestId'],
-    ({ linkedExplorerFolder: folder, activeWorktreeId, rightSidebarRouteRequestId }) =>
-      folder?.shownInWorktreeId === activeWorktreeId &&
+    ({
+      linkedExplorerFolder: folder,
+      activeWorktreeId: currentWorktreeId,
+      rightSidebarRouteRequestId
+    }) =>
+      folder?.shownInWorktreeId === currentWorktreeId &&
       folder?.routeRequestId === rightSidebarRouteRequestId
         ? folder
         : null
@@ -55,6 +63,17 @@ function ExplorerPanel({
           returnFocus.current = true
           appStoreActions.setRightSidebarTab('explorer')
         }}
+        fallback={fallback}
+        recoveryEnabled={recoveryEnabled}
+      />
+    )
+  }
+  if (group) {
+    return (
+      <BotGroupFileExplorerPanel
+        group={group}
+        placementWorkspaceId={activeWorktreeId}
+        onMount={onMount}
         fallback={fallback}
         recoveryEnabled={recoveryEnabled}
       />

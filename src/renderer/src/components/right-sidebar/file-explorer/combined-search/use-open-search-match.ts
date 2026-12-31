@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import type { FileSearchResultOwner } from '@/lib/files/search/file-search-result-owner'
 import type { SearchFileResult, SearchMatch } from '#shared/file-search/code-search-types'
 import { cancelRevealFrame, openMatchResult } from '../content-search/search-match-open'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 import { appStoreActions } from '@/store/actions'
 
 /** Opens a text match only when its result generation still belongs to the live draft. */
@@ -17,6 +18,8 @@ export function useOpenSearchMatch({
   liveQueryRef: React.RefObject<string>
   isCurrentOwner: (owner: FileSearchResultOwner | null | undefined) => boolean
 }): (fileResult: SearchFileResult, match: SearchMatch) => void {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const openFile = appStoreActions.openFile
   const setMarkdownViewMode = appStoreActions.setMarkdownViewMode
   const setPendingEditorReveal = appStoreActions.setPendingEditorReveal
@@ -39,6 +42,7 @@ export function useOpenSearchMatch({
         fileResult,
         match,
         openFile,
+        placementWorkspaceId: scopedPlacementId,
         setMarkdownViewMode,
         setPendingEditorReveal,
         revealRafRef,
@@ -49,6 +53,7 @@ export function useOpenSearchMatch({
       isCurrentOwner,
       liveQueryRef,
       openFile,
+      scopedPlacementId,
       resultOwner,
       resultQuery,
       setMarkdownViewMode,

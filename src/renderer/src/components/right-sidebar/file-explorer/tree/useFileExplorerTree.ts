@@ -29,6 +29,7 @@ import {
   type FileExplorerListedWorkspace
 } from './use-file-explorer-shown-listings'
 import { useFileExplorerStatPath } from './use-file-explorer-stat-path'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 import {
   fileExplorerWorktreeSnapshotKey,
   foldersToRecheck,
@@ -42,6 +43,8 @@ export function useFileExplorerTree(
   expanded: Set<string>,
   activeWorktreeId?: string | null
 ): UseFileExplorerTreeResult {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const hostId = explorerScope?.hostId
   const [dirCache, setDirCache] = useState<Record<string, DirCache>>({})
   const [loadingDirPaths, setLoadingDirPaths] = useState<ReadonlySet<string>>(
     EMPTY_FILE_EXPLORER_LOADING_DIRS
@@ -99,7 +102,7 @@ export function useFileExplorerTree(
       loadFileExplorerDir({
         dirPath,
         depth,
-        options,
+        options: hostId ? { ...options, hostId } : options,
         activeWorktreeId,
         worktreePath,
         dirCache: dirCacheRef.current,
@@ -111,7 +114,7 @@ export function useFileExplorerTree(
         setRootError,
         setSourceWorkspaceId
       }),
-    [activeWorktreeId, dirLoadTracker, updateLoadingDirPaths, worktreePath]
+    [activeWorktreeId, dirLoadTracker, hostId, updateLoadingDirPaths, worktreePath]
   )
 
   const markPathAsDirectory = useCallback(
@@ -119,12 +122,13 @@ export function useFileExplorerTree(
     []
   )
 
-  const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath)
+  const statPath = useFileExplorerStatPath(activeWorktreeId, worktreePath, hostId)
 
   const { refreshDirsBounded, refreshDirGroup, refreshReopenedDirs } =
     useFileExplorerBoundedRefresh({
       activeWorktreeId,
       worktreePath,
+      hostId,
       dirCacheRef,
       loadingDirPathsRef,
       staleDirsRef,

@@ -8,7 +8,12 @@ import {
   requireMatchingFileExplorerOperationRoute
 } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { fileExplorerNodeTabRelativePath } from '../tree/file-explorer-directory-listing'
+import {
+  resolveExplorerPlacementWorkspaceId,
+  useFileExplorerWorkspaceScope
+} from '../panel/file-explorer-workspace-context'
 
 type UseFileExplorerHandlersParams = {
   activeWorktreeId: string | null
@@ -27,6 +32,7 @@ type UseFileExplorerHandlersParams = {
       preview?: boolean
       suppressActiveRuntimeFallback?: boolean
       focusEditor?: boolean
+      placementWorkspaceId?: string
     }
   ) => string | Promise<string | undefined>
   makePreviewFilePermanent: (fileId: string) => void
@@ -59,6 +65,8 @@ export async function activateFileExplorerNode(args: {
   markPathAsDirectory: (path: string) => void
   setSelectedPath: (path: string) => void
   preview?: boolean
+  placementWorkspaceId?: string | null
+  hostId?: ExecutionHostId
 }): Promise<void> {
   const {
     node,
@@ -120,12 +128,20 @@ export async function activateFileExplorerNode(args: {
   }
   let fileRuntimeEnvironmentId: string | null
   try {
-    const route = requireMatchingFileExplorerOperationRoute(activeWorktreeId, node.operationOwner)
+    const route = requireMatchingFileExplorerOperationRoute(
+      activeWorktreeId,
+      node.operationOwner,
+      args.hostId
+    )
     fileRuntimeEnvironmentId = runtimeTargetEnvironmentId(route.target)
   } catch {
     toast.error(getFileExplorerOwnerUnresolvedMessage())
     return
   }
+  const placementId = resolveExplorerPlacementWorkspaceId(
+    activeWorktreeId,
+    args.placementWorkspaceId
+  )
   openFile(
     {
       filePath: node.path,
@@ -141,7 +157,8 @@ export async function activateFileExplorerNode(args: {
       // Hand focus to the editor even if rich-editor mounting finishes after the row takes browser focus.
       focusEditor: true,
       // Suppress runtime fallback for explicit local opens.
-      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null
+      suppressActiveRuntimeFallback: fileRuntimeEnvironmentId === null,
+      ...(placementId ? { placementWorkspaceId: placementId } : {})
     }
   )
 }
@@ -158,6 +175,9 @@ export function useFileExplorerHandlers({
   markPathAsDirectory,
   setSelectedPath
 }: UseFileExplorerHandlersParams): UseFileExplorerHandlersReturn {
+  const explorerScope = useFileExplorerWorkspaceScope()
+  const scopedHostId = explorerScope?.hostId
+  const scopedPlacementId = explorerScope?.placementWorkspaceId
   const lastClick = useRef<{
     worktreeId: string | null
     path: string
@@ -193,13 +213,17 @@ export function useFileExplorerHandlers({
         statPath,
         markPathAsDirectory,
         setSelectedPath,
-        preview
+        preview,
+        placementWorkspaceId: scopedPlacementId,
+        hostId: scopedHostId
       })
     },
     [
       activeWorktreeId,
       runtimeEnvironmentId,
       canToggleDirectories,
+      scopedHostId,
+      scopedPlacementId,
       loadDir,
       markPathAsDirectory,
       openFile,

@@ -3,6 +3,7 @@ import {
   statUserOpenedPath,
   type UserOpenedPathStat
 } from '@/lib/files/access/user-opened-local-path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   getFileExplorerOperationOwner,
   getFileExplorerOperationRoute,
@@ -11,11 +12,12 @@ import {
 
 export function useFileExplorerStatPath(
   activeWorktreeId: string | null | undefined,
-  worktreePath: string | null
+  worktreePath: string | null,
+  hostId?: ExecutionHostId
 ): (path: string) => Promise<UserOpenedPathStat> {
   return useCallback(
     async (path: string) => {
-      const operationOwner = getFileExplorerOperationOwner(activeWorktreeId)
+      const operationOwner = getFileExplorerOperationOwner(activeWorktreeId, hostId)
       const route = getFileExplorerOperationRoute(operationOwner)
       if (!route) {
         throw new Error(getFileExplorerOwnerUnresolvedMessage())
@@ -30,6 +32,6 @@ export function useFileExplorerStatPath(
         path
       )
     },
-    [activeWorktreeId, worktreePath]
+    [activeWorktreeId, hostId, worktreePath]
   )
 }

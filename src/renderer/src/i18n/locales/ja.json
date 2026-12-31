@@ -34883,7 +34883,18 @@
       "renameThreadNeedsHostUpdate": "スレッド名を変更するには、{{host}} の Orca を更新してください。",
       "claimWindowFailed": "このグループをこのウィンドウに追加できませんでした。",
       "attachmentsHostUnreachable": "{{host}} に接続できません。オンラインで接続されていることを確認してから、もう一度お試しください。",
-      "needsTwoBots": "グループには 2 つ以上のボットが必要です。"
+      "needsTwoBots": "グループには 2 つ以上のボットが必要です。",
+      "files": {
+        "showTooltip": "プロジェクトファイルを表示",
+        "hideTooltip": "プロジェクトファイルを非表示",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "プロジェクトワークスペースを切り替え",
+        "noLinkedProjectTitle": "リンクされたプロジェクトワークスペースがありません",
+        "noLinkedProjectDescription": "メンバーボットをプロジェクトにリンクすると、ワークスペースのファイルをここで閲覧できます。",
+        "workspaceUnavailableTitle": "プロジェクトワークスペースを利用できません",
+        "projectWorkspaceUnavailableDescription": "このホストで {{projectName}} の利用可能なワークスペースが見つかりませんでした。",
+        "workspaceUnavailableDescription": "リンクされたプロジェクトワークスペースはこのホストで利用できません。"
+      }
     },
     "import": {
       "nudgeOne": "{{app}} にボットが見つかりました。",

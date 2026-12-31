@@ -34599,7 +34599,18 @@
       "renameThreadNeedsHostUpdate": "請更新 {{host}} 上的 Orca，才能重新命名討論串。",
       "claimWindowFailed": "無法將此群組加入此視窗。",
       "attachmentsHostUnreachable": "無法連線至 {{host}}。請確認其處於線上且已連線，然後再試一次。",
-      "needsTwoBots": "群組至少需要兩個 bot。"
+      "needsTwoBots": "群組至少需要兩個 bot。",
+      "files": {
+        "showTooltip": "顯示專案檔案",
+        "hideTooltip": "隱藏專案檔案",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "切換專案工作區",
+        "noLinkedProjectTitle": "未連結專案工作區",
+        "noLinkedProjectDescription": "將成員機器人連結至專案後，即可在此瀏覽工作區檔案。",
+        "workspaceUnavailableTitle": "專案工作區無法使用",
+        "projectWorkspaceUnavailableDescription": "此主機上找不到 {{projectName}} 的可用工作區。",
+        "workspaceUnavailableDescription": "連結的專案工作區在此主機上無法使用。"
+      }
     },
     "googleSetup": {
       "receipt": {

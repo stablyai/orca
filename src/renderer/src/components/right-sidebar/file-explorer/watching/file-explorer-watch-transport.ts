@@ -1,3 +1,4 @@
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
@@ -23,7 +24,8 @@ type FileExplorerWatchOwnerState = Pick<
 function getFileExplorerWatchOwner(
   state: FileExplorerWatchOwnerState,
   activeWorktreeId: string | null,
-  expectedOwner?: FileExplorerOperationOwner
+  expectedOwner?: FileExplorerOperationOwner,
+  hostId?: ExecutionHostId
 ): FileExplorerOperationOwner | undefined {
   const ownerState: FileExplorerOwnerState = {
     activeWorktreeId: state.activeWorktreeId,
@@ -37,7 +39,7 @@ function getFileExplorerWatchOwner(
     restoredRuntimeHostIdByWorkspaceSessionKey:
       state.restoredRuntimeHostIdByWorkspaceSessionKey ?? {}
   }
-  const owner = getFileExplorerOperationOwnerFromState(ownerState, activeWorktreeId)
+  const owner = getFileExplorerOperationOwnerFromState(ownerState, activeWorktreeId, hostId)
   if (expectedOwner && JSON.stringify(owner) !== JSON.stringify(expectedOwner)) {
     return undefined
   }
@@ -47,9 +49,10 @@ function getFileExplorerWatchOwner(
 export function getFileExplorerWatchTarget(
   state: FileExplorerWatchOwnerState,
   activeWorktreeId: string | null,
-  expectedOwner?: FileExplorerOperationOwner
+  expectedOwner?: FileExplorerOperationOwner,
+  hostId?: ExecutionHostId
 ): { runtimeEnvironmentId: string | null | undefined; watchConnectionId: string | null } {
-  const owner = getFileExplorerWatchOwner(state, activeWorktreeId, expectedOwner)
+  const owner = getFileExplorerWatchOwner(state, activeWorktreeId, expectedOwner, hostId)
   if (!owner || owner.kind === 'unresolved') {
     return { runtimeEnvironmentId: undefined, watchConnectionId: null }
   }

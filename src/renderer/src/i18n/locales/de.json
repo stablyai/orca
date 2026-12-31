@@ -34593,7 +34593,18 @@
       "renameThreadNeedsHostUpdate": "Aktualisiere Orca auf {{host}}, um Threads umzubenennen.",
       "claimWindowFailed": "Diese Gruppe konnte diesem Fenster nicht hinzugefügt werden.",
       "attachmentsHostUnreachable": "{{host}} ist nicht erreichbar. Prüfe, ob der Host online und verbunden ist, und versuche es erneut.",
-      "needsTwoBots": "Eine Gruppe braucht mindestens zwei Bots."
+      "needsTwoBots": "Eine Gruppe braucht mindestens zwei Bots.",
+      "files": {
+        "showTooltip": "Projektdateien anzeigen",
+        "hideTooltip": "Projektdateien ausblenden",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "Projekt-Workspace wechseln",
+        "noLinkedProjectTitle": "Kein verknüpfter Projekt-Workspace",
+        "noLinkedProjectDescription": "Verknüpfe einen Mitglieds-Bot mit einem Projekt, um hier die Workspace-Dateien zu durchsuchen.",
+        "workspaceUnavailableTitle": "Projekt-Workspace nicht verfügbar",
+        "projectWorkspaceUnavailableDescription": "Auf diesem Host wurde kein verfügbarer Workspace für {{projectName}} gefunden.",
+        "workspaceUnavailableDescription": "Der verknüpfte Projekt-Workspace ist auf diesem Host nicht verfügbar."
+      }
     },
     "googleSetup": {
       "receipt": {

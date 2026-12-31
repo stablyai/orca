@@ -25,6 +25,7 @@ import { bindFileExplorerWatch } from './bind-file-explorer-watch'
 import { useWindowsDriveFocusRefresh } from './file-explorer-windows-drive-focus-refresh'
 import { getFileExplorerWatchTarget } from './file-explorer-watch-transport'
 import { useFileExplorerSymlinkDirWatch } from './file-explorer-symlink-dir-watch'
+import { useFileExplorerWorkspaceScope } from '../panel/file-explorer-workspace-context'
 
 export type WatchRefs = {
   purgedCacheKeysRef: RefObject<Set<string>>
@@ -104,10 +105,13 @@ export function useFileExplorerWatch({
   isNativeDragOver,
   operationOwner
 }: UseFileExplorerWatchParams): void {
+  const explorerScope = useFileExplorerWorkspaceScope()
   // Subscribe by worktree ownership; focused host is only a legacy default.
   const { runtimeEnvironmentId, watchConnectionId } = useAppStoreFields(
     workspaceOwnerKeys,
-    useShallow((s) => getFileExplorerWatchTarget(s, activeWorktreeId, operationOwner))
+    useShallow((s) =>
+      getFileExplorerWatchTarget(s, activeWorktreeId, operationOwner, explorerScope?.hostId)
+    )
   )
   const rightSidebarOpen = useAppStoreKey('rightSidebarOpen')
   const followSymlinks = useAppStoreKey(

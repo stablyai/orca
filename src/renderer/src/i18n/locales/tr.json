@@ -33652,7 +33652,18 @@
       "renameThreadNeedsHostUpdate": "İleti dizilerini yeniden adlandırmak için {{host}} üzerindeki Orca'yı güncelleyin.",
       "claimWindowFailed": "Bu grup bu pencereye eklenemedi.",
       "attachmentsHostUnreachable": "{{host}} ana bilgisayarına ulaşılamıyor. Çevrimiçi ve bağlı olduğunu kontrol edip tekrar deneyin.",
-      "needsTwoBots": "Bir grup en az iki bot gerektirir."
+      "needsTwoBots": "Bir grup en az iki bot gerektirir.",
+      "files": {
+        "showTooltip": "Proje dosyalarını göster",
+        "hideTooltip": "Proje dosyalarını gizle",
+        "toggleWithShortcut": "{{label}} ({{shortcut}})",
+        "switchWorkspace": "Proje çalışma alanını değiştir",
+        "noLinkedProjectTitle": "Bağlı proje çalışma alanı yok",
+        "noLinkedProjectDescription": "Çalışma alanı dosyalarına buradan göz atmak için bir üye botu bir projeye bağlayın.",
+        "workspaceUnavailableTitle": "Proje çalışma alanı kullanılamıyor",
+        "projectWorkspaceUnavailableDescription": "Bu ana bilgisayarda {{projectName}} için kullanılabilir çalışma alanı bulunamadı.",
+        "workspaceUnavailableDescription": "Bağlı proje çalışma alanı bu ana bilgisayarda kullanılamıyor."
+      }
     },
     "host": {
       "botWorkspaceUnavailable": "Bu ajanın çalışma alanı şu anda burada kullanılamıyor, bu yüzden sayfa orada açılamıyor.",
