@@ -64,9 +64,10 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   textPair('--worktree-sidebar', '--worktree-sidebar-foreground'),
   textPair('--worktree-sidebar-accent', '--worktree-sidebar-accent-foreground'),
   // Workspace titles use the app foreground even on an independently themed sidebar.
-  ...['--foreground', '--worktree-sidebar-foreground'].map((text) => ({
+  ...['--foreground', '--worktree-sidebar-foreground', '--muted-foreground'].map((text) => ({
     ...textPair('--worktree-sidebar-resting', text),
     drop: ['--worktree-sidebar-resting'],
+    noWorseThanOver: text === '--muted-foreground',
     over: '--worktree-sidebar'
   })),
   {
