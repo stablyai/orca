@@ -258,6 +258,10 @@ export class ClaudeTaskInvocations {
     if (invocation) {
       invocation.started = false
       invocation.ended = { status: String(status), toolUseId: invocation.toolUseId }
+      if (invocation === this.tasks.get(id)?.current) {
+        // A new run can reuse the id, and no list has named that run yet.
+        this.listed.delete(id)
+      }
     }
   }
 
