@@ -33,6 +33,7 @@ import { waitForRestoredWorkerCallerIdentity } from '../orchestration/callers/wo
 import {
   BOT_MEMBER_REFUSED,
   BOT_TEAM_PAUSED,
+  BOT_VIEW_ONLY,
   botMemberRefusalText
 } from '#shared/bots/sharing/bot-share-role'
 import { botMemberRefusal } from '../../../bots/team-share/bot-member-refusal'
@@ -85,6 +86,11 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     method?.share
   )
   if (denial) {
+    if (callerScope.kind === 'bot-share' && callerScope.viewOnly) {
+      // Not reported: their Orca asks for the bot list first, and learns from this that it may not.
+      const data = { reason: BOT_VIEW_ONLY }
+      return reject(errorResponse(rawRequest.id, meta, 'forbidden', denial, data))
+    }
     if (callerScope.kind === 'bot-share') {
       // Only a name this host knows is sent; any other is the caller's own text.
       refusedMethods.report(method?.name ?? '', {

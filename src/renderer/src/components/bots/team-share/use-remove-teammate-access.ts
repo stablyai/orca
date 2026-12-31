@@ -8,9 +8,21 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
 import { removeBotTeamShare } from './bot-team-share-rpc'
 
-export type RemovableTeammate = { shareId: string; name: string }
+export type RemovableTeammate = {
+  shareId: string
+  name: string
+  /** They have the agent's page alone: no workspace, terminals or automations to lose. */
+  viewOnly?: true
+}
+
+export const removableTeammate = (person: TeamSharePerson): RemovableTeammate => ({
+  shareId: person.key,
+  name: teamSharePersonName(person),
+  ...(person.viewOnly ? { viewOnly: true } : {})
+})
 
 type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
@@ -36,11 +48,17 @@ export function useRemoveTeammateAccess(
         title: t('bots.teamShare.removeAccess.title', 'Remove {{name}}’s access?', {
           name: person.name
         }),
-        description: t(
-          'bots.teamShare.removeAccess.body',
-          '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
-          { firstName, agent: bot.name }
-        ),
+        description: person.viewOnly
+          ? t(
+              'bots.teamShare.removeAccess.viewOnlyBody',
+              '{{firstName}} can no longer open the page about {{agent}}, and their devices are disconnected from it.',
+              { firstName, agent: bot.name }
+            )
+          : t(
+              'bots.teamShare.removeAccess.body',
+              '{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.',
+              { firstName, agent: bot.name }
+            ),
         confirmLabel: t('bots.teamShare.removeAccess.confirm', 'Remove access')
       }
     },

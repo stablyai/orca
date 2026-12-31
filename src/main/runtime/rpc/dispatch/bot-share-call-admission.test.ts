@@ -19,7 +19,7 @@ import { setStructuredAgentSessionHost } from '../../../native-chat/agent-sessio
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import type { BotShareCallerScope } from '../callers/rpc-caller-scope'
+import { denyRpcMethodForCaller, type BotShareCallerScope } from '../callers/rpc-caller-scope'
 import {
   BOT_SHARE_SCOPED_METHODS,
   SHARE_BY_ATTACHMENT,
@@ -319,6 +319,7 @@ beforeEach(() => {
       ...BOT_ITEMS_OWNER_METHODS,
       ...BOT_ITEMS_METHODS.filter((method) => method.name === 'bots.items.owner.reassign'),
       ...BOT_METHODS.filter((method) => method.name === 'bots.list'),
+      ...BOT_METHODS.filter((method) => method.name === 'bots.avatar.read'),
       // Their real share decisions: every call below is refused before its handler.
       ...STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS.filter((method) =>
         MODEL_PICKER_METHODS.has(method.name)
@@ -345,10 +346,10 @@ const MODEL_PICKER_METHODS = new Set([
   'agentSession.setOption'
 ])
 
-async function call(method: string, params: unknown) {
+async function call(method: string, params: unknown, callerScope = SCOPE) {
   return await dispatcher.dispatch(
     { id: 'r1', authToken: '', method, params },
-    { callerScope: SCOPE, pairedDeviceId: 'share-device', clientKind: 'runtime' }
+    { callerScope, pairedDeviceId: 'share-device', clientKind: 'runtime' }
   )
 }
 
@@ -625,6 +626,48 @@ describe('the share guard', () => {
     expect(Object.keys(status ?? {}).filter((key) => !shared.has(key))).toEqual([])
   })
 
+  // Every method there is, so one added later is refused until this list and the host's name it.
+  it('lets a view-only person call these alone, whatever tier or view their Orca claims', async () => {
+    const viewer: BotShareCallerScope = { ...SCOPE, member: true, paused: true, viewOnly: true }
+    const admitted = (claimed: Partial<BotShareCallerScope>) =>
+      ALL_RPC_METHODS.filter(
+        ({ name, permission, share }) =>
+          denyRpcMethodForCaller({ ...viewer, ...claimed }, name, permission, share) === null
+      )
+        .map(({ name }) => name)
+        .sort()
+    const page = [
+      'bots.avatar.read',
+      'bots.sharePage.read',
+      'pairing.getEndpoints',
+      'pairing.provisionRelay',
+      'status.get'
+    ]
+    expect(admitted({})).toEqual(page)
+    expect(admitted({ workspaceTier: true })).toEqual(page)
+    // Even without the marks an older reader of the scope goes by.
+    expect(admitted({ workspaceTier: true, member: undefined, paused: undefined })).toEqual(page)
+    expect(admitted({ chatOnly: true })).toEqual([])
+    expect(admitted({ viewedBy: 'owner' })).toEqual([])
+    expect(admitted({ viewedBy: { accountId: 'acct-bob' } })).toEqual([])
+    expect(admitted({ viewsOwnerList: true })).toEqual([])
+
+    const refused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_view_only' } } }
+    const history = { sessionId: ids.alicesChat, direction: 'tail' }
+    expect(await call('agentSession.history', history)).toMatchObject({ ok: true })
+    expect(await call('agentSession.history', history, viewer)).toMatchObject(refused)
+    expect(await call('bots.list', undefined, viewer)).toMatchObject(refused)
+
+    const picture = { png: Buffer.from('picture'), avatar: null }
+    vi.spyOn(runtime.parts.bots.records, 'readAvatarUpload').mockResolvedValue(picture)
+    expect(await call('bots.avatar.read', { botId: SHARED.id }, viewer)).toMatchObject({
+      ok: true,
+      result: { png: picture.png.toString('base64') }
+    })
+    const others = await call('bots.avatar.read', { botId: OTHER.id }, viewer)
+    expect(errorCode(others)).toBe('not_found')
+  })
+
   // The whole share surface, read off each method's own decision: a change here is a security review.
   it('shares exactly these methods, each scoped one with its view', () => {
     // The shared agent's connectors are teammate-connectors.test.ts's.
@@ -697,6 +740,7 @@ describe('the share guard', () => {
         'bots.plugin.state',
         'bots.roster',
         'bots.session.start',
+        'bots.sharePage.read',
         'botShare.provisionPhone',
         'botShare.revokePhone',
         'pairing.getEndpoints',

@@ -3,6 +3,7 @@ import { getExplorerTreeView } from '@/store/slices/right-sidebar/right-sidebar-
 import { useShallow } from '@/store/shallow'
 import { SYNC_FIT_PANES_EVENT } from '@/constants/terminal'
 import { canShowRightSidebarForView } from '@/store/slices/right-sidebar/right-sidebar-visibility'
+import { useViewOnlyBotPage } from '@/lib/view-only-bot-page'
 import { resolveLeftSidebarStyleVariables } from '@/app-shell/appearance/left-sidebar-appearance'
 import { resolveLeftTitlebarChromeLayout } from '@/app-shell/chrome/titlebar-left-chrome'
 import {
@@ -177,7 +178,9 @@ export function useAppChromeLayout() {
     0,
     collapsedSidebarHeaderWidth - appRailWidth
   )
-  const showRightSidebarControls = canShowRightSidebarForView(activeView)
+  // A view-only bot's page covers the workspace, whose panels would read as the bot's.
+  const viewOnlyPageOpen = useViewOnlyBotPage() !== null
+  const showRightSidebarControls = canShowRightSidebarForView(activeView) && !viewOnlyPageOpen
   const showTitlebarExpandButton = workspaceChromeActive && !hasTabBar && effectiveActiveTabExpanded
   const statusBarShown = statusBarVisible && supportsStatusBar
   // Until the session restore picks the active workspace, "none" only means "not yet": no empty-state flash.

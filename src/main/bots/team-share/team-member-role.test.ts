@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
+import { z } from 'zod'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
@@ -13,6 +14,7 @@ import {
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
 import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
@@ -81,6 +83,8 @@ const throughTheTeam = (r: Rig) =>
   }))
 
 type Rig = Awaited<ReturnType<typeof rig>>
+
+const PageAnswer = z.object({ result: z.object({ page: z.looseObject({}) }) })
 
 /** Mate's own computer, connected to the host over a real socket with its share key. */
 async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
@@ -544,6 +548,49 @@ describe('a team Member', () => {
     await saveTeam(r, null)
     expect(await mate.call('bots.list')).toMatchObject(gone)
   })
+})
+
+it('reads one page and nothing else when the agent is shared with them as View only', async () => {
+  const r = await rig()
+  await r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => {
+    const mates = (share: BotShare) => share.shareId === `share-${TEAMMATE.accountId}`
+    return { shares: shares.filter((share) => !mates(share)), viewOnlyShares: shares.filter(mates) }
+  })
+  // On the agent's team as an Admin too, which never makes it more.
+  await saveTeam(r, team('admin'))
+  expect(rolesOf(r).accessOf(TEAMMATE)).toBe('view')
+  const mate = await matesComputer(r)
+
+  const { botId } = TEAMMATE
+  const read = await mate.call('bots.sharePage.read', { botId })
+  expect(read).toMatchObject({ ok: true })
+  expect(Object.keys(PageAnswer.parse(read).result.page).sort()).toEqual([
+    'avatar',
+    'counts',
+    'name',
+    'ownerName',
+    'paused',
+    'purpose'
+  ])
+  const refused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_view_only' } } }
+  const worktree = `id:${r.home}`
+  const calls: [string, object][] = [
+    ['bots.list', {}],
+    ['bots.chat.open', { botId }],
+    ['agentSession.history', { sessionId: B, direction: 'tail' }],
+    ['agentSession.subscribeStatus', {}],
+    ['files.readDir', { worktree, relativePath: '' }],
+    ['files.watch', { worktree }],
+    ['terminal.list', {}],
+    ['automation.list', {}],
+    ['bots.update', { botId, updates: { name: 'Mine' } }],
+    ['bots.teamShares.setPage', { botId, part: 'access', shown: true }],
+    ['bots.teamShares.add', { botId, emails: ['mate@example.com'] }],
+    ['agentSessionAttachment.uploadAbort', { uploadId: 'upload-1' }]
+  ]
+  for (const [method, params] of calls) {
+    expect(await mate.call(method, params), method).toMatchObject(refused)
+  }
 })
 
 it('is told the share is gone when it ends while their call waits', async () => {

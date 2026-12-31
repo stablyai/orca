@@ -9,6 +9,7 @@ import {
 import { useRightSidebarTabSelection } from '@/components/right-sidebar/activity-bar/use-right-sidebar-tab-routing'
 import { preloadRightSidebarPanel } from '@/components/right-sidebar/right-sidebar-panel-loaders'
 import { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
+import { useViewOnlyBotPage } from '@/lib/view-only-bot-page'
 import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
@@ -62,6 +63,11 @@ const BotShareReceiveFlow = lazy(() =>
     default: module.BotShareReceiveFlow
   }))
 )
+const ViewOnlyBotPage = lazy(() =>
+  import('../components/bots/view-only/ViewOnlyBotPage').then((module) => ({
+    default: module.ViewOnlyBotPage
+  }))
+)
 const GitHubInstallMount = lazy(() =>
   import('../components/bots/github/GitHubInstallMount').then((module) => ({
     default: module.GitHubInstallMount
@@ -101,6 +107,18 @@ function SendTaskToBotMount(): React.JSX.Element | null {
     <Suspense fallback={null}>
       <SendTaskToBotFlow key={request.key} request={request} />
     </Suspense>
+  ) : null
+}
+
+/** The page of a bot this person may only view, over whatever workspace is open. */
+export function ViewOnlyBotPageHost(): React.JSX.Element | null {
+  const bot = useViewOnlyBotPage()
+  return bot ? (
+    <div className="absolute inset-0 z-[5] flex flex-col bg-background">
+      <Suspense fallback={null}>
+        <ViewOnlyBotPage key={`${bot.hostId} ${bot.id}`} bot={bot} />
+      </Suspense>
+    </div>
   ) : null
 }
 

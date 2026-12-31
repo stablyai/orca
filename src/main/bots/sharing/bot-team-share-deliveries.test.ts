@@ -10,6 +10,7 @@ import {
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import {
   acceptBotShare,
+  answerBotShare,
   resolveBotShareInvite,
   type BotShareAcceptDeps
 } from './bot-team-share-deliveries'
@@ -145,6 +146,58 @@ describe('share accept on the host', () => {
     // The revoke failed and the row is left, yet it signs in as nothing.
     expect(store.get(deviceId)).not.toBeNull()
     expect(store.lookupDeviceKey(deviceId)).toEqual({ kind: 'refused' })
+  })
+})
+
+describe('a view-only share on the host', () => {
+  const viewing = shares.slice(0, 1)
+
+  it('is accepted by their computer alone, answered on its own list, and never becomes a full one', async () => {
+    const { value, mintOffer } = deps({ ok: true })
+    const saved: { id: string; shares: BotShare[]; viewOnlyShares: BotShare[] } = {
+      id: 'bot-1',
+      shares: [],
+      viewOnlyShares: viewing
+    }
+    const bots = {
+      list: () => [saved],
+      update: async (_botId: string, edit: (bot: typeof saved) => object) =>
+        Object.assign(saved, edit(saved))
+    }
+    const asked = accept('share-alice', 'acct-alice')
+    const phone = { ...asked, phone: true as const, phonePass: 'pass' }
+    await expect(acceptBotShare({ ...value, bots }, phone)).resolves.toBe(false)
+    expect(mintOffer).not.toHaveBeenCalled()
+
+    const markAccepted = (answer: Parameters<typeof answerBotShare>[1]) =>
+      answerBotShare(bots, answer, 5)
+    await expect(acceptBotShare({ ...value, bots, markAccepted }, asked)).resolves.toBe(true)
+    expect(saved).toEqual({
+      id: 'bot-1',
+      shares: [],
+      viewOnlyShares: [{ ...viewing[0], acceptedAt: 5 }]
+    })
+  })
+
+  it('ends the device it minted when the person was removed meanwhile', async () => {
+    let viewOnlyShares = viewing
+    const { value, putOffer } = deps({ ok: true })
+    const revokeDevices = vi.fn<BotShareAcceptDeps['revokeDevices']>(async () => true)
+    const accepted = acceptBotShare(
+      {
+        ...value,
+        bots: { list: () => [{ id: 'bot-1', shares: [], viewOnlyShares }] },
+        revokeDevices,
+        mintOffer: async () => {
+          viewOnlyShares = []
+          return offer
+        }
+      },
+      accept('share-alice', 'acct-alice')
+    )
+    await expect(accepted).resolves.toBe(false)
+    expect(revokeDevices).toHaveBeenCalledExactlyOnceWith('bot-1', 'acct-alice')
+    expect(putOffer).not.toHaveBeenCalled()
   })
 })
 

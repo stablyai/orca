@@ -21,6 +21,7 @@ import {
   BotSharesSchema,
   botItemActivityMarksSchema
 } from '../sharing/bot-team-shares'
+import { BotSharePageShowsSchema } from '../sharing/bot-share-page'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
@@ -238,6 +239,10 @@ export const BotSchema = lazyZodSchema(() =>
     notifications: BotNotificationsSchema,
     members: z.array(BotMemberSchema),
     shares: BotSharesSchema.optional().catch(undefined), // Orca accounts and invites; members: Slack/GitHub/Linear-only
+    /** People who only read its page. Never on `shares`, which is who may use it; older hosts drop it. */
+    viewOnlyShares: BotSharesSchema.optional().catch(undefined),
+    /** What that page adds to the bot's name, purpose and counts; absent adds nothing. */
+    sharePage: BotSharePageShowsSchema.optional().catch(undefined),
     /** The first of slackApps, kept for readers that know one workspace (older Orcas, the phone). */
     slack: BotSlackLinkSchema.nullable(),
     /** Every Slack workspace the bot is in, first one first; absent on bots saved before several. */

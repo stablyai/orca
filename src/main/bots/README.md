@@ -76,7 +76,7 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 ## Who may do what
 
 - **The owner** may do everything, unless bots are turned off in their settings or by their team ([`bot-team-policy.ts`](./access/bot-team-policy.ts)).
-- **A teammate** has `full`, `member`, `paused` or `none` access. `accessOf` in [`bot-share-roles.ts`](./team-share/bot-share-roles.ts) is the one place that decides it. [`teammate-call-admission.ts`](./team-share/teammate-call-admission.ts) checks each call before its handler runs, and refuses a method that is not declared open to teammates.
+- **A teammate** has `full`, `member`, `view`, `paused` or `none` access. `view` is a person on `viewOnlyShares`, never on `shares`: they may read one page, and `VIEW_ONLY_METHODS` in [`rpc-caller-scope.ts`](../runtime/rpc/callers/rpc-caller-scope.ts) is all they may call. `accessOf` in [`bot-share-roles.ts`](./team-share/bot-share-roles.ts) is the one place that decides it. [`teammate-call-admission.ts`](./team-share/teammate-call-admission.ts) checks each call before its handler runs, and refuses a method that is not declared open to teammates.
 - **The agent**, in a normal chat, runs with the owner's rights, whoever asked. [`owner-turn.ts`](../runtime/rpc/methods/bots/access/owner-turn.ts) refuses some changes unless people typed the request in Orca. [`member-turn.ts`](../runtime/rpc/methods/bots/access/member-turn.ts) refuses most bot changes in a turn written only by people whose team role is Member. Both stop mistakes, not a program that tries to get around them.
 
 ## The database

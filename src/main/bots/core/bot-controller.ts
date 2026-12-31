@@ -1,5 +1,6 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { withBotShareListEdited } from '#shared/bots/sharing/bot-view-only-shares'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -287,7 +288,8 @@ export class BotController {
         store.updateFolderWorkspace(bot.folderWorkspaceId, { name: next.name })
       }
       store.saveBot(next)
-      if (updates.shares) {
+      // The page too, so a part turned off is never shown again after a crash.
+      if (updates.shares || updates.viewOnlyShares || 'sharePage' in updates) {
         await this.persistShares(store, stored)
       }
       this.shareNames.saved(bot, next)
@@ -328,8 +330,11 @@ export class BotController {
     const mark = () => {
       const store = this.deps.getStore()
       const bot = store?.getBots().find((entry) => entry.id === botId)
-      if (store && bot?.shares) {
-        store.saveBot({ ...bot, shares: withBotSharesEmailed(bot.shares, new Set([shareId]), at) })
+      if (store && bot) {
+        const marked = withBotShareListEdited(bot, shareId, (shares) =>
+          withBotSharesEmailed(shares, new Set([shareId]), at)
+        )
+        store.saveBot({ ...bot, ...marked })
         this.deps.notifyBotsWritten(false)
       }
     }

@@ -40,8 +40,9 @@ export const isTeamShareId = (shareId: string): boolean => shareId.startsWith('t
 export const teamShareIdPrefix = (teamKey: string): string => `team-${teamKey}-`
 
 /** `full`: use the bot and change it, as every share could before roles. `member`: use it only.
- *  `paused`: nothing until the team's list can be read again. `none`: nothing. */
-export type BotShareAccess = 'full' | 'member' | 'paused' | 'none'
+ *  `view`: read its page, and nothing else a teammate may do. `paused`: nothing until the team's list
+ *  can be read again. `none`: nothing. */
+export type BotShareAccess = 'full' | 'member' | 'view' | 'paused' | 'none'
 
 /** The viewer's part of a shared bot (`Bot.shareViewer`); an older host sends neither, and gives full access. */
 export const BotShareViewerRoleFields = {
@@ -67,6 +68,15 @@ export function botMemberRefusalText(admins: readonly string[]): string {
   return admins.length > 0
     ? `Only an Admin can do this. Ask ${admins.join(' or ')}.`
     : 'Only an Admin can do this.'
+}
+
+/** Every call of a view-only person but the page's is refused with code `forbidden` and `data: { reason }`
+ *  of this, by which their Orca knows to open the page. */
+export const BOT_VIEW_ONLY = 'bot_view_only'
+export const BOT_VIEW_ONLY_TEXT = 'This agent is shared with you as View only.'
+const BotViewOnlySchema = lazyZodSchema(() => z.object({ reason: z.literal(BOT_VIEW_ONLY) }))
+export function isBotViewOnlyRefusal(data: unknown): boolean {
+  return BotViewOnlySchema.safeParse(data).success
 }
 
 /** Every call of a paused share is refused with code `forbidden` and `data: { reason }` of this. */

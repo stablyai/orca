@@ -20,9 +20,7 @@ import { isFileMissing } from '#shared/errors/errno-code'
 export type BotShareGrant = { botId: string; accountId: string }
 
 /** Whether the share a row stands on is still on the bot's list, and its phone's sign-in not ended; a row without one signs in as nothing. */
-export type BotShareGranted = (
-  device: BotShareGrant & Pick<BotShareDevice, 'accountPhone'>
-) => boolean
+export type BotShareGranted = (device: BotShareDevice) => boolean
 
 export type BotShareDevice = BotShareGrant & {
   deviceId: string

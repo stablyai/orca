@@ -35823,7 +35823,8 @@
       "ownersComputer": "Equipo de {{name}}",
       "requestFailed": "No se pudo responder a la solicitud. Inténtalo de nuevo.",
       "accept": "Aceptar",
-      "decline": "Rechazar"
+      "decline": "Rechazar",
+      "viewOnlyPerson": "{{name}} (solo ver)"
     },
     "host": {
       "errors": {
@@ -36383,7 +36384,8 @@
       "removeAccess": {
         "title": "¿Quitar el acceso de {{name}}?",
         "body": "{{firstName}} pierde acceso a {{agent}} y sus dispositivos se desconectan de él. Su espacio de trabajo en tu equipo se cierra, incluidas sus terminales, y las automatizaciones creadas para esta persona se pausan. Sus chats se conservan.",
-        "confirm": "Quitar acceso"
+        "confirm": "Quitar acceso",
+        "viewOnlyBody": "{{firstName}} ya no podrá abrir la página sobre {{agent}} y sus dispositivos se desconectarán."
       },
       "addPlaceholderOrca": "Correo o cuenta de Orca",
       "namesAnd": " y ",
@@ -36400,7 +36402,23 @@
         "confirm": "Dar acceso",
         "warning": "Tendrán el mismo acceso que tienes tú en este equipo."
       },
-      "teammate": "Compañero"
+      "teammate": "Compañero",
+      "viewOnlyDetail": "Solo ver · {{detail}}",
+      "fullAccess": "Acceso completo",
+      "accessLabel": "Las personas nuevas reciben",
+      "viewOnlyNote": "Las personas que agregues como «Solo ver» pueden abrir una página sobre {{name}}. No pueden chatear con él, abrir sus archivos ni usar tus cuentas.",
+      "alreadyViewOnly": "Ya está en la lista como «Solo ver». Quítala primero para darle acceso completo.",
+      "alreadyFull": "Ya está en la lista con acceso completo. Quítala primero para agregarla como «Solo ver».",
+      "page": {
+        "title": "Qué agrega la página de solo ver",
+        "always": "La página siempre muestra el nombre, la imagen, el propósito, tu nombre, si está en pausa y cuántos elementos tiene.",
+        "itemTitles": "Títulos de los elementos abiertos",
+        "itemTitlesDetail": "Tal como están escritos, sin direcciones de correo, claves ni contraseñas",
+        "automations": "Nombres de las automatizaciones",
+        "automationsDetail": "Las que están activadas",
+        "access": "Detalles de acceso",
+        "accessDetail": "Servicios conectados, permisos y quién puede preguntar"
+      }
     },
     "sharingPage": {
       "teammates": "Compañeros",
@@ -37168,7 +37186,36 @@
     "member": {
       "askAdmin": "Solo un administrador puede hacer esto. Pídeselo a {{names}}.",
       "adminOnly": "Solo un administrador puede hacer esto.",
-      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo."
+      "teamPaused": "El equipo de este agente no puede comprobar tu equipo de trabajo en este momento. Podrás volver a usar el agente cuando pueda hacerlo.",
+      "viewOnly": "Este agente se comparte contigo como «Solo ver»."
+    },
+    "viewOnly": {
+      "label": "Solo ver",
+      "refresh": "Actualizar",
+      "removed": "Este agente ya no se comparte contigo.",
+      "connecting": "Conectando con el equipo del propietario…",
+      "hostFull": "El equipo del propietario no admite más conexiones. Inténtalo más tarde.",
+      "offline": "El equipo del propietario está sin conexión. Esta página se cargará cuando vuelva.",
+      "failed": "No se pudo cargar esta página.",
+      "stale": "Se muestra lo último que se cargó.",
+      "retry": "Intentar de nuevo",
+      "work": "Trabajo",
+      "noWork": "No hay nada en curso ni nada terminado en los últimos {{days}} días.",
+      "doneWindow": "«Hecho» cuenta los últimos {{days}} días.",
+      "openItems": "Elementos abiertos",
+      "noItems": "No hay elementos en curso.",
+      "automations": "Automatizaciones",
+      "noAutomations": "No hay automatizaciones activadas.",
+      "none": "Ninguno",
+      "services": "Servicios conectados",
+      "permissionDefault": "Predeterminado del agente",
+      "nobodyNamed": "Nadie en la lista",
+      "status": {
+        "working": "En curso",
+        "waiting": "En espera",
+        "done": "Hecho"
+      },
+      "pluginApp": "Otra app de chat"
     }
   },
   "plugins": {

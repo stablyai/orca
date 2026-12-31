@@ -7,6 +7,8 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Bot } from '#shared/bot-types'
 import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
+import { ConnectorBotPurposes } from '../../connector-cloud/connector-bot-purposes'
+import { connectorBots } from '../../connector-cloud/connector-places'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
@@ -15,8 +17,17 @@ import { makeTestBot } from '../core/bot.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
 import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { botShareCallerScopeOf } from '../../runtime/rpc/server/pairing/device-principal'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { botShareAsker } from './bot-share-chats'
-import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
+import {
+  botShareDeviceGranted,
+  botShareListedBots,
+  botSharedWithAccount,
+  removeBotShare,
+  type BotShareDevices
+} from './bot-share-access'
+import { botSharePageOf } from './bot-share-page-read'
 
 const alice: BotShare = {
   kind: 'account',
@@ -27,6 +38,149 @@ const alice: BotShare = {
   addedAt: 1
 }
 const bob: BotShare = { kind: 'invite', shareId: 'share-bob', email: 'bob@example.com', addedAt: 1 }
+
+describe('a person the bot is shared with as View only', () => {
+  const viewed = makeTestBot({ id: 'bot-1', viewOnlyShares: [alice] })
+  // The purpose's cut falls inside the address, after `bob@exampl`.
+  const cutInAddress = `Books from https://example.com/${'a'.repeat(73)}?cid=bob@example.com`
+  const desk = {
+    deviceId: 'desk',
+    botId: 'bot-1',
+    accountId: 'acct-alice',
+    scope: 'runtime' as const,
+    devicePublicKeyB64: 'key',
+    pairedAt: 1
+  }
+
+  it('is no teammate: only their own computer signs in, and never as more than a viewer', () => {
+    expect(botSharedWithAccount([viewed], desk)).toBe(false)
+
+    expect(botShareDeviceGranted([viewed], desk)).toBe(true)
+    const accountPhone = { accountId: 'acct-alice', sessionId: 'phone-1', phoneKey: 'key' }
+    for (const phone of [
+      { ...desk, scope: 'mobile' as const },
+      { ...desk, parentDeviceId: 'other-desk' },
+      { ...desk, accountPhone }
+    ]) {
+      expect(botShareDeviceGranted([viewed], phone)).toBe(false)
+    }
+    expect(botShareDeviceGranted([viewed], { ...desk, accountId: 'acct-eve' })).toBe(false)
+    const declined = { ...viewed, viewOnlyShares: [{ ...alice, declinedAt: 2 }] }
+    expect(botShareDeviceGranted([declined], desk)).toBe(false)
+
+    expect(botShareCallerScopeOf(desk, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'view')).toEqual({
+      kind: 'bot-share',
+      botId: 'bot-1',
+      accountId: 'acct-alice',
+      member: true,
+      paused: true,
+      viewOnly: true
+    })
+  })
+
+  it('loses their devices when removed, and nobody with full access is touched', async () => {
+    let saved: Bot = makeTestBot({ id: 'bot-1', shares: [bob], viewOnlyShares: [alice] })
+    const revokeBotShareDevices = vi.fn<BotShareDevices['revokeBotShareDevices']>(async () => true)
+    await removeBotShare(
+      {
+        update: async (_botId, edit) => {
+          saved = { ...saved, ...edit(saved) }
+          return saved
+        },
+        devices: { revokeBotShareDevices },
+        automations: { list: () => [], pause: async () => {} }
+      },
+      'bot-1',
+      'share-alice'
+    )
+    expect(revokeBotShareDevices).toHaveBeenCalledExactlyOnceWith('bot-1', 'acct-alice')
+    expect(saved).toMatchObject({ shares: [bob], viewOnlyShares: [] })
+  })
+
+  it('reads on the page only what the owner turned on, and no address, id, path, key or password', () => {
+    const facts = {
+      soul: 'Reviews what owner@example.com sends',
+      ownerName: 'owner@example.com',
+      counts: { working: 1, done: 2 },
+      items: [
+        { title: 'Reply to bob@example.com', status: 'working' as const },
+        { title: 'Book example.com/?cid=bob%40example.com', status: 'working' as const },
+        { title: 'Post with xoxb-1234567890-invented', status: 'waiting' as const },
+        { title: 'Sign in, password: invented-pass', status: 'needs_you' as const }
+      ],
+      automations: ['Morning%20report']
+    }
+    const bot = makeTestBot({
+      id: 'bot-secret',
+      name: 'Scout',
+      folder: 'folder-secret',
+      folderWorkspaceId: 'home-secret',
+      chatSessionId: 'chat-secret',
+      members: [
+        { id: 'U-secret', name: 'Sam', source: 'slack', workspaceId: 'T-secret' },
+        { id: 'U-unnamed', name: 'kim@example.com', source: 'slack', workspaceId: 'T-secret' }
+      ],
+      slack: { appId: 'A-secret', teamId: 'T-secret', ownerUserId: 'U-secret' },
+      shares: [bob],
+      viewOnlyShares: [alice]
+    })
+    const always = {
+      name: 'Scout',
+      avatar: null,
+      purpose: 'Reviews what … sends',
+      ownerName: null,
+      paused: false,
+      counts: { working: 1, waiting: 0, needs_you: 0, done: 2 }
+    }
+    const itemTitles = [
+      { title: 'Reply to …', status: 'working' },
+      { title: 'Book …', status: 'working' },
+      { title: '…', status: 'waiting' },
+      { title: '…', status: 'needs_you' }
+    ]
+    const automations = ['Morning%20report']
+    const access = { services: ['slack'], permissionMode: 'ask', whoCanAsk: ['Sam'] }
+    const page = (sharePage?: Bot['sharePage']) => botSharePageOf({ ...bot, sharePage }, facts)
+    expect(page()).toEqual(always)
+    expect(page({ itemTitles: true })).toEqual({ ...always, itemTitles })
+    expect(page({ automations: true })).toEqual({ ...always, automations })
+    expect(page({ access: true })).toEqual({ ...always, access })
+    const everything = page({ itemTitles: true, automations: true, access: true })
+    expect(JSON.stringify(everything)).not.toMatch(/secret|@|%40|acct-|share-|unnamed/)
+    expect(botSharePageOf(bot, { ...facts, soul: cutInAddress }).purpose).toBe('Books from https:…')
+  })
+
+  it('has the invitation carry the purpose cleaned too, and none until that is read', async () => {
+    vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+    try {
+      let bot = makeTestBot({ id: 'bot-1', shares: [bob] })
+      let soul = 'Reviews what owner@example.com sends'
+      const purposes = new ConnectorBotPurposes({ bots: () => [bot], readSoul: async () => soul })
+      const purposeOf = (one: Pick<Bot, 'id' | 'viewOnlyShares'>) => purposes.of(one)
+      const sent = () =>
+        connectorBots({ getBots: () => [bot] }, true, [], null, purposeOf)[0]?.botPurpose
+      await purposes.refresh()
+      expect(sent()).toBe('Reviews what owner@example.com sends')
+
+      bot = { ...bot, viewOnlyShares: [alice] }
+      expect(sent()).toBeUndefined()
+      await purposes.refresh()
+      expect(sent()).toBe('Reviews what … sends')
+      soul = cutInAddress
+      await purposes.refresh()
+      expect(sent()).toBe('Books from https:…')
+      soul = 'Signs in, password: invented-pass'
+      await purposes.refresh()
+      expect(sent()).toBe('…')
+
+      bot = { ...bot, viewOnlyShares: [] }
+      await purposes.refresh()
+      expect(sent()).toBe('Signs in, password: invented-pass')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+})
 
 describe('teammate access from the share list', () => {
   it('lists a teammate the bot’s row, avatar, people and connectors, never the links’ account; the owner’s Home by its id alone', () => {
@@ -79,6 +233,25 @@ describe('teammate access from the share list', () => {
     await removeBotShare(deps, 'bot-1', 'share-alice')
     expect(revokeBotShareDevices).toHaveBeenCalledExactlyOnceWith('bot-1', 'acct-alice')
     expect(saved.shares).toEqual([])
+
+    // A device left behind by a failed pause would count again once they are invited as View only.
+    const bot = { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat', home: 'acct-alice' } as const
+    const pause = vi.fn(async (_ids: readonly string[]) => {})
+    const running = {
+      ...deps,
+      automations: { list: () => [{ id: 'alice-1', enabled: true, bot }], pause }
+    }
+    revokeBotShareDevices.mockClear()
+    saved = { ...saved, shares: [alice] }
+    pause.mockRejectedValueOnce(new Error('pause failed'))
+    await expect(removeBotShare(running, 'bot-1', 'share-alice')).rejects.toThrow('pause failed')
+    expect(revokeBotShareDevices).toHaveBeenCalledExactlyOnceWith('bot-1', 'acct-alice')
+
+    pause.mockClear()
+    saved = { ...saved, shares: [alice] }
+    revokeBotShareDevices.mockRejectedValueOnce(new Error('revoke failed'))
+    await expect(removeBotShare(running, 'bot-1', 'share-alice')).rejects.toThrow('revoke failed')
+    expect(pause).toHaveBeenCalledExactlyOnceWith(['alice-1'])
   })
 
   it('pauses only the removed teammate’s automations on that bot, and keeps them', async () => {

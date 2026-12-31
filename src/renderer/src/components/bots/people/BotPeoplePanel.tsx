@@ -134,8 +134,10 @@ function OwnersPeople({ bot }: { bot: Bot }): React.JSX.Element {
       }}
       manage={{
         list,
-        // Asked, not in yet, or declined: the Share dialog's rows, with its actions.
-        waiting: list.people.filter(teamSharePersonWaiting),
+        // Asked, not in yet, declined, or view only: the Share dialog's rows, with its actions.
+        waiting: list.people.filter(
+          (person) => person.viewOnly === true || teamSharePersonWaiting(person)
+        ),
         onShare: sharingOffered ? () => setSharing('people') : null,
         dialog:
           sharing === 'people' ? (

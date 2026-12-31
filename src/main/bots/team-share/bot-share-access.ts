@@ -17,6 +17,12 @@ import {
   type BotShare
 } from '../../../shared/bots/sharing/bot-team-shares'
 import {
+  botShareListOf,
+  botViewOnlyFor,
+  withBotShareListEdited,
+  type BotShareListsEdit
+} from '#shared/bots/sharing/bot-view-only-shares'
+import {
   botAccountDisplayName,
   botHome,
   botHomeStartedAt,
@@ -31,6 +37,7 @@ import type { BotHostUpdates } from '../../../shared/rpc-contract/bots-params'
 import type { BotShareCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { BotShareOfferMint } from '../sharing/bot-team-share-deliveries'
 import type { AccountPhone } from '../../runtime/rpc/server/pairing/device-entry'
+import type { BotShareDevice } from '../../runtime/rpc/server/pairing/bot-share-device-store'
 import type { MobilePairingOffer } from '../../runtime/rpc/server/runtime-rpc-pairing-types'
 import type {
   ConnectorDelivery,
@@ -75,7 +82,8 @@ export type BotShareDevices = {
   ) => Promise<ConnectorDeliveryResult>
 }
 
-/** Whether the bot is still shared with the account: every teammate device stands on this alone. */
+/** Whether the account may use the bot: every teammate device but a view-only person's stands on this
+ *  alone. Never true for View only. */
 export function botSharedWithAccount(
   bots: readonly Pick<Bot, 'id' | 'shares'>[],
   grant: { botId: string; accountId: string }
@@ -86,6 +94,24 @@ export function botSharedWithAccount(
       (share) =>
         share.kind === 'account' && share.accountId === grant.accountId && botShareUsable(share)
     ) ?? false
+  )
+}
+
+/** Whether a share device may sign in. A view-only person's own computer may; a phone of theirs, by
+ *  its own sign-in or through that computer, never. */
+export function botShareDeviceGranted(
+  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[],
+  device: Pick<BotShareDevice, 'botId' | 'accountId' | 'scope' | 'accountPhone' | 'parentDeviceId'>
+): boolean {
+  return (
+    botSharedWithAccount(bots, device) ||
+    (device.scope === 'runtime' &&
+      device.accountPhone === undefined &&
+      device.parentDeviceId === undefined &&
+      botViewOnlyFor(
+        bots.find((bot) => bot.id === device.botId),
+        device.accountId
+      ))
   )
 }
 
@@ -252,13 +278,16 @@ function automationsOfTeammate(
   )
 }
 
-/** Takes the share off the list, pauses the automations made for that teammate (kept, for the owner
- *  to resume or delete), then ends their devices on the agent at once. Their chats stay. */
+/** Takes the share off the list, ends that teammate's devices on the agent at once, then pauses the
+ *  automations made for them (kept, for the owner to resume or delete). Their chats stay. A failure to
+ *  end or to pause is thrown once both were tried: a device left behind would count again on a new invite. */
 export async function removeBotShare(
   deps: {
     update: (
       botId: string,
-      edit: (saved: Pick<Bot, 'shares'>) => Pick<BotHostUpdates, 'shares'>
+      edit: (
+        saved: Pick<Bot, 'shares' | 'viewOnlyShares'>
+      ) => Pick<BotHostUpdates, 'shares' | 'viewOnlyShares'>
     ) => Promise<Bot>
     devices: Pick<BotShareDevices, 'revokeBotShareDevices'> | null
     automations: {
@@ -270,21 +299,28 @@ export async function removeBotShare(
   shareId: string
 ): Promise<Bot> {
   let removed: BotShare | undefined
-  const bot = await deps.update(botId, (saved) => {
-    removed = saved.shares?.find((share) => share.shareId === shareId)
-    return { shares: (saved.shares ?? []).filter((share) => share !== removed) }
+  const bot = await deps.update(botId, (saved): BotShareListsEdit => {
+    const list = botShareListOf(saved, shareId)
+    removed = list ? saved[list]?.find((share) => share.shareId === shareId) : undefined
+    return withBotShareListEdited(saved, shareId, (shares) =>
+      shares.filter((share) => share.shareId !== shareId)
+    )
   })
-  if (removed?.kind === 'account') {
-    const theirs = automationsOfTeammate(deps.automations.list(), botId, removed.accountId)
-    if (theirs.length > 0) {
-      await deps.automations.pause(theirs)
-    }
-  }
   // An invite never reached a device; an account keeps no other share on the bot (one per account).
-  if (removed?.kind === 'account' && deps.devices) {
-    const ended = await deps.devices.revokeBotShareDevices(botId, removed.accountId)
-    if (!ended) {
-      console.warn('[bots] a removed teammate’s devices are not all disconnected yet', { botId })
+  if (removed?.kind === 'account') {
+    try {
+      if (deps.devices && !(await deps.devices.revokeBotShareDevices(botId, removed.accountId))) {
+        console.warn('[bots] a removed teammate’s devices are not all disconnected yet', { botId })
+      }
+    } catch (error) {
+      // Logged too: a failed pause below would replace it.
+      console.warn('[bots] could not disconnect a removed teammate’s devices', { botId, error })
+      throw error
+    } finally {
+      const theirs = automationsOfTeammate(deps.automations.list(), botId, removed.accountId)
+      if (theirs.length > 0) {
+        await deps.automations.pause(theirs)
+      }
     }
   }
   return bot

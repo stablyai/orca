@@ -34,7 +34,8 @@ import type { VirtualizedScrollAnchor } from '../lib/list-interaction/virtualize
 import {
   BotDialogMounts,
   RightSidebarLazyHost,
-  SharedBotPendingPageHost
+  SharedBotPendingPageHost,
+  ViewOnlyBotPageHost
 } from './AppWorkspaceShellLazyHosts'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
@@ -394,6 +395,7 @@ export function AppWorkspaceShell(props: {
                         <ActivePage layout={layout} unifiedSidebar={unifiedSidebar} />
                       </RecoverableRenderErrorBoundary>
                     </Suspense>
+                    <ViewOnlyBotPageHost />
                     <SharedBotPendingPageHost />
                   </div>
                 </div>

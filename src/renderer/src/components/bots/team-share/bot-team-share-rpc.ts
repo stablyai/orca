@@ -4,9 +4,15 @@ import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { BotSharePagePart } from '#shared/bots/sharing/bot-share-page'
 import type { Bot } from '../../../../../shared/bot-types'
 
-type TeamShareChange = 'bots.teamShares.add' | 'bots.teamShares.remove' | 'bots.teamShares.resend'
+type TeamShareChange =
+  | 'bots.teamShares.add'
+  | 'bots.teamShares.addViewOnly'
+  | 'bots.teamShares.setPage'
+  | 'bots.teamShares.remove'
+  | 'bots.teamShares.resend'
 
 /** Shown on the host's answer, then the host is re-read. */
 async function changeShares<Method extends TeamShareChange>(
@@ -31,6 +37,20 @@ async function changeShares<Method extends TeamShareChange>(
 
 export function addBotTeamShare(bot: BotRef, emails: readonly string[]): Promise<{ bot: Bot }> {
   return changeShares(bot, 'bots.teamShares.add', { botId: bot.id, emails })
+}
+
+/** A method of its own, so a host too old for View only refuses it rather than giving full access. */
+export function addBotViewOnlyShare(bot: BotRef, emails: readonly string[]): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.addViewOnly', { botId: bot.id, emails })
+}
+
+/** Adds a part to the page view-only people open, or takes it off. */
+export function setBotSharePagePart(
+  bot: BotRef,
+  part: BotSharePagePart,
+  shown: boolean
+): Promise<{ bot: Bot }> {
+  return changeShares(bot, 'bots.teamShares.setPage', { botId: bot.id, part, shown })
 }
 
 export function removeBotTeamShare(bot: BotRef, shareId: string): Promise<{ bot: Bot }> {

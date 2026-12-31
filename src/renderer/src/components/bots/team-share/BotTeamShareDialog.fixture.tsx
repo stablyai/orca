@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { mascotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
+import type { BotSharePageShows } from '#shared/bots/sharing/bot-share-page'
 import {
   teamShareSuggestions,
+  type TeamShareAccess,
   type TeamShareOwner,
   type TeamSharePerson,
   type TeamShareSuggestion
@@ -61,6 +63,20 @@ const PEOPLE = {
     name: 'Eli Ross',
     email: 'eli@stably.ai',
     answer: 'declined'
+  },
+  noor: {
+    kind: 'account',
+    key: 'noor',
+    name: 'Noor Haddad',
+    email: 'noor@example.com',
+    viewOnly: true
+  },
+  omarInvited: {
+    kind: 'invite',
+    key: 'omar',
+    email: 'omar@example.com',
+    emailed: true,
+    viewOnly: true
   }
 } satisfies Record<string, TeamSharePerson>
 
@@ -77,21 +93,28 @@ const STAGED = {
 type StagedKey = keyof typeof STAGED
 
 const NONE_STAGED: readonly StagedKey[] = []
+const NONE_SHOWN: BotSharePageShows = {}
 
 function Scene({
   people: initial,
   query: initialQuery = '',
-  staged: initialStaged = NONE_STAGED
+  staged: initialStaged = NONE_STAGED,
+  access: initialAccess = 'full',
+  shows: initialShows = NONE_SHOWN
 }: {
   people: readonly PersonKey[]
   query?: string
   staged?: readonly StagedKey[]
+  access?: TeamShareAccess
+  shows?: BotSharePageShows
 }): React.JSX.Element {
   const [people, setPeople] = useState<TeamSharePerson[]>(initial.map((key) => PEOPLE[key]))
   const [query, setQuery] = useState(initialQuery)
   const [staged, setStaged] = useState<TeamShareSuggestion[]>(
     initialStaged.map((key) => STAGED[key])
   )
+  const [access, setAccess] = useState(initialAccess)
+  const [shows, setShows] = useState(initialShows)
   const [giveAsk, setGiveAsk] = useState<readonly string[] | null>(null)
   const [answer, setAnswer] = useState<((give: boolean) => void) | null>(null)
   const drop = (key: string) => setPeople((current) => current.filter((entry) => entry.key !== key))
@@ -127,11 +150,25 @@ function Scene({
         onUnstage={(suggestion) =>
           setStaged(staged.filter((entry) => entry.key !== suggestion.key))
         }
+        access={access}
+        onAccessChange={setAccess}
+        otherAccess={null}
+        page={
+          access === 'view' || people.some((person) => person.viewOnly)
+            ? {
+                shows,
+                saving: null,
+                onShow: (part, shown) => setShows({ ...shows, [part]: shown || undefined })
+              }
+            : null
+        }
         onShare={async () => {
-          const give = await new Promise<boolean>((resolve) => {
-            setAnswer(() => resolve)
-            setGiveAsk(staged.map((entry) => entry.email))
-          })
+          const give =
+            access === 'view' ||
+            (await new Promise<boolean>((resolve) => {
+              setAnswer(() => resolve)
+              setGiveAsk(staged.map((entry) => entry.email))
+            }))
           if (!give) {
             return false
           }
@@ -141,7 +178,8 @@ function Scene({
               kind: 'invite',
               key: entry.key,
               email: entry.email,
-              emailed: true
+              emailed: true,
+              ...(access === 'view' ? { viewOnly: true } : {})
             }))
           ])
           setStaged([])
@@ -173,12 +211,19 @@ const clickText = (text: string) => () =>
 
 function scene(
   people: readonly PersonKey[],
-  opts: { query?: string; staged?: readonly StagedKey[]; interact?: () => void } = {}
+  opts: {
+    query?: string
+    staged?: readonly StagedKey[]
+    access?: TeamShareAccess
+    shows?: BotSharePageShows
+    interact?: () => void
+  } = {}
 ) {
+  const { interact, ...start } = opts
   return defineFixture({
     width: 760,
-    render: () => <Scene people={people} query={opts.query} staged={opts.staged} />,
-    interact: opts.interact
+    render: () => <Scene people={people} {...start} />,
+    interact
   })
 }
 
@@ -248,6 +293,14 @@ export const unmailedMenu = scene(['alice', 'boUnmailed'], {
     )
     trigger?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
   }
+})
+
+/** View only picked: no full-access warning, and what the page adds, all off. */
+export const viewOnlyPicked = scene(['alice'], { access: 'view', staged: ['priya'] })
+
+/** View-only people beside someone with full access, with one part of the page on. */
+export const viewOnlyPeople = scene(['alice', 'noor', 'omarInvited'], {
+  shows: { itemTitles: true }
 })
 
 /** Nobody added yet. */

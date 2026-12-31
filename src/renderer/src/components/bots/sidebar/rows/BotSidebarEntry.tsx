@@ -26,6 +26,7 @@ import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-side
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import { useBotHostOffline } from '@/lib/bot-host-views'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { useBotOwnChats, useBotStatusWorkers } from '@/lib/bot-own-work'
 import {
   getSidebarWorkspaceMarkerWindowKey,
@@ -91,6 +92,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const homeKey = folderWorkspaceKey(home.id)
   const ownershipIndex = useWindowOwnershipIndex()
   const windowMarkerKey = getSidebarWorkspaceMarkerWindowKey(homeKey, bot.hostId, ownershipIndex)
+  // A bot popped out to another window, or one this person may only view, is its row alone.
+  const rowOnly = windowMarkerKey !== null || isViewOnlyBotRow(bot)
   const groupKey = getLineageGroupKey(homeKey)
   const foldedInStore = useAppStoreKey('collapsedGroups', (collapsedGroups) =>
     collapsedGroups.has(groupKey)
@@ -100,20 +103,20 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
     useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
-  const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
+  const statusWorkspaces = useBotStatusWorkers(rowOnly ? null : bot, workspaces)
   const workspaceIds = useMemo(
     () => statusWorkspaces.map((worktree) => worktree.id),
     [statusWorkspaces]
   )
   const entryKey = botSidebarEntryKey(bot)
-  const listsUnderRow = !windowMarkerKey && botListsUnderRow({ folded, hostDown: offline })
+  const listsUnderRow = !rowOnly && botListsUnderRow({ folded, hostDown: offline })
   useBotEntryShortcutWorkersLifecycle(onShortcutWorkersChange, entryKey, listsUnderRow)
   useEffect(() => {
     setBotSidebarChildren(entryKey, {
       workspaces: workspaces.length > 0,
-      available: !offline && !windowMarkerKey
+      available: !offline && !rowOnly
     })
-  }, [entryKey, workspaces.length, offline, windowMarkerKey])
+  }, [entryKey, workspaces.length, offline, rowOnly])
   const statuses = useLiveWorkspaceStatuses(workspaceIds)
   const liveCounts = countLiveBotWorkspaces(statuses.values(), elsewhere)
   const lineLive = useBotLineLive(statuses)
@@ -162,9 +165,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
             ? { ...selection, isMultiSelected: false }
             : selection
         }
-        // A popped-out bot or down host's bot is its row alone, so it has nothing to fold.
+        // A down host's bot is its row alone too, so it has nothing to fold.
         fold={
-          alwaysExpanded || offline || windowMarkerKey
+          alwaysExpanded || offline || rowOnly
             ? null
             : {
                 folded,

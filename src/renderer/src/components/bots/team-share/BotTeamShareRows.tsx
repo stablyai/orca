@@ -104,7 +104,11 @@ export function TeamSharePersonRow({
   const t = useTranslate()
   const name = teamSharePersonName(person)
   // Someone with access shows their email; anyone else, only where they stand.
-  const subline = teamSharePersonWaiting(person) ? teamShareWaitingStatus(person, t) : person.email
+  const subline = teamSharePersonWaiting(person)
+    ? teamShareWaitingStatus(person, t)
+    : person.viewOnly
+      ? t('bots.teamShare.viewOnlyDetail', 'View only · {{detail}}', { detail: person.email })
+      : person.email
   const removeLabel = t('bots.teamShare.remove', 'Remove')
   const answer = person.kind === 'account' ? (person.answer ?? 'accepted') : null
   const trailing =
@@ -256,15 +260,27 @@ export function TeamShareSuggestionOption({
   )
 }
 
-export function TeamShareNoMatch({ query }: { query: string }): React.JSX.Element {
+export function TeamShareNoMatch({
+  query,
+  reason = null
+}: {
+  query: string
+  /** Why the typed person can't be added, when that is known. */
+  reason?: string | null
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div role="status" className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
       <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
         <Search className="size-3.5" />
       </span>
-      <span className="truncate text-[13px] leading-5 text-muted-foreground">
-        {t('bots.teamShare.noMatch', 'No match for {{query}}', { query })}
+      <span
+        className={cn(
+          'text-[13px] leading-5 text-muted-foreground',
+          reason ? 'min-w-0' : 'truncate'
+        )}
+      >
+        {reason ?? t('bots.teamShare.noMatch', 'No match for {{query}}', { query })}
       </span>
     </div>
   )

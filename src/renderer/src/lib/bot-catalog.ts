@@ -38,6 +38,7 @@ import {
   readHasSyncedBot,
   readBotHostIds,
   readBotRoster,
+  readSidebarBots,
   readPausedBots,
   readHostBots,
   stampBotHost,
@@ -95,13 +96,15 @@ const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, 
 
 const readNoBots = (): readonly Bot[] => NO_BOTS
 
-/** Roster readers follow the bots in order and observe host availability and activity separately. */
+/** Roster readers follow the bots in order and observe host availability and activity separately;
+ *  the sidebar's also list the agents this person may only view. */
 export function useBots(
   enabled = true,
-  updates: 'catalog' | 'roster' = 'catalog',
+  updates: 'catalog' | 'roster' | 'sidebar' = 'catalog',
   select?: (bots: readonly Bot[]) => readonly Bot[]
 ): readonly Bot[] {
-  const source = updates === 'roster' ? readBotRoster : readBots
+  const source =
+    updates === 'sidebar' ? readSidebarBots : updates === 'roster' ? readBotRoster : readBots
   const active = select ? () => select(source()) : source
   const read = enabled ? active : readNoBots
   return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
@@ -109,7 +112,7 @@ export function useBots(
 
 export const usePausedBots = (): readonly Bot[] => useCatalogRead(readPausedBots)
 
-const readHasAnyBot = (): boolean => readBots().length > 0
+const readHasAnyBot = (): boolean => readSidebarBots().length > 0
 const readFalse = (): boolean => false
 
 /** Starts the listing, like useBots, and follows whether it contains any bots. */

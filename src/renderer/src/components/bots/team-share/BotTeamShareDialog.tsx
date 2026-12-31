@@ -2,21 +2,27 @@
 // owns the people, the picks and the search (useBotTeamShareList); this draws them. Share and a
 // person's remove confirm in place: the same box swaps its content, its top edge held still.
 import { useEffect, useRef, useState } from 'react'
-import { ShieldAlert } from 'lucide-react'
 import { ConfirmationDontAskAgain } from '@/components/dismiss/confirmation/ConfirmationDialogSurface'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { Bot } from '#shared/bot-types'
-import { TONE } from '../access/bot-access-confirm'
 import { BotAvatar } from '../avatars/BotAvatar'
-import { teamSharePersonName, type TeamSharePerson } from './bot-team-share-people'
+import type { TeamSharePerson } from './bot-team-share-people'
 import { TeamShareAddField } from './BotTeamShareAddField'
 import { TeamSharePeopleList } from './BotTeamShareRows'
 import { GiveAccessFacts, GiveAccessTile, giveAccessWords } from './give-access-confirm'
 import type { BotTeamShareList } from './use-bot-team-share-list'
-import type { RemovableTeammate } from './use-remove-teammate-access'
+import { removableTeammate, type RemovableTeammate } from './use-remove-teammate-access'
+import {
+  TeamShareAccessIcon,
+  TeamShareAccessPicker,
+  teamShareAccessNote,
+  viewOnlyPageNote,
+  ViewOnlyPageSwitches,
+  viewOnlyPageTitle
+} from './ViewOnlyShareControls'
 
 // Give access is the list's own ask (`giveAsk`), so no way of sharing skips it.
 type Step = { kind: 'form' } | { kind: 'remove'; person: RemovableTeammate }
@@ -75,7 +81,7 @@ export function BotTeamShareDialog({
   }
   const shown = list.giveAsk ? 'give' : step.kind
   const onRemove = (person: TeamSharePerson): void => {
-    const removable = { shareId: person.key, name: teamSharePersonName(person) }
+    const removable = removableTeammate(person)
     if (removal.asks()) {
       go({ kind: 'remove', person: removable })
     } else {
@@ -212,8 +218,15 @@ function ShareForm({
           </span>
         </DialogTitle>
       </div>
-      <div className="flex items-center gap-2 px-6 pt-4">
+      <div className="flex min-w-0 flex-col gap-2 px-6 pt-4">
         <TeamShareAddField {...list} inputRef={inputRef} focusedOnOpen />
+        {list.onAccessChange ? (
+          <TeamShareAccessPicker
+            access={list.access}
+            onAccessChange={list.onAccessChange}
+            disabled={sharing}
+          />
+        ) : null}
       </div>
       <div className="scrollbar-sleek min-h-0 max-h-[340px] overflow-y-auto pt-1 pb-2">
         {othersListed ? (
@@ -222,17 +235,20 @@ function ShareForm({
           </h3>
         ) : null}
         <TeamSharePeopleList {...list} />
+        {list.page ? (
+          <>
+            <h3 className="px-6 pt-4 pb-1 text-xs font-medium text-muted-foreground">
+              {viewOnlyPageTitle(t)}
+            </h3>
+            <ViewOnlyPageSwitches {...list.page} />
+            <p className="px-6 pt-1 text-xs text-muted-foreground">{viewOnlyPageNote(t)}</p>
+          </>
+        ) : null}
       </div>
       <div className="flex items-center gap-2 border-t border-border px-6 py-4">
         <p className="flex min-w-0 flex-1 items-start gap-1.5 text-xs leading-4 text-muted-foreground">
-          <ShieldAlert className={cn('mt-px size-3.5 shrink-0', TONE.high.icon)} aria-hidden />
-          <span>
-            {t(
-              'bots.teamShare.accessWarning',
-              'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-              { name: bot.name, host: hostName }
-            )}
-          </span>
+          <TeamShareAccessIcon access={list.access} />
+          <span>{teamShareAccessNote(t, list.access, { name: bot.name, host: hostName })}</span>
         </p>
         {list.staged.length > 0 ? (
           <>

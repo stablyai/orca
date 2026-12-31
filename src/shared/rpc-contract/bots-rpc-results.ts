@@ -34,6 +34,7 @@ import type { Bot } from '../bots/core/bot-record-schemas'
 import type { BotRequestCardReading } from '../bots/requests/bot-request-card'
 import type { BotOthersWork } from '../bots/sharing/bot-others-work'
 import type { BotShareCandidateSummary, BotSharePartFile } from '../bots/sharing/bot-package'
+import type { BotSharePage } from '../bots/sharing/bot-share-page'
 import type { BotSharePicks } from '../bots/sharing/bot-share-picks'
 import type { BotShareReview } from '../bots/sharing/bot-share-received'
 import type { BotOwnedShare, BotSharePublished } from '../bots/sharing/bot-share-status'
@@ -267,6 +268,7 @@ export type BotRpcResults = {
   'bots.share.status': SkillCloudOperation<BotOwnedShare[]>
   'bots.share.stop': SkillCloudOperation<boolean>
   'bots.share.view': { files: BotSharePartFile[] }
+  'bots.sharePage.read': { page: BotSharePage }
   'bots.skillProjects.scan': { projects: BotSkillProjectView[]; own?: BotOwnSkillsView }
   'bots.slack.setUpAppForAccount': BotSlackResult<ConnectorBotSlackViaOrcaResponse>
   'bots.suggest': { suggestion: { id: string; title: string } }
@@ -274,8 +276,10 @@ export type BotRpcResults = {
   'bots.suggestions.start': { ask: string }
   'bots.takeOver': { sessionId: string }
   'bots.teamShares.add': { bot: Bot }
+  'bots.teamShares.addViewOnly': { bot: Bot }
   'bots.teamShares.remove': { bot: Bot }
   'bots.teamShares.resend': { bot: Bot; emailed: boolean }
+  'bots.teamShares.setPage': { bot: Bot }
   'bots.tidyUp.get': { tidyUp: BotTidyUpView }
   'bots.tidyUp.now': { started: true }
   'bots.tidyUp.undo': { undone: boolean; tidyUp: BotTidyUpView }

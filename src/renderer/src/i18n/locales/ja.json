@@ -35217,7 +35217,8 @@
       "ownersComputer": "{{name}} さんのコンピューター",
       "requestFailed": "リクエストに応答できませんでした。もう一度お試しください。",
       "accept": "承認",
-      "decline": "辞退"
+      "decline": "辞退",
+      "viewOnlyPerson": "{{name}}（閲覧のみ）"
     },
     "host": {
       "errors": {
@@ -35775,7 +35776,8 @@
       "removeAccess": {
         "title": "{{name}} のアクセス権を削除しますか？",
         "body": "{{firstName}} は {{agent}} へのアクセス権を失い、デバイスは切断されます。このコンピューター上のワークスペースとターミナルは閉じられ、作成したオートメーションは一時停止されます。チャット履歴は残ります。",
-        "confirm": "アクセス権を削除"
+        "confirm": "アクセス権を削除",
+        "viewOnlyBody": "{{firstName}} は {{agent}} に関するページを開けなくなり、デバイスも切断されます。"
       },
       "addPlaceholderOrca": "メールアドレスまたは Orca アカウント",
       "namesAnd": "、",
@@ -35792,7 +35794,23 @@
         "confirm": "アクセス権を付与",
         "warning": "このコンピューター上でオーナーと同じアクセス権が付与されます。"
       },
-      "teammate": "チームメイト"
+      "teammate": "チームメイト",
+      "viewOnlyDetail": "閲覧のみ · {{detail}}",
+      "fullAccess": "フルアクセス",
+      "accessLabel": "新しく追加する人の権限",
+      "viewOnlyNote": "「閲覧のみ」で追加した人は、{{name}} に関する 1 つのページだけを開けます。チャットしたり、ファイルを開いたり、あなたのアカウントを使ったりすることはできません。",
+      "alreadyViewOnly": "すでに「閲覧のみ」でリストに含まれています。フルアクセスを付与するには、先に削除してください。",
+      "alreadyFull": "すでにフルアクセスでリストに含まれています。「閲覧のみ」で追加するには、先に削除してください。",
+      "page": {
+        "title": "閲覧のみのページに追加する内容",
+        "always": "ページには常に、名前、画像、目的、あなたの名前、一時停止中かどうか、項目の件数が表示されます。",
+        "itemTitles": "未完了の項目のタイトル",
+        "itemTitlesDetail": "書かれたとおりに表示（メールアドレス、キー、パスワードは除く）",
+        "automations": "自動化の名前",
+        "automationsDetail": "有効になっているもの",
+        "access": "アクセスの詳細",
+        "accessDetail": "接続済みのサービス、権限、質問できる人"
+      }
     },
     "sharingPage": {
       "teammates": "チームメイト",
@@ -36551,7 +36569,36 @@
     "member": {
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
-      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+      "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。",
+      "viewOnly": "この Agent は「閲覧のみ」で共有されています。"
+    },
+    "viewOnly": {
+      "label": "閲覧のみ",
+      "refresh": "更新",
+      "removed": "この Agent はもう共有されていません。",
+      "connecting": "オーナーのコンピューターに接続しています…",
+      "hostFull": "オーナーのコンピューターの接続数が上限に達しています。後でもう一度お試しください。",
+      "offline": "オーナーのコンピューターはオフラインです。復帰するとこのページが読み込まれます。",
+      "failed": "このページを読み込めませんでした。",
+      "stale": "最後に読み込んだ内容を表示しています。",
+      "retry": "もう一度試す",
+      "work": "作業",
+      "noWork": "進行中の項目はなく、過去 {{days}} 日間に完了した項目もありません。",
+      "doneWindow": "「完了」は過去 {{days}} 日間の件数です。",
+      "openItems": "未完了の項目",
+      "noItems": "進行中の項目はありません。",
+      "automations": "自動化",
+      "noAutomations": "有効な自動化はありません。",
+      "none": "なし",
+      "services": "接続済みのサービス",
+      "permissionDefault": "Agent のデフォルト",
+      "nobodyNamed": "誰も登録されていません",
+      "status": {
+        "working": "作業中",
+        "waiting": "待機中",
+        "done": "完了"
+      },
+      "pluginApp": "ほかのチャットアプリ"
     }
   },
   "speechModelUpdate": {

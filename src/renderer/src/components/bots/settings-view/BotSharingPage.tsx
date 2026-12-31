@@ -30,6 +30,7 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '#shared/bot-types'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { BotShareOfflineRow } from '../sharing/BotShareDialog'
 import { BotSharePreview } from '../sharing/BotShareFlow'
@@ -39,6 +40,13 @@ import { ShareLinkCopyButton } from '../sharing/ShareLinkCopyButton'
 import { useBotShareLink, type BotShareLink, type LinkRead } from '../sharing/use-bot-share-link'
 import { TeamShareAddField } from '../team-share/BotTeamShareAddField'
 import { TeamSharePeopleList, TeamShareRowsInset } from '../team-share/BotTeamShareRows'
+import {
+  TeamShareAccessPicker,
+  teamShareAccessNote,
+  viewOnlyPageNote,
+  ViewOnlyPageSwitches,
+  viewOnlyPageTitle
+} from '../team-share/ViewOnlyShareControls'
 import { useBotTeamShareList } from '../team-share/use-bot-team-share-list'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import type { BotSettingsPage } from '@/lib/bots/settings/bot-settings-place'
@@ -58,7 +66,7 @@ export function BotSharingGroup({
   const t = useTranslate()
   const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
-  const shares = useTeamSharingOffered() ? bot.shares : undefined
+  const shares = useTeamSharingOffered() ? botInvitedShares(bot) : undefined
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
   return (
     <SettingsInsetGroup>
@@ -183,32 +191,42 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
   const list = useBotTeamShareList(bot)
   const host = useBotHostLabel(bot.hostId) ?? t('bots.teamShare.thisComputer', 'this computer')
   return (
-    <SettingsInsetGroup
-      title={t('bots.sharingPage.teammates', 'Teammates')}
-      // Room for the Add field's suggestions to open past the group.
-      overflowVisible
-      foot={t(
-        'bots.teamShare.accessWarning',
-        'People you share with use {{host}} and your accounts through {{name}}, with the same access you have.',
-        { name: bot.name, host }
-      )}
-    >
-      <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
-        <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <TeamShareAddField {...list} />
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={list.staged.length === 0 || list.sharing}
-          onClick={() => void list.onShare()}
-        >
-          {t('bots.sharingPage.add', 'Add')}
-        </Button>
-      </div>
-      <TeamShareRowsInset.Provider value>
+    <TeamShareRowsInset.Provider value>
+      <SettingsInsetGroup
+        title={t('bots.sharingPage.teammates', 'Teammates')}
+        // Room for the Add field's suggestions to open past the group.
+        overflowVisible
+        foot={teamShareAccessNote(t, list.access, { name: bot.name, host })}
+      >
+        <div data-inset-row="" className="flex min-w-0 items-center gap-2.5 py-2 pr-2.5 pl-3">
+          <UserPlus className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <TeamShareAddField {...list} />
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={list.staged.length === 0 || list.sharing}
+            onClick={() => void list.onShare()}
+          >
+            {t('bots.sharingPage.add', 'Add')}
+          </Button>
+        </div>
+        {list.onAccessChange ? (
+          <div data-inset-row="" className="py-2 pr-2.5 pl-3">
+            <TeamShareAccessPicker
+              access={list.access}
+              onAccessChange={list.onAccessChange}
+              disabled={list.sharing}
+            />
+          </div>
+        ) : null}
         <TeamSharePeopleList {...list} className={INSET_LIST_HAIRLINES} />
-      </TeamShareRowsInset.Provider>
-    </SettingsInsetGroup>
+      </SettingsInsetGroup>
+      {list.page ? (
+        <SettingsInsetGroup title={viewOnlyPageTitle(t)} foot={viewOnlyPageNote(t)}>
+          <ViewOnlyPageSwitches {...list.page} />
+        </SettingsInsetGroup>
+      ) : null}
+    </TeamShareRowsInset.Provider>
   )
 }
 

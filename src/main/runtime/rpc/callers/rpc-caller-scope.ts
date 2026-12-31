@@ -1,7 +1,7 @@
 /** Transport stamps proven scope; unstamped calls are local desktop/owner CLI. Non-owner methods require an explicitly granted permission. */
 import { MOBILE_RPC_METHOD_ALLOWLIST } from '../server/runtime-rpc-mobile-method-allowlist'
 import { memberMayCall, teammateMethodClass } from '../../../bots/team-share/teammate-rules'
-import { BOT_TEAM_PAUSED_TEXT } from '#shared/bots/sharing/bot-share-role'
+import { BOT_TEAM_PAUSED_TEXT, BOT_VIEW_ONLY_TEXT } from '#shared/bots/sharing/bot-share-role'
 import { PHONE_CHAT_METHODS } from './phone-chat-methods'
 import type { RpcMethodPermission, RuntimeDeviceGrant } from './rpc-method-permission'
 import type { RpcMethodShare } from '#shared/bots/sharing/bot-share-rpc-methods'
@@ -32,6 +32,9 @@ export type BotShareCallerScope = {
   member?: true
   /** Shared with them by a team whose list can't be read now: only what keeps the connection. */
   paused?: true
+  /** Shared with them as View only: `VIEW_ONLY_METHODS`, whatever else this scope says or they claim.
+   *  Always beside `member` and `paused`, so code that knows only those refuses them. */
+  viewOnly?: true
   /** A phone that accepted with its own sign-in: only PHONE_CHAT_METHODS, whatever it claims. */
   chatOnly?: true
   /** A view of this teammate's workspace (teammate-view-caller.ts): calls land in their list, but
@@ -72,6 +75,16 @@ const CONNECTION_METHODS: ReadonlySet<string> = new Set([
   'agentSessionAttachment.uploadAbort'
 ])
 
+/** Everything a view-only person's Orca may call: what keeps its connection, the bot's page and its
+ *  picture. Named here and nowhere else, so a new method is refused. */
+export const VIEW_ONLY_METHODS: ReadonlySet<string> = new Set([
+  'status.get',
+  'pairing.getEndpoints',
+  'pairing.provisionRelay',
+  'bots.sharePage.read',
+  'bots.avatar.read'
+])
+
 /** Mobile checks unknown methods by name because older phones interpret forbidden as unsupported; other callers retain method_not_found. */
 export function denyRpcMethodForCaller(
   scope: RpcCallerScope,
@@ -86,6 +99,11 @@ export function denyRpcMethodForCaller(
     return scope.delegated && permission === 'pairing-admin'
       ? `Method '${methodName}' is not available to a phone connected through a paired desktop`
       : null
+  }
+  if (scope.kind === 'bot-share' && scope.viewOnly) {
+    // Nor on a view of anybody's workspace, which they have none of.
+    const own = !scope.chatOnly && scope.viewedBy === undefined && !scope.viewsOwnerList
+    return own && VIEW_ONLY_METHODS.has(methodName) ? null : BOT_VIEW_ONLY_TEXT
   }
   if (scope.kind === 'bot-share') {
     // The workspace tier admits by its one table; a chats-only teammate by each method's share rule.

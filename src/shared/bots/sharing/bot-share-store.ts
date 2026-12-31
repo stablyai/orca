@@ -3,19 +3,32 @@
 // shares; it leaves a profile key it doesn't know as it was.
 import type { Bot } from '../../bot-types'
 import { BOT_MAX_SHARES, BotShareSchema, type BotShare } from './bot-team-shares'
+import { BotSharePageShowsSchema, type BotSharePageShows } from './bot-share-page'
+import { viewOnlySharesBeside } from './bot-view-only-shares'
 import { isPlainRecord } from '../../validation/plain-record'
 
-/** Fields an earlier preview kept on the agent record; they move here once, on load. */
-const BOT_RECORD_SHARE_FIELDS = ['shares', 'sharePeopleOrder'] as const
+/** Fields a record is never saved with while its entry can be read; one found on a record (an earlier
+ *  preview's, or saved beside an entry that couldn't be) moves here once, on load. */
+const BOT_RECORD_SHARE_FIELDS = [
+  'shares',
+  'sharePeopleOrder',
+  'viewOnlyShares',
+  'sharePage'
+] as const
 
-/** By agent id. An entry is `{ shares, ...fields a newer build added }`, saved as this build found it
- *  except for the shares it reads. */
+/** By agent id. An entry is `{ shares, viewOnlyShares?, sharePage?, ...fields a newer build added }`,
+ *  saved as this build found it except for what it reads. A build that knows only `shares` keeps the
+ *  view-only people as they were and gives them nothing. */
 export type BotShareStore = Record<string, unknown>
 
 type BotShareEntry = {
   shares: BotShare[]
   /** Shares this build can't read, saved back as they were. */
   unread: unknown[]
+  viewOnlyShares: BotShare[]
+  /** The same for the view-only list; one that is no list at all is saved back whole. */
+  unreadViewOnly: unknown
+  sharePage: BotSharePageShows | undefined
   /** The entry's other fields, saved back as they were. */
   rest: Record<string, unknown>
 }
@@ -25,7 +38,20 @@ function readBotShareEntry(entry: unknown): BotShareEntry | null {
   if (!isPlainRecord(entry) || !Array.isArray(entry.shares)) {
     return null
   }
-  const { shares: saved, ...rest } = entry
+  const { shares: saved, viewOnlyShares: savedViewOnly, sharePage, ...rest } = entry
+  const { shares, unread } = readShares(saved)
+  const viewOnly = Array.isArray(savedViewOnly) ? readShares(savedViewOnly) : null
+  return {
+    shares,
+    unread,
+    viewOnlyShares: viewOnlySharesBeside(shares, viewOnly?.shares ?? []),
+    unreadViewOnly: viewOnly ? viewOnly.unread : savedViewOnly,
+    sharePage: BotSharePageShowsSchema.safeParse(sharePage).data,
+    rest
+  }
+}
+
+function readShares(saved: readonly unknown[]): { shares: BotShare[]; unread: unknown[] } {
   const shares: BotShare[] = []
   const unread: unknown[] = []
   for (const raw of saved) {
@@ -38,7 +64,19 @@ function readBotShareEntry(entry: unknown): BotShareEntry | null {
       unread.push(raw)
     }
   }
-  return { shares, unread, rest }
+  return { shares, unread }
+}
+
+/** The view-only list as saved: the people, then what this build couldn't read. */
+function savedViewOnlyShares(
+  shares: readonly BotShare[],
+  unread: unknown
+): { viewOnlyShares?: unknown } {
+  if (unread !== undefined && !Array.isArray(unread)) {
+    return { viewOnlyShares: shares.length > 0 ? [...shares] : unread }
+  }
+  const all: unknown[] = [...shares, ...(unread ?? [])]
+  return all.length > 0 ? { viewOnlyShares: all } : {}
 }
 
 /** Whether this build keeps `botId`'s shares in the store. Not when the store, or that agent's entry,
@@ -72,8 +110,13 @@ export function withStoredBotShares(bot: Bot, store: BotShareStore | undefined):
   if (!entry) {
     return bot
   }
-  const { shares: _record, ...rest } = bot
-  return entry.shares.length > 0 ? { ...rest, shares: entry.shares } : rest
+  const { shares: _record, viewOnlyShares: _viewOnly, sharePage: _page, ...rest } = bot
+  return {
+    ...rest,
+    ...(entry.shares.length > 0 ? { shares: entry.shares } : {}),
+    ...(entry.viewOnlyShares.length > 0 ? { viewOnlyShares: entry.viewOnlyShares } : {}),
+    ...(entry.sharePage ? { sharePage: entry.sharePage } : {})
+  }
 }
 
 /** The records to save, with no share fields, and the store holding each agent's shares. An entry
@@ -92,7 +135,11 @@ export function splitBotShares(
     }
     const entry = readBotShareEntry(next[bot.id])
     const shares = [...(bot.shares ?? []), ...(entry?.unread ?? [])]
-    const rest = entry?.rest ?? {}
+    const rest = {
+      ...entry?.rest,
+      ...savedViewOnlyShares(bot.viewOnlyShares ?? [], entry?.unreadViewOnly),
+      ...(bot.sharePage ? { sharePage: bot.sharePage } : {})
+    }
     if (shares.length > 0 || Object.keys(rest).length > 0) {
       next[bot.id] = { ...rest, shares }
     } else {
@@ -108,7 +155,13 @@ export function withoutRecordShareFields(bot: Bot & { sharePeopleOrder?: unknown
   if (!BOT_RECORD_SHARE_FIELDS.some((field) => field in bot)) {
     return bot
   }
-  const { shares: _shares, sharePeopleOrder: _order, ...record } = bot
+  const {
+    shares: _shares,
+    sharePeopleOrder: _order,
+    viewOnlyShares: _viewOnly,
+    sharePage: _page,
+    ...record
+  } = bot
   return record
 }
 

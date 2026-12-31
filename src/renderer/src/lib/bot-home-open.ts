@@ -23,12 +23,14 @@ import { readHostBots } from './bot-catalog-snapshot'
 import { refreshBotHost } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, type BotRef } from './bot-hosts'
 import {
+  endSharedBotPendingOpen,
   readSharedBotPendingOpen,
   readSharedBotPendingOpenRevision,
   rememberSharedBotOpen,
   type BotHomeOpenOptions
 } from './shared-bot-pending-open'
-import { isSharedBotPlaceholder } from './shared-bot-placeholder'
+import { isSharedBotPlaceholder, isViewOnlyBotRow } from './shared-bot-placeholder'
+import { openViewOnlyBotPage } from './view-only-bot-page'
 import { activateAndRevealFolderWorkspaceWithOutcome } from './workspace/activation/worktree-activation'
 import type { WorkspaceActivationOutcome } from './workspace/activation/worktree-activation-outcome'
 import {
@@ -90,6 +92,19 @@ function selectLocalActiveTabForWorktree(
   return null
 }
 
+/** A view-only bot has its page alone: no workspace, no Home tab, no chat. */
+function openViewOnlyPage(bot: Bot, options?: Pick<BotHomeOpenOptions, 'current'>): boolean {
+  cancelPendingBotThreadOpen()
+  cancelPendingChatOpen()
+  if (options?.current?.() === false) {
+    return false
+  }
+  // Its loading page would cover this one. Only now: `current` may be that same open handing off.
+  endSharedBotPendingOpen()
+  openViewOnlyBotPage(bot)
+  return true
+}
+
 /**
  * Opens the bot's workspace on its last active tab, falling back to Home only when the workspace
  * isn't in the catalog yet or has no live active tab.
@@ -104,6 +119,9 @@ export async function openBotWorkspace(
     return rememberSharedBotOpen(bot, (listed, current) =>
       openBotWorkspace(listed, { ...options, current })
     )
+  }
+  if (isViewOnlyBotRow(bot)) {
+    return openViewOnlyPage(bot, options)
   }
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
@@ -165,6 +183,9 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     return rememberSharedBotOpen(bot, (listed, current) =>
       openBotHomeTab(listed, { ...options, current })
     )
+  }
+  if (isViewOnlyBotRow(bot)) {
+    return openViewOnlyPage(bot, options)
   }
   cancelPendingBotThreadOpen()
   const readChatSessionId = (): Promise<string | null> =>

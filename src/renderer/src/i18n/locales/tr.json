@@ -33968,7 +33968,8 @@
       "ownersComputer": "{{name}} adlı kişinin bilgisayarı",
       "requestFailed": "İstek yanıtlanamadı. Yeniden deneyin.",
       "accept": "Kabul et",
-      "decline": "Reddet"
+      "decline": "Reddet",
+      "viewOnlyPerson": "{{name}} (yalnızca görüntüleme)"
     },
     "upNext": {
       "lookNow": "Şimdi göz at",
@@ -35481,7 +35482,8 @@
       "removeAccess": {
         "title": "{{name}} adlı kişinin erişimi kaldırılsın mı?",
         "body": "{{firstName}} artık {{agent}} ajanına erişemeyecek ve cihazlarının bağlantısı kesilecek. Bilgisayarınızdaki çalışma alanı terminalleriyle birlikte kapanacak ve bu kişi için oluşturulan otomasyonlar duraklatılacak. Sohbetleri kalacak.",
-        "confirm": "Erişimi kaldır"
+        "confirm": "Erişimi kaldır",
+        "viewOnlyBody": "{{firstName}} artık {{agent}} hakkındaki sayfayı açamaz ve cihazlarının bağlantısı kesilir."
       },
       "addPlaceholderOrca": "E-posta veya Orca hesabı",
       "namesAnd": " ve ",
@@ -35498,7 +35500,23 @@
         "confirm": "Erişim ver",
         "warning": "Bu bilgisayarda sizinle aynı erişime sahip olacaklar."
       },
-      "teammate": "Ekip arkadaşı"
+      "teammate": "Ekip arkadaşı",
+      "viewOnlyDetail": "Yalnızca görüntüleme · {{detail}}",
+      "fullAccess": "Tam erişim",
+      "accessLabel": "Yeni eklenen kişilerin erişimi",
+      "viewOnlyNote": "Yalnızca görüntüleme ile eklediğiniz kişiler {{name}} hakkında tek bir sayfa açabilir. Onunla sohbet edemez, dosyalarını açamaz ve hesaplarınızı kullanamazlar.",
+      "alreadyViewOnly": "Zaten yalnızca görüntüleme ile listede. Tam erişim vermek için önce kaldırın.",
+      "alreadyFull": "Zaten tam erişimle listede. Yalnızca görüntüleme ile eklemek için önce kaldırın.",
+      "page": {
+        "title": "Görüntüleme sayfasına eklenenler",
+        "always": "Sayfa her zaman adı, resmi, amacı, sizin adınızı, duraklatılıp duraklatılmadığını ve kaç öğesi olduğunu gösterir.",
+        "itemTitles": "Açık öğelerin başlıkları",
+        "itemTitlesDetail": "Yazıldığı gibi, e-posta adresleri, anahtarlar ve parolalar olmadan",
+        "automations": "Otomasyon adları",
+        "automationsDetail": "Açık olanlar",
+        "access": "Erişim ayrıntıları",
+        "accessDetail": "Bağlı hizmetler, izinler ve kimlerin sorabileceği"
+      }
     },
     "sharingPage": {
       "teammates": "Ekip arkadaşları",
@@ -36258,7 +36276,36 @@
     "member": {
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
-      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+      "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz.",
+      "viewOnly": "Bu ajan sizinle yalnızca görüntüleme için paylaşıldı."
+    },
+    "viewOnly": {
+      "label": "Yalnızca görüntüleme",
+      "refresh": "Yenile",
+      "removed": "Bu ajan artık sizinle paylaşılmıyor.",
+      "connecting": "Sahibinin bilgisayarına bağlanılıyor…",
+      "hostFull": "Sahibinin bilgisayarı bağlantı sınırına ulaştı. Daha sonra yeniden deneyin.",
+      "offline": "Sahibinin bilgisayarı çevrimdışı. Geri döndüğünde bu sayfa yüklenir.",
+      "failed": "Bu sayfa yüklenemedi.",
+      "stale": "Son yüklenen içerik gösteriliyor.",
+      "retry": "Yeniden dene",
+      "work": "Çalışma",
+      "noWork": "Devam eden öğe yok ve son {{days}} günde tamamlanan bir şey yok.",
+      "doneWindow": "“Bitti” son {{days}} günü sayar.",
+      "openItems": "Açık öğeler",
+      "noItems": "Devam eden öğe yok.",
+      "automations": "Otomasyonlar",
+      "noAutomations": "Açık otomasyon yok.",
+      "none": "Yok",
+      "services": "Bağlı hizmetler",
+      "permissionDefault": "Ajan varsayılanı",
+      "nobodyNamed": "Listelenen kimse yok",
+      "status": {
+        "working": "Çalışıyor",
+        "waiting": "Bekliyor",
+        "done": "Bitti"
+      },
+      "pluginApp": "Başka bir sohbet uygulaması"
     }
   },
   "plugins": {

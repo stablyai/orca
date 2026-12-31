@@ -9,6 +9,14 @@ import {
   type BotShare
 } from './bot-team-shares'
 import {
+  botViewOnlyFor,
+  withBotInvitesOn,
+  withBotShareListEdited,
+  withBotShareListResolved
+} from './bot-view-only-shares'
+import { splitBotShares, withStoredBotShares } from './bot-share-store'
+import { makeTestBot } from '../core/bot.test-fixture'
+import {
   automationActsFor,
   botHome,
   botHomeAgent,
@@ -62,6 +70,57 @@ describe('bot share list', () => {
     expect(BotSharesSchema.parse([invite, { kind: 'team', shareId: 'c' }])).toEqual([invite])
     expect(BotSchema.shape.shares.parse(null)).toBeUndefined()
     expect(BotSchema.shape.shares.parse({ kind: 'invite' })).toBeUndefined()
+  })
+})
+
+describe('the view-only list', () => {
+  const viewer: BotShare = {
+    kind: 'account',
+    shareId: 'v',
+    accountId: 'acct-alice',
+    email: 'alice@example.com',
+    addedAt: 1
+  }
+
+  it('keeps a person on one list, and both lists under the one cap', () => {
+    const viewing = withBotInvitesOn({}, 'viewOnlyShares', ['alice@example.com'], mint)
+    expect(viewing.shares).toBeUndefined()
+    expect(viewing.viewOnlyShares).toHaveLength(1)
+    expect(withBotInvitesOn(viewing, 'shares', ['Alice@example.com'], mint).shares).toEqual([])
+    const rest = Array.from({ length: BOT_MAX_SHARES }, (_, index) => `p${index}@example.com`)
+    expect(() => withBotInvitesOn(viewing, 'shares', rest, mint)).toThrow(BOT_SHARES_FULL)
+
+    // An invite whose account already has full access: what they had stays.
+    const both = { shares: [{ ...viewer, shareId: 'f' }], viewOnlyShares: [invite] }
+    expect(withBotShareListResolved(both, resolved)).toEqual({ viewOnlyShares: [] })
+    const joined = withBotShareListResolved({ viewOnlyShares: [invite] }, resolved)
+    expect(joined).toMatchObject({ viewOnlyShares: [{ kind: 'account', shareId: 'a' }] })
+    expect(joined?.shares).toBeUndefined()
+    expect(withBotShareListEdited(both, 'gone', () => [])).toEqual({})
+  })
+
+  it('is saved beside the shares, where an older Orca finds nobody, and reads back the same', () => {
+    const bot = makeTestBot({ viewOnlyShares: [viewer], sharePage: { automations: true } })
+    const { records, store } = splitBotShares([bot], undefined)
+    // All an older Orca reads: the record, and its entry's `shares`.
+    expect(JSON.stringify(records)).not.toContain('acct-alice')
+    expect(store?.[bot.id]).toMatchObject({ shares: [] })
+    expect(withStoredBotShares(records[0]!, store)).toEqual(bot)
+  })
+
+  it('gives an unreadable list to nobody and never loses it, and full access wins over both', () => {
+    const bot = makeTestBot()
+    const saved = { [bot.id]: { shares: [], viewOnlyShares: { v: 2 }, sharePage: 'all' } }
+    const read = withStoredBotShares(bot, saved)
+    expect(read).toEqual(bot)
+    expect(splitBotShares([read], saved).store?.[bot.id]).toMatchObject({
+      viewOnlyShares: { v: 2 }
+    })
+
+    expect(botViewOnlyFor({ viewOnlyShares: [viewer] }, 'acct-alice')).toBe(true)
+    expect(botViewOnlyFor({ shares: [viewer], viewOnlyShares: [viewer] }, 'acct-alice')).toBe(false)
+    const twice = { [bot.id]: { shares: [viewer], viewOnlyShares: [viewer] } }
+    expect(withStoredBotShares(bot, twice)).toEqual({ ...bot, shares: [viewer] })
   })
 })
 

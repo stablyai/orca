@@ -34107,7 +34107,8 @@
       "ownersComputer": "{{name}} 的电脑",
       "requestFailed": "无法回应此请求。请重试。",
       "accept": "接受",
-      "decline": "拒绝"
+      "decline": "拒绝",
+      "viewOnlyPerson": "{{name}}（仅查看）"
     },
     "automations": {
       "paused": "已暂停",
@@ -35649,7 +35650,8 @@
       "removeAccess": {
         "title": "要移除 {{name}} 的访问权限吗？",
         "body": "{{firstName}} 将失去对 {{agent}} 的访问权限，其设备也会与该智能体断开连接。对方在你电脑上的工作区及其中的终端将关闭，为对方创建的自动化将暂停。对方的聊天会保留。",
-        "confirm": "移除访问权限"
+        "confirm": "移除访问权限",
+        "viewOnlyBody": "{{firstName}} 将无法再打开关于 {{agent}} 的页面，其设备也会断开连接。"
       },
       "addPlaceholderOrca": "邮箱或 Orca 账户",
       "namesAnd": " 和 ",
@@ -35666,7 +35668,23 @@
         "confirm": "授予访问权限",
         "warning": "他们在这台电脑上将拥有与你相同的访问权限。"
       },
-      "teammate": "队友"
+      "teammate": "队友",
+      "viewOnlyDetail": "仅查看 · {{detail}}",
+      "fullAccess": "完全访问",
+      "accessLabel": "新添加的人获得",
+      "viewOnlyNote": "以“仅查看”方式添加的人只能打开一个关于 {{name}} 的页面，不能与其聊天、打开其文件或使用你的账户。",
+      "alreadyViewOnly": "此人已以“仅查看”方式在列表中。要授予完全访问权限，请先将其移除。",
+      "alreadyFull": "此人已以完全访问方式在列表中。要改为“仅查看”，请先将其移除。",
+      "page": {
+        "title": "“仅查看”页面额外显示的内容",
+        "always": "页面始终显示名称、图片、用途、你的姓名、是否已暂停以及事项数量。",
+        "itemTitles": "未完成事项的标题",
+        "itemTitlesDetail": "按原文显示，不含邮箱地址、密钥或密码",
+        "automations": "自动化名称",
+        "automationsDetail": "仅已启用的",
+        "access": "访问详情",
+        "accessDetail": "已连接的服务、权限和谁可以提问"
+      }
     },
     "sharingPage": {
       "teammates": "队友",
@@ -36409,7 +36427,36 @@
     "member": {
       "askAdmin": "只有管理员可以执行此操作。请联系{{names}}。",
       "adminOnly": "只有管理员可以执行此操作。",
-      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。"
+      "teamPaused": "此智能体所在的电脑目前无法核对你的团队。恢复后，你就可以继续使用它。",
+      "viewOnly": "此智能体以“仅查看”方式与你共享。"
+    },
+    "viewOnly": {
+      "label": "仅查看",
+      "refresh": "刷新",
+      "removed": "此智能体已不再与你共享。",
+      "connecting": "正在连接所有者的电脑…",
+      "hostFull": "所有者的电脑已达到连接上限。请稍后重试。",
+      "offline": "所有者的电脑已离线。恢复连接后会加载此页面。",
+      "failed": "无法加载此页面。",
+      "stale": "正在显示上次加载的内容。",
+      "retry": "重试",
+      "work": "工作",
+      "noWork": "没有进行中的事项，最近 {{days}} 天也没有完成的事项。",
+      "doneWindow": "“已完成”统计最近 {{days}} 天。",
+      "openItems": "未完成的事项",
+      "noItems": "没有进行中的事项。",
+      "automations": "自动化",
+      "noAutomations": "没有启用的自动化。",
+      "none": "无",
+      "services": "已连接的服务",
+      "permissionDefault": "智能体默认",
+      "nobodyNamed": "未列出任何人",
+      "status": {
+        "working": "进行中",
+        "waiting": "等待中",
+        "done": "已完成"
+      },
+      "pluginApp": "其他聊天应用"
     }
   },
   "speechModelUpdate": {

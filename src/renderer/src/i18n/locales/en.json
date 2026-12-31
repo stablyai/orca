@@ -34607,7 +34607,8 @@
         "ownWorkspace": "You get your own chats, terminals and browser tabs on {{owner}}’s computer, using {{owner}}’s accounts.",
         "everyoneSeesChats": "Everyone with access sees all of {{name}}’s chats.",
         "pausesThere": "It pauses while that computer is off."
-      }
+      },
+      "viewOnlyPerson": "{{name}} (view only)"
     },
     "apps": {
       "close": "Close",
@@ -35715,7 +35716,8 @@
       "removeAccess": {
         "title": "Remove {{name}}’s access?",
         "body": "{{firstName}} loses access to {{agent}} and their devices are disconnected from it. Their workspace on your computer closes, including its terminals, and automations made for them are paused. Their chats stay.",
-        "confirm": "Remove access"
+        "confirm": "Remove access",
+        "viewOnlyBody": "{{firstName}} can no longer open the page about {{agent}}, and their devices are disconnected from it."
       },
       "addPlaceholderOrca": "Email or Orca account",
       "namesAnd": " and ",
@@ -35732,7 +35734,23 @@
         "confirm": "Give access",
         "warning": "They’ll have the same access you have on this computer."
       },
-      "teammate": "Teammate"
+      "teammate": "Teammate",
+      "viewOnlyDetail": "View only · {{detail}}",
+      "fullAccess": "Full access",
+      "accessLabel": "New people get",
+      "viewOnlyNote": "People you add as View only can open one page about {{name}}. They can’t chat with it, open its files or use your accounts.",
+      "alreadyViewOnly": "Already on the list as View only. Remove them first to give full access.",
+      "alreadyFull": "Already on the list with full access. Remove them first to add them as View only.",
+      "page": {
+        "title": "What the View only page adds",
+        "always": "The page always shows the name, picture, purpose, your name, whether it’s paused, and how many items it has.",
+        "itemTitles": "Titles of open items",
+        "itemTitlesDetail": "As written, without email addresses, keys or passwords",
+        "automations": "Automation names",
+        "automationsDetail": "The ones that are on",
+        "access": "Access details",
+        "accessDetail": "Connected services, permissions and who can ask"
+      }
     },
     "sharingPage": {
       "teammates": "Teammates",
@@ -36471,7 +36489,36 @@
     "member": {
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
-      "adminOnly": "Only an Admin can do this."
+      "adminOnly": "Only an Admin can do this.",
+      "viewOnly": "This agent is shared with you as View only."
+    },
+    "viewOnly": {
+      "label": "View only",
+      "refresh": "Refresh",
+      "removed": "This agent is no longer shared with you.",
+      "connecting": "Connecting to the owner’s computer…",
+      "hostFull": "The owner’s computer has as many connections as it takes. Try again later.",
+      "offline": "The owner’s computer is offline. This page loads when it’s back.",
+      "failed": "Couldn’t load this page.",
+      "stale": "Showing what was last loaded.",
+      "retry": "Try again",
+      "work": "Work",
+      "noWork": "Nothing in progress, and nothing done in the last {{days}} days.",
+      "doneWindow": "Done counts the last {{days}} days.",
+      "openItems": "Open items",
+      "noItems": "No items in progress.",
+      "automations": "Automations",
+      "noAutomations": "No automations are on.",
+      "none": "None",
+      "services": "Connected services",
+      "permissionDefault": "Agent default",
+      "nobodyNamed": "No one listed",
+      "status": {
+        "working": "Working",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "pluginApp": "Another chat app"
     }
   },
   "plugins": {

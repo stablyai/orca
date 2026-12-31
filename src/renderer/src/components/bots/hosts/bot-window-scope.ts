@@ -116,7 +116,7 @@ export function useBotWindowScopedLists(
 ) {
   const currentBotClaims = useCurrentWindowBotClaims()
   const windowClaims = scopedClaimsOverride ?? currentBotClaims
-  const allBots = useBots(true, 'roster')
+  const allBots = useBots(true, 'sidebar')
   const needGroups = useMemo(
     // Orders are saved among all entries, so the groups in other windows count too.
     () => !scopedClaimsOverride || hasUnmatchedBotClaim(windowClaims, allBots),

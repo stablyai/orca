@@ -35213,7 +35213,8 @@
       "ownersComputer": "Ordinateur de {{name}}",
       "requestFailed": "Impossible de répondre à la demande. Réessayez.",
       "accept": "Accepter",
-      "decline": "Refuser"
+      "decline": "Refuser",
+      "viewOnlyPerson": "{{name}} (lecture seule)"
     },
     "host": {
       "errors": {
@@ -36383,7 +36384,8 @@
       "removeAccess": {
         "title": "Retirer l’accès de {{name}} ?",
         "body": "{{firstName}} perd l’accès à {{agent}} et ses appareils en sont déconnectés. Son espace de travail sur votre ordinateur se ferme, y compris ses terminaux, et les automatisations créées pour lui sont mises en pause. Ses chats sont conservés.",
-        "confirm": "Retirer l’accès"
+        "confirm": "Retirer l’accès",
+        "viewOnlyBody": "{{firstName}} ne pourra plus ouvrir la page sur {{agent}}, et ses appareils en seront déconnectés."
       },
       "addPlaceholderOrca": "E-mail ou compte Orca",
       "namesAnd": " et ",
@@ -36400,7 +36402,23 @@
         "confirm": "Donner accès",
         "warning": "Cet accès sera identique au vôtre sur cet ordinateur."
       },
-      "teammate": "Coéquipier"
+      "teammate": "Coéquipier",
+      "viewOnlyDetail": "Lecture seule · {{detail}}",
+      "fullAccess": "Accès complet",
+      "accessLabel": "Les nouvelles personnes reçoivent",
+      "viewOnlyNote": "Les personnes ajoutées en lecture seule peuvent ouvrir une page sur {{name}}. Elles ne peuvent ni discuter avec lui, ni ouvrir ses fichiers, ni utiliser vos comptes.",
+      "alreadyViewOnly": "Déjà dans la liste en lecture seule. Retirez d’abord cette personne pour lui donner un accès complet.",
+      "alreadyFull": "Déjà dans la liste avec un accès complet. Retirez d’abord cette personne pour l’ajouter en lecture seule.",
+      "page": {
+        "title": "Ce que la page en lecture seule ajoute",
+        "always": "La page affiche toujours le nom, l’image, la fonction, votre nom, si l’agent est en pause et le nombre d’éléments.",
+        "itemTitles": "Titres des éléments en cours",
+        "itemTitlesDetail": "Tels qu’écrits, sans adresses e-mail, clés ni mots de passe",
+        "automations": "Noms des automatisations",
+        "automationsDetail": "Celles qui sont activées",
+        "access": "Détails d’accès",
+        "accessDetail": "Services connectés, autorisations et qui peut demander"
+      }
     },
     "sharingPage": {
       "teammates": "Coéquipiers",
@@ -37168,7 +37186,36 @@
     "member": {
       "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
       "adminOnly": "Seul un administrateur peut faire cela.",
-      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra.",
+      "viewOnly": "Cet agent est partagé avec vous en lecture seule."
+    },
+    "viewOnly": {
+      "label": "Lecture seule",
+      "refresh": "Actualiser",
+      "removed": "Cet agent n’est plus partagé avec vous.",
+      "connecting": "Connexion à l’ordinateur du propriétaire…",
+      "hostFull": "L’ordinateur du propriétaire n’accepte plus de connexions. Réessayez plus tard.",
+      "offline": "L’ordinateur du propriétaire est hors ligne. Cette page se chargera à son retour.",
+      "failed": "Impossible de charger cette page.",
+      "stale": "Affichage des dernières données chargées.",
+      "retry": "Réessayer",
+      "work": "Travail",
+      "noWork": "Rien en cours, et rien de terminé ces {{days}} derniers jours.",
+      "doneWindow": "« Terminé » compte les {{days}} derniers jours.",
+      "openItems": "Éléments en cours",
+      "noItems": "Aucun élément en cours.",
+      "automations": "Automatisations",
+      "noAutomations": "Aucune automatisation n’est activée.",
+      "none": "Aucun",
+      "services": "Services connectés",
+      "permissionDefault": "Valeur par défaut de l’agent",
+      "nobodyNamed": "Personne",
+      "status": {
+        "working": "En cours",
+        "waiting": "En attente",
+        "done": "Terminé"
+      },
+      "pluginApp": "Une autre app de chat"
     }
   },
   "plugins": {

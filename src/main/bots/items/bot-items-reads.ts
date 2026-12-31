@@ -174,7 +174,8 @@ export class BotItemsReads {
     const person = peopleScope(query)
     const awake =
       query.awakeAt === undefined ? '' : ' AND (snoozed_until IS NULL OR snoozed_until <= ?)'
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}`
+    const closed = query.closedSince === undefined ? '' : ' AND closed_at >= ?'
+    const scope = `owner_bot_id = ?${chat}${person.sql}${link}${awake}${closed}`
     const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
     const scopeArgs = [
       query.botId,
@@ -182,7 +183,8 @@ export class BotItemsReads {
       ...person.args,
       ...(query.link ? [query.link.kind, query.link.ref] : []),
       ...(urls.length > 0 ? [JSON.stringify(urls)] : []),
-      ...(query.awakeAt === undefined ? [] : [query.awakeAt])
+      ...(query.awakeAt === undefined ? [] : [query.awakeAt]),
+      ...(query.closedSince === undefined ? [] : [query.closedSince])
     ]
     const counts: Partial<Record<BotItemStatus, number>> = {}
     if (!query.skipCounts) {

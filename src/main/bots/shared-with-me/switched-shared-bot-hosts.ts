@@ -2,6 +2,7 @@
 // reads the cloud, lists a share or keeps a link up, and the kept shares stay on disk as they are.
 import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import type { Bot } from '#shared/bot-types'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import { endSharedBotHostConnections } from './shared-bot-host-link'
 import { sharedBotHostKey, type SharedBotHostEntry } from './shared-bot-host-store'
 import { SharedBotHosts, type SharedBotHostsDeps } from './shared-bot-hosts'
@@ -10,7 +11,10 @@ import { teamSharingForcedForRigs } from '../team-share/team-sharing-switch'
 const SHARING_OFF: SharedBotHostsState = { hosts: [], sharing: false, requests: [] }
 
 /** This computer's own agents, and its pairing key (null until loaded). */
-export type OwnAgents = { bots: readonly Pick<Bot, 'id' | 'shares'>[]; hostKey: string | null }
+export type OwnAgents = {
+  bots: readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[]
+  hostKey: string | null
+}
 
 export class SwitchedSharedBotHosts extends SharedBotHosts {
   constructor(
@@ -60,7 +64,9 @@ export class SwitchedSharedBotHosts extends SharedBotHosts {
     const listed = this.currentShares()?.get(shareId)
     return (
       hostKey === (listed ? listed.hostKey : kept && sharedBotHostKey(kept)) &&
-      bots.some((bot) => bot.id === botId && bot.shares?.some((own) => own.shareId === shareId))
+      bots.some(
+        (bot) => bot.id === botId && botInvitedShares(bot).some((own) => own.shareId === shareId)
+      )
     )
   }
 }

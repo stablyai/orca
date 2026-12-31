@@ -20,6 +20,7 @@ import {
   routeWorkspaceSelectionToOwner,
   useWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
 import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
@@ -42,7 +43,8 @@ export function BotRowWindowMenuItems({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const snapshot = useWindowOwnershipSnapshot()
-  if (!canMoveBetweenWindows()) {
+  // A view-only bot has a page over this window's workspace, and no workspace to move.
+  if (!canMoveBetweenWindows() || isViewOnlyBotRow({ folderWorkspaceId: home.id })) {
     return null
   }
 

@@ -9,6 +9,9 @@ import {
   rememberSharedBotOpen,
   useSharedBotPendingOpen
 } from '@/lib/shared-bot-pending-open'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
+import { useViewOnlyBotPage } from '@/lib/view-only-bot-page'
+import { isSameBot } from '@/lib/bot-hosts'
 import { endTeammateView } from '@/runtime/teammate-view/teammate-view-owner'
 import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import {
@@ -99,7 +102,10 @@ export function BotRow({
   const isMarker = Boolean(windowMarkerKey)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const details = useBotRowDetails(bot, home, { skipHostReads: isMarker, asks, elsewhere })
+  // This person may only view it: its host answers nothing a row reads.
+  const viewOnly = isViewOnlyBotRow(bot)
+  const skipHostReads = isMarker || viewOnly
+  const details = useBotRowDetails(bot, home, { skipHostReads, asks, elsewhere })
   const {
     workspaceId,
     status,
@@ -113,7 +119,7 @@ export function BotRow({
     now
   } = details
   const isUnread = home.isUnread && !offline
-  const upNextNew = useBotUpNextUnseen(isMarker ? null : bot)
+  const upNextNew = useBotUpNextUnseen(skipHostReads ? null : bot)
   const needsYou = offline ? 0 : details.attentionCount
   const age =
     !isMarker && !offline && line?.kind === 'activity' && line.at !== null ? (
@@ -122,6 +128,9 @@ export function BotRow({
   const shareLine = useBotShareLine(bot)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = !isMarker && pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
+  const openPage = useViewOnlyBotPage()
+  // An open page covers the workspace, so only its own row reads as open.
+  const inFront = openPage ? isSameBot(bot, openPage) : isActive
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
   const shared = useSharedBotHostOf(bot.hostId) !== null
   const showsUpNext = upNextNew > 0 && !offline
@@ -158,7 +167,7 @@ export function BotRow({
         windowMarkerKey={windowMarkerKey}
         workspaceId={workspaceId}
         hostId={bot.hostId}
-        status={offline ? null : status}
+        status={offline || viewOnly ? null : status}
         // The badge alone says it: its tip names the limit and when it resumes.
         stopTip={
           !isMarker && !offline && limit
@@ -166,7 +175,7 @@ export function BotRow({
             : null
         }
         isUnread={isUnread}
-        isActive={isMarker ? false : isActive || opening}
+        isActive={isMarker ? false : inFront || opening}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
@@ -199,11 +208,11 @@ export function BotRow({
           (
             isMarker
               ? bot.paused && !offline
-              : line || description || fold || upNextNew > 0 || hostPill || offline
+              : viewOnly || line || description || fold || upNextNew > 0 || hostPill || offline
           ) ? (
             <BotRowLineView
               line={line?.kind === 'needYouElsewhere' && line.count <= needsYou ? quietLine : line}
-              fallback={description}
+              fallback={viewOnly ? t('bots.viewOnly.label', 'View only') : description}
               unread={isUnread}
               now={now}
               down={down}
@@ -307,7 +316,9 @@ export function openBotFromSidebar(bot: Bot, onOpened: () => void): boolean {
 export function openBotHomePanelFromSidebar(bot: Bot, onOpened: () => void): void {
   openBotFromSidebar(bot, () => {
     onOpened()
-    revealBotHome(bot)
+    if (!isViewOnlyBotRow(bot)) {
+      revealBotHome(bot)
+    }
   })
 }
 

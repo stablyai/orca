@@ -5,6 +5,7 @@
 //  1. Methods. A teammate calls only what is declared for them: the workspace tier by the method's
 //     `callers.teammate` class (`scoped` | `filtered` | `own`; undeclared is `refused`), read from
 //     declared-rpc-callers.generated.ts; a chats-only teammate by its `share` rule. `teammateMethodClass`.
+//     A view-only person is no teammate: `VIEW_ONLY_METHODS` alone (rpc-caller-scope.ts).
 //     A teammate reaches every chat of the shared agent, whoever it is for (`botShareReachesSession`);
 //     whose a chat is decides only how it lists.
 //  2. Workspaces. Every list and stream a teammate reads is kept to the shared agent's workspaces (its

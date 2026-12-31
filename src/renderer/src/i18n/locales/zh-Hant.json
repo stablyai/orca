@@ -35038,7 +35038,8 @@
       "ownersComputer": "{{name}} 的電腦",
       "requestFailed": "無法回覆此請求。請再試一次。",
       "accept": "接受",
-      "decline": "拒絕"
+      "decline": "拒絕",
+      "viewOnlyPerson": "{{name}}（僅檢視）"
     },
     "host": {
       "errors": {
@@ -35565,7 +35566,8 @@
       "removeAccess": {
         "title": "要移除 {{name}} 的存取權限嗎？",
         "body": "{{firstName}} 將失去對 {{agent}} 的存取權限，對方的裝置也會與其中斷連線。對方在你電腦上的工作區（包含其中的終端機）將會關閉，為對方建立的自動化也會暫停。對方的聊天會保留。",
-        "confirm": "移除存取權限"
+        "confirm": "移除存取權限",
+        "viewOnlyBody": "{{firstName}} 將無法再開啟關於 {{agent}} 的頁面，其裝置也會中斷連線。"
       },
       "addPlaceholderOrca": "電子郵件或 Orca 帳戶",
       "namesAnd": " 和 ",
@@ -35582,7 +35584,23 @@
         "confirm": "授予存取權限",
         "warning": "對方將擁有與你在這台電腦上相同的存取權限。"
       },
-      "teammate": "隊友"
+      "teammate": "隊友",
+      "viewOnlyDetail": "僅檢視 · {{detail}}",
+      "fullAccess": "完整存取",
+      "accessLabel": "新加入的人取得",
+      "viewOnlyNote": "以「僅檢視」方式加入的人只能開啟一個關於 {{name}} 的頁面，無法與其聊天、開啟其檔案或使用你的帳號。",
+      "alreadyViewOnly": "此人已以「僅檢視」方式在清單中。若要授予完整存取權，請先將其移除。",
+      "alreadyFull": "此人已以完整存取方式在清單中。若要改為「僅檢視」，請先將其移除。",
+      "page": {
+        "title": "「僅檢視」頁面額外顯示的內容",
+        "always": "頁面一律顯示名稱、圖片、用途、你的姓名、是否已暫停以及項目數量。",
+        "itemTitles": "未完成項目的標題",
+        "itemTitlesDetail": "依原文顯示，不含電子郵件地址、金鑰或密碼",
+        "automations": "自動化名稱",
+        "automationsDetail": "僅限已啟用的",
+        "access": "存取詳情",
+        "accessDetail": "已連接的服務、權限和誰可以提問"
+      }
     },
     "sharingPage": {
       "teammates": "隊友",
@@ -36363,7 +36381,36 @@
     "member": {
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
-      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+      "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。",
+      "viewOnly": "此代理程式以「僅檢視」方式與你分享。"
+    },
+    "viewOnly": {
+      "label": "僅檢視",
+      "refresh": "重新整理",
+      "removed": "此代理程式已不再與你分享。",
+      "connecting": "正在連線到擁有者的電腦…",
+      "hostFull": "擁有者的電腦已達連線上限。請稍後再試。",
+      "offline": "擁有者的電腦已離線。恢復連線後會載入此頁面。",
+      "failed": "無法載入此頁面。",
+      "stale": "正在顯示上次載入的內容。",
+      "retry": "再試一次",
+      "work": "工作",
+      "noWork": "沒有進行中的項目，最近 {{days}} 天也沒有完成的項目。",
+      "doneWindow": "「已完成」統計最近 {{days}} 天。",
+      "openItems": "未完成的項目",
+      "noItems": "沒有進行中的項目。",
+      "automations": "自動化",
+      "noAutomations": "沒有啟用的自動化。",
+      "none": "無",
+      "services": "已連接的服務",
+      "permissionDefault": "代理程式預設",
+      "nobodyNamed": "未列出任何人",
+      "status": {
+        "working": "進行中",
+        "waiting": "等待中",
+        "done": "已完成"
+      },
+      "pluginApp": "其他聊天應用程式"
     }
   },
   "plugins": {

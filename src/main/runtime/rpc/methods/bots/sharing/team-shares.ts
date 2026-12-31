@@ -1,22 +1,34 @@
-// Who a bot is shared with, by Orca account or invited email: its owner adds and removes them in Orca.
+// Who a bot is shared with, by Orca account or invited email, with full access or as View only: its
+// owner adds and removes them in Orca.
 import { randomUUID } from 'node:crypto'
 import { parseBotAvatar } from '#shared/bot-avatar'
 import type { Bot } from '#shared/bot-types'
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   botShareUnemailed,
-  withBotShareInvites,
   withBotShareRenewed,
   type BotShare
 } from '#shared/bots/sharing/bot-team-shares'
 import {
+  botInvitedShares,
+  withBotInvitesOn,
+  withBotShareListEdited,
+  type BotShareListName
+} from '#shared/bots/sharing/bot-view-only-shares'
+import {
+  BotSharePageRead,
   BotTeamSharesAdd,
   BotTeamSharesRemove,
-  BotTeamSharesResend
+  BotTeamSharesResend,
+  BotTeamSharesSetPage
 } from '#shared/rpc-contract/bots-team-shares-params'
+import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
+import { readBotSharePage } from '../../../../../bots/team-share/bot-share-page-read'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -56,10 +68,9 @@ async function emailInvites(
   const emailed: string[] = []
   for (const invite of invites) {
     // Read again before each: a send takes seconds, and by now it may be removed or answered.
-    const share = records
-      .list()
-      .find((entry) => entry.id === bot.id)
-      ?.shares?.find((entry) => entry.shareId === invite.shareId)
+    const current = records.list().find((entry) => entry.id === bot.id)
+    const share =
+      current && botInvitedShares(current).find((entry) => entry.shareId === invite.shareId)
     if (
       limit.aborted ||
       !held?.includes(invite.shareId) ||
@@ -99,33 +110,83 @@ async function emailInvites(
   return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
 }
 
+/** Invites these people on `list`. added: the invites made now, each emailed before the answer; people
+ *  already on either list are kept as they are. */
+async function addPeople(
+  context: RpcContext,
+  { botId, emails }: { botId: string; emails: readonly string[] },
+  list: BotShareListName
+): Promise<{ bot: Bot; added: BotShare[] }> {
+  sharerOnly(context)
+  const minted = new Set<string>()
+  const saved = await context.runtime.parts.bots.records.update(botId, (current) =>
+    withBotInvitesOn(current, list, emails, () => {
+      const shareId = randomUUID()
+      minted.add(shareId)
+      return { shareId, addedAt: Date.now() }
+    })
+  )
+  const made = (saved[list] ?? []).filter((share) => minted.has(share.shareId))
+  const { bot, emailed } = await emailInvites(context, saved, made)
+  console.info('[bots] people added to the share list', {
+    botId,
+    list,
+    count: made.length,
+    emailed: emailed.length,
+    deviceId: context.pairedDeviceId ?? null
+  })
+  return { bot, added: (bot[list] ?? []).filter((share) => minted.has(share.shareId)) }
+}
+
 export const BOT_TEAM_SHARES_METHODS = [
+  defineMethod({
+    name: 'bots.sharePage.read',
+    permission: 'workspace',
+    share: SHARE_BY_BOT,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
+    params: BotSharePageRead,
+    handler: async (_params, { runtime, callerScope }) => {
+      if (callerScope?.kind !== 'bot-share' || !callerScope.viewOnly) {
+        throw new InvalidArgumentError(
+          'Only people an agent is shared with as View only read this page.'
+        )
+      }
+      return {
+        page: await readBotSharePage(runtime, callerScope)
+      } satisfies RpcResultByMethod['bots.sharePage.read']
+    }
+  }),
   defineMethod({
     name: 'bots.teamShares.add',
     permission: 'workspace',
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotTeamSharesAdd,
-    // added: the invites made now, each emailed before the answer; emails already on the list are kept.
-    handler: async ({ botId, emails }, context) => {
+    handler: (params, context) => addPeople(context, params, 'shares')
+  }),
+  defineMethod({
+    name: 'bots.teamShares.addViewOnly',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesAdd,
+    handler: (params, context) => addPeople(context, params, 'viewOnlyShares')
+  }),
+  defineMethod({
+    name: 'bots.teamShares.setPage',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: BotTeamSharesSetPage,
+    handler: async ({ botId, part, shown }, context) => {
       sharerOnly(context)
-      const minted = new Set<string>()
-      const saved = await context.runtime.parts.bots.records.update(botId, (current) => ({
-        shares: withBotShareInvites(current.shares ?? [], emails, () => {
-          const shareId = randomUUID()
-          minted.add(shareId)
-          return { shareId, addedAt: Date.now() }
-        })
-      }))
-      const made = (saved.shares ?? []).filter((share) => minted.has(share.shareId))
-      const { bot, emailed } = await emailInvites(context, saved, made)
-      console.info('[bots] people added to the share list', {
-        botId,
-        count: made.length,
-        emailed: emailed.length,
-        deviceId: context.pairedDeviceId ?? null
+      const bot = await context.runtime.parts.bots.records.update(botId, ({ sharePage }) => {
+        const { [part]: _shown, ...others } = sharePage ?? {}
+        const next = { ...others, ...(shown ? { [part]: true as const } : {}) }
+        return { sharePage: Object.values(next).some(Boolean) ? next : undefined }
       })
-      return { bot, added: (bot.shares ?? []).filter((share) => minted.has(share.shareId)) }
+      console.info('[bots] a part of the view-only page changed', { botId, part, shown })
+      return { bot }
     }
   }),
   defineMethod({
@@ -137,18 +198,18 @@ export const BOT_TEAM_SHARES_METHODS = [
     handler: async ({ botId, shareId, emailOnly }, context) => {
       sharerOnly(context)
       const saved = context.runtime.parts.bots.records.list().find((entry) => entry.id === botId)
-      const invite = saved?.shares?.find((share) => share.shareId === shareId)
+      const invite = saved && botInvitedShares(saved).find((share) => share.shareId === shareId)
       // A declined account is asked again under a new share id: its old one is never offered again.
       const declined = invite?.kind === 'account' && invite.declinedAt !== undefined
       if (saved && declined && !emailOnly) {
-        const bot = await context.runtime.parts.bots.records.update(botId, (current) => ({
-          shares: [
-            ...withBotShareRenewed(current.shares ?? [], shareId, () => ({
+        const bot = await context.runtime.parts.bots.records.update(botId, (current) =>
+          withBotShareListEdited(current, shareId, (shares) =>
+            withBotShareRenewed(shares, shareId, () => ({
               shareId: randomUUID(),
               addedAt: Date.now()
             }))
-          ]
-        }))
+          )
+        )
         return { bot, emailed: false }
       }
       // An account that answered, or was mailed, has nothing left to resend.

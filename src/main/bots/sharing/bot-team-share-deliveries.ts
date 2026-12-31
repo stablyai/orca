@@ -4,10 +4,17 @@
 import {
   botAccountShare,
   withBotShareAnswer,
-  withBotShareResolved,
   withBotSharesReached,
   type BotShareAnswer
 } from '#shared/bots/sharing/bot-team-shares'
+import {
+  botInvitedShares,
+  botShareListOf,
+  botViewOnlyFor,
+  withBotShareListEdited,
+  withBotShareListResolved,
+  type BotShareListsEdit
+} from '#shared/bots/sharing/bot-view-only-shares'
 import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
 import type { Bot } from '#shared/bot-types'
 import * as z from 'zod'
@@ -22,12 +29,13 @@ import type { BotHostUpdates } from '#shared/rpc-contract/bots-params'
 import { botSharedWithAccount } from '../team-share/bot-share-access'
 
 type ShareResolved = Extract<ConnectorDelivery, { kind: 'share_resolved' }>
+type ShareListBot = Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>
 type SharedBotsEditor = {
-  list: () => readonly Pick<Bot, 'id' | 'shares'>[]
+  list: () => readonly ShareListBot[]
   // BotController.update: the edit reads the bot as saved, inside its write queue.
   update: (
     botId: string,
-    edit: (saved: Pick<Bot, 'shares'>) => Pick<BotHostUpdates, 'shares'>
+    edit: (saved: Omit<ShareListBot, 'id'>) => Pick<BotHostUpdates, 'shares' | 'viewOnlyShares'>
   ) => Promise<unknown>
 }
 type ShareAccept = Extract<ConnectorDelivery, { kind: 'share_accept' }>
@@ -38,20 +46,19 @@ export async function resolveBotShareInvite(
   delivery: ShareResolved
 ): Promise<boolean> {
   const bot = bots.list().find((entry) => entry.id === delivery.botId)
-  const shares = bot?.shares ?? []
-  const next = bot ? withBotShareResolved(shares, delivery) : null
+  const next = bot ? withBotShareListResolved(bot, delivery) : null
   if (!bot || next === null) {
     return false
   }
-  if (next === shares) {
+  if (!next.shares && !next.viewOnlyShares) {
     return true
   }
   let resolved = false
   // Applied again to the list as saved, so a removal that landed meanwhile wins.
   await bots.update(bot.id, (saved) => {
-    const latest = withBotShareResolved(saved.shares ?? [], delivery)
+    const latest = withBotShareListResolved(saved, delivery)
     resolved = latest !== null
-    return latest && latest !== saved.shares ? { shares: [...latest] } : {}
+    return latest ?? {}
   })
   return resolved
 }
@@ -77,19 +84,15 @@ export async function answerBotShare(
   answer: BotShareAnswer & { botId: string },
   at: number
 ): Promise<boolean> {
-  if (
-    !botAccountShare(
-      bots.list().find((bot) => bot.id === answer.botId)?.shares,
-      answer.shareId,
-      answer.accountId
-    )
-  ) {
+  const bot = bots.list().find((entry) => entry.id === answer.botId)
+  if (!bot || !botAccountShare(botInvitedShares(bot), answer.shareId, answer.accountId)) {
     return false
   }
-  await bots.update(answer.botId, (saved) => {
-    const next = withBotShareAnswer(saved.shares ?? [], answer, at)
-    return next !== saved.shares ? { shares: [...next] } : {}
-  })
+  await bots.update(answer.botId, (saved) =>
+    withBotShareListEdited(saved, answer.shareId, (shares) =>
+      withBotShareAnswer(shares, answer, at)
+    )
+  )
   return true
 }
 
@@ -102,18 +105,24 @@ export async function markReachedBotShares(
 ): Promise<void> {
   for (const bot of bots.list()) {
     const accounts = reached.get(bot.id)
-    const shares = bot.shares ?? []
-    if (accounts && withBotSharesReached(shares, accounts, at) !== shares) {
-      await bots.update(bot.id, (saved) => {
-        const next = withBotSharesReached(saved.shares ?? [], accounts, at)
-        return next !== saved.shares ? { shares: [...next] } : {}
-      })
+    const marked = (saved: Omit<ShareListBot, 'id'>): BotShareListsEdit => {
+      const { shares = [], viewOnlyShares = [] } = saved
+      const next = accounts ? withBotSharesReached(shares, accounts, at) : shares
+      const viewing = accounts ? withBotSharesReached(viewOnlyShares, accounts, at) : viewOnlyShares
+      return {
+        ...(next !== shares ? { shares: [...next] } : {}),
+        ...(viewing !== viewOnlyShares ? { viewOnlyShares: [...viewing] } : {})
+      }
+    }
+    const { shares, viewOnlyShares } = marked(bot)
+    if (shares || viewOnlyShares) {
+      await bots.update(bot.id, marked)
     }
   }
 }
 
 export type BotShareAcceptDeps = {
-  bots: { list: () => readonly Pick<Bot, 'id' | 'shares'>[] }
+  bots: { list: () => readonly ShareListBot[] }
   mintOffer: BotShareOfferMint
   /** Ends the account's devices on the bot, as removing its share does. */
   revokeDevices: (botId: string, accountId: string) => Promise<boolean>
@@ -140,17 +149,19 @@ export async function putBotShareOffer(
   return sent?.ok ? { ok: true } : { ok: false, error: sent?.error ?? 'offer_not_sent' }
 }
 
-/** Answers the accept with an offer sealed to the device; false once the share isn't that account's. */
+/** Answers the accept with an offer sealed to the device; false once the share isn't that account's, or
+ *  when a phone signs in to a view-only one: those open on a computer alone. */
 export async function acceptBotShare(
   deps: BotShareAcceptDeps,
   delivery: ShareAccept
 ): Promise<boolean> {
-  const currentShare = () =>
-    botAccountShare(
-      deps.bots.list().find((entry) => entry.id === delivery.botId)?.shares,
-      delivery.shareId,
-      delivery.accountId
-    )
+  const currentBot = () => deps.bots.list().find((entry) => entry.id === delivery.botId)
+  const currentShare = () => {
+    const bot = currentBot()
+    return bot && !(delivery.phone && botShareListOf(bot, delivery.shareId) === 'viewOnlyShares')
+      ? botAccountShare(botInvitedShares(bot), delivery.shareId, delivery.accountId)
+      : null
+  }
   const share = currentShare()
   if (!share) {
     return false
@@ -165,7 +176,11 @@ export async function acceptBotShare(
   })
   // A remove that landed during the mint found no row to end; end the one just minted.
   if (!currentShare()) {
-    if (!botSharedWithAccount(deps.bots.list(), delivery)) {
+    // Shared again meanwhile, under a new id: what they have now stays.
+    if (
+      !botSharedWithAccount(deps.bots.list(), delivery) &&
+      !botViewOnlyFor(currentBot(), delivery.accountId)
+    ) {
       await deps.revokeDevices(delivery.botId, delivery.accountId)
     }
     return false

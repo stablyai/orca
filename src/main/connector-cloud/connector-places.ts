@@ -34,6 +34,7 @@ import type { ExternalConversationBot } from '#shared/connectors/external-conver
 import { BOT_MAX_SHARES, botShareUsable, type BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { ConnectorBotShareSchema, type ConnectorBotShare } from '#shared/connector-share-contract'
 import type { AgentCard } from '#shared/bots/sharing/agent-card-contract'
+import { botInvitedShares } from '#shared/bots/sharing/bot-view-only-shares'
 import { agentCardOf } from '#shared/bots/shared-with-me/shared-agent-card'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 
@@ -97,10 +98,17 @@ function purposeField(botPurpose: string | undefined): { botPurpose?: string } {
   return botPurpose && teamSharingOn() ? { botPurpose } : {}
 }
 
-// Only an agent the hello lists as shared: nobody else is shown it.
+// Only an agent the hello lists as shared: nobody else is shown it. The card is one for everyone, so
+// with view-only people on it, its services wait until their page shows them too.
 function cardField(bot: Bot, google: boolean): { agentCard?: AgentCard } {
-  const agentCard = sharedWith(bot.shares).sharedWith ? agentCardOf(bot, google) : undefined
-  return agentCard ? { agentCard } : {}
+  if (!sharedWith(botInvitedShares(bot)).sharedWith) {
+    return {}
+  }
+  const card: AgentCard = agentCardOf(bot, google) ?? {}
+  const { services, ...picture } = card
+  const hidden = Boolean(bot.viewOnlyShares?.length) && bot.sharePage?.access !== true
+  const agentCard: AgentCard = { ...picture, ...(services && !hidden ? { services } : {}) }
+  return Object.keys(agentCard).length > 0 ? { agentCard } : {}
 }
 
 const DROPPABLE_SOURCES: ReadonlySet<string | undefined> = new Set(['teams', 'discord', 'github'])
@@ -130,7 +138,7 @@ export function connectorBots(
   /** What the cloud's last hello answer listed; null before one. */
   cloudFeatures: ReadonlySet<string> | null = null,
   /** A shared bot's purpose (`ConnectorBotPurposes`); absent, none goes. */
-  purposeOf: (botId: string) => string | undefined = () => undefined,
+  purposeOf: (bot: Pick<Bot, 'id' | 'viewOnlyShares'>) => string | undefined = () => undefined,
   /** Whether a shared bot's Google works (`ConnectorBotGoogle`); absent, its card names none. */
   googleWorks: (botId: string) => boolean = () => false
 ): ConnectorBot[] {
@@ -294,8 +302,8 @@ export function connectorBots(
         ]),
         ...teamsCompanies(bot)
       ],
-      ...sharedWith(bot.shares),
-      ...purposeField(purposeOf(bot.id)),
+      ...sharedWith(botInvitedShares(bot)),
+      ...purposeField(purposeOf(bot)),
       ...cardField(bot, googleWorks(bot.id))
     }))
     .map(withinBotBudget)

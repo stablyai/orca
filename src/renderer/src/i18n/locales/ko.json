@@ -35176,7 +35176,8 @@
       "ownersComputer": "{{name}}의 컴퓨터",
       "requestFailed": "요청에 응답하지 못했습니다. 다시 시도하세요.",
       "accept": "수락",
-      "decline": "거절"
+      "decline": "거절",
+      "viewOnlyPerson": "{{name}}(보기 전용)"
     },
     "host": {
       "errors": {
@@ -35734,7 +35735,8 @@
       "removeAccess": {
         "title": "{{name}}의 액세스 권한을 제거할까요?",
         "body": "{{firstName}}은(는) {{agent}}에 대한 액세스 권한을 잃게 되며 해당 기기의 연결이 해제됩니다. 이 컴퓨터에 있는 해당 사용자의 워크스페이스와 터미널이 닫히고, 그 사용자를 위해 만든 자동화는 일시 중지됩니다. 채팅은 유지됩니다.",
-        "confirm": "액세스 제거"
+        "confirm": "액세스 제거",
+        "viewOnlyBody": "{{firstName}}님은 더 이상 {{agent}}에 대한 페이지를 열 수 없으며 기기 연결도 해제됩니다."
       },
       "addPlaceholderOrca": "이메일 또는 Orca 계정",
       "namesAnd": " 및 ",
@@ -35751,7 +35753,23 @@
         "confirm": "액세스 부여",
         "warning": "이 컴퓨터에서 사용자와 동일한 액세스 권한을 갖게 됩니다."
       },
-      "teammate": "팀원"
+      "teammate": "팀원",
+      "viewOnlyDetail": "보기 전용 · {{detail}}",
+      "fullAccess": "전체 액세스",
+      "accessLabel": "새로 추가하는 사람의 권한",
+      "viewOnlyNote": "보기 전용으로 추가한 사람은 {{name}}에 대한 페이지 하나만 열 수 있습니다. 채팅하거나 파일을 열거나 내 계정을 사용할 수 없습니다.",
+      "alreadyViewOnly": "이미 보기 전용으로 목록에 있습니다. 전체 액세스를 주려면 먼저 제거하세요.",
+      "alreadyFull": "이미 전체 액세스로 목록에 있습니다. 보기 전용으로 추가하려면 먼저 제거하세요.",
+      "page": {
+        "title": "보기 전용 페이지에 추가로 표시할 항목",
+        "always": "페이지에는 항상 이름, 사진, 용도, 내 이름, 일시 중지 여부, 항목 수가 표시됩니다.",
+        "itemTitles": "열린 항목의 제목",
+        "itemTitlesDetail": "작성된 그대로 표시하며 이메일 주소, 키, 비밀번호는 제외",
+        "automations": "자동화 이름",
+        "automationsDetail": "켜져 있는 자동화",
+        "access": "액세스 세부 정보",
+        "accessDetail": "연결된 서비스, 권한, 요청할 수 있는 사람"
+      }
     },
     "sharingPage": {
       "teammates": "팀원",
@@ -36511,7 +36529,36 @@
     "member": {
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
-      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다.",
+      "viewOnly": "이 에이전트는 보기 전용으로 공유되었습니다."
+    },
+    "viewOnly": {
+      "label": "보기 전용",
+      "refresh": "새로 고침",
+      "removed": "이 에이전트는 더 이상 나와 공유되지 않습니다.",
+      "connecting": "소유자의 컴퓨터에 연결하는 중…",
+      "hostFull": "소유자의 컴퓨터가 연결 한도에 도달했습니다. 나중에 다시 시도하세요.",
+      "offline": "소유자의 컴퓨터가 오프라인입니다. 다시 연결되면 이 페이지를 불러옵니다.",
+      "failed": "이 페이지를 불러올 수 없습니다.",
+      "stale": "마지막으로 불러온 내용을 표시합니다.",
+      "retry": "다시 시도",
+      "work": "작업",
+      "noWork": "진행 중인 항목이 없고 최근 {{days}}일 동안 완료된 항목도 없습니다.",
+      "doneWindow": "완료는 최근 {{days}}일 기준입니다.",
+      "openItems": "열린 항목",
+      "noItems": "진행 중인 항목이 없습니다.",
+      "automations": "자동화",
+      "noAutomations": "켜진 자동화가 없습니다.",
+      "none": "없음",
+      "services": "연결된 서비스",
+      "permissionDefault": "에이전트 기본값",
+      "nobodyNamed": "등록된 사람 없음",
+      "status": {
+        "working": "작업 중",
+        "waiting": "대기 중",
+        "done": "완료"
+      },
+      "pluginApp": "다른 채팅 앱"
     }
   },
   "plugins": {

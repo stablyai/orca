@@ -14,6 +14,7 @@ import {
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
 import { botShareUsable, type BotAccountShare } from '#shared/bots/sharing/bot-team-shares'
+import { botViewOnlyFor } from '#shared/bots/sharing/bot-view-only-shares'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
@@ -22,7 +23,7 @@ const TeamsFile = lazyZodSchema(() =>
   z.object({ v: z.literal(1), teams: z.record(z.string(), BotTeamSchema) })
 )
 
-type SharedBots = readonly Pick<Bot, 'id' | 'shares'>[]
+type SharedBots = readonly Pick<Bot, 'id' | 'shares' | 'viewOnlyShares'>[]
 type Person = { botId: string; accountId: string }
 /** `isOpen`: this attempt itself still waits, not a newer one that took its place. `id`: for one a
  *  repeated start answers again, so it is kept once. */
@@ -218,7 +219,9 @@ export class BotShareRoles {
   private standingOf(person: Person): { access: BotShareAccess; role?: TeamRole } {
     const share = this.shareOf(person)
     if (!share) {
-      return { access: 'none' }
+      // A team's list or role never makes it more.
+      const bot = this.deps.bots().find((entry) => entry.id === person.botId)
+      return { access: botViewOnlyFor(bot, person.accountId) ? 'view' : 'none' }
     }
     const team = this.teamOf(person.botId)
     const throughTeam = isTeamShareId(share.shareId)

@@ -7,6 +7,7 @@ import { cn } from '@/lib/class-names'
 import type { TeamShareSuggestion } from './bot-team-share-people'
 import { TeamShareNoMatch, TeamShareSuggestionOption } from './BotTeamShareRows'
 import { TeamShareStagedChip } from './BotTeamShareStagedChip'
+import { teamShareOtherAccessText } from './ViewOnlyShareControls'
 import type { BotTeamShareList } from './use-bot-team-share-list'
 
 export function TeamShareAddField({
@@ -16,11 +17,12 @@ export function TeamShareAddField({
   staged,
   onStage,
   onUnstage,
+  otherAccess,
   inputRef,
   focusedOnOpen = false
 }: Pick<
   BotTeamShareList,
-  'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage'
+  'query' | 'onQueryChange' | 'suggestions' | 'staged' | 'onStage' | 'onUnstage' | 'otherAccess'
 > & {
   inputRef?: React.Ref<HTMLInputElement>
   /** The caller focuses the field as it opens, so suggestions show from the first keystroke. */
@@ -140,7 +142,10 @@ export function TeamShareAddField({
               />
             ))
           ) : (
-            <TeamShareNoMatch query={query.trim()} />
+            <TeamShareNoMatch
+              query={query.trim()}
+              reason={otherAccess ? teamShareOtherAccessText(t, otherAccess) : null}
+            />
           )}
         </div>
       ) : null}

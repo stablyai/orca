@@ -1,4 +1,4 @@
-import { Circle, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
+import { Circle, Eye, House, Laptop, Loader2, Pause, Server, Unplug } from 'lucide-react'
 import { useNow } from '@/lib/window-activity/use-now'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { Button } from '@/components/ui/button'
@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import { useBotOthersWorkScope } from '@/lib/bot-own-work'
+import { isViewOnlyBotRow } from '@/lib/shared-bot-placeholder'
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostDown } from '@/lib/bot-host-views'
@@ -67,7 +68,9 @@ export function BotHoverDetails({
   const now = useNow(60_000)
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
-  const others = useBotOthersWorkScope(windowKey ? null : bot)
+  // This person may only view it: its host answers nothing of its work, and it has no Home.
+  const viewOnly = isViewOnlyBotRow(bot)
+  const others = useBotOthersWorkScope(windowKey || viewOnly ? null : bot)
   const current = useWorktreeAgentRows(workspaceId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
   )
@@ -82,9 +85,11 @@ export function BotHoverDetails({
     ? botHostDownText(t, down)
     : bot.paused
       ? t('bots.row.paused', 'Paused')
-      : liveStatus === 'active'
-        ? t('bots.row.idle', 'Idle')
-        : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
+      : viewOnly
+        ? t('bots.viewOnly.label', 'View only')
+        : liveStatus === 'active'
+          ? t('bots.row.idle', 'Idle')
+          : (liveStatus === 'working' && action) || getWorktreeStatusLabel(liveStatus)
   const StatusIcon =
     down === 'connecting'
       ? Loader2
@@ -92,9 +97,11 @@ export function BotHoverDetails({
         ? Unplug
         : bot.paused
           ? Pause
-          : liveStatus === 'active'
-            ? Circle
-            : null
+          : viewOnly
+            ? Eye
+            : liveStatus === 'active'
+              ? Circle
+              : null
   return (
     <div className="flex flex-col">
       <div className="flex items-start gap-2.5">
@@ -144,31 +151,33 @@ export function BotHoverDetails({
             </TooltipContent>
           </Tooltip>
         </div>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              className="-mt-0.5 -mr-1 shrink-0"
-              aria-label={homeLabel}
-              onClick={(event) => {
-                event.stopPropagation()
-                onOpenHome()
-              }}
-            >
-              <House className="size-3.5" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent side="top">{homeLabel}</TooltipContent>
-        </Tooltip>
+        {viewOnly ? null : (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="-mt-0.5 -mr-1 shrink-0"
+                aria-label={homeLabel}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  onOpenHome()
+                }}
+              >
+                <House className="size-3.5" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">{homeLabel}</TooltipContent>
+          </Tooltip>
+        )}
       </div>
       {shareLine ? <BotHoverShareLine line={shareLine} /> : null}
       {/* Needs you names its asks below, so the bare count line would repeat it. */}
       {line?.kind === 'needYouElsewhere' ? null : (
         <BotHoverLatestLine line={line} now={now} belowShareLine={shareLine !== null} />
       )}
-      {down || bot.paused || windowKey ? null : (
+      {down || bot.paused || windowKey || viewOnly ? null : (
         <BotHoverNeedsYou bot={bot} onReview={onOpenHome} />
       )}
     </div>
