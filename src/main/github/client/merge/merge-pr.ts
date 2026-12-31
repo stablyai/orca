@@ -22,14 +22,15 @@ export const PR_HEAD_MOVED_MERGE_ERROR =
 // Hosts may write one branch as `main`, `refs/heads/main` or `owner:main`; no branch name holds a colon.
 const shortBranchName = (ref: string): string => ref.replace(/^(?:[^:]*:)?(?:refs\/heads\/)?/, '')
 
+// Names no branch: the phone looks for words like 404 or permission in this text.
 function mergeTargetMovedError(data: PullRequestLookupData, shownBase: string): string | null {
   const base = data.stack?.baseRefName ?? data.baseRefName
   if (!base || shortBranchName(base) === shortBranchName(shownBase)) {
     return null
   }
   return data.stack
-    ? `This pull request is part of a stack that merges into ${base}, together with the pull requests below it. Refresh and check it before merging.`
-    : `This pull request now merges into ${base}. Refresh and check it before merging.`
+    ? 'This pull request is part of a stack that merges into another branch, together with the pull requests below it. Refresh and check it before merging.'
+    : 'This pull request now merges into another branch. Refresh and check it before merging.'
 }
 
 // The merge endpoint lets bypass users merge what `gh pr merge` refuses (blocked, behind, conflicts), so unknown states are out too.

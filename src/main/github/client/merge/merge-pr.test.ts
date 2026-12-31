@@ -54,15 +54,15 @@ it('merges only into the branch the caller showed, however that branch is writte
   }
   expect(await pressMerge({ base: 'main' }, 'release/1')).toEqual({
     merged: 0,
-    result: { ok: false, error: expect.stringContaining('now merges into main') }
+    result: { ok: false, error: expect.stringContaining('now merges into another branch') }
   })
   expect(await pressMerge({ base: 'release/1', movesTo: 'main' }, 'release/1')).toEqual({
     merged: 0,
-    result: { ok: false, error: expect.stringContaining('now merges into main') }
+    result: { ok: false, error: expect.stringContaining('now merges into another branch') }
   })
   expect(await pressMerge({ base: 'feature-1', stackBase: 'main' }, 'feature-1')).toEqual({
     merged: 0,
-    result: { ok: false, error: expect.stringContaining('stack that merges into main') }
+    result: { ok: false, error: expect.stringContaining('stack that merges into another branch') }
   })
   const stack = await pressMerge({ base: 'feature-1', stackBase: 'main' }, 'main')
   expect(stack.merged).toBe(1)
