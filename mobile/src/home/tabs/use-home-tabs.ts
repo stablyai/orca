@@ -6,7 +6,7 @@ import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launc
 import { HOME_TABS, type HomeTabId } from './home-tabs'
 
 /** Home's tabs: Feed, or the tab the app was closed on. */
-export function useHomeTabs() {
+export function useHomeTabs(searchOnOpen = false) {
   const [tab, setTab] = useState<HomeTabId>('feed')
   // A tab mounts on first visit and then stays mounted, keeping its scroll and data.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<HomeTabId>>(() => new Set(['feed']))
@@ -48,14 +48,21 @@ export function useHomeTabs() {
     }
   }, [asked, showTab])
   useEffect(() => {
+    if (searchOnOpen) {
+      return
+    }
     void takeLaunchHomeTab().then((restored) => {
       const known = HOME_TABS.find((id) => id === restored)
       if (known && !answered.current) {
         showTab(known)
       }
     })
-  }, [showTab])
-  useEffect(() => recordHomeTab(tab), [tab])
+  }, [showTab, searchOnOpen])
+  useEffect(() => {
+    if (!searchOnOpen) {
+      recordHomeTab(tab)
+    }
+  }, [tab, searchOnOpen])
 
   return { tab, visitedTabs, selectTab, secondTaps }
 }

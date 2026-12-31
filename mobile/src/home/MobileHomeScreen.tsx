@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHasBeside } from '../navigation/open-beside'
+import { useMobileSearchKey } from '../platform/keyboard/use-mobile-search-key'
 import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
@@ -69,10 +70,10 @@ const FAB_CLEARANCE = 56 + spacing.lg + 6 + spacing.md
 
 const SEARCH_BAR_TABS: ReadonlySet<HomeTabId> = new Set(['feed', 'agents', 'workspaces', 'bots'])
 
-export function MobileHomeScreen() {
+export function MobileHomeScreen({ searchOnOpen = false }: { searchOnOpen?: boolean }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { tab, visitedTabs, selectTab: switchTab, secondTaps } = useHomeTabs()
+  const { tab, visitedTabs, selectTab: switchTab, secondTaps } = useHomeTabs(searchOnOpen)
   const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
@@ -109,6 +110,18 @@ export function MobileHomeScreen() {
       switchTab(next)
     },
     [cancelBot, switchTab]
+  )
+  const [focusSearch, setFocusSearch] = useState(searchOnOpen)
+  useMobileSearchKey(
+    'k',
+    focused && !atStart && !botsSubViewOpen && data.hostCatalog.length > 0
+      ? () => {
+          if (tab !== 'feed') {
+            selectTab('feed')
+          }
+          setFocusSearch(true)
+        }
+      : null
   )
   const automationsHasFab =
     automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
@@ -275,6 +288,11 @@ export function MobileHomeScreen() {
               >
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
+                    focusSearch={focusSearch}
+                    onFocusHandled={() => setFocusSearch(false)}
+                    onDismissSearch={
+                      searchOnOpen && data.router.canGoBack() ? () => data.router.back() : undefined
+                    }
                     data={data}
                     bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}

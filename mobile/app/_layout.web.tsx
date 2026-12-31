@@ -1,6 +1,8 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
+import { useMobileSearchKey } from '../src/platform/keyboard/use-mobile-search-key'
+import { useRouteHandoff } from '../src/navigation/route-handoff'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
 import { ZERO_SAFE_AREA_INSETS } from '../src/mobile-web-shell/bridge/page-geometry/bridge-safe-area-insets'
 import { useHomePanes } from '../src/layout/use-home-panes.web'
@@ -23,6 +25,13 @@ export default function PageRootLayout() {
   const pathname = usePathname()
   const homePanes = useHomePanes()
   const transparent = isOverlayPageRoute(pathname)
+  const router = useRouteHandoff()
+  // Let terminal fields consume Ctrl+K first. Home focuses its own search in place.
+  useMobileSearchKey(
+    'k',
+    pathname === '/' || transparent ? null : () => router.push('/?search=1'),
+    false
+  )
   const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height])
   return (
     <SafeAreaFrameContext.Provider value={frame}>

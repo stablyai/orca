@@ -1,4 +1,5 @@
-import type { MobileSessionItemNavigation } from '../../../mobile-session-item-target'
+import { useMobileNativeChatItemNavigation } from '../viewport/use-mobile-native-chat-item-navigation'
+import { useMobileChatFind } from '../find/use-mobile-chat-find'
 import { MobileNativeChatInBotChatContext } from '../../mobile-native-chat-bot-identity'
 import { useCallback, useMemo, useContext } from 'react'
 import { mobileNativeChatRowId } from '../viewport/mobile-native-chat-reading-place'
@@ -18,7 +19,37 @@ import {
 } from '../messages/MobileNativeChatTimeStamp'
 import { mobileBotRowRole, mobileBotUpdateGroups } from './mobile-bot-update-groups'
 
-export function useMobileBotUpdateList(
+type RowOptions = {
+  workerReceipts: Parameters<typeof mobileBotUpdateGroups>[2]
+  workerDock: Parameters<typeof mobileBotUpdateGroups>[3]
+  fontScale: number
+}
+
+export function useMobileChatListNavigation(
+  turns: MobileNativeChatTurnDisclosureResult,
+  renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
+  options: RowOptions & Omit<Parameters<typeof useMobileNativeChatItemNavigation>[0], 'rows'>
+) {
+  const { rowKeys, navigation, hasMore, olderPages, loadEarlier, tail } = options
+  const find = useMobileChatFind({
+    scope: rowKeys.scope,
+    rows: turns.listMessages,
+    keyOf: rowKeys.keyOf,
+    beginUserScroll: tail.beginUserScroll,
+    hasMore,
+    olderPages,
+    loadEarlier
+  })
+  const { list } = useMobileBotUpdateList(turns, renderItem, {
+    ...options,
+    keyOf: rowKeys.keyOf,
+    target: navigation?.target.itemId ?? find.id
+  })
+  const linkJump = useMobileNativeChatItemNavigation({ ...options, rows: list.rows })
+  return { list, itemJump: navigation ? linkJump : find.jump, findBar: find.bar }
+}
+
+function useMobileBotUpdateList(
   { listMessages, resolveRow, drawnRuns }: MobileNativeChatTurnDisclosureResult,
   renderItem: ReturnType<typeof useMobileNativeChatRowRenderer>,
   {
@@ -26,13 +57,10 @@ export function useMobileBotUpdateList(
     workerReceipts,
     workerDock,
     fontScale,
-    itemNavigation
-  }: {
+    target
+  }: RowOptions & {
     keyOf: (row: NativeChatMessage) => string
-    workerReceipts: Parameters<typeof mobileBotUpdateGroups>[2]
-    workerDock: Parameters<typeof mobileBotUpdateGroups>[3]
-    fontScale: number
-    itemNavigation?: MobileSessionItemNavigation | null
+    target?: string
   }
 ) {
   const enabled = useContext(MobileNativeChatInBotChatContext)
@@ -55,7 +83,6 @@ export function useMobileBotUpdateList(
         : null,
     [enabled, listMessages, resolveRow, workerReceipts, foldedMail]
   )
-  const target = itemNavigation?.target.itemId
   const targetGroup = target ? groups?.get(target) : undefined
   const projection = useMemo(() => {
     if (!groups?.size) {

@@ -92,6 +92,7 @@ export type BottomSearchBarProps = {
   onCoveredHeightChange?: (height: number) => void
   /** For screens that search on Return rather than as you type. */
   onSubmitEditing?: () => void
+  focusSearch?: boolean
   onFocus?: () => void
   onBlur?: () => void
   /** Close's way out of search, e.g. back to a preset query; defaults to emptying the field. */
@@ -141,6 +142,7 @@ function SearchBar({
   onBlur,
   onClear,
   hasSearch,
+  focusSearch,
   editable,
   accessibilityLabel,
   inSheet = false,
@@ -274,6 +276,7 @@ function SearchBar({
         <View style={styles.search}>
           <MobileSearchField
             inputRef={searchInputRef}
+            autoFocus={focusSearch}
             value={value}
             onChangeText={onChangeText}
             placeholder={placeholder}

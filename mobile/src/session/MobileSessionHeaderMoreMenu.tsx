@@ -1,5 +1,6 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
-import { useEffect, useState, type RefObject } from 'react'
+import { ChatFindAction } from './native-chat/transcript/find/chat-find-action'
+import { useContext, useEffect, useState, type RefObject } from 'react'
 import { useHostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import type { HostInstance } from 'react-native'
 import {
@@ -10,6 +11,7 @@ import {
   Pencil,
   RefreshCw,
   RotateCw,
+  Search,
   SquareChevronRight
 } from 'lucide-react-native'
 import { useAgentHistoryReadAhead } from '../agent-history/use-agent-history-read-ahead'
@@ -142,6 +144,7 @@ export function MobileSessionHeaderMoreMenu({
     menu.visible ? workerSubjectOf(menu.tab ?? undefined) : null,
     controller.feedback.showToast
   )
+  const find = useContext(ChatFindAction)
   const thread = useSessionThreadActions(controller, activeSessionTab ?? null, menu.visible)
   // Prefetch on an active browser tab so the profile footer is ready before the menu opens.
   const wantsBrowserProfiles =
@@ -267,6 +270,13 @@ export function MobileSessionHeaderMoreMenu({
           : []
       case 'agent-session':
         return [
+          {
+            id: 'find-in-chat',
+            label: t('chat.find.title', 'Find in chat'),
+            icon: Search,
+            closeBeforePress: true,
+            onPress: () => find?.current?.()
+          },
           ...continueIn,
           ...(renamesChats
             ? [

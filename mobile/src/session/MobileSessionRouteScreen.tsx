@@ -23,6 +23,7 @@ import { MobileSessionSurface } from './MobileSessionSurface'
 import { useMobileSessionController } from './use-mobile-session-controller'
 import { Alert, StyleSheet, View } from 'react-native'
 import { useAppActive } from '../hooks/use-now'
+import { ChatFindAction } from './native-chat/transcript/find/chat-find-action'
 import { ScreenCoveredContext, useRouteShown } from '../navigation/route-shown'
 import { botLinkUnreachableLine } from '../bots/links/bot-link-copy'
 import { translate } from '../i18n/mobile-i18n'
@@ -219,6 +220,7 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
 }
 
 function MobileSessionRouteContent() {
+  const find = useRef<(() => void) | null>(null)
   const controller = useMobileSessionController()
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
@@ -235,7 +237,9 @@ function MobileSessionRouteContent() {
   return (
     <>
       <ScreenCoveredContext value={controller.bot.coverBot}>
-        <MobileSessionSurface controller={controller} />
+        <ChatFindAction value={find}>
+          <MobileSessionSurface controller={controller} />
+        </ChatFindAction>
       </ScreenCoveredContext>
       {/* Opened only for an item or Settings, the bot's chat stays under a loading screen until that covers it. */}
       {controller.bot.coverBot ? (

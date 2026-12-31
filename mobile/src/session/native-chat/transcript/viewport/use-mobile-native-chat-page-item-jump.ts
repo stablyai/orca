@@ -6,6 +6,25 @@ import {
 } from './mobile-native-chat-reading-place'
 import type { MobileNativeChatItemJump } from './use-mobile-native-chat-item-navigation'
 
+// A long reply can span many screens. Markdown may split or omit the source text,
+// in which case the row and the search preview still identify the result.
+function matchBox(node: HTMLElement, match: string) {
+  const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT)
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    const offset = text.nodeValue?.indexOf(match) ?? -1
+    if (offset >= 0) {
+      const range = document.createRange()
+      range.setStart(text, offset)
+      range.setEnd(text, offset + match.length)
+      const box = range.getBoundingClientRect()
+      if (box.height > 0) {
+        return box
+      }
+    }
+  }
+  return null
+}
+
 export function useMobileNativeChatPageItemJump({
   itemJump,
   scroller,
@@ -32,7 +51,9 @@ export function useMobileNativeChatPageItemJump({
     if (!node) {
       return
     }
-    const box = node.getBoundingClientRect()
+    const match =
+      itemJump.match && node instanceof HTMLElement ? matchBox(node, itemJump.match) : null
+    const box = match ?? node.getBoundingClientRect()
     const view = s.getBoundingClientRect()
     if (box.bottom <= box.top) {
       return

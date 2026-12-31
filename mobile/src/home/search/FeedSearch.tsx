@@ -1,3 +1,4 @@
+import { useMobileSearchKey } from '../../platform/keyboard/use-mobile-search-key'
 import { Plus } from 'lucide-react-native'
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
 import { Keyboard, Platform, StyleSheet, View, type ViewStyle } from 'react-native'
@@ -23,6 +24,9 @@ const SEARCH_DEBOUNCE_MS = 120
 export type FeedSearchProps = {
   data: MobileHomeData
   active: boolean
+  focusSearch?: boolean
+  onFocusHandled?: () => void
+  onDismissSearch?: () => void
   onOpenBot: (row: HomeBotRow, paneKey?: string) => void
   agentHandlers: AgentListRowHandlers
   onNewWorkspace?: () => void
@@ -87,6 +91,8 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     setOpen(false)
     Keyboard.dismiss()
   }, [])
+  const dismiss = props.onDismissSearch ?? done
+  useMobileSearchKey('escape', open && props.active && !startOpen ? dismiss : null)
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {
@@ -141,14 +147,17 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       grouped
       prominent
       inColumn
+      focusSearch={props.focusSearch}
       onFocus={() => {
+        props.onFocusHandled?.()
         if (!open) {
           setDebouncedQuery('')
           setOpen(true)
         }
       }}
       hasSearch={open}
-      onClear={done}
+      onBlur={props.onFocusHandled}
+      onClear={dismiss}
       primary={{
         icon: Plus,
         accessibilityLabel: t('home.bottomBar.new', 'New'),
