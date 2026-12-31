@@ -30,7 +30,7 @@ export type PtyWritePayload = {
   /** The startup-dialog card this choice was clicked on; refused unless the screen still reads as it. */
   requireStartupDialog?: string
 }
-export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
+type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
 export function createPtyWriteInput(deps: {
   ptyWindowHolders: PtyWindowHolderRegistry
