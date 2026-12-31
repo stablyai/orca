@@ -19,6 +19,7 @@ import {
   discordGuildDefaultBot
 } from '#shared/connector-bot-discord-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { ConnectorAccountFailure } from '../connectors/ConnectorAccountFailure'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
@@ -111,14 +112,13 @@ export function DiscordAccountSettings(p: {
         }
       />
       {view.status === 'failed' ? (
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-            {botDiscordErrorMessage(view.error, hostName)}
-          </p>
-          <Button size="sm" variant="outline" onClick={() => void refreshBotDiscord(hostId)}>
-            {t('bots.discord.setup.retry', 'Try again')}
-          </Button>
-        </div>
+        <ConnectorAccountFailure
+          hostId={hostId}
+          error={view.error}
+          message={botDiscordErrorMessage(view.error, hostName)}
+          retryLabel={t('bots.discord.setup.retry', 'Try again')}
+          onRetry={() => refreshBotDiscord(hostId)}
+        />
       ) : view.status === 'ready' && primary ? (
         <SettingsGroupInsetList
           rowCount={guilds.length + 1}

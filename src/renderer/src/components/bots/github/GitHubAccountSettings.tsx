@@ -23,6 +23,7 @@ import {
   gitHubLinkedAccounts
 } from '#shared/connector-bot-github-contract'
 import { STATUS_DOT_CLASSES } from '../connectors/bot-connector-row-parts'
+import { ConnectorAccountFailure } from '../connectors/ConnectorAccountFailure'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
 import { botGitHubErrorMessage } from './bot-github-copy'
@@ -211,14 +212,13 @@ export function GitHubAccountSettings({
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-            {botGitHubErrorMessage(view.error, hostName)}
-          </p>
-          <Button size="sm" variant="outline" onClick={() => void refreshBotGitHub(hostId)}>
-            {t('bots.github.setup.retry', 'Try again')}
-          </Button>
-        </div>
+        <ConnectorAccountFailure
+          hostId={hostId}
+          error={view.error}
+          message={botGitHubErrorMessage(view.error, hostName)}
+          retryLabel={t('bots.github.setup.retry', 'Try again')}
+          onRetry={() => refreshBotGitHub(hostId)}
+        />
       </section>
     )
   }

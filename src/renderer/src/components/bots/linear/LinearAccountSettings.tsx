@@ -16,6 +16,7 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '#shared/connector-bot-linear-contract'
+import { ConnectorAccountFailure } from '../connectors/ConnectorAccountFailure'
 import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
@@ -107,14 +108,13 @@ export function LinearAccountSettings({
     return (
       <section className={SETTINGS_GROUP_BLOCK_CLASS}>
         {header}
-        <div className="flex items-center gap-3">
-          <p className="min-w-0 flex-1 text-xs text-muted-foreground">
-            {botLinearErrorMessage(view.error, hostName)}
-          </p>
-          <Button size="sm" variant="outline" onClick={() => void refreshBotLinear(hostId)}>
-            {t('bots.linear.setup.retry', 'Try again')}
-          </Button>
-        </div>
+        <ConnectorAccountFailure
+          hostId={hostId}
+          error={view.error}
+          message={botLinearErrorMessage(view.error, hostName)}
+          retryLabel={t('bots.linear.setup.retry', 'Try again')}
+          onRetry={() => refreshBotLinear(hostId)}
+        />
       </section>
     )
   }
