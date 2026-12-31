@@ -14,7 +14,7 @@ import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { usesHostGitForWslLinkedWorktree } from '../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import { readRepoCommonDirFromGit } from '../worktrees/catalog/worktree-list-reader'
 
-export type LocalGitObjectQuarantine = {
+type LocalGitObjectQuarantine = {
   /** `env` is a full, offline process env for `gitExecFileAsync`, quarantined when bookkeeping succeeds.
    * Pass `observeTermination` as `observeChildTermination` so a killed command's scratch store outlives its tree. */
   run: <T>(
@@ -48,7 +48,7 @@ export async function localGitObjectsDirectory(
 const OBJECT_STORE_VARIABLES = ['GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES']
 
 /** The object-store variables local Git would inherit, or undefined when they cannot be mirrored. */
-export function inheritedLocalObjectStore(
+function inheritedLocalObjectStore(
   wslDistro: string | undefined,
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform

@@ -46,7 +46,7 @@ const KeptStatus = lazyZodSchema(() =>
     appVersion: z.string().optional()
   })
 )
-export type SharedBotKeptStatus = z.infer<typeof KeptStatus>
+type SharedBotKeptStatus = z.infer<typeof KeptStatus>
 
 // A phone of this computer's that the host gave a key of its own: `removed` once the phone was unpaired
 // here, until the host has ended that key.
@@ -57,7 +57,7 @@ const SharedBotPhone = lazyZodSchema(() =>
     removed: z.literal(true).optional()
   })
 )
-export type SharedBotPhone = z.infer<typeof SharedBotPhone>
+type SharedBotPhone = z.infer<typeof SharedBotPhone>
 
 const SharedBotHostEntry = lazyZodSchema(() =>
   z.looseObject({
