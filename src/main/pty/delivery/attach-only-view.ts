@@ -1,4 +1,4 @@
-import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
+import { SessionNotFoundError } from '../../daemon/protocol/daemon-errors'
 import { PANE_NOT_LIVE_ERROR } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   consumeHiddenRendererPtyDropMemory,
@@ -6,10 +6,10 @@ import {
   hiddenRendererPtyOwesInlineImage,
   isRuntimeOwnedHiddenRendererPty,
   markRuntimeOwnedHiddenRendererPty
-} from '../../../pty/delivery/pty-hidden-delivery-gate'
-import { attachingRendererViewPtys } from '../../../providers/pty/restore-priority'
-import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
-import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
+} from './pty-hidden-delivery-gate'
+import { attachingRendererViewPtys } from '../../providers/pty/restore-priority'
+import type { IPtyProvider, PtySpawnOptions } from '../../providers/pty/provider-contract'
+import type { PtySpawnResult } from '../../providers/pty/spawn-result'
 
 /** A view with no recorded owner may attach only to its named terminal; main owns fresh starts. */
 export async function attachViewWithoutOwner(

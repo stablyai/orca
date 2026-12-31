@@ -21,7 +21,8 @@ export type MobileMarkdownNoteBarProps = {
   quiet?: MobileMarkdownNoteBarAction
   /** The next step at the trailing edge, e.g. Save; secondary for a step that changes nothing. */
   primary?: MobileMarkdownNoteBarAction & {
-    id: 'save' | 'overwrite' | 'refresh' | 'restore' | 'copy'
+    /** What it acts on too, where the next draft's bar looks the same. */
+    id: string
     secondary?: boolean
   }
 }
