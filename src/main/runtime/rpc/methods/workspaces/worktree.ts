@@ -14,7 +14,11 @@ import { notShared, defineMethod } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { buildManagedWorktreeCreateArgs, worktreeCreateRepoSelector } from './worktree-create-args'
 import { isAgentCommand } from '../../callers/agent-command'
-import { creationPlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
+import {
+  creationPlaces,
+  refuseStartInStoppedDistro,
+  removalPlaces
+} from './agent-start-stopped-distro'
 import { resolvePairedCallerHostId } from '../pairing/paired-caller-host-id'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import {
@@ -269,6 +273,11 @@ export const WORKTREE_METHODS = [
         params.worktree,
         params.hostId
       )
+      if (await isAgentCommand(context)) {
+        await refuseStartInStoppedDistro('This workspace is in', () =>
+          removalPlaces(runtime, params.worktree, resolvedHostId)
+        )
+      }
       const remove = (beforeCallerStop?: BeforeCallerStop) =>
         queueWorkspaceDelete(
           runtime,

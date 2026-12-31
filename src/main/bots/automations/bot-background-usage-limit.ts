@@ -1,9 +1,12 @@
 import { selectedSavedAccount } from '../../providers/accounts/selected-saved-account'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import type { LookUsageLimit } from './bot-background-run-history'
 
-export function botBackgroundUsageLimit(runtime: OrcaRuntimeService): {
+export function botBackgroundUsageLimit(
+  runtime: ChatHostRuntime & { parts: { host: Pick<RuntimeHostPart, 'requireStore'> } }
+): {
   usageLimitOf: (sessionId: string) => Promise<LookUsageLimit | null>
   selectedAccount: (agent: string) => string | undefined
 } {

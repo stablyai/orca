@@ -29,6 +29,8 @@ function quiescePauseReason(
   quiesced: Extract<WslMoveQuiesceResult, { outcome: 'refused' }>
 ): WslMovePauseReason {
   switch (quiesced.reason) {
+    case 'terminals-changed':
+      return 'terminals_changed'
     case 'terminals-live':
       return 'terminals_live'
     case 'exit-unverifiable':

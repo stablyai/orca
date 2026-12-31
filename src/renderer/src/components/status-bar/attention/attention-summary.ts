@@ -118,7 +118,7 @@ function attentionCount(update: AttentionUpdateFact): number {
   return update.attention ? (update.attentionCount ?? update.count) : 0
 }
 
-export type AttentionSummary = Readonly<{
+type AttentionSummary = Readonly<{
   headline: AttentionHeadline | null
   /** Something besides the headline waits in the popover. */
   dot: boolean

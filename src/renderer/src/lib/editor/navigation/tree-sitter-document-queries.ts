@@ -30,7 +30,7 @@ export type DocumentSymbolKindName =
   | 'constant'
   | 'variable'
 
-export type DocumentSymbolItem = SymbolDefinitionSite & {
+type DocumentSymbolItem = SymbolDefinitionSite & {
   name: string
   kind: DocumentSymbolKindName
   /** Listed in Go to Symbol, never a definition target by name alone: `@outline_name` captures and CommonJS exports. */
@@ -115,7 +115,7 @@ export async function findAllDefinitionsInText(
               : null
         if (
           overflow
-            ? overflow.length >= MAX_DOCUMENT_SYMBOLS
+            ? overflow.length >= MAX_DOCUMENT_SYMBOLS || isOverloadSignature(declNode)
             : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue

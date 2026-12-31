@@ -148,6 +148,7 @@ export type WorkspaceLookups = {
     options?: {
       wslUserAct?: boolean
       readOnly?: boolean
+      reopensPane?: boolean
     },
     resolvedWorktree?: ResolvedWorktree,
     resolvedFolder?: FolderWorkspace

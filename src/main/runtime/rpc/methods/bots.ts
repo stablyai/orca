@@ -20,16 +20,11 @@ import {
   BotSlackIconWanted
 } from '../../../../shared/rpc-contract/bot-avatar-params'
 import { readSharedBotActivity } from '../../../bots/work/bot-activity-host'
-import { runtimeBotChats, startBotSession, botOnAgent } from '../../../bots/chats/bot-chat-session'
-import { showBotSessionTab } from '../../../bots/chats/bot-session-tab-show'
+import { runtimeBotChats, botOnAgent } from '../../../bots/chats/bot-chat-session'
 import { readPairedBotRosters, withPairedBotRosters } from '../../../bots/hosts/paired-bot-rosters'
 import { connectedClientRosters } from '../../orchestration/federation/client-asks/client-ask-listeners'
 import { clientAskCallerBotId } from '../../orchestration/federation/client-asks/client-ask-root-session'
 import { botOfSession } from '../../../bots/chats/bot-session-tabs'
-import {
-  openEmptyBotChat,
-  runtimeBotChatTreeHost
-} from '../../../bots/chat-tree/bot-chat-tree-host'
 import { BOT_LIST_METHOD } from './bots/roster/bots-list'
 import { BOT_CREATE_METHOD } from './bots/roster/bots-create'
 import { updateBot } from './bots-update'
@@ -50,9 +45,8 @@ import { defineMethod, type RpcContext, notShared } from '../core'
 import { botSkillProjectViews } from '../../../bots/skills/bot-skill-projects'
 import { botOwnSkillsView } from '../../../bots/skills/bot-own-skills'
 import { botHomeFolder } from '../../../bots/workspaces/bot-home'
-import { OWNER_ACTS_FOR } from '../../../../shared/bots/access/bot-acts-for'
-import { botShareScopeOf, emptyChatReusableBy } from '../../../bots/team-share/bot-share-chats'
-import { startBotShareSession } from '../../../bots/team-share/bot-share-session-start'
+import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
+import { startBotSessionForCaller } from '../../../bots/team-share/bot-share-session-start'
 import {
   botShareScopedView,
   changedBotAnswer
@@ -281,34 +275,21 @@ export const BOT_METHODS = [
       }
       const onAgent = botOnAgent(bot, params.agent)
       const share = botShareScopeOf(context)
-      if (share) {
-        // A teammate picks from the agents the owner's + menu offers, and no other.
-        if (
-          onAgent.agent !== bot.agent &&
-          !(await hostOffersNewChatAgent(runtime, onAgent.agent))
-        ) {
-          throw new Error('agent_not_offered')
-        }
-        return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
+      // A teammate picks from the agents the owner's + menu offers, and no other.
+      if (
+        share &&
+        onAgent.agent !== bot.agent &&
+        !(await hostOffersNewChatAgent(runtime, onAgent.agent))
+      ) {
+        throw new Error('agent_not_offered')
       }
-      // Like a blank page: an empty chat already open is the new chat, not one more.
-      const empty = await openEmptyBotChat(
-        runtimeBotChatTreeHost(runtime),
-        onAgent,
-        emptyChatReusableBy(runtime, null)
-      ).catch((error: unknown) => {
-        console.error('[bots] failed to look for an empty chat to reuse:', error)
-        return null
+      const tabGroupId = share ? undefined : params.tabGroupId
+      const sessionId = await startBotSessionForCaller(runtime, onAgent, share, {
+        newChatId: params.newChatId,
+        tabGroupId
       })
-      // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
-      const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
-      if (empty === null) {
-        return { sessionId: await startBotSession(runtime, onAgent, { actsFor }) }
-      }
-      await showBotSessionTab(runtime.parts.chats, onAgent, empty).catch((error: unknown) =>
-        console.error('[bots] reused chat tab was not opened:', error)
-      )
-      return { sessionId: empty }
+      // Echo the group so only a compatible host receives it on a missing-tab reveal.
+      return { sessionId, ...(tabGroupId ? { tabGroupId } : {}) }
     }
   })
 ]

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useLayoutEffect, useState } from 'react'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { CollapsePresence } from '@/components/ui/collapse'
 import { translate } from '@/i18n/i18n'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
@@ -12,7 +12,7 @@ import {
   useManagedRuntimeInstall,
   type ManagedRuntimeInstallObservation
 } from '@/runtime/hosts/installation/use-managed-runtime-install'
-import type { ManagedRuntimeInstallState } from '../../../../../shared/agent-launch/installation/managed-runtime-install'
+import type { ManagedRuntimeInstallState } from '#shared/agent-launch/installation/managed-runtime-install'
 import { NativeChatInstallStrip } from './NativeChatInstallStrip'
 import {
   NativeChatSignInStrip,
@@ -196,18 +196,7 @@ function InstallSlotCollapse({
     return () => window.clearTimeout(timer)
   }, [closing])
   return (
-    <div
-      className="min-h-0 shrink bg-chat-pane"
-      onAnimationEnd={
-        closing
-          ? (event) => {
-              if (event.animationName === 'collapsible-up') {
-                onCloseEnd()
-              }
-            }
-          : undefined
-      }
-    >
+    <div className="min-h-0 shrink bg-chat-pane">
       <CollapsePresence value={ready ? active : null}>
         {(shown) => (
           <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 pb-1 sm:px-4">

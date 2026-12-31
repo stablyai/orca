@@ -37,6 +37,7 @@ import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
 import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
 import { openSelectedHtmlSuperscriptLink } from '../links/rich-markdown-selected-link-actions'
 
@@ -100,7 +101,7 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export type StableEditorConfigParams = Pick<
+type StableEditorConfigParams = Pick<
   EditorConfigParams,
   | 'codec'
   | 'htmlSuperscriptLinkContext'
@@ -257,6 +258,7 @@ export function createRichMarkdownEditorConfig(
       current.lastCommittedMarkdownRef.current = current.content
       // Seed raw/canonical reconciliation so the first edit preserves source style instead of canonicalizing the whole file.
       current.originalSourceRef.current = current.content
+      keepLoadedCodeEmphasis(nextEditor.state.doc)
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
       setRichMarkdownCommittedSource(nextEditor, current.content)
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)

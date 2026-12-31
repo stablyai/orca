@@ -39,6 +39,7 @@ export type RuntimeEvents = {
   readWindowlessMarks(): ActivityMarks | null
   notifyWorktreesChanged: WorkspaceChangeNotices['notifyWorktreesChanged']
   notifyReposChanged(): void
+  publishWorkspaceMetadataSet: WorkspaceChangeNotices['publishWorkspaceMetadataSet']
   notifyBranchRenamed(repoId: string): void
   notifyFolderWorkspaceChanged(): void
   onWorktreeLifecycle(listener: (event: RuntimeWorktreeLifecycleEvent) => void): () => void

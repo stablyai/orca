@@ -1,12 +1,13 @@
 import { useCallback, useState } from 'react'
-import type { BotAutomationRow } from '../../../../src/shared/bots/automations/bot-automation-rows'
-import type { BotAutomationView } from '../../../../src/shared/bots/work/bot-activity-schema'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
 import { automationOutcomeUnknownMessage } from '../../automations/automation-error'
 import { automationDeleteWrite } from '../../automations/automation-operations'
 import { automationRunNow, automationSetEnabled } from './bot-automation-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Row = BotAutomationRow<BotAutomationView>
 
@@ -68,7 +69,8 @@ export function useBotAutomations({
         )
         setSaved((previous) => new Map(previous).set(automation.id, automation))
       } catch (error) {
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error ? error.message : t('bots.saveFailed', 'Couldn’t save'),
           1800
         )
@@ -99,7 +101,8 @@ export function useBotAutomations({
           showToast(automationOutcomeUnknownMessage(t), 4000)
           return
         }
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error
             ? error.message
             : t('bots.automations.runFailed', 'Couldn’t start the run'),
@@ -126,7 +129,8 @@ export function useBotAutomations({
           setDeleted((previous) => new Set(previous).add(id))
         }
       } catch (error) {
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error ? error.message : t('bots.saveFailed', 'Couldn’t save'),
           1800
         )

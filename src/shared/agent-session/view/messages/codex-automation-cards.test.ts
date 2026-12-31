@@ -72,3 +72,14 @@ it('holds a citation at every point while it streams', () => {
   expect(withoutPendingCodexAutomationCard(`\`${citation}`)).toBe('`')
   expect(withoutPendingCodexAutomationCard('Answer.\uE200cited')).toBe('Answer.\uE200cited')
 })
+
+it('hides the DisplayAutomation widget as it streams and finishes, preserving other widgets', () => {
+  const widget = '\uE200genui\uE202{"widget":"DisplayAutomation"}\uE201'
+  const other = '\uE200genui\uE202{"widget":"DisplayAutomationPreview"}\uE201'
+  expect(
+    withoutCodexAutomationCardBlocks(message(codexKey(), `Done.\n${widget}\n${other}`))
+  ).toMatchObject({ body: { blocks: [{ text: `Done.\n${other}` }] } })
+  for (let end = 1; end < widget.length; end++) {
+    expect(withoutPendingCodexAutomationCard(`Done.\n${widget.slice(0, end)}`)).toBe('Done.\n')
+  }
+})
