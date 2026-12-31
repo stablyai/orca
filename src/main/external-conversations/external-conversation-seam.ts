@@ -342,13 +342,15 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     if (chat.bot && directCommandOf(key, message) === 'new') {
-      // Linked by no send, and the next message needs the link.
-      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
-      const why = await clearChat(host.chat, chat.sessionId, signal)
+      if (!message.reply) {
+        return refused('agent_not_reachable')
+      }
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      const why = await clearChat(host.chat, key, chat.sessionId, message.deliveryId, signal)
       if (why && typeof why !== 'string') {
         return why
       }
-      const line = { ...message.reply!, deliveryId: message.deliveryId }
+      const line = { ...message.reply, deliveryId: message.deliveryId }
       const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared())
       this.deps.repliesFilled()
       return said

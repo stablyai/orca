@@ -93,6 +93,7 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // Why the host refuses a chat's `/clear`, and the chats it cleared.
   const holds = new Map<string, 'turnActive' | 'promptPending' | 'backgroundTasksRunning'>()
   const clears: string[] = []
+  const lastClear = new Map<string, { operationId: string }>()
   type SessionState = {
     items: AgentJournalRenderItem[]
     submissions: AgentJournalSubmission[]
@@ -205,7 +206,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: real-seam test chat host implementing methods exercised by deliverToChat & ChatTurns.
   const chat = {
     deps: {
-      store: { getConversation: (id: string) => (sessions.has(id) ? { currentFence: 1 } : null) }
+      store: {
+        getConversation: (id: string) =>
+          sessions.has(id) ? { currentFence: 1, conversationCommand: lastClear.get(id) } : null
+      }
     },
     send: async (
       _c: unknown,
@@ -242,7 +246,15 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     },
     publishedWork: () => ({ working: false, actionablePrompts: [], activeTurnOpener: null }),
     currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false }),
-    conversationCommand: async (_c: unknown, { envelope }: { envelope: { sessionId: string } }) => {
+    hasChildWorkOpen: (id: string) => holds.get(id) === 'backgroundTasksRunning',
+    conversationCommand: async (
+      _c: unknown,
+      { envelope }: { envelope: { sessionId: string; clientOperationId: string } }
+    ) => {
+      const operationId = envelope.clientOperationId
+      if (lastClear.get(envelope.sessionId)?.operationId === operationId) {
+        return { ok: true as const, value: {} }
+      }
       const reason = holds.get(envelope.sessionId)
       if (reason) {
         return {
@@ -251,6 +263,7 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         }
       }
       clears.push(envelope.sessionId)
+      lastClear.set(envelope.sessionId, { operationId })
       return { ok: true as const, value: {} }
     },
     conversation: async (sessionId: string) => {
@@ -737,6 +750,33 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       meta.deliveryId = 'm5'
       expect(await typed()).toMatchObject({ outcome: 'accepted' })
       expect(h.clears).toEqual([chat])
+    })
+
+    it('sent by the cloud, never clears the Home chat, nor twice for one delivery', async () => {
+      const { h, linkOf, said } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      const key = { source: 'telegram' as const, externalId: DM }
+      const send = (
+        id: string,
+        reply: { account: string } | undefined = { account: 'telegram:77' }
+      ) => h.seam.send(h.host, key, id, { text: '!new', asker: ownerSays('!new'), reply })
+      // A cloud that takes no notes: refused, and no words for the agent.
+      expect(
+        await h.seam.send(h.host, key, 'd0', { text: '!new', asker: ownerSays('!new') })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      expect(h.clears).toEqual([])
+      const unsaid = vi
+        .spyOn(disconnectReplies, 'enqueueLocalFilledReply')
+        .mockResolvedValueOnce(false)
+      expect(await send('d1')).toMatchObject({ outcome: 'refused' })
+      unsaid.mockRestore()
+      const { sessionId, bot } = linkOf()
+      expect([bot?.kind, sessionId === HOME_CHAT_ID]).toEqual(['bot', false])
+      expect(await send('d1')).toMatchObject({ cleared: true })
+      expect(h.clears).toEqual([sessionId])
+      expect(await said()).toEqual(['Context cleared'])
+      await send('d2')
+      expect(h.clears).toEqual([sessionId, sessionId])
     })
 
     it('opens the first chat of a direct message, and is an ordinary message anywhere else', async () => {
