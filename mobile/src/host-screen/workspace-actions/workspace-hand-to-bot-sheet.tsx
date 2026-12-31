@@ -115,7 +115,12 @@ export function WorkspaceHandToBotSheet({
                   n: count
                 })
         }
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: onClose, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: onClose,
+          disabled: busy
+        }}
       />
       <ScrollView style={styles.bots}>
         <ListGroup>

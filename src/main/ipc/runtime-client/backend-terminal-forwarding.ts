@@ -15,7 +15,7 @@ import { abortWhenRendererGone } from '../renderer-requests/renderer-lifetime-ab
 import { isBackendUnavailable } from '../../backend-desktop/backend-supervisor-state'
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
-export type BackendTerminalForwarder = {
+type BackendTerminalForwarder = {
   register(): void
   dispose(): void
 }

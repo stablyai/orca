@@ -237,6 +237,7 @@
       "keyRow": "按键行",
       "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
       "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
+      "leaveAppNeedsNewerOrca": "更改此设置需要更高版本。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -1876,13 +1877,15 @@
       "denied": "你的电脑未授予 Orca 此权限",
       "exists": "已存在同名项目",
       "missing": "此内容已不在你的电脑上",
-      "diskFull": "你的电脑磁盘已满"
+      "diskFull": "你的电脑磁盘已满",
+      "needsUpdate": "请更新电脑上的 Orca 以使用此功能"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
       "reconnect": "重新连接",
-      "nothingChanged": "无法连接到你的电脑。未做任何更改"
+      "nothingChanged": "无法连接到你的电脑。未做任何更改",
+      "mayHaveGoneThrough": "连接已断开。操作可能已经完成，请先确认再重试。"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -3713,6 +3716,7 @@
     "sent": {
       "ready": "已就绪",
       "unconfirmed": "无法确认工作区是否已创建",
+      "unconfirmedStart": "无法确认是否已开始",
       "title": "新建的工作区",
       "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
       "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
@@ -6152,7 +6156,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -6163,17 +6167,11 @@
       "browseProjects": "浏览项目",
       "chooseProject": "选择 GitHub 项目",
       "currentIteration": "当前",
-      "emptyField": "空",
-      "issueSubtitle": "议题 · {{repository}}{{number}}",
-      "itemSubtitle": "项目事项 · {{repository}}{{number}}",
       "items": "事项",
-      "moreFields_one": "+{{count}} 个字段",
-      "moreFields_other": "+{{count}} 个字段",
       "loading": "正在加载项目…",
       "noMatches": "没有匹配的事项",
       "noField": "无 {{field}}",
       "noItems": "此项目暂无事项",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "另有 {{count}} 个"
     },
     "githubProjectPickers": {
@@ -6312,6 +6310,7 @@
       "orderBy": "排序依据",
       "title": "筛选和显示",
       "done": "完成",
+      "reset": "重置",
       "repositories": "仓库",
       "sort": "排序",
       "project": "项目",
@@ -6417,42 +6416,17 @@
       "viewNumber": "视图 #{{number}}",
       "viewOrder": "视图顺序"
     },
-    "projectComments": {
-      "comments_one": "{{count}} 条评论",
-      "comments_other": "{{count}} 条评论",
-      "discussion": "讨论",
-      "noComments": "暂无评论",
-      "resolvedCommentBy": "{{author}} 的评论（已解决）",
-      "resolvedThreadBy": "{{author}} 发起的话题（已解决）",
-      "show": "显示"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}} 尚未添加到 Orca。请在桌面应用中添加此仓库，然后刷新移动端的“任务”",
-      "closeItem": "关闭事项",
-      "copyGitHubLink": "复制 GitHub 链接",
       "copyRepository": "复制仓库名",
-      "createWorkspace": "创建工作区",
       "draftIssue": "草稿议题",
       "issue": "议题",
-      "mergePullRequest": "合并 PR",
-      "mergeRepositoryRequirement": "合并前需在 Orca 中添加此仓库",
       "openInGitHub": "在 GitHub 中打开",
-      "projectItem": "项目事项",
-      "projectSubtitle": "GitHub 项目 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "重新打开事项",
       "repositoryNotInOrca": "仓库不在 Orca 中",
-      "status": "状态",
-      "type": "类型",
-      "workspaceCreationRequirement": "只能从 GitHub 议题和 PR 创建工作区",
       "notInOrca": "不在 Orca 中",
       "cloneTo": "克隆到 {{host}}",
       "chooseItsFolder": "选择其文件夹…"
-    },
-    "projectMetadataEditors": {
-      "description": "描述",
-      "noDescription": "没有描述",
-      "title": "标题"
     },
     "providerPickers": {
       "allRepositories": "所有仓库",
@@ -6637,13 +6611,9 @@
       "addProjectFailed": "添加项目失败。",
       "addRepoBeforeCreateWorkspace": "创建工作区前，请先将该项目条目的仓库添加到 Orca。",
       "expectedProjectUrlOrOwnerNumber": "需要项目 URL 或 owner/number。",
-      "itemNotEditableOnMobile": "无法在移动端编辑此项目条目。",
       "loadProjectViewFailed": "加载项目视图失败",
-      "mergePullRequestFailed": "合并拉取请求失败",
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
-      "updateGitHubItemFailed": "更新 GitHub 条目失败",
-      "updateItemFailed": "更新条目失败",
       "updateStatusFailed": "更新状态失败"
     },
     "workspaceCreationErrors": {
@@ -10171,7 +10141,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",

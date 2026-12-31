@@ -10,6 +10,7 @@ import {
 } from './mobile-task-item-state-operations'
 import type { HostedReviewMergeMethod, TaskItem } from '../mobile-tasks-project-workspace-types'
 import { isGitHubPrMergeBlocked } from './mobile-tasks-item-comments'
+import { withHostedItemState } from './mobile-tasks-item-mapping'
 import {
   useLinearStatusChange,
   type LinearStatusChangeModel
@@ -125,7 +126,9 @@ export function useMobileTasksMergeAndLinearStatusActions<
           err instanceof Error
             ? err.message
             : translate('tasks.itemActions.mergeFailed', 'Failed to merge'),
-          item
+          item,
+          undefined,
+          withHostedItemState(item, 'merged').status
         )
       } finally {
         setMergingItemKey(null)
