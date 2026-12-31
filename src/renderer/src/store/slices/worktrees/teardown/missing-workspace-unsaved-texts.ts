@@ -37,18 +37,6 @@ export function awaitsListing(workspaceId: string, draft: object): boolean {
   return offeredInNotice.has(draft) && droppedBeforeListing.has(workspaceId)
 }
 
-const renamedBeforeListing = new Set<string>()
-
-/** The rename reaches this window before the listing that names the new id. */
-export function awaitRenamedListing(workspaceId: string): void {
-  renamedBeforeListing.add(workspaceId)
-}
-
-/** Whether an unlisted workspace is only a renamed one no listing has named yet. */
-export function awaitsRenamedListing(workspaceId: string): boolean {
-  return renamedBeforeListing.has(workspaceId)
-}
-
 /** The project was listed; true when texts waited for that. */
 export function settleDroppedBeforeListing(repoId: string): boolean {
   const listed = [...droppedBeforeListing].filter((id) => getRepoIdFromWorktreeId(id) === repoId)

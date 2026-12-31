@@ -177,12 +177,7 @@ function migrateRenamedWorktree(
   const expiry = Date.now() + WORKTREE_RENAME_PURGE_GRACE_MS
   recentlyRenamedWorktreeIdExpiry.set(oldWorktreeId, expiry)
   recentlyRenamedWorktreeIdExpiry.set(newWorktreeId, expiry)
-  const hosts = new Set(
-    state.repos.filter((repo) => repo.id === repoId).map(getRepoExecutionHostId)
-  )
-  useAppStore
-    .getState()
-    .migrateWorktreeIdentity(oldWorktreeId, newWorktreeId, hosts.size > 1 ? owner : undefined)
+  useAppStore.getState().migrateWorktreeIdentity(oldWorktreeId, newWorktreeId)
   return selection.worktreeId === oldWorktreeId ? { ...selection, worktreeId: newWorktreeId } : null
 }
 

@@ -7,10 +7,9 @@ import {
   browserWorktreeRefMatches,
   remapBrowserWorktreeRef
 } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../../../shared/worktree/id'
 import { workspaceKeyOfRow } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { renameStrandedDrafts } from '@/lib/editor/unsaved-files/renamed-workspace-drafts'
+import { getWorktreeIdFromVisitKey } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   remapClosedTerminalTabSnapshotCwds,
   type ClosedTerminalTabSnapshot
@@ -18,11 +17,6 @@ import {
 import { renameWorktreeLayoutKeys } from '../../tabs/rename-worktree-layout'
 import type { WorktreeLayoutPatch } from '../../tabs/worktree-layout-lifecycle'
 import type { WorktreeKeyedField } from '../teardown/per-worktree-state-maps'
-import {
-  rekeyHostQualifiedEntries,
-  renameNavHistory,
-  renameWorkspaceUnreadState
-} from './host-qualified-rename'
 import { replaceRecordEntries } from '../../../record-transitions/keyed-record-transitions'
 import { renameCombinedDiffViewOwner } from '@/components/editor/combined-diff/remember-view/combined-diff-view-cache'
 
@@ -63,19 +57,21 @@ const WORKTREE_ID_KEYED_MAP_KEYS = [
   'recentlyClosedChatTabsByWorktree'
 ] as const satisfies readonly (keyof AppState)[]
 
-/** Moved by their own code in `buildWorktreeRenameState`. */
-type SeparatelyRenamedField =
-  | keyof WorktreeLayoutPatch
-  | 'recentlyClosedTerminalTabsByWorktree'
-  | 'remoteStatusesByWorktree'
-  | 'lastVisitedAtByWorktreeId'
-  | 'workspaceUnreadRaisedByMarkers'
-  | 'workspacesMarkedUnreadByUser'
+const HOST_QUALIFIED_MAP_KEYS = [
+  'lastVisitedAtByWorktreeId',
+  'workspaceUnreadRaisedByMarkers',
+  'workspacesMarkedUnreadByUser'
+] as const satisfies readonly (keyof AppState)[]
 
-// A type error here names the field a rename would lose: add it to the list above.
+// A type error here names the field a rename would lose: add it to a list above.
 type FieldLostByRename = Exclude<
   WorktreeKeyedField,
-  (typeof WORKTREE_ID_KEYED_MAP_KEYS)[number] | SeparatelyRenamedField
+  | (typeof WORKTREE_ID_KEYED_MAP_KEYS)[number]
+  | (typeof HOST_QUALIFIED_MAP_KEYS)[number]
+  | keyof WorktreeLayoutPatch
+  // Moved below with their values.
+  | 'recentlyClosedTerminalTabsByWorktree'
+  | 'remoteStatusesByWorktree'
 >
 const renameMovesEveryField: [FieldLostByRename] extends [never] ? true : FieldLostByRename = true
 void renameMovesEveryField
@@ -84,8 +80,7 @@ void renameMovesEveryField
 export function buildWorktreeRenameState(
   s: AppState,
   oldWorktreeId: string,
-  newWorktreeId: string,
-  hostId?: ExecutionHostId
+  newWorktreeId: string
 ): Partial<AppState> {
   if (oldWorktreeId === newWorktreeId) {
     return {}
@@ -130,11 +125,24 @@ export function buildWorktreeRenameState(
   for (const key of WORKTREE_ID_KEYED_MAP_KEYS) {
     renameKey(key, renameValueByKey[key] as ((value: unknown) => unknown) | undefined)
   }
-  const lastVisitedAtByWorktreeId = rekeyHostQualifiedEntries(
-    s.lastVisitedAtByWorktreeId,
-    oldWorktreeId,
-    newWorktreeId
-  )
+  // These keys may carry a host prefix. Preserve that prefix while moving
+  // the path-derived id so a rename cannot merge host twins.
+  for (const field of HOST_QUALIFIED_MAP_KEYS) {
+    const next: Record<string, unknown> = { ...s[field] }
+    let changed = false
+    for (const [key, value] of Object.entries(next)) {
+      const rawId = getWorktreeIdFromVisitKey(key)
+      if (rawId !== oldWorktreeId) {
+        continue
+      }
+      next[`${key.slice(0, key.length - rawId.length)}${newWorktreeId}`] = value
+      delete next[key]
+      changed = true
+    }
+    if (changed) {
+      renamed[field] = next
+    }
+  }
   // Re-key on rename so a renamed worktree keeps its editor-undo + push/pull state.
   renameKey('recentlyClosedEditorTabsByWorktree', (files: { worktreeId: string }[]) =>
     files.map(withNewWorktreeId)
@@ -244,14 +252,6 @@ export function buildWorktreeRenameState(
   return {
     ...renameWorktreeLayoutKeys(s, oldWorktreeId, newWorktreeId, withNewBrowserWorktreeId),
     ...(renamed as Partial<AppState>),
-    ...renameWorkspaceUnreadState(s, oldWorktreeId, newWorktreeId, hostId),
-    ...(lastVisitedAtByWorktreeId !== s.lastVisitedAtByWorktreeId
-      ? { lastVisitedAtByWorktreeId }
-      : {}),
-    ...(hostId?.startsWith('runtime:')
-      ? {}
-      : renameStrandedDrafts(s, oldWorktreeId, newWorktreeId)),
-    ...renameNavHistory(s, oldWorktreeId, newWorktreeId, hostId),
     ...(browserPagesByWorkspace !== s.browserPagesByWorkspace ? { browserPagesByWorkspace } : {}),
     ...(recentlyClosedBrowserPagesByWorkspace !== s.recentlyClosedBrowserPagesByWorkspace
       ? { recentlyClosedBrowserPagesByWorkspace }

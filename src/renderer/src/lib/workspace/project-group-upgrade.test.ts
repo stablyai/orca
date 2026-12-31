@@ -4,10 +4,8 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '#shared/browser/workspaces/browser-workspace-types'
-import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { useAppStore } from '@/store'
 import { makeTabGroup, makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { strandedDraftWorkspace } from '@/lib/editor/unsaved-files/stranded-draft-workspace'
 import { buildWorktreeRenameState } from '@/store/slices/worktrees/session/worktree-identity-rename-state'
 import { buildLocalFolderUpgradeRenameState } from '@/store/slices/worktrees/session/local-folder-upgrade-migration'
 
@@ -212,30 +210,5 @@ describe('folder upgrade renderer state migration invariants', () => {
       patch.sleepingAgentSessionsByPaneKey?.['remote-term-tab:22222222-2222-4222-8222-222222222222']
         ?.worktreeId
     ).toBe(OLD_ID)
-  })
-
-  it('moves held unsaved texts with their workspace, waiting until it is listed', () => {
-    const local: PersistedOpenFile = {
-      ...makeFile('a', '/a/local.ts'),
-      dirtyDraftContent: 'local text'
-    }
-    const remote = { ...local, filePath: '/r/remote.ts', runtimeEnvironmentId: 'env-1' }
-    useAppStore.setState({
-      startupWorktreeRefreshCompleted: true,
-      strandedEditorDrafts: { [OLD_ID]: [local, remote] }
-    })
-    const state = useAppStore.getState()
-    expect(strandedDraftWorkspace(state, NEW_ID, local)).toBe('active')
-
-    for (const build of [buildWorktreeRenameState, buildLocalFolderUpgradeRenameState]) {
-      expect(build(state, OLD_ID, NEW_ID).strandedEditorDrafts).toEqual({
-        [OLD_ID]: [remote],
-        [NEW_ID]: [{ ...local, worktreeId: NEW_ID }]
-      })
-    }
-    expect(strandedDraftWorkspace(state, NEW_ID, local)).toBe('wait')
-    // A paired server renamed its own copy.
-    const patch = buildWorktreeRenameState(state, OLD_ID, NEW_ID, 'runtime:env-1')
-    expect(patch.strandedEditorDrafts).toBeUndefined()
   })
 })
