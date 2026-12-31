@@ -143,6 +143,7 @@ export function createPureClientFreezeController(
       recoveringTexts.delete(environmentId)
     }
     setPureClientPartitionFrozen(environmentId, true)
+    void (leftTexts?.size && flushOverlay())
   }
   const clearFreezeWatch = (): void => {
     stopFreezeWatch?.()
