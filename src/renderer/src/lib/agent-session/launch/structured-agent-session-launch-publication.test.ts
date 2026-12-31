@@ -35,7 +35,12 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', async (o
     host.histories += 1
     if (method === 'agentSession.history' && host.created.has(params.sessionId)) {
       const items = [
-        { itemId: 'said', sequence: 1, revision: 1, body: { kind: 'message', role: 'user' } },
+        {
+          itemId: 'said',
+          sequence: 1,
+          revision: 1,
+          body: { kind: 'message', role: 'user', blocks: [] }
+        },
         { itemId: 'ended', sequence: 2, revision: 1, body: { kind: 'turn' } }
       ].slice(-params.limit)
       return {
