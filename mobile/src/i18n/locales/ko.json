@@ -194,7 +194,8 @@
     },
     "resume": {
       "hostConnectionChanged": "호스트 연결이 변경되었습니다. 재개를 다시 시도하세요.",
-      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다."
+      "metadataFailed": "워크스페이스 메타데이터를 불러올 수 없습니다.",
+      "oldFolder": "이 스레드는 {{folder}}에서 실행되었으며, 그 후 워크스페이스가 이동했을 수 있습니다. 재개하려면 컴퓨터의 Orca를 사용하세요."
     },
     "interrupted": {
       "failed": "중단된 채팅을 재개하지 못했습니다.",
@@ -3488,6 +3489,11 @@
     },
     "bottomBar": {
       "new": "새로 만들기"
+    },
+    "beside": {
+      "opensFullScreen": "전체 화면으로 열립니다",
+      "nothingOpen": "열린 항목 없음",
+      "pickFromList": "목록에서 선택하면 여기에 열립니다."
     }
   },
   "hooks": {
@@ -4358,6 +4364,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} 계정이 삭제됨",
+      "removedDetail": "이 터미널의 대화도 함께 삭제되었습니다.",
+      "unreadable": "{{agent}} 계정을 읽을 수 없습니다",
+      "tryAgain": "다시 시도"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "키보드 닫기",
       "sendKey": "{{label}} 보내기",
@@ -4705,7 +4717,8 @@
       "sourceControl": "소스 제어",
       "itemsNeedYou": "항목, {{count}}개 확인 필요",
       "quickCommands": "빠른 명령",
-      "items": "항목"
+      "items": "항목",
+      "tabsAndFiles": "탭 및 파일"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "에이전트 기록",
@@ -5758,6 +5771,10 @@
       "confirmMessage": "브랜치가 이전 상태로 돌아가고, 해결한 내용은 사라집니다.",
       "abortRebase": "리베이스 중단",
       "aborting": "중단 중…"
+    },
+    "forcePushConfirm": {
+      "title": "{{branch}} 브랜치를 강제 푸시할까요?",
+      "message": "원격 브랜치가 내 커밋으로 대체됩니다. 다른 사람이 푸시한 커밋이 사라질 수 있습니다."
     },
     "content": {
       "cancelGeneration": "커밋 메시지 생성 취소",
@@ -10894,6 +10911,15 @@
   },
   "whatsNew": {
     "title": "새로운 기능",
-    "page": "{{count}}페이지 중 {{number}}페이지"
+    "page": "{{count}}페이지 중 {{number}}페이지",
+    "threads": {
+      "listTitle": "이제 휴대폰에서도 스레드를",
+      "listBody": "모든 컴퓨터의 채팅을 한 목록에서 봅니다. 확인이 필요한 채팅은 맨 위에 있습니다.",
+      "doneTitle": "끝났으면 밀어서 완료",
+      "doneBody": "스레드를 왼쪽으로 밀면 완료로 표시되고 탭이 닫힙니다. 이 스레드로 해 보세요.",
+      "snoozeTitle": "나중에 다시 알림",
+      "snoozeBody": "선택한 시간에 돌아오고, 확인이 필요하면 더 일찍 돌아옵니다.",
+      "open": "스레드 열기"
+    }
   }
 }

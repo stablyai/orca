@@ -13,7 +13,7 @@ import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser
 import { errorMessage } from '#shared/errors/error-message'
 import { focusPageForPress } from './agent-browser-page-input'
 
-type CapturedTarget = { wc: WebContents; captured: CapturedElement }
+export type CapturedTarget = { wc: WebContents; captured: CapturedElement }
 
 type ElementFunctionOptions = {
   args?: unknown[]

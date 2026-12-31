@@ -16,6 +16,8 @@ export type AutomationHeaderBar = {
   /** On an automation's page: its name, next run and the way back to the list, in place of the tabs. */
   page?: { title: string; subtitle?: string; onBack: () => void }
   trailing?: ReactNode
+  /** New automation. */
+  create?: ReactNode
 }
 
 /** The list's bar button that starts a new automation. */
