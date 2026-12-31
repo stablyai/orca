@@ -272,11 +272,11 @@ export function useVirtualizedScrollAnchor<
     if (el && restoreSignal !== undefined) {
       prevRestoreSignalRef.current = restoreSignal
       if (keepPlaceOnReorder && signalChanged && anchorRef.current) {
-        anchorRef.current = reanchorAfterReorder(
-          anchorRef.current,
-          prevRowIndexByKeyRef.current,
-          rowIndexByKey
-        )
+        // At the very top the place to keep is the top, where the row that just moved up shows.
+        anchorRef.current =
+          anchorRef.current.scrollTop === 0
+            ? null
+            : reanchorAfterReorder(anchorRef.current, prevRowIndexByKeyRef.current, rowIndexByKey)
       }
       prevRowIndexByKeyRef.current = rowIndexByKey
     }
