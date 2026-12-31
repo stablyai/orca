@@ -58,7 +58,9 @@ export function splitMarkdownPreviewTable(node: RootContent): RootContent[] {
       cells.length !== headerCells.length ||
       cells.some(
         (cell) =>
-          !['th', 'td'].includes(cell.tagName) || cell.properties.rowSpan || cell.properties.colSpan
+          !['th', 'td'].includes(cell.tagName) ||
+          cell.properties.rowSpan !== undefined ||
+          cell.properties.colSpan
       )
     ) {
       return [node]

@@ -44,7 +44,7 @@ function cellText(cell: Element): string {
     .replace(/\s+/g, ' ')
 }
 
-/** Width of the longest run the browser can't wrap; wide characters wrap anywhere. */
+/** Width of the longest run the browser can't wrap; wide characters, also CJK pairs, wrap anywhere. */
 function longestWordUnits(cell: Element): number {
   let longest = 0
   let word = 0
@@ -57,7 +57,9 @@ function longestWordUnits(cell: Element): number {
     } else if (node.type === 'text') {
       for (let index = 0; index < node.value.length && longest < COLUMN_MAX_CH; index += 1) {
         const code = node.value.charCodeAt(index)
-        const wide = isWideCodeUnit(code)
+        const pair = code >= 0xd840 && code <= 0xd8bf
+        const wide = pair || isWideCodeUnit(code)
+        index += pair ? 1 : 0
         if (wide || code === 0x20 || (code >= 0x09 && code <= 0x0d)) {
           word = 0
           longest = Math.max(longest, wide ? 2 : 0)
@@ -115,7 +117,7 @@ export function markdownPreviewColumnWidths(
     [header, ...body].some(
       (cells) =>
         cells.length !== header.length ||
-        cells.some(({ properties }) => properties.colSpan || properties.rowSpan)
+        cells.some(({ properties }) => properties.colSpan || properties.rowSpan !== undefined)
     )
   ) {
     return null
