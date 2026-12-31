@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Text, View } from 'react-native'
-import { TUI_AGENT_DISPLAY_NAMES } from '../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import {
@@ -11,7 +11,7 @@ import {
 } from '../../components/list/ListGroup'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { TextField } from '../../components/composer-input/TextField'
-import { AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import { newWorktreeFormStylesSheet } from '../../new-workspace/creation/forms/new-worktree-form-styles'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'

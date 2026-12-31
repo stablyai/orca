@@ -1,8 +1,8 @@
 import {
   AGENT_SESSION_CONVERSATION_NAME_MAX_LENGTH,
   normalizeAgentSessionConversationName
-} from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
-import { ellipsizeCodeUnits } from '../../../../src/shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'

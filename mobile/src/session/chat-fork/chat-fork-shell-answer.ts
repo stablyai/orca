@@ -1,13 +1,13 @@
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { ChatForkRecapScope } from '../../../../src/shared/agent-session/conversation-context/chat-fork-recap'
-import type { StructuredAgentSessionForkSource } from '../../../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { ChatForkRecapScope } from '#shared/agent-session/conversation-context/chat-fork-recap'
+import type { StructuredAgentSessionForkSource } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import {
   BRIDGE_CHAT_FORK_LABEL_MAX_CHARS,
   BRIDGE_CHAT_FORK_RECAP_MAX_CHARS,
   type BridgeChatForkParams,
   type BridgeChatForkResult
 } from '../../mobile-web-shell/bridge/native-capabilities/bridge-chat-fork-verb'
-import { sliceAtCodeUnitLimit } from '../../../../src/shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { chatForkCopy } from './chat-fork-copy'
 import type { ChatForkRunTarget } from './chat-fork-run'
 import type { ChatForkPreset } from './chat-fork-selection'

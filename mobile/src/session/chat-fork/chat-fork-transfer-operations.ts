@@ -12,8 +12,8 @@ import {
   AiVaultReadChatForkExportResultSchema,
   AiVaultReleaseChatForkExportParams,
   AiVaultReleaseChatForkExportResultSchema
-} from '../../../../src/shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
-import type { ChatForkRelayCall } from '../../../../src/shared/native-chat/fork-transfer/chat-fork-transcript-relay'
+} from '#shared/rpc-contract/ai-vault/ai-vault-fork-transfer-params'
+import type { ChatForkRelayCall } from '#shared/native-chat/fork-transfer/chat-fork-transcript-relay'
 import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
