@@ -92,6 +92,19 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
   return { cancelled: true }
 }
 
+function publishBufferedRecipeOutput(
+  send: (stream: 'stdout' | 'stderr', chunk: string) => void,
+  stdout: string,
+  stderr: string
+): void {
+  if (stdout) {
+    send('stdout', stdout)
+  }
+  if (stderr) {
+    send('stderr', stderr)
+  }
+}
+
 export async function handleEphemeralVmProvision(
   event: { sender: { send(channel: string, ...args: unknown[]): void } },
   args: EphemeralVmProvisionIpcArgs,
@@ -214,12 +227,7 @@ export async function handleEphemeralVmProvision(
     const stdout = recipeDiagnostic(result.start.stdout, result.start.stdoutTruncated)
     const stderr = recipeDiagnostic(result.start.stderr, result.start.stderrTruncated)
     if (bufferRecipeOutput) {
-      if (stdout) {
-        sendProvisionEvent('stdout', stdout)
-      }
-      if (stderr) {
-        sendProvisionEvent('stderr', stderr)
-      }
+      publishBufferedRecipeOutput(sendProvisionEvent, stdout, stderr)
     }
     if (!result.ok) {
       const { errorCode, errorParams } = pickEphemeralVmFailureCode(result.start)

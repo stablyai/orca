@@ -23,7 +23,7 @@ export type InfisicalHostAuthState =
   | { status: 'configured'; selection: InfisicalHostAuthSelection }
   | { status: 'stale' }
 
-export type InfisicalConnectionStatus =
+type InfisicalConnectionStatus =
   | 'verified'
   | 'cli-missing'
   | 'session-required'

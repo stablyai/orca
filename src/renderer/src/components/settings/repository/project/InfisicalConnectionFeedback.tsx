@@ -76,6 +76,8 @@ export function InfisicalConnectionFeedback({
         'Could not verify the connection on this host. Try again.'
       )
       break
+    case undefined:
+      break
   }
   const label = busy
     ? t('settings.project.infisical.connectionVerifying', 'Verifying connection…')

@@ -1,14 +1,19 @@
 import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   mergeProjectEnvDefaults,
   resolveProjectRuntimeContext
 } from '../../../runtime/project-context/project-runtime-context-resolver'
+import { workspaceSecretEnvToDelete } from '../../../runtime/project-context/workspace-secret-env'
 
 function hasProjectSecretStoreMethods(
   store: unknown
-): store is Pick<Store, 'getRepo' | 'getProjects' | 'getProjectHostSetups'> {
+): store is Pick<Store, 'getRepo' | 'getProjects' | 'getProjectHostSetups'> &
+  Partial<Pick<Store, 'getFolderWorkspace' | 'getProjectGroups'>> {
   return (
     Boolean(store) &&
     typeof store === 'object' &&
@@ -18,7 +23,9 @@ function hasProjectSecretStoreMethods(
     'getProjects' in store &&
     typeof store.getProjects === 'function' &&
     'getProjectHostSetups' in store &&
-    typeof store.getProjectHostSetups === 'function'
+    typeof store.getProjectHostSetups === 'function' &&
+    (!('getFolderWorkspace' in store) || typeof store.getFolderWorkspace === 'function') &&
+    (!('getProjectGroups' in store) || typeof store.getProjectGroups === 'function')
   )
 }
 
@@ -48,6 +55,18 @@ export async function resolveTerminalProjectEnv(
 ): Promise<{ env: Record<string, string>; envToDelete: readonly string[] }> {
   if (!worktreeId || !hasProjectSecretStoreMethods(store)) {
     return { env: {}, envToDelete: [] }
+  }
+  const scope = parseWorkspaceKey(physicalWorkspaceOf(worktreeId))
+  if (scope) {
+    return {
+      env: {},
+      envToDelete: workspaceSecretEnvToDelete(store, {
+        workspaceId: worktreeId,
+        workspaceKind: scope.type === 'folder' ? 'folder' : 'git-worktree',
+        executionHostId: LOCAL_EXECUTION_HOST_ID,
+        wslDistro: null
+      })
+    }
   }
   const { env, envToDelete } = await resolveProjectRuntimeContext({
     store,

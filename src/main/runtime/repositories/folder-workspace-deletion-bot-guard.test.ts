@@ -3,12 +3,16 @@ import { deleteFolderWorkspaceRow } from './folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { withCatalogReads } from '../construction/test-context/catalog-reads-fixture'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Project } from '#shared/project/project-types'
 
 function createDeps(args: {
   folderWorkspaceId: string
   botFolderWorkspaceId?: string
   botGroupFolderWorkspaceId?: string
   savedFiles?: object[]
+  project?: Project
+  group?: ProjectGroup
 }) {
   const removeFolderWorkspace = vi.fn(() => true)
   const rawStore = {
@@ -17,10 +21,12 @@ function createDeps(args: {
         id: args.folderWorkspaceId,
         projectGroupId: 'group-1',
         name: 'Home',
-        folderPath: '/tmp/home'
+        folderPath: args.group?.parentPath ?? '/tmp/home',
+        projectId: args.project?.id
       }
     ],
-    getProjectGroups: () => [],
+    getProjectGroups: () => (args.group ? [args.group] : []),
+    getProjects: () => (args.project ? [args.project] : []),
     getBots: () =>
       args.botFolderWorkspaceId
         ? [{ id: 'bot-1', folderWorkspaceId: args.botFolderWorkspaceId }]
@@ -48,6 +54,58 @@ function createDeps(args: {
   }
   return { deps, removeFolderWorkspace }
 }
+
+it('keeps inherited Infisical credentials out of the group archive process', async () => {
+  const archive =
+    process.platform === 'win32'
+      ? 'if defined INFISICAL_TOKEN (exit /b 31) else if defined INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN (exit /b 32) else if defined ARCHIVE_PROJECT_ONLY (exit /b 33) else (exit /b 0)'
+      : 'test -z "${INFISICAL_TOKEN+x}${INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN+x}${ARCHIVE_PROJECT_ONLY+x}"'
+  const { deps } = createDeps({
+    folderWorkspaceId: 'fw',
+    group: {
+      id: 'group-1',
+      name: 'Group',
+      parentPath: process.cwd(),
+      parentGroupId: null,
+      createdFrom: 'manual',
+      tabOrder: 0,
+      isCollapsed: false,
+      color: null,
+      createdAt: 1,
+      updatedAt: 1,
+      hookSettings: {
+        mode: 'auto',
+        scripts: { setup: '', archive },
+        commandSourcePolicy: 'local-only'
+      }
+    },
+    project: {
+      id: 'project',
+      displayName: 'Sample',
+      badgeColor: '#000',
+      sourceRepoIds: [],
+      members: [],
+      createdAt: 1,
+      updatedAt: 1,
+      config: {
+        envVars: { ARCHIVE_PROJECT_ONLY: 'synthetic' },
+        secretConnectors: {
+          infisical: { enabled: true, infisicalProjectId: 'sample', environment: 'dev', path: '/' }
+        }
+      }
+    }
+  })
+  vi.stubEnv('INFISICAL_TOKEN', 'synthetic')
+  vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', 'synthetic')
+  vi.stubEnv('ARCHIVE_PROJECT_ONLY', undefined)
+  try {
+    await expect(deleteFolderWorkspaceRow(deps, 'fw', { runHooks: true })).resolves.toEqual({
+      deleted: true
+    })
+  } finally {
+    vi.unstubAllEnvs()
+  }
+})
 
 describe('deleteFolderWorkspaceRow bot home guard', () => {
   it('refuses direct deletion of a bot home folder workspace', async () => {

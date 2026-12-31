@@ -324,9 +324,7 @@ it('bounds pinned HTTP requests, rejects mismatched scope, and never starts extr
     })
   })
   try {
-    expect(
-      (await resolvePinnedInfisicalMachine(queries, domain, token, Date.now() - 1)).errors.size
-    ).toBe(3)
+    expect((await resolvePinnedInfisicalMachine(queries, domain, token, 1)).errors.size).toBe(3)
     expect(requests).toBe(0)
     const result = await resolvePinnedInfisicalMachine(queries, domain, token)
     expect(result.resolved.size).toBe(0)

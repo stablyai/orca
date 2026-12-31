@@ -1,4 +1,4 @@
-import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId, isRepoOnCatalogHost } from '#shared/execution-host/execution-host'
 import {
   holdsUnsavedTextExcept,
   type ConfirmedDraft
@@ -26,6 +26,7 @@ import {
 import { removeEmptyThreadFolder } from './thread-home'
 import type { RuntimeProjectGroupDependencies } from './runtime-project-group-controller'
 import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller-stop'
+import { workspaceSecretEnvToDelete } from '../project-context/workspace-secret-env'
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
@@ -136,6 +137,12 @@ export async function deleteFolderWorkspaceRow(
           worktreeId,
           displayName: workspace.name,
           workspacePath: workspace.folderPath,
+          envToDelete: workspaceSecretEnvToDelete(store, {
+            workspaceId: worktreeId,
+            workspaceKind: 'folder',
+            executionHostId: getRepoExecutionHostId(owner),
+            wslDistro: null
+          }),
           runArchive: options.runHooks === true,
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined

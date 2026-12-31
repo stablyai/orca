@@ -107,6 +107,38 @@ function assertInfisicalPairing(hostId: ExecutionHostId, pairingRevision: number
   }
 }
 
+type InfisicalHostFailure = 'unsupported' | 'unavailable' | 'missing' | 'conflict'
+
+function infisicalHostFailureMessage(
+  failure: InfisicalHostFailure | undefined,
+  t: ReturnType<typeof useTranslate>
+): string | undefined {
+  switch (failure) {
+    case 'unsupported':
+      return t(
+        'settings.project.infisical.authHostUnsupported',
+        'Update Orca on this host to set up Infisical authentication.'
+      )
+    case 'missing':
+      return t(
+        'settings.project.infisical.authProjectMissing',
+        'This project is unavailable on the selected host.'
+      )
+    case 'conflict':
+      return t(
+        'settings.project.infisical.authVerifyConflict',
+        'Infisical settings or the host connection changed. Reload the settings to continue.'
+      )
+    case 'unavailable':
+      return t(
+        'settings.project.infisical.authHostUnavailable',
+        'Could not load Infisical settings. Check the host connection and reopen this dialog.'
+      )
+    case undefined:
+      return undefined
+  }
+}
+
 export function ProjectInfisicalHostSettings({
   project,
   onClose
@@ -121,7 +153,7 @@ export function ProjectInfisicalHostSettings({
   const [loaded, setLoaded] = useState<{
     hostId: ExecutionHostId
     snapshot?: Awaited<ReturnType<typeof getProjectInfisicalAuth>>
-    error?: 'unsupported' | 'unavailable' | 'missing' | 'conflict'
+    failure?: InfisicalHostFailure
   }>()
   const [reload, setReload] = useState(0)
   const [saveError, setSaveError] = useState<string>()
@@ -142,7 +174,7 @@ export function ProjectInfisicalHostSettings({
         if (active) {
           setLoaded({
             hostId,
-            error:
+            failure:
               error instanceof InfisicalAuthHostUnsupportedError
                 ? 'unsupported'
                 : hasRuntimeRpcErrorCode(error, 'infisical_project_missing_on_host')
@@ -239,31 +271,10 @@ export function ProjectInfisicalHostSettings({
       setReload((value) => value + 1)
     }
   }
-  const hostError =
-    result?.error === 'unsupported'
-      ? t(
-          'settings.project.infisical.authHostUnsupported',
-          'Update Orca on this host to set up Infisical authentication.'
-        )
-      : result?.error === 'missing'
-        ? t(
-            'settings.project.infisical.authProjectMissing',
-            'This project is unavailable on the selected host.'
-          )
-        : result?.error === 'conflict'
-          ? t(
-              'settings.project.infisical.authVerifyConflict',
-              'Infisical settings or the host connection changed. Reload the settings to continue.'
-            )
-          : result?.error
-            ? t(
-                'settings.project.infisical.authHostUnavailable',
-                'Could not load Infisical settings. Check the host connection and reopen this dialog.'
-              )
-            : undefined
+  const hostError = infisicalHostFailureMessage(result?.failure, t)
   return (
     <ProjectInfisicalProviderDialog
-      key={`${projectId}:${hostId}:${reload}:${snapshot?.state.status ?? result?.error ?? 'loading'}:${snapshot?.pairingRevision}:${snapshot?.runtimeId}`}
+      key={`${projectId}:${hostId}:${reload}:${snapshot?.state.status ?? result?.failure ?? 'loading'}:${snapshot?.pairingRevision}:${snapshot?.runtimeId}`}
       initialConfig={snapshot?.connector ?? undefined}
       initialAuth={snapshot?.state}
       machineStatus={machineStatus}
@@ -284,7 +295,7 @@ export function ProjectInfisicalHostSettings({
                 signal
               ).catch((error: unknown) => {
                 if (!signal.aborted && isInfisicalHostConflict(error)) {
-                  setLoaded({ hostId, error: 'conflict' })
+                  setLoaded({ hostId, failure: 'conflict' })
                 }
                 throw error
               })
@@ -292,7 +303,7 @@ export function ProjectInfisicalHostSettings({
       }
       hostError={hostError}
       onReloadHost={
-        result?.error === 'missing' || result?.error === 'conflict'
+        result?.failure === 'missing' || result?.failure === 'conflict'
           ? () => {
               setLoaded(undefined)
               setReload((value) => value + 1)

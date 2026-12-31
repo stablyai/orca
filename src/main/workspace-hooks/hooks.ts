@@ -174,6 +174,7 @@ export async function runHook(
     timeoutMs?: number
     hooks?: OrcaHooks
     extraEnv?: Record<string, string>
+    envToDelete?: readonly string[]
     projectStore?: ArchiveProjectStore
     verifyCheckout?: () => Promise<void>
   } = {}
@@ -195,7 +196,10 @@ export async function runHook(
           .find((entry) => entry.repoId === repo.id && entry.hostId === LOCAL_EXECUTION_HOST_ID)
       : undefined
   const project = setup && projectStore?.getProjects().find((entry) => entry.id === setup.projectId)
-  const envToDelete = projectSecretEnvToDelete(project?.config?.secretConnectors)
+  const envToDelete = [
+    ...(options.envToDelete ?? []),
+    ...projectSecretEnvToDelete(project?.config?.secretConnectors)
+  ]
 
   const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const distro = hookWslDistro(cwd, getHookRuntimeTarget(projectRuntime))
