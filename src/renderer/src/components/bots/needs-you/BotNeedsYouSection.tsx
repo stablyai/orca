@@ -24,6 +24,7 @@ import type { BotNeedView } from './use-bot-now'
 import { NEEDS_YOU_CAP, needsYouFold } from '#shared/bots/needs-you/needs-you-fold'
 import { useApprovalReports } from './use-approval-reports'
 import { NeedsYouRowCommit, useNeedsYouFocus, useNeedsYouRefocus } from './use-needs-you-focus'
+import { WishNeedRow } from '../wishes/BotWishNeedRow'
 import { NeedRow, NeedRowBot, NeedRowPlace, StoppedForSignInRow } from './BotNeedRow'
 import type { StoppedForSignIn } from './BotNeedRow'
 import { PairedAskNeedRow } from './BotPairedAskNeedRow'
@@ -197,6 +198,8 @@ const NeedItem = memo(function NeedItem({
         />
       )
     }
+    case 'wish':
+      return <WishNeedRow bot={bot} wish={need.wish} />
     case 'paired-ask':
       return <PairedAskNeedRow bot={bot} card={need.card} />
   }

@@ -44,7 +44,7 @@ import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from '../questions/bot-item-held-answers'
 import type { BotItemQuickReplyActions } from '../questions/use-bot-item-question-steps'
 
-function NeedsYouTag(): React.JSX.Element {
+export function NeedsYouTag(): React.JSX.Element {
   const t = useTranslate()
   return (
     <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-agent-question/12 px-2 py-px text-2xs font-semibold leading-4 text-agent-question-text">

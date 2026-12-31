@@ -390,6 +390,30 @@ describe('a wish for the soul or memory', () => {
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
   })
 
+  it('puts an approved conflict in the place of the newer line alone, never of one nobody approved', async () => {
+    const newer = { old: FRIDAY.old, next: 'Never deploy at night.' }
+    const first = await ask({ id: 'w2', edits: [newer], askedBy: 'Rosa Klein' })
+    const id = await ask()
+    const { mark } = await show(id)
+    await press(first)
+    // Seen before the newer line was there.
+    await expect(call(null, 'decide', { id, yes: true, mark })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    const { fit, today } = await show(id)
+    expect({ fit, today }).toEqual({
+      fit: 'changed',
+      today: { line: newer.next, askedBy: 'Rosa Klein' }
+    })
+    const now = text()
+    writeFileSync(soul(), now.replace(newer.next, 'Deploy when you like.'))
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+    writeFileSync(soul(), now)
+    await press(id)
+    expect(text()).toBe(SOUL.replace(FRIDAY.old, FRIDAY.next))
+  })
+
   it('has no requests of a deleted bot, and follows the profile', async () => {
     const id = await ask()
     bots = []

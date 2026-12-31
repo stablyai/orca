@@ -11,7 +11,7 @@ import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
 import type { BotWishEdit, BotWishFit, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import type { StoredWish } from './bot-wish-store'
 
-export type BotWishReading = Pick<BotWishPage, 'text'> & { fit: BotWishFit }
+export type BotWishReading = Pick<BotWishPage, 'text' | 'today'> & { fit: BotWishFit }
 
 /** The text with the edit made; 'there' when it has it already, null when its lines aren't there once. */
 type Edited = { text: string } | 'there' | null
@@ -91,4 +91,28 @@ export function readBotWish(
     after = applyBotMemoryChange(before, botMemoryChange(before, after))
   }
   return after === before ? { fit: 'there' } : { fit: 'fits', text: { before, after } }
+}
+
+/** What the line a wish names became by wishes approved since, and the text with the wish in its place;
+ *  nothing when somebody changed it another way, which nothing here says. */
+export function readNewerLine(
+  wish: StoredWish,
+  text: string,
+  others: readonly StoredWish[]
+): Pick<BotWishReading, 'text' | 'today'> {
+  const [edit, ...more] = wish.edits
+  if (!edit?.old || more.length > 0) {
+    return {}
+  }
+  const key = (line: string): string => (wish.file === 'soul' ? line : botMemoryLineFact(line).text)
+  let today: { line: string; askedBy: string | null } | undefined
+  for (const { edits, askedBy } of others
+    .filter(({ file, decided }) => file === wish.file && decided?.how === 'yes')
+    .toSorted((a, b) => a.decided!.at - b.decided!.at)) {
+    const line = today?.line ?? edit.old
+    const next = edits.find(({ old, next }) => old && next && key(old) === key(line))?.next
+    today = next ? { line: next, askedBy } : today
+  }
+  const placed = today && readBotWish({ ...wish, edits: [{ ...edit, old: today.line }] }, text)
+  return placed?.text ? { today, text: placed.text } : {}
 }

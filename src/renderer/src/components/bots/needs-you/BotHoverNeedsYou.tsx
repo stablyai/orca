@@ -15,6 +15,8 @@ import { pairedAskTitle } from './BotPairedAskNeedRow'
 import { useBotNow, type BotNeedView } from './use-bot-now'
 import { openBotItemList } from '../items/opening/bot-item-open'
 import { visibleWithOverflow } from '#shared/list-overflow'
+import { botWishListTitle } from '#shared/bots/wishes/bot-wish-card'
+import { NeedGlyph } from './BotNeedRow'
 
 /** Asks listed by name; the rest are counted. */
 const SHOWN = 3
@@ -62,6 +64,13 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         icon: <UserPlus className={cn(GLYPH, 'text-agent-question')} />,
         title: need.request.requester.name || need.request.requester.handle,
         detail: t('bots.hover.access', 'Asked for access')
+      }
+    case 'wish':
+      return {
+        key: need.key,
+        icon: <NeedGlyph kind={need.wish.file} />,
+        title: botWishListTitle(need.wish, t),
+        detail: answer
       }
     case 'paired-ask':
       return {
