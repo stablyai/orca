@@ -426,7 +426,6 @@ export function MobileBotGroupRoom({
         <MobileBotGroupRepliesSheet
           visible={menu === 'replies'}
           group={group}
-          threadId={threads.threadId}
           bots={bots}
           client={client}
           apply={apply}

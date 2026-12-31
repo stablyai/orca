@@ -11,6 +11,7 @@ import { TransientToast, useTransientToast } from '../../components/feedback/Tra
 import { failToast } from '../../components/feedback/fail-toast'
 import { RouteBackActiveContext, useRouteShown } from '../../navigation/route-shown'
 import { useLastConnectedAt } from '../../transport/connection/client-context-connection-metrics'
+import { missingMethodText } from '../../transport/rpc/mobile-method-unavailable'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../../navigation/route-handoff'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
@@ -102,23 +103,29 @@ export function MobileSharedAgentPage() {
     },
     [inFront]
   )
-  const start = async (what: 'new' | 'home', ask: () => Promise<string>, title?: string) => {
+  const start = async (
+    what: 'new' | 'home',
+    ask: () => Promise<{ sessionId: string } | { refusal: string }>,
+    title?: string
+  ) => {
     if (asked.current) {
       return
     }
     const mine = Symbol()
     asked.current = mine
     setStarting(what)
-    const sessionId = await ask().catch(() => null)
+    const opened = await ask().catch((error: unknown) => ({
+      refusal: missingMethodText(error, t) ?? t('bots.chatStartFailed', 'Couldn’t start the chat')
+    }))
     if (asked.current !== mine) {
       return
     }
     asked.current = null
     setStarting(null)
-    if (sessionId) {
-      open(sessionId, title)
+    if ('sessionId' in opened) {
+      open(opened.sessionId, title)
     } else {
-      failToast(showToast, t('bots.chatStartFailed', 'Couldn’t start the chat'))
+      failToast(showToast, opened.refusal)
     }
   }
   // Their Home row before its first open has no chat yet: the host starts it, then it opens. Away, the
@@ -135,14 +142,7 @@ export function MobileSharedAgentPage() {
       return
     }
     const { client } = agent
-    void start(
-      'home',
-      async () => {
-        const opened = await openBotHomeChat(client, agent.view.botId)
-        return 'sessionId' in opened ? opened.sessionId : ''
-      },
-      chat.title
-    )
+    void start('home', () => openBotHomeChat(client, agent.view.botId), chat.title)
   }
   if (page.kind !== 'agent') {
     return <MobileSharedAgentUnavailable page={page} name={params.name} onBack={back} />
@@ -155,7 +155,7 @@ export function MobileSharedAgentPage() {
     client &&
     void start('new', async () => {
       const reply = await botSessionStart.request(client, { botId: view.botId })
-      return botSessionStart.interpret(reply).sessionId
+      return botSessionStart.interpret(reply)
     })
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
