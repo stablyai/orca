@@ -82,6 +82,12 @@ export function piRpcSkippedEventNotice(turn: string): ProviderTimelineEvent {
   }
 }
 
+const EXTENSION_ERROR_ITEM_PREFIX = 'extension-error:'
+
+export function isPiRpcExtensionErrorNotice(event: ProviderTimelineEvent): boolean {
+  return event.type === 'item.close' && event.item.startsWith(EXTENSION_ERROR_ITEM_PREFIX)
+}
+
 /** One row per turn for each handler that throws, so an error on every update cannot fill the chat. */
 export function piRpcExtensionErrorNotice(
   turn: string,
@@ -89,7 +95,7 @@ export function piRpcExtensionErrorNotice(
 ): ProviderTimelineEvent {
   return {
     type: 'item.close',
-    item: `extension-error:${turn}:${String(extensionPath)}:${String(event)}`,
+    item: `${EXTENSION_ERROR_ITEM_PREFIX}${turn}:${String(extensionPath)}:${String(event)}`,
     body: {
       kind: 'status',
       tone: 'warning',
