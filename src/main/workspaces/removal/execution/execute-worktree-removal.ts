@@ -58,10 +58,8 @@ export async function executeWorktreeRemoval(
   const localWorktreeGitOptions = getWorktreeRemovalGitOptions(store, repo, worktreePath)
   const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
   // Resolve hooks and shared link paths before listing worktrees so no async I/O runs between listing and preflight.
-  const { hooks, linkedPaths, archiveOnlyInCheckout } = await readWorktreeRemovalConfig(
-    repo,
-    worktreePath
-  )
+  const { hooks, assertArchiveApproved, archiveUnreadable, linkedPaths, archiveOnlyInCheckout } =
+    await readWorktreeRemovalConfig(repo, worktreePath)
   const registeredWorktrees = await listGitWorktreesStrict(
     repo.path,
     hasLocalWorktreeGitOptions ? localWorktreeGitOptions : undefined
@@ -154,9 +152,17 @@ export async function executeWorktreeRemoval(
 
   // Archive failure must refuse before PTY teardown or checkout deletion (#19334).
   const willCheckOrRunArchiveHook = Boolean(hooks?.scripts.archive && !args.skipArchive)
+  if (
+    archiveUnreadable &&
+    !args.skipArchive &&
+    (await captureArchiveHookCheckoutGuard(registeredWorktree.path, localWorktreeGitOptions))
+  ) {
+    assertArchiveApproved(args.approvedArchiveHash)
+  }
   const archiveHookOutcome: ArchiveHookOutcome = hooks?.scripts.archive
     ? await runArchiveHookBeforeRemoval(
         { registeredWorktree, repo, hooks, projectStore: store },
+        assertArchiveApproved,
         args,
         localWorktreeGitOptions
       )
@@ -204,6 +210,7 @@ async function runArchiveHookBeforeRemoval(
     Parameters<typeof runRegisteredArchiveHook>[0],
     'registeredWorktree' | 'repo' | 'hooks' | 'projectStore'
   >,
+  assertApproved: (approvedArchiveHash: string | undefined) => void,
   args: RemoveWorktreeArgs,
   localOptions: LocalProjectWorktreeGitOptions
 ): Promise<ArchiveHookOutcome> {
@@ -217,6 +224,7 @@ async function runArchiveHookBeforeRemoval(
   if (!checkoutGuard) {
     return { archiveHookSkipped: { reason: 'checkout-missing' } }
   }
+  assertApproved(args.approvedArchiveHash)
   const archiveHookOverride = await withWorktreeRemoveStageSpan('archive_hook', 'local', () =>
     runRegisteredArchiveHook({
       ...hook,

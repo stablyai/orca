@@ -265,8 +265,10 @@ export function compactedBySteps(
       // An import can find a compaction and nothing to write.
       return step.resolution.kind === 'history-catch-up' && step.resolution.compacted === true
     }
+    // A helper's compaction leaves the chat's own context as it was.
     return (
       outcome.wrote &&
+      !('options' in step && step.options.agentId) &&
       ((step.kind === 'item' && isAgentSessionCompactionRow(step.body)) ||
         (step.kind === 'resolved-item' &&
           'body' in step.resolution &&

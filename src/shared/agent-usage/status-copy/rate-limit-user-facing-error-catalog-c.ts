@@ -1,6 +1,6 @@
 import type { RateLimitKnownError } from './rate-limit-user-facing-error-types'
 
-// Why: hosts send these provider sentences verbatim; rate-limit-provider-error-catalog.test.ts pins each one.
+// Why: hosts send these provider sentences verbatim.
 // Every regex is anchored with one unbounded group per slot, so matching stays linear in the message length.
 export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
   {

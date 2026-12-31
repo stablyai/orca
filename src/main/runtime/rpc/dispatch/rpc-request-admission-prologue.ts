@@ -53,7 +53,6 @@ import {
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
 import { memberTurnRefuses } from '../methods/bots/access/member-turn'
-import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
   "A teammate's pages and navigation stay on their own computer, never on the host's window."
@@ -150,7 +149,8 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
         method.name,
         admitted.params,
         request.orchestrationCompatibilityEvidence?.agentSessionId ?? request.memberCheckChat,
-        options
+        options,
+        request.orchestrationCompatibilityEvidence
       )
       // Names nobody: the bot may repeat it where people outside the team read.
       const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
@@ -222,7 +222,9 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
       return method.name.startsWith('session.tabs.') &&
         callerScope.viewedBy === undefined &&
         !callerScope.viewsOwnerList
-        ? teammateHomeFirst(runtime, callerScope).then(() => admitTeammate(undefined, false))
+        ? import('../../../bots/team-share/teammate-home-first')
+            .then(({ teammateHomeFirst }) => teammateHomeFirst(runtime, callerScope))
+            .then(() => admitTeammate(undefined, false))
         : admitTeammate(undefined, false)
     }
     if (bucket === 'refused') {

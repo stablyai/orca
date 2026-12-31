@@ -1,3 +1,4 @@
+import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ConnectorClaimCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-connector-claims'
 import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
@@ -50,7 +51,64 @@ export type ReplyRecoveryChat = {
 
 type Unfilled = JournalConnectorReplyRow
 
+export type SlackNotice = (
+  id: string,
+  turn: string,
+  hooks?: { onQuit: () => void; onHeld: () => void }
+) => Promise<number | 'moved' | 'superseded' | 'unavailable' | undefined>
+
+type SlackWait = {
+  id: string
+  changed: PromiseWithResolvers<void>
+  onQuit?: () => void
+}
+
 export class ConnectorReplyRecovery {
+  private readonly notices = new Set<SlackWait>()
+
+  readonly flushSlackHolds = () => {
+    for (const wait of this.notices) {
+      wait.onQuit?.()
+    }
+  }
+
+  // Listen before reading so a switch settling during the read cannot strand a held notice.
+  readonly slackNotice: SlackNotice = async (id, turn, hooks) => {
+    const limit = getStructuredAgentSessionHost()?.usageLimitContinue
+    if (!limit) {
+      return 'unavailable'
+    }
+    const wait: SlackWait = { id, onQuit: hooks?.onQuit, changed: Promise.withResolvers<void>() }
+    this.notices.add(wait)
+    let ended = false
+    try {
+      while (this.notices.has(wait)) {
+        const notice = await limit.noticeAt(id, turn)
+        if (!this.notices.has(wait)) {
+          return 'superseded'
+        }
+        // An ended cut may have moved or been replaced. Only the final read can tell.
+        if (ended && notice !== 'moved' && notice !== 'superseded') {
+          return 'unavailable'
+        }
+        if (notice !== 'held') {
+          return notice
+        }
+        hooks?.onHeld()
+        await wait.changed.promise
+        wait.changed = Promise.withResolvers<void>()
+        ended =
+          this.notices.has(wait) &&
+          (await this.deps.usageLimitDisposition?.(id, turn)) !== 'pending'
+      }
+      return 'superseded'
+    } catch {
+      return this.notices.has(wait) ? 'unavailable' : 'superseded'
+    } finally {
+      this.notices.delete(wait)
+    }
+  }
+
   private readonly watches = new Map<string, () => void>()
   private readonly settling = new Map<string, Promise<void>>()
   private readonly again = new Set<string>()
@@ -77,7 +135,12 @@ export class ConnectorReplyRecovery {
       filled: () => void
       /** Whether a usage-limit cut's requests still wait for its automatic continue. */
       usageLimitDisposition?: (sessionId: string, turnItemId: string) => Promise<string | undefined>
-      restorePause?: (sessionId: string, turnItemId: string, rows: Unfilled[]) => void
+      restorePause?: (
+        sessionId: string,
+        turnItemId: string,
+        rows: Unfilled[],
+        notice: SlackNotice
+      ) => void
       /** Settles once this start continued what the last run cut, or left it to a person. */
       continuationsSettled?: Promise<unknown>
       /** Rows held for an empty turn's retry still being sent: its send settles them. */
@@ -125,6 +188,8 @@ export class ConnectorReplyRecovery {
     this.timers.forEach((timer) => clearTimeout(timer))
     this.timers.clear()
     this.paused.clear()
+    this.notices.forEach((wait) => wait.changed.resolve())
+    this.notices.clear()
   }
 
   /** A request was admitted to this chat: its journal is watched from now on, subscribed before the
@@ -217,7 +282,7 @@ export class ConnectorReplyRecovery {
       if (disposition === 'ended' || disposition === 'ambiguous') {
         endedCuts.add(turnItemId)
       } else if (open && disposition === 'pending' && idle) {
-        this.deps.restorePause?.(sessionId, turnItemId, left)
+        this.deps.restorePause?.(sessionId, turnItemId, left, this.slackNotice)
       }
     }
     const facts = {
@@ -327,6 +392,11 @@ export class ConnectorReplyRecovery {
   /** A chat's status was published, or its continue's scheduler says it may have ended (none
    *  named: every chat): a pause it owes may have ended. */
   statusChanged(sessionId?: string): void {
+    for (const wait of this.notices) {
+      if (sessionId === undefined || wait.id === sessionId) {
+        wait.changed.resolve()
+      }
+    }
     for (const id of sessionId === undefined ? [...this.paused] : [sessionId]) {
       if (this.paused.has(id)) {
         this.later(id)

@@ -102,6 +102,7 @@ export function MobileBotGroupPost({
   message,
   pending,
   pendingActions,
+  waitsFor,
   client,
   hostKey,
   visible = true,
@@ -118,6 +119,8 @@ export function MobileBotGroupPost({
   /** Set until the room lists the post. */
   pending?: PendingBotGroupPost
   pendingActions: PendingBotGroupPostActions
+  /** The computer a pending post goes out to once it is back; null while it answers. */
+  waitsFor: string | null
   client: RpcClient
   hostKey?: string
   visible?: boolean
@@ -132,6 +135,7 @@ export function MobileBotGroupPost({
 }) {
   const messageStyles = useThemedStyles(messageStylesSheet)
   const styles = useThemedStyles(stylesSheet)
+  const t = useMobileTranslation()
   const [userMessageOpen, setUserMessageOpen] = useState(false)
   const toggleUserMessage = useCallback(() => setUserMessageOpen((open) => !open), [])
   // The phone's own pictures stay up as the post is listed, so its photos don't load again.
@@ -170,6 +174,18 @@ export function MobileBotGroupPost({
                 actions={pendingActions}
                 fontScale={fontScale}
               />
+            ) : pending && waitsFor ? (
+              <View style={styles.ownerTime}>
+                <MobileNativeChatDeliveryNotice
+                  notice={{
+                    text: t('chat.offlineQueue.waitingFor', 'Sends when {{host}} is back', {
+                      host: waitsFor
+                    }),
+                    waiting: true
+                  }}
+                  fontScale={fontScale}
+                />
+              </View>
             ) : (
               // A room is read later, so your own posts keep their time, as the bots' turns do.
               <View style={[messageStyles.meta, styles.ownerTime]}>

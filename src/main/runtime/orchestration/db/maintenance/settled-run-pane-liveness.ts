@@ -1,4 +1,6 @@
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import { isEquivalentPaneKey } from '../pane-key-match'
 
 type SavedSleepingPanesStore = Pick<
   RuntimeStore,
@@ -13,9 +15,19 @@ export function hasSavedSleepingPane(
   if (!store) {
     return false
   }
-  return store
-    .getAllWorkspaceSessionPartitionIds()
-    .some((hostId) =>
-      Boolean(store.getWorkspaceSession(hostId).sleepingAgentSessionsByPaneKey?.[paneKey])
+  const movable = parsePaneKey(paneKey) !== null
+  return store.getAllWorkspaceSessionPartitionIds().some((hostId) => {
+    const slept = store.getWorkspaceSession(hostId).sleepingAgentSessionsByPaneKey
+    if (!slept) {
+      return false
+    }
+    if (slept[paneKey]) {
+      return true
+    }
+    // A pane moved to another tab keeps its leaf, and its record follows it there.
+    return (
+      movable &&
+      Object.keys(slept).some((key) => Boolean(slept[key]) && isEquivalentPaneKey(key, paneKey))
     )
+  })
 }

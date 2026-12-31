@@ -8,6 +8,7 @@ import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex } from '../profile-index-store'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
+  clearMemoryCloudSession,
   clearOrcaCloudSession,
   flushUnsavedOrcaCloudSessions,
   loadDesktopSession,
@@ -142,6 +143,11 @@ export function restoreCloudSession(
   userDataPath: string,
   previous: OrcaCloudSessionReadResult
 ): void {
+  if (previous.status === 'unreadable' && previous.encryptionUnavailable) {
+    clearMemoryCloudSession(profileId, userDataPath, previous)
+    invalidateCloudSessionChanges(profileId, userDataPath)
+    return
+  }
   if (previous.status === 'found') {
     try {
       saveOrcaCloudSession(profileId, userDataPath, previous.session)

@@ -27,7 +27,7 @@ import {
   archivedWorkerThreadsRevision,
   readArchivedWorkerThreadIds
 } from '../../codex/history/archive/codex-archived-worker-threads'
-import { cursorChatAcpSessions } from '../structured-sessions/cursor-chat-acp-sessions'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { resolveCodexConversationPage } from './codex-paginated-session-rows'
 import {
   attachAiVaultScopeCwdAliases,
@@ -149,7 +149,11 @@ export async function listAiVaultSessions(
           scopeOnly: args?.scopeOnly,
           ...roots,
           // Listing only: search has no conversation to index in these sessions.
-          cursorAcpSessions: cursorChatAcpSessions(),
+          cursorAcpSessions: getStructuredAgentSessionHost()
+            ? (
+                await import('../structured-sessions/cursor-chat-acp-sessions')
+              ).cursorChatAcpSessions()
+            : undefined,
           archivedCodexThreadIds
         },
         scanSignal,

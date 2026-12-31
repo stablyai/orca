@@ -75,6 +75,8 @@ export const mobileNativeChatComposerStylesSheet = themedStyleSheet((colors, sch
     gap: spacing.sm
   },
   trailingControls: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  // Send left for the side strip, so the mic ends the row alone.
+  trailingControlsBesideRail: { gap: 0 },
   leadingControls: {
     flex: 1,
     minWidth: 0,
