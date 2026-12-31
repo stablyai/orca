@@ -177,8 +177,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
           .filter(Boolean)
           .join('\n\n'),
-        needsYou: needsYou?.text,
-        rest: [unanswered?.text, idle?.text, lookFacts, asker].filter(Boolean).join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
         ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
         given: () => {

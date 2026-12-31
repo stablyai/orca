@@ -201,8 +201,8 @@ export function createBotTurnContext(
       text: said.join('\n\n'),
       apart: {
         ...(soulNow ? { soul: soulNow } : {}),
-        notes: joined([memoryNow, lists?.text, unanswered?.needsYou]),
-        rest: joined([rules, topicsNow, skillsNow?.text, work, unanswered?.rest])
+        notes: joined([memoryNow, lists?.text]),
+        rest: joined([rules, topicsNow, skillsNow?.text, work, unanswered?.text])
       },
       ...(home.note ? { note: home.note } : {}),
       ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),

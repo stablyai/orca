@@ -4,7 +4,7 @@ import type { CodexTurnHost } from './codex-structured-turn-contract'
 
 const MIN_VERSION = '0.175.0'
 // Codex cuts a value over 10,000 tokens of 4 bytes in its middle, so a longer one goes in parts.
-const PARTS = /[^]{1,10000}(?:\n|$)|[^]{1,10000}/gu
+const PARTS = /[^]{1,9999}(?:\n|$)|[^]{1,10000}/gu
 
 export type CodexContextEntry = { value: string; kind: 'untrusted' | 'application'; name?: string }
 

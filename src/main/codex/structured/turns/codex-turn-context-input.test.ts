@@ -17,8 +17,13 @@ import type { CodexTurnHost } from './codex-structured-turn-contract'
 
 const FENCE = '─'.repeat(4)
 
-function mail(id: string, details: string, ownerSourced?: true): AgentJournalMessageItem {
-  const head = `${FENCE} From: worker (worker_done) ${FENCE}\nSubject: `
+function mail(
+  id: string,
+  details: string,
+  ownerSourced?: true,
+  type = 'worker_done'
+): AgentJournalMessageItem {
+  const head = `${FENCE} From: worker (${type}) ${FENCE}\nSubject: `
   const subject: [number, number] = [head.length, head.length + 'Parser fixed'.length]
   const text = `${head}Parser fixed\n${details}`
   const party = { address: 'worker', terminalHandle: 'worker', orcaSessionId: null, paneKey: null }
@@ -134,6 +139,13 @@ it("keeps the rules and the owner's words in the message, whatever goes beside i
   const comment = await sent(codex('0.175.0'), mail('msg_2', 'Please use the new bucket.', true))
   expect(texts(comment)[1]).toContain('Please use the new bucket.')
   expect(mailKeys(comment)).toEqual([])
+
+  const question = await sent(
+    codex('0.175.0'),
+    mail('msg_3', 'Old or new bucket?', undefined, 'question')
+  )
+  expect(texts(question)[1]).toContain('Old or new bucket?')
+  expect(mailKeys(question)).toEqual([])
 })
 
 it('sends mail along again until a turn has read it, so the next set cannot drop it', async () => {
@@ -149,7 +161,7 @@ it('sends mail along again until a turn has read it, so the next set cannot drop
 })
 
 it('splits long mail under the size Codex cuts at, losing nothing', async () => {
-  const details = `${'語'.repeat(25_000)}\nend`
+  const details = `${'😀'.repeat(25_000)}\nend`
   const { additionalContext = {} } = await sent(codex('0.175.0'), mail('msg_1', details))
   const parts = Object.entries(additionalContext).filter(([key]) => key.startsWith('orca_mail'))
   expect(parts.every(([, { value }]) => Buffer.byteLength(value) <= 40_000)).toBe(true)

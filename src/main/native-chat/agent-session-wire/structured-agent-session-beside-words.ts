@@ -28,9 +28,13 @@ function workerMail(sessionId: string, body: AgentJournalMessageItem) {
       return null
     }
     const type = /\((\w+)\) \u2500+\n[^\n]*$/.exec(block.text.slice(0, content.subject[0]))?.[1]
+    // A question stays whole: it is open work.
+    if (!type || type === 'question') {
+      return null
+    }
     const outcome =
       content.payload && /"outcome":"(\w+)"/.exec(block.text.slice(...content.payload))?.[1]
-    const kind = [type ?? 'mail', outcome].filter(Boolean).join(' ')
+    const kind = [type, outcome].filter(Boolean).join(' ')
     lines.push(`${messageId} (${kind}): ${block.text.slice(...content.subject)}`)
   }
   const again = `${chatOrcaCli(sessionId)} orchestration inbox --id <id> --full`

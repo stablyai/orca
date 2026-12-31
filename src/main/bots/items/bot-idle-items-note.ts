@@ -8,9 +8,6 @@ const IDLE_MEMO_MAX = 500
 /** A note for a turn, and what to record once the turn has it. */
 export type BotTurnNote = {
   text: string
-  /** The chat's Needs you items in `text`, and `text` without them. */
-  needsYou?: string
-  rest?: string
   idleKey?: string
   turns?: string
   given: () => void
