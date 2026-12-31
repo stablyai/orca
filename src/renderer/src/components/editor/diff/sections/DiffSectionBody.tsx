@@ -18,6 +18,7 @@ import {
   buildDiffEditorWordWrapOptions,
   syncDiffEditorOriginalWordWrap
 } from '../monaco-view/diff-editor-word-wrap-options'
+import { MONACO_BASE_OPTIONS } from '@/components/editor/monaco/monaco-base-options'
 import { monacoFindOptions } from '../../monaco/monaco-find-options'
 import { useEditorUnicodeHighlightOptions } from '../../monaco/editor-unicode-highlight-options'
 import { installDiffEditorHorizontalWheelScroll } from '../monaco-view/diff-editor-horizontal-wheel-scroll'
@@ -27,6 +28,7 @@ import {
   PLUGIN_SYNTAX_EDITOR_OPTIONS,
   applyModelLanguage
 } from '@/lib/monaco-languages/plugin-syntax-editor-options'
+import { markdownModelLanguage } from '@/lib/monaco-languages/register-markdown'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from '../monaco-view/whole-file-diff-tint'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
@@ -85,7 +87,7 @@ export function DiffSectionBody({
   // Why: @monaco-editor/react calls updateOptions whenever this object's identity changes.
   const editorOptions = useMemo<editor.IDiffEditorConstructionOptions>(
     () => ({
-      dropIntoEditor: { enabled: false },
+      ...MONACO_BASE_OPTIONS,
       // Native EditContext focus scrolls its hidden input into the combined viewport.
       editContext: false,
       readOnly: !isEditable,
@@ -263,7 +265,7 @@ export function DiffSectionBody({
         <DiffEditor
           height="100%"
           className={wholeFileDiffTintClass(section.originalContent, section.modifiedContent)}
-          language={language}
+          language={markdownModelLanguage(language, section.path)}
           original={section.originalContent}
           modified={modified}
           theme={monacoTheme}
