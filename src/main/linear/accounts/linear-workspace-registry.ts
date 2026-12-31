@@ -122,13 +122,15 @@ async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
   workspaceFileCache.invalidate()
 }
 
+const registryOrderKey = (): string => `${getWorkspaceFilePath()}.registry`
+
 /** Saves whether Linear refused the workspace's API key; writes only when that changed. */
 export async function saveApiKeyRefusal(
   workspaceId: string,
   isRefused: () => Promise<boolean>
 ): Promise<void> {
   // Compared in order too: an unwritten earlier verdict would make the file look up to date.
-  await inWorkspaceRegistryOrder(async () => {
+  await inCredentialFileOrder(registryOrderKey(), async () => {
     const apiKeyRefused: true | undefined = (await isRefused()) ? true : undefined
     const file = await getWorkspaceFile()
     const saved = file.workspaces.find((workspace) => workspace.id === workspaceId)
@@ -277,7 +279,5 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
 export function inWorkspaceRegistryOrder<T>(
   run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
 ): Promise<T> {
-  return inCredentialFileOrder(`${getWorkspaceFilePath()}.registry`, () =>
-    run(upsertWorkspaceInOrder)
-  )
+  return inCredentialFileOrder(registryOrderKey(), () => run(upsertWorkspaceInOrder))
 }
