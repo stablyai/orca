@@ -139,14 +139,11 @@ export function buildAutomationRunsHostOptions(
   rows: readonly AutomationListRow[],
   hostKeys: readonly string[],
   selectedHostLabels: Readonly<Record<string, string>>,
-  fallbackLabel: (scope: AutomationRunsScope) => string
+  fallbackLabel: (row: AutomationListRow) => string
 ): { key: string; label: string }[] {
   const options = new Map<string, string>()
   for (const row of rows) {
-    options.set(
-      getAutomationRunsHostKey(row),
-      row.hostLabel || fallbackLabel(getAutomationRunsScope(row))
-    )
+    options.set(getAutomationRunsHostKey(row), row.hostLabel || fallbackLabel(row))
   }
   for (const key of hostKeys) {
     if (!options.has(key)) {

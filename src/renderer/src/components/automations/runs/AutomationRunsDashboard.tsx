@@ -26,6 +26,7 @@ import {
   countAutomationRunOutcomes,
   filterAutomationRunsDashboardEntries,
   getAutomationRunsHostKey,
+  getAutomationRunsScope,
   type AutomationRunsDashboardEntry,
   type AutomationRunsDashboardFailure,
   type AutomationRunsFilter,
@@ -92,12 +93,13 @@ export function AutomationRunsDashboard({
   const deferredQuery = useDeferredValue(query)
   const hostOptions = useMemo(
     () =>
-      buildAutomationRunsHostOptions(rows, hostKeys, selectedHostLabels ?? {}, (scope) =>
-        t(
+      buildAutomationRunsHostOptions(rows, hostKeys, selectedHostLabels ?? {}, (row) => {
+        const scope = getAutomationRunsScope(row)
+        return t(
           `auto.components.automations.AutomationRunsDashboard.${scope}`,
           scope === 'local' ? 'Local' : 'Remote'
         )
-      ),
+      }),
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
     [rows, hostKeys, selectedHostLabels, languageRevision, t]
   )
