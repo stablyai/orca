@@ -27,7 +27,7 @@ import { writeCodexOffStripEffects } from './codex-hook-off-strip'
 
 export type CodexHookPassRequest =
   | { mode: 'install'; runtimeHomePath: string; hashes: CodexHookHashes }
-  | { mode: 'refresh'; runtimeHomePath: string; launch?: boolean }
+  | { mode: 'refresh'; runtimeHomePath: string; launch?: boolean; preserveStatus?: boolean }
   | { mode: 'strip'; runtimeHomePath: string; codexHashes: CodexHookHashes[] }
   | { mode: 'mirror'; runtimeHomePath: string }
 
@@ -114,7 +114,11 @@ function writeEffects(
     case 'install':
       return writeCodexHookInstallEffects(request.runtimeHomePath, request.hashes)
     case 'refresh':
-      return writeCodexRuntimeUserHookRefreshEffects(request.runtimeHomePath, promoted)
+      return writeCodexRuntimeUserHookRefreshEffects(
+        request.runtimeHomePath,
+        promoted,
+        request.preserveStatus
+      )
     case 'strip':
       return writeCodexOffStripEffects(request.runtimeHomePath, request.codexHashes)
     case 'mirror':

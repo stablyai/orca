@@ -1,3 +1,4 @@
+import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import {
   installWslRelayGuestFromHome,
@@ -10,7 +11,6 @@ import {
   isWslHookRelayAllowed,
   FAILURE_COOLDOWN_BASE_MS,
   NO_NODE_COOLDOWN_MS,
-  REINSTALL_ONE_SHOT_DELAY_MS,
   RUNNING_TEARDOWN_COOLDOWN_MS,
   STABLE_UPTIME_MS,
   type WslHookRelayManagerDeps
@@ -23,10 +23,7 @@ import type { MultiplexerTransport } from '../../ssh/protocol/ssh-multiplexer-tr
 import { AGENT_HOOK_REQUEST_REPLAY_METHOD } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { sanitizeWslHookInstanceKey } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import { errorMessage } from '#shared/errors/error-message'
-import {
-  recordManagedWslCodexHome,
-  wslRuntimeHomePathsEqual
-} from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
+import { recordManagedWslCodexHome } from '../../codex/configuration/homes/managed-wsl-codex-home-registry'
 import {
   createWslRelayRecoveryForManager,
   markWslRelayFailed,
@@ -63,7 +60,7 @@ export class WslHookRelayManager {
   async ensureForDistro(
     distro: string | null,
     codexHomePath?: string | null,
-    launchKind?: 'pi' | 'omp'
+    launchKind?: AgentHookWriteTarget
   ): Promise<void> {
     if (this.disposed || !isWslHookRelayAllowed(this.deps)) {
       return
@@ -130,7 +127,7 @@ export class WslHookRelayManager {
   private async ensureInternal(
     requestedDistro: string | null,
     requestedCodexHomePath?: string,
-    launchKind?: 'pi' | 'omp'
+    launchKind?: AgentHookWriteTarget
   ): Promise<void> {
     const distro = requestedDistro ?? (await this.resolveDefaultDistro())
     if (!distro || this.disposed) {
@@ -150,20 +147,15 @@ export class WslHookRelayManager {
     }
     this.idle.restoreParked(distro)
     const existing = this.states.get(key)
-    if (requestedCodexHomePath) {
+    if (launchKind === 'codex' && requestedCodexHomePath) {
       recordManagedWslCodexHome(distro, requestedCodexHomePath)
     }
     if (existing) {
-      if (launchKind && !existing.launchKinds.has(launchKind)) {
-        existing.launchKinds.add(launchKind)
-        existing.lastInstallAt = 0
+      if (launchKind) {
+        existing.pendingInstalls.set(launchKind, requestedCodexHomePath)
       }
-      if (
-        requestedCodexHomePath &&
-        !wslRuntimeHomePathsEqual(existing.codexHomePath, requestedCodexHomePath)
-      ) {
+      if (launchKind === 'codex') {
         existing.codexHomePath = requestedCodexHomePath
-        existing.lastInstallAt = 0
       }
       if (existing.phase === 'running') {
         await maybeRerunWslRelayGuestInstall(this.deps, existing, (o) => this.reportHook(distro, o))
@@ -171,6 +163,11 @@ export class WslHookRelayManager {
       }
       if (existing.phase !== 'failed' || Date.now() < existing.cooldownUntil) {
         await existing.startup
+        if (existing.pendingInstalls.size) {
+          await maybeRerunWslRelayGuestInstall(this.deps, existing, (o) =>
+            this.reportHook(distro, o)
+          )
+        }
         return
       }
     }
@@ -203,7 +200,7 @@ export class WslHookRelayManager {
       opencode2OverlayDir: existing?.opencode2OverlayDir,
       piAgentDir: existing?.piAgentDir,
       ompStatusExtension: existing?.ompStatusExtension,
-      launchKinds: new Set(existing?.launchKinds ?? (launchKind ? [launchKind] : [])),
+      pendingInstalls: new Map(launchKind ? [[launchKind, requestedCodexHomePath]] : []),
       codexHomePath: requestedCodexHomePath ?? stopped?.codexHomePath ?? existing?.codexHomePath,
       cooldownUntil: 0
     }
@@ -292,9 +289,6 @@ export class WslHookRelayManager {
     state.phase = 'running'
     state.connectedAt = Date.now()
     this.idle.update(state)
-    this.recovery.scheduleOneShotReinstall(state, REINSTALL_ONE_SHOT_DELAY_MS, () => {
-      void maybeRerunWslRelayGuestInstall(this.deps, state, report)
-    })
     void mux.request(AGENT_HOOK_REQUEST_REPLAY_METHOD).catch(() => {})
   }
   private reportHook(d: string, o?: WslHookInstallProps | WslHookInstallProps['reason']): void {

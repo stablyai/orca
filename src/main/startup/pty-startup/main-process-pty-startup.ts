@@ -171,38 +171,11 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
       options.onCommitted?.()
     }
     // Retained shells keep their launch-time Codex home despite routing changes.
-    const { hasRetainedManagedHostPane, hasAnyRetainedCodexPane } =
-      await inspectRecordedRetainedCodexPanes()
+    const { hasAnyRetainedCodexPane } = await inspectRecordedRetainedCodexPanes()
     if (state.core.codexRuntimeHome && hasAnyRetainedCodexPane) {
       const livePtyIds = await listLiveDaemonPtyIds()
       if (livePtyIds) {
         reconcileCodexPaneAccountsWithLivePtys(livePtyIds)
-        const settings = state.store?.getSettings()
-        // #16441: retained homes may each need an app-server grant; awaiting N sessions delays first paint, while shells cannot invoke Codex before provider readiness.
-        if (hasRetainedManagedHostPane) {
-          const runtimeHomePaths =
-            state.core.codexRuntimeHome.getRetainedHostCodexHookHomePaths(livePtyIds)
-          const birthProof = pendingAgentHookBirthProof()
-          const imports = Promise.all([
-            import('../../codex/hooks/installation/retained-codex-hook-state'),
-            import('../../codex/hooks/installation/hook-service')
-          ])
-          const ready = birthProof
-            ? Promise.all([imports, birthProof]).then(([mods]) => mods)
-            : imports
-          void ready
-            .then(([{ reconcileRetainedCodexHookHomes }, { codexHookService }]) =>
-              reconcileRetainedCodexHookHomes({
-                hookService: codexHookService,
-                settings: birthProof ? state.store?.getSettings() : settings,
-                getSettings: () => state.store?.getSettings(),
-                runtimeHomePaths
-              })
-            )
-            .catch((error) =>
-              console.warn('[codex-hook-service] retained Codex home reconcile failed:', error)
-            )
-        }
       }
     }
     // Retained shells may invoke Codex as soon as the startup gate opens.

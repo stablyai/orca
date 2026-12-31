@@ -194,6 +194,18 @@ export class ClaudeWslProfileRouter {
     })
   }
 
+  async prepareTerminalHooks(distro: string, home: string): Promise<void> {
+    const profile = this.selectedProfile(home, distro)
+    if (!profile) {
+      return
+    }
+    // A refresh started by auth preflight may have copied settings before the relay installed hooks.
+    await this.setups.get(profile.accountId)?.catch(() => {})
+    if (this.selectedProfile(home, distro)?.accountId === profile.accountId) {
+      await this.setUp(distro, home, profile.accountId, requireRunningNow(distro))
+    }
+  }
+
   /** Wait for initial setup; later refreshes run in the background. A push never starts the distro. */
   async prepareLaunch(
     distro: string,

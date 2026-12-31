@@ -11,17 +11,13 @@ import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import { nativeChatPreferenceFor } from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getPtyIdForPaneKey, reattachedPtys } from '../../pty/pane/key-state'
 import { windowHearsPty } from '../../runtime/client/events/window-relay-guard'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
 import { isHookStartupQuitting } from './agent-hook-birth-proof'
 
-type NoticeSettings = NonNullable<AgentStatusHooksSettings> &
-  Partial<
-    Pick<GlobalSettings, 'agentHookAdmission' | 'agentDefaultSurface' | 'nativeChatProviders'>
-  >
+type NoticeSettings = NonNullable<AgentStatusHooksSettings>
 
 export type FirstCliLaunchStore = {
   getSettings: () => NoticeSettings
@@ -30,7 +26,10 @@ export type FirstCliLaunchStore = {
     options: {
       notifyListeners: true
       shouldUpdate: (current: NoticeSettings) => boolean
-      deriveUpdates: (current: NoticeSettings) => { agentHookAdmission: AgentHookAdmission }
+      deriveUpdates: (current: NoticeSettings) => {
+        agentHookAdmission: AgentHookAdmission
+        agentStatusHooksEnabled?: boolean
+      }
     }
   ) => Promise<unknown>
   isWritesFrozen?: () => boolean
@@ -44,8 +43,7 @@ let desktop:
       sendToPty: (ptyId: string, notice: AgentHookNotice) => unknown
     }
   | undefined
-let settling = false
-let globalEdits = 0
+const settling = new Set<AgentHookWriteTarget>()
 // A rejected save waits before the next hook may retry it, so a failing disk is not hit per event.
 const FIRST_RETRY_MS = 1000
 const MAX_RETRY_MS = 5 * 60_000
@@ -57,25 +55,69 @@ export function bindFirstCliLaunch(deps: NonNullable<typeof desktop>): void {
   desktop = deps
 }
 
-const isAwaitingLaunch = (settings: AgentStatusHooksSettings): boolean =>
-  settings ? readAgentHookAdmission(settings)?.phase === 'awaiting_launch' : false
+// Chat onboarding is an automatic hold. An explicit off never opens on launch.
+function canLiftChatHookHold(settings: AgentStatusHooksSettings, agent: TuiAgent): boolean {
+  const admission = settings?.agentHookAdmission
+  return (
+    admission?.version === 3 &&
+    admission.phase !== 'waiting' &&
+    admission.autoOff === true &&
+    isAgentStatusHooksEnabledForAgent({ ...settings, agentStatusHooksEnabled: true }, agent)
+  )
+}
 
-/** Writes only the phase, against the record as the write lands; true only for the committed winner. */
-async function settleAwaitingLaunch(
+export async function prepareLocalHookChoice(agent: TuiAgent): Promise<void> {
+  const store = desktop?.store
+  if (!store || !canLiftChatHookHold(store.getSettings(), agent)) {
+    return
+  }
+  await store
+    .updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        shouldUpdate: (current) =>
+          canLiftChatHookHold(current, agent) && !isHookStartupQuitting(store),
+        deriveUpdates: (current) => ({
+          agentStatusHooksEnabled: true,
+          agentHookAdmission: {
+            ...readAgentHookAdmission(current)!,
+            autoOff: undefined,
+            phase: 'awaiting_launch'
+          }
+        })
+      }
+    )
+    .catch((error: unknown) => console.warn('[agent-hooks] could not save terminal choice:', error))
+}
+
+function awaitingAgent(settings: NoticeSettings, agent: AgentHookWriteTarget): boolean {
+  return (
+    !readAgentHookAdmission(settings)?.notifiedHookIds?.includes(agent) &&
+    isAgentStatusHooksEnabledForAgent(settings, agent)
+  )
+}
+
+async function claimNotice(
   store: FirstCliLaunchStore,
-  accept: (current: NoticeSettings) => boolean = () => true
+  agent: AgentHookWriteTarget
 ): Promise<boolean> {
   let won = false
   await store.updateSettingsAndFlush(
     {},
     {
-      // Listeners re-read the phase, so the hook server drops its listener once this commits.
       notifyListeners: true,
-      shouldUpdate: (current) =>
-        isAwaitingLaunch(current) && accept(current) && !isHookStartupQuitting(store),
+      shouldUpdate: (current) => awaitingAgent(current, agent) && !isHookStartupQuitting(store),
       deriveUpdates: (current) => {
+        const record = readAgentHookAdmission(current)
         won = true
-        return { agentHookAdmission: { ...readAgentHookAdmission(current)!, phase: 'settled' } }
+        return {
+          agentHookAdmission: {
+            ...(record ?? ({ version: 3, origin: 'notice' } as const)),
+            phase: 'settled',
+            notifiedHookIds: [...(record?.notifiedHookIds ?? []), agent]
+          }
+        }
       }
     }
   )
@@ -85,10 +127,11 @@ async function settleAwaitingLaunch(
 /** An admitted live hook from a local terminal pane; remote, WSL guest and chat panes have no local PTY here. */
 function noteFirstLocalCliHook(paneKey: string, agent?: AgentHookWriteTarget): void {
   const bound = desktop
+  if (!bound || !agent || settling.has(agent) || !awaitingAgent(bound.store.getSettings(), agent)) {
+    return
+  }
   const ptyId = getPtyIdForPaneKey(paneKey)
   if (
-    !bound ||
-    settling ||
     performance.now() < retryAt ||
     !ptyId ||
     reattachedPtys.has(ptyId) ||
@@ -97,8 +140,8 @@ function noteFirstLocalCliHook(paneKey: string, agent?: AgentHookWriteTarget): v
   ) {
     return
   }
-  settling = true
-  void settleAwaitingLaunch(bound.store)
+  settling.add(agent)
+  void claimNotice(bound.store, agent)
     .then(
       (won) => {
         retryDelayMs = 0
@@ -107,7 +150,7 @@ function noteFirstLocalCliHook(paneKey: string, agent?: AgentHookWriteTarget): v
           bound.sendToPty(ptyId, {
             kind: 'on',
             source: 'first_launch',
-            ...(agent ? { agent } : {})
+            agent
           })
         )
       },
@@ -119,77 +162,40 @@ function noteFirstLocalCliHook(paneKey: string, agent?: AgentHookWriteTarget): v
     )
     .catch((error: unknown) => console.warn('[agent-hooks] CLI hooks notice failed:', error))
     .finally(() => {
-      settling = false
+      settling.delete(agent)
     })
 }
 
-/** The hook server's per-event listener: set only while the profile awaits its first CLI hook. */
 export function firstLocalCliHookListener(
   settings: AgentStatusHooksSettings
 ): ((paneKey: string, agent?: AgentHookWriteTarget) => void) | undefined {
-  return isAwaitingLaunch(settings) ? noteFirstLocalCliHook : undefined
+  if (!isAgentStatusHooksEnabled(settings)) {
+    return undefined
+  }
+  const notified = readAgentHookAdmission(settings)?.notifiedHookIds
+  return (paneKey, agent) => {
+    if (agent && !notified?.includes(agent)) {
+      noteFirstLocalCliHook(paneKey, agent)
+    }
+  }
 }
 
-/** Call when a desktop Settings edit that installed or removed hooks commits; the returned step takes its result. */
 export function noteAgentHookSettingsEdit(
   store: FirstCliLaunchStore,
   before: NoticeSettings,
-  after: NoticeSettings,
-  explicitlyEnabledHooks = false
-): (statuses: readonly AgentHookInstallStatus[], send: Send) => Promise<boolean> {
-  const toCli = before.agentDefaultSurface === 'chat' && after.agentDefaultSurface !== 'chat'
-  const on = isAgentStatusHooksEnabled(after)
-  const master = on !== isAgentStatusHooksEnabled(before) && (explicitlyEnabledHooks || !on)
-  // A later surface or hooks edit supersedes this one, so an older result never looks current.
-  const edit =
-    before.agentDefaultSurface !== after.agentDefaultSurface || master ? ++globalEdits : 0
-  const claimsFirstLaunch = isAwaitingLaunch(after)
-  const prior = before.agentHookAdmission
-  const firstSwitch = prior?.version === 3 && prior.phase === 'settled' && prior.autoOff
-  return async (statuses, send) => {
-    const current = store.getSettings()
-    const edited = statuses.filter(
-      ({ agent, state }) =>
-        state !== 'skipped' &&
-        (master ||
-          (nativeChatPreferenceFor(before, agent) && !nativeChatPreferenceFor(current, agent)))
-    )
-    if (edited.length) {
-      const wanted = { enabled: on || !master, origin: master ? 'master' : 'surface' } as const
-      const agents = edited.map(({ agent }) => agent)
-      send({
-        kind: 'settled',
-        agents,
-        failed: failedAgentHooks(current, edited, wanted),
-        ...wanted
-      })
+  after: NoticeSettings
+): (statuses: readonly AgentHookInstallStatus[], send: Send) => void {
+  const masterOff = isAgentStatusHooksEnabled(before) && !isAgentStatusHooksEnabled(after)
+  return (statuses, send) => {
+    if (!masterOff || !statuses.length) {
+      return
     }
-    const targeted = statuses.filter(
-      (status) =>
-        status.state !== 'skipped' ||
-        (status.skipReason !== 'cli_not_found' && status.skipReason !== 'agent_disabled')
-    )
-    const stillCli = (settings: NoticeSettings): boolean =>
-      edit === globalEdits &&
-      settings.agentDefaultSurface !== 'chat' &&
-      settings.agentStatusHooksEnabled !== false &&
-      targeted.every(({ agent }) => isAgentStatusHooksEnabledForAgent(settings, agent))
-    if (
-      !toCli ||
-      (!claimsFirstLaunch && !firstSwitch) ||
-      targeted.length === 0 ||
-      targeted.some((status) => status.state !== 'installed') ||
-      !stillCli(store.getSettings()) ||
-      // This edit kept the first-launch claim, so it shows the notice only if it settles it.
-      (claimsFirstLaunch &&
-        !(await settleAwaitingLaunch(store, stillCli).catch((error: unknown) => {
-          console.warn('[agent-hooks] CLI hooks notice failed:', error)
-          return false
-        })))
-    ) {
-      return false
-    }
-    send({ kind: 'on', source: 'switched_to_terminal' })
-    return true
+    const wanted = { enabled: false, origin: 'master' } as const
+    send({
+      kind: 'settled',
+      agents: statuses.map(({ agent }) => agent),
+      failed: failedAgentHooks(store.getSettings(), statuses, wanted),
+      ...wanted
+    })
   }
 }

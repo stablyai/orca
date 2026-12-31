@@ -67,7 +67,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
   while (dirsToClean.length > 0) {
-    await rm(dirsToClean.pop()!, { recursive: true, force: true })
+    await rm(dirsToClean.pop()!, { recursive: true, force: true, maxRetries: 3 })
   }
 })
 

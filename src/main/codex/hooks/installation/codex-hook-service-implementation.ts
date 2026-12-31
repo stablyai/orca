@@ -17,6 +17,7 @@ import { getManagedScript } from '../definitions/codex-hook-script'
 import { readCurrentCodexHookStatus } from '../reconciliation/codex-hook-status'
 import { readEveryKnownCodexHookHashes } from '../../trust/hooks/codex-hook-hash-lookup'
 import {
+  prepareManagedCodexPostProgram,
   reconcileCodexHooks,
   resolveCodexHookAccountHomes
 } from '../reconciliation/codex-hook-reconcile'
@@ -173,10 +174,17 @@ export class CodexHookService {
     isHooksEnabled: () => boolean,
     launchesCodex: boolean,
     configPreparation?: CodexLaunchConfigPreparation,
-    configOnly = false
+    mirrorOnly: boolean | 'user-hooks' = false
   ): Promise<AgentHookInstallStatus> {
-    if (configOnly) {
-      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation)
+    if (mirrorOnly) {
+      // Guest hooks belong to the guest. Never mirror host commands into WSL.
+      const userHome =
+        mirrorOnly === 'user-hooks' &&
+        runtimeHomePath &&
+        !isCodexWslRuntimeHome(runtimeHomePath, target)
+          ? runtimeHomePath
+          : undefined
+      return this.localLaunchPreparation.mirrorConfigForLaunchPrep(configPreparation, userHome)
     }
     if (isHooksEnabled()) {
       // Install hooks into the managed account's launch home, where its Codex reads trust.
@@ -250,18 +258,27 @@ export class CodexHookService {
   }
 
   // Reuse only a complete pass whose actual observations and fresh inputs still agree.
-  installForLaunchPrep(
+  async installForLaunchPrep(
     runtimeHomePath: string | undefined,
     launchesCodex: boolean,
     isHooksEnabled: () => boolean,
     configPreparation?: CodexLaunchConfigPreparation
   ): Promise<AgentHookInstallStatus> {
-    return this.localLaunchPreparation.installForLaunchPrep(
+    const status = await this.localLaunchPreparation.installForLaunchPrep(
       runtimeHomePath ?? getOrcaManagedCodexHomePath(),
       launchesCodex,
       isHooksEnabled,
       configPreparation
     )
+    if (
+      process.platform === 'win32' &&
+      launchesCodex &&
+      status.state === 'installed' &&
+      isHooksEnabled()
+    ) {
+      prepareManagedCodexPostProgram(isHooksEnabled)
+    }
+    return status
   }
   isConfigPreparationCurrent(runtimeHomePath: string): Promise<boolean> {
     return this.localLaunchPreparation.isConfigPreparationCurrent(runtimeHomePath)

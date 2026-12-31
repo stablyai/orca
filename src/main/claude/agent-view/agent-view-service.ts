@@ -56,6 +56,7 @@ export class ClaudeAgentViewService {
   private key?: string
   private generation = 0
   private enabled = false
+  private deferredUntilLaunch = false
   private writesConfig = false
   private pluginRoot?: string
   private readonly configs = new Set<string>()
@@ -72,10 +73,15 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
-  reconcile(settings: NavigationSettings): Promise<void> {
+  reconcile(settings: NavigationSettings, launching = false): Promise<void> {
     const admission = settings.agentHookAdmission
     const navigation = settings.claudeSubagentNavigationEnabled !== false
     const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (enabled && !launching && !this.enabled) {
+      // An opt-out before the next launch must still remove shortcuts from prior sessions.
+      this.deferredUntilLaunch = true
+      return this.tail
+    }
     if (
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&
@@ -83,11 +89,13 @@ export class ClaudeAgentViewService {
         (admission.phase === 'waiting' ||
           (!enabled &&
             !this.enabled &&
+            !this.deferredUntilLaunch &&
             !settings.disabledTuiAgents?.includes('claude') &&
             (admission.autoOff || settings.agentStatusHooksEnabled !== false))))
     ) {
       return this.tail
     }
+    this.deferredUntilLaunch = false
     const customConfig = settings.agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR
     const key = JSON.stringify([enabled, customConfig])
     if (key === this.key) {

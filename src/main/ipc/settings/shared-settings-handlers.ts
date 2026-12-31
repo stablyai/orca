@@ -162,8 +162,7 @@ export async function deliverAgentHookSettingsEditNotice(
   }
   const { noteAgentHookSettingsEdit } =
     await import('../../agent-hooks/installation/first-cli-launch-hook-notice')
-  const turnedOn = edit.sanitizedArgs.agentStatusHooksEnabled === true
-  const finish = noteAgentHookSettingsEdit(store, edit.before, edit.result, turnedOn)
+  const finish = noteAgentHookSettingsEdit(store, edit.before, edit.result)
   void edit.hookResult.then((statuses) =>
     finish(statuses, (next) => {
       if (!sender.isDestroyed()) {

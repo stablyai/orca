@@ -13596,7 +13596,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "智能体状态钩子",
-          "a68a642835": "显示智能体正在工作、等待或已完成的状态。关闭后会移除 Orca 的钩子。"
+          "a68a642835": "打开某个智能体的终端时，Orca 会为该智能体设置钩子。关闭此选项会移除 Orca 的钩子。"
         },
         "agent-workspace-trust-copy": {
           "title": "启动智能体时自动信任文件夹",
@@ -37579,8 +37579,8 @@
     "failedNotFound": "Orca 在这台电脑上找不到 {{agent}}。",
     "failedVersion": "此 {{agent}} 版本不支持实时状态。",
     "failedSave": "Orca 无法保存你的设置。",
-    "noticeTitle": "智能体实时状态已开启",
-    "noticeBody": "Orca 已设置 CLI 钩子，让你可以查看智能体何时正在工作、等待你的输入或已完成。",
+    "noticeTitle": "已为 {{agent}} 开启实时状态",
+    "noticeBody": "Orca 已设置 CLI 钩子，方便你查看 {{agent}} 正在工作、等待输入还是已完成。",
     "noticeSettingsLink": "设置 › 智能体",
     "turnOff": "关闭",
     "gotIt": "知道了"

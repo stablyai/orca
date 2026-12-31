@@ -51,10 +51,6 @@ export const NO_NODE_COOLDOWN_MS = 10 * 60_000
 export const RUNNING_TEARDOWN_COOLDOWN_MS = 10_000
 // Only stable uptime resets failures; rapid connect/crash loops must keep escalating cooldown.
 export const STABLE_UPTIME_MS = 2 * 60_000
-// Retry idempotent installs after launch creates configs; the one-shot covers single-spawn sessions.
-export const REINSTALL_MIN_INTERVAL_MS = 30_000
-export const REINSTALL_ONE_SHOT_DELAY_MS = 60_000
-
 export type WslHookRelayManagerDeps = {
   platform: () => NodeJS.Platform
   remoteHooksEnabled: () => boolean

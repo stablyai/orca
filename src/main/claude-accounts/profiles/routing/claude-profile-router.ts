@@ -288,8 +288,11 @@ export class ClaudeProfileRouter {
     })
   }
 
-  resumeDeferredHooks(): void {
-    this.setup.resumeDeferredHooks()
+  async prepareTerminalHooks(): Promise<void> {
+    const profile = this.selectedProfile()
+    if (profile) {
+      await this.setup.prepareTerminalHooks(profile, this.args.refreshWaitMs)
+    }
   }
 
   launchEnv(): ClaudeEnvPatch {

@@ -13633,7 +13633,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent 状態フック",
-          "a68a642835": "Agent の作業中、待機中、完了を表示します。オフにすると Orca のフックを削除します。"
+          "a68a642835": "Orca はターミナルで起動した CLI のフックだけを設定します。オフにすると Orca のフックが削除されます。"
         },
         "agent-workspace-trust-copy": {
           "title": "Agent 用にフォルダーを自動で信頼",
@@ -37552,8 +37552,8 @@
     "failedNotFound": "このコンピューターで {{agent}} が見つかりませんでした。",
     "failedVersion": "このバージョンの {{agent}} はライブステータスに対応していません。",
     "failedSave": "Orca は設定を保存できませんでした。",
-    "noticeTitle": "Agent のライブステータスはオンです",
-    "noticeBody": "Agent が作業中か、入力待ちか、完了したかを確認できるように、Orca が CLI フックを設定しました。",
+    "noticeTitle": "{{agent}} のライブステータスがオンになりました",
+    "noticeBody": "Orca が CLI フックを設定しました。{{agent}} が作業中か、入力待ちか、完了したかを確認できます。",
     "noticeSettingsLink": "設定 › Agent",
     "turnOff": "オフにする",
     "gotIt": "了解"

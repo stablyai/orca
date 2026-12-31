@@ -14957,7 +14957,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "代理程式狀態掛鉤",
-          "a68a642835": "顯示代理程式工作中、等待中與完成的狀態。關閉後會移除 Orca 的掛鉤。"
+          "a68a642835": "開啟某個代理程式的終端機時，Orca 會為該代理程式設定掛鉤。關閉此選項會移除 Orca 的掛鉤。"
         },
         "agent-workspace-trust-copy": {
           "title": "啟動代理程式時自動信任資料夾",
@@ -37579,8 +37579,8 @@
     "failedNotFound": "Orca 在這台電腦上找不到 {{agent}}。",
     "failedVersion": "此版本的 {{agent}} 不支援即時狀態。",
     "failedSave": "Orca 無法儲存你的設定。",
-    "noticeTitle": "代理程式即時狀態已開啟",
-    "noticeBody": "Orca 已設定 CLI 掛鉤，讓你查看代理程式何時正在工作、等待你的輸入或已完成。",
+    "noticeTitle": "已為 {{agent}} 開啟即時狀態",
+    "noticeBody": "Orca 已設定 CLI 掛鉤，方便你查看 {{agent}} 正在工作、等待輸入或已完成。",
     "noticeSettingsLink": "設定 › 代理程式",
     "turnOff": "關閉",
     "gotIt": "知道了"

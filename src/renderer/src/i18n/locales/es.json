@@ -13826,7 +13826,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de estado del agente",
-          "a68a642835": "Muestra cuándo los agentes trabajan, esperan o terminan. Desactivarlo elimina los hooks de Orca."
+          "a68a642835": "Orca configura los hooks de cada agente cuando abres su terminal. Al desactivar esta opción, se eliminan los hooks de Orca."
         },
         "agent-workspace-trust-copy": {
           "title": "Confiar automáticamente en carpetas para los agentes",
@@ -38259,8 +38259,8 @@
     "failedNotFound": "Orca no pudo encontrar {{agent}} en este equipo.",
     "failedVersion": "Esta versión de {{agent}} no es compatible con el estado en vivo.",
     "failedSave": "Orca no pudo guardar tu configuración.",
-    "noticeTitle": "El estado en vivo de los agentes está activado",
-    "noticeBody": "Orca configuró hooks de CLI para que puedas ver cuándo los agentes están trabajando, esperando tu respuesta o han terminado.",
+    "noticeTitle": "Estado en vivo activado para {{agent}}",
+    "noticeBody": "Orca configuró hooks de CLI para que veas cuándo {{agent}} está trabajando, espera tu respuesta o ha terminado.",
     "noticeSettingsLink": "Ajustes › Agentes",
     "turnOff": "Desactivar",
     "gotIt": "Entendido"

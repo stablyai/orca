@@ -14634,7 +14634,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de statut des agents",
-          "a68a642835": "Affichez quand les agents travaillent, attendent ou ont terminé. Désactiver cette option supprime les hooks d’Orca."
+          "a68a642835": "Orca configure les hooks de chaque agent à l’ouverture de son terminal. Désactiver cette option supprime les hooks d’Orca."
         },
         "agent-workspace-trust-copy": {
           "title": "Faire automatiquement confiance aux dossiers pour les agents",
@@ -38259,8 +38259,8 @@
     "failedNotFound": "Orca n’a pas trouvé {{agent}} sur cet ordinateur.",
     "failedVersion": "Cette version de {{agent}} ne prend pas en charge le statut en direct.",
     "failedSave": "Orca n’a pas pu enregistrer vos paramètres.",
-    "noticeTitle": "Le statut en direct des agents est activé",
-    "noticeBody": "Orca a configuré des hooks CLI pour que vous puissiez voir quand les agents travaillent, attendent votre réponse ou ont terminé.",
+    "noticeTitle": "Statut en direct activé pour {{agent}}",
+    "noticeBody": "Orca a configuré des hooks CLI pour que vous sachiez quand {{agent}} travaille, attend votre réponse ou a terminé.",
     "noticeSettingsLink": "Paramètres › Agents",
     "turnOff": "Désactiver",
     "gotIt": "Compris"

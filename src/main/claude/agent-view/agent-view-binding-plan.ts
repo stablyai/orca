@@ -7,7 +7,10 @@ import {
 } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
+export function withClaudeAgentViewShortcut(
+  config: HooksConfig,
+  existingChord?: string
+): HooksConfig | null {
   const bindings = config.bindings ?? []
   if (
     !Array.isArray(bindings) ||
@@ -26,6 +29,7 @@ function withClaudeAgentViewShortcut(config: HooksConfig): HooksConfig | null {
   }
   const shortcut = CLAUDE_AGENT_VIEW_SHORTCUTS.find(
     ({ chord }) =>
+      (existingChord === undefined || existingChord === chord) &&
       ![...occupied].some(
         (key) =>
           key === normalizeClaudeAgentViewChord(chord) ||

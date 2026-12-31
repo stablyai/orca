@@ -2,16 +2,16 @@ import {
   WSL_HOOK_FS_METHODS,
   wslHookRelayEndpointFilePath
 } from '../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
 import type { WslRelayDistroState } from './wsl-hook-relay-state'
 import type { ManagedHookDetectionSettings } from '../installation/managed-hook-detection-commands'
 import type { installRemoteManagedAgentHooks } from '../installation/remote-managed-hook-installers'
 import { requestGuestOpenCodeOverlayDir } from './wsl-guest-plugin-install'
 import { installWslGuestHooks } from './wsl-hook-fs-adapter'
-import { REINSTALL_MIN_INTERVAL_MS, type WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
+import type { WslHookRelayManagerDeps } from './wsl-hook-relay-deps'
 import { wslHookRelayStateKey } from './wsl-hook-relay-state-key'
 import type { SshChannelMultiplexer } from '../../ssh/protocol/ssh-channel-multiplexer'
-import { openCodePluginSettingsKey } from '../installation/opencode-plugin-settings'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { isManagedAgentHookTarget } from '#shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { PluginSources } from '../../../wsl-guest/plugins/installation/plugin-sources'
 import type { WslHookInstallProps } from '../../../shared/telemetry/schemas/telemetry-wsl-hook-install-schema'
 
@@ -23,157 +23,88 @@ type GuestInstallDeps = {
   warn: (message: string) => void
 }
 
-type GuestInstallState = {
-  distro: string
-  mux?: SshChannelMultiplexer
-  guestHome?: string
-  codexHomePath?: string
-  claudeAgentViewDir?: string
-  claudeConfigDir?: string
-  opencodeOverlayDir?: string
-  opencode2OverlayDir?: string
-  piAgentDir?: string
-  ompStatusExtension?: string
-  lastInstallAt?: number
-  lastOpenCodeSettings?: string
-  // Failed attempts throttle retries without claiming the guest accepted those settings.
-  lastAttemptOpenCodeSettings?: string
-  lastInstallMux?: SshChannelMultiplexer
-  launchKinds?: Set<'pi' | 'omp'>
-  installation?: Promise<void>
-}
-
-function* requestedKinds(state: GuestInstallState): Generator<'pi' | 'omp' | undefined> {
-  if (!state.launchKinds?.size) {
-    yield undefined
-  }
-  if (state.launchKinds) {
-    yield* state.launchKinds
-  }
-}
-
-export async function runWslRelayGuestInstall(
+async function installPending(
   deps: GuestInstallDeps,
-  state: GuestInstallState,
+  state: WslRelayDistroState,
   mux: SshChannelMultiplexer,
   guestHome: string,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<void> {
-  if (state.installation) {
-    return state.installation
-  }
-  // Publish ownership before an installer can re-enter the ensure path.
-  const installation = Promise.resolve().then(() =>
-    installGuestHooksAndPlugins(deps, state, mux, guestHome, onOutcome)
-  )
-  state.installation = installation
-  try {
-    await installation
-  } finally {
-    if (state.installation === installation) {
-      state.installation = undefined
-    }
-  }
-}
-
-async function installGuestHooksAndPlugins(
-  deps: GuestInstallDeps,
-  state: GuestInstallState,
-  mux: SshChannelMultiplexer,
-  guestHome: string,
-  onOutcome?: (outcome: WslHookInstallProps) => void
-): Promise<void> {
-  if (state.mux !== mux || mux.isDisposed()) {
-    return
-  }
-  if (state.lastInstallMux !== mux) {
-    state.lastOpenCodeSettings = undefined
-  }
-  state.lastInstallMux = mux
-  state.lastInstallAt = Date.now()
-  state.lastAttemptOpenCodeSettings = openCodePluginSettingsKey(deps.managedHookSettings())
-  await installWslGuestHooks({
-    mux,
-    guestHome,
-    codexHomePath: state.codexHomePath ?? null,
-    distro: state.distro,
-    installHooks: deps.installHooks,
-    installCodex: deps.installCodex,
-    settings: deps.managedHookSettings(),
-    warn: deps.warn,
-    onOutcome
-  })
-  // Record plugin overlays for PTY environments only while this relay still owns the state.
-  const kinds = requestedKinds(state)
-  for (const kind of kinds) {
+  // A relay can outlive many panes. Consume each request once, never on reconnect.
+  for (const [agent, home] of state.pendingInstalls) {
+    state.pendingInstalls.delete(agent)
     if (state.mux !== mux || mux.isDisposed()) {
       return
     }
-    const currentSettings = deps.managedHookSettings()
-    const settings = currentSettings && {
-      ...currentSettings,
-      disabledTuiAgents: currentSettings.disabledTuiAgents?.slice()
+    const settings = deps.managedHookSettings()
+    if (!isAgentStatusHooksEnabledForAgent(settings, agent)) {
+      continue
     }
-    const settingsKey = openCodePluginSettingsKey(settings)
-    state.lastAttemptOpenCodeSettings = settingsKey
-    const overlay = await requestGuestOpenCodeOverlayDir(
-      mux,
-      { ...deps, managedHookSettings: () => settings },
-      state.distro,
-      kind
-    )
-    if (state.mux !== mux || mux.isDisposed()) {
-      return
+    if (isManagedAgentHookTarget(agent)) {
+      await installWslGuestHooks({
+        mux,
+        guestHome,
+        codexHomePath: home ?? null,
+        distro: state.distro,
+        installHooks: deps.installHooks,
+        installCodex: deps.installCodex,
+        settings,
+        warn: deps.warn,
+        onOutcome,
+        requestedAgent: agent,
+        stillEnabled: () =>
+          state.mux === mux && isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+      })
     }
-    if (overlay.kind !== 'unavailable') {
-      state.lastOpenCodeSettings = settingsKey
-      state.claudeAgentViewDir = overlay.kind === 'dir' ? overlay.claudeDir : undefined
-      state.claudeConfigDir = overlay.kind === 'dir' ? overlay.claudeConfig : undefined
-      state.opencodeOverlayDir = overlay.kind === 'dir' ? overlay.dir : undefined
-      state.opencode2OverlayDir = overlay.kind === 'dir' ? overlay.dir2 : undefined
-      if (kind === 'pi') {
-        state.piAgentDir = overlay.kind === 'dir' ? overlay.piDir : undefined
-      } else if (kind === 'omp') {
-        state.ompStatusExtension = overlay.kind === 'dir' ? overlay.ompDir : undefined
-      }
+    if (
+      !['opencode', 'opencode2', 'claude', 'pi', 'omp'].includes(agent) ||
+      state.mux !== mux ||
+      !isAgentStatusHooksEnabledForAgent(deps.managedHookSettings(), agent)
+    ) {
+      continue
+    }
+    const overlay = await requestGuestOpenCodeOverlayDir(mux, deps, state.distro, agent)
+    if (state.mux !== mux || overlay.kind !== 'dir') {
+      continue
+    }
+    if (agent === 'claude') {
+      state.claudeAgentViewDir = overlay.claudeDir
+      state.claudeConfigDir = overlay.claudeConfig
+    }
+    if (agent === 'opencode') {
+      state.opencodeOverlayDir = overlay.dir
+    }
+    if (agent === 'opencode2') {
+      state.opencode2OverlayDir = overlay.dir2
+    }
+    if (agent === 'pi') {
+      state.piAgentDir = overlay.piDir
+    }
+    if (agent === 'omp') {
+      state.ompStatusExtension = overlay.ompDir
     }
   }
 }
 
 export async function maybeRerunWslRelayGuestInstall(
   deps: GuestInstallDeps,
-  state: GuestInstallState,
+  state: WslRelayDistroState,
   onOutcome?: (outcome: WslHookInstallProps) => void
 ): Promise<void> {
-  let waited = false
-  // Every settled pass can expose newer settings or another waiter's task.
-  for (;;) {
-    try {
-      if (state.installation) {
-        waited = true
-        await state.installation
-        continue
-      }
-      const mux = state.mux
-      const guestHome = state.guestHome
-      const settingsKey = openCodePluginSettingsKey(deps.managedHookSettings())
-      if (
-        !mux ||
-        !guestHome ||
-        mux.isDisposed() ||
-        (state.lastInstallMux === mux &&
-          (waited || Date.now() - (state.lastInstallAt ?? 0) < REINSTALL_MIN_INTERVAL_MS) &&
-          (state.lastOpenCodeSettings === settingsKey ||
-            state.lastAttemptOpenCodeSettings === settingsKey))
-      ) {
-        return
-      }
-      waited = true
-      await runWslRelayGuestInstall(deps, state, mux, guestHome, onOutcome)
-    } catch (err) {
-      const detail = errorMessage(err)
-      deps.warn(`[agent-hooks] WSL hook reinstall for '${state.distro}' failed: ${detail}`)
-    }
+  while (state.installation) {
+    await state.installation
+  }
+  const { mux, guestHome } = state
+  if (!mux || !guestHome || !state.pendingInstalls.size) {
+    return
+  }
+  state.installation = Promise.resolve().then(() =>
+    installPending(deps, state, mux, guestHome, onOutcome)
+  )
+  try {
+    await state.installation
+  } finally {
+    state.installation = undefined
   }
 }
 
@@ -200,7 +131,7 @@ export async function installWslRelayGuestFromHome(
   }
   state.guestHome = homeResult.home
   state.guestEndpointFilePath = wslHookRelayEndpointFilePath(homeResult.home, instanceKey)
-  await runWslRelayGuestInstall(deps, state, mux, homeResult.home, onOutcome)
+  await maybeRerunWslRelayGuestInstall(deps, state, onOutcome)
 }
 
 export function reportWslHookInstallOnce(

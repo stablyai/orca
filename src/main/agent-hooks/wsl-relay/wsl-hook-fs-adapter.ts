@@ -28,6 +28,8 @@ export async function installWslGuestHooks(options: {
   codexHomePath: string | null
   distro: string
   installHooks: typeof installRemoteManagedAgentHooks
+  requestedAgent?: AgentHookInstallStatus['agent']
+  stillEnabled?: () => boolean
   settings: ManagedHookDetectionSettings
   warn: (message: string) => void
   /** Canonical runtime-host installer for redirected Codex homes. */
@@ -46,10 +48,17 @@ export async function installWslGuestHooks(options: {
   try {
     const detected = readManagedHookDetectionResult(
       await mux.request('preflight.detectAgents', {
-        commands: buildManagedHookDetectionCommands(settings, 'linux')
+        commands: buildManagedHookDetectionCommands(settings, 'linux').filter(
+          ({ id }) => !options.requestedAgent || id === options.requestedAgent
+        )
       })
     )
-    agents = detected.agents
+    if (options.stillEnabled?.() === false) {
+      return
+    }
+    agents = detected.agents.filter(
+      (agent) => !options.requestedAgent || agent === options.requestedAgent
+    )
     claudeVersion = detected.claudeVersion
   } catch (error) {
     warn(`[agent-hooks] WSL agent detection for '${distro}' failed: ${errorMessage(error)}`)
@@ -142,6 +151,15 @@ export async function installWslGuestHooks(options: {
       failed++
     }
     noteStatus(s)
+    if (s.agent === 'claude' && s.state === 'installed' && options.stillEnabled?.() !== false) {
+      const { getClaudeWslProfileRouter } =
+        await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
+      await getClaudeWslProfileRouter()
+        ?.prepareTerminalHooks(distro, guestHome)
+        .catch((error: unknown) => {
+          warn(`[agent-hooks] WSL Claude profile refresh failed: ${errorMessage(error)}`)
+        })
+    }
   }
   noteMissingRemoteAgents(seen)
   if (failed > 0) {

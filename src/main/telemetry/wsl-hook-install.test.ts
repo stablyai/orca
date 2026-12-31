@@ -212,7 +212,7 @@ describe('WSL hook installation telemetry', () => {
     })
 
     try {
-      await mgr.ensureForDistro('Ubuntu')
+      await mgr.ensureForDistro('Ubuntu', undefined, 'claude')
 
       expect(emitted).toEqual([
         {
@@ -229,7 +229,7 @@ describe('WSL hook installation telemetry', () => {
       expect(mgr.getGuestEndpointFilePath('Ubuntu')).toBeNull()
       expect(isDistroRunning).not.toHaveBeenCalled()
 
-      await mgr.ensureForDistro('Ubuntu')
+      await mgr.ensureForDistro('Ubuntu', undefined, 'claude')
       expect(spawns).toHaveLength(1)
 
       await mgr.ensureForDistro('Debian')

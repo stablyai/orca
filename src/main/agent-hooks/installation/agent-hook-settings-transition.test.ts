@@ -70,14 +70,15 @@ function installedKimiStore() {
   return store
 }
 
-it('leaves the last of quick row clicks on disk in either direction', async () => {
+it('never reinstalls after a removal races a new permission grant', async () => {
   const store = installedKimiStore()
   store.updateSettings({
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['pi'] }
   })
   const click = (enabled: boolean) => setAgentHookRow(store, { agents: ['kimi'], enabled })
   await Promise.all([click(false), click(true)])
-  expect(kimiHookService.getStatus().state).toBe('installed')
+  expect(kimiHookService.getStatus().state).toBe('not_installed')
+  expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(true)
   await Promise.all([click(true), click(false)])
   expect(kimiHookService.getStatus().state).toBe('not_installed')
   expect(isAgentStatusHooksEnabledForAgent(store.getSettings(), 'kimi')).toBe(false)

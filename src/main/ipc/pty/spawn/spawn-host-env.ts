@@ -16,7 +16,10 @@ import { isSafePtySessionId } from '../../../daemon/sessions/pty-session-id'
 import { stampWslOrchestrationCompatibilityHost } from '../../../pty/shell-startup/wsl-orca-env'
 import { getRuntimeSourceStamp } from '../../../runtime/hosts/platform-probe/host-descriptor'
 import { buildPtyHostEnv } from '../../../pty/host-env/assembly'
-import { detectBareShellPluginAgentsOnPath } from '../../../agent-hooks/installation/bare-shell-plugin-agent-presence'
+import {
+  terminalHookAgent,
+  reconcileManagedAgentHooksForLaunch
+} from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { runAsWslLaunchUserAct } from '../../../wsl/discovery/wsl-background-exec-gate'
 import {
@@ -30,7 +33,7 @@ import {
 } from '../../../pty/host-env/codex-home'
 import {
   bindCodexResumeDispatchValidator,
-  shouldSkipCodexResumePrep
+  shouldSkipAgentLaunchPrep
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
@@ -56,8 +59,28 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
 
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
-  const skipPrepCheck = shouldSkipCodexResumePrep(args)
-  const skipResumePrep = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const isWsl =
+    target.runtime === 'wsl' || shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
+  const sessionId = args.sessionId
+  const prepareDaemon =
+    args.isDaemonHostSpawn && !args.preAdopted && !(args.emptySessionIdSkipsHostEnv && !sessionId)
+  if (prepareDaemon) {
+    if (sessionId === undefined) {
+      throw new Error('Invariant violation: daemon spawn without sessionId')
+    }
+    if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
+      throw new Error('Invalid PTY session id')
+    }
+  }
+  const skipPrepCheck = shouldSkipAgentLaunchPrep(args)
+  const skipLaunch = skipPrepCheck instanceof Promise ? await skipPrepCheck : skipPrepCheck
+  const hookAgent = skipLaunch
+    ? undefined
+    : terminalHookAgent(args.launchAgent, args.command, args.env)
+  if (hookAgent && !isWsl && deps.getSettings && (prepareDaemon || hookAgent === 'codex')) {
+    await reconcileManagedAgentHooksForLaunch(deps.getSettings, hookAgent)
+  }
+  const skipResumePrep = skipLaunch || args.launchAgent !== 'codex' || !args.resumeProviderSession
   const codexResumePreparation = skipResumePrep
     ? null
     : deps.prepareCodexResumeHome({
@@ -77,7 +100,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const baseEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  const launchesCodex = args.launchAgent === 'codex'
+  const launchesCodex = hookAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
   const selectedBefore = selectedCodexAccountId(deps.getSettings?.(), target)
@@ -91,7 +114,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           : await selectLaunchCodexHome()
       )
     : null
-  if (!args.preAdopted && launchesCodex && !args.callerNamedSession) {
+  if (!args.preAdopted && args.launchAgent === 'codex' && !args.callerNamedSession) {
     const resolution = resolveCodexHomeAfterManagedAuthReadiness({
       selectedCodexHomePath,
       getSettings: () => deps.getSettings?.(),
@@ -130,7 +153,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : bindCodexResumeDispatchValidator(codexResumeHome, selectedCodexHomePath)
   // Its pending check reads the home's state DB, which starts a stopped distro's UNC home.
   if (
-    launchesCodex &&
+    args.launchAgent === 'codex' &&
     selectedCodexHomePath &&
     !(await blockedWslDistroForPath(selectedCodexHomePath))
   ) {
@@ -139,9 +162,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     await ensureCodexStateDbBackfillRecoveryStarted(selectedCodexHomePath)
   }
   args.mark?.('codex_home')
-  const isWsl = shouldSkipCodexHomeEnvForWindowsShell(args.shellOverride, args.cwd)
   const skipCodexHomeEnv = args.isDaemonHostSpawn && isWsl && !selectedCodexHomePath
-  const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
+  const hooks = ptyHookSettings(
+    args.isDaemonHostSpawn ? deps.getSettings : undefined,
+    isWsl,
+    hookAgent
+  )
   const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
     codexResumeLaunch,
@@ -168,21 +194,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       codexResumePreparation?.providerSession.transcriptPath
     )
   }
-  const sessionId = args.sessionId
-  if (
-    !args.isDaemonHostSpawn ||
-    args.preAdopted ||
-    (args.emptySessionIdSkipsHostEnv && !sessionId)
-  ) {
+  if (!prepareDaemon || sessionId === undefined) {
     return hostEnv
-  }
-  if (sessionId === undefined) {
-    // Daemon spawns require an ID before environment preparation.
-    throw new Error('Invariant violation: daemon spawn without sessionId')
-  }
-  // Session IDs reach filesystem paths; reject traversal before any writes.
-  if (!isSafePtySessionId(sessionId, getAppEnvironment().getPath('userData'))) {
-    throw new Error('Invalid PTY session id')
   }
   const wslDistro = target.runtime === 'wsl' ? args.expectedWslDistro : null
   // Preserve caller environment for reused renderer/split requests.
@@ -194,35 +207,29 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl,
       distro: wslDistro,
       codexHomePath: selectedCodexHomePath,
-      launchAgent: isTuiAgent(args.launchAgent) ? args.launchAgent : undefined,
-      launchCommand
+      launchAgent: hookAgent
     })
+    if (hooks.claudeEnabled && !isWsl && ptySettings) {
+      void getClaudeAgentViewService().reconcile(ptySettings, true)
+    }
     await getClaudeAgentViewService().readyForLaunch({
-      awaitingHookDecision: hooks.awaitingHookDecision,
       settings: ptySettings,
       isWsl,
       launchAgent: args.launchAgent,
       launchCommand
     })
     const { enabled: agentStatusHooksEnabled, claudeEnabled } = hooks
-    const [agentsOnPath, wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] =
-      await Promise.all([
-        agentStatusHooksEnabled
-          ? detectBareShellPluginAgentsOnPath(
-              ptySettings,
-              args.launchAgent || launchCommand?.trim() ? undefined : hooks.pluginFiles
-            )
-          : Promise.resolve(undefined),
-        isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
-        agentStatusHooksEnabled && claudeEnabled
-          ? isClaudeSideloadingRefused({
-              configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
-              env: { ...process.env, ...env },
-              machineOnly: isWsl
-            })
-          : Promise.resolve(false),
-        deps.runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
-      ])
+    const [wslHookRelay, claudeSideloadRefused, hasPairedRemoteClients] = await Promise.all([
+      isWsl && agentStatusHooksEnabled ? loadWslHookRelayManager() : Promise.resolve(null),
+      agentStatusHooksEnabled && claudeEnabled
+        ? isClaudeSideloadingRefused({
+            configDir: readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR', process.platform),
+            env: { ...process.env, ...env },
+            machineOnly: isWsl
+          })
+        : Promise.resolve(false),
+      deps.runtime?.parts.host.hasPairedRemoteClients() ?? Promise.resolve(false)
+    ])
     await readPersistedWindowsPathSegmentsAsync()
     const userDataPath = getAppEnvironment().getPath('userData')
     buildPtyHostEnv(sessionId, env, {
@@ -239,7 +246,6 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       isWsl,
       wslDistro,
       ...hooks.options(),
-      agentsOnPath,
       claudeSubagentNavigationEnabled: ptySettings?.claudeSubagentNavigationEnabled,
       claudeSideloadRefused,
       networkProxySettings: ptySettings,

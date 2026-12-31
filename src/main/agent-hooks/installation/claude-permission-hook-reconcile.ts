@@ -28,6 +28,10 @@ export function watchClaudePermissionHookSettings(
       return
     }
     const controls = await import('./managed-agent-hook-controls')
+    const [current] = await controls.getManagedAgentHookStatuses(['claude'])
+    if (!current?.managedHooksPresent || !allowed()) {
+      return
+    }
     await controls.installManagedAgentHooks(store.getSettings(), {
       agents: ['claude'],
       onInstallError: recordManagedHookInstallFailure,

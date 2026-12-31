@@ -174,6 +174,42 @@ afterEach(() => {
   rmSync(rootDir, { recursive: true, force: true })
 })
 
+it('keeps a prior status approval separate from a user hook during non-terminal launches', async () => {
+  setSystemHookEnabled(false)
+  const statusHash = `sha256:${'a'.repeat(64)}`
+  writeCodexHookInstallEffects(runtimeHome(), { pre_tool_use: statusHash })
+  const configPath = join(runtimeHome(), 'config.toml')
+  const userHook = {
+    ...systemHookEntry(),
+    sourcePath: join(runtimeHome(), 'hooks.json'),
+    groupIndex: 1
+  }
+  const userHash = computeCodexTrustedHash(userHook)
+  upsertHookTrustEntries(configPath, [{ ...userHook, trustedHash: userHash, enabled: true }])
+  const refresh = () =>
+    runCodexHookPassRequest({
+      mode: 'refresh',
+      launch: true,
+      preserveStatus: true,
+      runtimeHomePath: runtimeHome(),
+      configMirror: { runtimeHomePath: runtimeHome(), systemHomePath: systemHome() },
+      observation: null
+    })
+
+  await refresh()
+  expect(systemHookEnabled()).toBe(true)
+  setSystemHookEnabled(false)
+  await refresh()
+  const status = { trustedHash: statusHash, enabled: true }
+  expect([...readHookTrustEntries(configPath).values()]).toEqual(
+    expect.arrayContaining([status, { trustedHash: userHash, enabled: false }])
+  )
+
+  writeFileSync(join(systemHome(), 'hooks.json'), '{"hooks":{}}')
+  await refresh()
+  expect([...readHookTrustEntries(configPath).values()]).toEqual([status])
+})
+
 describe.each([
   { pass: 'refresh', runPass: writeCodexRuntimeUserHookRefreshEffects },
   { pass: 'install', runPass: (home: string) => writeCodexHookInstallEffects(home, {}) }

@@ -310,14 +310,11 @@ async function applyHooks(
   const disabled = normalizeDisabledTuiAgents(settings?.disabledTuiAgents)
     .filter(isManagedAgentHookTarget)
     .filter((agent) => !options.agents || options.agents.includes(agent))
-  const installed = options.cleanupOnly || waiting ? [] : await installHooks(settings, options)
   const disabledToRemove = options.shouldContinue
     ? disabled.filter((agent) => !options.shouldContinue?.(agent))
     : disabled
   if (disabledToRemove.length === 0 || (await keepSharedEntries())) {
-    return installed
+    return []
   }
-  const statuses = await removeHooks({ agents: disabledToRemove, launchSettings })
-  const removed = new Map(statuses.map((status) => [status.agent, status]))
-  return installed.map((status) => removed.get(status.agent) ?? status)
+  return removeHooks({ agents: disabledToRemove, launchSettings })
 }

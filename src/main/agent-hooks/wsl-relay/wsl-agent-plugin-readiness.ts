@@ -1,14 +1,9 @@
-import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
+import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { ClaudeAgentViewSettings } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import {
-  detectExplicitPiAgentKindFromCommand,
-  isPiCompatibleAgentType,
-  type PiAgentKind
-} from '../../../shared/agent-launch/catalog/pi-agent-kind'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { wslHookRelayManager, type WslHookRelayManager } from './wsl-hook-relay-manager'
 import { blockedWslDistroForExec } from '../../wsl/discovery/wsl-background-exec-gate'
@@ -30,15 +25,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   if (!args.isWsl) {
     return true
   }
-  const kind: PiAgentKind | null = isPiCompatibleAgentType(args.launchAgent)
-    ? args.launchAgent
-    : detectExplicitPiAgentKindFromCommand(args.launchCommand)
-  const claude =
-    args.settings?.claudeSubagentNavigationEnabled !== false &&
-    isAgentStatusHooksEnabledForAgent(args.settings, 'claude') &&
-    (args.launchAgent === 'claude' ||
-      (!args.launchAgent && getAgentLaunchExecutableName(args.launchCommand) === 'claude'))
-  if (kind !== 'pi' && kind !== 'omp' && !claude) {
+  const agent = args.launchAgent && normalizeAgentHookWriteTarget(args.launchAgent)
+  if (!agent || !isAgentStatusHooksEnabledForAgent(args.settings, agent)) {
     return true
   }
   const distro = args.distro ?? null
@@ -51,19 +39,8 @@ export async function awaitExplicitAgentPluginGuestReadiness(args: {
   try {
     return await Promise.race([
       manager
-        .ensureForDistro(
-          distro,
-          args.codexHomePath,
-          kind === 'pi' || kind === 'omp' ? kind : undefined
-        )
-        .then(() =>
-          Boolean(
-            manager.getGuestEndpointFilePath(distro) &&
-            (claude
-              ? manager.getClaudeAgentView?.(distro)
-              : (kind === 'pi' || kind === 'omp') && manager.getGuestAgentPath(distro, kind))
-          )
-        ),
+        .ensureForDistro(distro, agent === 'codex' ? args.codexHomePath : undefined, agent)
+        .then(() => Boolean(manager.getGuestEndpointFilePath(distro))),
       new Promise<boolean>((resolve) => {
         timer = setTimeout(() => resolve(false), args.timeoutMs ?? 10_000)
       })

@@ -14,12 +14,9 @@ import {
   resolveAgentTerminalCreateOptions,
   prepareHostAgentTerminalLaunch
 } from './runtime-agent-terminal-startup'
-import { resolveLocalLaunchRuntime } from './agent-launch-scope-runtime'
 import type { RuntimeAccountController } from '../../agent-session/environment/runtime-account-controller'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { toAgentSessionOptions } from '../../session-construction/agent-session/agent-session-launch-options'
-import { reconcileManagedAgentHooksForLaunch } from '../../../agent-hooks/installation/managed-agent-hook-launch-reconcile'
-
 export type RuntimeAgentLaunchPreparationHost = {
   getStore(): RuntimeStore | null
   getRuntimeId(): string
@@ -46,14 +43,6 @@ export class RuntimeAgentLaunchPreparation {
       },
       sessionOptions
     )
-    const store = this.host.getStore()
-    if (store && resolvedLaunch.launchAgent && !workspace.connectionId) {
-      await reconcileManagedAgentHooksForLaunch(
-        () => store.getSettings(),
-        resolvedLaunch.launchAgent,
-        () => Boolean(resolveLocalLaunchRuntime(resolvedLaunch, workspace, store).wsl)
-      )
-    }
     return prepareHostAgentTerminalLaunch(workspace, opts, resolvedLaunch, this.host.getAccounts())
   }
 
