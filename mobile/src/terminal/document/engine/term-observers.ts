@@ -67,6 +67,7 @@ function flushObserverVisualSync(scope: TerminalDocumentScope, sync: ObserverVis
     repositionOverlay(scope)
   }
   if (needsBackdrop) {
+    followNewestRows(scope)
     paintBottomRowBackdrop(scope)
   }
 }
@@ -134,7 +135,6 @@ export function attachTermObservers(scope: TerminalDocumentScope) {
           emitModesIfChanged(scope)
           // Mouse modes decide whether scrollback is the reader's, and output can switch them without a scroll.
           reportScrolledUp(scope)
-          followNewestRows(scope)
           scheduleKeyboardAvoidanceMetrics(scope)
           scheduleObserverVisualSync(scope, false, true)
           reconcileDocumentPredictiveEcho(scope)

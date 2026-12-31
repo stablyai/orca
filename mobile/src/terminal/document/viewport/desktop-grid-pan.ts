@@ -1,6 +1,7 @@
 import type { TerminalDocumentScope } from '../document-scope'
 import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
 import { getCellHeight, getCellWidth, getTotalScale } from './cell-metrics'
+import { emitKeyboardAvoidanceMetrics } from './keyboard-avoidance-metrics'
 import { updateTransform } from './viewport-transform'
 
 /** How far a grid the computer chose runs past the bottom of the screen; 0 for one that fits, or the phone's own. */
@@ -38,6 +39,7 @@ export function followNewestRows(scope: TerminalDocumentScope): void {
   panToNewestRows(scope)
   if (scope.panY !== before) {
     updateTransform(scope)
+    emitKeyboardAvoidanceMetrics(scope)
   }
 }
 
