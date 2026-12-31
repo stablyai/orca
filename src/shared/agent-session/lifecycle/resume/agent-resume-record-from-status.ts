@@ -1,5 +1,9 @@
 // Share status-to-resume rules with main so accepted hook statuses can checkpoint panes no window opened.
 
+import {
+  managedDataProviderOf,
+  MANAGED_DATA_ACCOUNT_RESUME_ENV
+} from '../../../agent-launch/environment/managed-data-account-resume'
 import { AGENT_STATUS_STALE_AFTER_MS } from '../../../agent-status/contracts/agent-status-freshness'
 import { agentVerdictFields } from '../../../agent-status/lifecycle/agent-main-agent-verdict'
 import type {
@@ -139,6 +143,29 @@ export function recordLaunchConfigForStatus(
     : undefined
 }
 
+// The account locates the conversation even when the launch no longer proves its permissions.
+export function savedConversationAccount(
+  record: SleepingAgentSessionRecord | undefined,
+  status: Pick<AgentStatusEntry, 'agentType' | 'providerSession'>
+): SleepingAgentLaunchConfig | undefined {
+  if (!record || record.connectionId || !managedDataProviderOf(record.agent)) {
+    return
+  }
+  const id = recordLaunchConfigForStatus(record, status)?.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV]
+  return id ? { agentArgs: '', agentEnv: { [MANAGED_DATA_ACCOUNT_RESUME_ENV]: id } } : undefined
+}
+
+export function isAccountOnlyLaunchConfig(config: SleepingAgentLaunchConfig): boolean {
+  return (
+    !config.agentCommand &&
+    !config.agentArgs &&
+    !config.ompResumeFilePath &&
+    !config.forkParentSessionId &&
+    !!config.agentEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] &&
+    Object.keys(config.agentEnv).length === 1
+  )
+}
+
 /** Checkpoint live sessions for terminal loss; finished resumable sessions retain identity but drop turn text. */
 export function liveResumeRecord(args: {
   entry: ResumeRecordStatus
@@ -187,7 +214,11 @@ export function liveResumeRecordChange(
               effort: live.providerSession.effort,
               permissionMode: live.providerSession.permissionMode
             },
-            launchConfig: live.launchConfig ?? existing.launchConfig
+            launchConfig:
+              existing.launchConfig &&
+              (!live.launchConfig || isAccountOnlyLaunchConfig(live.launchConfig))
+                ? existing.launchConfig
+                : live.launchConfig
           }
         : live
     return recoveryRecordMatches(existing, next) ? null : { set: next }
