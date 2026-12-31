@@ -34,6 +34,7 @@ import {
   terminateBackendChild,
   type BackendChildMessage
 } from './backend-desktop-capabilities'
+import { createBackendSpeechProcesses } from './backend-speech-processes'
 import { createBackendHeavyWorkers } from '../host/electron-utility-worker-hosts'
 import { sendBackendBootstrap } from './backend-bootstrap'
 import { withInheritedWorkerCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
@@ -133,6 +134,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
+  let disposeSpeech: (() => void) | undefined
   const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
@@ -143,9 +145,10 @@ export function spawnBackendChild(args: {
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
         : undefined,
-      () => control
+      () => control,
+      args.role === 'runtime' ? (params) => speech.handle(params) : undefined
     ),
-    undefined,
+    () => disposeSpeech?.(),
     undefined,
     {
       limits:
@@ -176,6 +179,11 @@ export function spawnBackendChild(args: {
       }
     })
   }
+  const speech = createBackendSpeechProcesses(
+    child,
+    () => !!runtimeSession && args.isCurrent(child)
+  )
+  disposeSpeech = speech.dispose
   const heavyWorkers = args.role === 'runtime' ? createBackendHeavyWorkers(child) : undefined
   let isReady = false,
     settled = false,
@@ -242,6 +250,7 @@ export function spawnBackendChild(args: {
       return
     }
     exitHandled = true
+    speech.dispose()
     heavyWorkers?.dispose()
     clearAll()
     const expected = disposed || args.isIdleRetired(child) || !args.isDesiredRunning()

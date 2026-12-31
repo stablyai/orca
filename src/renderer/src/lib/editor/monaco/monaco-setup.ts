@@ -28,6 +28,7 @@ import { registerPhpLanguage } from '@/lib/monaco-languages/register-php'
 import { registerQuartoLanguage } from '../../monaco-languages/register-quarto'
 import { registerRubyLanguage } from '@/lib/monaco-languages/register-ruby'
 import { registerRustLanguage } from '@/lib/monaco-languages/register-rust'
+import { registerScalaLanguage } from '@/lib/monaco-languages/register-scala'
 import { registerShellLanguage } from '@/lib/monaco-languages/register-shell'
 import { registerSqlLanguage } from '@/lib/monaco-languages/register-sql'
 import { registerShellMarkdownAliases } from '../../monaco-languages/register-shell-markdown-aliases'
@@ -134,6 +135,7 @@ runMonacoSetupSteps([
   ['Ruby language registration', () => registerRubyLanguage(monaco)],
   ['PHP language registration', () => registerPhpLanguage(monaco)],
   ['Rust language registration', () => registerRustLanguage(monaco)],
+  ['Scala language registration', () => registerScalaLanguage(monaco)],
   ['Shell language registration', () => registerShellLanguage(monaco)],
   ['SQL language registration', () => registerSqlLanguage(monaco)],
   ['Swift language registration', () => registerSwiftLanguage(monaco)],

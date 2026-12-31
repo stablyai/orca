@@ -19,6 +19,7 @@ import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/ma
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'
 import { createBareLinkSyncPlugin } from './rich-markdown-bare-link-sync'
+import { createRichMarkdownLinkEdgePlugin } from './rich-markdown-link-edge'
 
 function isFileUri(href: unknown): href is string {
   return typeof href === 'string' && /^file:/i.test(href.trim())
@@ -275,6 +276,7 @@ export const RichMarkdownLink = Link.extend({
         ...(this.parent?.() ?? []),
         createBareLinkSyncPlugin({ type, defaultProtocol, shouldAutoLink })
       ].map(skipAutolinkAfterBulkPaste),
+      createRichMarkdownLinkEdgePlugin(type),
       new Plugin({
         // Tiptap has already inserted the key. Reject only shortcuts that consume linked text.
         filterTransaction(tr, state) {
