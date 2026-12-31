@@ -1,3 +1,5 @@
+import { verifyLocalTerminalInventory } from '../../runtime/workspaces/removal/local-terminal-inventory'
+import type { PtyHost } from '../../runtime/terminal/lifecycle/pty-host-contract'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import { inspectPtyProviderProcess } from '../../providers/pty/process-inspection'
 import { worktreePtyOwnership } from '../../providers/pty/worktree-ownership'
@@ -30,6 +32,7 @@ export function workspaceCleanupPaneAgentStates(
 
 export type WorkspaceCleanupTerminalRuntime = {
   parts: {
+    ptyHost?: Pick<PtyHost, 'ptyController'>
     host: { getLocalProvider(): IPtyProvider | null }
     queries: {
       listTerminals(
@@ -111,6 +114,11 @@ async function inspectWorkspaceCleanupTerminals(
   worktreeId: string,
   paneAgentStates?: WorkspaceCleanupPaneAgentStates
 ): Promise<WorkspaceCleanupTerminalInspection> {
+  try {
+    await verifyLocalTerminalInventory(runtime.parts.ptyHost)
+  } catch {
+    return { activity: 'unknown', agentPaneKeys: [] }
+  }
   const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     return { activity: 'unknown', agentPaneKeys: [] }

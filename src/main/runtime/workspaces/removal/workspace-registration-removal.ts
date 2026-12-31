@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from './local-terminal-inventory'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { assertWorktreeRemovalOnline } from '../../../workspaces/removal/local-worktree-removal-admission'
 import { shouldDeleteWorkspaceBranch } from '../../../workspaces/removal/should-delete-workspace-branch'
@@ -101,8 +102,15 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
-    const ptyProvider = runtime.parts.host.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
+    if (!externalOrphanHost) {
+      await verifyLocalTerminalInventory(
+        runtime.parts.ptyHost,
+        removalTarget.id,
+        allowUnverifiedPtyStop
+      )
+    }
+    const ptyProvider = runtime.parts.host.getLocalProvider()
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
         runtime,
@@ -225,6 +233,7 @@ export async function removeOrphanOrFolderWorktree({
     await teardownFolderWorkspacePtys(
       {
         runtime,
+        allowUnverifiedStop: allowUnverifiedPtyStop,
         getLocalProvider: () => runtime.parts.host.getLocalProvider(),
         onPtyStopped: runtime.parts.host.onPtyStopped
       },

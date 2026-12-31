@@ -1,3 +1,4 @@
+import { verifyLocalTerminalInventory } from '../workspaces/removal/local-terminal-inventory'
 import { randomUUID } from 'node:crypto'
 import type { MemorySnapshot, StatsSummary } from '#shared/diagnostics/process-stats-types'
 import {
@@ -50,6 +51,7 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly accounts = new RuntimeAccountController(
     (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
     async (accountId) => {
+      await verifyLocalTerminalInventory(this.deps.ptyHost())
       await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
         const { leaves, windowTabs } = this.deps.records()
         const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)
