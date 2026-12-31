@@ -7,8 +7,10 @@ import { cancelPendingSafeFitContinuations } from '@/lib/pane-manager/terminal-f
 import { PANE_PTY_RESIZE_HOLD_FLUSH_EVENT } from '@/lib/pane-manager/pane-layout/pane-pty-resize-hold'
 import { discardTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-queue-registry'
 import { releaseRendererPtyVisibilityClaim } from '../pty-transport/delivery/pty-renderer-delivery-claims'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { useAppStore } from '@/store'
 import type { ConnectPanePtySession } from './connect-pane-pty-session'
+import { connectOpenedPane } from './attach/visible-pane-first'
 import { wakeHibernatedPaneIfArmed } from './lifecycle/hibernated-pane-wake'
 import { syncRemoteOutputCadence } from './output/remote-output-cadence'
 
@@ -37,6 +39,17 @@ export type PanePtyBinding = IDisposable & {
 }
 
 const SHIFT_ENTER_RECONFIRM_IDLE_MS = 350
+
+function prioritizeAttachingPane(session: ConnectPanePtySession): void {
+  if (!session.deps.isVisibleRef.current || session.transportConnectInFlightSince === null) {
+    return
+  }
+  const layout = useAppStore.getState().terminalLayoutsByTabId[session.deps.tabId]
+  const ptyId = layout?.ptyIdsByLeafId?.[session.pane.leafId]
+  if (ptyId && !isRemoteRuntimePtyId(ptyId)) {
+    window.api.pty.prioritizeRestore(ptyId)
+  }
+}
 
 export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBinding {
   session.reconcileIfSessionMissing = (
@@ -91,6 +104,8 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.agentCompletionCoordinator.startProcessTracking()
       // Why: the hidden-delivery gate must follow every pane visibility flip.
       session.syncHiddenRendererPtyDelivery()
+      connectOpenedPane(session)
+      prioritizeAttachingPane(session)
       session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
       if (!session.deps.isVisibleRef.current) {
         session.viewportClaim.dropPending()

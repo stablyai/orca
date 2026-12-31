@@ -1,16 +1,16 @@
 import { useAppStore } from '@/store/index'
 import type { WorktreeOperationRouteState } from './worktree-operation-route'
 import type { AppState } from '@/store/types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getSshTargetIdForExecutionHost,
   parseRoutableExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { getKnownExecutionHostIdForWorktree } from './worktree-runtime-owner'
 import { getActiveWorkspaceExecutionHostId } from './active-workspace-host'
 import { worktreeGitRows } from './worktree-git-rows'
-import type { GitPushTarget } from '../../../../../shared/worktree/types'
+import type { GitPushTarget } from '#shared/worktree/types'
 import { resolveOwner, runtimeTargetForWorkspaceOwner } from './resolve-owner'
 import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-target'
 

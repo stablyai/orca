@@ -1,5 +1,8 @@
-import { useSyncExternalStore } from 'react'
-import { readNativeChatQuotableSelection } from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
+import { useSyncExternalStore, type RefObject } from 'react'
+import {
+  nativeChatRangeText,
+  readNativeChatQuotableSelection
+} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 
 // Read only when the selection changes, not per render: the text depends on layout, and the tab's
 // own mount can squeeze the transcript to zero height, which blanks it and unmounts the tab again.
@@ -29,4 +32,29 @@ const readQuote = (): string | null => readNativeChatQuotableSelection(document.
 /** The agent-reply passage the page's selection holds, as desktop's Add to chat reads it; null otherwise. */
 export function useMobileNativeChatSelectionQuote(): string | null {
   return useSyncExternalStore(subscribe, () => quote)
+}
+
+/** Whether anything inside `body` is selected: only that, since a dragged handle fires this constantly. */
+export function useMobileNativeChatHasSelectionIn(body: RefObject<unknown>): boolean {
+  return useSyncExternalStore(subscribeToSelection, () => selectedRangeIn(body.current) !== null)
+}
+
+/** What is selected inside `body`, as a quote of a drawn reply reads. */
+export function readMobileNativeChatSelectionIn(body: unknown): string {
+  const range = selectedRangeIn(body)
+  return range && body instanceof Element ? nativeChatRangeText(range, body) : ''
+}
+
+function subscribeToSelection(onChange: () => void): () => void {
+  document.addEventListener('selectionchange', onChange)
+  return () => document.removeEventListener('selectionchange', onChange)
+}
+
+function selectedRangeIn(body: unknown): Range | null {
+  const selection = document.getSelection()
+  if (!(body instanceof Element) || !selection || selection.rangeCount === 0) {
+    return null
+  }
+  const range = selection.getRangeAt(0)
+  return !range.collapsed && range.intersectsNode(body) ? range : null
 }

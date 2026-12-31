@@ -1,6 +1,6 @@
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { AppState } from '@/store/types'
-import { pureClientDraftTabKey } from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
 
 /**
  * `ended` collects texts saved or discarded here: the same tab is still open without them, so no move

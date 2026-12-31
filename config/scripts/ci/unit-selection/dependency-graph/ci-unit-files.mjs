@@ -1,5 +1,3 @@
-import { defaultExclude } from 'vitest/config'
-
 // Why one constant: the cross-version-wire job runs this directory, so a new file there runs with no list to update.
 export const CROSS_VERSION_WIRE_DIR = 'tests/e2e/cross-version-wire/'
 
@@ -29,4 +27,10 @@ export const UNIT_SETUP_FILES = [
 // xterm's own tests run under src/packages/xterm/vitest.config.mts.
 export const VENDORED_XTERM_TESTS = 'src/packages/xterm/**'
 
-export const UNIT_EXCLUDE = [...defaultExclude, `${CROSS_VERSION_WIRE_DIR}**`, VENDORED_XTERM_TESTS]
+// Share discovery rules with static checks without loading Vite in the checker.
+export const IGNORED_UNIT_DIRECTORIES = ['node_modules', '.git']
+export const DEDICATED_UNIT_FILES = [`${CROSS_VERSION_WIRE_DIR}**`, VENDORED_XTERM_TESTS]
+export const UNIT_EXCLUDE = [
+  ...IGNORED_UNIT_DIRECTORIES.map((name) => `**/${name}/**`),
+  ...DEDICATED_UNIT_FILES
+]

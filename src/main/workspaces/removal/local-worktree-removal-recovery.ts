@@ -1,10 +1,14 @@
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import {
+  defaultBranchProtection,
+  retainedDefaultBranch
+} from '../../git/worktrees/removal/verified-merged-branch-guard'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
   CheckoutIdentityRefusal
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
@@ -28,11 +32,11 @@ import {
   assertWorktreeDoesNotContainRegisteredWorktree,
   isWorktreePathMissing
 } from './worktree-removal-safety'
-import { removeHostTree } from '../../filesystem/host-tree-removal'
+import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
+import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 
 type LocalPartialRemovalRecoveryArgs = {
   error: unknown
@@ -72,10 +76,12 @@ type StaleLocalWorktreeRegistrationArgs = Omit<
   requireMissingCheckout?: boolean
 }
 
-function preservedBranchResult(
-  registeredWorktree: Pick<GitWorktreeInfo, 'branch' | 'head'>,
-  deleteBranch: boolean
-): RemoveWorktreeResult {
+async function preservedBranchResult({
+  registeredWorktree,
+  deleteBranch,
+  repoPath,
+  localWorktreeGitOptions
+}: StaleLocalWorktreeRegistrationArgs): Promise<RemoveWorktreeResult> {
   const branchName = normalizeLocalBranchRef(registeredWorktree.branch)
   if (!branchName) {
     return { branchDeleted: false, branchDeleteOutcome: 'detached' }
@@ -83,17 +89,15 @@ function preservedBranchResult(
   if (!deleteBranch) {
     return { branchDeleted: false, branchDeleteOutcome: 'skipped' }
   }
+  const head = registeredWorktree.head
+  const protection = await defaultBranchProtection(repoPath, branchName, localWorktreeGitOptions)
+  if (protection) {
+    return retainedDefaultBranch(branchName, protection, head)
+  }
   return {
     branchDeleted: false,
     branchDeleteOutcome: 'preserved',
-    ...(registeredWorktree.head
-      ? {
-          preservedBranch: {
-            branchName,
-            head: registeredWorktree.head
-          }
-        }
-      : {})
+    ...(head ? { preservedBranch: { branchName, head } } : {})
   }
 }
 
@@ -146,7 +150,6 @@ export async function removeStaleLocalWorktreeRegistration(
     throw new Error(staleExistingWorktreeGuidance(args.canonicalWorktreePath))
   }
 
-  let result: RemoveWorktreeResult | undefined
   let detachedResult: RemoveWorktreeResult | undefined
   let sawStagedHead = false
   let removalError: unknown
@@ -168,7 +171,6 @@ export async function removeStaleLocalWorktreeRegistration(
         detachedResult = await parkStagedDetachedHead(stagedDir)
       }
     })
-    result = preservedBranchResult(args.registeredWorktree, args.deleteBranch)
   } catch (error) {
     if (args.requireMissingCheckout && error instanceof MissingCheckoutReappearedError) {
       return { replacementCheckoutAtPath: true }
@@ -198,7 +200,7 @@ export async function removeStaleLocalWorktreeRegistration(
     }
   }
   // Preserve the branch when Git may have detached the row before reporting a filesystem error.
-  return result ?? preservedBranchResult(args.registeredWorktree, args.deleteBranch)
+  return preservedBranchResult(args)
 }
 
 export async function recoverPartialLocalWorktreeRemoval(
@@ -210,10 +212,19 @@ export async function recoverPartialLocalWorktreeRemoval(
 
   const recoverable = await isRecoverablePartialRemovalFailure(args)
   throwIfSignalAborted(args.signal)
+  if (
+    process.platform === 'darwin' &&
+    args.localWorktreeGitOptions.checkoutRootId &&
+    (recoverable || isOrphanedWorktreeError(args.error))
+  ) {
+    await inspectFinderCleanupRoot(
+      args.canonicalWorktreePath,
+      args.localWorktreeGitOptions.checkoutRootId
+    )
+  }
   if (!recoverable) {
     return undefined
   }
-
   // Watcher teardown awaits; pin the leftover first so a folder swapped in meanwhile is refused.
   const leftover = {
     root: await readCheckoutRootState(args.canonicalWorktreePath, args.localWorktreeGitOptions),
@@ -249,10 +260,7 @@ export async function recoverPartialLocalWorktreeRemoval(
           })
           if (trashPath) {
             await args.onTrashed?.(trashPath)
-            await removeHostTree(trashPath, {
-              signal: args.signal,
-              identifyBlockingProcesses: true
-            })
+            await removeWorktreeTrashPath(trashPath, args.signal)
           }
         } else {
           await removeLocalWorktreePath(

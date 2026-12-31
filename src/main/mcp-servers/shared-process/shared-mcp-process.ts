@@ -34,7 +34,7 @@ import {
   serveAgentSession,
   type AgentSession
 } from './shared-mcp-session'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** What starts the child: an absolute program, its args and env, run in the user's home. */
 export type SharedMcpLaunch = {

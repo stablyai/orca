@@ -1,7 +1,7 @@
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   mobileSnapshotByteBudget,
   sendMobileResizeRestream,
@@ -136,7 +136,7 @@ export function activateTerminalSubscribeBinaryLive(
       })
     )
   }
-  state.unsubscribeResize = runtime.subscribeToTerminalResize(ptyId, (event) => {
+  state.unsubscribeResize = runtime.parts.views.subscribeToTerminalResize(ptyId, (event) => {
     state.outputBatcher?.flush()
     const eventGeneration = state.resizeGeneration + 1
     state.resizeGeneration = eventGeneration
@@ -202,12 +202,14 @@ export function activateTerminalSubscribeBinaryLive(
   }
 
   state.unsubscribeFit = !isMobile
-    ? runtime.subscribeToFitOverrideChanges(ptyId, (event) => {
+    ? runtime.parts.views.subscribeToFitOverrideChanges(ptyId, (event) => {
         const mode =
           event.mode === 'mobile-fit'
             ? event.mode
-            : (runtime.getRemoteDesktopFitHold?.(ptyId, state.remoteDesktopSubscriptionKey).mode ??
-              'desktop-fit')
+            : (runtime.parts.views.getRemoteDesktopFitHold(
+                ptyId,
+                state.remoteDesktopSubscriptionKey
+              ).mode ?? 'desktop-fit')
         emit({
           type: 'fit-override-changed',
           mode,

@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { mapPullRequestWorkItem } from '../map/work-item'
 import type { MainWorkItem } from '../map/work-item-field-coercion'
@@ -79,6 +79,7 @@ export async function listPullRequestWorkItemPage(args: {
   page: number
   options: GitHubRepoExecOptions
   noCache?: boolean
+  skipExhausted?: boolean
   runRest?: WorkItemRestGate
 }): Promise<MainWorkItem[]> {
   const request = buildWorkItemListRequest({ kind: 'pr', ...args })
@@ -88,7 +89,7 @@ export async function listPullRequestWorkItemPage(args: {
     : args.options
   if (preferGraphql) {
     try {
-      const nodes = await searchWorkItemPage({
+      const { nodes, acceptEnd } = await searchWorkItemPage({
         search: request.search,
         searchType: 'ISSUE_ADVANCED',
         nodeSelection: PR_NODE_SELECTION,
@@ -96,9 +97,10 @@ export async function listPullRequestWorkItemPage(args: {
         page: args.page,
         options,
         noCache: args.noCache,
+        skipExhausted: args.skipExhausted,
         cacheResults: false
       })
-      return z
+      const items = z
         .array(prNodeSchema)
         .parse(nodes)
         .map((node) =>
@@ -115,6 +117,8 @@ export async function listPullRequestWorkItemPage(args: {
             args.ownerRepo
           )
         )
+      acceptEnd?.()
+      return items
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') {
         throw error

@@ -40,7 +40,7 @@ export type SharedHostLinkEntry = {
   }
 }
 
-export type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
+type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
   platform: RelayClientPlatform
   /** What this device's client reads, declared to the host as a paired client of its kind does. */
   clientCapabilities: readonly string[]
@@ -216,21 +216,29 @@ export class SharedHostRelayLink<Entry extends SharedHostLinkEntry> {
         },
         {
           onAuthenticated: () => {
-            void keepRelayResumeCredential(
-              client,
-              credential.kind === 'invite' ? 'install' : 'renew',
-              this.deps,
-              'share'
-            ).then(
-              () => {
-                // Closed while the resume credential settled: this link is no longer the live one.
-                if (this.client !== client) {
-                  resolve('unpaired')
-                  return
+            const becomeLive = (): void => {
+              // Closed while the resume credential settled: this link is no longer the live one.
+              if (this.client !== client) {
+                resolve('unpaired')
+                return
+              }
+              this.setLink('live')
+              resolve('live')
+            }
+            if (credential.kind === 'resume') {
+              becomeLive()
+              // Like the paired runtime link: a failed renewal is logged; the next dial confirms again.
+              void keepRelayResumeCredential(client, 'renew', this.deps, 'share').catch(
+                (error: unknown) => {
+                  if (this.client === client) {
+                    console.warn('[shared-agents] could not renew a resume credential', error)
+                  }
                 }
-                this.setLink('live')
-                resolve('live')
-              },
+              )
+              return
+            }
+            void keepRelayResumeCredential(client, 'install', this.deps, 'share').then(
+              becomeLive,
               (error: unknown) => {
                 console.warn('[shared-agents] could not keep a resume credential', error)
                 client.close()

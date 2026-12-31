@@ -1,5 +1,5 @@
 import { lstat, mkdir, stat } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { join, resolve, sep } from 'node:path'
 import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 import { isDescendantOrEqualAsync } from '../../filesystem/local-file-io/filesystem-path-containment'
 import {
@@ -22,7 +22,7 @@ async function isCanonicalDirectoryContained(
   }
 }
 
-export type ResolveContainedTargetParentOptions = {
+type ResolveContainedTargetParentOptions = {
   createMissing?: boolean
   requireExisting?: boolean
 }
@@ -30,6 +30,7 @@ export type ResolveContainedTargetParentOptions = {
 /**
  * Verifies every existing parent segment of `relativePath` resolves inside `canonicalRoot`,
  * allowing internal symlinks while blocking symlinks/junctions that escape the worktree or dangle.
+ * With `createMissing`, null still means blocked; a folder that can't be read or created throws.
  */
 export async function resolveContainedTargetParent(
   rootPath: string,
@@ -37,7 +38,7 @@ export async function resolveContainedTargetParent(
   relativePath: string,
   options: ResolveContainedTargetParentOptions = {}
 ): Promise<string | null> {
-  const segments = relativePath.split(/[/\\]+/).filter(Boolean)
+  const segments = relativePath.split(sep === '\\' ? /[/\\]+/ : /\/+/).filter(Boolean)
   const parentSegments = segments.slice(0, -1)
   if (parentSegments.length === 0) {
     return canonicalRoot
@@ -56,6 +57,9 @@ export async function resolveContainedTargetParent(
       if (isFileMissing(error)) {
         missingStartIndex = index
         break
+      }
+      if (options.createMissing) {
+        throw error
       }
       return null
     }
@@ -88,7 +92,7 @@ export async function resolveContainedTargetParent(
       await mkdir(windowsFsPath(next))
     } catch (error) {
       if (!hasErrorCode(error, 'EEXIST')) {
-        return null
+        throw error
       }
     }
     const verified = await isCanonicalDirectoryContained(next, canonicalRoot)

@@ -4,28 +4,60 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { invalidateGitReadCaches } from '../git-read-cache-invalidation'
-import { gitReportedPath, literalPathspec } from '../git-pathspec'
+import { bulkPathspecCommands, gitReportedPath, literalPathspec } from '../git-pathspec'
 import { withoutVanishedPaths } from './vanished-stage-paths'
-import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
+import {
+  findPathsBehindLinkedFolders,
+  isBeyondSymlinkRefusal,
+  pathsBehindLinkedFolders,
+  stageDeletionsBehindLinks
+} from './linked-folder-stage-paths'
+import { encodeGitPathspecs } from '#shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../shared/source-control/listing/source-control-entry-actions'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
 import {
+  isPartialStageFailure,
   stageGitWorktreeScope,
   type GitStageWorktreeScope,
   type GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 
 const STAGE_WRITE = ['add', '--update'] as const
+
+// Plain add stages a tracked file inside an ignored folder but exits 1; --update does not.
+async function partitionTrackedStagePaths(
+  worktreePath: string,
+  filePaths: readonly string[],
+  options: GitRuntimeOptions
+): Promise<{ trackedPaths: string[]; untrackedPaths: string[] }> {
+  const commands = bulkPathspecCommands(['ls-files', '-z', '--'], filePaths, worktreePath, options)
+  // Past one argv chunk, one diff lists every tracked path that has something to stage.
+  const { stdout } = await gitExecFileAsync(
+    commands.length === 1
+      ? commands[0]
+      : ['diff-files', '--ignore-submodules=dirty', '--name-only', '--relative', '-z'],
+    // An output cap would block staging in a worktree with very many changed files.
+    { ...gitOptionsForWorktree(worktreePath, options), maxBuffer: Number.MAX_SAFE_INTEGER }
+  )
+  const indexPaths = new Set(stdout.split('\0'))
+  // Exact entries only: a new file that replaced a tracked folder must still stage as untracked.
+  const isTracked = (filePath: string) =>
+    indexPaths.has(gitReportedPath(filePath, worktreePath, options))
+  return {
+    trackedPaths: filePaths.filter(isTracked),
+    untrackedPaths: filePaths.filter((filePath) => !isTracked(filePath))
+  }
+}
 
 export async function stageFile(
   worktreePath: string,
@@ -34,10 +66,25 @@ export async function stageFile(
 ): Promise<void> {
   invalidateGitReadCaches()
   try {
-    await gitExecFileAsync(
-      ['add', '--', literalPathspec(filePath, worktreePath, options)],
-      gitOptionsForWorktree(worktreePath, options)
-    )
+    const { trackedPaths } = await partitionTrackedStagePaths(worktreePath, [filePath], options)
+    try {
+      await gitExecFileAsync(
+        [
+          'add',
+          ...(trackedPaths.length > 0 ? ['--update'] : []),
+          '--',
+          literalPathspec(filePath, worktreePath, options)
+        ],
+        gitOptionsForWorktree(worktreePath, options)
+      )
+    } catch (error) {
+      if (!isBeyondSymlinkRefusal(error)) {
+        throw error
+      }
+      const behindLinks = await pathsBehindLinkedFolders(worktreePath, [filePath], error, options)
+      await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
+      return
+    }
     await redoWriteForDriveCheckoutSuspects(worktreePath, [filePath], STAGE_WRITE, options)
   } finally {
     invalidateGitReadCaches()
@@ -99,10 +146,14 @@ export function resolveConflict(
         await stageFile(worktreePath, filePath, executionOptions)
         return
       }
+      // Plain rm deletes through a linked folder. Git reports no file behind a symlink, but follows a junction.
+      const keepWorktree =
+        record.split(' ')[6] === '000000' ||
+        (await findPathsBehindLinkedFolders(worktreePath, [filePath], executionOptions)).size > 0
       invalidateGitReadCaches()
       try {
         await gitExecFileAsync(
-          ['rm', '--force', '--quiet', '--', pathspec],
+          ['rm', '--force', '--quiet', ...(keepWorktree ? ['--cached'] : []), '--', pathspec],
           gitOptionsForWorktree(worktreePath, executionOptions)
         )
       } finally {
@@ -143,22 +194,54 @@ export async function bulkStageFiles(
     return
   }
   try {
-    let remaining = filePaths
-    while (remaining.length > 0) {
-      try {
-        await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-          ...gitOptionsForWorktree(worktreePath, options),
-          stdin: encodeGitPathspecs(
-            remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+    const { trackedPaths, untrackedPaths } = await partitionTrackedStagePaths(
+      worktreePath,
+      filePaths,
+      options
+    )
+    let behindLinks = new Set<string>()
+    let partialFailure: unknown
+    for (const [flags, paths] of [
+      [['--update'], trackedPaths],
+      [[], untrackedPaths]
+    ]) {
+      let remaining = paths
+      while (remaining.length > 0) {
+        try {
+          await gitExecFileAsync(
+            ['add', '--ignore-errors', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'],
+            {
+              ...gitOptionsForWorktree(worktreePath, options),
+              stdin: encodeGitPathspecs(
+                remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+              )
+            }
           )
-        })
-        break
-      } catch (error) {
-        // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
-        remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+          break
+        } catch (error) {
+          if (isPartialStageFailure(error)) {
+            partialFailure = error
+            break
+          }
+          if (isBeyondSymlinkRefusal(error)) {
+            const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
+            behindLinks = behindLinks.union(behind)
+            remaining = remaining.filter((filePath) => !behind.has(filePath))
+            continue
+          }
+          // One path deleted since the listing makes Git stage nothing; each retry has fewer paths.
+          remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
+        }
       }
+      // Per group: a refused untracked add must not skip the redo of what is already staged.
+      await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
     }
-    await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
+    if (behindLinks.size > 0) {
+      await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
+    }
+    if (partialFailure !== undefined) {
+      throw partialFailure
+    }
   } finally {
     invalidateGitReadCaches()
   }
@@ -187,13 +270,20 @@ export async function stageWorktreeChanges(
         : []
     const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
     const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
+    const redoDriveCheckoutWrites = (): Promise<void> =>
+      redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>
         gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
-    )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
+    ).catch(async (error: unknown) => {
+      if (isPartialStageFailure(error)) {
+        await redoDriveCheckoutWrites()
+      }
+      throw error
+    })
+    await redoDriveCheckoutWrites()
     return receipt
   } finally {
     invalidateGitReadCaches()

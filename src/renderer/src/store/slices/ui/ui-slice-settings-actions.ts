@@ -2,8 +2,10 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
 import type { UISlice } from './ui-slice-contract'
 import { isSettingsNavigationTarget } from '../../../components/settings/navigation/settings-navigation-types'
-import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceInSettings } from '#shared/settings/floating-workspace-cohort'
 import type { AppStoreGet, AppStoreSet } from '../../types'
+import { createEditorFocusRequest } from '../editor/focus/editor-focus-reveal'
+import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
 export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
@@ -31,7 +33,27 @@ export function createUiSettingsActions(set: AppStoreSet, get: AppStoreGet): Par
     },
     closeSettingsPage: () =>
       set((state) => {
-        return { activeView: state.previousViewBeforeSettings }
+        const activeView = state.previousViewBeforeSettings
+        const worktreeId = state.activeWorktreeId
+        const tab = worktreeId && activeView === 'terminal' ? state.getActiveTab(worktreeId) : null
+        if (!worktreeId || !tab || !isEditorTabContentType(tab.contentType)) {
+          return { activeView }
+        }
+        // Terminals and chats take the keyboard back when they show again; an editor has to be asked.
+        return {
+          activeView,
+          pendingEditorFocusRequest: {
+            ...createEditorFocusRequest({
+              fileId: tab.entityId,
+              // A tab can show a file of another workspace.
+              worktreeId:
+                state.openFiles.find((file) => file.id === tab.entityId)?.worktreeId ?? worktreeId,
+              viewStateId: tab.id
+            }),
+            // Settings' own focus goes with the page; what still has it, like the floating terminal, keeps it.
+            focusedAtOpen: null
+          }
+        }
       }),
     settingsNavigationTarget: null,
     openSettingsTarget: (target) => {

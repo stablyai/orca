@@ -38,8 +38,8 @@ export type DistroWorktreeMoveBlocker =
   /** New worktrees of this project don't go to a Windows drive. */
   | { kind: 'target-not-on-windows-drive' }
   | { kind: 'no-free-folder' }
-  /** A check didn't finish, so nothing is known. */
-  | { kind: 'check-failed' }
+  /** A check didn't finish, so nothing is known. `gitMessage` is one line the distro's Git printed. */
+  | { kind: 'check-failed'; gitMessage?: string }
 
 export type DistroWorktreeMoveCheck = {
   /** The worktree folder as the distro names it. */
@@ -62,7 +62,7 @@ export type DistroWorktreeMoveCheck = {
  * A chat saved for a worktree, open or closed. Agents find a conversation by its folder, so after a
  * move it may not be continuable.
  */
-export type DistroWorktreeChat = {
+type DistroWorktreeChat = {
   /** The worktree folder as the distro names it. */
   path: string
   name: string | null

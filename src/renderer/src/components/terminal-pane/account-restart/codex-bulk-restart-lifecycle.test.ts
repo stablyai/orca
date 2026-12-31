@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import {
+  notifyConfirmedCodexRestartRecovery,
   notifyWindowsCodexRestartKeptOldAccount,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -16,7 +17,7 @@ import * as processInspection from '@/runtime/hosted-terminals/inspection/runtim
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
 import { queueValidatedCodexBulkRestarts } from './codex-bulk-restart-execution'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
@@ -419,6 +420,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account B',
       previousAccountId: 'acct-a',
       nextAccountId: 'acct-b',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -428,6 +430,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account C',
       previousAccountId: 'acct-b',
       nextAccountId: 'acct-c',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -466,6 +469,23 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
     // Independent host lane remains untouched.
     expect(useAppStore.getState().codexRestartNoticeByPtyId['pty-1']?.nextAccountId).toBe('acct-b')
   })
+
+  it.each(['darwin', 'linux'] as const)(
+    'only reports confirmed recovery on %s',
+    async (platform) => {
+      vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue(platform)
+      const errors = vi.spyOn(toast, 'error').mockReturnValue('err-toast')
+      const listStalePanes = vi.fn(async () => [
+        { ptyId: 'pty-1', launchAccountId: 'acct-b', activeAccountId: 'acct-c' }
+      ])
+      vi.stubGlobal('window', { api: { codexAccounts: { listStalePanes } } })
+      await expect(notifyWindowsCodexRestartKeptOldAccount('pty-1')).resolves.toBe(false)
+      expect(errors).not.toHaveBeenCalled()
+      notifyConfirmedCodexRestartRecovery('pty-1')
+      expect(errors).toHaveBeenCalledTimes(1)
+      expect(listStalePanes).not.toHaveBeenCalled()
+    }
+  )
 
   it('restores laneKey on confirmed Windows refusal while leaving successful replacements untouched', async () => {
     vi.spyOn(rendererPlatform, 'getRendererAppPlatform').mockReturnValue('win32')

@@ -9,11 +9,13 @@ import {
 import type { BlockMarkdownCache } from '../serialization/block-markdown-cache'
 
 // Own all mutable editor state per factory call; module let would leak generation, caret and inset between overlapping mounts.
-export type RichMarkdownEditorState = {
+type RichMarkdownEditorState = {
   /** The editable surface, read once when the document starts. */
   editor: HTMLElement | null
   /** `editor-content`: the markdown the document last rendered or serialized. */
   lastMarkdown: string
+  // Distinguish authored restarts copied between lists from rows split by Enter or paste.
+  nextListReset: number
   /** `editor-content`: the loaded note's leading BOM, rejoined on every change. */
   bom: string
   /** `editor-content`: whether the loaded note ended with a trailing newline. */
@@ -56,6 +58,8 @@ function createRichMarkdownEditorState(): RichMarkdownEditorState {
   return {
     editor: null,
     lastMarkdown: '',
+    // Clipboard HTML can come from a separate editor whose first restart would also be zero.
+    nextListReset: Math.floor(Math.random() * 2 ** 40),
     bom: '',
     trailingNewline: false,
     crlf: false,

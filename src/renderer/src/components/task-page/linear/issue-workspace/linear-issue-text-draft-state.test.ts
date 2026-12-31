@@ -1,0 +1,47 @@
+import { expect, it } from 'vitest'
+import {
+  createLinearIssueTextDraftState,
+  editLinearDescription,
+  endLinearIssueTextSave,
+  startLinearIssueTextSave
+} from './linear-issue-text-draft-state'
+
+it.each([
+  ['refused', false, { baseDescription: 'old', unconfirmedDescriptions: ['old\n\nfirst'] }],
+  ['stored', true, { baseDescription: 'old\n\nfirst', unconfirmedDescriptions: [] }]
+])(
+  'keeps a save that is %s after its issue was reopened out of what others wrote',
+  async (outcome, isStored, start) => {
+    const issue = { title: 'Issue', description: 'old' }
+    const closed = createLinearIssueTextDraftState(outcome, issue)
+    const first = startLinearIssueTextSave(
+      outcome,
+      'description',
+      'old\n\nfirst',
+      closed.descriptionEdit
+    )
+    // The reopened issue shows the text that is still being saved.
+    const shown = { ...issue, description: 'old\n\nfirst' }
+    const reopened = editLinearDescription(
+      createLinearIssueTextDraftState(outcome, shown),
+      'old\n\nfirst\n\nsecond'
+    )
+    const second = startLinearIssueTextSave(
+      outcome,
+      'description',
+      reopened.description,
+      reopened.descriptionEdit
+    )
+
+    first?.settle(isStored)
+
+    // The merge takes lines of the base that Linear lacks for lines that others removed.
+    expect(await second?.start).toEqual(start)
+    expect(await reopened.descriptionEdit.start).toEqual(start)
+    for (const save of [first, second]) {
+      if (save) {
+        endLinearIssueTextSave(save)
+      }
+    }
+  }
+)

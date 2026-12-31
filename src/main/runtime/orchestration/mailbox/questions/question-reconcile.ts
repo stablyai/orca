@@ -8,7 +8,7 @@ import {
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 
@@ -16,7 +16,7 @@ import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinato
 export type QuestionPartyFacts = {
   /** Its lead turn runs, or owes a queued send, with no person asked. Unreadable → false. */
   running(party: string): boolean
-  /** Its turn waits on a person while it still reads this Run or Dispatch mailbox, so it may still
+  /** Its turn waits on a person while it still reads this mailbox, so it may still
    *  answer what was asked there. Unreadable → false. */
   awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */

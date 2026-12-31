@@ -2,6 +2,7 @@ import path from 'node:path'
 
 // Copy both surfaces render; each resolves it in its own catalog through an injected translator.
 const USAGE_STATUS_COPY_ROOT = path.join('src', 'shared', 'agent-usage', 'status-copy')
+const CLI_LOGIN_LABEL = path.join('src', 'shared', 'agent-accounts', 'cli-login-label.ts')
 const QUEUE_BATCH_COPY = path.join(
   'src',
   'shared',
@@ -9,7 +10,14 @@ const QUEUE_BATCH_COPY = path.join(
   'requests',
   'agent-session-queued-message-wire.ts'
 )
+const HOST_ACCOUNT_SIGN_IN_FAILURE_COPY = path.join(
+  'src',
+  'shared',
+  'agent-accounts',
+  'host-account-sign-in-failure-copy.ts'
+)
 const GOOGLE_HOST_COPY = path.join('src', 'shared', 'google', 'google-host-copy-text.ts')
+const TOOL_INPUT_HOST_COPY = path.join('src', 'shared', 'host-copy', 'tool-input-host-copy.ts')
 const REPORTED_SKILL_COPY = path.join(
   'src',
   'shared',
@@ -63,6 +71,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'renderer', 'src'),
       path.join('src', 'main'),
       // Shared copy the desktop draws (the phone draws it too).
+      path.join('src', 'shared', 'remote-runtime', 'wsl-hosts', 'wsl-host-failure-copy.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-note-lines.ts'),
       path.join('src', 'shared', 'bots', 'look-around', 'bot-first-look-words.ts'),
       path.join('src', 'shared', 'bots', 'core', 'bot-failure-copy.ts'),
@@ -77,7 +86,6 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'connectors', 'bot-app-lines.ts'),
       path.join('src', 'shared', 'bots', 'tools', 'bot-tool-draft.ts'),
       path.join('src', 'shared', 'bot-tools.ts'),
-      path.join('src', 'shared', 'bot-tool-paste.ts'),
       path.join('src', 'shared', 'bot-tool-sign-in.ts'),
       path.join('src', 'shared', 'plugins', 'plugin-display-text.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
@@ -102,8 +110,11 @@ export const LOCALIZATION_SURFACES = {
         'native-chat-bot-update-line.ts'
       ),
       USAGE_STATUS_COPY_ROOT,
+      CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
+      TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS,
       path.join('src', 'shared', 'source-control', 'review-comments', 'pr-comment-time.ts'),
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
@@ -184,8 +195,11 @@ export const LOCALIZATION_SURFACES = {
         'native-chat-bot-update-line.ts'
       ),
       USAGE_STATUS_COPY_ROOT,
+      CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
+      HOST_ACCOUNT_SIGN_IN_FAILURE_COPY,
       GOOGLE_HOST_COPY,
+      TOOL_INPUT_HOST_COPY,
       ...NATIVE_CHAT_SHARED_FORMATTERS
     ],
     runtimeRequiredPath: path.join('mobile', 'src', 'i18n', 'en-runtime-required.json'),

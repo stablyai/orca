@@ -3,7 +3,7 @@ import { isSafeFishHistorySession } from '../../pty/history/fish-history-session
 import { isWslDistroRunning } from '../discovery/wsl-background-distro-gate'
 
 /** Stopped distros must wait for a later cleanup; GC cannot boot them. */
-export type WslFishHistoryCleanupOutcome = 'deleted' | 'skipped' | 'distro-stopped'
+type WslFishHistoryCleanupOutcome = 'deleted' | 'skipped' | 'distro-stopped'
 
 /** Join identical cleanups; the tombstone scheduler bounds concurrency across different sessions. */
 const cleanupsInFlight = new Map<string, Promise<WslFishHistoryCleanupOutcome>>()

@@ -1,9 +1,9 @@
-import { FOREGROUND_COMMAND_READS } from '../../../../shared/terminal/pty/foreground/foreground-command-settle'
-import { createOsc133CommandFinishedScanner } from '../../../../shared/terminal/output/terminal-osc133-command-finished'
-import { terminalSafe } from '../../../../shared/terminal/output/terminal-safe-text'
-import { sliceTailAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import { FOREGROUND_COMMAND_READS } from '#shared/terminal/pty/foreground/foreground-command-settle'
+import { createOsc133CommandFinishedScanner } from '#shared/terminal/output/terminal-osc133-command-finished'
+import { terminalSafe } from '#shared/terminal/output/terminal-safe-text'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import { applyTerminalLineControls } from '../output/tail/terminal-tail-line-controls'
 
@@ -20,8 +20,9 @@ const SHELL_RETURN_READ_DELAYS_MS = [
   ...FOREGROUND_COMMAND_READS.retryDelaysMs
 ]
 
-export type LaunchedAgentExitRuntime = Pick<OrcaRuntimeService, 'readLaunchedAgentForeground'> & {
+export type LaunchedAgentExitRuntime = {
   parts: {
+    agents: Pick<PaneAgentsPart, 'readLaunchedAgentForeground'>
     output: Pick<TerminalOutputPart, 'subscribeToTerminalData' | 'readRecentTerminalOutput'>
   }
 }
@@ -89,7 +90,7 @@ export function failOnLaunchedAgentExit<T>(
         if (stop.signal.aborted || mark !== marks) {
           return
         }
-        const foreground = await runtime.readLaunchedAgentForeground(ptyId, agent)
+        const foreground = await runtime.parts.agents.readLaunchedAgentForeground(ptyId, agent)
         if (foreground === 'shell' && mark === marks) {
           reject(launchedAgentExitError(runtime.parts.output.readRecentTerminalOutput(ptyId)))
           return

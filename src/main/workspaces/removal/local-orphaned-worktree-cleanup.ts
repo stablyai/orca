@@ -1,8 +1,7 @@
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError
-} from '../../../shared/worktree/removal/removal'
-import { removeHostTree } from '../../filesystem/host-tree-removal'
+} from '#shared/worktree/removal/removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import type { LocalWorktreeFilesystemOptions } from './local-worktree-filesystem'
 import {
@@ -21,8 +20,8 @@ import {
   ORPHANED_WORKTREE_DIRECTORY_MESSAGE
 } from './worktree-removal-safety'
 import { CLIENT_REMOVAL_HOME } from './worktree-removal-home-guard'
-import { renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 
 export async function cleanupLocalOrphanedWorktreeDirectory(
   repoPath: string,
@@ -92,7 +91,7 @@ export async function cleanupLocalOrphanedWorktreeDirectory(
         })
         if (trashPath) {
           await onTrashed?.(trashPath)
-          await removeHostTree(trashPath, { signal, identifyBlockingProcesses: true })
+          await removeWorktreeTrashPath(trashPath, signal)
           return
         }
       }

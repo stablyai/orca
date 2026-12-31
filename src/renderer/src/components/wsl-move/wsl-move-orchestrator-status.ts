@@ -6,22 +6,27 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveOrchestratorParkedToast } from './wsl-move-orchestrator-copy'
+import { wslMoveMovedNothing, wslMoveNotFoundText } from './WslMoveNotFoundLine'
 import { refreshWslMoveHostCatalogs } from './wsl-move-host-catalog-refresh'
 import {
   showWslAutoMoveNotices,
-  wslAutoMoveNoticesGainNames,
-  type WslAutoMoveNoticeProjectName
+  wslAutoMoveNoticesChatsChanged,
+  wslAutoMoveNoticesGainNames
 } from './wsl-move-auto-move-notice'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+import type { WslAutoMoveNoticeProjectName } from './wsl-move-auto-move-notice-skipped'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import { useAppStore } from '@/store'
-import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 /** A skipped project's name, from this computer's row: another host's can carry the same id. */
 const projectName: WslAutoMoveNoticeProjectName = (id, kind) => {
@@ -80,7 +85,12 @@ function announce(
     if (wslMoveVisibleNotice(record)) {
       continue
     }
-    if (record.state.kind === 'done') {
+    if (wslMoveMovedNothing(record)) {
+      const message = wslMoveNotFoundText(translate, record)
+      if (message) {
+        toast(message)
+      }
+    } else if (record.state.kind === 'done') {
       toast.success(
         translate('wslMove.orchestrator.doneToast', 'Projects moved to the {{distro}} host', {
           distro: record.distro
@@ -123,15 +133,21 @@ export function followWslMoveOrchestratorStatus(): () => void {
     }
   })
   // After the move's reload the repo lists load after the notice (the host's rows first): redraw
-  // when a repo it could not name gains a name. A repo removed since never redraws it.
+  // when a repo it could not name gains a name (a repo removed since never
+  // redraws it), or when the chats that stayed on this computer come or go.
   const stopNames = useAppStore.subscribe((state, previous) => {
     if (
       live &&
       loaded &&
-      (state.repos !== previous.repos ||
+      (((state.repos !== previous.repos ||
         state.projectGroups !== previous.projectGroups ||
         selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous)) &&
-      wslAutoMoveNoticesGainNames(projectName)
+        wslAutoMoveNoticesGainNames(projectName)) ||
+        ((state.wslMovedProjects !== previous.wslMovedProjects ||
+          state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree ||
+          selectFolderWorkspaces(state) !== selectFolderWorkspaces(previous) ||
+          selectWorktreesByRepo(state) !== selectWorktreesByRepo(previous)) &&
+          wslAutoMoveNoticesChatsChanged()))
     ) {
       showWslAutoMoveNotices(
         Object.values(useWslMoveOrchestratorStatus.getState().records),

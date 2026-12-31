@@ -9,7 +9,7 @@ import type { NativeChatBlock, NativeChatMessage } from '../../native-chat-types
 
 /** `lead`: the agent's words with calls already folded under them, which may head a run but
  *  never join one. */
-export type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
+type NativeChatWorkRunMember = 'lead' | 'tool' | 'thought'
 
 const memberFacts = new WeakMap<NativeChatMessage, NativeChatWorkRunMember | null>()
 
@@ -61,8 +61,27 @@ export type NativeChatWorkRunRow = {
   scope: string | undefined
 }
 
-/** Derive ascending run-member indexes: at least two members and one call. A lead can head but never join another run. */
-export function nativeChatWorkRunSpans(rows: readonly NativeChatWorkRunRow[]): number[][] {
+/** Splits thoughts that follow each other into their pauses. */
+export function nativeChatPauses<T>(
+  thoughts: readonly T[],
+  joins: (above: T, below: T) => boolean
+): T[][] {
+  const pauses: T[][] = []
+  for (const [index, thought] of thoughts.entries()) {
+    if (index > 0 && joins(thoughts[index - 1]!, thought)) {
+      pauses.at(-1)!.push(thought)
+    } else {
+      pauses.push([thought])
+    }
+  }
+  return pauses
+}
+
+/** Derive ascending run-member indexes: at least two members and one call, or only thoughts that `joins` puts in one pause. A lead can head but never join another run. */
+export function nativeChatWorkRunSpans(
+  rows: readonly NativeChatWorkRunRow[],
+  joins?: (above: number, below: number) => boolean
+): number[][] {
   const spans: number[][] = []
   let open: number[] = []
   let hasCall = false
@@ -70,6 +89,8 @@ export function nativeChatWorkRunSpans(rows: readonly NativeChatWorkRunRow[]): n
   const close = (): void => {
     if (open.length > 1 && hasCall) {
       spans.push(open)
+    } else if (open.length > 1 && joins) {
+      spans.push(...nativeChatPauses(open, joins).filter((pause) => pause.length > 1))
     }
     open = []
     hasCall = false
@@ -97,7 +118,7 @@ export function nativeChatWorkRunSpans(rows: readonly NativeChatWorkRunRow[]): n
   return spans
 }
 
-export type NativeChatWorkRunEntries = {
+type NativeChatWorkRunEntries = {
   /** Every member's tool blocks, in order: the run's one block list. */
   blocks: NativeChatBlock[]
   /** Thoughts drawn just before a block, keyed by that block. */

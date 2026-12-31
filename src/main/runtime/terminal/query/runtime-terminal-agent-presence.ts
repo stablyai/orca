@@ -2,11 +2,12 @@ import {
   GENERIC_PROCESS_NAME_AGENTS,
   isAgentForegroundWrapperProcess,
   isExpectedAgentProcess,
-  recognizeAgentProcess
-} from '../../../../shared/agent-status/process/agent-process-recognition'
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { isOpenCodeNativeTitle } from '../../../../shared/agent-status/title/providers/opencode-terminal-title'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { isOpenCodeNativeTitle } from '#shared/agent-status/title/providers/opencode-terminal-title'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { isKnownReadyPromptPreview } from '../wait/terminal-wait-detection'
 import { readTerminalWaitText } from '../wait/terminal-wait-tail-state'
 import type {
@@ -233,16 +234,24 @@ export class RuntimeTerminalAgentPresence {
   ): Promise<boolean> {
     const wrapper = isAgentForegroundWrapperProcess(foregroundProcess)
     // Why: macOS p_comm names the native Claude install by its version directory (`2.1.310`).
+    const recognizeForeground = (name: string | null | undefined) => {
+      const builtIn = recognizeAgentProcess(name)
+      if (builtIn) {
+        return { ...builtIn, builtIn: true as const }
+      }
+      const custom = recognizeCustomCliAgentProcess(name)
+      return custom ? { ...custom, builtIn: false as const } : null
+    }
     const recognized =
-      recognizeAgentProcess(foregroundProcess) ??
+      recognizeForeground(foregroundProcess) ??
       (retryForegroundWrappers && !wrapper && !isShellProcess(foregroundProcess)
-        ? recognizeAgentProcess(await this.deps.confirmForegroundProcess(ptyId))
+        ? recognizeForeground(await this.deps.confirmForegroundProcess(ptyId))
         : null)
     if (recognized) {
       if (suppressClaude && isExpectedAgentProcess(recognized.processName, 'claude')) {
         return false
       }
-      if (!GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
+      if (recognized.builtIn && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent)) {
         onObservedAgent?.(recognized.agent)
       }
       return true
@@ -254,12 +263,15 @@ export class RuntimeTerminalAgentPresence {
     while (Date.now() - startedAt < WRAPPER_RETRY_TIMEOUT_MS) {
       await new Promise((resolve) => setTimeout(resolve, WRAPPER_RETRY_INTERVAL_MS))
       const refreshed = await this.deps.getForegroundProcess(ptyId)
-      const refreshedRecognition = recognizeAgentProcess(refreshed)
+      const refreshedRecognition = recognizeForeground(refreshed)
       if (refreshedRecognition) {
         if (suppressClaude && isExpectedAgentProcess(refreshedRecognition.processName, 'claude')) {
           return false
         }
-        if (!GENERIC_PROCESS_NAME_AGENTS.has(refreshedRecognition.agent)) {
+        if (
+          refreshedRecognition.builtIn &&
+          !GENERIC_PROCESS_NAME_AGENTS.has(refreshedRecognition.agent)
+        ) {
           onObservedAgent?.(refreshedRecognition.agent)
         }
         return true

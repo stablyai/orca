@@ -2,8 +2,8 @@
 
 import type { JSONContent } from '@tiptap/react'
 import { promptTextContent, appendPromptDocumentText } from './native-chat-prompt-document-text'
-import { appendReturnedDraftText } from '../../../../../shared/native-chat/input/drafts/returned-draft-text'
-import { isLoneStructuredAgentSessionConversationCommand } from '../../../../../shared/agent-session/view/structured-agent-session-composer'
+import { appendReturnedDraftText } from '#shared/native-chat/input/drafts/returned-draft-text'
+import { isLoneStructuredAgentSessionConversationCommand } from '#shared/agent-session/view/structured-agent-session-composer'
 import { basename } from '@/lib/path'
 import type {
   NativeChatComposerDraft,
@@ -193,7 +193,8 @@ export function withIndependentNativeChatComposerDraft(
   const replaces = kept === '' || isLoneStructuredAgentSessionConversationCommand(kept)
   const text = returned.trim() === '' ? base.text : replaces ? returned : `${kept}\n\n${returned}`
   const document =
-    text === base.text
+    text === base.text ||
+    (!base.document && !contribution.document && !base.skillOrigin && !contribution.skillOrigin)
       ? base.document
       : replaces
         ? (contribution.document ?? promptTextContent(returned))

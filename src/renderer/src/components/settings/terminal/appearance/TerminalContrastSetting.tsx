@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Slider } from '../../../ui/slider'
 import {
   NumberField,
@@ -8,12 +8,12 @@ import {
 } from '../../form-controls/SettingsFormControls'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { searchKeywords } from '../../search/settings-search-keywords'
-import { LIGHT_BG_MIN_CONTRAST } from '../../../../../../shared/terminal-themes/terminal-contrast-correction'
+import { LIGHT_BG_MIN_CONTRAST } from '#shared/terminal-themes/terminal-contrast-correction'
 import {
   MIN_TERMINAL_CONTRAST_RATIO,
   MAX_TERMINAL_CONTRAST_RATIO,
   normalizeTerminalMinimumContrastRatio
-} from '../../../../../../shared/terminal-themes/terminal-minimum-contrast-settings'
+} from '#shared/terminal-themes/terminal-minimum-contrast-settings'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ContrastMode = 'auto' | 'off' | 'custom'

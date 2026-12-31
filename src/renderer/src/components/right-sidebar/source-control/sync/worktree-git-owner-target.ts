@@ -7,7 +7,7 @@ import {
   runtimeTargetForWorkspaceOwner
 } from '@/lib/workspace/ownership/resolve-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '@/store/index'
 import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
@@ -17,9 +17,9 @@ import {
 } from '@/runtime/sync-runtime-graph/catalog-owner-equality'
 import { UNRESOLVED_GIT_HOST_ERROR } from '@/store/slices/editor/git/git-operation-target'
 import type { AttachedWorktreeOwner } from '../../folder-workspaces/folder-workspace-attached-worktrees'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
-export function sourceControlFileWatchRuntimeEnvironmentId(
+function sourceControlFileWatchRuntimeEnvironmentId(
   state: WorktreeOperationRouteState,
   owner: AttachedWorktreeOwner
 ): string | null | undefined {

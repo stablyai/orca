@@ -29,24 +29,27 @@ export function agentCliAutoUpdate(runtime: OrcaRuntimeService): Service {
   let disposed = false
   let activated = false
   let recovered = false
-  const ready = runtime.structuredAgentSessionLaunchContinuation.continued.then(async (outcome) => {
-    await outcome.goneCut
-    recovered =
-      !outcome.cutUnknown || (outcome.noHost === true && !structuredAgentSessionHostRefusal())
-  })
+  const ready = runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued.then(
+    async (outcome) => {
+      await outcome.goneCut
+      recovered =
+        !outcome.cutUnknown || (outcome.noHost === true && !structuredAgentSessionHostRefusal())
+    }
+  )
   const busy = (agent: AgentCliAutoUpdateState['agent'] = 'claude') =>
     !activated ||
     !structuredAgentIdle(agent, recovered) ||
-    runtime.hasLocalAgentPty(agent) ||
+    runtime.parts.ptyHost.hasLocalAgentPty(agent) ||
     (agent === 'opencode2' &&
-      (!structuredAgentIdle('opencode', recovered) || runtime.hasLocalAgentPty('opencode')))
+      (!structuredAgentIdle('opencode', recovered) ||
+        runtime.parts.ptyHost.hasLocalAgentPty('opencode')))
   const load = async () => {
     const { createAgentCliAutoUpdate } =
       await import('../../agent-cli-update/agent-cli-auto-update')
     if (disposed) {
       throw new Error('Agent CLI updater disposed')
     }
-    service.loaded = createAgentCliAutoUpdate(runtime.requireStore(), busy, (state) => {
+    service.loaded = createAgentCliAutoUpdate(runtime.parts.host.requireStore(), busy, (state) => {
       service.state = state
       service.changed?.(state)
     })

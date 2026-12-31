@@ -1,3 +1,4 @@
+import { updateInstallAborted } from '../updater-service-slot'
 import { releaseServeSupervisorPark } from '../lifecycle/serve-supervisor-install-park'
 import { resumeWindowListAfterInstallerAbort } from '../lifecycle/updater-installer-session-release'
 import {
@@ -114,6 +115,7 @@ export class InstallHandoff {
     resetMacInstallState()
     resumeWindowListAfterInstallerAbort()
     void releaseServeSupervisorPark()
+    updateInstallAborted.notify()
   }
 
   clearMacStagingTimer(): void {

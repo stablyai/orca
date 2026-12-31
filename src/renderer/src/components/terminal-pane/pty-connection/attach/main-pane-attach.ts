@@ -6,9 +6,9 @@ import {
   paneStartOwner,
   whenPaneStartOwnerSettles
 } from '@/store/terminals/tabs/creation/pane-start-owner'
-import type { PaneAttachReply } from '../../../../../../shared/terminal/pty/lifecycle/pane-attach-reply'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { PaneAttachReply } from '#shared/terminal/pty/lifecycle/pane-attach-reply'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { errorMessage } from '#shared/errors/error-message'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
 import { onPaneAttachMiss, type MainPaneAttachMissSession } from './main-pane-attach-miss'
@@ -20,7 +20,7 @@ import { recordPtyConnectDiagnostic } from '../instrumentation/pty-connect-diagn
 import { showPaneStartFailure } from '../spawn/main-pane-start-wait'
 import {
   CODEX_WINDOWS_RESTART_UNAVAILABLE,
-  notifyWindowsCodexRestartKeptOldAccount,
+  notifyConfirmedCodexRestartRecovery,
   handleWindowsCodexRestartError,
   settleKeptWindowsCodexRestartPty
 } from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
@@ -31,7 +31,9 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: object | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
+  /** Agent Sleep saved this pane's text; the wake's paint shows it once. */
+  wokenFromSleep?: boolean
   paneStartOwnerWait?: (() => void) | null
 }
 
@@ -87,6 +89,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
@@ -175,7 +178,7 @@ export function restartMainStartedPane(
           }
           void reattachMainStartedPane(session).then((attached) => {
             if (attached && result.keptOldAccount && result.ptyId && !session.disposed) {
-              void notifyWindowsCodexRestartKeptOldAccount(result.ptyId, 'codex', replaced)
+              notifyConfirmedCodexRestartRecovery(result.ptyId, replaced)
             }
           })
         },

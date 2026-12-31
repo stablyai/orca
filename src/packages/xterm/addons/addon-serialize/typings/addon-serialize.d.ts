@@ -51,6 +51,11 @@ declare module '@xterm/addon-serialize' {
   }
 
   export interface ISerializeOptions {
+    /** Orca: saved-layout repaint offsets. Use bounded when the full cursor move could truncate history. Ignored with range. */
+    onNormalBufferWrap?: (start: number, end: number, replacement: string, bounded: string) => void;
+    /** Orca: alternate-buffer offsets also refer to the full returned string. */
+    onAlternateBufferWrap?: ISerializeOptions['onNormalBufferWrap'];
+
     /**
      * The row range to serialize. The an explicit range is specified, the cursor will get its final
      * repositioning.
