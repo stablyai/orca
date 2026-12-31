@@ -95,18 +95,52 @@ export async function unsealWebhookFieldAsync(
   }
 }
 
-/** Coordinates active-only waiters across unseal and auth awaits so stopping subscriptions wakes them without interrupting shared work. */
+/** Coordinates active-only waiters across load, unseal and auth awaits so stop/dispose wakes them without interrupting shared work. */
 export class SubscriptionUnsealWaiters {
   private readonly waitersById = new Map<string, Set<() => void>>()
+  private readonly disposeWaiters = new Set<() => void>()
+  private disposed = false
+
+  /** Resolves `true` once `work` settles, or `false` immediately if disposed (without cancelling shared work). */
+  waitUntilDisposed(work: Promise<unknown>): Promise<boolean> {
+    if (this.disposed) {
+      void work.catch(() => undefined)
+      return Promise.resolve(false)
+    }
+    return new Promise<boolean>((resolve, reject) => {
+      let done = false
+      const settle = (completed: boolean): void => {
+        if (done) {
+          return
+        }
+        done = true
+        this.disposeWaiters.delete(onDispose)
+        resolve(completed)
+      }
+      const onDispose = (): void => settle(false)
+      this.disposeWaiters.add(onDispose)
+      work.then(
+        () => settle(true),
+        (error) => {
+          if (done) {
+            return
+          }
+          done = true
+          this.disposeWaiters.delete(onDispose)
+          reject(error)
+        }
+      )
+    })
+  }
 
   wait(id: string, work: Promise<void>): Promise<void> {
     return this.waitWhileAnyActive([id], work).then(() => undefined)
   }
 
-  /** Resolves with `work`'s result, or `null` immediately once every watched subscription ID has stopped. */
+  /** Resolves with `work`'s result, or `null` immediately once every watched subscription ID stops or the service disposes. */
   waitWhileAnyActive<T>(ids: readonly string[], work: Promise<T>): Promise<T | null> {
     const remaining = new Set(ids)
-    if (remaining.size === 0) {
+    if (this.disposed || remaining.size === 0) {
       void work.catch(() => undefined)
       return Promise.resolve(null)
     }
@@ -114,6 +148,7 @@ export class SubscriptionUnsealWaiters {
       let done = false
       const perId = new Map<string, () => void>()
       const cleanup = (): void => {
+        this.disposeWaiters.delete(onDispose)
         for (const [id, wake] of perId) {
           const waiters = this.waitersById.get(id)
           waiters?.delete(wake)
@@ -131,6 +166,8 @@ export class SubscriptionUnsealWaiters {
         cleanup()
         resolve(value)
       }
+      const onDispose = (): void => settle(null)
+      this.disposeWaiters.add(onDispose)
       for (const id of remaining) {
         const onStop = (): void => {
           remaining.delete(id)
@@ -172,7 +209,13 @@ export class SubscriptionUnsealWaiters {
     }
   }
 
-  wakeAll(): void {
+  dispose(): void {
+    this.disposed = true
+    const onDispose = [...this.disposeWaiters]
+    this.disposeWaiters.clear()
+    for (const wake of onDispose) {
+      wake()
+    }
     for (const waiters of this.waitersById.values()) {
       for (const wake of waiters) {
         wake()

@@ -159,7 +159,7 @@ export class OutboundWebhookService {
       return
     }
     const enabledIds = [...this.store.getCommittedSnapshot().values()]
-      .filter((record) => this.isActiveCandidate(record))
+      .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
       .map((record) => record.id)
     await Promise.all(enabledIds.map((id) => this.unsealRecordIfNeeded(id)))
   }
@@ -237,41 +237,19 @@ export class OutboundWebhookService {
     })
   }
 
-  async list(includeDisabled = true): Promise<OutboundWebhookView[]> {
-    await this.ensureStructureLoaded()
-    this.store.assertReadable()
-    const snapshot = this.store.getCommittedSnapshot()
-    if (includeDisabled) {
-      await Promise.all([...snapshot.keys()].map((id) => this.unsealRecordIfNeeded(id)))
-    } else {
-      const activeIds = [...snapshot.values()]
-        .filter((record) => this.isActiveCandidate(record))
-        .map((record) => record.id)
-      await Promise.all(
-        activeIds.map((id) => this.activeUnsealWaiters.wait(id, this.unsealRecordIfNeeded(id)))
-      )
-    }
-    const selectLiveRecords = (): CommittedWebhookRecord[] =>
-      !includeDisabled && this.disposed
-        ? []
-        : [...this.store.getCommittedSnapshot().values()].filter(
-            (r) =>
-              includeDisabled || (this.isActiveCandidate(r) && r.url !== null && r.secret !== null)
-          )
-    return this.auth.buildEffectiveViews({
-      getRecords: selectLiveRecords,
-      readDiagnostics: (record) => this.diagnostics.read(record),
-      aclDegraded: this.store.isAclDegraded(),
+  list(includeDisabled = true): Promise<OutboundWebhookView[]> {
+    return this.auth.listEffectiveViews({
       includeDisabled,
-      onRevoked: this.onAuthRevoked,
-      waitForAuth: includeDisabled
-        ? undefined
-        : (pairedIds, auth) => this.activeUnsealWaiters.waitWhileAnyActive(pairedIds, auth)
+      isDisposed: () => this.disposed,
+      waiters: this.activeUnsealWaiters,
+      ensureStructureLoaded: () => this.ensureStructureLoaded(),
+      assertReadable: () => this.store.assertReadable(),
+      getSnapshot: () => this.store.getCommittedSnapshot(),
+      unsealRecord: (id) => this.unsealRecordIfNeeded(id),
+      readDiagnostics: (record) => this.diagnostics.read(record),
+      isAclDegraded: () => this.store.isAclDegraded(),
+      onRevoked: this.onAuthRevoked
     })
-  }
-
-  private isActiveCandidate(record: CommittedWebhookRecord): boolean {
-    return record.enabled && !record.revoked && !this.auth.isFenced(record.id)
   }
 
   async update(
@@ -291,7 +269,7 @@ export class OutboundWebhookService {
       input.secret || input.rotateSecret
         ? await prepareSealedSecretUpdate(this.store, input.secret, input.rotateSecret === true)
         : undefined
-    return await this.runLockedMutation(callerDeviceId, async (authRevision) => {
+    const committed = await this.runLockedMutation(callerDeviceId, async (authRevision) => {
       const { updated, deliveryChanged, nextSnapshot } = planUpdatedWebhook({
         snapshot: this.store.getCommittedSnapshot(),
         input,
@@ -314,18 +292,16 @@ export class OutboundWebhookService {
           }
         }
       })
-      const authStatus: DeliveryDeviceAuthOutcome =
-        updated.createdByDeviceId === null
-          ? 'authorized'
-          : callerDeviceId === updated.createdByDeviceId
-            ? 'authorized'
-            : (await this.auth.readFreshSnapshot()).statusFor(updated.createdByDeviceId)
-      const committed = this.store.getCommittedSnapshot().get(updated.id) ?? updated
-      return {
-        webhook: this.toEffectiveView(committed, authStatus),
-        ...(secretUpdate?.generated ? { generatedSecret: secretUpdate.generated } : {})
-      }
+      return this.store.getCommittedSnapshot().get(updated.id) ?? updated
     })
+    const authStatus: DeliveryDeviceAuthOutcome =
+      committed.createdByDeviceId === null || callerDeviceId === committed.createdByDeviceId
+        ? 'authorized'
+        : (await this.auth.readFreshSnapshot()).statusFor(committed.createdByDeviceId)
+    return {
+      webhook: this.toEffectiveView(committed, authStatus),
+      ...(secretUpdate?.generated ? { generatedSecret: secretUpdate.generated } : {})
+    }
   }
 
   async delete(id: string, callerDeviceId: string | null = null): Promise<boolean> {
@@ -399,7 +375,7 @@ export class OutboundWebhookService {
   dispose(): void {
     this.disposed = true
     this.shutdownAbort.abort('disposed')
-    this.activeUnsealWaiters.wakeAll()
+    this.activeUnsealWaiters.dispose()
     this.router.dispose()
     this.diagnostics.dispose()
     this.delivery.dispose()

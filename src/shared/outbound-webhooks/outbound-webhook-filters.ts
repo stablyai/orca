@@ -16,15 +16,17 @@ function isExactExecutionHostId(value: string): value is ExecutionHostId {
 
 /** Strictly parses `wt2:<encodedHost>:<encodedInstance>` using the shared canonical worktree identity rules. */
 export function parseValidWt2Identity(
-  identity: string
+  identity: string,
+  options?: { allowNoncanonicalEncoding?: boolean }
 ): { host: ExecutionHostId; instance: string } | null {
-  const parsed = parseCanonicalWorktreeIdentity(identity)
+  const parsed = parseCanonicalWorktreeIdentity(identity, options)
   return parsed ? { host: parsed.executionHostId, instance: parsed.instanceId } : null
 }
 
 /** Single idempotent parser returning either a validated canonical filter object or an explicit error message. */
 export function parseOutboundWebhookFilters(
-  filters: OutboundWebhookFilters | undefined
+  filters: OutboundWebhookFilters | undefined,
+  options?: { allowLegacyWt2Encoding?: boolean }
 ): { ok: true; filters: OutboundWebhookFilters } | { ok: false; message: string } {
   if (!filters) {
     return { ok: true, filters: {} }
@@ -71,7 +73,9 @@ export function parseOutboundWebhookFilters(
       executionHostId = host
       workspaceId = inner
     } else if (workspaceId.startsWith('wt2:')) {
-      const parsedWt2 = parseValidWt2Identity(workspaceId)
+      const parsedWt2 = parseValidWt2Identity(workspaceId, {
+        allowNoncanonicalEncoding: options?.allowLegacyWt2Encoding
+      })
       if (!parsedWt2) {
         return {
           ok: false,
@@ -106,11 +110,19 @@ export function parseOutboundWebhookFilters(
   }
 }
 
-/** Validates filter combinations shared across RPC schemas and persisted store records. */
+/** Validates filter combinations strictly for new RPC/CLI inputs. */
 export function validateOutboundWebhookFilters(
   filters: OutboundWebhookFilters | undefined
 ): string | null {
   const parsed = parseOutboundWebhookFilters(filters)
+  return parsed.ok ? null : parsed.message
+}
+
+/** Validates persisted v1 filter records while permitting legacy noncanonical wt2 URI escapes without broadening matching. */
+export function validatePersistedOutboundWebhookFilters(
+  filters: OutboundWebhookFilters | undefined
+): string | null {
+  const parsed = parseOutboundWebhookFilters(filters, { allowLegacyWt2Encoding: true })
   return parsed.ok ? null : parsed.message
 }
 

@@ -4,7 +4,7 @@ import { z } from 'zod'
 import { isFileMissing } from '#shared/errors/errno-code'
 import {
   normalizeOutboundWebhookFilters,
-  validateOutboundWebhookFilters
+  validatePersistedOutboundWebhookFilters
 } from '#shared/outbound-webhooks/outbound-webhook-filters'
 import { isValidWebhookSecretFormat } from '#shared/outbound-webhooks/outbound-webhook-secret'
 import {
@@ -82,7 +82,7 @@ const PersistedStoreSchema = lazyZodSchema(() => {
     })
     .strict()
     .superRefine((value, ctx) => {
-      const error = validateOutboundWebhookFilters(value)
+      const error = validatePersistedOutboundWebhookFilters(value)
       if (error) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, message: error })
       }

@@ -3,10 +3,10 @@ import { removeStaleDurableWriteTempFiles } from '../../../../filesystem/durable
 import { DEVICE_REGISTRY_FILENAME } from './mobile-pairing-files'
 import { withoutEphemeralRows } from './ephemeral-device-rows'
 import {
-  DeviceRegistryDiskRefusalError,
   DeviceRegistryWriter,
   mergeDeviceRegistrySave,
-  type DeviceRegistryPublishMeta
+  type DeviceRegistryPublishMeta,
+  type DeviceRegistryWritePolicy
 } from './device-registry-disk-merge'
 import { sameGrants, type DeviceEntry } from './device-entry'
 import { sameRawBytes, type DeviceRegistryFileRead } from './device-registry-file-read'
@@ -103,16 +103,17 @@ export class DeviceRegistryStore {
     }
   }
 
-  private canRecoverStartupCorrupt(rawBytes: Buffer | null): boolean {
-    return (
+  private readonly writePolicy: DeviceRegistryWritePolicy = {
+    canRecoverStartupCorrupt: (rawBytes) =>
       this.startupCorruptRawBytes !== null &&
       !this.startupCorruptQuarantined &&
-      sameRawBytes(rawBytes, this.startupCorruptRawBytes)
-    )
-  }
-
-  private isStartupRecoveryStillValid(): boolean {
-    return this.startupCorruptRawBytes !== null
+      sameRawBytes(rawBytes, this.startupCorruptRawBytes),
+    isStartupRecoveryStillValid: () => this.startupCorruptRawBytes !== null,
+    onDiskObserved: (rawBytes) => this.recordDiskObservation(rawBytes),
+    onDiskRefused: () => this.noteDiskReadCorrupt(),
+    onStartupCorruptQuarantined: () => {
+      this.startupCorruptQuarantined = true
+    }
   }
 
   getDevice(deviceId: string): DeviceEntry | null {
@@ -256,25 +257,12 @@ export class DeviceRegistryStore {
       this.observationVersion += 1
       this.notices.publish(written)
     }
-    let result: { persisted: DeviceEntry[]; meta: DeviceRegistryPublishMeta }
-    try {
-      result = this.writer.write(before, devices, {
-        ...options,
-        canRecoverStartupCorrupt: (rawBytes) => this.canRecoverStartupCorrupt(rawBytes),
-        isStartupRecoveryStillValid: () => this.isStartupRecoveryStillValid(),
-        onDiskObserved: (rawBytes) => this.recordDiskObservation(rawBytes),
-        onStartupCorruptQuarantined: () => {
-          this.startupCorruptQuarantined = true
-        },
-        // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
-        onPublished: reconcile
-      })
-    } catch (error) {
-      if (error instanceof DeviceRegistryDiskRefusalError) {
-        this.noteDiskReadCorrupt()
-      }
-      throw error
-    }
+    const result = this.writer.write(before, devices, {
+      ...options,
+      policy: this.writePolicy,
+      // Strict writes may throw on post-rename dir sync; reconcile once before surfacing the error.
+      onPublished: reconcile
+    })
     reconcile(result.persisted, result.meta)
     this.rows = result.persisted
   }
@@ -284,47 +272,35 @@ export class DeviceRegistryStore {
     batch: DeviceFlushBatch
   ): Promise<'published' | 'stale'> {
     this.assertReadable()
-    try {
-      return await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
-        canRecoverStartupCorrupt: (rawBytes) => this.canRecoverStartupCorrupt(rawBytes),
-        isStartupRecoveryStillValid: () => this.isStartupRecoveryStillValid(),
-        onDiskObserved: (rawBytes) => this.recordDiskObservation(rawBytes),
-        onStartupCorruptQuarantined: () => {
-          this.startupCorruptQuarantined = true
-        },
-        isValid: () => this.unsaved.isCurrent(batch),
-        onPublished: (persisted, meta) => {
-          if (!this.unsaved.isCurrent(batch)) {
-            return
-          }
-          const merged = mergeDeviceRegistrySave(
-            snapshotDevices,
-            this.rows,
-            {
-              devices: persisted,
-              unreadable: false,
-              doubtful: meta.doubtful,
-              lostRows: false,
-              corruptFilePending: false
-            },
-            this.writer.getRemovedIds()
-          )
-          this.hotReadCorrupt = false
-          this.startupCorruptRawBytes = null
-          this.registryDoubtful = this.registryLostRows || meta.doubtful
-          this.rows = merged
-          this.observationVersion += 1
-          this.sessionTokens.dropAllExcept(merged)
-          this.unsaved.flushed(batch, persisted)
-          this.notices.publish(merged)
+    return await this.writer.writeAsync(snapshotDevices, snapshotDevices, {
+      policy: this.writePolicy,
+      isValid: () => this.unsaved.isCurrent(batch),
+      onPublished: (persisted, meta) => {
+        if (!this.unsaved.isCurrent(batch)) {
+          return
         }
-      })
-    } catch (error) {
-      if (error instanceof DeviceRegistryDiskRefusalError) {
-        this.noteDiskReadCorrupt()
+        const merged = mergeDeviceRegistrySave(
+          snapshotDevices,
+          this.rows,
+          {
+            devices: persisted,
+            unreadable: false,
+            doubtful: meta.doubtful,
+            lostRows: false,
+            corruptFilePending: false
+          },
+          this.writer.getRemovedIds()
+        )
+        this.hotReadCorrupt = false
+        this.startupCorruptRawBytes = null
+        this.registryDoubtful = this.registryLostRows || meta.doubtful
+        this.rows = merged
+        this.observationVersion += 1
+        this.sessionTokens.dropAllExcept(merged)
+        this.unsaved.flushed(batch, persisted)
+        this.notices.publish(merged)
       }
-      throw error
-    }
+    })
   }
 }
 

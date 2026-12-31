@@ -218,9 +218,11 @@ export class BotShareDeviceStore {
   }
 
   private load(): void {
+    let rawBytes: Buffer | null = null
     try {
       hardenExistingSecureFile(this.path)
-      const file = BotShareDevicesFile.safeParse(JSON.parse(readFileSync(this.path, 'utf-8')))
+      rawBytes = readFileSync(this.path)
+      const file = BotShareDevicesFile.safeParse(JSON.parse(rawBytes.toString('utf-8')))
       if (!file.success) {
         throw new Error('Share device file has an unknown shape')
       }
@@ -244,16 +246,16 @@ export class BotShareDeviceStore {
       this.unreadable = isUnreadableError(error)
       this.doubtful = true
       console.error('[runtime] Failed to read share devices:', error)
-      if (!this.unreadable) {
-        this.setAsideCorruptFile()
+      if (!this.unreadable && rawBytes) {
+        this.setAsideCorruptFile(rawBytes)
       }
     }
   }
 
   /** Set aside, never overwritten, so it can still be recovered by hand. */
-  private setAsideCorruptFile(): void {
+  private setAsideCorruptFile(rawBytes: Buffer): void {
     try {
-      quarantineCorruptRegistry(this.path)
+      quarantineCorruptRegistry(this.path, rawBytes)
     } catch (error) {
       // Left in place, it must not be written over: it is read again on the next start.
       this.unreadable = true

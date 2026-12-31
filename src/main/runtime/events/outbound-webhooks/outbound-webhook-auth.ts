@@ -9,6 +9,7 @@ import type {
   OutboundWebhookDeliveryEngine
 } from './outbound-webhook-delivery'
 import { planRevocationReconciliation, toOutboundWebhookView } from './outbound-webhook-mutations'
+import type { SubscriptionUnsealWaiters } from './outbound-webhook-sealing'
 import type { CommittedWebhookRecord } from './outbound-webhook-store'
 
 export type WebhookAuthSnapshotCheck = {
@@ -286,6 +287,62 @@ export class OutboundWebhookAuthGate {
     })
   }
 
+  /** Single cohesive listing pipeline: coordinates load, unseal, stop/dispose wakeups and candidate-pinned pairing checks. */
+  async listEffectiveViews(args: {
+    includeDisabled: boolean
+    isDisposed: () => boolean
+    waiters: SubscriptionUnsealWaiters
+    ensureStructureLoaded: () => Promise<void>
+    assertReadable: () => void
+    getSnapshot: () => ReadonlyMap<string, CommittedWebhookRecord>
+    unsealRecord: (id: string) => Promise<void>
+    readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics
+    isAclDegraded: () => boolean
+    onRevoked: (generation: number) => void
+  }): Promise<OutboundWebhookView[]> {
+    const isActiveCandidate = (record: CommittedWebhookRecord): boolean =>
+      record.enabled && !record.revoked && !this.isFenced(record.id)
+    if (!args.includeDisabled && args.isDisposed()) {
+      return []
+    }
+    const loaded = args.includeDisabled
+      ? (await args.ensureStructureLoaded(), true)
+      : await args.waiters.waitUntilDisposed(args.ensureStructureLoaded())
+    if (!args.includeDisabled && (!loaded || args.isDisposed())) {
+      return []
+    }
+    args.assertReadable()
+    const snapshot = args.getSnapshot()
+    const idsToUnseal = args.includeDisabled
+      ? [...snapshot.keys()]
+      : [...snapshot.values()].filter(isActiveCandidate).map((record) => record.id)
+    await Promise.all(
+      idsToUnseal.map((id) =>
+        args.includeDisabled ? args.unsealRecord(id) : args.waiters.wait(id, args.unsealRecord(id))
+      )
+    )
+    if (!args.includeDisabled && args.isDisposed()) {
+      return []
+    }
+    return this.buildEffectiveViews({
+      getRecords: () =>
+        !args.includeDisabled && args.isDisposed()
+          ? []
+          : [...args.getSnapshot().values()].filter(
+              (record) =>
+                args.includeDisabled ||
+                (isActiveCandidate(record) && record.url !== null && record.secret !== null)
+            ),
+      readDiagnostics: args.readDiagnostics,
+      aclDegraded: args.isAclDegraded(),
+      includeDisabled: args.includeDisabled,
+      onRevoked: args.onRevoked,
+      waitForAuth: args.includeDisabled
+        ? undefined
+        : (pairedIds, authPromise) => args.waiters.waitWhileAnyActive(pairedIds, authPromise)
+    })
+  }
+
   async buildEffectiveViews(args: {
     getRecords: () => readonly CommittedWebhookRecord[]
     readDiagnostics: (record: CommittedWebhookRecord) => OutboundWebhookDiagnostics
@@ -297,25 +354,50 @@ export class OutboundWebhookAuthGate {
       authPromise: Promise<WebhookAuthSnapshotCheck>
     ) => Promise<WebhookAuthSnapshotCheck | null>
   }): Promise<OutboundWebhookView[]> {
+    const initialRecords = args.getRecords()
+    // Carry the exact candidate identities and generations checked by this pairing read so later additions/re-enables never inherit stale verdicts.
+    const checkedCandidates = new Map(
+      initialRecords.map((record) => [
+        record.id,
+        { generation: record.generation, enabled: record.enabled }
+      ])
+    )
+    const pairedIds = initialRecords
+      .filter((record) => record.createdByDeviceId !== null)
+      .map((record) => record.id)
     let authSnapshot: WebhookAuthSnapshotCheck | null = null
-    while (authSnapshot === null) {
-      const pairedIds = args
-        .getRecords()
-        .filter((record) => record.createdByDeviceId !== null)
-        .map((record) => record.id)
-      if (pairedIds.length === 0) {
-        break
-      }
+    if (pairedIds.length > 0) {
       const authPromise = this.provider.readFreshSnapshot()
       authSnapshot = args.waitForAuth
         ? await args.waitForAuth(pairedIds, authPromise)
         : await authPromise
-      if (args.includeDisabled) {
-        break
-      }
     }
-    // Re-read live committed records after awaiting pairing so deleted or disabled entries never appear active.
-    const finalRecords = args.getRecords()
+    let finalRecords = args.getRecords().filter((record) => {
+      const checked = checkedCandidates.get(record.id)
+      if (!checked) {
+        return false
+      }
+      if (!args.includeDisabled) {
+        if (checked.generation !== record.generation) {
+          return false
+        }
+        return authSnapshot !== null || record.createdByDeviceId === null
+      }
+      return true
+    })
+    // Full listings re-read pairing if any tracked paired record transitioned from disabled to enabled during the await.
+    if (
+      args.includeDisabled &&
+      finalRecords.some(
+        (record) =>
+          record.createdByDeviceId !== null &&
+          record.enabled &&
+          checkedCandidates.get(record.id)?.enabled === false
+      )
+    ) {
+      authSnapshot = await this.provider.readFreshSnapshot()
+      finalRecords = args.getRecords().filter((record) => checkedCandidates.has(record.id))
+    }
     let needsReconcile = false
     const views = finalRecords.map((record) => {
       const authStatus =

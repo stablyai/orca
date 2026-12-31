@@ -1,4 +1,5 @@
-import { copyFileSync, readdirSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { readdirSync, writeFileSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -28,17 +29,19 @@ export async function corruptRegistryCopyExistsAsync(registryPath: string): Prom
   }
 }
 
-/** Saves a backup copy without removing the canonical file, so a failed or interrupted
- *  rewrite never leaves `orca-devices.json` missing. True when copied; false when absent. */
-export function quarantineCorruptRegistry(registryPath: string): boolean {
-  const target = join(dirname(registryPath), `${corruptCopyPrefix(registryPath)}${Date.now()}`)
-  try {
-    copyFileSync(registryPath, target)
-    return true
-  } catch (error) {
-    if (!isFileMissing(error)) {
-      throw error
-    }
+/** Saves the exact approved corrupt bytes without removing or re-reading the canonical file,
+ *  so a concurrent rename or swap can never produce a missing or mismatched backup. */
+export function quarantineCorruptRegistry(
+  registryPath: string,
+  approvedBytes: Buffer | null
+): boolean {
+  if (!approvedBytes) {
     return false
   }
+  const target = join(
+    dirname(registryPath),
+    `${corruptCopyPrefix(registryPath)}${Date.now()}-${randomBytes(4).toString('hex')}`
+  )
+  writeFileSync(target, approvedBytes, { mode: 0o600 })
+  return true
 }

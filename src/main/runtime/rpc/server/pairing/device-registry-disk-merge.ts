@@ -20,6 +20,23 @@ export type DeviceRegistryPublishMeta = {
   doubtful: boolean
 }
 
+/** Single shared store-coordination policy used identically by foreground and deferred registry writes. */
+export type DeviceRegistryWritePolicy = {
+  canRecoverStartupCorrupt: (rawBytes: Buffer | null) => boolean
+  isStartupRecoveryStillValid: () => boolean
+  onDiskObserved: (rawBytes: Buffer | null) => void
+  onDiskRefused: () => void
+  onStartupCorruptQuarantined: () => void
+}
+
+type PreparedWriteAttempt = {
+  kind: 'ready'
+  snapshotBytes: Buffer | null
+  persisted: DeviceEntry[]
+  doubtful: boolean
+  isStartupRecovery: boolean
+}
+
 export class DeviceRegistryDiskRefusalError extends Error {
   constructor(
     readonly reason: 'unreadable' | 'corrupt',
@@ -215,10 +232,7 @@ export class DeviceRegistryWriter {
     next: readonly DeviceEntry[],
     options: {
       durable?: boolean
-      canRecoverStartupCorrupt?: (rawBytes: Buffer | null) => boolean
-      isStartupRecoveryStillValid?: () => boolean
-      onDiskObserved?: (rawBytes: Buffer | null) => void
-      onStartupCorruptQuarantined?: () => void
+      policy?: DeviceRegistryWritePolicy
       onPublished?: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     } = {}
   ): { persisted: DeviceEntry[]; meta: DeviceRegistryPublishMeta } {
@@ -227,27 +241,18 @@ export class DeviceRegistryWriter {
     this.readStamp = null
     for (let attempt = 1; ; attempt++) {
       const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
-      const prepared = this.prepareWriteAttempt(before, next, options, lastAttempt)
+      const prepared = this.prepareWriteAttempt(before, next, options.policy, lastAttempt)
       if (prepared.kind === 'torn') {
         sleepSync(TORN_READ_RETRY_MS)
         continue
       }
-      let unchanged = true
-      let startupRecoveryInvalidated = false
+      const result: { outcome: 'publish' | 'conflict' | 'corrupt_refused' } = {
+        outcome: 'conflict'
+      }
       const meta: DeviceRegistryPublishMeta = { doubtful: prepared.doubtful }
       const shouldPublish = (): boolean => {
-        const live = readDeviceRegistryFile(this.registryPath)
-        options.onDiskObserved?.(live.rawBytes ?? null)
-        if (prepared.isStartupRecovery && !options.isStartupRecoveryStillValid?.()) {
-          startupRecoveryInvalidated = true
-          unchanged = false
-          return false
-        }
-        unchanged = !live.unreadable && sameRawBytes(live.rawBytes ?? null, prepared.snapshotBytes)
-        if (unchanged) {
-          meta.doubtful = prepared.doubtful || live.doubtful
-        }
-        return unchanged
+        result.outcome = this.evaluatePublication(prepared, meta, options.policy)
+        return result.outcome === 'publish'
       }
       const onPublished = (): void => {
         this.readStamp = null
@@ -265,10 +270,10 @@ export class DeviceRegistryWriter {
           onPublished
         })
       }
-      if (unchanged) {
+      if (result.outcome === 'publish') {
         return { persisted: prepared.persisted, meta }
       }
-      if (startupRecoveryInvalidated) {
+      if (result.outcome === 'corrupt_refused') {
         throw new DeviceRegistryDiskRefusalError(
           'corrupt',
           `Cannot save device registry at ${this.registryPath}: startup corrupt file changed before publication; refusing to overwrite until repaired.`
@@ -282,16 +287,12 @@ export class DeviceRegistryWriter {
     }
   }
 
-  /** Deferred sighting/label flush: stages and syncs off the serving thread, checking validity,
-   *  raw disk bytes, startup recovery eligibility and quarantine evidence right before each rename. */
+  /** Deferred sighting/label flush: stages and syncs off the serving thread, sharing the exact publication gate as foreground writes. */
   async writeAsync(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      canRecoverStartupCorrupt?: (rawBytes: Buffer | null) => boolean
-      isStartupRecoveryStillValid?: () => boolean
-      onDiskObserved?: (rawBytes: Buffer | null) => void
-      onStartupCorruptQuarantined?: () => void
+      policy?: DeviceRegistryWritePolicy
       isValid: () => boolean
       onPublished: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     }
@@ -301,7 +302,7 @@ export class DeviceRegistryWriter {
         return 'stale'
       }
       const lastAttempt = attempt >= MAX_WRITE_ATTEMPTS
-      const prepared = this.prepareWriteAttempt(before, next, options, lastAttempt)
+      const prepared = this.prepareWriteAttempt(before, next, options.policy, lastAttempt)
       if (prepared.kind === 'torn') {
         await delay(TORN_READ_RETRY_MS)
         continue
@@ -317,18 +318,12 @@ export class DeviceRegistryWriter {
             result.outcome = 'stale'
             return false
           }
-          const live = readDeviceRegistryFile(this.registryPath)
-          options.onDiskObserved?.(live.rawBytes ?? null)
-          if (prepared.isStartupRecovery && !options.isStartupRecoveryStillValid?.()) {
-            result.outcome = 'corrupt_refused'
-            return false
+          const decision = this.evaluatePublication(prepared, meta, options.policy)
+          if (decision === 'publish') {
+            return true
           }
-          if (live.unreadable || !sameRawBytes(live.rawBytes ?? null, prepared.snapshotBytes)) {
-            result.outcome = 'conflict'
-            return false
-          }
-          meta.doubtful = prepared.doubtful || live.doubtful
-          return true
+          result.outcome = decision
+          return false
         },
         onPublished: () => {
           result.outcome = 'published'
@@ -362,39 +357,47 @@ export class DeviceRegistryWriter {
     }
   }
 
+  /** Single publication decision shared by foreground and deferred writers right before rename. */
+  private evaluatePublication(
+    prepared: PreparedWriteAttempt,
+    meta: DeviceRegistryPublishMeta,
+    policy?: DeviceRegistryWritePolicy
+  ): 'publish' | 'conflict' | 'corrupt_refused' {
+    const live = readDeviceRegistryFile(this.registryPath)
+    policy?.onDiskObserved(live.rawBytes ?? null)
+    if (prepared.isStartupRecovery && !policy?.isStartupRecoveryStillValid()) {
+      policy?.onDiskRefused()
+      return 'corrupt_refused'
+    }
+    if (live.unreadable || !sameRawBytes(live.rawBytes ?? null, prepared.snapshotBytes)) {
+      return 'conflict'
+    }
+    meta.doubtful = prepared.doubtful || live.doubtful
+    return 'publish'
+  }
+
   private prepareWriteAttempt(
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
-    options: {
-      canRecoverStartupCorrupt?: (rawBytes: Buffer | null) => boolean
-      onDiskObserved?: (rawBytes: Buffer | null) => void
-      onStartupCorruptQuarantined?: () => void
-    },
+    policy: DeviceRegistryWritePolicy | undefined,
     lastAttempt: boolean
-  ):
-    | { kind: 'torn' }
-    | {
-        kind: 'ready'
-        snapshotBytes: Buffer | null
-        persisted: DeviceEntry[]
-        doubtful: boolean
-        isStartupRecovery: boolean
-      } {
+  ): { kind: 'torn' } | PreparedWriteAttempt {
     const disk = readDeviceRegistryFile(this.registryPath)
     const snapshotBytes = disk.rawBytes ?? null
     // Advance observation ordering and expire startup recovery on any differing bytes before any early return.
-    options.onDiskObserved?.(snapshotBytes)
+    policy?.onDiskObserved(snapshotBytes)
     if (disk.corruptFilePending && !lastAttempt) {
       const recheck = readDeviceRegistryFile(this.registryPath)
       const recheckBytes = recheck.rawBytes ?? null
-      options.onDiskObserved?.(recheckBytes)
+      policy?.onDiskObserved(recheckBytes)
       if (!recheck.unreadable && !sameRawBytes(recheckBytes, snapshotBytes)) {
         // Still being written by someone else; a torn read proves nothing, so wait and re-read.
         return { kind: 'torn' }
       }
     }
     if (disk.unreadable) {
-      // Never overwrite an unreadable file with stale in-memory rows: another writer may have removed or added devices.
+      // Record trust refusal synchronously at the point of refusal so delayed promise settlement cannot overwrite newer healthy evidence.
+      policy?.onDiskRefused()
       throw new DeviceRegistryDiskRefusalError(
         'unreadable',
         `Cannot save device registry at ${this.registryPath}: the file on disk is unreadable.`
@@ -402,8 +405,9 @@ export class DeviceRegistryWriter {
     }
     // Startup quarantine recovery applies once to the exact corrupt bytes observed at startup, re-checked until publish.
     const isStartupRecovery =
-      disk.corruptFilePending && (options.canRecoverStartupCorrupt?.(snapshotBytes) ?? false)
+      disk.corruptFilePending && (policy?.canRecoverStartupCorrupt(snapshotBytes) ?? false)
     if (disk.corruptFilePending && !isStartupRecovery) {
+      policy?.onDiskRefused()
       throw new DeviceRegistryDiskRefusalError(
         'corrupt',
         `Cannot save device registry at ${this.registryPath}: file on disk became corrupt; refusing to overwrite until repaired.`
@@ -411,10 +415,16 @@ export class DeviceRegistryWriter {
     }
     let doubtful = disk.doubtful
     if (isStartupRecovery) {
-      quarantineCorruptRegistry(this.registryPath)
+      // Write the exact approved bytes directly and only mark backup complete after confirming success.
+      if (!quarantineCorruptRegistry(this.registryPath, snapshotBytes)) {
+        policy?.onDiskRefused()
+        throw new DeviceRegistryDiskRefusalError(
+          'corrupt',
+          `Cannot save device registry at ${this.registryPath}: failed to back up startup corrupt file; refusing to overwrite.`
+        )
+      }
       doubtful = true
-      // Mark backup taken so no second recovery can start, while keeping raw-byte invalidation active until publish.
-      options.onStartupCorruptQuarantined?.()
+      policy?.onStartupCorruptQuarantined()
     }
     const merged = disk.corruptFilePending
       ? applyPartialDiskMerge(before, next, disk.devices, this.removedIds)
