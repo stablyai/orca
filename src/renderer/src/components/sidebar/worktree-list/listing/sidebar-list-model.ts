@@ -1,20 +1,21 @@
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { ProjectOrderBy } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
 import type {
   ImportedWorktreesCardCandidate,
   NewExternalWorktreesInboxCandidate,
   PinnedWorktreeDisplayPolicy,
   WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
-import type { WorkspaceSortBy as SortBy } from '../../../../../../shared/workspace-view/workspace-row-sort'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
+} from '#shared/sidebar-list/row-types'
+import type { WorkspaceSortBy as SortBy } from '#shared/workspace-view/workspace-row-sort'
+import type { TagSectionOrder } from '#shared/sidebar-list/sections/tag-section-order'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
 import type { SidebarWorktreeFilters } from './use-filters'
 import type { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import type { useSidebarHostVisibleScope } from './use-host-visible-scope'
@@ -25,6 +26,7 @@ export type SidebarListModelArgs = {
   sortBy: SortBy
   groupBy: WorktreeGroupBy
   projectOrderBy: ProjectOrderBy
+  tagOrder?: TagSectionOrder
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
@@ -56,6 +58,8 @@ export type SectionRowsArgs = {
   groupBy: WorktreeGroupBy
   sortBy: SortBy
   projectOrderBy: ProjectOrderBy
+  /** Omitted: tag sections sort by name. */
+  tagOrder?: TagSectionOrder
   pinnedDisplayPolicy: PinnedWorktreeDisplayPolicy
   defaultHostId: ExecutionHostId
   worktrees: Worktree[]

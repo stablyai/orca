@@ -1,16 +1,13 @@
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeWorktreeRemoveResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import { worktreeRemovalReplyTimeoutMs } from '../../shared/worktree/removal/archive-hook-removal-gate'
-import {
-  folderIdOfSelector,
-  folderWorkspaceKey
-} from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { worktreeRemovalReplyTimeoutMs } from '#shared/worktree/removal/archive-hook-removal-gate'
+import { folderIdOfSelector, folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { formatWorktreeShow } from './workspace-format'
 import { printHookWarning } from './worktree-removal-warnings'
 import { printResult } from '../output/command-result-output'
@@ -21,13 +18,15 @@ import {
 import { RuntimeClientError } from '../runtime/connection/types'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import type { RuntimeClient } from '../runtime/client'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { getWorktreeReadFlags } from './worktree-unread-flag'
 import {
   callerStopUnsupportedError,
   findCallerInRemovalTarget
 } from './worktree-removal-caller-in-target'
 import { formatCallerStopAccepted } from './worktree-removal-outcome'
+import { getWorktreeSetTagParams } from './worktree-tag-flags'
+import { applyWorktreeTagChanges } from '#shared/worktree/metadata/worktree-tags'
 
 type Flags = Map<string, string | boolean>
 
@@ -118,6 +117,7 @@ async function setFolderWorkspace(
   const workspaceStatus = getPresentNonBlankStringFlag(flags, 'workspace-status')
   const { isUnread } = getWorktreeReadFlags(flags)
   await assertUniqueIdMutationSupported(client)
+  const tags = await getFolderWorkspaceSetTags(client, flags, folderId)
   const updated = await client.call('folderWorkspace.update', {
     folderWorkspaceId: folderId,
     requireUniqueId: true,
@@ -125,13 +125,35 @@ async function setFolderWorkspace(
       ...(displayName !== undefined ? { name: displayName } : {}),
       ...(comment !== undefined ? { comment } : {}),
       ...(workspaceStatus !== undefined ? { workspaceStatus } : {}),
-      ...(isUnread !== undefined ? { isUnread } : {})
+      ...(isUnread !== undefined ? { isUnread } : {}),
+      ...(tags !== undefined ? { tags } : {})
     }
   })
   if (!updated.result.folderWorkspace) {
     throw folderGone(folderId, serverFlag)
   }
   return showFolderWorkspace(client, folderId)
+}
+
+/** folderWorkspace.update takes the whole tag set, so --tag/--untag apply to the folder's current tags. */
+async function getFolderWorkspaceSetTags(
+  client: RuntimeClient,
+  flags: Flags,
+  folderId: string
+): Promise<string[] | undefined> {
+  const params = await getWorktreeSetTagParams(flags, client)
+  if (!params) {
+    return undefined
+  }
+  const current =
+    params.addTags || params.removeTags
+      ? (await showFolderWorkspace(client, folderId)).result.worktree.tags
+      : undefined
+  return applyWorktreeTagChanges(current, {
+    replace: params.tags,
+    add: params.addTags,
+    remove: params.removeTags
+  })
 }
 
 /** `worktree rm` on a folder workspace: Orca forgets it; the folder stays on disk. False for any other selector. */

@@ -1,3 +1,4 @@
+import type { TagSectionOrder } from './sections/tag-section-order'
 import { groupedBy } from '../collections/grouped-by'
 import type { FolderWorkspace } from '../folder-workspaces/folder-workspace-types'
 import type { ProjectGroup } from '../project/groups/project-group-types'
@@ -101,6 +102,8 @@ export type SidebarRowPlanInputs = {
   filterRepoIds: readonly string[]
   /** A hidden project's rows reach the plan only under a folder workspace; they never make its section. */
   hiddenProjects?: HiddenProjects
+  /** Read only in Tag mode; clients without tag grouping leave it out. */
+  tagOrder?: TagSectionOrder
   /** Filtered-out workspaces whose activity still ranks their project under Recent order. */
   activityOnlyWorktrees?: readonly Worktree[]
   /** The rows go under host sections, where every host lists its own groups. */
@@ -191,6 +194,7 @@ export function planSidebarRows(inputs: SidebarRowPlanInputs) {
         pendingByRepo,
         repoOrder,
         projectOrderBy,
+        tagOrder: inputs.tagOrder,
         renderableFolderWorkspaces: naturalFolders.renderable,
         projectGroupPaths,
         activityOnlyWorktrees: inputs.activityOnlyWorktrees

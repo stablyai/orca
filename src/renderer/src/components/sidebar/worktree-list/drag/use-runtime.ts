@@ -56,6 +56,7 @@ export function useWorktreeDragRuntime(args: {
   } = args
   const [dragOverStatus, setDragOverStatus] = useState<WorkspaceStatus | null>(null)
   const [pinDragOver, setPinDragOver] = useState(false)
+  const [dragOverTagSection, setDragOverTagSection] = useState<string | null>(null)
   const [nativeLineageDropTargetIdentity, setNativeLineageDropTargetIdentity] = useState<
     string | null
   >(null)
@@ -107,6 +108,7 @@ export function useWorktreeDragRuntime(args: {
       setSidebarPointerDragDocumentStyles(false)
       setDragOverStatus(null)
       setPinDragOver(false)
+      setDragOverTagSection(null)
       clearWorkspaceKanbanSidebarDropTargetVisual()
       onWorkspaceBoardDragPreviewCancel()
     },
@@ -186,6 +188,8 @@ export function useWorktreeDragRuntime(args: {
       setDragOverStatus,
       pinDragOver,
       setPinDragOver,
+      dragOverTagSection,
+      setDragOverTagSection,
       nativeLineageDropTargetIdentity,
       setNativeLineageDropTargetIdentity,
       worktreeDragState,
@@ -211,6 +215,7 @@ export function useWorktreeDragRuntime(args: {
       clearWorktreeDrag,
       dropHighlight,
       dragOverStatus,
+      dragOverTagSection,
       followWindowEdge,
       nativeLineageDropTargetIdentity,
       pinDragOver,

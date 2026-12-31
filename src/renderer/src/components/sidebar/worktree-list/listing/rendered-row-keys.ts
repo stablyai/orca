@@ -1,6 +1,7 @@
 import { workspaceRowKey } from './renderable-rows'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { HostSectionRow } from '#shared/sidebar-list/hosts/host-section-rows'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 
 export function hasRenderedSidebarRowKey(
   sectionRows: readonly HostSectionRow[],
@@ -19,6 +20,8 @@ export function hasRenderedSidebarRowKey(
     } else if (row.type === 'folder-workspace') {
       if (
         workspaceRowKey(row) === rowKey ||
+        // Reveal requests name a folder row by host identity or bare key, not its section-scoped key.
+        getFolderWorkspaceHostIdentity(row.folderWorkspace) === rowKey ||
         folderWorkspaceKey(row.folderWorkspace.id) === rowKey
       ) {
         return true

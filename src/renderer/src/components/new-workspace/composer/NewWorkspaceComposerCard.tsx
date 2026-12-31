@@ -16,6 +16,7 @@ import type { AddRepoDialogEntryRequest } from '@/components/sidebar/project-adm
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
 import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { NewWorkspaceComposerAdvancedSection } from './NewWorkspaceComposerAdvancedSection'
+import { ComposerTagsField } from './ComposerTagsField'
 import { NewWorkspaceComposerAgentSection } from './NewWorkspaceComposerAgentSection'
 import { focusStartPageField } from '@/lib/workspace/creation/start-page-field-focus'
 import { NewWorkspaceComposerFooter } from './NewWorkspaceComposerFooter'
@@ -379,6 +380,15 @@ export default function NewWorkspaceComposerCard(
       selectedRepoExecutionHostId={selectedRepoExecutionHostId}
       selectedRepoProjectId={selectedRepoProjectId}
       activeFolderWorkspaceId={activeFolderWorkspaceId}
+      tagsField={
+        <ComposerTagsField
+          tags={props.tags}
+          onTagsChange={props.onTagsChange}
+          draft={props.tagDraft}
+          onDraftChange={props.onTagDraftChange}
+          disabled={!onStartPage && !props.advancedOpen}
+        />
+      }
     />
   )
 

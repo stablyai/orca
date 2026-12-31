@@ -22,4 +22,6 @@ export type RequestedWorktreeMetadata = Omit<Partial<WorktreeMeta>, 'pushTarget'
     /** A bot home as the new parent also becomes the owner; other moves leave the owner alone. */
     takeBotOwnership?: true
   }
+  /** Incremental tag edits, applied against the stored tags at write time. */
+  tagChanges?: { add?: string[]; remove?: string[] }
 } & MobileDiffReviewMutation

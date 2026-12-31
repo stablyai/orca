@@ -14,7 +14,11 @@ const withProperty = (properties: CardProperties, property: CardProperty): CardP
   properties.includes(property) ? properties : [...properties, property]
 
 /** Adds each property that shipped after this profile last chose its card, once per property. */
-function backfillCardProperties(saved: CardProperties, parsed: PersistedState): CardProperties {
+function backfillCardProperties(
+  saved: CardProperties,
+  parsed: PersistedState,
+  loadedCompactWorktreeCards: boolean
+): CardProperties {
   let properties = saved
   // Someone who had the retired experiment on and lacks inline agents unchecked them on purpose.
   if (
@@ -38,6 +42,10 @@ function backfillCardProperties(saved: CardProperties, parsed: PersistedState): 
   if (parsed.ui?._hostWorktreeCardPropertyDefaulted !== true) {
     properties = withProperty(properties, 'host')
   }
+  // Tags joined the Default-mode list after profiles saved theirs; Compact's preset stays quiet.
+  if (parsed.ui?._tagsWorktreeCardPropertyDefaulted !== true && !loadedCompactWorktreeCards) {
+    properties = withProperty(properties, 'tags')
+  }
   return properties
 }
 
@@ -60,7 +68,9 @@ export function migrateLoadedWorktreeCardProperties(
       ? undefined
       : getWorktreeCardModeProperties('Compact')
   }
-  const normalized = normalizeWorktreeCardProperties(backfillCardProperties(saved, parsed))
+  const normalized = normalizeWorktreeCardProperties(
+    backfillCardProperties(saved, parsed, loadedCompactWorktreeCards)
+  )
   const changed =
     normalized.length !== saved.length ||
     normalized.some((property, index) => property !== saved[index])

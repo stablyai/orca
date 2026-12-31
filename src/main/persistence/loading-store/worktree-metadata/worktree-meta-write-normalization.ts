@@ -1,23 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { normalizeStoredTaskSourceContext } from '../../../../shared/work-items/task-source-context'
-import { normalizeWorkspaceLinkedItem } from '../../../../shared/workspace-attachments/workspace-linked-item'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../../shared/workspace-attachments/workspace-linked-item-source-context'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeStoredTaskSourceContext } from '#shared/work-items/task-source-context'
+import { normalizeWorkspaceLinkedItem } from '#shared/workspace-attachments/workspace-linked-item'
+import { isWorkspaceLinkedItemSourceContextMatch } from '#shared/workspace-attachments/workspace-linked-item-source-context'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import type {
   MobileDiffReviewMutation,
   MobileDiffReviewState
-} from '../../../../shared/file-review/diff-comment-types'
-import { WORKTREE_META_PERSISTED_DEFAULTS } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
-import { normalizeGitHubPRSuppressionUpdate } from '../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { WorkspaceAttachmentMutation } from '../../../../shared/workspace-attachments/workspace-attachment-mutation'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../../shared/workspace-attachments/workspace-attachments'
+} from '#shared/file-review/diff-comment-types'
+import { WORKTREE_META_PERSISTED_DEFAULTS } from '#shared/worktree/metadata/meta-persisted-defaults'
+import { normalizeGitHubPRSuppressionUpdate } from '#shared/worktree/hosted-review/github-pr-suppression'
+import type { WorkspaceAttachmentMutation } from '#shared/workspace-attachments/workspace-attachment-mutation'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import {
   applyDiffCommentWrite,
   type DiffCommentBaseMutation
-} from '../../../../shared/file-review/diff-comment-mutation'
+} from '#shared/file-review/diff-comment-mutation'
+import { applyNormalizedWorktreeTags } from '#shared/worktree/metadata/worktree-tags'
 
 /** Create-time write only; never persisted. A create at a reused path replaces the old row. */
 export type WorktreeMetaCreateMutation = {
@@ -104,6 +105,7 @@ export function mergeWorktreeMetaForWrite(
   )
     ? sourceContext
     : null
+  applyNormalizedWorktreeTags(updated)
   updated.instanceId ||= randomUUID()
   return updated
 }

@@ -12,6 +12,7 @@ import {
   shouldPreferSidebarStatusDropTarget
 } from './status-target'
 import { isBackAtDragStart } from './worktree-sidebar-drag-autoscroll'
+import { getPointerDropTagSection } from './tag-target'
 import type {
   ShouldShowWorkspaceBoardDropIndicator,
   WorktreeDropCommitContext
@@ -39,6 +40,7 @@ export type WorktreePointerDragFrameArgs = {
   setWorktreeLift: React.Dispatch<React.SetStateAction<WorktreeLift | null>>
   setDragOverStatus: (status: WorkspaceStatus | null) => void
   setPinDragOver: (pinDragOver: boolean) => void
+  setDragOverTagSection: (sectionKey: string | null) => void
   onPlaced?: () => void
 }
 
@@ -91,6 +93,7 @@ function showStatusHoverWithoutInsertionLine(
 }
 
 function clearInsertionLine(args: WorktreePointerDragFrameArgs): void {
+  args.setDragOverTagSection(null)
   args.setDragOverStatus(null)
   args.setPinDragOver(false)
   args.setWorktreeDragState((prev) =>
@@ -187,9 +190,24 @@ function placeWorktreePointerDrag(args: WorktreePointerDragFrameArgs): void {
     drag.latestStatusDropTarget = null
     clearInsertionLine(args)
     args.setWorktreeLift(null)
+    args.setDragOverTagSection(null)
     return
   }
 
+  const sidebarContainer = ctx.scrollRef.current
+  const tagSection = sidebarContainer
+    ? getPointerDropTagSection({ container: sidebarContainer, x: drag.currentX, y: drag.currentY })
+    : null
+  // Why mirror the commit rule: highlight only where a release would add the tag.
+  if (tagSection && tagSection !== drag.sourceGroupKey) {
+    drag.reorderIntent = null
+    drag.latestStatusDropTarget = null
+    clearInsertionLine(args)
+    args.setWorktreeLift(null)
+    args.setDragOverTagSection(tagSection)
+    return
+  }
+  args.setDragOverTagSection(null)
   const preferredStatusTarget = getPointerDragTarget(drag, ctx, drag.currentX, drag.currentY)
   const lineageParentIdentity = preferredStatusTarget.lineageParentIdentity
   if (lineageParentIdentity) {

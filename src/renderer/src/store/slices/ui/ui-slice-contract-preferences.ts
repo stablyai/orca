@@ -1,51 +1,56 @@
-import type { SidebarSection } from '../../../../../shared/sidebar-section-order'
+import type { SidebarSection } from '#shared/sidebar-section-order'
 import type { RetainedUpdateTarget } from './retained-update-target'
-import type { StatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
-import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { BrowserDevToolsDockLayout } from '../../../../../shared/browser/devtools/browser-devtools-dock'
+import type { StatusBarUsageFormat } from '#shared/status-bar/status-bar-usage-format'
+import type { WorkspaceGroupBy } from '#shared/workspace-view/workspace-group-by'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { BrowserDevToolsDockLayout } from '#shared/browser/devtools/browser-devtools-dock'
 import type {
   ActivityGroupBy,
   ActivityInboxStatusFilter,
   ThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type {
   AgentActivityDisplayMode,
   ManualRepoOrderEntry,
   ProjectOrderBy,
   StatusBarItem,
+  TagOrderBy,
   WorktreeCardMode,
   WorktreeCardProperty,
   WorkspaceHostOrder,
   WorkspaceHostScope,
   VisibleWorkspaceHostIds
-} from '../../../../../shared/ui-chrome/ui-chrome-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
-import type { AutomationHostFilter } from '../../../../../shared/automations/ownership/automation-host-filter'
-import type { WorkspaceStatusDefinition } from '../../../../../shared/worktree/types'
-import type { WorkspacePortScanResult } from '../../../../../shared/workspace/ports/workspace-ports'
-import type { CustomPet } from '../../../../../shared/pets/pet-types'
-import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
-import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
-import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
-import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
+} from '#shared/ui-chrome/ui-chrome-types'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
+import type { AutomationHostFilter } from '#shared/automations/ownership/automation-host-filter'
+import type { WorkspaceStatusDefinition } from '#shared/worktree/types'
+import type { WorkspacePortScanResult } from '#shared/workspace/ports/workspace-ports'
+import type { CustomPet } from '#shared/pets/pet-types'
+import type { ReleaseChannel } from '#shared/updater/release-channel'
+import type { ChangelogData, UpdateStatus } from '#shared/updater/update-status-types'
+import type { StatusBarUsageMode } from '#shared/status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '#shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
-import type { BotSidebarView } from '../../../../../shared/bots/sidebar/bot-sidebar-view'
-import type { BotChatFold } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
-import type { BotGroupItemsScope } from '../../../../../shared/bots/groups/bot-group-items-scope'
-import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
+import type { BotSidebarView } from '#shared/bots/sidebar/bot-sidebar-view'
+import type { BotChatFold } from '#shared/bots/chat-tree/bot-chat-tree'
+import type { BotGroupItemsScope } from '#shared/bots/groups/bot-group-items-scope'
+import type { BotItemActivityMark } from '#shared/bots/items/bot-item-activity-marks'
 
 export type UISlicePreferences = {
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
   /** Which list the sidebar body shows. Navigator-only; does not change the active view. */
   sidebarBody: 'workspaces' | 'agents'
   setSidebarBody: (body: UISlicePreferences['sidebarBody']) => void
-  groupBy: 'none' | 'workspace-status' | 'repo' | 'pr-status'
+  groupBy: WorkspaceGroupBy
   setGroupBy: (g: UISlicePreferences['groupBy']) => void
   sortBy: 'name' | 'smart' | 'recent' | 'repo' | 'manual'
   setSortBy: (s: UISlicePreferences['sortBy']) => void
   projectOrderBy: ProjectOrderBy
   setProjectOrderBy: (p: ProjectOrderBy) => void
+  tagOrderBy: TagOrderBy
+  /** Persists immediately, off the debounced writer; see the action for why. */
+  setTagOrderBy: (t: TagOrderBy) => void
   showActiveOnly: boolean
   setShowActiveOnly: (v: boolean) => void
   showSleepingWorkspaces: boolean
@@ -60,6 +65,9 @@ export type UISlicePreferences = {
   automationHostFilter: AutomationHostFilter
   setAutomationHostFilter: (filter: AutomationHostFilter) => void
   manualRepoOrder: ManualRepoOrderEntry[]
+  manualTagOrder: string[]
+  /** Persists immediately; the debounced writer never owns a drag-committed order. */
+  setManualTagOrder: (order: readonly string[]) => void
   hideDefaultBranchWorkspace: boolean
   setHideDefaultBranchWorkspace: (v: boolean) => void
   hideAutomationGeneratedWorkspaces: boolean

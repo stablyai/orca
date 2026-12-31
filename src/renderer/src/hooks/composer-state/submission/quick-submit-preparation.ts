@@ -1,4 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
+import { withPendingTag } from '@/lib/workspace/creation/worktree-creation-meta'
 import { useCallback } from 'react'
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
@@ -30,7 +31,7 @@ export function useQuickSubmitPreparation(
     groups.composerTargetStore
   const { selectedRepo, selectedRepoExecutionHostId, selectedRepoIsGit } =
     groups.runtimeTargetSelection
-  const { name, note } = groups.sourceContextState
+  const { name, note, tags, tagDraft } = groups.sourceContextState
   const {
     branchIntent,
     branchListNamesBranch,
@@ -212,7 +213,8 @@ export function useQuickSubmitPreparation(
         submitBaseBranch,
         createDisplayName,
         pendingFirstAgentMessageRename,
-        trimmedNote
+        trimmedNote,
+        tags: withPendingTag(tags, tagDraft)
       })
     },
     [
@@ -224,6 +226,8 @@ export function useQuickSubmitPreparation(
       needsChoice,
       needsRecheck,
       note,
+      tags,
+      tagDraft,
       parentBranchPrefill,
       prepareQuickSubmitSource,
       preparingWorkspace,

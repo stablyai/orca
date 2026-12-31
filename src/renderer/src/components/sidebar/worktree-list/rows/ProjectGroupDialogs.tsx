@@ -6,6 +6,7 @@ import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import type { NewExternalWorktreesInboxActionState } from '../listing/new-external-worktrees-inbox-actions'
 import type { ProjectGroupDialogs } from './use-project-group-dialogs'
+import { TagRenameDialogHost } from '../../workspace-tags/TagRenameDialogHost'
 
 const LazyProjectGroupNameDialog = lazyWithRetry(
   () =>
@@ -56,6 +57,7 @@ export function SidebarWorktreeListDialogs({
 
   return (
     <>
+      <TagRenameDialogHost />
       {hasOpenedNameDialog ? (
         <React.Suspense fallback={null}>
           <LazyProjectGroupNameDialog

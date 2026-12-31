@@ -33,6 +33,7 @@ import {
   getRootProjectHeaderCountByOccurrenceKey,
   getSidebarRootProjectHeaderKeys
 } from './root-project-header-drop'
+import { useTagHeaderDrag } from './use-tag-header-drag'
 
 const readLiveRepos = (): readonly Repo[] => useAppStore.getState().repos
 
@@ -149,6 +150,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     }
     return { orderedHostIds: hosts, nonHostRows: nonHosts }
   }, [rows])
+  const tagHeaders = useTagHeaderDrag({ rows, groupBy, scrollRef, onScrollIntent })
   const hostDrag = useHostHeaderDrag({
     orderedHostIds,
     onCommit: onReorderHostSections,
@@ -281,6 +283,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rootProjectHeaderCountByOccurrenceKey,
     rootProjectHeaderSectionEndByKey,
     canReorderRepoHeaders,
+    ...tagHeaders,
     canReorderProjectGroupHeaders,
     rootProjectHeaderKeys,
     orderedHostIds,

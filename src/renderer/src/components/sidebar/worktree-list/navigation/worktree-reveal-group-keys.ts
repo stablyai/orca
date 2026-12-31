@@ -10,6 +10,7 @@ import { getWorktreeLineageGroupKey } from '#shared/sidebar-list/sections/group-
 import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { SidebarOccurrencePlan } from '#shared/sidebar-list/hosts/sidebar-row-host'
+import type { WorktreeOccurrence } from '#shared/sidebar-list/lineage/worktree-occurrence-plan'
 import { planSidebarRows } from '#shared/sidebar-list/sidebar-row-plan'
 import type { SidebarLineageParentIdentities } from '#shared/sidebar-list/lineage/worktree-lineage-projection'
 import { createSidebarPRGroupReader } from '../grouping/pr-group-key'
@@ -61,7 +62,15 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
       pinnedDisplayPolicy: args.pinnedDisplayPolicy,
       filterRepoIds: args.filterRepoIds ?? []
     }).occurrencePlan
-  const occurrence = plan.preferredByIdentity.get(getWorktreeHostIdentity(args.worktree))
+  const identity = getWorktreeHostIdentity(args.worktree)
+  const occurrence =
+    args.groupBy === 'tag'
+      ? getTagRevealOccurrence(plan, identity, (key, row) =>
+          args.collapsedGroups.has(
+            args.hostScopedGroups ? getHostSectionCollapseKey(key, plan.hostIdOf(row)) : key
+          )
+        )
+      : plan.preferredByIdentity.get(identity)
   if (!occurrence) {
     return []
   }
@@ -79,4 +88,26 @@ export function getWorktreeRevealCollapsedGroupKeys(args: {
     path = path.parent
   }
   return [...new Set(keys)].filter((key) => args.collapsedGroups.has(key))
+}
+
+/** Tag mode repeats a row once per tag: reveal through an open section if any, else the first. */
+function getTagRevealOccurrence(
+  plan: SidebarOccurrencePlan,
+  identity: string,
+  isCollapsed: (sectionKey: string, row: Worktree) => boolean
+): WorktreeOccurrence<Worktree> | undefined {
+  const preferred = plan.preferredByIdentity.get(identity)
+  if (preferred?.placement !== 'natural') {
+    return preferred
+  }
+  const natural = [...plan.bySection.values()].flatMap((occurrences) =>
+    occurrences.filter(
+      (occurrence) =>
+        occurrence.placement === 'natural' && getWorktreeHostIdentity(occurrence.row) === identity
+    )
+  )
+  return (
+    natural.find((occurrence) => !isCollapsed(occurrence.sectionPath.key, occurrence.row)) ??
+    natural[0]
+  )
 }

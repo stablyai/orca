@@ -15,6 +15,7 @@ import {
 } from '../metadata/worktree-card-meta-items'
 import { WorktreeCardStatusLane } from '../surface/worktree-card-status-lane'
 import { WorktreeLineageToggle } from '../identity/WorktreeLineageToggle'
+import { WorktreeCardTagChips } from '../surface/WorktreeCardTagChips'
 import { CardThreadRows } from '../../threads/unified/CardThreadRows'
 import { cardElement } from './card-template-compiler'
 
@@ -111,6 +112,11 @@ export const CARD_ACTIVITY_PARTS = {
   LinearSetupPrompt: part([], (_props, _children, { repo }) => (
     <WorktreeCardLinearSetupPrompt repo={repo} />
   )),
+  Tags: part(['inline'], (props, _children, { worktree }) =>
+    worktree.tags?.length ? (
+      <WorktreeCardTagChips tags={worktree.tags} inline={props.inline === true} />
+    ) : null
+  ),
   ChildToggle: part(['inline', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeLineageToggle
       childRefs={card.lineageChildRefs}

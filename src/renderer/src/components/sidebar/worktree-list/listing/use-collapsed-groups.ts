@@ -1,20 +1,18 @@
 import { useMemo } from 'react'
-import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
+import type { SidebarOccurrencePlan } from '#shared/sidebar-list/hosts/sidebar-row-host'
 import { getWorktreeRevealCollapsedGroupKeys } from '../navigation/worktree-reveal-group-keys'
 import type { AppState } from '@/store/types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeLineage } from '../../../../../../shared/worktree/lineage-types'
-import type {
-  PinnedWorktreeDisplayPolicy,
-  WorktreeGroupBy
-} from '../../../../../../shared/sidebar-list/row-types'
-import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
+import type { WorktreeLineage } from '#shared/worktree/lineage-types'
+import type { PinnedWorktreeDisplayPolicy, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
+import type { ProjectGroupingModel } from '#shared/sidebar-list/sections/project-section-grouping'
 import { getFolderWorkspaceRevealGroupKeys } from '../navigation/folder-reveal'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { narrowTagRevealKeys } from '#shared/sidebar-list/sections/tag-groups'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 // While the agent send picker targets a workspace, force open every section that hides it.
 export function useEffectiveCollapsedGroups(args: {
@@ -85,7 +83,7 @@ export function useEffectiveCollapsedGroups(args: {
         return collapsedGroups
       }
       const nextForFolder = new Set(collapsedGroups)
-      for (const groupKey of folderKeys) {
+      for (const groupKey of narrowTagRevealKeys(folderKeys, collapsedGroups)) {
         nextForFolder.delete(groupKey)
       }
       return nextForFolder

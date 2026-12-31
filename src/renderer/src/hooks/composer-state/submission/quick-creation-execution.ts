@@ -189,7 +189,7 @@ export function useQuickCreationExecution(
         quickStartup.creationStartup.onLegacyPreparationFailure =
           options?.onLegacyPreparationFailure
       }
-      const request = buildQuickCreationRequest({
+      const request = buildQuickCreationRequest(prepared.tags, {
         repoId,
         ephemeralVmRecipe,
         indeterminateProgress:

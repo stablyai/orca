@@ -49,7 +49,11 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     note,
     selectedRepoGitHubSourceContext,
     setNote,
-    smartNameJiraSourceContext
+    setTagDraft,
+    setTags,
+    smartNameJiraSourceContext,
+    tagDraft,
+    tags
   } = groups.sourceContextState
   const {
     baseBranch,
@@ -217,6 +221,10 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     forkPushWarning: isProjectGroupTarget ? null : forkPushWarning,
     note,
     onNoteChange: setNote,
+    tags,
+    tagDraft,
+    onTagsChange: setTags,
+    onTagDraftChange: setTagDraft,
     ...composerSetupCardProps(groups),
     createError,
     canUseSparseCheckout: isProjectGroupTarget

@@ -122,6 +122,8 @@ export function StartPage({
   )
   const [advancedOpen, setAdvancedOpen] = useState(card.advancedOpen ?? false)
   const [note, setNote] = useState(card.note ?? '')
+  const [tags, setTags] = useState<string[]>([])
+  const [tagDraft, setTagDraft] = useState('')
   const [command, setCommand] = useState('')
   const [reuse, setReuse] = useState(initialReuse)
   const [branch, setBranch] = useState<string | undefined>()
@@ -271,6 +273,10 @@ export function StartPage({
         onToggleAdvanced={() => setAdvancedOpen((open) => !open)}
         note={note}
         onNoteChange={setNote}
+        tags={tags}
+        onTagsChange={setTags}
+        tagDraft={tagDraft}
+        onTagDraftChange={setTagDraft}
         smartNameSelection={selection}
         onClearSmartNameSelection={() => setSelection(null)}
       />

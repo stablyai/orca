@@ -29,6 +29,7 @@ export function folderWorkspacePsSummary(
     childWorktreeIds: [],
     displayName: worktree.displayName,
     workspaceStatus: worktree.workspaceStatus ?? DEFAULT_WORKSPACE_STATUS_ID,
+    ...(worktree.tags?.length ? { tags: worktree.tags } : {}),
     sortOrder: worktree.sortOrder ?? 0,
     ...(worktree.manualOrder !== undefined ? { manualOrder: worktree.manualOrder } : {}),
     lastActivityAt: worktree.lastActivityAt,

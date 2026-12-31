@@ -8,6 +8,8 @@ import { checkRuntimeGroupHooks } from '@/runtime/repo-hooks/runtime-hooks-clien
 import { deriveWorkspaceSetupState } from '@/lib/workspace/creation/setup/workspace-setup-preparation'
 import { getSetupConfig } from '#shared/workspace-setup/hooks/orca-hook-setup-config'
 import { useAppStore } from '@/store/index'
+import { persistFolderWorkspaceCreationTags } from '@/components/sidebar/workspace-creation/folder/folder-workspace-creation-tags'
+import { withPendingTag } from '@/lib/workspace/creation/worktree-creation-meta'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
@@ -75,7 +77,8 @@ export function useFolderSubmitOrchestration(
   const { selectedProjectGroup } = groups.initialTargetState
   const { folderSourceRepos, folderTargetIsRemote, folderTargetRuntimeEnvironmentId } =
     groups.runtimeTargetSelection
-  const { agentPrompt, linkedWorkItem, name, note, taskSourceContext } = groups.sourceContextState
+  const { agentPrompt, linkedWorkItem, name, note, tags, tagDraft, taskSourceContext } =
+    groups.sourceContextState
   const { disabledTuiAgents, groupSetup } = groups
   const { stopForSetupChoice, lastAutoNameRef, setCreateError, setCreating } =
     groups.asyncComposerState
@@ -88,6 +91,7 @@ export function useFolderSubmitOrchestration(
       if (!selectedProjectGroup?.parentPath || folderCreateDisabled) {
         return
       }
+      const submittedTags = withPendingTag(tags, tagDraft)
       setCreateError(null)
       setCreating(true)
       let folderWorkspaceCreated = false
@@ -201,10 +205,16 @@ export function useFolderSubmitOrchestration(
           isRemote: folderTargetIsRemote,
           launchSource: telemetrySource === 'onboarding' ? 'onboarding' : 'new_workspace_composer',
           runtimeEnvironmentId: folderTargetRuntimeEnvironmentId,
-          createFolderWorkspace: (input) =>
-            createFolderWorkspace(input, {
+          createFolderWorkspace: async (input) => {
+            const created = await createFolderWorkspace(input, {
               runtimeEnvironmentId: folderTargetRuntimeEnvironmentId
-            }),
+            })
+            // Folder creates carry no tags, so they are written right after the workspace exists.
+            if (created) {
+              persistFolderWorkspaceCreationTags(created.folderWorkspace, submittedTags)
+            }
+            return created
+          },
           onOpenChange: (open) => {
             if (!open) {
               onCreated?.('created')
@@ -253,6 +263,8 @@ export function useFolderSubmitOrchestration(
       linkedWorkItem,
       name,
       note,
+      tags,
+      tagDraft,
       onCreated,
       resolvePendingSmartGitHubSubmit,
       selectedProjectGroup,

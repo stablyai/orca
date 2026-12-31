@@ -21,7 +21,10 @@ export type ComposerCardSourceProps = Pick<ComposerGroups['composerTargetStore']
     | 'selectedRepoRequiresConnection'
     | 'selectedRepoConnectInProgress'
   > &
-  Pick<ComposerGroups['sourceContextState'], 'name' | 'linkedWorkItem' | 'note'> &
+  Pick<
+    ComposerGroups['sourceContextState'],
+    'name' | 'linkedWorkItem' | 'note' | 'tags' | 'tagDraft'
+  > &
   Pick<
     ComposerGroups['workspaceIdentityState'],
     | 'branchNameOverride'
@@ -81,6 +84,8 @@ export type ComposerCardActionProps = {
   onSetupChoiceRevealed: () => void
   createDisabled: boolean
   onNoteChange: ComposerGroups['sourceContextState']['setNote']
+  onTagsChange: ComposerGroups['sourceContextState']['setTags']
+  onTagDraftChange: ComposerGroups['sourceContextState']['setTagDraft']
   onBaseBranchChange: ComposerGroups['branchStartPointActions']['handleBaseBranchChange']
   branchesEnabled?: boolean
   setupControlsEnabled?: boolean

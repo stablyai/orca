@@ -51,7 +51,7 @@ export type HostFeedListSources = {
   t: Translate
 }
 
-// Clients name Pinned/All/PR lanes themselves; the builder names data headers.
+// Clients name Pinned/All/Untagged/PR lanes themselves; the builder names data headers.
 function headerTitle(
   row: GroupHeaderRow,
   groupLabels: ReturnType<typeof workspaceGroupLabels>,
@@ -68,7 +68,10 @@ function headerTitle(
       return row.label ?? groupLabels[row.icon.prGroup]
     case 'workspace-status':
       return translateWorkspaceStatusLabel({ id: row.icon.status, label: row.label ?? '' }, t)
+    case 'untagged':
+      return row.label ?? 'Untagged'
     case 'project':
+    case 'tag':
       return row.label ?? ''
   }
 }

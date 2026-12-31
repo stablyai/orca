@@ -21,6 +21,9 @@ import { canCollapseSectionHeader, getSidebarHeaderVisual } from './header-visua
 import { resolveProjectGroupHeaderColor } from './project-header-color'
 import { SectionHeaderActions } from './SectionHeaderActions'
 import { sectionHeaderDragModel } from './section-header-drag-model'
+import { sectionHeaderTagDrag } from './section-header-tag-drag'
+import { TagHeaderMenu } from './tag-header-actions'
+import { getTagDropTargetProps } from '../drag/tag-target'
 import { SectionHeaderIcon } from './SectionHeaderIcon'
 import {
   getProjectGroupHeaderPaddingLeft,
@@ -69,6 +72,7 @@ export function renderWorktreeSectionHeaderRow(
     projectGroupId,
     windowsAcceptDrops: Boolean(window.api?.ownership?.dropTarget)
   })
+  const tagDrag = sectionHeaderTagDrag(row, ctx.groupBy, ctx.headerDrag)
   // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
   const projectGroupHostId =
     row.projectGroup && 'createdFrom' in row.projectGroup
@@ -161,8 +165,10 @@ export function renderWorktreeSectionHeaderRow(
             aria-label={hostContext ? `${label} — ${hostContext.label}` : undefined}
             aria-expanded={showHeaderCollapseAffordance ? !isHeaderCollapsed : undefined}
             {...drag.headerAttributes}
+            data-tag-header-drag-id={tagDrag.tagLabel}
             data-workspace-status-drop-target={headerWorkspaceStatus ? '' : undefined}
             data-workspace-status={headerWorkspaceStatus ?? undefined}
+            {...getTagDropTargetProps(ctx.groupBy === 'tag' ? row.key : undefined)}
             data-workspace-pin-drop-target={isPinnedHeader ? '' : undefined}
             className={cn(
               'group relative flex h-7 w-full items-center gap-1.5 pr-2 text-left transition-all',
@@ -171,11 +177,15 @@ export function renderWorktreeSectionHeaderRow(
               ctx.highlightedRevealRowKey === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/50',
               drag.isDragging && 'opacity-50',
+              tagDrag.isDragging && 'pointer-events-none opacity-0',
+              tagDrag.isDraggable && 'cursor-grab active:cursor-grabbing',
               headerWorkspaceStatus &&
                 ctx.dragOverStatus === headerWorkspaceStatus &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
               isPinnedHeader &&
                 ctx.pinDragOver &&
+                'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
+              ctx.dragOverTagSection === row.key &&
                 'rounded-md bg-worktree-sidebar-accent ring-1 ring-worktree-sidebar-ring/40',
               row.repo && 'overflow-hidden'
             )}
@@ -206,7 +216,7 @@ export function renderWorktreeSectionHeaderRow(
                 : undefined
             }
             {...(canToggle && drag.isDraggable ? keepPaneFocusPressProps : null)}
-            onPointerDown={drag.onPointerDown}
+            onPointerDown={drag.onPointerDown ?? tagDrag.onPointerDown}
             onClick={(event) => {
               if (!shouldIgnoreRepoHeaderToggle(event)) {
                 toggleHeader(event)
@@ -276,6 +286,7 @@ export function renderWorktreeSectionHeaderRow(
                 folderPathStatus={projectGroupPathStatus}
               >
                 {ctx.foldBesideTitle ? null : collapseAffordance}
+                {tagDrag.tagLabel ? <TagHeaderMenu tag={tagDrag.tagLabel} /> : null}
               </SectionHeaderActions>
             )}
           </div>

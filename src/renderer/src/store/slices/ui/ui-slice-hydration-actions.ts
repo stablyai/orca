@@ -55,6 +55,7 @@ import {
   hydrateReadAndBotState,
   sanitizeTaskResumeState
 } from './ui-slice-bot-sidebar-hydration'
+import { hydrateTagOrder } from './ui-slice-hydration-values'
 import { hydratePet } from './pet-hydration'
 import { hydrateWslMovedSection } from './ui-slice-wsl-moved-section-actions'
 import { hydrateBrowserPaneLayout } from './browser-pane-layout-hydration'
@@ -128,6 +129,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           sortBy,
           // Why: main-process getUI() already normalized this (defaulting to 'manual'); read it through without migrating.
           projectOrderBy: ui.projectOrderBy,
+          ...hydrateTagOrder(ui),
           // Why: Active-only was retired; force the old flag off so an old profile can't invisibly narrow the workspace list.
           showActiveOnly: false,
           ...hydrateWorkspaceFilters(

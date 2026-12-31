@@ -171,7 +171,8 @@ function sampleFacts(
       isRenaming: false,
       hasRenameError: false,
       removalError: null,
-      comment: ''
+      comment: '',
+      tags: []
     },
     repo: { id: 'sample', name: PROJECT, ssh: false },
     host: { kind: 'local', contextLabel: null, runtimeDisconnected: false },

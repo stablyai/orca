@@ -88,6 +88,7 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
+  tagsField?: React.ReactNode
   /** The start page's Options popover, which opens around every row at once and draws Name itself. */
   flat?: boolean
 }
@@ -118,6 +119,7 @@ export function NewWorkspaceComposerAdvancedSection({
   activeFolderWorkspaceId = null,
   note,
   onNoteChange,
+  tagsField,
   setupControlsEnabled = true,
   setupConfig,
   setupFailure = null,
@@ -247,6 +249,7 @@ export function NewWorkspaceComposerAdvancedSection({
               />
             ) : null}
 
+            {tagsField}
             {showSetupRow && setupConfig ? (
               <WorkspaceSetupSection
                 layout="compact"

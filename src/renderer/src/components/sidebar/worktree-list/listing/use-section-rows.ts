@@ -172,6 +172,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
         hiddenProjects: args.ignoreHiddenProjects
           ? NO_HIDDEN_PROJECTS
           : indexHiddenProjects(repos, defaultHostId),
+        tagOrder: args.tagOrder,
         activityOnlyWorktrees: args.activityOnlyWorktrees,
         hostScoped: hostScopedGroups
       }),
@@ -202,6 +203,7 @@ export function useSidebarSectionRows(args: SectionRowsArgs) {
       args.pinnedDisplayPolicy,
       args.filterRepoIds,
       args.ignoreHiddenProjects,
+      args.tagOrder,
       args.activityOnlyWorktrees,
       hostScopedGroups
     ]

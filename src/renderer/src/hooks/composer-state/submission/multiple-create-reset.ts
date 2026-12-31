@@ -5,7 +5,8 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 export function useMultipleCreateReset(
   groups: Pick<ComposerGroups, 'sourceContextState' | 'asyncComposerState' | 'issueSourceActions'>
 ) {
-  const { agentPrompt, name, note, setAgentPrompt, setName, setNote } = groups.sourceContextState
+  const { agentPrompt, name, note, setAgentPrompt, setName, setNote, setTagDraft } =
+    groups.sourceContextState
   const { lastAutoNameRef, lastAutoNoteRef, nameInputRef, setCreateError } =
     groups.asyncComposerState
   const { handleClearSmartNameSelection } = groups.issueSourceActions
@@ -28,6 +29,8 @@ export function useMultipleCreateReset(
     if (!noteIsNext) {
       setNote('')
     }
+    // Why keep tags: a batch of workspaces for one task usually shares them.
+    setTagDraft('')
     setCreateError(null)
     if (!nameIsNext && !promptIsNext && !noteIsNext) {
       requestAnimationFrame(() => nameInputRef.current?.focus())
@@ -44,7 +47,8 @@ export function useMultipleCreateReset(
     setCreateError,
     setName,
     setAgentPrompt,
-    setNote
+    setNote,
+    setTagDraft
   ])
 
   return {

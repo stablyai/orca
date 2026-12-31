@@ -1,3 +1,4 @@
+import type { FolderWorkspaceMetadataUpdate } from '#shared/folder-workspaces/folder-workspace-metadata-update'
 import {
   BACKGROUND_WORKSPACE_FIELDS,
   FOLDER_WORKSPACE_REMOVAL_DOMAINS,
@@ -5,32 +6,31 @@ import {
   type ProfileSaveDomains
 } from '../profile-save-domains'
 import { randomUUID } from 'node:crypto'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import type { RepoHostTarget } from '../../../shared/repository/repo-host-identity'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { normalizeFolderWorkspaceName } from '../../../shared/folder-workspaces/folder-workspaces'
-import { getNextProjectGroupOrder } from '../../../shared/project/groups/project-groups'
-import { normalizeStoredTaskSourceContext } from '../../../shared/work-items/task-source-context'
-import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-attachments/workspace-linked-item'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { RepoHostTarget } from '#shared/repository/repo-host-identity'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeFolderWorkspaceName } from '#shared/folder-workspaces/folder-workspaces'
+import { getNextProjectGroupOrder } from '#shared/project/groups/project-groups'
+import { normalizeStoredTaskSourceContext } from '#shared/work-items/task-source-context'
+import { normalizeWorkspaceLinkedItem } from '#shared/workspace-attachments/workspace-linked-item'
+import { isWorkspaceLinkedItemSourceContextMatch } from '#shared/workspace-attachments/workspace-linked-item-source-context'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
+import { setWorktreeTags } from '#shared/worktree/metadata/worktree-tags'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
 import { findRepoRowForHostScopedWrite } from '../tracking-repos/repo-update-operations'
-import type { WorkspaceAttachmentMutation } from '../../../shared/workspace-attachments/workspace-attachment-mutation'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../shared/workspace-attachments/workspace-attachments'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import {
   folderWorkspaceWriteOptions,
   notifyFolderWorkspaceOwnershipGone
 } from './folder-workspace-write-options'
 import type { StateWriteOptions } from '../loading-store/profile-writing/write-scheduling'
 import { findFolderWorkspace } from './folder-workspace-index'
-import type { DiffCommentBaseMutation } from '../../../shared/file-review/diff-comment-mutation'
-import { applyDiffCommentWrite } from '../../../shared/file-review/diff-comment-mutation'
+import { applyDiffCommentWrite } from '#shared/file-review/diff-comment-mutation'
 
 export type FolderWorkspaceMutationOperations = {
   state: PersistedState
@@ -131,35 +131,7 @@ export class FolderWorkspacePersistenceOperations {
 
   updateFolderWorkspace(
     id: string,
-    updates: Partial<
-      Pick<
-        FolderWorkspace,
-        | 'name'
-        | 'folderPath'
-        | 'linkedTask'
-        | 'linkedItems'
-        | 'linkedTaskSourceContext'
-        | 'comment'
-        | 'isArchived'
-        | 'isUnread'
-        | 'isPinned'
-        | 'sortOrder'
-        | 'manualOrder'
-        | 'workspaceStatus'
-        | 'createdWithAgent'
-        | 'pendingFirstAgentMessageRename'
-        | 'firstAgentMessageRenameError'
-        | 'lastActivityAt'
-        | 'smartTier'
-        | 'smartAt'
-        | 'lastTerminalUseAt'
-        | 'diffComments'
-        | 'externalConversations'
-        | 'botOwner'
-      >
-    > &
-      WorkspaceAttachmentMutation &
-      DiffCommentBaseMutation
+    updates: FolderWorkspaceMetadataUpdate
   ): FolderWorkspace | null {
     const workspace = this.getFolderWorkspace(id)
     if (!workspace) {
@@ -245,6 +217,9 @@ export class FolderWorkspacePersistenceOperations {
       } else {
         delete workspace.manualOrder
       }
+    }
+    if (updates.tags !== undefined) {
+      setWorktreeTags(workspace, updates.tags)
     }
     if (updates.lastActivityAt !== undefined && Number.isFinite(updates.lastActivityAt)) {
       workspace.lastActivityAt = updates.lastActivityAt

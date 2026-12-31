@@ -46,6 +46,7 @@ import type { SidebarListModel, SidebarListModelArgs } from './sidebar-list-mode
 import { withWindowCreations } from './window-worktree-creations'
 import { selectPendingWorktreeCreationKeys as creationKeys } from './pending-worktree-creation-keys'
 import { useEffectiveCollapsedGroups } from './use-collapsed-groups'
+import { useHiddenCreationKeys } from './use-hidden-creation-keys'
 import { useSidebarExternalWorktreeCards } from './use-external-worktree-cards'
 import { useMainVisibleRepos } from './use-main-visible-repos'
 import { useOrderHeldWhileEngaged, useProjectRecencyHeldWhileEngaged } from './use-order-hold'
@@ -71,10 +72,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
   const endedCreationIds = useSyncExternalStore(subscribeEndedCreations, readEndedCreations)
   const hiddenVmCheckouts = useSyncExternalStore(subscribeHiddenVmCheckouts, readHiddenVmCheckouts)
   const pendingCreationKeys = useAppStoreKey('pendingWorktreeCreations', useShallow(creationKeys))
-  const hiddenCreationKeys = useAppStoreKey(
-    'pendingWorktreeCreations',
-    useShallow((s) => creationKeys(s, 'hidden'))
-  )
+  const hiddenCreationKeys = useHiddenCreationKeys()
   const workspaceHostOrder = useAppStoreKey('workspaceHostOrder')
   const { setWorkspaceHostOrder } = appStoreActions
   const domains = useMemo(
@@ -111,6 +109,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       projectOrderBy: args.projectOrderBy,
+      tagOrder: args.tagOrder,
       collapsedGroups: PLANNED_UNCOLLAPSED,
       filters: sidebarWorkspaceRowFilters(filterState),
       workspaceHostScope: filterState.workspaceHostScope,
@@ -126,6 +125,7 @@ export function useMainSidebarListModel(args: SidebarListModelArgs): SidebarList
       groupBy,
       sortBy,
       args.projectOrderBy,
+      args.tagOrder,
       filterState,
       args.workspaceStatuses,
       args.pinnedDisplayPolicy,

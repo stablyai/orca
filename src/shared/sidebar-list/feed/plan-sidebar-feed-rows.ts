@@ -1,3 +1,4 @@
+import type { TagSectionOrder } from '../sections/tag-section-order'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
   normalizeExecutionHostOrder,
@@ -68,6 +69,8 @@ export type SidebarFeedView = {
   groupBy: WorktreeGroupBy
   sortBy: SortBy
   projectOrderBy: ProjectOrderBy
+  /** Tag mode's section order; the phone has no Tag mode and leaves it out. */
+  tagOrder?: TagSectionOrder
   collapsedGroups: ReadonlySet<string>
   filters: WorkspaceRowFilters
   workspaceHostScope: ExecutionHostScope
@@ -289,6 +292,7 @@ export function planSidebarFeedRows(
     pinnedDisplayPolicy: view.pinnedDisplayPolicy,
     filterRepoIds: effectiveFilters.filterRepoIds,
     hiddenProjects,
+    tagOrder: view.tagOrder,
     activityOnlyWorktrees:
       groupBy === 'repo' && view.projectOrderBy === 'recent'
         ? getHiddenMainCheckouts({

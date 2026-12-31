@@ -1,4 +1,5 @@
 import React from 'react'
+import { getTagDropTargetProps } from '../drag/tag-target'
 import { cn } from '@/lib/class-names'
 import type { AppState } from '@/store/types'
 import {
@@ -107,6 +108,7 @@ export function renderWorktreeItemRow(
       data-worktree-row-key={itemRow.rowKey}
       data-worktree-section-key={itemRow.sectionKey}
       data-worktree-window-marker={isWindowMarker ? 'true' : undefined}
+      {...getTagDropTargetProps(ctx.groupBy === 'tag' ? itemRow.sectionKey : undefined)}
       data-worktree-drag-id={
         ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
       }

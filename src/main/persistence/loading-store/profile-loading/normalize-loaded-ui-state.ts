@@ -36,7 +36,8 @@ const ONE_SHOT_UI_STAMPS = [
   '_inlineAgentsDefaultedForAllUsers',
   '_expandedWorktreeCardPropertiesDefaulted',
   '_jiraIssueWorktreeCardPropertyDefaulted',
-  '_hostWorktreeCardPropertyDefaulted'
+  '_hostWorktreeCardPropertyDefaulted',
+  '_tagsWorktreeCardPropertyDefaulted'
 ] as const satisfies readonly (keyof PersistedState['ui'])[]
 
 /** The retired Appearance setting seeds chrome only without an explicit preference. */
@@ -159,6 +160,7 @@ export function normalizeLoadedUiState(
     // Keep the old marker for rollback builds; the new marker gates migration.
     _inlineAgentsDefaultedForExperiment: true,
     ...ONE_SHOT_MIGRATION_MARKERS.ui,
+    _tagsWorktreeCardPropertyDefaulted: true,
     ...(statusBarDefaultOn.needsSave
       ? { statusBarItems: statusBarDefaultOn.items, ...statusBarDefaultOn.flags }
       : statusBarItemsMigrated

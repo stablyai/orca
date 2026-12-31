@@ -47,6 +47,9 @@ export function useComposerSourceContextState(
   const [agentPrompt, setAgentPrompt] = useState('')
 
   const [note, setNote] = useState<string>(initialNote)
+  const [tags, setTags] = useState<string[]>([])
+  // Why composer state: ⌘Enter submits before the field can commit a typed-but-unentered tag.
+  const [tagDraft, setTagDraft] = useState('')
 
   const normalizedInitialLinkedWorkItem = normalizeGitHubLinkedWorkItem(initialLinkedWorkItem)
 
@@ -168,6 +171,10 @@ export function useComposerSourceContextState(
     setAgentPrompt,
     note,
     setNote,
+    tags,
+    setTags,
+    tagDraft,
+    setTagDraft,
     initialLinkedWorkItemSeed,
     linkedWorkItemSeedIdentity,
     linkedWorkItem,
