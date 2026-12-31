@@ -199,6 +199,10 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           Written before any row ran on it: its version is 1.4.214-adhoc.20261231041553, because the refused allowance also hit the step that reads the release tags. So v1.4.327's Bun
           file counts as fetched ahead and is kept, where a real update would put it up for cleanup. The Bun variants of PANES 2, OLDER S1 and NOTICE don't test that cleanup; it is
           named with each of them. No rule changes.
+          Version audit, asked for by the coordinator, before any row ran: every place where the app orders its own version. Not affected: picking, keeping or replacing a service (no version
+          order), the Bun block (exact version), the profile (its formats have their own numbers, database 3 in v1.4.313 to this build), rollout flags (an adhoc build has them all on,
+          whatever its number), the campaign banner. Affected: the Bun file cleanup above; the sidebar's intro tip; and the app is offered v1.4.328 as an update, which it doesn't download by
+          itself (81 such offers in earlier runs, all 11 downloads in the updater part). A row in which the app's version changes or an update step is logged is UNANSWERED.
 
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.

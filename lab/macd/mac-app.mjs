@@ -81,7 +81,20 @@ function install(v) {
     join(LAB, 'dl', v, `Orca-${v}${arch === 'arm64' ? '-arm64' : ''}-mac.zip`),
     '/Applications'
   ])
-  say(`installed ${sh(`/usr/bin/defaults read ${APP}/Contents/Info CFBundleShortVersionString`)}`)
+  installed = version()
+  say(`installed ${installed}`)
+}
+let installed = null
+const version = () => sh(`/usr/bin/defaults read ${APP}/Contents/Info CFBundleShortVersionString`)
+/** A build numbered below the latest release is offered that release: no row may run on another version unnoticed. */
+function sameVersion(when) {
+  if (installed && process.argv[2] !== 'updater') {
+    const log = join(LAB, 'app-log.txt')
+    const got = existsSync(log) ? (readFileSync(log, 'utf8').match(/update_downloaded|quit_and_install_started/g) ?? []).length : 0
+    if (version() !== installed || got) {
+      verdict(false, `UNANSWERED: the app still is the installed ${installed} ${when}`, `${version()}, update steps in the log: ${got}`)
+    }
+  }
 }
 // v1.4.326 as NEW is the control: it reads v4 on both chips.
 const control = process.env.NEW === '1.4.326'
@@ -141,6 +154,7 @@ async function profile(settings = {}) {
 }
 /** Its own launchd job, so macOS does not treat it as part of the runner. */
 async function open(extra = {}) {
+  sameVersion('when it is opened')
   extra = { ...(helperUrl && { ORCA_DAEMON_JIT_RUNTIME_URL: helperUrl }), ...extra }
   const job = join(LAB, 'app.plist'),
     log = join(LAB, 'app-log.txt')
@@ -196,6 +210,7 @@ async function quit() {
   const gone = await until(() => !alive(p), 40_000)
   verdict(gone, 'the app quits', p)
   await delay(1500)
+  sameVersion('after it quit')
 }
 function cli(args, timeout = 60_000) {
   const r = spawnSync(join(APP, 'Contents/Resources/bin/orca'), args, {
