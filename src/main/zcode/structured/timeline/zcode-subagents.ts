@@ -15,6 +15,8 @@ import {
 } from '../../app-server/zcode-json-record'
 import type { ZcodeSubagentOrigin } from '../prompts/zcode-structured-interactions'
 
+type ClosedItemBody = Extract<ProviderTimelineEvent, { type: 'item.close' }>['body']
+
 type TrackedSubagent = {
   childSessionId: string
   agentId?: string
@@ -81,6 +83,26 @@ function projectChildAssistantParts(input: {
   const events: ProviderTimelineEvent[] = []
   const textChunks: string[] = []
   const reasoningChunks: string[] = []
+  const closeOnce = (item: string, body: () => ClosedItemBody): boolean => {
+    if (hydratedItemKeys.has(item)) {
+      return false
+    }
+    hydratedItemKeys.add(item)
+    events.push({
+      type: 'item.close',
+      item,
+      producer,
+      join: { thread: rootSessionId },
+      body: body()
+    })
+    return true
+  }
+  const messageBody = (role: 'assistant' | 'reasoning', text: string): ClosedItemBody => ({
+    kind: 'message',
+    role,
+    state: 'completed',
+    blocks: [{ type: 'text', text }]
+  })
   for (const rawPart of parts) {
     const part = asRecord(rawPart)
     const type = readString(part?.type)
@@ -93,74 +115,33 @@ function projectChildAssistantParts(input: {
       const state = asRecord(part?.state)
       const status = readString(state?.status)
       if (callId && (status === 'completed' || status === 'error')) {
-        const item = `subagent-tool:${childSessionId}:${callId}`
-        if (hydratedItemKeys.has(item)) {
-          continue
-        }
-        hydratedItemKeys.add(item)
         const output =
           typeof state?.output === 'string'
             ? state.output
             : typeof state?.error === 'string'
               ? state.error
               : undefined
-        events.push({
-          type: 'item.close',
-          item,
-          producer,
-          join: { thread: rootSessionId },
-          body: {
-            kind: 'tool-call',
-            name: readString(part?.tool) ?? 'tool',
-            input: state?.input ?? {},
-            callId,
-            state: status === 'error' ? 'failed' : 'completed',
-            ...(output !== undefined ? { output: journalPayload(output) } : {})
-          }
-        })
+        closeOnce(`subagent-tool:${childSessionId}:${callId}`, () => ({
+          kind: 'tool-call',
+          name: readString(part?.tool) ?? 'tool',
+          input: state?.input ?? {},
+          callId,
+          state: status === 'error' ? 'failed' : 'completed',
+          ...(output !== undefined ? { output: journalPayload(output) } : {})
+        }))
       }
     }
   }
   if (reasoningChunks.length > 0) {
-    const item = `subagent-reasoning:${childSessionId}:${msgId}`
-    if (!hydratedItemKeys.has(item)) {
-      hydratedItemKeys.add(item)
-      events.push({
-        type: 'item.close',
-        item,
-        producer,
-        join: { thread: rootSessionId },
-        body: {
-          kind: 'message',
-          role: 'reasoning',
-          state: 'completed',
-          blocks: [{ type: 'text', text: reasoningChunks.join('\n') }]
-        }
-      })
-    }
+    closeOnce(`subagent-reasoning:${childSessionId}:${msgId}`, () =>
+      messageBody('reasoning', reasoningChunks.join('\n'))
+    )
   }
-  if (textChunks.length === 0) {
-    return { events, lastText: null }
-  }
-  const msgItem = `subagent-msg:${childSessionId}:${msgId}`
-  if (hydratedItemKeys.has(msgItem)) {
-    return { events, lastText: null }
-  }
-  hydratedItemKeys.add(msgItem)
   const fullText = textChunks.join('\n')
-  events.push({
-    type: 'item.close',
-    item: msgItem,
-    producer,
-    join: { thread: rootSessionId },
-    body: {
-      kind: 'message',
-      role: 'assistant',
-      state: 'completed',
-      blocks: [{ type: 'text', text: fullText }]
-    }
-  })
-  return { events, lastText: fullText }
+  const closed =
+    textChunks.length > 0 &&
+    closeOnce(`subagent-msg:${childSessionId}:${msgId}`, () => messageBody('assistant', fullText))
+  return { events, lastText: closed ? fullText : null }
 }
 
 export class ZcodeSubagentTracker {
