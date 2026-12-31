@@ -1560,6 +1560,18 @@
     }
   },
   "automations": {
+    "batch": {
+      "deleteConfirm_one": "Delete {{count}} automation",
+      "deleteConfirm_other": "Delete {{count}} automations",
+      "deleteTitle_one": "Delete {{count}} automation?",
+      "deleteTitle_other": "Delete {{count}} automations?",
+      "delete_one": "Delete {{count}} Automation…",
+      "delete_other": "Delete {{count}} Automations…",
+      "pause_one": "Pause {{count}} Automation",
+      "pause_other": "Pause {{count}} Automations",
+      "resume_one": "Resume {{count}} Automation",
+      "resume_other": "Resume {{count}} Automations"
+    },
     "botEvents": {
       "orMore": "{{names}} or {{count}} others",
       "orMore_one": "{{names}} or {{count}} other",

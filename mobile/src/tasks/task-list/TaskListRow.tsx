@@ -98,6 +98,7 @@ export function TaskRow(props: {
       accessibilityLabel={[props.title, ...props.spoken, line.lead?.text, line.text, age]
         .filter(Boolean)
         .join(', ')}
+      aria-current={props.lit || undefined}
       {...pressReadAhead}
       disabled={!props.onPress}
       onPress={props.onPress}
