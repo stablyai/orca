@@ -17,8 +17,8 @@ function isKimiUserInputTool(toolName: string | undefined): boolean {
   return toolName?.replaceAll(/[^a-z0-9]/gi, '').toLowerCase() === 'askuserquestion'
 }
 
-/** A subagent's Stop names its own journal under `agents/<id>/`; the lead's is `agents/main/`. */
-function isKimiSubagentStop(hookPayload: Record<string, unknown>): boolean {
+/** Subagent turn-end hooks name `agents/<id>/`; the lead uses `agents/main/`. */
+function isKimiSubagentTurnEnd(hookPayload: Record<string, unknown>): boolean {
   const agentDir = /[\\/]agents[\\/]([^\\/]+)[\\/][^\\/]+$/.exec(
     readString(hookPayload, 'transcript_path') ?? ''
   )?.[1]
@@ -49,7 +49,10 @@ export function normalizeKimiEvent(
       : null
   }
 
-  if (eventName === 'Stop' && isKimiSubagentStop(hookPayload)) {
+  if (
+    (eventName === 'Stop' || eventName === 'StopFailure' || eventName === 'Interrupt') &&
+    isKimiSubagentTurnEnd(hookPayload)
+  ) {
     return null
   }
 
