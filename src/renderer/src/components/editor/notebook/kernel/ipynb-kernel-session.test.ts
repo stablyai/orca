@@ -70,10 +70,12 @@ vi.mock('electron', () => ({
     }
   }
 }))
-vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', () => ({
+vi.mock('../../../../../../shared/backend/desktop-core-owner-switch', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
 }))
-vi.mock('../../../../../../preload/backend/acquire-backend-port', () => ({
+vi.mock('../../../../../../preload/backend/acquire-backend-port', async (importOriginal) => ({
+  ...(await importOriginal<Record<string, unknown>>()),
   acquireBackendPort: async () => {
     const { port1, port2 } = new MessageChannel()
     peerPorts.push(port1)
@@ -203,6 +205,9 @@ it('runs a cell with its latest code when it is run again while waiting or execu
   await run(['load', 'load()'], ['rate', 'rate = 0.1'], ['report', 'report()'])
   await run(['load', 'load()'], ['rate', 'rate = 0.5'], ['report', 'report()'])
   finish()
+  await run(['rate', 'rate = 0.7'])
+  await run(['rate', 'rate = 0.5'])
+  expect(getSession(filePath).queue.map((cell) => cell.key)).toEqual(['report'])
   await run(['rate', 'rate = 0.7'])
   for (let done = 0; done < 5; done++) {
     finish()

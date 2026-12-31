@@ -1,7 +1,7 @@
 import {
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
-} from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import type { RpcResponse } from '../core'
 import {
   isIdleExemptBinaryFrame,

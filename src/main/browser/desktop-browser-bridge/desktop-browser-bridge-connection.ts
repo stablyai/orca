@@ -2,17 +2,17 @@
 import {
   BROWSER_CLIENT_AUTOMATION_RESULT_CHUNK_MAX_BYTES,
   BROWSER_CLIENT_AUTOMATION_STAGED_RESULT_MAX_BYTES
-} from '../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-automation-protocol'
 import {
   DesktopBrowserBridgeEvent,
   type DesktopBrowserBridgeRequest,
   type DesktopBrowserBridgeResultParams
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { RemoteRuntimeTransportSubscription } from '../../../shared/remote-runtime/requests/remote-runtime-subscription-contract'
-import type { RuntimeRpcResponse } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { RemoteRuntimeTransportSubscription } from '#shared/remote-runtime/requests/remote-runtime-subscription-contract'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   formatMegabytes,
   sendResultChunks

@@ -10,9 +10,9 @@ import {
   type ProtectedCookieSlot
 } from './browser-cookie-coordinate'
 import type { CdpCookieSlot, CookieImportWriteStore } from './storage/cookie-store-contracts'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type ShadowRemovalStore = Required<
+type ShadowRemovalStore = Required<
   Pick<CookieImportWriteStore, 'readAllCdpCookies' | 'deleteCdpCookie'>
 >
 
@@ -91,7 +91,7 @@ const MAX_LOGGED_FAILURES = 5
  * imported cookies the jar holds at their own slot justify a deletion, so a rejected or relocated
  * write never costs the user their old login or the cookie it just wrote.
  */
-export async function removeCookiesShadowingImport(
+async function removeCookiesShadowingImport(
   store: ShadowRemovalStore,
   written: readonly ConfirmedImportWrite[],
   importedKeys: ReadonlySet<string>,

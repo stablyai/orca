@@ -1,5 +1,5 @@
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { deleteBranchOfUnregisteredWorktree } from '../../git/worktrees/removal/worktree-removal'
 import {
   normalizeLocalBranchRef,

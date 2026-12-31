@@ -3,10 +3,10 @@ import { dirname, isAbsolute, join } from 'node:path'
 import {
   installSiblingRequire,
   ORCA_APP_RESOURCES_PATH_ENV
-} from '../../../shared/runtime/install-sibling-require'
+} from '#shared/runtime/install-sibling-require'
 
 const conptyDllCache = new Map<string, Promise<string | undefined>>()
-const requireFromWire = installSiblingRequire(__filename)
+let requireFromWire: NodeRequire | undefined
 
 export function resolveBundledConptyDllPath(binaryPath: string): Promise<string | undefined> {
   if (process.platform !== 'win32') {
@@ -39,6 +39,7 @@ export function resolveBundledConptyDllPath(binaryPath: string): Promise<string 
         : [])
     ]
     try {
+      requireFromWire ??= installSiblingRequire(__filename)
       const pkgPath = requireFromWire.resolve('node-pty/package.json')
       candidates.push(join(dirname(pkgPath), 'build/Release/conpty/conpty.dll'))
     } catch {}

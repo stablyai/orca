@@ -1,4 +1,4 @@
-import { getGeneratedWorktreeCreateRetryCandidate } from '../../../shared/new-workspace/worktree-create-retry-policy'
+import { getGeneratedWorktreeCreateRetryCandidate } from '#shared/new-workspace/worktree-create-retry-policy'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
 import { foldGitRefNameCase } from '../../git/refs/resolution/branch-namespace-conflict'
 

@@ -1,16 +1,17 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { usageLimitResetsAt } from '../../../shared/agent-session/failures/agent-session-usage-limit'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { usageLimitResetsAt } from '#shared/agent-session/failures/agent-session-usage-limit'
 import {
   readProviderRetry,
   type AgentSessionProviderRetry
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { AcpAgentError } from '../transport/acp-errors'
 import type {
   CompactionUpdate,
   SessionUpdate,
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
+import type { StructuredAgentListedSelection } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpDialect } from './acp-dialect'
 import { ACP_EXTENSION_SESSION_STEERING } from './acp-steering-dialect'
 import {
@@ -84,6 +85,13 @@ function promptFailure(error: AcpAgentError, at: number) {
     stopReason: 'rate_limit',
     ...(reset === undefined ? {} : { usageLimit: { resetsAt: reset } })
   }
+}
+
+// OpenCode 2.x refuses an unknown model write with -32602 and `{ modelId, providerId? }`.
+const invalidModelDataSchema = lazyZodSchema(() => z.looseObject({ modelId: z.string().min(1) }))
+
+function unknownModelOption(error: AcpAgentError): boolean {
+  return error.code === -32602 && invalidModelDataSchema.safeParse(error.data).success
 }
 
 // OpenCode 2.x refuses a session/load outside the session's folder with exactly this data.
@@ -196,6 +204,38 @@ function providerRetry(update: SessionUpdate): AgentSessionProviderRetry | null 
   })
 }
 
+/** A CLI `model#variant` as the row that lists it: MiMo's own `model/variant` row, else the base
+ *  model and effort. Null for a listed id or a variant the base model is known not to offer. */
+const opencodeListedModelSelection: StructuredAgentListedSelection = (saved, listed) => {
+  const model = saved.model
+  if (!model || listed.some(({ id }) => id === model)) {
+    return null
+  }
+  const hash = model.indexOf('#')
+  if (hash <= 0 || hash === model.length - 1) {
+    return null
+  }
+  const variant = model.slice(hash + 1)
+  const variantRow = `${model.slice(0, hash)}/${variant}`
+  if (listed.some(({ id }) => id === variantRow)) {
+    return { ...saved, model: variantRow }
+  }
+  const base = listed.find(({ id }) => id === model.slice(0, hash))
+  if (
+    !base ||
+    (base.effortsKnown !== false && !base.efforts.some(({ value }) => value === variant))
+  ) {
+    return null
+  }
+  const override = saved.effort
+  const effort =
+    override &&
+    (base.effortsKnown === false || base.efforts.some(({ value }) => value === override))
+      ? override
+      : variant
+  return { ...saved, model: base.id, effort }
+}
+
 export const OPENCODE_ACP_DIALECT: AcpDialect = {
   // Older OpenCode versions, Kilo and MiMo do not advertise steering, so they stay queue-only.
   sessionSteering: {
@@ -221,6 +261,7 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   },
   // The ACP server validates the variant itself.
   chatModelSplitsVariant: true,
+  listedSelection: opencodeListedModelSelection,
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
@@ -234,7 +275,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
     openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
   promptFailure,
   providerRetry,
-  sessionInOtherFolder
+  sessionInOtherFolder,
+  unknownModelOption
 }
 
 /** OpenCode live ACP dialect: Kilo and Mimo reuse `OPENCODE_ACP_DIALECT` without reactive wakes. */

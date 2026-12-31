@@ -3,7 +3,7 @@
 import type { PersistedState } from '../orca-profiles/persisted-state-types'
 import type { WorkspaceSessionState } from '../workspace-session/workspace-session-state-types'
 
-export type WslMoveDisposition =
+type WslMoveDisposition =
   /** Carried in the migration manifest; the path stage rewrites UNC to Linux. */
   | 'move'
   /** Desktop-side state rewritten in place after commit; the desktop stays its owner. */
@@ -108,6 +108,7 @@ export const PERSISTED_STATE_DISPOSITIONS = {
     "A bot's hidden project group is never offered for a move; the bot stays with its host."
   ),
   botsNewerAgents: notApplicableDisposition(62, 'Bots on newer agents; same as bots.'),
+  botsOverLimits: notApplicableDisposition(62, 'Bots with long lists; same as bots.'),
   botsUnreadable: notApplicableDisposition(62, 'Unreadable bot records stay with their host.'),
   botOrder: notApplicableDisposition(62, 'Bot order; same as bots.'),
   botShares: notApplicableDisposition(62, "Each bot's shares; same as bots."),

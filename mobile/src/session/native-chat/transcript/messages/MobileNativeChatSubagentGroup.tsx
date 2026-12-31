@@ -3,28 +3,28 @@ import { Text, View } from 'react-native'
 import {
   nativeChatSubagentGroupHeader,
   subagentStateLabel
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
-import { formatContextTokenCount } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-group-header'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import { mobileNativeChatSubagentGroupSay } from './native-chat-subagent-group-copy'
 import { mobileNativeChatSessionOptionSay } from '../../input/session-options/native-chat-session-option-copy'
 import {
   normalizeSubagentState,
   subagentWorkStartedAt
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryDetail,
   subagentEntryRunsOn,
   subagentGivenName,
   subagentMessageText,
   subagentRoleLabel
-} from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
 import type {
   NativeChatSubagentEntry,
   NativeChatSubagentGroupBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { MobileNativeChatElapsed } from './MobileNativeChatElapsed'
 import { MobileNativeChatSubagentSheet } from './MobileNativeChatSubagentSheet'
-import { formatNativeChatDuration } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { mobileNativeChatFirstSentence } from '../tool-results/mobile-native-chat-step-words'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -92,7 +92,10 @@ function SubagentRow({
   const result =
     state === 'working'
       ? null
-      : mobileNativeChatFirstSentence(subagentMessageText(agent.lastMessage ?? '') ?? '')
+      : subagentMessageText(agent.lastMessage ?? '', mobileNativeChatFirstSentence).replace(
+          /\s+/g,
+          ' '
+        )
   const workStartedAt = subagentWorkStartedAt(agent)
   // Token and activity updates change the sheet without changing this row's status.
   const value = useMemo(() => {

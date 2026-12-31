@@ -1,15 +1,16 @@
 /** Restrict every forwarded browser selector to the host-approved workspace; never widen into desktop worktrees. */
+import { browserCallLifetime, outsideBrowserCallLifetime } from '../rpc/callers/active-call'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { BrowserError } from '../../browser/browser-error'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE
-} from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 /** The SSH host a bridged command came from, so its tabs can say who is driving them. */
 export type RemoteCliBrowserController = {
@@ -52,7 +53,9 @@ export function runInRemoteCliBrowserScope<T>(
 /** Recheck at queue execution so a detached issuer cannot start delayed commands. */
 export function captureRemoteCliBrowserRevocation(): (webContentsId?: number) => void {
   const active = scope.getStore()
+  const lifetime = browserCallLifetime()
   return (webContentsId) => {
+    lifetime?.throwIfAborted()
     if (active?.revoked?.aborted) {
       throw new BrowserError(
         DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
@@ -96,7 +99,7 @@ export function remoteCliBrowserScopeController(): RemoteCliBrowserController | 
 
 /** Prevent long-lived resources from inheriting a command's host scope. */
 export function runOutsideRemoteCliBrowserScope<T>(work: () => T): T {
-  return scope.exit(work)
+  return outsideBrowserCallLifetime(() => scope.exit(work))
 }
 
 export function assertRemoteCliBrowserAccess(webContentsId?: number): void {

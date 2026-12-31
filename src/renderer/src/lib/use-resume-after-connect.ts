@@ -9,10 +9,10 @@ import {
   type ConnectorConnectView
 } from './connector-connect-state'
 import { takeConnectorResume } from './connector-connect-store'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
-import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connector-contract/src/connect-messages'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
+import type { ConnectorSignInSource } from '#shared/connectors/connector-cloud-contract'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 /**
  * A setup surface's sign-in trip: `start` and `anotherAccount` run it as `owner`, `onStepAside` runs
@@ -21,7 +21,7 @@ import type { ConnectorConnectRedeem } from '../../../../cloud/packages/connecto
  */
 export function useResumeAfterConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource,
+  source: ConnectorSignInSource,
   {
     owner,
     onLinked,
@@ -29,7 +29,7 @@ export function useResumeAfterConnect(
     away = false
   }: {
     owner: string
-    onLinked: (link: ConnectorConnectRedeem) => void
+    onLinked: (link: ConnectorLinkedAccount) => void
     onStepAside?: () => void
     /** Stepped aside: carries on once back in view (coming back may mount the surface anew). */
     away?: boolean

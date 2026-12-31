@@ -1,7 +1,7 @@
 import {
   WINDOW_DROP_LABEL_MAX_CHARS,
   type WindowDropLabel
-} from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 
 /** One dragged thing is named, cut to length; several are only counted. */
 export function windowDropLabel(

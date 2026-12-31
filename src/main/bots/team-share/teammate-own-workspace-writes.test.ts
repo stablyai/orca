@@ -10,9 +10,9 @@ import {
   physicalReload,
   root
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
-import { makePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { rig, settleTeammateRig, TEAMMATE, type Tabs } from './teammate-tabs.test-support'
 import { startTerminalsOnTheHost } from './teammate-terminals.test-support'
 
@@ -143,7 +143,7 @@ it("keeps a teammate's own workspace whole when the owner's window syncs the Hom
     relativePath: 'notes/plan.md'
   })
   const ownerHears: string[] = []
-  const stop = r.runtime.onMobileSessionTabsChanged(
+  const stop = r.runtime.parts.tabs.onMobileSessionTabsChanged(
     (frame) => ownerHears.push(frame.worktree),
     'owner-desk'
   )

@@ -14,11 +14,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openSendTaskToBot, type SendTaskToBotTarget } from './send-task-to-bot-open'
 
 /** Render only while a bot can take the task; the surface reads that once, not each row. */
-export function SendToBotMenuItem({ target }: { target: SendTaskToBotTarget }): React.JSX.Element {
+export function SendToBotMenuItem({
+  target,
+  iconClassName = 'size-4'
+}: {
+  target: SendTaskToBotTarget
+  iconClassName?: string
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <DropdownMenuItem onSelect={() => openSendTaskToBot(target)}>
-      <BotFaceIcon className="size-4" />
+      <BotFaceIcon className={iconClassName} />
       {t('bots.sendTask.menu', 'Send to bot…')}
     </DropdownMenuItem>
   )

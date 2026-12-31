@@ -11,8 +11,8 @@ import { loadCanonicalGuides, type BundledSkillGuide } from './bundled-skill-gui
 import {
   collapseHomePath,
   skillBackupDirectory
-} from '../../shared/skills/bundled/bundled-skill-locations'
-import { summarizeBundledSkillOutcomes } from '../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-locations'
+import { summarizeBundledSkillOutcomes } from '#shared/skills/bundled/bundled-skill-summary'
 import {
   describeOutcomeOpLines,
   describePlan,
@@ -22,15 +22,15 @@ import {
   isSkillInstallProviderId,
   SKILL_INSTALL_PROVIDERS,
   type SkillInstallProviderId
-} from '../../shared/skills/installation/skill-install-providers'
-import { SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT } from '../../shared/skills/installation/skills-cli-agent-keys'
+} from '#shared/skills/installation/skill-install-providers'
+import { SKILLS_CLI_AGENT_KEY_BY_TUI_AGENT } from '#shared/skills/installation/skills-cli-agent-keys'
 import {
   installBundledSkills,
   previewBundledSkillInstall
 } from '../../main/skills/bundled-skill-install/bundled-skill-installation'
 import { localBundledSkillInput } from '../../main/skills/bundled-skill-install/bundled-skill-local-host'
 
-export type SkillMutationVerb = 'install' | 'update'
+type SkillMutationVerb = 'install' | 'update'
 
 const SHARED_FOLDER_ONLY = 'universal'
 

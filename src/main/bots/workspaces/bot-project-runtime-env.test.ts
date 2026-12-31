@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import type {
   ProjectRuntimeContextStore,

@@ -1,4 +1,6 @@
 import { useStateByKey } from '@/hooks/use-state-by-key'
+import type { PullRequestStatusTarget } from './pull-request-status-change'
+import { useHostedReviewWriteLock } from './use-hosted-review-write-lock'
 
 /** Held above HostedReviewActions, which unmounts while the panel shows a workspace without a review. */
 export function useHostedReviewActionState(reviewActionKey: string) {
@@ -8,16 +10,25 @@ export function useHostedReviewActionState(reviewActionKey: string) {
     reviewActionKey,
     null
   )
+  const [statusPending, setStatusPending] = useStateByKey<PullRequestStatusTarget | null>(
+    reviewActionKey,
+    null
+  )
   const [actionError, setActionError] = useStateByKey<string | null>(reviewActionKey, null)
+  const writeLock = useHostedReviewWriteLock(reviewActionKey)
   return {
+    reviewActionKey,
     merging,
     setMerging,
     readying,
     setReadying,
     stateUpdating,
     setStateUpdating,
+    statusPending,
+    setStatusPending,
     actionError,
-    setActionError
+    setActionError,
+    writeLock
   }
 }
 

@@ -14,10 +14,10 @@ import {
 } from '@/lib/workspace/creation/work-item/launch-work-item-direct-agent'
 import { acquireAgentLaunchChoices } from '../../../agent-session/launch/inventory/host-chat-program-acquisition'
 import { useAppStore } from '@/store/index'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
-import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import { isTuiAgentEnabled } from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { resolveDefaultAgentForWorkspace } from '../../../agent-session/launch/shortcuts/agent-tab-shortcuts'
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { agentChoiceMayOpenAsChat } from '@/lib/agent-session/launch/inventory/host-chat-program'
@@ -76,7 +76,9 @@ export async function resolveDirectWorkItemAgent(args: {
   // Why: the new workspace's own host answers; a paired server's project must not probe this client.
   const workspace = worktreeLaunchWorkspace(args.worktreeId)
   const ids = (
-    await ensureDetectedAgentsForNewWorktree(args.latestStore, args.worktreeId, args.repoHost)
+    await ensureDetectedAgentsForNewWorktree(args.latestStore, args.worktreeId, args.repoHost, {
+      wakeWslDistro: true
+    })
   ).filter(isTuiAgent)
   const current = useAppStore.getState()
   const wanted =

@@ -13,7 +13,7 @@ type RecoverySession = {
 }
 type RecoveryDeps = Pick<
   StructuredAgentSessionHostDeps,
-  'resolveLaunchEnv' | 'resolveWorkspacePath' | 'canSwitchAntigravityAccount'
+  'resolveWorkspacePath' | 'canSwitchAntigravityAccount'
 > & {
   store: Pick<StructuredAgentSessionHostDeps['store'], 'getRecord'>
 }
@@ -59,13 +59,8 @@ export async function readStructuredSessionRecovery(
     const cache: RecoveryContextCache = contexts.get(session) ?? {}
     contexts.set(session, cache)
     const { record, key } = identity
-    const overlay = await deps.resolveLaunchEnv?.(record.provider)
-    const launchEnv = {
-      ...(record.provider === 'claude'
-        ? withoutInheritedClaudeConfigDir(process.env)
-        : process.env),
-      ...overlay
-    }
+    const launchEnv =
+      record.provider === 'claude' ? withoutInheritedClaudeConfigDir(process.env) : process.env
     const [options, canSwitchAntigravityAccount] = await Promise.all([
       structuredSessionRecoveryOptions(record, launchEnv, {
         cache,

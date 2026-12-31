@@ -3,7 +3,7 @@ import {
   larkEndpoints,
   type LarkRegion,
   type LarkWsFailureReason
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'
@@ -41,14 +41,14 @@ export type LarkWsHistoryEntry = {
   detail?: string
 }
 
-export type LarkWsAppConfig = {
+type LarkWsAppConfig = {
   appId: string
   appSecret: string
   region: LarkRegion
   domainOverride?: string
 }
 
-export type LarkWsHandlers = {
+type LarkWsHandlers = {
   onMessage?: (event: LarkInboundMessageEvent) => void | Promise<void>
   onCardAction?: (
     event: LarkCardActionEvent
@@ -57,7 +57,7 @@ export type LarkWsHandlers = {
   onStateChange?: (appId: string, state: LarkWsConnectionState, detail?: string) => void
 }
 
-export type LarkWsManagerOptions = {
+type LarkWsManagerOptions = {
   stateStore: LarkStateStore
   handlers: LarkWsHandlers
   isEnabled?: () => boolean

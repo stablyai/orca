@@ -95,7 +95,7 @@ export class RpcClientSocketCloseController {
     this.options.requests.rejectAll('Connection interrupted', { deliveryUnknown: true })
     this.options.emitWarning(
       'WebSocket closed',
-      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}; ${scheduleReconnect && !immediateResumeRedial ? 'reconnect scheduled' : 're-dialing immediately'}`,
+      `${closeCode == null ? 'Close code unavailable' : `Close code ${closeCode}`}${session.dialFailure ? ` (${session.dialFailure})` : ''}; ${scheduleReconnect && !immediateResumeRedial ? 'reconnect scheduled' : 're-dialing immediately'}`,
       { code: 'socket-closed' }
     )
     this.options.connectionState.publish('reconnecting')

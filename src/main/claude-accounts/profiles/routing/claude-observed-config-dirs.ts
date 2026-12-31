@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { basename, dirname, isAbsolute, resolve } from 'node:path'
-import { resolveAbsoluteDirOverride } from '../../../../shared/file-access/absolute-dir-override'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { resolveAbsoluteDirOverride } from '#shared/file-access/absolute-dir-override'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { isDirectory } from '../claude-profile-homes'
 
@@ -21,8 +22,9 @@ export class ClaudeObservedConfigDirs {
   /** Orca's Claude launch-environment setting first, then folders seen in hook transcript paths. */
   list(): string[] {
     this.observed ??= this.load()
+    // Read as the launch hands it to Claude, so both mean the same folder.
     const fromSettings = resolveAbsoluteDirOverride(
-      this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR,
+      expandHomePrefix(this.getSettings().agentDefaultEnv?.claude?.CLAUDE_CONFIG_DIR ?? ''),
       ''
     )
     return fromSettings ? [fromSettings, ...this.observed] : this.observed

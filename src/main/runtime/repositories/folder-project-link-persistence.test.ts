@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { listFolderWorkspaces } from '../../ipc/worktrees/listing/folder-workspace-catalog'
-import { rollbackUnclaimedRegistration } from '../../workspaces/catalog/imported-folder-project-link'
 import { Store } from '../../persistence/loading-store/store'
 import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
 import { OrcaRuntimeService } from '../orca-runtime'
@@ -25,8 +24,6 @@ it('retains folder ownership through linking and reload', async () => {
     expect(original.instanceId).toBeTruthy()
     const args = { kind: 'folder', path, hostId: 'local', projectId: 'repo:other-machine' } as const
     const result = await runtime.setupProjectExistingFolder(args)
-    // A slower registration attempt must not remove a folder claimed by the winner.
-    rollbackUnclaimedRegistration(store, added.repo)
     expect(store.getRepo(added.repo.id)?.linkedFolderProjectId).toBe('repo:other-machine')
     expect(result.setup.projectId).toBe(args.projectId)
     expect(result.repo.id).toBe(added.repo.id)

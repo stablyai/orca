@@ -1,4 +1,5 @@
 import React from 'react'
+import { defaultFilter } from 'cmdk'
 import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,15 +21,20 @@ import {
   branchRefLabel,
   branchRefLabels,
   probedDefaultBranchRef
-} from '../../../../shared/git/refs/branch-ref-label'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/git/refs/branch-ref-label'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCreateFromPickerRefs } from './create-from-picker-refs'
 import { useTranslate } from '@/i18n/use-translate'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 
 const DEFAULT_VALUE = '__project_default__'
+
+function filterBranch(value: string, search: string, keywords?: string[]): number {
+  const trimmedSearch = search.trim()
+  return trimmedSearch ? defaultFilter(value, trimmedSearch, keywords) : 1
+}
 
 function createBranchOptions(
   effectiveDefault: string | null,
@@ -68,9 +74,11 @@ export function CreateFromPicker({
   value,
   triggerClassName,
   compact = false,
+  row = false,
   readOnly = false,
   onValueChange,
-  onSetDefault
+  onSetDefault,
+  focusAfterPickRef
 }: {
   repoId: string
   repoMap: Map<string, Repo>
@@ -78,9 +86,13 @@ export function CreateFromPicker({
   value: string
   triggerClassName?: string
   compact?: boolean
+  /** The value of one of the start page's option rows, drawn as the pickers in the other rows. */
+  row?: boolean
   readOnly?: boolean
   onValueChange: (baseBranch: string) => void
   onSetDefault?: (baseBranch: string) => void | Promise<void>
+  /** Takes the keyboard once a branch is picked, instead of the trigger. */
+  focusAfterPickRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const repo = repoMap.get(repoId)
@@ -89,8 +101,14 @@ export function CreateFromPicker({
   const inputRef = React.useRef<HTMLInputElement | null>(null)
   const focusFrameRef = React.useRef<number | null>(null)
   const [query, setQuery] = React.useState('')
-  const { defaultBaseRef, searchResults, isSearching, refusedWslDistro, retryStartingWslDistro } =
-    useCreateFromPickerRefs({ repoHostId, repoId, open, query })
+  const {
+    defaultBaseRef,
+    searchResults,
+    isSearching,
+    searchFailed,
+    refusedWslDistro,
+    retryStartingWslDistro
+  } = useCreateFromPickerRefs({ repoHostId, repoId, open, query })
   const listId = React.useId()
   const effectiveDefault =
     repo?.worktreeBaseRef ?? probedDefaultBranchRef(defaultBaseRef, searchResults)
@@ -168,6 +186,13 @@ export function CreateFromPicker({
     [focusFrameRef, setOpen]
   )
 
+  const pick = (baseBranch: string): void => {
+    onValueChange(baseBranch)
+    setOpen(false)
+    // Not once it has closed: the search field would swallow what is typed during the animation.
+    focusAfterPickRef?.current?.focus()
+  }
+
   const compactTriggerContent = (
     <>
       <GitBranch className="size-3 shrink-0" aria-hidden="true" />
@@ -177,7 +202,25 @@ export function CreateFromPicker({
       {!readOnly ? <ChevronsUpDown className="size-3 shrink-0 opacity-60" /> : null}
     </>
   )
-  const trigger = compact ? (
+  const trigger = row ? (
+    <button
+      type="button"
+      role="combobox"
+      disabled={readOnly}
+      aria-expanded={open}
+      aria-controls={listId}
+      aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
+      className={cn(
+        '-ml-2 flex h-7 w-[calc(100%+0.5rem)] min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-md border border-transparent bg-transparent px-2 text-left text-[12.5px] font-normal outline-none transition-colors hover:bg-foreground/[0.04] focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/35 disabled:pointer-events-none disabled:opacity-50',
+        value ? 'text-foreground' : 'text-muted-foreground'
+      )}
+    >
+      <FilePathCursorTooltip path={compactLabel}>
+        <span className="min-w-0 truncate">{compactLabel}</span>
+      </FilePathCursorTooltip>
+      <ChevronsUpDown className="size-3.5 shrink-0 opacity-50" />
+    </button>
+  ) : compact ? (
     readOnly ? (
       <span
         aria-label={`${t('auto.components.automations.CreateFromPicker.dd3841b442', 'Branch from')}: ${compactLabel}`}
@@ -237,8 +280,14 @@ export function CreateFromPicker({
               event.preventDefault()
               focusSearchInput()
             }}
+            onCloseAutoFocus={(event) => {
+              const next = focusAfterPickRef?.current
+              if (next && next === document.activeElement) {
+                event.preventDefault()
+              }
+            }}
           >
-            <Command>
+            <Command filter={filterBranch}>
               <CommandInput
                 ref={setInputNode}
                 value={query}
@@ -277,26 +326,35 @@ export function CreateFromPicker({
                         : t('common.retry', 'Retry')}
                     </Button>
                   </div>
+                ) : searchFailed ? (
+                  <div
+                    role="alert"
+                    className="border-b border-border px-2 py-1.5 text-xs text-destructive last:border-b-0"
+                  >
+                    {t(
+                      'auto.components.right.sidebar.CreatePullRequest.branchDiscoveryFailed',
+                      'Branch discovery failed.'
+                    )}
+                  </div>
                 ) : null}
-                <CommandEmpty>
-                  {isSearching
-                    ? t(
-                        'auto.components.automations.CreateFromPicker.9ce96621f4',
-                        'Searching branches...'
-                      )
-                    : t(
-                        'auto.components.automations.CreateFromPicker.79512f22a7',
-                        'No branches found.'
-                      )}
-                </CommandEmpty>
+                {searchFailed ? null : (
+                  <CommandEmpty>
+                    {isSearching
+                      ? t(
+                          'auto.components.automations.CreateFromPicker.9ce96621f4',
+                          'Searching branches...'
+                        )
+                      : t(
+                          'auto.components.automations.CreateFromPicker.79512f22a7',
+                          'No branches found.'
+                        )}
+                  </CommandEmpty>
+                )}
                 {renderBranchContextMenu(
                   effectiveDefault ?? '',
                   <CommandItem
                     value={effectiveDefault ? `${effectiveDefault} default` : 'project default'}
-                    onSelect={() => {
-                      onValueChange('')
-                      setOpen(false)
-                    }}
+                    onSelect={() => pick('')}
                   >
                     <Check
                       className={cn(
@@ -314,14 +372,7 @@ export function CreateFromPicker({
                   .map((branch) =>
                     renderBranchContextMenu(
                       branch,
-                      <CommandItem
-                        key={branch}
-                        value={branch}
-                        onSelect={() => {
-                          onValueChange(branch)
-                          setOpen(false)
-                        }}
-                      >
+                      <CommandItem key={branch} value={branch} onSelect={() => pick(branch)}>
                         <Check
                           className={cn('size-4', value === branch ? 'opacity-100' : 'opacity-0')}
                         />

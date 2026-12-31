@@ -1,6 +1,6 @@
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isBotHomeTab } from '../../../../../../shared/bots/chats/bot-home-tab'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Bot } from '#shared/bot-types'
+import { isBotHomeTab } from '#shared/bots/chats/bot-home-tab'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 /** Keep the stored order inside each run. Most strips already have a pinned prefix. */
 export function pinnedFirst<T>(items: T[], pinned: (item: T) => boolean): T[] {

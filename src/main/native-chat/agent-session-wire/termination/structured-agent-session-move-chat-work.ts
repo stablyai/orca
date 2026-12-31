@@ -1,6 +1,6 @@
 /** Which chats a project move must wait for: only an agent running or starting here can be cut. */
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { agentSessionRecordShownName } from '../../../runtime/agent-session/records/agent-session-record-shown-name'
 import { openUsageLimitChats } from '../recovery/structured-agent-session-usage-limit-disposition'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
@@ -15,14 +15,14 @@ import type { StructuredAgentSessionCloseWork } from './structured-agent-session
 
 const READ_TIMEOUT_MS = 5_000
 
-export type StructuredAgentSessionMoveBlockingChat = {
+type StructuredAgentSessionMoveBlockingChat = {
   sessionId: string
   workspaceId: string
   title: string | null
   state: 'working' | 'unverifiable'
 }
 
-export type StructuredAgentSessionMoveChatHost = {
+type StructuredAgentSessionMoveChatHost = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store'>
   tasks: Pick<StructuredAgentSessionTaskQueue, 'pendingMembers'>
   lifetime: Pick<StructuredAgentSessionConversationLifetime, 'closeForWorkspaceSleep'>

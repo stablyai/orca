@@ -1,5 +1,5 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { AgentPermissionSettings } from '../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { AgentPermissionSettings } from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'

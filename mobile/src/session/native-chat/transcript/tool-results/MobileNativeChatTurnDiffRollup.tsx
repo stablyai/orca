@@ -6,7 +6,7 @@ import {
   nativeChatTurnDiffEditFile,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
-} from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
+} from '#shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatDiffBody } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
@@ -16,10 +16,10 @@ import { isTextField } from '../../../../platform/keyboard/keyboard-persisting-t
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { toolType } from './mobile-native-chat-tool-styles'
+import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
-import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { nativeChatEditFileBaseName } from '#shared/native-chat/tools/native-chat-edit-model'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
@@ -33,12 +33,12 @@ function DiffCounts({
   removed: number
   fontScale: number
 }): React.JSX.Element {
-  const styles = useThemedStyles(stylesSheet)
+  const styles = useThemedStyles(toolStylesSheet)
   return (
-    <Text style={chatMetaType(fontScale)}>
-      {added > 0 ? <Text style={styles.added}>{`+${added}`}</Text> : null}
+    <Text style={[styles.lineMeta, chatMetaType(fontScale)]}>
+      {added > 0 ? <Text style={styles.countAdded}>{`+${added}`}</Text> : null}
       {added > 0 && removed > 0 ? ' ' : null}
-      {removed > 0 ? <Text style={styles.removed}>{`−${removed}`}</Text> : null}
+      {removed > 0 ? <Text style={styles.countRemoved}>{`−${removed}`}</Text> : null}
     </Text>
   )
 }
@@ -291,7 +291,5 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.borderSubtle
   },
-  directory: { flex: 1, color: colors.textMuted },
-  added: { color: colors.gitDecorationAdded, fontVariant: ['tabular-nums'] },
-  removed: { color: colors.gitDecorationDeleted, fontVariant: ['tabular-nums'] }
+  directory: { flex: 1, color: colors.textMuted }
 }))

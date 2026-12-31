@@ -1,3 +1,4 @@
+import { modelFallbackBlocked } from '../../../providers/accounts/automatic-switch-onward'
 import {
   DeferredChatSwitches,
   switchBatches
@@ -59,7 +60,8 @@ export function createAccountSwitchController(
   const begin = (
     isMovedBySwitch: (id: string, cut: HostUsageLimitCut) => boolean,
     attributionCurrent: (id: string) => boolean,
-    scopedSessionIds?: ReadonlySet<string>
+    scopedSessionIds?: ReadonlySet<string>,
+    spentHost?: (id: string, cut: HostUsageLimitCut) => boolean
   ) => {
     const active = verdicts.active
     const fallback = () =>
@@ -87,9 +89,10 @@ export function createAccountSwitchController(
       | undefined
     const check = ({ id, record, cut }: AutomaticAccountSwitchCut) => {
       const live = record ? store.getRecord(id) : null
-      return (
+      const current =
         record !== undefined &&
         active() &&
+        !modelFallbackBlocked(cut, auto, context.now) &&
         !verdicts.cancelling(id, cut) &&
         (acquireCommit?.provider !== record.provider || !acquireCommit.signal?.aborted) &&
         live !== null &&
@@ -122,7 +125,11 @@ export function createAccountSwitchController(
           live.sleptAt === undefined
         ) &&
         switchRuntimeCurrent(record, live, () => attributionCurrent(id))
-      )
+      return current === true &&
+        record.provider === 'antigravity' &&
+        context.deps.adapter?.usageLimitWork?.(id)?.schedule
+        ? verdicts.deferSchedule(id, cut)
+        : current
     }
     const isCurrent = (candidate: AutomaticAccountSwitchCut) => check(candidate) === true
     return {
@@ -133,15 +140,22 @@ export function createAccountSwitchController(
           cut,
           active(),
           verdicts.cancelling,
-          after
+          after,
+          (reason) => limits.attempt(id, cut, context.now(), reason)
         )
-        if (entry?.record && isCurrent(entry)) {
+        if (entry?.record && check(entry) !== false) {
           const list = cuts.get(entry.record.provider) ?? []
+          // The old agent may be gone by the time the continuation starts.
+          if (entry.record.provider === 'antigravity') {
+            entry.commandsRunning =
+              context.deps.adapter?.usageLimitWork?.(id)?.command === true ||
+              context.childWorkOpen(id, 'commands')
+          }
           list.push(entry)
           cuts.set(entry.record.provider, list)
-          return true
+          return entry
         }
-        return false
+        return undefined
       },
       apply: async () => {
         await notes.flush(active)
@@ -158,6 +172,16 @@ export function createAccountSwitchController(
             if (current === 'defer') {
               deferredKeys.add(switchVerdictCutKey(candidate.id, candidate.cut))
             }
+            if (
+              current === true &&
+              spentHost?.(candidate.id, candidate.cut) &&
+              attributionCurrent(candidate.id)
+            ) {
+              const selected = adapter.terminal?.hostAccount()
+              candidate.spentHost = () =>
+                adapter.terminal?.hostAccount() === selected &&
+                spentHost(candidate.id, candidate.cut)
+            }
             return current === true
           })
           if (!candidates.length || !active()) {
@@ -170,7 +194,9 @@ export function createAccountSwitchController(
             .map((c, i) =>
               c.onward
                 ? `${candidateKeys[i]}:onward:${c.onward.accountId}:${c.onward.cause ?? 'signed-out'}:${c.onward.signedOutAt}`
-                : candidateKeys[i]
+                : c.spentHost
+                  ? `${candidateKeys[i]}:spent:${c.record?.lease.runtimeFence}:${(c.cut.resetsAt ?? Infinity) > now}`
+                  : candidateKeys[i]
             )
             .join(',')}`
           const record = (
@@ -186,7 +212,9 @@ export function createAccountSwitchController(
                 if (current !== true) {
                   return current
                 }
-                return attributionCurrent(c.id) ? isMovedBySwitch(c.id, c.cut) : 'defer'
+                return attributionCurrent(c.id)
+                  ? !c.spentHost && isMovedBySwitch(c.id, c.cut)
+                  : 'defer'
               },
               deferredKeys,
               processedKeys,

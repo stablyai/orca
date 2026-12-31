@@ -1,7 +1,7 @@
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from '../structured/launch/claude-structured-launch-resolution'
 import { claudeNamingLaunchInputs, type ClaudeNamingInputs } from './claude-naming-invocation'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type Phase = 'acquiring' | 'initializing' | 'ready' | 'closing' | 'exited' | 'unproven'
 export type ClaudeNamingGeneration = {

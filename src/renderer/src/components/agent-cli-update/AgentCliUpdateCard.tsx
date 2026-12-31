@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import { agentCliManualUpdate } from '../../../../shared/agent-launch/installation/agent-cli-update'
+import { agentCliManualUpdate } from '#shared/agent-launch/installation/agent-cli-update'
 import {
   agentCliUpdateOfferedRow,
   agentCliUpdateStartable
-} from '../../../../shared/agent-launch/installation/agent-cli-update-runs'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
 import {
   runAgentCliUpdateRow,
   type AgentCliUpdateRow

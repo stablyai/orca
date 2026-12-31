@@ -1,5 +1,5 @@
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 
 // Preserve half of the subscription's 32 nested-request slots for future control traffic.
 const DEFAULT_MAX_CONCURRENT_COMMAND_RESULTS = 16
@@ -8,7 +8,7 @@ const DEFAULT_MAX_UNSETTLED_COMMAND_RESULTS = 256
 
 export type BrowserHostCommandResultAdmission = { active: boolean; commandKey: string }
 
-export type BrowserHostCommandResultAdmissionResult = {
+type BrowserHostCommandResultAdmissionResult = {
   admission: BrowserHostCommandResultAdmission
   duplicate: boolean
 }

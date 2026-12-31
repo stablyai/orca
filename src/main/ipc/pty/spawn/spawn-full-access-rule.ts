@@ -1,10 +1,10 @@
 import {
   blockedInheritedFullAccessEnv,
   withoutBlockedFullAccessSpawn
-} from '../../../../shared/agent-launch/permissions/agent-full-access-args'
-import { permissionEnvNameMatches } from '../../../../shared/agent-launch/permissions/agent-permission-env'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import type { AgentStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/permissions/agent-full-access-args'
+import { permissionEnvNameMatches } from '#shared/agent-launch/permissions/agent-permission-env'
+import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 

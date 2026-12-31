@@ -1,15 +1,11 @@
+import type { RpcSendParams, RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  AgentSessionMcpAppCallToolResult,
-  AgentSessionMcpAppDocumentResult,
-  AgentSessionMcpAppRequestResult
-} from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   McpAppSnapshot,
   McpAppToolResult
-} from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+} from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
 
 export type McpAppRow = {
   target: RuntimeClientTarget
@@ -36,11 +32,10 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     keptDocuments.set(key, kept)
     return kept.read
   }
-  const read = callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
-    row.target,
-    'agentSession.mcpAppDocument',
-    { sessionId: row.sessionId, itemId: row.itemId }
-  ).then((answer) =>
+  const read = callStructuredAgentSession(row.target, 'agentSession.mcpAppDocument', {
+    sessionId: row.sessionId,
+    itemId: row.itemId
+  }).then((answer) =>
     answer.ok && (!row.version || !answer.version || answer.version === row.version)
       ? answer.snapshot
       : null
@@ -58,16 +53,28 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   return read
 }
 
-async function request<T>(
+/** Without the row's own ids. The host checks an app's `content` blocks. */
+type McpAppRequestParams = {
+  'agentSession.mcpAppReadResource': Omit<
+    RpcSendParams<'agentSession.mcpAppReadResource'>,
+    'sessionId' | 'itemId'
+  >
+  'agentSession.mcpAppSetModelContext': Omit<
+    RpcSendParamsExcept<'agentSession.mcpAppSetModelContext', 'content'>,
+    'sessionId' | 'itemId'
+  >
+}
+
+async function request<Method extends keyof McpAppRequestParams>(
   row: McpAppRow,
-  method: RpcMethodName,
-  params: Record<string, unknown>
-): Promise<T> {
-  const answer = await callStructuredAgentSession<AgentSessionMcpAppRequestResult<T>>(
-    row.target,
-    method,
-    { sessionId: row.sessionId, itemId: row.itemId, ...params }
-  )
+  method: Method,
+  params: McpAppRequestParams[Method]
+): Promise<Extract<RpcResultByMethod[Method], { ok: true }>['value']> {
+  const answer = await callStructuredAgentSession<RpcResultByMethod[Method]>(row.target, method, {
+    sessionId: row.sessionId,
+    itemId: row.itemId,
+    ...params
+  })
   if (!answer.ok) {
     throw new Error(answer.message)
   }
@@ -81,24 +88,24 @@ export async function callMcpAppTool(
   args: Record<string, unknown>,
   confirm: (tool: string) => Promise<boolean>
 ): Promise<McpAppToolResult> {
-  const call = (confirmed?: true) =>
-    callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
-      row.target,
-      'agentSession.mcpAppCallTool',
-      {
-        sessionId: row.sessionId,
-        itemId: row.itemId,
-        name,
-        arguments: args,
-        ...(confirmed ? { confirmed } : {})
-      }
-    )
+  const call = (confirmed?: RpcSendParams<'agentSession.mcpAppCallTool'>['confirmed']) =>
+    callStructuredAgentSession(row.target, 'agentSession.mcpAppCallTool', {
+      sessionId: row.sessionId,
+      itemId: row.itemId,
+      name,
+      arguments: args,
+      ...(confirmed ? { confirmed } : {})
+    })
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
-    if (!(await confirm(answer.confirm.tool))) {
+    const { tool, target } = answer.confirm
+    if (tool !== name && !target) {
+      throw new Error(answer.message)
+    }
+    if (!(await confirm(tool))) {
       throw new Error('Declined by the user.')
     }
-    answer = await call(true)
+    answer = await call(target ? { target } : true)
   }
   if (!answer.ok) {
     throw new Error(answer.message)
@@ -112,7 +119,7 @@ export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown
 
 export function setMcpAppModelContext(
   row: McpAppRow,
-  context: { content?: unknown[]; structuredContent?: Record<string, unknown> }
+  context: McpAppRequestParams['agentSession.mcpAppSetModelContext']
 ): Promise<void> {
-  return request<null>(row, 'agentSession.mcpAppSetModelContext', context).then(() => {})
+  return request(row, 'agentSession.mcpAppSetModelContext', context).then(() => {})
 }

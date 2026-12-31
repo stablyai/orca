@@ -14,7 +14,7 @@ const WORKER_START_PROMPT_INGEST_BUDGET_MS =
 const WORKER_START_PREAMBLE_RESERVED_BYTES = TERMINAL_INPUT_CHUNK_MAX_BYTES * 4
 
 /** Keeps worst-case Windows ingest plus effect settlement inside worker-start's fixed RPC grace. */
-export const ORCHESTRATION_WORKER_START_PROMPT_MAX_BYTES = Math.min(
+const ORCHESTRATION_WORKER_START_PROMPT_MAX_BYTES = Math.min(
   TERMINAL_INPUT_MAX_BYTES,
   getMaxTerminalPasteBytesForIngestMs('win32', WORKER_START_PROMPT_INGEST_BUDGET_MS)
 )

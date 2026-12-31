@@ -104,13 +104,16 @@ function getParentIndex(
   return null
 }
 
-function getFirstChildIndex(visibleFlatRows: readonly TreeNode[], index: number): number | null {
+function getFirstChildIndex(
+  visibleFlatRows: readonly VisibleExplorerRow[],
+  index: number
+): number | null {
   const current = visibleFlatRows[index]
   if (!current || !current.isDirectory) {
     return null
   }
   const next = visibleFlatRows[index + 1]
-  if (next && next.depth > current.depth) {
+  if (next && (next.segments?.[0].depth ?? next.depth) > current.depth) {
     return index + 1
   }
   return null
