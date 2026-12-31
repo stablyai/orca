@@ -9,6 +9,7 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { isPairedHookTrustPairing } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
@@ -27,7 +28,6 @@ import {
   getScriptHeading
 } from './orca-yaml-trust-copy'
 import { appStoreActions } from '@/store/actions'
-import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 
 type ScriptKind = OrcaHookTrustKind
 
