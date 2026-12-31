@@ -5,6 +5,7 @@ import type {
   SshConnectionCallbacks,
   SshCredentialKind
 } from '../connection/ssh-connection-callbacks'
+import type { UserAskpassRequest } from '../system-transport/user-askpass-helper'
 import { isSshCredentialDeclined } from './ssh-credential-decline'
 import {
   collectKeyboardInteractiveResponses,
@@ -62,6 +63,11 @@ export class SshSignIn {
 
   get canPrompt(): boolean {
     return Boolean(this.host.callbacks().onCredentialRequest)
+  }
+
+  /** Identifies the connect attempt whose prompts are open. */
+  get promptSignal(): AbortSignal {
+    return this.promptAbortController.signal
   }
 
   get isChallengeCancelled(): boolean {
@@ -161,7 +167,8 @@ export class SshSignIn {
     detail: string,
     connectGeneration: number,
     echo?: boolean,
-    abandoned?: AbortSignal
+    abandoned?: AbortSignal,
+    userAskpass?: UserAskpassRequest
   ): Promise<string | null | undefined> {
     if (!this.host.attempts.isCurrent(connectGeneration)) {
       return undefined
@@ -175,8 +182,9 @@ export class SshSignIn {
           kind,
           detail,
           echo,
-          this.promptAbortController.signal,
-          abandoned
+          this.promptSignal,
+          abandoned,
+          userAskpass
         )
       if (this.host.attempts.isCurrent(connectGeneration)) {
         this.lastQuestionDeclined = answer === null
