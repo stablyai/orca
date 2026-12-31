@@ -59,6 +59,10 @@ import {
 } from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { useBotComputerLabel } from '../hosts/use-bot-host-label'
+import { BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { botGroupUpdatePayload } from './bot-group-update-payload'
 
 export function BotGroupMembersDialog({
   dismissRef,
@@ -102,6 +106,7 @@ export function BotGroupMembersDialog({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const deleteGroup = useBotGroupDelete()
+  const hostTakesAnnouncement = useGroupAnnouncementCapability(group)
   const defaultKey =
     group?.replyMode.kind === 'bot'
       ? botRefKey({ hostId: group.hostId, id: group.replyMode.botId })
@@ -194,22 +199,26 @@ export function BotGroupMembersDialog({
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
           : undefined
-      const roster = {
-        name: name.trim(),
-        botIds: local.map((bot) => bot.id),
-        ...(group ? { announcement: announcement.trim() || null } : {}),
+      const botIds = local.map((bot) => bot.id)
+      const remote =
         // Sent only where a room spans computers, so a same-computer room's call is as before.
-        ...(spans && remoteBots ? { remoteBots } : {})
-      }
+        spans && remoteBots ? { remoteBots } : {}
       const saved = group
         ? (
-            await callBotGroupRpc(host, 'bots.groups.update', {
-              groupId: group.id,
-              revision: group.revision,
-              ...roster
-            })
+            await callBotGroupRpc(
+              host,
+              'bots.groups.update',
+              botGroupUpdatePayload({
+                group,
+                name,
+                botIds,
+                announcement,
+                hostTakesAnnouncement,
+                ...remote
+              })
+            )
           ).group
-        : await createBotGroup(host, roster)
+        : await createBotGroup(host, { name: name.trim(), botIds, ...remote })
       await refreshBotHostGroups(host.hostId).catch(console.error)
       onClose()
       if (!group) {
@@ -295,7 +304,14 @@ export function BotGroupMembersDialog({
         </div>
         <BotNameSuggestion suggestion={suggestion} onTake={setName} compact={!group} />
       </div>
-      {group ? <BotGroupAnnouncementField value={announcement} onChange={setAnnouncement} /> : null}
+      {group ? (
+        <BotGroupAnnouncementSection
+          group={group}
+          hostTakesAnnouncement={hostTakesAnnouncement}
+          value={announcement}
+          onChange={setAnnouncement}
+        />
+      ) : null}
       {/* Size the picker in the dialog grid so a wrapped error still leaves room to scroll it. */}
       <div className={group ? undefined : 'contents'}>
         <div className={group ? undefined : '-mb-2 grid gap-1.5'}>
@@ -412,6 +428,37 @@ export function BotGroupMembersDialog({
         {body}
       </DialogContent>
     </Dialog>
+  )
+}
+
+function useGroupAnnouncementCapability(group: BotGroup | undefined): boolean {
+  return useBotHostHas(
+    group?.hostId ?? LOCAL_EXECUTION_HOST_ID,
+    BOTS_GROUP_ANNOUNCEMENT_RUNTIME_CAPABILITY
+  )
+}
+
+function BotGroupAnnouncementSection({
+  group,
+  hostTakesAnnouncement,
+  value,
+  onChange
+}: {
+  group: BotGroup
+  hostTakesAnnouncement: boolean
+  value: string
+  onChange: (value: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const hostLabel = useBotComputerLabel(group.hostId)
+  return hostTakesAnnouncement ? (
+    <BotGroupAnnouncementField value={value} onChange={onChange} />
+  ) : (
+    <p className="text-xs text-muted-foreground">
+      {t('bots.new.hostUpdate', 'Update Orca on {{host}}', {
+        host: hostLabel ?? t('bots.items.comment.thisServer', 'This server')
+      })}
+    </p>
   )
 }
 
