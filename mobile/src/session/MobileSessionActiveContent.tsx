@@ -437,12 +437,12 @@ export function MobileSessionActiveContent(props: {
             </MobileNativeChatDictationPreviewContext.Provider>
             {terminalLinks.terminalLinkSheet}
             {chatAccounts.sheet}
-            {toast}
           </ChatDockHeightContext>
         )}
       </View>
       {cover}
-      {activePendingTerminalTab ? toast : null}
+      {/* One toast for both, so its live region is there before a refused close switches back. */}
+      {!covered || activePendingTerminalTab ? toast : null}
     </View>
   )
 }
