@@ -32,7 +32,7 @@ export async function askForBotChange(
       actsForOwner([one]) ||
       (accountId !== undefined &&
         !(one.kind === 'person' && one.relayed) &&
-        shareRoles.isTeamAdmin({ botId: bot.id, accountId }))
+        shareRoles.accessOf({ botId: bot.id, accountId }) === 'full')
     )
   }
   const noTeam = shareRoles.readable() && !shareRoles.teamOf(bot.id)

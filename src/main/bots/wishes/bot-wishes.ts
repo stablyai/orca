@@ -40,6 +40,8 @@ export class BotWishes {
       changed: (botId: string) => void
       /** Null while this computer is signed out of Orca. */
       ownerName: () => string | null
+      /** Whether mail to the asking chat goes out now. */
+      reaches: (wish: StoredWish, bot: Bot) => Promise<boolean>
       /** Tells the asking chat; false to try again later. */
       tell: (wish: StoredWish, bot: Bot) => Promise<boolean>
     }
@@ -128,6 +130,13 @@ export class BotWishes {
   /** Words to the bot, which are never a yes; none ask it to combine both texts. */
   say({ words, by, ...answer }: BotWishAnswer & { words: string | null }): Promise<void> {
     return this.asked(async () => {
+      const bot = this.botOf(answer.botId)
+      if (!bot || !(await this.deps.reaches(this.waiting(answer.botId, answer.id), bot))) {
+        throw new BotItemError(
+          'item_closed',
+          'Orca can’t reach the chat this was asked in, so your answer was not sent. You can still approve or decline it.'
+        )
+      }
       const { wish } = await this.answered(answer)
       await this.put({ ...wish, told: { words, by, at: Date.now() }, owed: true })
     })

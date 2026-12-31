@@ -106,6 +106,7 @@ function start(): void {
     memory,
     changed: () => {},
     ownerName: () => 'Maya Lind',
+    reaches: async () => reach.kind === 'reachable',
     tell: (wish, bot) => tellBotWish(runtime(), wish, bot)
   })
 }
@@ -472,7 +473,7 @@ describe('a wish for the soul or memory', () => {
       ['an admin through another assistant', [person(BEN, { relayed: true })], 'asked'],
       ['a Member', [person(LEA)], 'asked'],
       ['a Member and the owner', [{ kind: 'owner' }, person(LEA)], 'asked'],
-      ['somebody with the bot by hand', [person(ROSA)], 'asked'],
+      ['somebody with the bot by hand', [person(ROSA)], 'allowed'],
       ['somebody in Slack without an account', [person('U9', { source: 'slack' })], 'asked'],
       ['somebody Orca can’t name', [{ kind: 'unknown' }], 'asked'],
       ['nobody Orca knows of', [], 'asked']
@@ -513,6 +514,14 @@ describe('a wish for the soul or memory', () => {
       await expect(change([person(LEA)], { requestId: id })).rejects.toMatchObject({
         code: 'item_closed'
       })
+    })
+
+    it.each(['closed', 'unavailable'])('keeps no words for a chat that is %s', async (kind) => {
+      const id = await ask()
+      const { mark } = await show(id)
+      reach.kind = kind
+      await expect(call(BEN, 'say', { id, mark, words: null })).rejects.toThrow('was not sent')
+      expect(await show(id)).toMatchObject({ status: 'open', mark })
     })
 
     it('takes a new version from the chat it was asked in alone', async () => {

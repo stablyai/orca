@@ -24,6 +24,7 @@ import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
+import { askForBotChange } from '../wishes/ask-for-bot-change'
 import { memberTurnRefuses } from './member-turn'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import {
@@ -259,6 +260,26 @@ it('reads nothing for a bot without a team', () => {
   vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
   const caller = { caller: LOCAL_CLI_RPC_CALLER }
   expect(memberTurnRefuses(runtime, 'bots.update', {}, RANGER_THREAD, caller)).toBe(false)
+})
+
+it.each<[string, Record<string, unknown>]>([
+  ['the owner', typed()],
+  ['somebody it was shared with by hand', typed('ana')],
+  ['somebody in Slack without an account', slack('U_DANA')],
+  ['another bot', { from: { agent: 'claude', orchestration: { message: 'other' } } }],
+  ['an automation', { automationRun: {}, memorySource: 'x' }]
+])('changes nothing for a bot without a team: %s', async (_who, body) => {
+  vi.spyOn(runtime.parts.bots.records.shareRoles, 'teamOf').mockReturnValue(undefined)
+  const item = message('m1', body)
+  expect(await lines.line(RANGER_THREAD, asMessage(item.body), false)).toBeNull()
+  journals[RANGER_THREAD] = [item]
+  const change = { file: 'soul', old: '', next: 'x', title: 'x', why: 'x' } as const
+  expect(await askForBotChange({ callerSessionId: RANGER_THREAD, ...change }, { runtime })).toEqual(
+    {
+      kind: 'allowed'
+    }
+  )
+  expect(await run('bots.memory.forget')).toBe('ran')
 })
 
 it('reads the role as it is when the command runs', async () => {
