@@ -6,6 +6,7 @@ import { supportsUnreadIconBadge } from '@/app-shell/platform/unread-icon-badge-
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
+import { CLAUDE_USAGE_LIMIT_NOTICE_PERCENT } from '#shared/agent-accounts/claude/claude-usage-limit-notice'
 
 const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -76,6 +77,19 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ['auto.components.settings.notifications.search.dc7d7c07cd', 'sound'],
       ['auto.components.settings.notifications.search.d58b64dddf', 'volume'],
       ['auto.components.settings.notifications.search.ecdeff4993', 'loudness']
+    ])
+  },
+  {
+    title: translate('settings.notifications.claudeUsageLimit.label', 'Claude usage near limit'),
+    description: translate(
+      'settings.notifications.claudeUsageLimit.description',
+      'The selected Claude account reaches {{session}}% of its 5-hour limit or {{weekly}}% of its weekly limit. Once per window.',
+      CLAUDE_USAGE_LIMIT_NOTICE_PERCENT
+    ),
+    keywords: searchKeywords([
+      ['settings.notifications.claudeUsageLimit.search.claude', 'claude'],
+      ['settings.notifications.claudeUsageLimit.search.usage', 'usage'],
+      ['settings.notifications.claudeUsageLimit.search.limit', 'limit']
     ])
   },
   {

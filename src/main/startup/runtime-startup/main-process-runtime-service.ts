@@ -30,6 +30,7 @@ import { createOrchestrationEnvironmentTransport } from '../../runtime/environme
 import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
 import { onRuntimeEnvironmentStatusPublished } from '../../runtime/environments/status/runtime-environment-status-owner'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
+import { createClaudeUsageLimitNotices } from '../../runtime/push/notifications/claude-usage-limit-notice'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pane-status-lifecycle'
@@ -212,6 +213,16 @@ export function configureRuntimeServices(
     getSettings: () => store.getSettings()
   })
   runtime.parts.host.accounts.setServices({ claudeAccounts, codexAccounts, rateLimits })
+  // A banner here and a phone push when away, as other owner notices are.
+  const claudeUsageLimitNotices = createClaudeUsageLimitNotices({
+    settings: () => store.getSettings(),
+    notify: (notice) =>
+      runtime.parts.events.mobileNotifications.dispatchOwnerNotice(
+        notice,
+        store.getSettings().notifications
+      )
+  })
+  rateLimits.onStateChange((update) => claudeUsageLimitNotices(update.rateLimits))
   installWslOrcadAccountShim(store)
   runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
