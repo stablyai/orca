@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { disposeWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
+import { assertPlainTreeSitterParser } from '#shared/plugins/artifacts/plugin-navigation-grammar-artifact'
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 
@@ -60,6 +61,46 @@ describe('declared plugin artifacts', () => {
       await expect(
         validateDeclaredPluginArtifacts(root, pluginManifest, { allowCaseMismatch: true })
       ).resolves.toEqual({ ok: true })
+    }
+  })
+})
+
+describe('plugin navigation parsers', () => {
+  const MEMORY_INFO = [1, 4, 0, 0, 0, 0]
+  const NEEDS_LIBRARY = [2, 3, 1, 1, 0x61]
+
+  /** A module with the given `dylink.0` entries that exports one function under `exportName`. */
+  function wasm(exportName: string, linking: number[]): Uint8Array<ArrayBuffer> {
+    const text = (value: string): number[] => [value.length, ...Buffer.from(value)]
+    const section = (id: number, body: number[]): number[] => [id, body.length, ...body]
+    return new Uint8Array([
+      ...Buffer.from('\0asm\x01\0\0\0'),
+      ...section(0, [...text('dylink.0'), ...linking]),
+      ...section(1, [1, 0x60, 0, 0]),
+      ...section(3, [1, 0]),
+      ...section(7, [1, ...text(exportName), 0, 0]),
+      ...section(10, [1, 2, 0, 0x0b])
+    ])
+  }
+
+  it('refuses modules that make the tree-sitter loader eval JavaScript or fetch a library', async () => {
+    await expect(
+      assertPlainTreeSitterParser(wasm('tree_sitter_demo', MEMORY_INFO))
+    ).resolves.toBeUndefined()
+    await expect(assertPlainTreeSitterParser(wasm('__em_js__run', MEMORY_INFO))).rejects.toThrow(
+      'exports "__em_js__run"'
+    )
+    await expect(assertPlainTreeSitterParser(wasm('__start_em_asm', MEMORY_INFO))).rejects.toThrow(
+      'exports "__start_em_asm"'
+    )
+    // The second hides the library inside the memory entry, whose size the loader ignores.
+    for (const linking of [
+      [...MEMORY_INFO, ...NEEDS_LIBRARY],
+      [1, 9, 0, 0, 0, 0, ...NEEDS_LIBRARY]
+    ]) {
+      await expect(assertPlainTreeSitterParser(wasm('tree_sitter_demo', linking))).rejects.toThrow(
+        'is not a standalone parser'
+      )
     }
   })
 })

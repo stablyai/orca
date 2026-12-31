@@ -33,6 +33,8 @@ export type SearchOptions = {
   maxResults?: number
   /** Git-ignored files match a file pattern (`*.ts`) only when nothing else does; navigation wants generated files, so it leaves this off. */
   includeSkipsIgnored?: boolean
+  /** File patterns match names in any case. Older hosts ignore it. */
+  globsIgnoreCase?: boolean
   /** Isolates concurrent callers so editor navigation does not cancel sidebar text searches. */
   searchLane?: SearchLane
 }

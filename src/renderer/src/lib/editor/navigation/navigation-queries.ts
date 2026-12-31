@@ -12,9 +12,14 @@ import {
   findIdentifierOccurrencesInText,
   isIdentifierAtPosition
 } from './tree-sitter-document-queries'
-import { findDefinitionsInText, findPythonReexportAlias } from './tree-sitter-runtime'
+import {
+  addPluginGrammar,
+  findDefinitionsInText,
+  findPythonReexportAlias
+} from './tree-sitter-runtime'
 
 export const queries = {
+  addPluginGrammar,
   findCommonJsExport,
   scanSameFileDefinitions,
   collectDocumentHighlightsForSymbol,

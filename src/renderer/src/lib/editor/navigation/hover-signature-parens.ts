@@ -1,4 +1,8 @@
-import type { LanguageFamilyId } from './language-grammar-registry'
+import {
+  isPluginGrammarId,
+  type BuiltInLanguageFamilyId,
+  type LanguageFamilyId
+} from './language-grammar-registry'
 
 const SLASH_COMMENT = String.raw`\/\/.*|\/\*[\s\S]*?(?:\*\/|$)`
 // `#[` opens a PHP attribute.
@@ -22,7 +26,7 @@ const textBlockLanguage = new RegExp(
 )
 const hashLanguage = new RegExp(`${HASH_COMMENT}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}`, 'g')
 
-const NON_CODE: Record<LanguageFamilyId, RegExp> = {
+const NON_CODE: Record<BuiltInLanguageFamilyId, RegExp> = {
   ecmascript: new RegExp(
     `${SLASH_COMMENT}|${DOUBLE_QUOTED}|${SINGLE_QUOTED}|${TEMPLATE}|${REGEX_LITERAL}`,
     'g'
@@ -68,14 +72,21 @@ type SignatureHeaderBounds = {
   parameterListEnd: number
 }
 
+// A plugin language's comment markers are unknown here, so only its strings are skipped.
+const QUOTED = new RegExp(`${DOUBLE_QUOTED}|${SINGLE_QUOTED}`, 'g')
+
+function nonCodePattern(family: LanguageFamilyId): RegExp {
+  return isPluginGrammarId(family) ? QUOTED : NON_CODE[family]
+}
+
 /** Drops strings, comments and regex literals. */
 export function stripNonCode(text: string, family: LanguageFamilyId): string {
-  return text.replace(NON_CODE[family], '')
+  return text.replace(nonCodePattern(family), '')
 }
 
 /** Blanks out strings, comments and regex literals, keeping every offset. */
 export function blankNonCode(text: string, family: LanguageFamilyId): string {
-  return text.replace(NON_CODE[family], (match) => ' '.repeat(match.length))
+  return text.replace(nonCodePattern(family), (match) => ' '.repeat(match.length))
 }
 
 /** Counts parentheses still open after `signature`, ignoring those in strings, comments and regex literals. */

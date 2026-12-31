@@ -141,8 +141,16 @@ Syntax highlighting for one language.
 - `scopeName` (string, required, since 1.4.245): The grammar's root TextMate scope, unique among this plugin's syntaxes.
 - `path` (string, required, since 1.4.245): TextMate grammar JSON file.
 - `configuration` (string, since 1.4.245): Language configuration JSON file: comments, brackets and auto-closing pairs.
+- `navigation` (SyntaxNavigation, since 1.4.330): Adds code navigation. Languages Orca already navigates keep its own.
 - `extensions` (string[], since 1.4.245): File-name suffixes, with the dot, this language opens, ignoring case. A longer suffix such as `.excalidraw.json` wins over a shorter one, and a file named only the suffix never matches. At most 32.
 - `filenames` (string[], since 1.4.245): Exact file names this language opens, ignoring case; a name beats any extension. Names must be portable: no path separators, `.`, `..` or characters Windows forbids. At most 32.
+
+## SyntaxNavigation
+
+Go to Definition, Find References and Go to Symbol for one language.
+
+- `grammar` (string, required, since 1.4.330): Tree-sitter parser built with `tree-sitter build --wasm`.
+- `definitions` (string, required, since 1.4.330): Tree-sitter query file. `@name` captures the name of each definition; `@outline_name` captures names only Go to Symbol lists.
 
 ## CustomEditorContribution
 

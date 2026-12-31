@@ -173,6 +173,7 @@ export function createFileApi(): NonNullable<Partial<PreloadApi>['fs']> {
             includePattern: args.includePattern,
             excludePattern: args.excludePattern,
             includeSkipsIgnored: args.includeSkipsIgnored,
+            globsIgnoreCase: args.globsIgnoreCase,
             maxResults: args.maxResults
           },
           TEXT_SEARCH_REPLY_TIMEOUT_MS,

@@ -169,8 +169,18 @@ Syntax highlighting for one language.
 | `scopeName` | string | yes | 1.4.245 | The grammar's root TextMate scope, unique among this plugin's syntaxes. Example: `"source.gleam"` |
 | `path` | string | yes | 1.4.245 | TextMate grammar JSON file. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"syntaxes/gleam.tmLanguage.json"` |
 | `configuration` | string | no | 1.4.245 | Language configuration JSON file: comments, brackets and auto-closing pairs. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"syntaxes/language-configuration.json"` |
+| `navigation` | [SyntaxNavigation](#syntaxnavigation) | no | 1.4.330 | Go to Definition, Find References and Go to Symbol for one language. |
 | `extensions` | string[] | no | 1.4.245 | File-name suffixes, with the dot, this language opens, ignoring case. A longer suffix such as `.excalidraw.json` wins over a shorter one, and a file named only the suffix never matches. At most 32. Example: `[".gleam"]` |
 | `filenames` | string[] | no | 1.4.245 | Exact file names this language opens, ignoring case; a name beats any extension. Names must be portable: no path separators, `.`, `..` or characters Windows forbids. At most 32. Example: `["gleam.toml"]` |
+
+## SyntaxNavigation
+
+Go to Definition, Find References and Go to Symbol for one language.
+
+| Field | Type | Required | Since | Description |
+| --- | --- | --- | --- | --- |
+| `grammar` | string | yes | 1.4.330 | Tree-sitter parser built with `tree-sitter build --wasm`. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"navigation/tree-sitter-gleam.wasm"` |
+| `definitions` | string | yes | 1.4.330 | Tree-sitter query file. `@name` captures the name of each definition; `@outline_name` captures names only Go to Symbol lists. Relative to the plugin root; `..` segments and Windows device names such as `CON` are refused. Example: `"navigation/definitions.scm"` |
 
 ## CustomEditorContribution
 

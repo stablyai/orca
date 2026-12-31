@@ -39,6 +39,7 @@ export const pluginsApi = {
   loadIconTheme: (id) => ipcRenderer.invoke('plugins:loadIconTheme', id),
   listSyntaxes: () => ipcRenderer.invoke('plugins:listSyntaxes'),
   loadSyntax: (id) => ipcRenderer.invoke('plugins:loadSyntax', id),
+  loadSyntaxNavigation: (id) => ipcRenderer.invoke('plugins:loadSyntaxNavigation', id),
   consent: (args: PluginConsentRequest): Promise<PluginHostListEntry[]> =>
     ipcRenderer.invoke('plugins:consent', args),
   setEnabled: (args: { pluginKey: string; enabled: boolean }): Promise<PluginHostListEntry[]> =>

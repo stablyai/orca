@@ -25,6 +25,7 @@ import {
 } from './import-path-resolver'
 import {
   getFamilyIncludePattern,
+  isPluginGrammarId,
   resolveGrammarForFile,
   type LanguageFamilyId,
   type TreeSitterGrammarId
@@ -332,6 +333,7 @@ export async function resolveSymbolDefinitions(
     caseSensitive: true,
     wholeWord: true,
     includePattern: getFamilyIncludePattern(grammar.family) || undefined,
+    globsIgnoreCase: isPluginGrammarId(grammar.family),
     excludePattern: buildRipgrepExcludePattern(request.relativePath, request.worktreePath),
     maxResults: MAX_RIPGREP_RESULTS,
     searchLane: 'navigation'

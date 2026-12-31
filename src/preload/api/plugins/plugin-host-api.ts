@@ -13,6 +13,7 @@ import type {
 import type { PluginThemeRegistration } from '../../../shared/plugins/artifacts/plugin-theme-artifact'
 import type {
   PluginSyntaxMetadata,
+  PluginSyntaxNavigationPayload,
   PluginSyntaxPayload
 } from '../../../shared/plugins/artifacts/plugin-syntax-artifact'
 import type { PluginTerminalThemeRegistration } from '../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
@@ -166,6 +167,8 @@ export type PluginsApi = {
   listSyntaxes: () => Promise<PluginSyntaxMetadata[]>
   /** One language's grammars, read only once a matching file opens. */
   loadSyntax: (id: string) => Promise<PluginSyntaxPayload | null>
+  /** One language's tree-sitter parser, read only once navigation needs it. */
+  loadSyntaxNavigation: (id: string) => Promise<PluginSyntaxNavigationPayload | null>
   /** Approval is bound to the current capability and trusted-worker fingerprint. */
   consent: (args: PluginConsentRequest) => Promise<PluginHostListEntry[]>
   setEnabled: (args: { pluginKey: string; enabled: boolean }) => Promise<PluginHostListEntry[]>

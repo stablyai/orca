@@ -233,7 +233,9 @@ const metadataSchema = lazyZodSchema(() =>
     label: z.string(),
     extensions: z.array(z.string()),
     filenames: z.array(z.string()),
-    revision: z.string()
+    revision: z.string(),
+    // Why optional: older remote hosts do not send it.
+    navigation: z.boolean().optional()
   })
 )
 
@@ -247,9 +249,14 @@ const payloadSchema = lazyZodSchema(() =>
   })
 )
 
+const navigationPayloadSchema = lazyZodSchema(() =>
+  z.object({ revision: z.string(), grammarBase64: z.string(), definitions: z.string() })
+)
+
 /** What the editor needs to route files; grammars load only when a matching file opens. */
 export type PluginSyntaxMetadata = z.infer<typeof metadataSchema>
 export type PluginSyntaxPayload = z.infer<typeof payloadSchema>
+export type PluginSyntaxNavigationPayload = z.infer<typeof navigationPayloadSchema>
 
 export function isPluginSyntaxMetadata(value: unknown): value is PluginSyntaxMetadata {
   return metadataSchema.safeParse(value).success
@@ -257,5 +264,12 @@ export function isPluginSyntaxMetadata(value: unknown): value is PluginSyntaxMet
 
 export function parsePluginSyntaxPayload(value: unknown): PluginSyntaxPayload | null {
   const parsed = payloadSchema.safeParse(value)
+  return parsed.success ? parsed.data : null
+}
+
+export function parsePluginSyntaxNavigationPayload(
+  value: unknown
+): PluginSyntaxNavigationPayload | null {
+  const parsed = navigationPayloadSchema.safeParse(value)
   return parsed.success ? parsed.data : null
 }

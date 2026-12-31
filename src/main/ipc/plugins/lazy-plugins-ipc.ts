@@ -30,6 +30,7 @@ function fastPathResultWhenPluginRuntimeUnloaded(
       return { hit: true, value: EMPTY_REQUIRED_PLUGIN_FAILURES }
     case 'plugins:loadIconTheme':
     case 'plugins:loadSyntax':
+    case 'plugins:loadSyntaxNavigation':
       return { hit: true, value: null }
     case 'plugins:statusBarState':
     case 'plugins:getInstallCounts':

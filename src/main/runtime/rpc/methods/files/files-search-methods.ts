@@ -35,6 +35,7 @@ export const FILE_SEARCH_METHODS = [
               includePattern: params.includePattern,
               excludePattern: params.excludePattern,
               includeSkipsIgnored: params.includeSkipsIgnored,
+              globsIgnoreCase: params.globsIgnoreCase,
               maxResults: params.maxResults
             },
             { signal: phoneSearch?.signal ?? signal }

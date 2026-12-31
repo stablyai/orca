@@ -1,4 +1,5 @@
 import { NO_MODULE_EXPORTS } from './ecmascript-module-exports'
+import { findPluginGrammarSpec } from './language-grammar-registry'
 import { queries, type NavigationRequest, type QueryName } from './navigation-queries'
 
 type Pending = { resolve: (value: unknown) => void; fail: () => void }
@@ -6,11 +7,14 @@ const pending = new Map<number, Pending>()
 let worker: Worker | undefined
 let nextId = 0
 let idleTimer: ReturnType<typeof setTimeout> | undefined
+/** Plugin grammars the current worker holds. */
+const sentGrammars = new Set<string>()
 
 function stopWorker(): void {
   clearTimeout(idleTimer)
   worker?.terminate()
   worker = undefined
+  sentGrammars.clear()
   for (const job of pending.values()) {
     job.fail()
   }
@@ -54,8 +58,13 @@ function query(name: QueryName, fallback: unknown) {
   if (typeof window === 'undefined') {
     return queries[name]
   }
-  return (...args: NavigationRequest['args']) =>
-    new Promise((resolve) => {
+  return async (...args: NavigationRequest['args']) => {
+    const plugin = findPluginGrammarSpec(args[0])
+    const source = await plugin?.load()
+    if (plugin && !source) {
+      return fallback
+    }
+    return new Promise((resolve) => {
       const id = ++nextId
       clearTimeout(idleTimer)
       const timeout = setTimeout(stopWorker, 30_000)
@@ -66,11 +75,20 @@ function query(name: QueryName, fallback: unknown) {
       pending.set(id, { resolve: finish, fail: () => finish(fallback) })
       try {
         worker ??= startWorker()
+        if (plugin && source && !sentGrammars.has(plugin.id)) {
+          sentGrammars.add(plugin.id)
+          worker.postMessage({
+            id: 0,
+            name: 'addPluginGrammar',
+            args: [plugin.id, source]
+          } satisfies NavigationRequest)
+        }
         worker.postMessage({ id, name, args } satisfies NavigationRequest)
       } catch {
         stopWorker()
       }
     })
+  }
 }
 
 export const collectDocumentHighlightsForSymbol = query('collectDocumentHighlightsForSymbol', null)

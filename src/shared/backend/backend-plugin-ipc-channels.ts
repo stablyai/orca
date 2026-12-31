@@ -9,6 +9,7 @@ export const CORE_PLUGIN_IPC_CHANNELS = [
   'plugins:loadIconTheme',
   'plugins:listSyntaxes',
   'plugins:loadSyntax',
+  'plugins:loadSyntaxNavigation',
   'plugins:consent',
   'plugins:setEnabled',
   'plugins:readPanelEntry',

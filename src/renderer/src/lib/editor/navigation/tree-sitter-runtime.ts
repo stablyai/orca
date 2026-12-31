@@ -1,5 +1,10 @@
 import type { Language, Node, Parser, Query, Tree } from '@vscode/tree-sitter-wasm'
-import { getGrammarSpec, type TreeSitterGrammarId } from './language-grammar-registry'
+import {
+  getGrammarSpec,
+  type PluginGrammarId,
+  type PluginGrammarSource,
+  type TreeSitterGrammarId
+} from './language-grammar-registry'
 import { findScope, hasPythonExportConflict } from './lexical-name-scope'
 
 export type SymbolDefinitionSite = {
@@ -31,6 +36,14 @@ type LoadedGrammar = {
 
 let runtimePromise: Promise<{ module: TreeSitterModule; parser: Parser }> | null = null
 const grammarPromises = new Map<TreeSitterGrammarId, Promise<LoadedGrammar | null>>()
+const pluginSources = new Map<TreeSitterGrammarId, PluginGrammarSource>()
+
+export async function addPluginGrammar(
+  grammarId: PluginGrammarId,
+  source: PluginGrammarSource
+): Promise<void> {
+  pluginSources.set(grammarId, source)
+}
 
 export function isOversizedOrMinifiedSource(sourceText: string): boolean {
   if (sourceText.length > MAX_PARSE_BYTES) {
@@ -111,14 +124,33 @@ async function ensureRuntime(): Promise<{ module: TreeSitterModule; parser: Pars
   return runtimePromise
 }
 
+async function loadPluginGrammar(
+  grammarId: TreeSitterGrammarId,
+  source: PluginGrammarSource
+): Promise<LoadedGrammar | null> {
+  const { module } = await ensureRuntime()
+  try {
+    const language = await module.Language.load(source.wasm)
+    return { language, query: new module.Query(language, source.definitionQuery) }
+  } catch (error) {
+    // Kept as failed: a broken parser or query would fail again on every cursor move.
+    console.warn(`[plugins] ${grammarId} has no code navigation:`, error)
+    return null
+  }
+}
+
 async function loadGrammar(grammarId: TreeSitterGrammarId): Promise<LoadedGrammar | null> {
   const existing = grammarPromises.get(grammarId)
   if (existing) {
     return existing
   }
-  const spec = getGrammarSpec(grammarId)
+  const plugin = pluginSources.get(grammarId)
   const pending = (async (): Promise<LoadedGrammar | null> => {
     try {
+      if (plugin) {
+        return await loadPluginGrammar(grammarId, plugin)
+      }
+      const spec = getGrammarSpec(grammarId)
       const [{ module }, wasmAsset] = await Promise.all([ensureRuntime(), spec.loadWasmUrl()])
       const wasmBytes = await fetchWasmBytesIfBrowser(wasmAsset.default)
       const language = await module.Language.load(wasmBytes ?? wasmAsset.default)
