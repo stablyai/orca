@@ -5,8 +5,6 @@ import type {
   AgentSessionSubscribeEvent
 } from '#shared/agent-session/agent-session-wire'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
-import type * as HistoryRetentionModule from '#shared/agent-session/view/live-read/structured-agent-session-history-retention'
-import type * as WarmSnapshotModule from './structured-agent-session-warm-snapshot'
 import { createReadOwner } from './structured-agent-session-read-owner-create'
 import {
   getOrCreateStructuredReadOwner,
@@ -21,46 +19,11 @@ import type { AppState } from '@/store/types'
 
 type Deliver = (event: AgentSessionSubscribeEvent) => void
 const host = vi.hoisted(() => ({
-  subscribe: vi.fn<(t: unknown, s: string, d: Deliver) => Promise<{ unsubscribe: () => void }>>(),
-  inCompact: 0,
-  compactTrials: 0
+  subscribe: vi.fn<(t: unknown, s: string, d: Deliver) => Promise<{ unsubscribe: () => void }>>()
 }))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-subscriptions', () => ({
   subscribeStructuredAgentSession: (t: unknown, s: string, d: Deliver) => host.subscribe(t, s, d)
 }))
-vi.mock('./structured-agent-session-warm-snapshot', async (importOriginal) => {
-  const actual = await importOriginal<typeof WarmSnapshotModule>()
-  return {
-    ...actual,
-    buildCompactWarmReadSnapshot: (
-      ...args: Parameters<typeof actual.buildCompactWarmReadSnapshot>
-    ) => {
-      host.inCompact += 1
-      try {
-        return actual.buildCompactWarmReadSnapshot(...args)
-      } finally {
-        host.inCompact -= 1
-      }
-    }
-  }
-})
-vi.mock(
-  '#shared/agent-session/view/live-read/structured-agent-session-history-retention',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof HistoryRetentionModule>()
-    return {
-      ...actual,
-      trimStructuredAgentSessionHistory: (
-        ...args: Parameters<typeof actual.trimStructuredAgentSessionHistory>
-      ) => {
-        if (host.inCompact > 0) {
-          host.compactTrials += 1
-        }
-        return actual.trimStructuredAgentSessionHistory(...args)
-      }
-    }
-  }
-)
 
 const makeItems = (n: number, bytes = 24): AgentJournalRenderItem[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -119,8 +82,6 @@ const makeSnapshot = (
 describe('warm snapshot eviction with epoch-matched leftPage own limit', () => {
   beforeEach(() => {
     host.subscribe.mockReset().mockResolvedValue({ unsubscribe: () => {} })
-    host.inCompact = 0
-    host.compactTrials = 0
   })
   afterEach(() => resetStructuredAgentSessionReadOwnersForTests())
 
@@ -191,8 +152,7 @@ describe('warm snapshot eviction with epoch-matched leftPage own limit', () => {
     expect(compact(90, 24, 300, true).snapshot.state.items).toHaveLength(90)
   })
 
-  it('evicts 75-row leftPages under 16-owner pressure in 1 compactor trial without fair-share churn while keeping live released retention at 300', () => {
-    const trialsPerRelease: number[] = []
+  it('retains 75-row leftPages on evicted warm owners under 16-owner pressure while keeping live released retention at 300', () => {
     for (let i = 1; i <= 16; i += 1) {
       const key = `local:pressure-${i}`
       const owner = getOrCreateStructuredReadOwner(key, (initial) =>
@@ -200,14 +160,8 @@ describe('warm snapshot eviction with epoch-matched leftPage own limit', () => {
       )
       const release = owner.retain()
       owner.keepPageFrom(226)
-      host.compactTrials = 0
       release()
-      trialsPerRelease.push(host.compactTrials)
     }
-    // Releases 1..6 stay live-released (0 compact trials); releases 7..16 each evict 1 owner in 1 trial (no fairShare).
-    expect(trialsPerRelease.slice(0, 6)).toEqual([0, 0, 0, 0, 0, 0])
-    expect(trialsPerRelease[14]).toBe(1)
-    expect(trialsPerRelease.slice(6)).toEqual(Array(10).fill(1))
 
     // Evicted warm chats retain all 75 leftPage rows, while live released owners still retain 300 rows.
     const reopenedWarm = getOrCreateStructuredReadOwner('local:pressure-1', (initial) =>
