@@ -6,6 +6,7 @@ import {
   scoreProjectHostQuery
 } from '#shared/project-host-query'
 import {
+  isNewWorkspaceCheckoutOptionId,
   newWorkspaceProjectOptionIdLookup,
   type NewWorkspaceProjectOption,
   type NewWorkspaceRunTargetOption
@@ -41,16 +42,13 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
   const scored = options.flatMap((option) => {
     const hostRepos = hostReposOf.get(option.id) ?? []
     const hostLabels = hostRepos.map(hostLabelFor)
-    const match = matchProjectHostQuery(query, {
-      name: option.label,
-      detail: option.detail,
-      hostLabels
-    })
+    const text = projectText(option)
+    const match = matchProjectHostQuery(query, { ...text, hostLabels })
     if (!match) {
       return []
     }
     if (!match.hostIndexes) {
-      return [{ row: option, score: scoreProjectHostQuery(query, projectText(option)) }]
+      return [{ row: option, score: scoreProjectHostQuery(query, text) }]
     }
     // Picking a host-narrowed row also picks that host, so the run target follows the query.
     return match.hostIndexes.map((index) => ({
@@ -61,14 +59,16 @@ export function searchNewWorkspaceProjectOptions<TRepo extends SearchRepo>(
         detail: `${hostLabels[index]} · ${hostRepos[index].path}`,
         repo: hostRepos[index]
       },
-      score: scoreProjectHostQuery(query, projectText(option), hostLabels[index])
+      score: scoreProjectHostQuery(query, text, hostLabels[index])
     }))
   })
   return byScore(scored)
 }
 
-function projectText(option: { label: string; detail?: string }) {
-  return { name: option.label, detail: option.detail }
+// A checkout's detail starts with its host label; match only its path so naming the host picks it.
+function projectText(option: NewWorkspaceProjectOption<SearchRepo>) {
+  const detail = isNewWorkspaceCheckoutOptionId(option.id) ? option.repo.path : option.detail
+  return { name: option.label, detail }
 }
 
 // Array sort is stable, so equal scores keep the list's own order.
