@@ -15,7 +15,7 @@ import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
 const PYTHON_STAR_IMPORT = /^[^\S\r\n]*from\s+([.\w]+)\s+import\s+\*/gm
 const PYTHON_ALL_LITERAL =
-  /^__all__\s*(?::[^=\n]+)?\+?=\s*(?:\[[^[\]()]*\]|\([^[\]()]*\))[^\S\n]*$/gm
+  /^__all__\s*(?::[^=\n]+)?(\+?=)\s*(\[[^[\]()]*\]|\([^[\]()]*\))[^\S\n]*$/gm
 const MAX_STAR_MODULES = 8
 
 type PythonModule = { filePath: string; relativePath: string; content: string }
@@ -107,9 +107,14 @@ export async function resolvePythonStarReexport(
 /** Whether `from module import *` can bind `name`: `__all__` decides when it is only plain lists, otherwise any public name. */
 function pythonStarImportBinds(moduleSource: string, name: string): boolean {
   const code = stripPythonTripleQuotedStrings(moduleSource).replace(/#[^\n]*/g, '')
-  const literals = code.match(PYTHON_ALL_LITERAL) ?? []
+  let assignments = 0
+  let exported = false
+  for (const [, operator, names] of code.matchAll(PYTHON_ALL_LITERAL)) {
+    assignments++
+    // A plain assignment replaces earlier exports. Only += carries them forward.
+    exported =
+      (operator === '+=' && exported) || names.includes(`'${name}'`) || names.includes(`"${name}"`)
+  }
   const mentions = code.match(/\b__all__\b/g) ?? []
-  return mentions.length > 0 && literals.length === mentions.length
-    ? literals.some((list) => list.includes(`'${name}'`) || list.includes(`"${name}"`))
-    : !name.startsWith('_')
+  return assignments > 0 && assignments === mentions.length ? exported : !name.startsWith('_')
 }
