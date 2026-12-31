@@ -9,10 +9,15 @@ import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { botMessageBody } from '../../bots/runs/bot-run-message-body'
-import { automationRunOperationId } from '../launch/automation-run-operation'
+import {
+  AUTOMATION_AGENT_CALLER,
+  automationRunOperationId
+} from '../launch/automation-run-operation'
+import { rpcCallerOperationKey } from '../../runtime/rpc/callers/rpc-caller-identity'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestMessage
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -79,10 +84,12 @@ export function makeAutomationRun(overrides: Partial<AutomationRun> = {}): Autom
 /** Sends a run's prompt into the chat as the run does, and waits until its agent has it. */
 async function sendRunPrompt(
   rig: Awaited<ReturnType<typeof createQueuedMessageTestRig>>,
-  run: AutomationRun
+  run: AutomationRun,
+  /** `reuse-send`: a plain scheduled chat's own send, which leaves the receipt its run is found by. */
+  purpose: 'run-message' | 'reuse-send' = 'run-message'
 ) {
-  const id = automationRunOperationId(run, 'run-message')
-  const body = botMessageBody('Check status', {
+  const id = automationRunOperationId(run, purpose)
+  const asBot = botMessageBody('Check status', {
     automationRun: {
       runId: run.id,
       automation: {
@@ -99,8 +106,10 @@ async function sendRunPrompt(
       instructionsLength: 12
     }
   })
+  const body = purpose === 'reuse-send' ? hostTestMessage('Check status') : asBot
   const fields = { body: agentSessionMessagePayload(body) }
-  await rig.host.send(QUEUED_RIG_CALLER, {
+  const callerKey = rpcCallerOperationKey(AUTOMATION_AGENT_CALLER)
+  await rig.host.send(purpose === 'reuse-send' ? { callerKey } : QUEUED_RIG_CALLER, {
     envelope: rig.envelope(fields, 'agentSession.send', id),
     ...fields,
     body
@@ -119,6 +128,7 @@ export async function setup(
     asleep?: () => boolean
     pick?: () => number
     asRun?: AutomationRun
+    asPlainRun?: AutomationRun
   }
 ) {
   let n = 0
@@ -200,7 +210,11 @@ export async function setup(
   await host.tabs.setSessionTabVisibility(SESSION, true)
   const { journal } = await host.conversation(SESSION)
   const fence = () => store.getRecord(SESSION)!.lease.runtimeFence
-  const id = options?.asRun ? await sendRunPrompt(rig, options.asRun) : await rig.workingSend()
+  const id = options?.asRun
+    ? await sendRunPrompt(rig, options.asRun)
+    : options?.asPlainRun
+      ? await sendRunPrompt(rig, options.asPlainRun, 'reuse-send')
+      : await rig.workingSend()
   const send = {
     sessionId: SESSION,
     clientMessageId: id,

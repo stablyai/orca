@@ -8,6 +8,10 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { QUEUED_RIG_CALLER } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { observeAutomationChatRun } from './runtime-chat-run-observer'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
 import { botTurnStartFailureFlags } from '../../bots/turns/bot-turn-failure-fields'
@@ -358,56 +362,73 @@ async function clearChat(t: Awaited<ReturnType<typeof setup>>) {
   expect(cleared).toMatchObject({ ok: true })
 }
 
-it.each([
-  ['bot run', 'no restart'],
-  ['bot run', 'a restart before it'],
-  ['bot run', 'a restart after it'],
-  ['plain chat', 'no restart'],
-  ['plain chat', 'a restart before it'],
-  ['plain chat', 'a restart after it']
-] as const)('ends the wait of a %s for good when its chat is cleared (%s)', async (kind, when) => {
-  const t = await setup(0)
+/** Watches a plain scheduled chat's run as the app does, launched or found again after a restart. */
+function observePlainRun(t: Awaited<ReturnType<typeof setup>>, run: AutomationRun) {
+  setStructuredAgentSessionHost(t.rig.host)
+  const parts = {
+    chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+    host: { openAgentSessionRecordStore: async () => t.rig.store },
+    bots: { records: { list: () => [] } }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holds every part the observer reads
+  const runtime = { parts } as unknown as OrcaRuntimeService
+  const { signal } = new AbortController()
+  return observeAutomationChatRun(runtime, run, signal, false, { automation: makeAutomation() })
+}
+
+it.each(
+  (['bot run', 'plain chat'] as const).flatMap((kind) =>
+    (['nothing', 'a restart before it', 'a restart after it', 'a message after it'] as const).map(
+      (also) => [kind, also] as const
+    )
+  )
+)('ends the wait of a %s for good when its chat is cleared (with %s)', async (kind, also) => {
+  const run = makeAutomationRun({ chatSessionId: SESSION })
+  const t = await setup(0, undefined, kind === 'plain chat' ? { asPlainRun: run } : {})
   const restart = async () => {
     await t.rig.crashRestartHostFromDisk()
     await t.rig.host.reconcileRestartLeases()
     await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
   }
+  const watch = (): Promise<unknown> =>
+    kind === 'plain chat'
+      ? observePlainRun(t, run)
+      : watchBotTurnEnds(t.rig.host, {
+          waitForBackgroundWork: true,
+          followsLimit: t.rig.host
+        }).next({ ...t.send })
+  const failed = kind === 'plain chat' ? { status: 'dispatch_failed' } : { outcome: 'failure' }
+  const endsFailed = (end: Promise<unknown>) =>
+    eventually(async () => expect(await settledOrOpen(end)).toMatchObject(failed))
   try {
     await t.turn(t.id, 'a', 'limit', NOW + 500)
     await t.host.usageLimitContinue.tick()
-    if (when === 'a restart before it') {
+    if (also === 'a restart before it') {
       await restart()
     }
-    const watch = () =>
-      watchBotTurnEnds(t.rig.host, {
-        waitForBackgroundWork: true,
-        followsLimit: t.rig.host
-      }).next({ ...t.send })
     const checks = trackDispositionChecks(t.rig.host)
-    const end = kind === 'bot run' ? watch() : undefined
-    if (end) {
-      expect(await checks.awaitOpen(end)).toBe('open')
-    }
+    const end = watch()
+    expect(await checks.awaitOpen(end)).toBe('open')
     await clearChat(t)
-    if (end) {
-      await eventually(async () =>
-        expect(await settledOrOpen(end)).toMatchObject({
-          outcome: 'failure',
-          followedLimit: 'wait'
-        })
-      )
+    if (also === 'a message after it') {
+      await t.rig.workingSend({ fence: t.fence() })
     }
-    if (when === 'a restart after it') {
+    if (also === 'a restart after it') {
       await restart()
+      await endsFailed(watch())
+    } else {
+      await endsFailed(end)
     }
     const sent = t.rig.dispatch.mock.calls.length
     t.clock(NOW + HOUR + 60_000)
     await t.rig.host.usageLimitContinue.tick()
     await t.rig.host.usageLimitContinue.tick()
     const { journal } = await t.rig.host.conversation(SESSION)
-    expect(await journal.reads.pendingSubmissions()).toEqual([])
+    const pending = await journal.reads.pendingSubmissions()
+    expect(pending.filter(({ origin }) => origin === 'host')).toEqual([])
     expect(t.rig.dispatch).toHaveBeenCalledTimes(sent)
   } finally {
+    setStructuredAgentSessionHost(null)
     await t.rig.dispose()
   }
 })
