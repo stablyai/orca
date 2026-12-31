@@ -3710,6 +3710,8 @@
         "valuePlaceholder": "Wert",
         "emptyPlain": "Leer",
         "editValue": "Wert bearbeiten",
+        "windowsPathIgnored": "Linux und macOS ignorieren diesen Windows-Pfad.",
+        "ownFolderInstead": "Agenten verwenden dort normalerweise den eigenen Ordner des Computers oder das in Orca gewählte Konto.",
         "remove": "Umgebungsvariable entfernen",
         "removeShort": "Variable entfernen",
         "importEmpty": "Keine gültigen KEY=VALUE-Paare im .env-Text gefunden.",
@@ -5787,7 +5789,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Orca-Logo",
         "c1cf168479": "Ausblenden",
-        "00cee697c1": "\"gh auth login\" in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
+        "00cee697c1": "„gh auth login“ in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
         "9f96d018b7": "GitHub CLI ist nicht authentifiziert",
         "73e1ad4282": "Orca verwendet die GitHub CLI (gh), um Pull Requests, Issues und Checks anzuzeigen.",
         "5beaef5f9e": "GitHub CLI ist nicht installiert",
@@ -15752,7 +15754,7 @@
           "invalidArtifact": "Eine Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Behebe das Problem und lade die Plugins anschließend neu.",
           "consentChanged": "Dieses Plugin wurde während deiner Prüfung geändert. Prüfe es erneut.",
           "installGitMoved": "Das Repository hat sich geändert, nachdem Orca es geprüft hat. Erneut versuchen.",
-          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork \"id\" in orca-plugin.json so, dass sie nicht mit \"orca-\" beginnt, und setze \"publisher\" auf deinen eigenen Namen."
+          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork „id“ in orca-plugin.json so, dass sie nicht mit „orca-“ beginnt, und setze „publisher“ auf deinen eigenen Namen."
         },
         "plugins": {
           "search": {
@@ -23942,7 +23944,7 @@
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
         "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
-        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe „agy update“ aus und starte dann einen neuen Chat.",
         "dshSandboxKept": "Dieser Chat wurde mit aktivierter DeepSeek-Harness-Sandbox gespeichert, daher starten Befehle und Dateiänderungen in der Sandbox. Mit Vollzugriff werden Anfragen zur Ausführung außerhalb der Sandbox automatisch genehmigt. Für die Arbeit ohne Sandbox einen neuen Chat starten.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "compactionTokens": "{{before}} → {{after}} Tokens",
@@ -27579,6 +27581,7 @@
       }
     },
     "toastFallbacks": {
+      "orcaRestartedMayBeDone": "Orca wurde neu gestartet, bevor es dies bestätigen konnte. Möglicherweise wurde es ausgeführt.",
       "worktreeCreateFailed": "Worktree konnte nicht erstellt werden.",
       "missingBaseBranchHelp": "Erstelle einen ersten Commit (zum Beispiel auf main) oder wähle unter „Erstellen aus“ einen vorhandenen Branch aus und versuche es erneut.",
       "baseBranchLookupFailedTitle": "Basis-Branch konnte nicht ermittelt werden",

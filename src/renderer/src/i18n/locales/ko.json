@@ -2370,6 +2370,8 @@
         "valuePlaceholder": "값",
         "emptyPlain": "비어 있음",
         "editValue": "값 편집",
+        "windowsPathIgnored": "Linux와 macOS는 이 Windows 경로를 무시합니다.",
+        "ownFolderInstead": "그곳의 에이전트는 보통 해당 컴퓨터의 자체 폴더나 Orca에서 선택한 계정을 사용합니다.",
         "remove": "환경 변수 제거",
         "removeShort": "변수 제거",
         "importEmpty": ".env 텍스트에서 유효한 KEY=VALUE 쌍을 찾지 못했습니다.",
@@ -3950,7 +3952,7 @@
           "copilotCachedGhSignedOut": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. 새로 고치려면 `gh auth login`으로 로그인하세요.",
           "copilotCachedGhMissing": "Copilot CLI의 캐시된 사용량을 표시하는 중입니다. GitHub CLI를 설치하고 로그인하면 새로 고칠 수 있습니다.",
           "copilotCachedGhMismatch": "@{{copilotLogin}}의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. GitHub CLI는 @{{ghLogin}}(으)로 로그인되어 있습니다.",
-          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로 고치지 못했습니다.",
+          "copilotCachedRefreshFailed": "GitHub CLI가 Copilot CLI의 캐시된 사용량을 새로고침하지 못했습니다.",
           "copilotCachedWslGhSetup": "WSL({{distro}})의 Copilot CLI 캐시된 사용량을 표시하는 중입니다. Windows GitHub CLI에 @{{login}}(으)로 로그인하면 새로 고칠 수 있습니다."
         }
       },
@@ -15530,7 +15532,7 @@
           "allInstalledTitle": "카탈로그의 모든 플러그인이 설치되었습니다",
           "showInstalled": "설치된 플러그인 보기",
           "namedSourceFailedTitle": "{{value0}}을(를) 불러오지 못했습니다.",
-          "namedSourceStaleTitle": "{{value0}}을(를) 새로 고치지 못했습니다.",
+          "namedSourceStaleTitle": "{{value0}}을(를) 새로고침하지 못했습니다.",
           "results": "결과",
           "allPlugins": "모든 플러그인"
         },
@@ -26179,6 +26181,7 @@
       "undoCreateKeptContent": "만든 후에 내용이 추가되어 실행을 취소해도 '{{name}}' 항목은 삭제되지 않았습니다.",
       "fileMoveFailed": "'{{name}}'을(를) 이동하지 못했습니다.",
       "fileRenameFailed": "'{{name}}'의 이름을 바꾸지 못했습니다.",
+      "orcaRestartedMayBeDone": "Orca가 이 작업을 확인하기 전에 다시 시작되었습니다. 이미 완료되었을 수 있습니다.",
       "worktreeCreateFailed": "워크트리를 만들지 못했습니다.",
       "missingBaseBranchHelp": "초기 커밋을 만들거나(예: main), ‘다음에서 만들기’에서 기존 브랜치를 선택한 뒤 다시 시도하세요.",
       "baseBranchLookupFailedTitle": "기준 브랜치를 확인할 수 없음",
@@ -31737,7 +31740,7 @@
         "rerunRejected": "체크를 다시 실행하지 못했습니다 — {{detail}}",
         "rerunFailed": "체크를 다시 실행하지 못했습니다: {{detail}}",
         "reviewBodyRequired": "이 리뷰를 제출하려면 댓글을 작성하세요.",
-        "reviewHeadChanged": "제출하기 전에 PR을 새로 고치고 최신 커밋을 리뷰하세요.",
+        "reviewHeadChanged": "제출하기 전에 PR을 새로고침하고 최신 커밋을 리뷰하세요.",
         "reviewOwnPullRequest": "GitHub에서는 본인의 PR을 승인하거나 변경을 요청할 수 없습니다.",
         "reviewPendingElsewhere": "GitHub에서 이 PR에 진행 중인 리뷰가 있습니다. 먼저 GitHub에서 제출하거나 버리세요."
       },
