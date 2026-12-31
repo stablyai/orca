@@ -11,7 +11,7 @@ import {
 } from '@/lib/simulator/tabs/ensure-simulator-tab'
 import {
   buildDuplicatedBrowserTabOptions,
-  resolveDuplicatedRemoteBrowserProfileId
+  readDuplicatedRemoteBrowserPage
 } from '@/lib/browser/workspace/duplicate-browser-tab-options'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { browserWorkspaceHasRemoteOwner } from '@/runtime/browser/ownership/remote-browser-tab-ownership'
@@ -77,13 +77,18 @@ export function useTabGroupCreationCommands({
         if (
           !source.docLocation &&
           browserAvailability.provider === 'paired-runtime' &&
+          runtimeEnvironmentId &&
           browserWorkspaceHasRemoteOwner(state, source.id, runtimeEnvironmentId)
         ) {
           const created = await createWebRuntimeSessionBrowserTab({
             worktreeId,
             environmentId: runtimeEnvironmentId,
-            url: source.url,
-            profileId: resolveDuplicatedRemoteBrowserProfileId(state, source),
+            ...(await readDuplicatedRemoteBrowserPage(
+              state,
+              source,
+              worktreeId,
+              runtimeEnvironmentId
+            )),
             targetGroupId: groupId,
             clientAfterTabId: sourceUnifiedTabId
           })
