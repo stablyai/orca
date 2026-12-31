@@ -203,6 +203,28 @@ export function nativeChatReanchoredExpanded(
   return from && to && to !== from && expanded.has(from) ? { from, to } : undefined
 }
 
+function isPastOpeningTail(
+  pos: NonNullable<NativeChatMessage['journalPosition']>,
+  seq: number | undefined,
+  index = 0
+): boolean {
+  return seq !== undefined && (pos.sequence > seq || (pos.sequence === seq && pos.index > index))
+}
+
+function updateFrozenBoundaries(
+  existing: NativeChatFoldBoundary | undefined,
+  headSeq: number
+): NativeChatFoldBoundary {
+  if (!existing || headSeq < existing.seq) {
+    return { seq: headSeq, next: existing ?? null }
+  }
+  let node: NativeChatFoldBoundary | null = existing
+  while (node && node.seq < headSeq) {
+    node = node.next
+  }
+  return node?.seq === headSeq ? node : { seq: headSeq, next: node }
+}
+
 export function createNativeChatCutZoneCursor(
   cut?: NativeChatPaintedCut
 ): ((pos: NativeChatMessage['journalPosition']) => number | undefined) | undefined {
@@ -215,11 +237,7 @@ export function createNativeChatCutZoneCursor(
     if (!pos) {
       return undefined
     }
-    if (
-      openingTailSeq !== undefined &&
-      (pos.sequence > openingTailSeq ||
-        (pos.sequence === openingTailSeq && pos.index > openingTailIndex))
-    ) {
+    if (isPastOpeningTail(pos, openingTailSeq, openingTailIndex)) {
       return -1
     }
     return lookup(pos.sequence)
@@ -251,22 +269,15 @@ function findLoadedTurnMemberId(
 }
 
 export function createPaintedSuffixCut() {
-  let anchor:
-    | { visitKey: string; cleared: true }
-    | {
-        visitKey: string
-        cleared?: false
-        firstMemberId: string
-        headFirstRowId: string | undefined
-        cut: NativeChatPaintedCut
-      }
-    | null = null
+  let anchor: {
+    visitKey: string
+    headMemberId: string
+    headFirstRowId: string | undefined
+    cut: NativeChatPaintedCut
+  } | null = null
   return {
     read(visitKey: string, loadedIds?: ReadonlySet<string>): NativeChatPaintedCut | undefined {
-      return !anchor ||
-        anchor.cleared ||
-        anchor.visitKey !== visitKey ||
-        (loadedIds && !loadedIds.has(anchor.firstMemberId))
+      return !anchor || anchor.visitKey !== visitKey || loadedIds?.size === 0
         ? undefined
         : anchor.cut
     },
@@ -302,54 +313,70 @@ export function createPaintedSuffixCut() {
         !args.firstScreen &&
         args.readPhase === 'ready' &&
         args.hasDrawnSlots
-      if (anchor) {
-        if (anchor.cleared) {
-          return
-        }
-        if (loadedIds && !loadedIds.has(anchor.firstMemberId)) {
-          anchor = { visitKey, cleared: true }
-          return
-        }
-        if (!canPaint) {
-          return
-        }
-        let nextCut = anchor.cut
-        let nextHeadFirstRowId = anchor.headFirstRowId
-        const topRowId = args.structureRows[0]?.id
-        if (topRowId !== anchor.headFirstRowId) {
-          nextHeadFirstRowId = topRowId
-          const first = firstLoadedPositioned(args.structureRows, isLoaded)
-          if (first) {
-            const existing = nextCut.frozenFoldBoundaries
-            if (!existing || first.pos.sequence < existing.seq) {
-              nextCut = {
-                ...nextCut,
-                frozenFoldBoundaries: { seq: first.pos.sequence, next: existing ?? null }
-              }
-            }
-          }
-        }
-        if (nextCut.paintedPartialMemberId === undefined && visiblePartialKey !== undefined) {
-          const paintedPartialMemberId = findLoadedTurnMemberId(
-            args.structureRows,
-            args.turnKeys,
-            visiblePartialKey,
-            isLoaded
-          )
-          if (paintedPartialMemberId) {
-            nextCut = {
-              ...nextCut,
-              paintedPartialMemberId,
-              paintedPartialTurnKey: visiblePartialKey
-            }
-          }
-        }
-        if (nextCut !== anchor.cut || nextHeadFirstRowId !== anchor.headFirstRowId) {
-          anchor = { ...anchor, headFirstRowId: nextHeadFirstRowId, cut: nextCut }
-        }
+      if (!canPaint) {
         return
       }
-      if (!canPaint) {
+      if (anchor) {
+        let nextCut = anchor.cut
+        let nextHeadMemberId = anchor.headMemberId
+        let nextHeadFirstRowId = anchor.headFirstRowId
+        const topRowId = args.structureRows[0]?.id
+        if (
+          topRowId !== anchor.headFirstRowId ||
+          (loadedIds !== undefined && !loadedIds.has(anchor.headMemberId))
+        ) {
+          nextHeadFirstRowId = topRowId
+          const first = firstLoadedPositioned(args.structureRows, isLoaded)
+          if (!first) {
+            anchor = null
+            return
+          }
+          nextHeadMemberId = first.row.id
+          const frozenFoldBoundaries = updateFrozenBoundaries(
+            nextCut.frozenFoldBoundaries,
+            first.pos.sequence
+          )
+          const dropTail = isPastOpeningTail(
+            first.pos,
+            nextCut.openingTailSeq,
+            nextCut.openingTailIndex
+          )
+          if (frozenFoldBoundaries !== nextCut.frozenFoldBoundaries || dropTail) {
+            nextCut = {
+              ...nextCut,
+              frozenFoldBoundaries,
+              ...(dropTail ? { openingTailSeq: undefined, openingTailIndex: undefined } : {})
+            }
+          }
+        }
+        const nextPartial =
+          nextCut.paintedPartialMemberId !== undefined &&
+          loadedIds !== undefined &&
+          !loadedIds.has(nextCut.paintedPartialMemberId)
+            ? undefined
+            : nextCut.paintedPartialMemberId
+        const paintedPartialMemberId =
+          nextPartial ??
+          findLoadedTurnMemberId(args.structureRows, args.turnKeys, visiblePartialKey, isLoaded)
+        if (paintedPartialMemberId !== nextCut.paintedPartialMemberId) {
+          nextCut = {
+            ...nextCut,
+            paintedPartialMemberId,
+            paintedPartialTurnKey: paintedPartialMemberId ? visiblePartialKey : undefined
+          }
+        }
+        if (
+          nextCut !== anchor.cut ||
+          nextHeadMemberId !== anchor.headMemberId ||
+          nextHeadFirstRowId !== anchor.headFirstRowId
+        ) {
+          anchor = {
+            visitKey,
+            headMemberId: nextHeadMemberId,
+            headFirstRowId: nextHeadFirstRowId,
+            cut: nextCut
+          }
+        }
         return
       }
       const first = firstLoadedPositioned(args.structureRows, isLoaded)
@@ -375,7 +402,7 @@ export function createPaintedSuffixCut() {
       )
       anchor = {
         visitKey,
-        firstMemberId: first.row.id,
+        headMemberId: first.row.id,
         headFirstRowId: args.structureRows[0]?.id,
         cut: {
           frozenFoldBoundaries: { seq: first.pos.sequence, next: null },
