@@ -228,12 +228,42 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
+/** Narration never answers the turn, but the first after a steer and the last before a question stay visible. */
+function keptNarrationRows(rows: readonly NativeChatTurnFoldRow[]): number[] {
+  const kept: number[] = []
+  const awaitingSteer = new Set<string>()
+  const beforeQuestion = new Map<string, number>()
+  for (const [index, row] of rows.entries()) {
+    const { turnKey } = row
+    if (turnKey === undefined) {
+      continue
+    }
+    if (row.steersTurn) {
+      awaitingSteer.add(turnKey)
+    } else if (row.replyEnd) {
+      awaitingSteer.delete(turnKey)
+    } else if (row.narrates && row.draws && awaitingSteer.delete(turnKey)) {
+      kept.push(index)
+    }
+    const lead = row.asks ? beforeQuestion.get(turnKey) : undefined
+    if (lead !== undefined) {
+      kept.push(lead)
+    }
+    if (row.narrates) {
+      beforeQuestion.set(turnKey, index)
+    } else if (row.draws && row.role !== 'reasoning') {
+      beforeQuestion.delete(turnKey)
+    }
+  }
+  return kept
+}
+
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[],
   markerAnswers?: ReadonlyMap<number, number>
 ): ReadonlySet<number> {
-  const answers = new Set<number>()
+  const answers = new Set(keptNarrationRows(rows))
   const latest = new Map<string, number>()
   /** The agent's last words before the failure that is its turn's latest answer. */
   const wordsBeforeFailure = new Map<string, number>()
@@ -259,8 +289,6 @@ export function nativeChatTurnAnswerRows(
   const splitFrom = new Map<number, number>()
   const awaitingSteerReply = new Set<string>()
   const steerReplies = new Set<number>()
-  const awaitingSteerNarration = new Set<string>()
-  const narrationBefore = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     if (row.goalCheckAnswer) {
@@ -285,12 +313,8 @@ export function nativeChatTurnAnswerRows(
     }
     if (row.steersTurn) {
       awaitingSteerReply.add(row.turnKey)
-      awaitingSteerNarration.add(row.turnKey)
     } else if (row.replyEnd && awaitingSteerReply.delete(row.turnKey)) {
-      awaitingSteerNarration.delete(row.turnKey)
       steerReplies.add(index)
-      answers.add(index)
-    } else if (row.narrates && row.draws && awaitingSteerNarration.delete(row.turnKey)) {
       answers.add(index)
     }
     if (row.draws && row.role === 'reasoning') {
@@ -330,15 +354,6 @@ export function nativeChatTurnAnswerRows(
     const asker = row.asks ? latest.get(row.turnKey) : undefined
     if (asker !== undefined && (asker === index || asker === previous)) {
       answers.add(asker)
-    }
-    const narration = row.asks ? narrationBefore.get(row.turnKey) : undefined
-    if (narration !== undefined) {
-      answers.add(narration)
-    }
-    if (row.narrates) {
-      narrationBefore.set(row.turnKey, index)
-    } else if (row.draws && row.role !== 'reasoning') {
-      narrationBefore.delete(row.turnKey)
     }
   }
   for (const [turnKey, index] of latest) {
