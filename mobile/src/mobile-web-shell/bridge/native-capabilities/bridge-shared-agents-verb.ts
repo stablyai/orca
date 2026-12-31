@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { SharedBotPhoneEnded } from '#shared/bots/sharing/bot-share-phone'
 import { SHARED_BOT_HELD_STATES } from '#shared/bots/shared-with-me/shared-bot-hosts'
 
 // The agents shared with the page's computer's account, as this phone reaches them. The shell serves
@@ -48,5 +49,7 @@ export const sharedAgentsResultSchema = z.strictObject({ sent: z.boolean() })
 export const sharedAgentsWatchEventSchema = z.object({
   hosts: z.array(sharedAgentViewSchema),
   /** Absent from an older shell. */
-  requests: z.array(z.unknown()).optional()
+  requests: z.array(z.unknown()).optional(),
+  /** Why an agent is no longer shared, where known; absent from an older shell. */
+  ended: z.array(SharedBotPhoneEnded).optional().catch(undefined)
 })

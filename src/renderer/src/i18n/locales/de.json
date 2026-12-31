@@ -33294,6 +33294,7 @@
       "markUnread": "Als ungelesen markieren",
       "delete": "Bot löschen",
       "runsOn": "Läuft auf {{host}}",
+      "noLongerShared": "Nicht mehr geteilt",
       "disconnected": "Getrennt",
       "hostFull": "Verbindungslimit erreicht",
       "idle": "Inaktiv",
@@ -36055,7 +36056,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "Der Computer von {{ownerName}} ist offline",
-      "unshared": "Dieser Agent wird nicht mehr geteilt."
+      "unshared": "Dieser Agent wird nicht mehr geteilt.",
+      "ownerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum ist {{bot}} nicht mehr geteilt.",
+      "removeEnded": "{{bot}} entfernen"
     },
     "windowMenu": {
       "busy": "Bot wird bereits zwischen Fenstern verschoben.",
@@ -36393,7 +36396,8 @@
     "member": {
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
-      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen.",
+      "teamOwnerLeft": "{{owner}} ist nicht mehr bei {{team}}, darum kannst du {{bot}} gerade nicht nutzen."
     }
   },
   "plugins": {

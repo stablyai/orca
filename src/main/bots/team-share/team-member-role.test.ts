@@ -8,8 +8,8 @@ import nacl from 'tweetnacl'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
-  isBotTeamPausedRefusal,
   readBotMemberRefusal,
+  readBotTeamPausedRefusal,
   type BotTeam,
   type TeamRole
 } from '#shared/bots/sharing/bot-share-role'
@@ -541,7 +541,7 @@ describe('a team Member', () => {
     const paused = { ok: false, error: { code: 'forbidden', data: { reason: 'bot_team_paused' } } }
     const refusal = await mate.call('bots.list')
     expect(refusal).toMatchObject(paused)
-    expect(isBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).toBe(true)
+    expect(readBotTeamPausedRefusal(!refusal.ok && refusal.error.data)).not.toBeNull()
     // An upload the pause cut off is still given up, so nothing of it stays behind.
     expect(
       await mate.call('agentSessionAttachment.uploadAbort', { uploadId: 'upload-1' })

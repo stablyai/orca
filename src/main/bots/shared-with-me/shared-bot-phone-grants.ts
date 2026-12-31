@@ -12,6 +12,7 @@ import {
   type SharedBotsPhoneList,
   type SharedBotsPhoneProvisionParams
 } from '#shared/bots/sharing/bot-share-phone'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   sharedBotHostKey,
@@ -39,6 +40,8 @@ type SharedBotPhoneGrantsDeps = {
   /** The shares offered to the account, and its Accept or Decline of one, which phones show too. */
   requests: () => readonly SharedBotPhoneRequest[]
   answer: (shareId: string, accept: boolean) => Promise<boolean>
+  /** The agents that are no longer shared for a reason known here. */
+  ended: () => readonly { environmentId: string; ownerLeft: BotOwnerLeft }[]
 }
 
 export class SharedBotPhoneGrants {
@@ -58,9 +61,13 @@ export class SharedBotPhoneGrants {
 
   /** The shared agents this computer has reached, which a phone can get a key to. */
   phoneShares(): SharedBotsPhoneList {
+    const ended = this.deps.ended()
     return {
       shares: this.paired().map((entry) => this.phoneShare(entry)),
-      requests: [...this.deps.requests()]
+      requests: [...this.deps.requests()],
+      ...(ended.length > 0
+        ? { ended: ended.map(({ environmentId, ownerLeft }) => ({ environmentId, ownerLeft })) }
+        : {})
     }
   }
 

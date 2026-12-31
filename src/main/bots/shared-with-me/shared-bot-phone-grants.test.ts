@@ -67,7 +67,8 @@ function grants() {
     account: () => 'acct-teammate',
     origin: () => 'https://cloud.example',
     requests: () => [],
-    answer: async () => false
+    answer: async () => false,
+    ended: () => []
   })
   return { store, phones, asked, setLink: (next: SharedBotLink) => (link = next) }
 }

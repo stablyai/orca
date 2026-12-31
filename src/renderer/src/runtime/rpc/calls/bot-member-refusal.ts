@@ -1,6 +1,6 @@
 // The words for what only a bot's Admins may do, on a greyed control and on a call its host refused.
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import { isBotTeamPausedRefusal, readBotMemberRefusal } from '#shared/bots/sharing/bot-share-role'
+import { readBotMemberRefusal, readBotTeamPausedRefusal } from '#shared/bots/sharing/bot-share-role'
 
 const sentences = new Set<string>()
 
@@ -10,11 +10,18 @@ export const isMemberRefusalSentence = (words: unknown): boolean =>
 
 /** What a refused call says; null when it was refused for something else. */
 export function memberRefusalMessage(data: unknown): string | null {
-  if (isBotTeamPausedRefusal(data)) {
-    const paused = translate(
-      'bots.member.teamPaused',
-      "This agent's computer can't check your team right now. You can use it again once it can."
-    )
+  const pause = readBotTeamPausedRefusal(data)
+  if (pause) {
+    const paused = pause.ownerLeft
+      ? translate(
+          'bots.member.teamOwnerLeft',
+          "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
+          pause.ownerLeft
+        )
+      : translate(
+          'bots.member.teamPaused',
+          "This agent's computer can't check your team right now. You can use it again once it can."
+        )
     sentences.add(paused)
     return paused
   }

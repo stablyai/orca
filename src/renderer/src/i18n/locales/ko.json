@@ -33554,6 +33554,7 @@
       "markUnread": "읽지 않음으로 표시",
       "delete": "봇 삭제",
       "runsOn": "{{host}}에서 실행 중",
+      "noLongerShared": "더 이상 공유되지 않음",
       "disconnected": "연결 끊김",
       "hostFull": "연결 한도 도달",
       "idle": "유휴 상태",
@@ -36199,7 +36200,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}님의 컴퓨터가 오프라인입니다",
-      "unshared": "이 에이전트는 더 이상 공유되지 않습니다."
+      "unshared": "이 에이전트는 더 이상 공유되지 않습니다.",
+      "ownerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 {{bot}} 공유가 종료되었습니다.",
+      "removeEnded": "{{bot}} 제거"
     },
     "windowMenu": {
       "busy": "봇이 이미 창 간에 이동 중입니다.",
@@ -36537,7 +36540,8 @@
     "member": {
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
-      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다.",
+      "teamOwnerLeft": "{{owner}}님이 더 이상 {{team}} 팀에 없어 지금은 {{bot}}을(를) 사용할 수 없습니다."
     }
   },
   "plugins": {

@@ -7644,6 +7644,8 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} 的電腦已離線",
       "unshared": "此代理程式已不再分享。",
+      "ownerLeft": "{{owner}} 已不在 {{team}} 團隊中，因此 {{bot}} 已停止分享。",
+      "ownerLeftPaused": "{{owner}} 已不在 {{team}} 團隊中，因此你目前無法使用 {{bot}}。",
       "notSent": "未傳送，請再試一次。"
     },
     "link": {
@@ -10354,6 +10356,7 @@
       "removedTitle": "你已無法存取 {{name}}",
       "removedTitleUnnamed": "你已無法存取此 bot",
       "removedBody": "{{owner}} 已停止與你分享。",
+      "removedOwnerLeft": "{{owner}} 已不在 {{team}} 團隊中。",
       "backToBots": "返回 Bots",
       "newChat": "新聊天",
       "yourChats": "你的聊天",

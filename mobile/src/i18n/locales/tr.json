@@ -10221,6 +10221,7 @@
       "removedTitle": "{{name}} botuna artık erişiminiz yok",
       "removedTitleUnnamed": "Bu bota artık erişiminiz yok",
       "removedBody": "{{owner}} artık sizinle paylaşmıyor.",
+      "removedOwnerLeft": "{{owner}} artık {{team}} ekibinde değil.",
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
@@ -10230,6 +10231,8 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}} kullanıcısının bilgisayarı çevrimdışı",
       "unshared": "Bu ajan artık paylaşılmıyor.",
+      "ownerLeft": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} artık paylaşılmıyor.",
+      "ownerLeftPaused": "{{owner}} artık {{team}} ekibinde değil, bu yüzden {{bot}} şu anda kullanılamıyor.",
       "notSent": "Gönderilemedi; yeniden deneyin."
     },
     "discord": {

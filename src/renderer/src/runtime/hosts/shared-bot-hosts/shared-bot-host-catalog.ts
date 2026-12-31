@@ -6,6 +6,7 @@ import type {
   SharedBotHostView,
   SharedBotRequestView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRepoExecutionHostId,
@@ -327,6 +328,12 @@ function useSharedHostValue<T>(
 
 export function useIsSharedBotHost(hostId: ExecutionHostId | undefined): boolean {
   return useSharedHostValue(hostId, (host) => host !== null)
+}
+
+/** Why an agent's sharing ended, while its row is still shown; null for any other host. */
+export function useSharedBotOwnerLeft(environmentId: string | null): BotOwnerLeft | null {
+  const hostId = environmentId === null ? undefined : toRuntimeExecutionHostId(environmentId)
+  return useSharedHostValue(hostId, (host) => host?.ownerLeft ?? null)
 }
 
 /** `sharedBotHostOf`, followed for its changes. */

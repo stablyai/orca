@@ -33857,6 +33857,7 @@
     },
     "row": {
       "runsOn": "Em execução em {{host}}",
+      "noLongerShared": "Não está mais compartilhado",
       "disconnected": "Desconectado",
       "hostFull": "Limite de conexões atingido",
       "idle": "Inativo",
@@ -36755,7 +36756,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "O computador de {{ownerName}} está offline",
-      "unshared": "Este agente não está mais compartilhado."
+      "unshared": "Este agente não está mais compartilhado.",
+      "ownerLeft": "{{owner}} não está mais em {{team}}, por isso {{bot}} não está mais compartilhado.",
+      "removeEnded": "Remover {{bot}}"
     },
     "windowMenu": {
       "busy": "O bot já está sendo movido entre janelas.",
@@ -37101,7 +37104,8 @@
     "member": {
       "askAdmin": "Só um administrador pode fazer isso. Peça a {{names}}.",
       "adminOnly": "Só um administrador pode fazer isso.",
-      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir."
+      "teamPaused": "O computador deste agente não consegue verificar sua equipe no momento. Você poderá usar o agente novamente quando ele conseguir.",
+      "teamOwnerLeft": "{{owner}} não está mais em {{team}}, por isso você não pode usar {{bot}} no momento."
     }
   },
   "speechModelUpdate": {

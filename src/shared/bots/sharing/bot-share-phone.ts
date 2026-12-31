@@ -5,6 +5,7 @@
 import * as z from 'zod'
 import { isDevicePublicKeyB64 } from '../../remote-runtime/pairing/device-key-proof'
 import { BotShareIdSchema } from './bot-team-shares'
+import { BotOwnerLeft } from './bot-share-role'
 import { AgentCardSchema } from './agent-card-contract'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
@@ -75,11 +76,18 @@ export const SharedBotPhoneRequest = lazyZodSchema(() =>
 )
 export type SharedBotPhoneRequest = z.infer<typeof SharedBotPhoneRequest>
 
+export const SharedBotPhoneEnded = lazyZodSchema(() =>
+  z.object({ environmentId: Id, ownerLeft: BotOwnerLeft })
+)
+export type SharedBotPhoneEnded = z.infer<typeof SharedBotPhoneEnded>
+
 export const SharedBotsPhoneList = lazyZodSchema(() =>
   z.object({
     shares: z.array(SharedBotPhoneShare),
     // Absent from a computer from before Accept.
-    requests: z.array(SharedBotPhoneRequest).max(50).optional()
+    requests: z.array(SharedBotPhoneRequest).max(50).optional(),
+    // Those no longer shared because their owner left the team. Absent: none, or an older computer.
+    ended: z.array(SharedBotPhoneEnded).optional().catch(undefined)
   })
 )
 export type SharedBotsPhoneList = z.infer<typeof SharedBotsPhoneList>

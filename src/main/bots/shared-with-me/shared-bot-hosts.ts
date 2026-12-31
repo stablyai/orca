@@ -21,6 +21,7 @@ import {
 import { applySharedBotMine, sharedBotRequests, usableHere } from './shared-bot-mine-apply'
 import { SharedBotHeldSends } from './shared-bot-held-sends'
 import { sharedBotUnshared } from './shared-bot-host-answers'
+import { SharedBotOwnersLeft } from './shared-bot-owners-left'
 import { callHoldingHost } from './shared-bot-held-call'
 import type { MineShare } from './shared-bot-pairing'
 import { SerialRerun } from '#shared/concurrency/serial-rerun'
@@ -60,6 +61,7 @@ export class SharedBotHosts {
   private readonly pace: SharedBotReadPace
   readonly offerWaits = new SharedBotOfferWaits()
   private readonly now: () => number
+  private readonly ownersLeft: SharedBotOwnersLeft
   private loaded: Promise<void> | null = null
   private stopped = false
   private dropRead: ReturnType<typeof setTimeout> | undefined
@@ -74,6 +76,7 @@ export class SharedBotHosts {
       deps.onlyAccount ? deps.account : undefined
     )
     this.now = deps.now ?? Date.now
+    this.ownersLeft = new SharedBotOwnersLeft(this.now)
     this.held = new SharedBotHeldSends({
       store: this.store,
       cloud: deps.cloud,
@@ -91,6 +94,7 @@ export class SharedBotHosts {
       account: () => deps.account(),
       origin: () => deps.connectorOrigin?.() ?? null,
       requests: () => this.state().requests ?? [],
+      ended: () => this.ownersLeft.views(this.listed()),
       answer: (shareId, accept) => (accept ? this.accept(shareId) : this.decline(shareId))
     })
     this.pace = new SharedBotReadPace({
@@ -152,9 +156,30 @@ export class SharedBotHosts {
 
   views(): SharedBotHostsState['hosts'] {
     const shares = this.currentShares()
-    return this.listed().map((entry) =>
-      sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this)
-    )
+    const listed = this.listed()
+    return [
+      ...listed.map((entry) =>
+        sharedBotReachView(entry, shares?.get(entry.shareId), this.linkFor(entry), this)
+      ),
+      ...this.ownersLeft.views(listed)
+    ]
+  }
+
+  /** The user removes an ended agent that is still shown; false when it isn't one. */
+  removeEnded(environmentId: string): boolean {
+    const removed = this.ownersLeft.dismiss(environmentId)
+    if (removed) {
+      this.publish()
+    }
+    return removed
+  }
+
+  /** A host's own answer to a call the paired path took to it. */
+  noteAnswer(environmentId: string, method: string, response: RuntimeRpcResponse<unknown>): void {
+    const entry = this.entryFor(environmentId)
+    if (entry) {
+      this.ownersLeft.hear(entry.shareId, method, response)
+    }
   }
 
   /** The user opened the agent or is sending to it: a refused host is dialed now, not after its wait. */
@@ -230,7 +255,7 @@ export class SharedBotHosts {
     await this.ready()
     const entry = this.entryFor(environmentId)
     if (!entry) {
-      return this.store.wasRemoved(environmentId) ? sharedBotUnshared(method) : null
+      return this.unsharedAnswer(environmentId, method)
     }
     if (method === 'agentSession.send') {
       this.linkFor(entry).dialHeldNow()
@@ -246,8 +271,12 @@ export class SharedBotHosts {
     method: string
   ): Promise<RuntimeRpcResponse<unknown> | null> {
     await this.ready()
-    return !this.entryFor(environmentId) && this.store.wasRemoved(environmentId)
-      ? sharedBotUnshared(method)
+    return this.entryFor(environmentId) ? null : this.unsharedAnswer(environmentId, method)
+  }
+
+  private unsharedAnswer(environmentId: string, method: string) {
+    return this.store.wasRemoved(environmentId)
+      ? sharedBotUnshared(method, this.ownersLeft.reasonOf(environmentId))
       : null
   }
 
@@ -259,7 +288,7 @@ export class SharedBotHosts {
   ): Promise<RuntimeRpcResponse<unknown>> {
     const reached = await this.reachShared(environmentId)
     if (!reached) {
-      return sharedBotUnshared(method)
+      return sharedBotUnshared(method, this.ownersLeft.reasonOf(environmentId))
     }
     return callHoldingHost(this.held, reached.entry, reached.link, method, params, send)
   }
@@ -273,6 +302,15 @@ export class SharedBotHosts {
 
   /** Applies the cloud's list: the kept shares it no longer lists are removed. */
   private applyMine(shares: readonly MineShare[], read: number, account: string | null): void {
+    // Signed out, an empty list says nothing of why.
+    if (account !== null) {
+      const listed = new Set(shares.map((share) => share.shareId))
+      this.listed()
+        .filter((entry) => !listed.has(entry.shareId))
+        .forEach((entry) =>
+          this.ownersLeft.shareEnded(entry, this.currentShares()?.get(entry.shareId))
+        )
+    }
     this.shares = this.offerWaits.applyMine(this.shares, shares)
     this.sharesAccount = account
     const { store, held, closeLink } = this
@@ -295,6 +333,9 @@ export class SharedBotHosts {
 
   /** Removes, without asking the cloud, what is kept for an account other than `account`; null, all. */
   async leaveOtherAccounts(account: string | null): Promise<void> {
+    if (account === null || account !== this.sharesAccount) {
+      this.ownersLeft.clear()
+    }
     this.shares = null
     this.sharesAccount = null
     await this.ready()
@@ -441,6 +482,9 @@ export class SharedBotHosts {
         onLinkChanged: (next, previous) => {
           if (this.closingBatch > 0) {
             return
+          }
+          if (previous === 'live') {
+            this.ownersLeft.linkDropped(entry.shareId)
           }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {

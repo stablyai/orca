@@ -32170,7 +32170,9 @@
     },
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
-      "unshared": "This agent is no longer shared."
+      "unshared": "This agent is no longer shared.",
+      "ownerLeft": "{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.",
+      "removeEnded": "Remove {{bot}}"
     },
     "connectorBrowser": {
       "openIn": "Open in…",
@@ -32209,6 +32211,7 @@
       "hostFull": "Connection limit reached",
       "connecting": "Connecting…",
       "runsOn": "Runs on {{host}}",
+      "noLongerShared": "No longer shared",
       "permissionNeeded": "Permission needed"
     },
     "new": {
@@ -36499,6 +36502,7 @@
     },
     "member": {
       "teamPaused": "This agent's computer can't check your team right now. You can use it again once it can.",
+      "teamOwnerLeft": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "askAdmin": "Only an Admin can do this. Ask {{names}}.",
       "adminOnly": "Only an Admin can do this."
     },

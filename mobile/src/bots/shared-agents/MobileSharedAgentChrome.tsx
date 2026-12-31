@@ -117,7 +117,9 @@ export function MobileSharedAgentUnavailable({
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
-  const title = last?.botName ?? name ?? ''
+  const ownerLeft = page.kind === 'removed' ? page.ownerLeft : undefined
+  const botName = last?.botName ?? ownerLeft?.bot
+  const title = botName ?? name ?? ''
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
       <MobileSharedAgentNavBar
@@ -139,18 +141,20 @@ export function MobileSharedAgentUnavailable({
         <MobileStateView
           icon={Lock}
           title={
-            last
+            botName
               ? t('bots.shared.removedTitle', 'You no longer have access to {{name}}', {
-                  name: last.botName
+                  name: botName
                 })
               : t('bots.shared.removedTitleUnnamed', 'You no longer have access to this bot')
           }
           message={
-            last
-              ? t('bots.shared.removedBody', '{{owner}} stopped sharing it with you.', {
-                  owner: last.ownerName
-                })
-              : undefined
+            ownerLeft
+              ? t('bots.shared.removedOwnerLeft', '{{owner}} is no longer on {{team}}.', ownerLeft)
+              : last
+                ? t('bots.shared.removedBody', '{{owner}} stopped sharing it with you.', {
+                    owner: last.ownerName
+                  })
+                : undefined
           }
           action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: onBack }}
         />

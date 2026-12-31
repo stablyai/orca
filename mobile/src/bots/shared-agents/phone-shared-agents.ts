@@ -3,7 +3,6 @@
 // off; a message to a host that is away is held in Orca Cloud with the phone's share credential.
 import nacl from 'tweetnacl'
 import {
-  SHARED_BOT_UNSHARED_MESSAGE,
   sharedBotHostView,
   type SharedBotHostView
 } from '#shared/bots/shared-with-me/shared-bot-hosts'
@@ -18,9 +17,11 @@ import { MOBILE_RUNTIME_CLIENT_CAPABILITIES } from '../../transport/connection/m
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import {
+  sharedAgentAnswer,
   sharedAgentCallFailed,
   sharedAgentOffline,
-  sharedAgentUnshared
+  sharedAgentUnshared,
+  sharedAgentUnsharedText
 } from './phone-shared-agent-failures'
 import { sharedBotHoldsSends } from '#shared/bots/shared-with-me/shared-bot-held-routing'
 import { PhoneSharedAgentFollows } from './phone-shared-agent-follows'
@@ -34,7 +35,9 @@ import {
   syncComputerShares
 } from './phone-shared-agent-provisioning'
 import { PhoneSharedAgentStore, type PhoneSharedAgent } from './phone-shared-agent-store'
+import type { BotOwnerLeft } from '#shared/bots/sharing/bot-share-role'
 import type {
+  SharedBotPhoneEnded,
   SharedBotPhoneRequest,
   SharedBotPhoneShare
 } from '#shared/bots/sharing/bot-share-phone'
@@ -56,6 +59,8 @@ export class PhoneSharedAgents {
   // Listed by a computer but with no key here yet (its host wasn't reached): shown, not callable.
   private readonly awaitingKey = new Map<string, readonly SharedBotPhoneShare[]>()
   private readonly requestsOf = new Map<string, readonly SharedBotPhoneRequest[]>()
+  // Why the agents a computer named as ended are gone, for this run of the app.
+  private readonly ended = new Map<string, BotOwnerLeft>()
   private readonly sharingOfferedByHost = new Map<string, boolean>()
   private readonly follows = new PhoneSharedAgentFollows<UnvalidatedRpcRequestPort>(
     (pairedHostId, client, applied) => this.followComputer({ pairedHostId, client }, applied)
@@ -115,6 +120,9 @@ export class PhoneSharedAgents {
     if (read.kind === 'refused' || list) {
       this.sharingOfferedByHost.set(pairedHostId, read.kind === 'ok')
       this.requestsOf.set(pairedHostId, list?.requests ?? [])
+      for (const { environmentId, ownerLeft } of list?.ended ?? []) {
+        this.ended.set(environmentId, ownerLeft)
+      }
       const listed = new Set((list?.shares ?? []).map((share) => share.shareId))
       for (const entry of this.store.list()) {
         if (entry.pairedHostId === pairedHostId && !listed.has(entry.shareId)) {
@@ -160,6 +168,11 @@ export class PhoneSharedAgents {
     return this.sharingOfferedByHost.get(pairedHostId) === true
   }
 
+  /** The agents no longer shared whose reason is known. */
+  endedAgents(): SharedBotPhoneEnded[] {
+    return [...this.ended].map(([environmentId, ownerLeft]) => ({ environmentId, ownerLeft }))
+  }
+
   /** The shares offered to the computer's account that wait for Accept or Decline. */
   requests(pairedHostId: string): readonly SharedBotPhoneRequest[] {
     return this.requestsOf.get(pairedHostId) ?? []
@@ -203,7 +216,7 @@ export class PhoneSharedAgents {
   ): Promise<RpcResponse> {
     const link = await this.reach(entry)
     if (link !== 'live' && !(await this.stillShared(entry))) {
-      return sharedAgentUnshared(method)
+      return sharedAgentUnshared(method, this.ended.get(entry.environmentId))
     }
     // Answered on the phone: a new chat's placeholder, or a send held (or refused) for the host.
     const here =
@@ -223,7 +236,7 @@ export class PhoneSharedAgents {
       const response = await this.linkFor(entry).request(method, params)
       this.held.noteAnswer(entry, method, params, response)
       this.kept.noteAnswer(entry.shareId, method, params, response)
-      return response
+      return sharedAgentAnswer(response)
     } catch {
       return away()
     }
@@ -243,7 +256,10 @@ export class PhoneSharedAgents {
         return
       }
       if (!shared) {
-        onData({ type: 'error', message: SHARED_BOT_UNSHARED_MESSAGE })
+        onData({
+          type: 'error',
+          message: sharedAgentUnsharedText(this.ended.get(entry.environmentId))
+        })
         return
       }
       if (link !== 'live') {

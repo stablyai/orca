@@ -6928,6 +6928,8 @@
     "sharedAgents": {
       "ownerOffline": "{{ownerName}}’s computer is offline",
       "unshared": "This agent is no longer shared.",
+      "ownerLeft": "{{owner}} is no longer on {{team}}, so {{bot}} is no longer shared.",
+      "ownerLeftPaused": "{{owner}} is no longer on {{team}}, so you can't use {{bot}} right now.",
       "notSent": "Not sent; try again."
     },
     "link": {
@@ -9669,6 +9671,7 @@
       "removedTitle": "You no longer have access to {{name}}",
       "removedTitleUnnamed": "You no longer have access to this bot",
       "removedBody": "{{owner}} stopped sharing it with you.",
+      "removedOwnerLeft": "{{owner}} is no longer on {{team}}.",
       "backToBots": "Back to bots",
       "newChat": "New chat",
       "yourChats": "Your chats",

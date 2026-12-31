@@ -10627,6 +10627,7 @@
       "removedTitle": "У вас больше нет доступа к {{name}}",
       "removedTitleUnnamed": "У вас больше нет доступа к этому боту",
       "removedBody": "{{owner}} закрыл для вас доступ к этому боту.",
+      "removedOwnerLeft": "{{owner}} больше не в команде {{team}}.",
       "backToBots": "К ботам",
       "newChat": "Новый чат",
       "yourChats": "Ваши чаты",
@@ -10636,6 +10637,8 @@
     "sharedAgents": {
       "ownerOffline": "Компьютер пользователя {{ownerName}} не в сети",
       "unshared": "Доступ к этому агенту больше не предоставлен.",
+      "ownerLeft": "{{owner}} больше не в команде {{team}}, поэтому доступ к {{bot}} закрыт.",
+      "ownerLeftPaused": "{{owner}} больше не в команде {{team}}, поэтому сейчас вы не можете пользоваться {{bot}}.",
       "notSent": "Не отправлено; попробуйте снова."
     },
     "discord": {

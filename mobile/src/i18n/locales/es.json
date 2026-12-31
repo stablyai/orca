@@ -10634,6 +10634,7 @@
       "removedTitle": "Ya no tienes acceso a {{name}}",
       "removedTitleUnnamed": "Ya no tienes acceso a este bot",
       "removedBody": "{{owner}} dejó de compartirlo contigo.",
+      "removedOwnerLeft": "{{owner}} ya no está en {{team}}.",
       "backToBots": "Volver a bots",
       "newChat": "Nuevo chat",
       "yourChats": "Tus chats",
@@ -10643,6 +10644,8 @@
     "sharedAgents": {
       "ownerOffline": "El equipo de {{ownerName}} está desconectado",
       "unshared": "Este agente ya no está compartido.",
+      "ownerLeft": "{{owner}} ya no está en {{team}}, así que {{bot}} ya no está compartido.",
+      "ownerLeftPaused": "{{owner}} ya no está en {{team}}, así que no puedes usar {{bot}} en este momento.",
       "notSent": "No enviado; inténtalo de nuevo."
     },
     "discord": {

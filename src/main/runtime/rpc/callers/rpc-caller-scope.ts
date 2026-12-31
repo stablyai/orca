@@ -72,6 +72,9 @@ const CONNECTION_METHODS: ReadonlySet<string> = new Set([
   'agentSessionAttachment.uploadAbort'
 ])
 
+/** Answered during a pause too, so an answer to it says nothing about one. */
+export const isAnsweredWhilePaused = (method: string): boolean => CONNECTION_METHODS.has(method)
+
 /** Mobile checks unknown methods by name because older phones interpret forbidden as unsupported; other callers retain method_not_found. */
 export function denyRpcMethodForCaller(
   scope: RpcCallerScope,
