@@ -460,6 +460,42 @@ describe('TelegramRouter', () => {
     }
   }
 
+  it('keeps quiet topic messages for the next mention without waking on replies or changing DMs', async () => {
+    const { ask, bot, chat, date, maya, say, scoutId, seen, woken } = withOtherBots()
+    bot.telegramMentionOnly = true
+    const topic = {
+      chat: { ...chat, is_forum: true },
+      is_topic_message: true,
+      message_thread_id: 7
+    }
+    await ask(topic)
+    const reply = {
+      message_id: 90,
+      chat: topic.chat,
+      from: { id: Number(scoutId), is_bot: true, first_name: 'Scout' },
+      date
+    }
+    expect((await say(maya, 'Checking', topic)).kind).toBe('ignore')
+    expect((await say(maya, 'Resolved', { ...topic, reply_to_message: reply })).kind).toBe('ignore')
+    expect(woken).toEqual([])
+    expect(await seen(topic)).toEqual(['earlier Maya: Checking', 'earlier Maya: Resolved'])
+    expect(await seen(topic)).toEqual([])
+    expect((await say(maya, 'Hello', { chat: { id: maya.id, type: 'private' } })).kind).toBe(
+      'message'
+    )
+  })
+
+  it('follows a quiet reply chain to the next mention without mixing in the rest of the group', async () => {
+    const { ask, bot, chat, date, lastId, maya, say, seen, woken } = withOtherBots()
+    bot.telegramMentionOnly = true
+    const first = await ask()
+    expect((await say(maya, 'On it', { reply_to_message: first.message })).kind).toBe('ignore')
+    const reply = { message_id: lastId(), chat, from: maya, date, text: 'On it' }
+    await say(maya, 'A different conversation')
+    expect(await seen({ reply_to_message: reply })).toEqual(['earlier Maya: On it'])
+    expect(woken).toEqual([])
+  })
+
   it('shows a person who asks what other bots wrote, marked as bots and never as a request', async () => {
     const other = withOtherBots()
     const { ask, chat, date, lastId, maya, name, pip, rex, say, scoutId, seen, stateStore } = other

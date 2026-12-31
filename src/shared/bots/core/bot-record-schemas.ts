@@ -259,6 +259,8 @@ export const BotSchema = lazyZodSchema(() =>
     teamsCompanies: salvagingArray(BotTeamsLinkSchema).optional().catch(undefined),
     /** Connected local Telegram bots; absent on older records, dropped cleanly if malformed. */
     telegramBots: z.array(BotTelegramLinkSchema).optional().catch(undefined),
+    /** Require a direct mention in groups on all this bot's Telegram connections. */
+    telegramMentionOnly: z.boolean().optional().catch(undefined),
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z.array(BotLarkLinkSchema).optional().catch(undefined),
     /** Accounts connected through plugins; absent on older records. Only the host writes them. */

@@ -364,6 +364,9 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
+      ...(updates.telegramMentionOnly !== undefined && {
+        telegramMentionOnly: before?.telegramMentionOnly
+      }),
       ...(updates.paused !== undefined && before && { paused: before.paused })
     }
     publish(

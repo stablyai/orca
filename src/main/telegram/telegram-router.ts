@@ -1,5 +1,5 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { LocalConnectorAdmission, type AdmissionDecision } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
@@ -258,22 +258,32 @@ export class TelegramRouter {
       return IGNORE
     }
     const g = telegramGroupBinding(botId, bot.id, msg, topicId, bound, now)
-    const decision = await this.admission.evaluateThread(
-      bot,
-      botRef.ownerUserId,
-      {
-        accountId: botId,
-        place: g.place,
-        author,
-        text: text || null,
-        hasContent: Boolean(rawText || hasMedia),
-        mentioned: author.fromBot ? author.asks : isBotAddressed(msg, botId, botRef.botUsername),
-        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
-        // Each new message starts a chain of its own, so bots are capped by group and topic.
-        conversationId: `${msg.chat.id}:${topicId ?? ''}`
-      },
-      now
-    )
+    const mentioned = author.fromBot
+      ? author.asks
+      : bot.telegramMentionOnly
+        ? senderMentionsTelegramBot(msg, botRef)
+        : isBotAddressed(msg, botId, botRef.botUsername)
+    // A bound topic normally admits follow-ups. Treat an untagged line like a muted reply
+    // so it stays in context without starting an automation or reopening a thread.
+    const decision: AdmissionDecision =
+      bot.telegramMentionOnly && !mentioned
+        ? { kind: 'ignore', muted: true }
+        : await this.admission.evaluateThread(
+            bot,
+            botRef.ownerUserId,
+            {
+              accountId: botId,
+              place: g.place,
+              author,
+              text: text || null,
+              hasContent: Boolean(rawText || hasMedia),
+              mentioned,
+              addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
+              // Each new message starts a chain of its own, so bots are capped by group and topic.
+              conversationId: `${msg.chat.id}:${topicId ?? ''}`
+            },
+            now
+          )
     const hear = (overheard = false) =>
       this.deps.recentContext.pushMessage(
         botId,
@@ -339,7 +349,7 @@ export class TelegramRouter {
     // A quote never says how to download its files, so a message with files is handed over as well.
     const whole = !msg.quote && reply && !hasTelegramAttachments(reply)
     const recent =
-      !bound || isTopic || decision.reopenedLeftThread
+      !bound || isTopic || decision.reopenedLeftThread || bot.telegramMentionOnly
         ? this.deps.recentContext.readContextItems(
             botId,
             msg.chat.id,

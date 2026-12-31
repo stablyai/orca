@@ -48,10 +48,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
         context.runtime.parts.bots.records.list().find(({ id }) => id === params.botId) ?? null
     })
   }
-  if (u.telegramBots !== undefined && !telegramConnectorOn()) {
-    throw new Error(BOT_TELEGRAM_OFF)
-  }
   if (
+    u.telegramMentionOnly !== undefined ||
     u.members !== undefined ||
     u.addMembers !== undefined ||
     u.removeMember !== undefined ||
@@ -67,6 +65,12 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     if (isTeammate) {
       throw new InvalidArgumentError(refusal)
     }
+  }
+  if (
+    (u.telegramBots !== undefined || u.telegramMentionOnly !== undefined) &&
+    !telegramConnectorOn()
+  ) {
+    throw new Error(BOT_TELEGRAM_OFF)
   }
   if (
     isTeammate &&

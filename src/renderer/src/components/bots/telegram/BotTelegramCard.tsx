@@ -2,6 +2,8 @@ import React, { useState } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { TelegramIcon } from '@/components/icons/TelegramIcon'
+import { Switch } from '@/components/ui/switch'
+import { updateBot } from '@/lib/bot-catalog'
 import { BotConnectorNotice } from '../connectors/BotConnectorNotice'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTelegramCalls } from '@/lib/bot-connector-host-calls'
@@ -44,6 +46,7 @@ export function BotTelegramCard({
     useBotComputerLabel(bot.hostId) ?? t('bots.telegram.card.thisComputer', 'this computer')
 
   const people = useTelegramWhoCanAsk(bot, link)
+  const mentionHint = React.useId()
 
   const checkPrivacy = (): void => {
     void runCardAction(setBusy, async () => {
@@ -117,11 +120,17 @@ export function BotTelegramCard({
     })
   }
 
-  const howToAsk = t(
-    'bots.telegram.card.howToAsk',
-    'Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.',
-    { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
-  )
+  const howToAsk = bot.telegramMentionOnly
+    ? t(
+        'bots.telegram.card.howToAskMentionOnly',
+        'Direct message <code>{{handle}}</code>, or mention it in every group or forum request, including replies. Recent messages still provide context.',
+        { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
+      )
+    : t(
+        'bots.telegram.card.howToAsk',
+        'Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.',
+        { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
+      )
 
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
@@ -242,6 +251,33 @@ export function BotTelegramCard({
                       host: hostLabel
                     })}
               </p>
+              {!bot.shareViewer && face.kind !== 'unclaimed' && (
+                <div>
+                  <label className="flex items-center justify-between gap-3 text-foreground">
+                    {t(
+                      'bots.telegram.card.mentionOnly',
+                      'Require @mentions in all Telegram groups'
+                    )}
+                    <Switch
+                      size="compact"
+                      disabled={busy}
+                      aria-describedby={mentionHint}
+                      checked={bot.telegramMentionOnly ?? false}
+                      onCheckedChange={(telegramMentionOnly) =>
+                        void runCardAction(setBusy, async () => {
+                          await updateBot(bot, { telegramMentionOnly })
+                        })
+                      }
+                    />
+                  </label>
+                  <p id={mentionHint}>
+                    {t(
+                      'bots.telegram.card.mentionOnlyTriggers',
+                      'When on, Telegram group messages can’t start automations for this agent.'
+                    )}
+                  </p>
+                </div>
+              )}
             </div>
           </BotConnectorSection>
           {/* Nobody can ask yet, not even the owner: there is no owner until the code is sent. */}
