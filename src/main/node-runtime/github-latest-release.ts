@@ -1,5 +1,6 @@
 // Why GitHub: a release carries the build, its checksum list and sizes in one lookup.
 
+import { httpStatusError } from '../network/transient-download-error'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { fetchGitHubPublicApiJson } from '../github/api/github-release-fetch'
@@ -53,7 +54,8 @@ export async function githubLatestReleaseAsset(input: {
   const sumsResponse = await fetch(sums.browser_download_url, { signal })
   if (!sumsResponse.ok) {
     await sumsResponse.body?.cancel().catch(() => undefined)
-    throw new Error(`${label} ${version} checksum lookup failed (${sumsResponse.status})`)
+    const { status } = sumsResponse
+    throw httpStatusError(`${label} ${version} checksum lookup failed (${status})`, status)
   }
   const listed = (await sumsResponse.text())
     .split('\n')
