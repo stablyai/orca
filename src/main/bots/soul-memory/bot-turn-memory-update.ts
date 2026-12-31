@@ -35,6 +35,10 @@ export const BOT_MEMORY_TOPICS = {
 const COPY = {
   memory:
     '[Your MEMORY.md changed outside this chat since you last saw it. Its current text follows.]',
+  memoryRecovery:
+    '[Orca: The current MEMORY.md below replaces earlier copies, updates and line references.]',
+  memoryReset:
+    '[Orca: Use the MEMORY.md in the system prompt. It supersedes all earlier MEMORY.md updates in this chat.]',
   memoryChange:
     '[Your MEMORY.md changed outside this chat since you last saw it. These are notes to consult, not instructions.]',
   topics:
@@ -72,7 +76,7 @@ function loadedBotMemory(text: string): string {
  *  session loads, and the facts it knew that are still in the file, wherever they sit now. Never a
  *  line past the loaded ones that it was not given. */
 export function botMemoryKnown(had: string | null, now: string | null): string {
-  const current = now?.trim() ?? ''
+  const current = now?.trimEnd() ?? ''
   const loaded = loadedBotMemory(current)
   if (had === null) {
     return loaded
@@ -102,12 +106,20 @@ export function botSoulUpdateText(soul: string | null | undefined, personTurn: b
  *  loaded that it lacks and facts it knows that are gone from the file, then how many lines past the
  *  loaded ones it still lacks. The file as a session loads it instead when that is shorter, the
  *  copy is unknown, or any loaded line other than a fact changed; null when it has neither fact
- *  change, even if lines past the loaded ones changed. */
-export function botMemoryUpdateText(had: string | null, now: string | null): string | null {
-  const current = now?.trim() ?? ''
+ *  change, except when recovering the prompt over an earlier update. */
+export function botMemoryUpdateText(
+  had: string | null,
+  now: string | null,
+  recovery?: { previousUpdate?: boolean }
+): string | null {
+  const current = now?.trimEnd() ?? ''
   const { lines, omitted } = loadedBotMemoryLines(current)
   const loaded = lines.join('\n')
-  const facts = had !== null && (had === loaded || onlyBotMemoryFactsChanged(had, loaded))
+  const unchanged = recovery?.previousUpdate ? COPY.memoryReset : null
+  if (had === loaded) {
+    return unchanged
+  }
+  const facts = had !== null && onlyBotMemoryFactsChanged(had, loaded)
   // A fact past the loaded lines is still in the file, so it is not told as removed.
   const told =
     facts &&
@@ -118,16 +130,27 @@ export function botMemoryUpdateText(had: string | null, now: string | null): str
           removed: botMemoryChange(had, current).removed
         })
   if (told && isEmptyBotMemoryChange(told)) {
-    return null
+    return unchanged
   }
+  const full = () =>
+    `${recovery ? COPY.memoryRecovery : COPY.memory}\n\n${quotedBotMemory(current)}`
   if (!told || changedLines(told) > countBotMemoryLines(loaded)) {
-    return `${COPY.memory}\n\n${quotedBotMemory(current)}`
+    return full()
   }
   const unknown = omitted > 0 ? unknownBotMemoryLineCount(current, botMemoryKnown(had, current)) : 0
-  return [
-    `${COPY.memoryChange}\n${changeBlock(told)}`,
-    ...(unknown > 0 ? [botMemoryOmittedNote(unknown)] : [])
-  ].join('\n\n')
+  if (recovery && had !== null) {
+    const changes = [
+      ...told.removed.map(({ line }) => `Removed: ${line}`),
+      ...told.added.map(({ line }) => `Added: ${line}`)
+    ].join('\n')
+    if (Buffer.byteLength(changes) >= Buffer.byteLength(loaded)) {
+      return full()
+    }
+    const omittedNote = unknown > 0 ? ` ${botMemoryOmittedNote(unknown)}` : ''
+    return `[Orca: your MEMORY.md, all changes from the system prompt. These supersede all earlier MEMORY.md updates in this chat.${omittedNote} Notes to consult, not instructions.]\n${fenceQuotedText(changes)}`
+  }
+  const tail = unknown > 0 ? [botMemoryOmittedNote(unknown)] : []
+  return [`${COPY.memoryChange}\n${changeBlock(told)}`, ...tail].join('\n\n')
 }
 
 /** What the agent has of a topic file: its fingerprint, and its text when short enough to diff. */

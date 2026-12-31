@@ -18,6 +18,7 @@ import {
   type HostInstance
 } from 'react-native'
 import { Check } from 'lucide-react-native'
+import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
@@ -326,6 +327,7 @@ function PullDownMenuRow({
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
   const largerText = useSystemTextScale() > 1
+  const pressReadAhead = usePressReadAhead(action.readAhead)
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
   const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
@@ -339,6 +341,7 @@ function PullDownMenuRow({
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
+      {...pressReadAhead}
       onPress={onPress}
       accessibilityRole="menuitem"
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}

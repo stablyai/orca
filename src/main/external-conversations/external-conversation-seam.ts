@@ -13,6 +13,7 @@ import {
   sayInOrcasWords
 } from './external-conversation-direct-command'
 import { Compactions } from './external-conversation-compact'
+import { notePostsInChat } from './connector-post-note'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -358,6 +359,7 @@ export class ExternalConversationSeam {
     const compact = command && (await compactOf(host.chat, key, chat.sessionId, message))
     if (compact) {
       this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      await notePostsInChat(key.source, chat, message.sentBefore ?? [])
       const why =
         typeof compact === 'string'
           ? compact
