@@ -22,7 +22,7 @@ export type LocalFile = { path: string; name: string; size: number }
 
 /** A downloaded file: where to stream its bytes from and the ticket to show (`slack read
  *  --download`), or its bytes inline as base64 (Google's, which ride inside one host request). */
-export type DownloadedFile = {
+type DownloadedFile = {
   id: string
   name: string
   size?: number

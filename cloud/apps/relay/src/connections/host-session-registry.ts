@@ -15,7 +15,7 @@ import type { CellSeatFeedPage } from '../cell/seats/cell-seat-log.js'
 import type { RelayConfig } from '../config.js'
 import type { RelayCredentialStore } from '../credentials/credential-store.js'
 import { PhoneConnectionLog } from '../observability/phone-connection-log.js'
-import type { RelayRuntimeObserver } from '../observability/relay-observability.js'
+import type { RelayRuntimeObserver } from '../observability/relay-runtime-observer.js'
 import { HostCloseReasonMemory } from './host-close-reason-memory.js'
 import {
   type CellReserveAdmission,
@@ -49,6 +49,20 @@ import { SeatDriftRepair } from './host-session/seat-drift-repair.js'
 import type { PendingHostDataReservation } from './relay-connection-ledger.js'
 import type { ProcessQueuedByteBudget } from './splice-forwarder.js'
 
+type HostSessionRegistryOptions = {
+  config: RelayConfig
+  verifyRelayToken: VerifyRelayToken
+  store: RelayCredentialStore
+  assignments: RelayAssignmentStore
+  queuedByteBudget: ProcessQueuedByteBudget
+  observer: RelayRuntimeObserver
+  now?: () => number
+  random?: () => number
+  cellIncarnation?: string
+  assignmentLeaseShadow?: AssignmentLeaseShadow
+  reserveAdmission?: CellReserveAdmission
+}
+
 // The hosts connected to this process and their phones: builds the owners in `host-session/`
 // and hands each call to the one it concerns.
 export class HostSessionRegistry {
@@ -65,19 +79,19 @@ export class HostSessionRegistry {
   private readonly phoneAccepts: PhoneAccepts
   private readonly hostData: HostDataAttachments
 
-  constructor(
-    config: RelayConfig,
-    verifyRelayToken: VerifyRelayToken,
-    store: RelayCredentialStore,
-    assignments: RelayAssignmentStore,
-    queuedByteBudget: ProcessQueuedByteBudget,
-    observer: RelayRuntimeObserver,
-    now: () => number = Date.now,
-    random: () => number = Math.random,
-    cellIncarnation?: string,
-    assignmentLeaseShadow?: AssignmentLeaseShadow,
-    reserveAdmission?: CellReserveAdmission
-  ) {
+  constructor({
+    config,
+    verifyRelayToken,
+    store,
+    assignments,
+    queuedByteBudget,
+    observer,
+    now = Date.now,
+    random = Math.random,
+    cellIncarnation,
+    assignmentLeaseShadow,
+    reserveAdmission
+  }: HostSessionRegistryOptions) {
     const context: HostSessionContext = {
       config,
       store,

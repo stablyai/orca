@@ -68,6 +68,7 @@ export function useMobileSessionTerminalActionGroups(
     terminalSubscriber,
     streamDisplay,
     tabApplication,
+    tabReconciliation,
     documentReaders,
     keyboardState,
     tabSwitching,

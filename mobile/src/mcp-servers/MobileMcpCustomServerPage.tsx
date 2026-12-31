@@ -4,8 +4,8 @@
 import { useEffect, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Keyboard } from 'react-native'
 import { Plus } from 'lucide-react-native'
-import { botToolNameFrom, freeBotToolName } from '../../../src/shared/bot-tools'
-import { createNonSecureContextUuid as createUuid } from '../../../src/shared/identifiers/non-secure-context-uuid'
+import { botToolNameFrom, freeBotToolName } from '#shared/bot-tools'
+import { createNonSecureContextUuid as createUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { ListRow, SectionHeader } from '../components/list/ListGroup'
@@ -21,6 +21,7 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { toolChangeErrorText } from '../bots/core/bot-failure-message'
 import { MobileBotToolValuePage } from '../bots/tools/MobileBotToolValuePage'
+import { useToolAddSend } from '../bots/tools/use-tool-add-send'
 import { mcpServerAdd, mcpServerPreviewPaste, type PhoneMcpServer } from './mcp-server-operations'
 
 /** A catalog app's address, its name, and headers it needs filled in (GitHub's token). */
@@ -90,6 +91,7 @@ export function MobileMcpCustomServerPage(props: {
   const [headerEdited, setHeaderEdited] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const sendAdd = useToolAddSend()
   const { onUnsavedChange, preset, taken } = props
   const presetKeys = (preset?.headers ?? []).map((header) => header.key)
   const unsaved =
@@ -155,8 +157,10 @@ export function MobileMcpCustomServerPage(props: {
         : preset
           ? { source: typed, name }
           : { source: typed }
-    void mcpServerAdd
-      .request(props.client, params, { failWhenDisconnected: true })
+    const entered = JSON.stringify([typed, sent])
+    void sendAdd(props.client, mcpServerAdd.operation.method, entered, (host, writeId) =>
+      mcpServerAdd.request(host, { ...params, ...writeId }, { failWhenDisconnected: true })
+    )
       .then((reply) => {
         const interpreted = mcpServerAdd.interpret(reply)
         const added =
@@ -206,9 +210,15 @@ export function MobileMcpCustomServerPage(props: {
         <>
           <SheetHeader
             title={t('mcpServers.customServer', 'Custom server')}
-            leading={{ label: t('common.cancel', 'Cancel'), onPress: cancel, disabled: saving }}
+            leading={{
+              label: t('common.cancel', 'Cancel'),
+              symbol: 'close',
+              onPress: cancel,
+              disabled: saving
+            }}
             trailing={{
               label: t('mcpServers.addButton', 'Add'),
+              symbol: 'check',
               onPress: add,
               disabled: !typed || !props.online || missing !== undefined,
               busy: saving

@@ -25,6 +25,7 @@ import {
   readBotItemsNeedingOwner,
   readBotWaits,
   readBotPairedServerAsk,
+  readBotTeamsEvents,
   readBotWebhooks,
   readBotWorkIntros,
   readBotWorkSaves,
@@ -258,6 +259,13 @@ export function useBotThreadReplies(hostId: ExecutionHostId | null): boolean {
 /** Whether the host's Orca Cloud takes webhooks; undefined from an older host, which doesn't say, or for no host. */
 export function useBotWebhooks(hostId: ExecutionHostId | null): boolean | undefined {
   return useCatalogRead((): boolean | undefined => (hostId ? readBotWebhooks(hostId) : undefined))
+}
+
+/** Whether the host's Orca Cloud sends events of Teams; undefined while that isn't known, or for no host. */
+export function useBotTeamsEvents(hostId: ExecutionHostId | null): boolean | undefined {
+  return useCatalogRead((): boolean | undefined =>
+    hostId ? readBotTeamsEvents(hostId) : undefined
+  )
 }
 
 /** Whether the host must sign in to Orca again before its bots hear anything; re-read on its bots change. */

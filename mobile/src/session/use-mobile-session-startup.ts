@@ -89,7 +89,7 @@ export function useMobileSessionStartup(
     setTerminals([])
     terminalsRef.current = []
     // Paint the last strip, from memory or the phone's store, until the host's snapshot replaces it (which treats
-    // it as the previous strip). Nothing is active yet, so the body still says connecting or offline.
+    // it as the previous strip). Nothing is active yet: use-mobile-session-stored-tab opens what the phone holds.
     const lastTabs = readLastSessionTabs()
     setSessionTabs(lastTabs ? withoutSessionTabHostOwnership(lastTabs) : [])
     // A strip read from the store after this mount (a slow boot read, an in-page open) still paints while

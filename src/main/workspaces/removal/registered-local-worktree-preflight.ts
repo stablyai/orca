@@ -347,7 +347,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
-export async function removeVerifiedWorktreeLinkedPaths(
+async function removeVerifiedWorktreeLinkedPaths(
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,

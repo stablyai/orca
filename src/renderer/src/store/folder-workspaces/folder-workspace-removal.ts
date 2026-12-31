@@ -270,6 +270,7 @@ async function deleteFolderWorkspaceOnOwner(
   const request = {
     folderWorkspaceId,
     ...(thread ? { requireUniqueId: true as const } : {}),
+    ...(options?.deletingGroupId ? { deletingGroupId: options.deletingGroupId } : {}),
     ...(supported
       ? {
           runHooks,

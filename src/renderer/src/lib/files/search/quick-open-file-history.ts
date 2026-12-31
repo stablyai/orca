@@ -48,11 +48,7 @@ function historyMap(): Map<string, readonly string[]> {
   return histories
 }
 
-export function quickOpenHistoryScope(
-  state: AppState,
-  worktreeId: string,
-  root: string
-): string | null {
+function quickOpenHistoryScope(state: AppState, worktreeId: string, root: string): string | null {
   const owner = resolveWorktreeOperationRoute(state, worktreeId)
   if (!owner) {
     return null
@@ -60,7 +56,7 @@ export function quickOpenHistoryScope(
   return JSON.stringify([owner, worktreeId, normalizeRuntimePathForComparison(root)])
 }
 
-export function readQuickOpenHistory(scope: string | null): readonly string[] {
+function readQuickOpenHistory(scope: string | null): readonly string[] {
   return scope ? (historyMap().get(scope) ?? EMPTY_HISTORY) : EMPTY_HISTORY
 }
 

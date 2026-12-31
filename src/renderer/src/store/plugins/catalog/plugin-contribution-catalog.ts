@@ -21,7 +21,7 @@ export type ActivePluginCommand = PluginHostListEntry['commands'][number] & {
 }
 
 export type PluginPanelsFetchStatus = 'idle' | 'loading' | 'ready' | 'error'
-export type PluginPanelHealth = 'healthy' | 'error'
+type PluginPanelHealth = 'healthy' | 'error'
 
 type PluginPanelsState = {
   plugins: PluginHostListEntry[]
@@ -283,7 +283,7 @@ export function collectActivePluginCommands(
     )
 }
 
-export function collectEditablePluginCommands(
+function collectEditablePluginCommands(
   plugins: readonly PluginHostListEntry[]
 ): ActivePluginCommand[] {
   return plugins

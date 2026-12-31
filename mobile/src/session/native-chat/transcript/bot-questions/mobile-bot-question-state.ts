@@ -5,16 +5,16 @@ import {
   botItemQuestionPairing,
   type BotItemQuestionPairing,
   type BotItemQuestionParseCache
-} from '../../../../../../src/shared/bots/items/bot-item-question-answers'
-import { botItemNamedAnswers } from '../../../../../../src/shared/bots/items/bot-item-answer-lines'
-import type { BotItemDecision } from '../../../../../../src/shared/bots/items/bot-item-ask'
+} from '#shared/bots/items/bot-item-question-answers'
+import { botItemNamedAnswers } from '#shared/bots/items/bot-item-answer-lines'
+import type { BotItemDecision } from '#shared/bots/items/bot-item-ask'
 import {
   botItemCommentImages,
   parseBotItemEventId,
   type BotItem,
   type BotItemCommentImage,
   type BotItemEvent
-} from '../../../../../../src/shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 
 type MobileBotQuestionAnswer = {
   key: string

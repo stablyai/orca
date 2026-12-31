@@ -1,9 +1,9 @@
-import { useCallback, useMemo } from 'react'
+import { useCallback, useEffect, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import { markHostQueriesStale } from '../../query/host-event-router'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
-import type { HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import { useLastShownData } from '../../query/use-last-shown-data'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -43,6 +43,10 @@ const changesBranchCompareQuery = defineHostQuery<ChangesCompareInput, BranchCom
   signal: { ...gitStatusQuery.signal, events: ['gitStatusChanged'], floorMs: 10_000 },
   fetch: (client, target, input) => readBranchCompareForBases(client, target.worktree ?? '', input)
 })
+
+/** Holds the compare whose files Changes lists, for the diff a tap on one of them opens. */
+export const shownCompareKey = (hostId: string, target: HostQueryTarget) =>
+  hostQueryKey(hostId, 'git.shownBranchCompare', target, {})
 
 /** What Changes shows of the branch beyond the working tree: its compare, its bases and its commit count. */
 export function useChangesBranchCompare({
@@ -98,10 +102,28 @@ export function useChangesBranchCompare({
       error === null ? compareQuery.data : { kind: 'failed', message: error },
     [compareQuery.data, error]
   )
-  const attempt = useLastShownData(outcome, statusIdentityKey)
+  // A status that could not be read has not moved the branch.
+  const branch = useLastShownData(
+    status && status.readError === undefined ? (status.branch ?? '') : undefined,
+    statusIdentityKey
+  )
+  const branchScope = [statusIdentityKey, branch, compareAgainstUpstream].join('\0')
+  const shownBases = useLastShownData(compareBases ?? undefined, branchScope)
+  // Files of another branch or base would open as this checkout's.
+  const compareScope = [
+    branchScope,
+    shownBases?.compareBaseRef,
+    shownBases?.missingReviewBaseFallback
+  ].join('\0')
+  const attempt = useLastShownData(outcome, compareScope)
   const compared = compareQuery.data?.kind === 'ready' ? compareQuery.data.result : undefined
   // Clearing ready state on a failed or unsupported compare would claim No Changes despite retained branch commits.
-  const readyCompare = useLastShownData(compared, statusIdentityKey)
+  const readyCompare = useLastShownData(compared, compareScope)
+  useEffect(() => {
+    if (readyCompare) {
+      queryClient.setQueryData(shownCompareKey(hostId, target), readyCompare)
+    }
+  }, [hostId, queryClient, readyCompare, target])
   const branchCompareState = useMemo((): MobileBranchCompareState => {
     if (folderProject) {
       return { kind: 'idle' }

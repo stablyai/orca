@@ -81,6 +81,8 @@ export type NoSubscriptionStop = { limitedAccountId?: string }
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  /** A timed retry uses the last quota for admission but still owes the original request. */
+  replyTurnItemId?: string
   retryStoppedCommands?: true
   refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
@@ -90,6 +92,20 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   switchOnly?: true
   /** Set when a host-tagged continue for this cut failed on a switched-to account. */
   signedOut?: HostUsageLimitFailedContinue
+  /** True when the saved failure detail names a per-model Codex limit. */
+  codexModelLimit?: true
+}
+
+export const usageLimitReplyTurns = (
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'signedOut' | 'replyTurnItemId'>
+) => ({
+  turnId: cut.replyTurnItemId ?? cut.turnItemId,
+  failedTurnId: cut.replyTurnItemId ? cut.turnItemId : cut.signedOut?.turnItemId
+})
+
+export function matchesUsageLimitReply(cut: HostUsageLimitCut, turnItemId: string) {
+  const { turnId, failedTurnId } = usageLimitReplyTurns(cut)
+  return turnId === turnItemId || failedTurnId === turnItemId
 }
 
 export function hostContinueRejectionCause(
@@ -109,7 +125,6 @@ export function hostContinueRejectionCause(
   if (
     fact?.kind === 'modelUnavailable' &&
     fact.modelConfirmedGone === true &&
-    input.options?.model &&
     !input.answeredInTurn &&
     agentJournalSubmissionProvenUnwritten(input)
   ) {
@@ -121,7 +136,13 @@ export function hostContinueRejectionCause(
 /** What an account hold reads of a cut with a known reset. */
 export type UsageLimitHoldCut = Pick<
   HostUsageLimitCut,
-  'turnItemId' | 'turnEndedAt' | 'window' | 'blockers' | 'refused' | 'launchAccount'
+  | 'turnItemId'
+  | 'turnEndedAt'
+  | 'window'
+  | 'blockers'
+  | 'refused'
+  | 'launchAccount'
+  | 'codexModelLimit'
 > & { resetsAt: number; chain?: number } & SwitchReset
 
 /** Reads a chat's saved conversation without opening it, as main does for unopened chats. */

@@ -4,7 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, Text, View } from 'react-native'
 import { Laptop, Mail, ShieldAlert, ShieldOff, type LucideIcon } from 'lucide-react-native'
-import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import {

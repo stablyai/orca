@@ -1,7 +1,7 @@
 import { AssignmentRejectionLogWindow } from '../assignment/assignment-rejection-log-window.js'
 import { printableCloseReason } from '../connections/control-close-reason-text.js'
 import { relayHostLogDigest } from './relay-host-log-digest.js'
-import type { RelayRuntimeObserver } from './relay-observability.js'
+import type { RelayRuntimeObserver } from './relay-runtime-observer.js'
 
 // A looping host hits a post-proof close about once a second; per reason and
 // cause, one line opens the window and one closing line carries the rest.

@@ -51,6 +51,7 @@ export function isReplayableCsi(sequence: string): boolean {
     sequence === '\x1b[?6n' ||
     sequence === '\x1b[?996n' ||
     sequence === '\x1b[>q' ||
+    sequence === '\x1b[>0q' ||
     sequence === '\x1b[14t' ||
     sequence === '\x1b[16t' ||
     sequence === '\x1b[18t' ||

@@ -13,9 +13,18 @@ export type SentPlace = {
   computer?: string
   /** What was typed; empty for a workspace with no task. */
   task?: string
+  /** A chat started in a workspace that was already there, or with a bot. */
+  thread?: true
 }
 
-type CreatedWorkspace = { worktreeId: string; name: string; warning?: string }
+type CreatedWorkspace = {
+  worktreeId: string
+  name: string
+  warning?: string
+  /** Where a thread opens. */
+  paneKey?: string
+  expectedPeerFingerprint?: string
+}
 
 export type SentWorkspace = SentPlace & {
   id: number
@@ -117,7 +126,8 @@ export function trackSentWorkspace(
 /** The launcher says only why a text is back in it. */
 export function draftResult(result: WorkspaceSendResult): Parameters<LauncherSend['finish']>[0] {
   if ('failed' in result) {
-    return { restore: 'all', notice: result.failed }
+    // A line per send, though Git says it in several.
+    return { restore: 'all', notice: result.failed.replace(/\s*\n\s*/g, ' ') }
   }
   const { created, restore } = result
   return restore

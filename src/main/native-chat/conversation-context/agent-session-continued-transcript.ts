@@ -156,7 +156,7 @@ export class ContinuedTranscriptMarkers {
   }
 }
 
-export type ContinuedText = { chunks: AsyncIterable<string>; empty: boolean }
+type ContinuedText = { chunks: AsyncIterable<string>; empty: boolean }
 
 const READ_BYTES = 1024 * 1024
 const TRIM_SCAN_BYTES = 64 * 1024
@@ -271,7 +271,7 @@ async function trimmedEnd(path: string): Promise<number> {
  * Decodes stored bytes the way the whole text once decoded: SQLite hands a lone surrogate back
  * as three bytes (ED A0-BF 80-BF) where JavaScript wrote one U+FFFD, so those become EF BF BD.
  */
-export async function* decodeStoredText(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
+async function* decodeStoredText(chunks: AsyncIterable<Uint8Array>): AsyncGenerator<string> {
   const decoder = new StringDecoder('utf8')
   let carry: Buffer = Buffer.alloc(0)
   for await (const chunk of chunks) {

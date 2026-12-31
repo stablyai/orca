@@ -11,6 +11,7 @@ import { sessionTabClose } from './mobile-session-tab-write-operations'
 import { createClosingTerminalTab } from './closing-terminal-tab-handles'
 import { sessionTerminalClose } from '../../terminal/session/mobile-session-terminal-operations'
 import type { MobileSessionTab } from './mobile-session-tabs'
+import { asksAboutUnsavedNote } from './unsaved-note-question'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
 import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
@@ -25,6 +26,7 @@ import {
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { normalizeAgentSessionConversationName } from '../../../../src/shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { failToast } from '../../components/feedback/fail-toast'
 
 function closeFailureMessage(error?: RpcFailure['error']): string {
   const refusal = error?.code === 'runtime_error' ? error.message : error?.code
@@ -74,8 +76,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     activeSessionTabIdRef,
     selectedSessionTabIdRef
   } = scope.tabState
-  const { setFileDocs, setMarkdownDocs, setDiscardMarkdownTarget } = scope.documents
-  const { orphanedMarkdownTabIdsRef } = scope.tabApplication
+  const { setFileDocs, setMarkdownDocs } = scope.documents
   const { forgetLastSessionTab, fetchSessionTabs } = scope.tabReconciliation
   const { renameTarget, setRenameTarget } = scope.sheets
   const { terminalRefs } = scope.streams
@@ -97,7 +98,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY
   )
   function showCloseFailed(error?: RpcFailure['error']) {
-    showToast(closeFailureMessage(error), 2400)
+    failToast(showToast, closeFailureMessage(error), 2400)
   }
   // Throws on refusal so the sheet keeps the typed name and offers Retry.
   async function handleRename(
@@ -193,17 +194,26 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     }
   }
 
+  const askAboutUnsavedNote = (tab: MobileSessionTab): boolean =>
+    asksAboutUnsavedNote(
+      scope,
+      tab,
+      () => void handleCloseSessionTab(tab, undefined, { ignoreMissing: true, noteSettled: true })
+    )
+
   /** True once the host closed the tab. `closingTogether` names every tab going with this one (a
    *  split's panes), so the landing is outside them. `expectedTerminal` refuses a pane now running
    *  another terminal; send it only to hosts advertising continue-terminal-in-chat. */
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
+    options: {
+      expectedTerminal?: string
+      ignoreMissing?: boolean
+      noteSettled?: boolean
+    } = {}
   ): Promise<boolean> {
-    // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
-    if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
-      setDiscardMarkdownTarget?.(tab)
+    if (!options.noteSettled && askAboutUnsavedNote(tab)) {
       return false
     }
     if (!client) {
@@ -332,6 +342,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
     terminalRenameWrite,
     chatRenameWrite,
     handleCloseTerminal,
+    askAboutUnsavedNote,
     handleCloseSessionTab
   }
 }

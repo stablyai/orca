@@ -1,7 +1,7 @@
 import type { MobileRelayRpcSession } from './mobile-relay-rpc-session-contract'
-import { PairedE2EEAuthenticationError } from '../../../../src/shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
+import { PairedE2EEAuthenticationError } from '#shared/remote-runtime/relay/client/paired-e2ee-v2-physical-channel'
 import { RELAY_STABLE_CONNECTION_MS, RelayRetryDelays } from './mobile-relay-retry-delays'
-import { relayDirectorRetryAfterMs } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
+import { relayDirectorRetryAfterMs } from '#shared/remote-runtime/relay/client/relay-director-resolve'
 import {
   evaluateRelayRecoveryDeferral,
   isExplicitCredentialRejection,
