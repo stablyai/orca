@@ -2,6 +2,7 @@ import type { Editor, JSONContent } from '@tiptap/core'
 import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-trailing-paragraph'
 import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { reopensAsShown } from '../schema/rich-markdown-paragraph'
+import { withNumberedTasksAsText } from '../lists/rich-markdown-ordered-task-list'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import type { RichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { contentWithoutUrlEscapes, unescapeBareUrls } from './rich-markdown-bare-urls'
@@ -184,7 +185,11 @@ export function preserveLiteralMarkdownSource(
         const candidate = unescape(result)
         const reopened = candidate === result ? undefined : reopen(candidate)
         // Every mark, attribute and shown text position must survive reopening this block.
-        if (reopened && reopensAsShown(reopened, block)) {
+        if (
+          reopened &&
+          (reopensAsShown(reopened, block) ||
+            reopensAsShown(withNumberedTasksAsText(reopened, block), block))
+        ) {
           result = candidate
         }
       }

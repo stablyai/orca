@@ -50,14 +50,17 @@ const sinkListItem =
     const { $from, $to } = tr.selection
     // The range that sinks. A selection that leaves a nested list moves items of the outer one.
     const range = $from.blockRange($to, (node) => node.firstChild?.type.name === itemType)
-    const numbering = readOrderedTaskListAttrs(range?.parent.attrs)
     const previous = range?.parent.maybeChild(range.startIndex - 1)
     if (!commands.sinkListItem(itemType)) {
       return false
     }
-    if (range && numbering.ordered && previous?.lastChild?.type !== range.parent.type) {
+    if (
+      range &&
+      readOrderedTaskListAttrs(range.parent.attrs).ordered &&
+      previous?.lastChild?.type !== range.parent.type
+    ) {
       const nestedListPos = tr.selection.$from.before(range.depth + 2)
-      tr.setNodeMarkup(nestedListPos, undefined, { ...numbering, start: 1 })
+      tr.setNodeMarkup(nestedListPos, undefined, { ...range.parent.attrs, start: 1 })
     }
     return true
   }

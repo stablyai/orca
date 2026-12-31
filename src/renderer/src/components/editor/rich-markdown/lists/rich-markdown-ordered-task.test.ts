@@ -36,7 +36,7 @@ function outline(source: string): string {
   const editor = createEditor(source)
   const names: string[] = []
   editor.state.doc.descendants((node) => {
-    if (node.type.name === 'taskList' && node.attrs.ordered) {
+    if (node.type.name === 'taskList' && node.attrs.type === 'ordered') {
       names.push(`taskList(${node.attrs.start}${node.attrs.delimiter})`)
     } else if (node.type.name === 'taskItem') {
       names.push(node.attrs.checked ? 'task[x]' : 'task[ ]')
@@ -159,9 +159,26 @@ describe('numbered checklists', () => {
     )
   })
 
-  it('keeps the numbers when the paragraph above becomes a checklist', () => {
-    expect(runAt('para\n\n5) [ ] a\n', 'para', (editor) => editor.commands.toggleTaskList())).toBe(
-      '5) [ ] para\n6) [ ] a'
-    )
+  it('leaves a numbered checklist alone when text or bullets next to it become a checklist', () => {
+    const toggle = (editor: Editor): boolean => editor.commands.toggleTaskList()
+    const numbered = '5) [ ] b\n6) [x] c'
+    expect(runAt(`a\n\n${numbered}\n`, 'a', toggle)).toBe(`- [ ] a\n\n${numbered}`)
+    expect(runAt(`- a\n\n${numbered}\n`, 'a', toggle)).toBe(`- [ ] a\n\n${numbered}`)
+    expect(runAt(`${numbered}\n\na\n`, 'a', toggle)).toBe(`${numbered}\n\n- [ ] a`)
+    expect(runAt('- a\n  1. [ ] b\n- c\n', 'a', toggle)).toBe('- [ ] a\n  1. [ ] b\n- [ ] c')
+  })
+
+  it('saves markers that are still text without escapes', () => {
+    const typeMarker = (editor: Editor): boolean => {
+      const { from } = editor.state.selection
+      editor.view.dispatch(editor.state.tr.insertText('[ ] ', from - 2))
+      return true
+    }
+    expect(runAt('1. zz\n', 'zz', typeMarker)).toBe('1. [ ] zz')
+    expect(runAt('- a\n  1. zz\n', 'zz', typeMarker)).toBe('- a\n  1. [ ] zz')
+    expect(runAt('> 1. b\n>    1. zz\n', 'zz', typeMarker)).toBe('> 1. b\n>    1. [ ] zz')
+
+    const deleteItem = (editor: Editor): boolean => editor.commands.deleteNode('listItem')
+    expect(runAt('1. [ ] a\n2. [X] b\n3. plain\n', 'plain', deleteItem)).toBe('1. [ ] a\n2. [X] b')
   })
 })

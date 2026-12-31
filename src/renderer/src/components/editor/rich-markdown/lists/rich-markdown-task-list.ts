@@ -102,10 +102,11 @@ export const RichMarkdownTaskList = TaskList.extend({
   // these attributes carry its numbering to the DOM and back to Markdown.
   addAttributes() {
     return {
-      ordered: {
-        default: false,
+      // Named `type` because Tiptap joins adjacent lists only when that attribute matches.
+      type: {
+        default: null,
         rendered: false,
-        parseHTML: (element) => element.tagName === 'OL'
+        parseHTML: (element) => (element.tagName === 'OL' ? 'ordered' : null)
       },
       start: {
         default: 1,
@@ -148,25 +149,15 @@ export const RichMarkdownTaskList = TaskList.extend({
     ]
   },
   parseMarkdown(token, helpers) {
-    const { ordered, start, delimiter } = readOrderedTaskListAttrs(token)
     return helpers.createNode(
       'taskList',
-      ordered ? { ordered, start, delimiter } : {},
+      token.numbering ?? {},
       helpers.parseChildren(token.items ?? [])
     )
   },
   addCommands() {
     return {
       ...this.parent?.(),
-      toggleTaskList:
-        () =>
-        ({ commands, tr }) => {
-          // The stock toggle joins the list below into the new one, which would drop its numbers.
-          const range = tr.selection.$from.blockRange(tr.selection.$to)
-          const next = range?.parent.maybeChild(range.endIndex)
-          const numbering = next?.type.name === this.name ? next.attrs : {}
-          return commands.toggleList(this.name, this.options.itemTypeName, false, numbering)
-        },
       // Why: the stock toggles lift the item out of a checklist and drop its tick. Inside one,
       // "Ordered list" switches the numbering and "Bullet list" removes it; ticks stay.
       toggleOrderedList: () => (props) =>

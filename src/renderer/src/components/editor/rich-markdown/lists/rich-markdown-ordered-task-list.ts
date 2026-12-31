@@ -4,7 +4,7 @@ import {
   type MarkdownLexerConfiguration,
   type MarkdownToken
 } from '@tiptap/core'
-import type { Node as ProseMirrorNode } from '@tiptap/pm/model'
+import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 
 export type OrderedTaskListAttrs = {
   ordered: boolean
@@ -20,10 +20,10 @@ const LIST_NODE_NAMES = new Set(['bulletList', 'orderedList', 'taskList'])
 
 /** Numbering of a task list node, with defaults for a bullet checklist or missing attributes. */
 export function readOrderedTaskListAttrs(attrs: unknown): OrderedTaskListAttrs {
-  const source: { ordered?: unknown; start?: unknown; delimiter?: unknown } =
+  const source: { type?: unknown; start?: unknown; delimiter?: unknown } =
     typeof attrs === 'object' && attrs !== null ? attrs : {}
   return {
-    ordered: source.ordered === true,
+    ordered: source.type === 'ordered',
     start: typeof source.start === 'number' && Number.isFinite(source.start) ? source.start : 1,
     delimiter: source.delimiter === ')' ? ')' : '.'
   }
@@ -34,7 +34,7 @@ export function areJoinableLists(
   before: ProseMirrorNode | null,
   after: ProseMirrorNode | null
 ): boolean {
-  return before?.type === after?.type && before?.attrs.ordered === after?.attrs.ordered
+  return before?.type === after?.type && before?.attrs.type === after?.attrs.type
 }
 
 function orderedTaskItemToken(
@@ -95,10 +95,50 @@ export function orderedTaskListToken(
     type: 'taskList',
     raw: token.raw,
     items,
-    ordered: true,
-    start: typeof token.start === 'number' && Number.isFinite(token.start) ? token.start : 1,
-    delimiter
+    numbering: {
+      type: 'ordered',
+      start: typeof token.start === 'number' && Number.isFinite(token.start) ? token.start : 1,
+      delimiter
+    }
   }
+}
+
+/**
+ * A numbered list whose items all start with `[ ] ` as text reopens as a checklist. Read it as that
+ * text again wherever `shown` still has the plain list, so both can be compared.
+ */
+export function withNumberedTasksAsText(
+  reopened: ProseMirrorNode,
+  shown: ProseMirrorNode
+): ProseMirrorNode {
+  if (reopened.isTextblock || reopened.childCount !== shown.childCount) {
+    return reopened
+  }
+  const children = reopened.children.map((child, index) =>
+    withNumberedTasksAsText(child, shown.child(index))
+  )
+  if (
+    shown.type.name !== 'orderedList' ||
+    !readOrderedTaskListAttrs(reopened.attrs).ordered ||
+    reopened.attrs.start !== shown.attrs.start
+  ) {
+    return reopened.copy(Fragment.from(children))
+  }
+  const items = children.map((task, index) => {
+    const item = shown.child(index)
+    const shownText = item.firstChild?.textContent ?? ''
+    const marker = taskMarker.exec(shownText.trimStart())
+    const text = task.firstChild
+    if (!marker || !text || (marker[1] !== ' ') !== task.attrs.checked) {
+      return task
+    }
+    // As typed: a task keeps neither `[X]` nor extra spaces.
+    const typed = shownText.slice(0, shownText.indexOf('[') + marker[0].length)
+    const markerText = shown.type.schema.text(typed)
+    const paragraph = text.copy(Fragment.from([markerText, ...text.content.content]))
+    return item.type.create(item.attrs, task.content.replaceChild(0, paragraph))
+  })
+  return shown.type.create(shown.attrs, items)
 }
 
 /**
@@ -120,7 +160,11 @@ export function setTaskListNumbering(
     return false
   }
   if (dispatch) {
-    tr.setNodeMarkup(list.pos, undefined, { ...list.node.attrs, ordered: next, start: 1 })
+    tr.setNodeMarkup(list.pos, undefined, {
+      ...list.node.attrs,
+      type: next ? 'ordered' : null,
+      start: 1
+    })
   }
   return true
 }
