@@ -117,14 +117,18 @@ export class StructuredAgentSessionQueuedMessageDrain {
     }
   }
 
+  /** One that can't be read now goes on to the claim, which asks again and retries. */
+  private knownPaused(sessionId: string): boolean {
+    try {
+      return this.deps.chatPaused?.(sessionId) === true
+    } catch {
+      return false
+    }
+  }
+
   private async step(sessionId: string): Promise<void> {
     const session = this.deps.sessions.get(sessionId)
-    if (
-      this.disposed ||
-      !session ||
-      moving.has(session.journal) ||
-      this.deps.chatPaused?.(sessionId)
-    ) {
+    if (this.disposed || !session || moving.has(session.journal) || this.knownPaused(sessionId)) {
       return
     }
     // Without its kept agent the chat looks idle, and a card claimed now would start a second turn.

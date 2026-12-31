@@ -4,9 +4,12 @@ import type { AgentSessionConversationView } from '#shared/agent-session/lifecyc
 import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotController } from '../core/bot-controller'
-import { loadedBotGroupMemberBotId } from '../groups/bot-group-runtime-registry'
+import { botGroupRoomMembers } from '#shared/bots/groups/bot-group'
+import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import { retryBotGroupWrite } from '../groups/bot-group-write-retry'
+import { loadedBotGroupMemberBotId, loadedBotGroups } from '../groups/bot-group-runtime-registry'
 import type { RuntimeKey } from '../../runtime/construction/runtime-key'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
@@ -28,6 +31,10 @@ export function pausedBotOfChat(
   founding?: AgentSessionConversationView
 ): Bot | null {
   const { records } = runtime.parts.bots
+  // Nobody paused: a busy room store must not hold up anyone's chat.
+  if (!records.list().some((bot) => bot.paused)) {
+    return null
+  }
   const seatBotId = loadedBotGroupMemberBotId(runtime, sessionId)
   if (seatBotId) {
     return records.list().find((bot) => bot.id === seatBotId && bot.paused) ?? null
@@ -47,36 +54,49 @@ export function pausedBotOfChat(
     : null
 }
 
+/** A room store that can't be read now is asked again by the queue, as its own room check is. */
+export function chatPaused(...args: Parameters<typeof pausedBotOfChat>): boolean {
+  try {
+    return pausedBotOfChat(...args) !== null
+  } catch (error) {
+    throw new QueuedMessageAdmissionUnavailableError(error)
+  }
+}
+
 /** On resume a bot's chats and seats take the mail they held as after any busy period: each gets its
  *  idle edge's redrive, and its queue looks again at the cards it walked past. */
-export function releaseHeldBotMail(
-  runtime: BotMailRuntime & {
-    parts: { mail: { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> } }
-  },
-  bot: Pick<Bot, 'id'>
-): void {
+export function releaseHeldBotMail(runtime: OrcaRuntimeService, bot: Pick<Bot, 'id'>): void {
   const store = readAgentSessionRecordStore()
   if (!store) {
     return
   }
   const bots = runtime.parts.bots.records.list()
   const db = runtime.parts.orchestration.getOrchestrationDb()
-  const resume = async (record: AgentSessionConversationView) => {
-    const { sessionId } = record
-    const seat = loadedBotGroupMemberBotId(runtime, sessionId) === bot.id
-    if (
-      seat ||
-      (botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
-        isBotOwnChat(record, db, store))
-    ) {
-      runtime.parts.mail.structuredSessionMail.redrive(sessionId)
-      const host = getStructuredAgentSessionHost()
-      host?.queued.refresh(sessionId)
-      // A seat not open yet runs its waiting posts once opened.
-      await (seat && host?.conversation(sessionId))
-    }
+  const host = getStructuredAgentSessionHost()
+  const resume = (sessionId: string) => {
+    runtime.parts.mail.structuredSessionMail.redrive(sessionId)
+    host?.queued.refresh(sessionId)
   }
   for (const record of store.listRecords()) {
-    resume(record).catch((error) => console.warn('[bots] could not resume a chat', error))
+    if (
+      botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
+      isBotOwnChat(record, db, store)
+    ) {
+      resume(record.sessionId)
+    }
+  }
+  const failed = (error: unknown) => console.warn('[bots] could not resume a group seat', error)
+  const groups = loadedBotGroups(runtime)
+  const resumeSeats = () => {
+    for (const { botId, sessionId } of groups!.store.list().flatMap(botGroupRoomMembers).flat()) {
+      if (botId === bot.id && store.getRecord(sessionId)) {
+        resume(sessionId)
+        // A seat not open yet runs its waiting posts once opened.
+        host?.conversation(sessionId).catch(failed)
+      }
+    }
+  }
+  if (groups) {
+    retryBotGroupWrite(groups, resumeSeats).catch(failed)
   }
 }

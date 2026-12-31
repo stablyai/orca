@@ -27,10 +27,10 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { SqlAgentSessionJournal } from '../../native-chat/agent-session-journal/store/journal-sql-store'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
-import { room, setup } from '../groups/bot-group-recovery.test-fixture'
+import { busy, room, setup } from '../groups/bot-group-recovery.test-fixture'
 import { botMailOwner } from '../groups/bot-group-runtime'
 import { stopPausedBot } from './bot-pause-stop'
-import { pausedBotOfChat, releaseHeldBotMail } from './bot-paused-mail'
+import { chatPaused, releaseHeldBotMail } from './bot-paused-mail'
 
 const CHAT = '00000000-0000-4000-8000-0000000000a1'
 let dispose: (() => Promise<void>) | undefined
@@ -60,7 +60,7 @@ async function pausableChat() {
       workspaceId: folderWorkspaceKey('pip-home'),
       workspaceKind: 'folder'
     },
-    hostDeps: { chatPaused: (id, founding) => pausedBotOfChat(runtime, id, founding) !== null }
+    hostDeps: { chatPaused: (id, founding) => chatPaused(runtime, id, founding) }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -135,11 +135,12 @@ it('never ends a message sent right after Resume, however late the Stop is', asy
 
 async function pausableSeat() {
   const bot = makeTestBot({ id: 'scout' })
+  const other = makeTestBot({ id: 'other' })
   const group = room()
   const seat = group.members[0].sessionId
   const redrive = vi.fn()
   const { groups, store } = setup({
-    bots: { records: { enabled: () => true, list: () => [bot] } },
+    bots: { records: { enabled: () => true, list: () => [bot, other] } },
     parts: { mail: { structuredSessionMail: { redrive } } }
   })
   store.put(group)
@@ -147,7 +148,7 @@ async function pausableSeat() {
   const rig = await createQueuedMessageTestRig({
     sessionId: seat,
     restartable: true,
-    hostDeps: { chatPaused: (id) => pausedBotOfChat(runtime, id) !== null }
+    hostDeps: { chatPaused: (id) => chatPaused(runtime, id), assertQueuedMessageAllowed: () => {} }
   })
   setStructuredAgentSessionHost(rig.host)
   dispose = async () => {
@@ -155,11 +156,11 @@ async function pausableSeat() {
     await rig.dispose()
   }
   const working = await rig.workingSend()
-  return { bot, seat, redrive, runtime, rig, working }
+  return { bot, other, store, seat, redrive, runtime, rig, working }
 }
 
 it("holds a group seat's posts and worker reports until Resume", async () => {
-  const { bot, seat, redrive, runtime, rig } = await pausableSeat()
+  const { bot, store, seat, redrive, runtime, rig } = await pausableSeat()
   const post = rig.send('and the ferns?', 'queue-if-active')
   await post.result
   const mail = botMailOwner(runtime)
@@ -172,10 +173,43 @@ it("holds a group seat's posts and worker reports until Resume", async () => {
   expect(await rig.drafts()).toEqual([{ messageId: post.id, state: 'waiting' }])
 
   bot.paused = false
+  vi.spyOn(store, 'list').mockImplementationOnce(busy)
   releaseHeldBotMail(runtime, bot)
   expect(mail.mailHeld(seat, 'run:release')).toBe(false)
-  expect(redrive).toHaveBeenCalledWith(seat)
+  await eventually(() => expect(redrive).toHaveBeenCalledWith(seat))
   await eventually(async () => expect(await rig.handoff(post.id)).toBeDefined())
+})
+
+it.each([
+  { paused: 'no bot', busyReads: Infinity },
+  { paused: 'another bot', busyReads: 3 }
+])('runs a waiting group post through busy room reads with $paused paused', async (reads) => {
+  const { other, store, rig, working } = await pausableSeat()
+  const post = rig.send('and the ferns?', 'queue-if-active')
+  await post.result
+  other.paused = reads.paused === 'another bot'
+  const lookup = store.memberOf.bind(store)
+  let left = reads.busyReads
+  vi.spyOn(store, 'memberOf').mockImplementation((id) => (left-- > 0 ? busy() : lookup(id)))
+  await rig.settleRejected(working, 'no')
+  await eventually(async () => expect(await rig.handoff(post.id)).toBeDefined())
+})
+
+it('stops a message whose chat is only waking up when the bot is paused', async () => {
+  const { bot, runtime, rig } = await pausableChat()
+  await rig.workingSend()
+  await rig.stop()
+  await eventually(() => expect(rig.host.loadedSessionIds()).toEqual([]))
+  rig.dispatch.mockClear()
+  const fence = rig.store.getRecord(CHAT)!.lease.runtimeFence
+  const { id, result } = rig.send('water the plants', undefined, { fence })
+  await result
+  expect(rig.host.loadedSessionIds()).toEqual([])
+  bot.paused = true
+  await stopPausedBot(runtime, bot)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(CHAT)
+  expect(rig.dispatch).not.toHaveBeenCalled()
+  expect((await rig.submission(id))?.dispatchState).toBe('rejected')
 })
 
 it('leaves the usage-limit hold of a chat at rest, and its continue, as they were', async () => {

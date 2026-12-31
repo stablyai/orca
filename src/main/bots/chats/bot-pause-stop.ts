@@ -14,10 +14,15 @@ export async function stopPausedBot(
   bot: Pick<Bot, 'id'>
 ): Promise<void> {
   const host = getStructuredAgentSessionHost()
-  const open = host ? [...new Set([...host.loadedSessionIds(), ...host.startingSessionIds()])] : []
-  const stops = open.map(async (sessionId) => {
+  if (!host) {
+    return
+  }
+  // Every open chat, as one just waking up has no agent yet; a Stop leaves a chat at rest alone.
+  const chats = host.deps.store.listRecords().map(({ sessionId }) => sessionId)
+  const open = new Set([...chats.filter(host.hasSession), ...host.startingSessionIds()])
+  const stops = [...open].map(async (sessionId) => {
     if (pausedBotOfChat(runtime, sessionId)?.id === bot.id) {
-      await stopChat(host!, sessionId)
+      await stopChat(host, sessionId)
     }
   })
   for (const stop of await Promise.allSettled(stops)) {
