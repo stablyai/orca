@@ -82,33 +82,20 @@ export function recordMobileNativeChatSkillPick(
 export function restoreMobileNativeChatPickedSkills(
   target: string | MobileNativeChatDraftDestination,
   skills: readonly AgentJournalSkillRef[],
-  /** The skill that led the send: its text must not come back as a mode command of the same name. */
-  led?: { skillOrigin: string | null | undefined; text: string; before: string }
+  question: MobileNativeChatDraftQuestion = null
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   const draftKey = destination.scope
-  const draft = destination.active ? readMobileNativeChatDraft(draftKey, null) : undefined
-  if (!draft) {
+  if (
+    !destination.active ||
+    !readMobileNativeChatDraft(draftKey, question) ||
+    skills.length === 0
+  ) {
     return
   }
-  const skillOrigin = led?.skillOrigin
-  // Newer words kept in the box, even the same ones, may be a mode command.
-  const leads =
-    skillOrigin &&
-    draft.text.trimEnd() === led.text.trimEnd() &&
-    led.before.trimEnd() !== led.text.trimEnd()
-  if (leads) {
-    writeMobileNativeChatDraft(draftKey, { ...draft, skillOrigin }, null)
-  }
-  if (skills.length === 0) {
-    if (leads) {
-      saveMobileNativeChatDraft(draftKey, 'deferred')
-    }
-    return
-  }
-  const own = readMobileNativeChatDraftSkills(draftKey, null)
+  const own = readMobileNativeChatDraftSkills(draftKey, question)
   const paths = new Set(own.map((skill) => skill.path))
-  writeMobileNativeChatDraftSkills(draftKey, null, [
+  writeMobileNativeChatDraftSkills(draftKey, question, [
     ...own,
     ...skills.filter((skill) => !paths.has(skill.path))
   ])
@@ -194,6 +181,41 @@ export function setMobileNativeChatDraftText(
   }
 }
 
+export type MobileNativeChatReturnedSend = {
+  /** The skill picked to lead the text; null when it was typed. */
+  skillOrigin: string | null | undefined
+  /** The skill files it named; a terminal chat sends none. */
+  skills?: readonly AgentJournalSkillRef[]
+  preserveConversationCommands?: boolean
+}
+
+/** Gives an unsent message back to the box, after any newer words there. */
+export function returnMobileNativeChatDraftText(
+  destination: MobileNativeChatDraftDestination,
+  text: string,
+  { skillOrigin, skills, ...options }: MobileNativeChatReturnedSend,
+  question: MobileNativeChatDraftQuestion = null
+): void {
+  if (!destination.active) {
+    return
+  }
+  const current = readMobileNativeChatDraft(destination.scope, question) ?? {
+    text: '',
+    editGeneration: 0
+  }
+  const next = appendReturnedDraftText(current.text, text, options)
+  // The box may still hold another send's picks; newer words keep their own.
+  if (next === text && next !== current.text) {
+    const led = { ...current, skillOrigin: skillOrigin ?? undefined }
+    writeMobileNativeChatDraft(destination.scope, led, question)
+    if (skills) {
+      writeMobileNativeChatDraftSkills(destination.scope, question, [])
+    }
+  }
+  setMobileNativeChatDraftText(destination, next, 'set', question)
+  restoreMobileNativeChatPickedSkills(destination, skills ?? [], question)
+}
+
 /** Drops an attached image and its `[Image #N]`; the later ones count down. */
 export function takeMobileNativeChatDraftImage(draftKey: string, id: string): void {
   const from = readMobileNativeChatDraftInputs(draftKey).images.map((image) => image.id)
@@ -215,11 +237,6 @@ export function editMobileNativeChatDraft(
 
 export function readMobileNativeChatDraftText(draftKey: string): string {
   return readMobileNativeChatDraft(draftKey)?.text ?? ''
-}
-
-/** The chat's own message, whatever question the box is answering. */
-export function readMobileNativeChatMessageText(draftKey: string): string {
-  return readMobileNativeChatDraft(draftKey, null)?.text ?? ''
 }
 
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
@@ -276,14 +293,10 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     restoredFiles(files),
     text
   )
-  const before = readMobileNativeChatMessageText(destination.scope)
-  setMobileNativeChatDraftText(destination, (current) =>
-    appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
-  )
-  restoreMobileNativeChatPickedSkills(destination, skills, {
+  returnMobileNativeChatDraftText(destination, returnedText, {
     skillOrigin: send.skillOrigin,
-    text: returnedText,
-    before
+    skills,
+    preserveConversationCommands: command
   })
   settleMobileNativeChatInFlightSend(id)
   return true

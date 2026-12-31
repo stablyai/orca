@@ -14,7 +14,10 @@ import type { CatalogCommandDelivery } from '../../../../../../src/shared/agent-
 import { isSlashCommandDraft } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
 import { healMobileNativeChatStaleInput } from '../../composer/delivery/mobile-native-chat-stale-input'
 import { classifyMobileNativeChatSend } from '../../composer/delivery/mobile-native-chat-send-classification'
-import { readMobileNativeChatSkillOrigin } from '../../composer/drafts/mobile-native-chat-draft-store'
+import {
+  readMobileNativeChatSkillOrigin,
+  type MobileNativeChatReturnedSend
+} from '../../composer/drafts/mobile-native-chat-draft-store'
 import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
 import {
   beginMobileNativeChatInFlightSend,
@@ -63,7 +66,7 @@ export function useMobileNativeChatMessageSend(args: {
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
-    options?: { preserveConversationCommands?: boolean }
+    returned: MobileNativeChatReturnedSend
   ) => void
   showSend: (
     id: string,
@@ -162,7 +165,7 @@ export function useMobileNativeChatMessageSend(args: {
           withdrawSend(shownId)
         }
         if (syncComposer) {
-          owner.giveBack(origin, draftText)
+          owner.giveBack(origin, draftText, { skillOrigin })
         }
         settleMobileNativeChatInFlightSend(inFlightId)
         onSendError(sendCopy.messageNotSentText())
@@ -248,13 +251,16 @@ export function useMobileNativeChatMessageSend(args: {
               if (shownId) {
                 withdrawSend(shownId)
               }
-              owner.giveBack(origin, draftText)
+              owner.giveBack(origin, draftText, { skillOrigin })
               onSendError(sendCopy.unconfirmedSendRestoredMessage())
             },
             inFlightId
           )
         } else {
-          owner.giveBack(origin, draftText, { preserveConversationCommands: true })
+          owner.giveBack(origin, draftText, {
+            skillOrigin,
+            preserveConversationCommands: true
+          })
           settleMobileNativeChatInFlightSend(inFlightId)
           onSendError(sendCopy.unconfirmedSendMessage())
         }

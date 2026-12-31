@@ -15,8 +15,7 @@ import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-
 import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
-  readMobileNativeChatMessageText,
-  restoreMobileNativeChatPickedSkills
+  type MobileNativeChatReturnedSend
 } from '../drafts/mobile-native-chat-draft-store'
 import {
   beginMobileNativeChatInFlightSend,
@@ -44,7 +43,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
   restoreRejectedDraft: (
     origin: MobileNativeChatSendOrigin,
     text: string,
-    options?: { preserveConversationCommands?: boolean }
+    returned: MobileNativeChatReturnedSend
   ) => void
   holdUnconfirmed: MobileStructuredSends['holdUnconfirmed']
   onSendError: (message: string) => void
@@ -126,17 +125,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               }
             })
             const handBack = () => {
-              if (queued) {
-                return
+              if (!queued) {
+                restoreRejectedDraft(origin, returnedText(), { skillOrigin, skills })
               }
-              const back = returnedText()
-              const before = readMobileNativeChatMessageText(origin.draftDestination.scope)
-              restoreRejectedDraft(origin, back)
-              restoreMobileNativeChatPickedSkills(origin.draftDestination, skills, {
-                skillOrigin,
-                text: back,
-                before
-              })
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // A journal echo can settle the send while the confirmation read is out.
@@ -156,7 +147,11 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 intent?.onHandBack?.()
               } else {
-                restoreRejectedDraft(origin, returnedText(), { preserveConversationCommands: true })
+                restoreRejectedDraft(origin, returnedText(), {
+                  skillOrigin,
+                  skills,
+                  preserveConversationCommands: true
+                })
               }
               settleMobileNativeChatInFlightSend(inFlightId)
               return outcome
