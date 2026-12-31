@@ -35,7 +35,7 @@ export function useIssueSourceActions(
   >
 ) {
   const { isProjectGroupTarget } = groups.runtimeTargetSelection
-  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName, setNote } =
+  const { linkedWorkItem, name, setLinkedTaskSourceContext, setLinkedWorkItem, setName } =
     groups.sourceContextState
   const {
     baseBranch,
@@ -54,7 +54,7 @@ export function useIssueSourceActions(
     setReuseSelectedBranch,
     setStartFromResetHint
   } = groups.workspaceIdentityState
-  const { branchAutoNameRef, lastAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+  const { branchAutoNameRef, clearAutoFilledText, lastAutoNameRef, smartSourceSelectionRef } =
     groups.asyncComposerState
 
   const handleSmartLinearIssueSelect = useCallback(
@@ -225,21 +225,11 @@ export function useIssueSourceActions(
     setForkPushWarning(null)
     branchAutoNameRef.current = ''
     setStartFromResetHint(null)
-    if (name === lastAutoNameRef.current) {
-      setName('')
-      lastAutoNameRef.current = ''
-    }
-    if (noteRef.current === lastAutoNoteRef.current) {
-      setNote('')
-      lastAutoNoteRef.current = ''
-    }
+    clearAutoFilledText()
   }, [
-    name,
     baseBranchNamesWorkspace,
     branchAutoNameRef,
-    lastAutoNameRef,
-    lastAutoNoteRef,
-    noteRef,
+    clearAutoFilledText,
     setBaseBranch,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
@@ -251,8 +241,6 @@ export function useIssueSourceActions(
     setLinkedPR,
     setLinkedTaskSourceContext,
     setLinkedWorkItem,
-    setName,
-    setNote,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
