@@ -102,6 +102,15 @@ describe('rich markdown soft breaks', () => {
     })
   })
 
+  it('keeps the soft breaks of two list items that Delete joins', async () => {
+    await withEditor('- one\n  two\n- three\n  four\n', (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'two'))
+      expect(editor.commands.joinItemForward()).toBe(true)
+      expect(editor.state.doc.firstChild?.childCount).toBe(1)
+      expect(editor.state.doc.textContent).toBe('one\ntwothree\nfour')
+    })
+  })
+
   it('restores the break the browser rewrote and keeps the caret after the typed letter', async () => {
     await withEditor('alpha one\nbeta two\ngamma three\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'alpha one\n'))
@@ -132,6 +141,30 @@ describe('rich markdown soft breaks', () => {
         ],
         caret: 6
       })
+    })
+  })
+
+  it.each([
+    ['a hard break', 'one  \ntwo\n', { type: 'hardBreak' }],
+    [
+      'an HTML line break',
+      'one<br>two\n',
+      { type: 'rawMarkdownHtmlInline', attrs: { value: '<br>' } }
+    ]
+  ])('keeps the space that Chromium shows before %s', async (_name, source, lineBreak) => {
+    await withEditor(source, (editor) => {
+      editor.commands.setTextSelection(positionAfter(editor, 'one'))
+      const text = editor.view.dom.querySelector('p')?.firstChild
+      if (!text) {
+        throw new Error('expected the paragraph text node')
+      }
+      // A plain space would not show there, and the next key would drop it.
+      text.nodeValue = 'one\u00a0'
+      expect(readBack(editor, { node: text, offset: 4 }).content).toEqual([
+        { type: 'text', text: 'one\u00a0' },
+        lineBreak,
+        { type: 'text', text: 'two' }
+      ])
     })
   })
 

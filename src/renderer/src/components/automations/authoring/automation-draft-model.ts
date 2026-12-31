@@ -1,12 +1,13 @@
-import { buildAutomationRrule } from '../../../../../shared/automations/scheduling/automation-schedule-occurrences'
-import { automationLaunchInputs } from '../../../../../shared/automations/launch/automation-launch-choices'
+import { buildAutomationRrule } from '#shared/automations/scheduling/automation-schedule-occurrences'
+import { automationLaunchInputs } from '#shared/automations/launch/automation-launch-choices'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
-import type { AutomationPrecheck } from '../../../../../shared/automations/automation-definition'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Automation, AutomationPrecheck } from '#shared/automations/automation-definition'
+import type { Worktree } from '#shared/worktree/types'
 import {
   hasExtraAgentArgs,
   parseExtraAgentArgs
-} from '../../../../../shared/agent-launch/startup/automation-extra-agent-args'
+} from '#shared/agent-launch/startup/automation-extra-agent-args'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { extraAgentArgsErrorText } from './automation-extra-agent-args-error-copy'
 
@@ -28,10 +29,20 @@ export function parseDraftTime(time: string): { hour: number; minute: number } {
   }
 }
 
-export function buildDraftPrecheck(draft: AutomationDraft): AutomationPrecheck | null {
-  const command = draft.precheckCommand.trim()
+/** With the reread automation, an unedited part keeps its saved value so another client's change survives. */
+export function buildDraftPrecheck(
+  draft: AutomationDraft,
+  draftAtOpen: AutomationDraft | null = null,
+  current: Pick<Automation, 'precheck'> | null = null
+): AutomationPrecheck | null {
+  const saved = current?.precheck ?? null
+  const { edited } = current ? draftEdits(draft, draftAtOpen) : { edited: () => true }
+  const command = edited('precheckCommand') ? draft.precheckCommand.trim() : saved?.command
   if (!command) {
     return null
+  }
+  if (saved && !edited('precheckTimeoutSeconds')) {
+    return { command, timeoutSeconds: saved.timeoutSeconds }
   }
   const rawTimeout = Number(draft.precheckTimeoutSeconds)
   return {
@@ -81,7 +92,11 @@ export function getAgentLabel(agentId: string): string {
 export function getDraftExtraAgentArgsError(
   draft: Pick<AutomationDraft, 'agentId' | 'extraAgentArgs' | 'surface'>
 ): string | null {
-  if (draft.surface === 'chat' || !hasExtraAgentArgs(draft.extraAgentArgs)) {
+  if (
+    draft.surface === 'chat' ||
+    !isTuiAgent(draft.agentId) ||
+    !hasExtraAgentArgs(draft.extraAgentArgs)
+  ) {
     return null
   }
   const parsed = parseExtraAgentArgs({
@@ -104,11 +119,14 @@ export function draftExtraAgentArgsNeedFreshSession(
     | 'agentArgs'
   >
 ): boolean | undefined {
+  if (!isTuiAgent(draft.agentId)) {
+    return false
+  }
   const views = automationLaunchInputs(draft.agentId, draft)
   const choices = draft.surface === 'chat' ? views.chatSessionOptions : views.sessionOptions
   const consumed =
     Object.keys(choices ?? {}).length > 0 ||
     (draft.surface !== 'chat' &&
-      (draft.agentArgs !== undefined || hasExtraAgentArgs(draft.extraAgentArgs)))
+      (Boolean(draft.agentArgs) || hasExtraAgentArgs(draft.extraAgentArgs)))
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }

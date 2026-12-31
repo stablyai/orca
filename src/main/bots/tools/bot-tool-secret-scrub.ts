@@ -14,7 +14,7 @@ const carriesValues = (entry: unknown): boolean =>
   Object.keys(entry.headers).length > 0
 
 /** Removes the bot's mirrored servers that hold header values; throws when Claude can't remove one. */
-export async function scrubClaudeToolMirror(cli: BotToolsCli): Promise<void> {
+async function scrubClaudeToolMirror(cli: BotToolsCli): Promise<void> {
   if (cli.agent !== 'claude' || !existsSync(cli.signInFolder)) {
     return
   }

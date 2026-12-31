@@ -1,4 +1,5 @@
 import type { TeamUpdateRestart } from '#shared/updater/update-status-types'
+import { chatMoveInstallHeld } from './chat-move-install-hold'
 import {
   sameTeamUpdateRestartScope,
   TeamUpdateRestartRecordStore,
@@ -23,7 +24,8 @@ type VerifiedUpdate = {
 type RestartPorts = {
   scope: () => TeamUpdateRestartScope | undefined
   deadlineHours: (version: string) => number | undefined
-  hasWorkingAgents: () => boolean
+  hasWorkingAgents: () => boolean | Promise<boolean>
+  isBackendMovingChat?: () => Promise<boolean> | undefined
   publish: (version: string, state: TeamUpdateRestart) => void
   install: (isCurrent: () => boolean) => void
 }
@@ -94,12 +96,25 @@ export class TeamUpdateRestartController {
 
   async recordAttempt(version: string, automatic: boolean): Promise<boolean> {
     const update = this.current
-    if (!update || update.record.version !== version || this.deadline(update) === undefined) {
+    const backendMove = this.ports.isBackendMovingChat?.()
+    const backendMoving = backendMove && (await backendMove)
+    // A plan that replaced this one meanwhile must not be charged for the attempt.
+    if (
+      !update ||
+      update !== this.current ||
+      update.record.version !== version ||
+      this.deadline(update) === undefined
+    ) {
       return !automatic
     }
     const key = this.attemptKey(update)
     if (automatic && (update.record.installAttempts >= MAX_ATTEMPTS || this.attempted.has(key))) {
       return false
+    }
+    if (backendMoving || (automatic && chatMoveInstallHeld())) {
+      await this.refresh(update, true)
+      // The installer refuses a manual restart itself, which also releases the window.
+      return !automatic
     }
     this.attempted.add(key)
     clearTimeout(this.timer)
@@ -150,7 +165,7 @@ export class TeamUpdateRestartController {
     this.timer.unref?.()
   }
 
-  private async refresh(update: VerifiedUpdate): Promise<void> {
+  private async refresh(update: VerifiedUpdate, knownMove = false): Promise<void> {
     const deadlineAt = this.deadline(update)
     if (deadlineAt === undefined) {
       return
@@ -188,10 +203,32 @@ export class TeamUpdateRestartController {
       return
     }
     const agentCutoff = deadlineAt + AGENT_DEFERRAL_MS
-    if (now < agentCutoff && this.ports.hasWorkingAgents()) {
+    const stale = (): boolean =>
+      this.deadline(update) !== deadlineAt || this.attempted.has(this.attemptKey(update))
+    let moving = knownMove || chatMoveInstallHeld()
+    const backendMove = moving ? undefined : this.ports.isBackendMovingChat?.()
+    if (backendMove) {
+      moving = await backendMove
+      if (stale()) {
+        return
+      }
+    }
+    if (moving) {
       publish('waiting-for-agents')
-      this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, agentCutoff))
+      this.wakeAt(update, now + AGENT_RECHECK_MS)
       return
+    }
+    if (now < agentCutoff) {
+      const agents = this.ports.hasWorkingAgents()
+      const working = typeof agents === 'boolean' ? agents : await agents
+      if (stale()) {
+        return
+      }
+      if (working) {
+        publish('waiting-for-agents')
+        this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, agentCutoff))
+        return
+      }
     }
     this.ports.install(() => this.isCurrent(update))
   }

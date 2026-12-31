@@ -1,18 +1,21 @@
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
-import type { AgentChildWorkRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import type { AgentChildWorkReconcileOutcome } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence-admission'
-import type { AgentChildWorkView } from '../../../../shared/agent-status/child-work/agent-status-child-work-view'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkRecord } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { AgentChildWorkReconcileOutcome } from '#shared/agent-status/child-work/agent-status-child-work-evidence-admission'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import {
   parseAgentStatusSubject,
   serializeAgentStatusSubject,
   type AgentStatusStructuredSessionSubject
-} from '../../../../shared/agent-status/contracts/agent-status-subject'
-import { StructuredAgentSessionOpenChildWork } from './structured-agent-session-open-child-work'
+} from '#shared/agent-status/contracts/agent-status-subject'
+import {
+  StructuredAgentSessionOpenChildWork,
+  type ChildWorkFilter
+} from './structured-agent-session-open-child-work'
 import type { StructuredAgentSessionChildWorkProducer } from './structured-agent-session-subagent-rows'
 import type {
   StatusFeedSession,
@@ -276,7 +279,7 @@ export class StructuredAgentSessionStatusOwnership {
     }
   }
 
-  childWorkOpen(sessionId: string, filter?: 'non-agent'): boolean {
+  childWorkOpen(sessionId: string, filter?: ChildWorkFilter): boolean {
     return this.open.hasOpen(sessionId, filter)
   }
 

@@ -12,12 +12,12 @@ const MAX_ACTIVE_TOKENIZERS = 16
 
 export const MINIMAL_THEME: Theme = { name: 'monaco', appearance: 'dark', style: {} }
 
-export type PierreRuntime = {
+type PierreRuntime = {
   LiveTokenizer: typeof LiveTokenizer
   tokenNames: readonly string[]
 }
 
-export type PierreLineTokenReader = (
+type PierreLineTokenReader = (
   tokenizer: LiveTokenizer,
   lineIndex: number,
   line: string,

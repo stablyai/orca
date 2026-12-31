@@ -1,5 +1,5 @@
 import DOMPurify from 'dompurify'
-import { createMermaidRendererStore } from '../../../../../shared/document-preview/mermaid-diagram'
+import { createMermaidRendererStore } from '#shared/document-preview/mermaid-diagram'
 
 // Labels are measured in system faces, so nothing waits on web fonts (document.fonts.ready can sit
 // pending for as long as any face in the window is loading).

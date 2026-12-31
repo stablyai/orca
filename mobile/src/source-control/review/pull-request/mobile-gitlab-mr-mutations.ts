@@ -1,10 +1,8 @@
 import * as z from 'zod'
-import type {
-  GitLabMRUpdate,
-  GitLabProjectRef
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { GitHubPRMergeMethod } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitLabMRUpdate, GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { GitHubPRMergeMethod } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../../i18n/mobile-i18n'
+import { lostWriteText } from '../../../query/offline-refusal'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
@@ -13,7 +11,10 @@ import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidat
 import { mobileRepoSelectorFromWorktreeId } from '../creation/mobile-hosted-review-service'
 import { prText } from '../github-operations/github-pr-entity-reply-schema'
 import type { GitHubPrMutationOutcome } from '../github-operations/github-pr-mutation-outcome'
-import { createdCommentSchema } from '../github-operations/github-pr-mutation-reply-schema'
+import {
+  createdCommentSchema,
+  mergeRefusalMessage
+} from '../github-operations/github-pr-mutation-reply-schema'
 
 const gitlabOkOrErrorSchema = z.union([
   z
@@ -21,7 +22,11 @@ const gitlabOkOrErrorSchema = z.union([
     .transform((r) => ({ ok: true as const, commentId: r.comment?.id })),
   z.looseObject({ ok: z.literal(false), error: prText('error') }).transform((r) => ({
     ok: false as const,
-    error: r.error ?? translate('sourceControl.reviewErrors.requestFailed', 'Request failed')
+    error:
+      mergeRefusalMessage(r) ??
+      r.error ??
+      translate('sourceControl.reviewErrors.requestFailed', 'Request failed'),
+    bodyNotSent: r.bodyNotSent === true
   }))
 ])
 
@@ -107,7 +112,10 @@ async function settleMutation(
   try {
     reply = await send()
   } catch (error) {
-    return { ok: false, error: error instanceof Error ? error.message : fallback }
+    return {
+      ok: false,
+      error: lostWriteText(error) ?? (error instanceof Error ? error.message : fallback)
+    }
   }
   try {
     return interpret(reply)

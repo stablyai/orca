@@ -1,10 +1,7 @@
 import { Pressable, Text, View } from 'react-native'
 import { FileText } from 'lucide-react-native'
-import {
-  botSentFileKinds,
-  type BotSentFiles
-} from '../../../../../../src/shared/bots/connectors/bot-sent-files'
-import { nativeChatFileType } from '../../../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { botSentFileKinds, type BotSentFiles } from '#shared/bots/connectors/bot-sent-files'
+import { nativeChatFileType } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

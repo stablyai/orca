@@ -20,8 +20,8 @@ import {
 } from '../merge-requests/mr-reviewers-and-approvals'
 import { retryJob } from '../pipelines/pipeline-job-mutations'
 import { getWorkItemDetails } from '../work-items/work-item-details'
-import { _resetKnownHostsCache, getGlabKnownHosts } from './gitlab-known-host-probe'
-import { getProjectRef } from './gitlab-project-ref-resolution'
+import { _resetKnownHostsCache, allHostsProbes, getGlabKnownHosts } from './gitlab-known-host-probe'
+import { getProjectRef, getProjectRefForRemote } from './gitlab-project-ref-resolution'
 
 vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
   glabExecFileAsync: vi.fn()
@@ -44,6 +44,7 @@ type GlabFixture = {
   expiredHosts?: string[]
   /** glab's default host when it is not gitlab.com; a plain `auth status` then prints only this one. */
   defaultHost?: string
+  envToken?: string
   /** Projects each API host serves, by path. */
   projects: Record<string, string[]>
   /** Host glab picks by itself for a call that names none. */
@@ -60,6 +61,7 @@ let calls: string[]
 
 beforeEach(async () => {
   _resetKnownHostsCache()
+  vi.mocked(glabExecFileAsync).mockClear()
   mockSshConfig({})
   calls = []
   repoPath = await mkdtemp(join(tmpdir(), 'gitlab-split-host-'))
@@ -87,6 +89,12 @@ function mockSshConfig(hostnames: Record<string, string | null>): void {
   })
 }
 
+function allHostsProbeCount(): number {
+  return vi
+    .mocked(glabExecFileAsync)
+    .mock.calls.filter(([args]) => args.join(' ') === 'auth status --all').length
+}
+
 function mockGlab(fixture: GlabFixture): void {
   vi.mocked(glabExecFileAsync).mockImplementation(async (args, options) => {
     const reply = (stdout: string) => ({ stdout, stderr: '' })
@@ -95,11 +103,14 @@ function mockGlab(fixture: GlabFixture): void {
     if (args.includes('--hostname') && /:\d+$/.test(args[args.indexOf('--hostname') + 1])) {
       throw new Error('Error parsing --hostname: invalid hostname')
     }
+    if (args[0] === 'config') {
+      return reply(args[2] === 'token' ? (fixture.envToken ?? '') : '')
+    }
     if (args[0] === 'auth') {
       if (args[3] && !hosts.includes(args[3])) {
         throw new Error(`${args[3]} has not been authenticated with glab`)
       }
-      const shownHost = args[3] ?? fixture.defaultHost
+      const shownHost = args[3] ?? (args.includes('--all') ? undefined : fixture.defaultHost)
       const shown = shownHost ? [shownHost] : hosts
       const isExpired = (host: string) => fixture.expiredHosts?.includes(host) ?? false
       const output = shown
@@ -202,6 +213,103 @@ it.each([
   expect(calls).toContain(`api projects/demo%2Fsample/issues/42/discussions @${apiHost}`)
 })
 
+it('lists issues and merge requests when glab defaults to another configured host', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: '' },
+    defaultHost: otherApiHost,
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+
+  const [issues, mergeRequests] = await Promise.all([
+    listIssues(repoPath),
+    listMergeRequests(repoPath)
+  ])
+  const details = await getWorkItemDetails(repoPath, 42, 'issue')
+
+  expect(issues.items.map(({ number }) => number)).toEqual([42])
+  expect(mergeRequests.items).toMatchObject([
+    { number: 43, projectRef: { host: apiHost, path: 'demo/sample' } }
+  ])
+  expect(details?.item).toMatchObject({ number: 42 })
+  expect(calls).toContain(`api projects/demo%2Fsample/issues @${apiHost}`)
+  expect(calls).toContain(`api projects/demo%2Fsample/merge_requests @${apiHost}`)
+  expect(calls).toContain(`api projects/demo%2Fsample/issues/42 @${apiHost}`)
+  expect(allHostsProbeCount()).toBe(1)
+})
+
+it('never offers an environment token to the hosts that glab omits', async () => {
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: '' },
+    defaultHost: otherApiHost,
+    envToken: 'default-host-token',
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+
+  expect((await listIssues(repoPath)).items).toEqual([])
+  expect(allHostsProbeCount()).toBe(0)
+  expect(calls).toEqual([])
+})
+
+it('keeps a matched project when an omitted login with the same SSH host is broken', async () => {
+  addRemote('origin', remote('demo/sample'))
+  addRemote('unmatched', 'git@forge.example.test:team/app.git')
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: sshHost },
+    defaultHost: apiHost,
+    expiredHosts: [otherApiHost],
+    unreachableHosts: [otherApiHost],
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const knownHosts = await getGlabKnownHosts()
+
+  expect(await getProjectRefForRemote(repoPath, 'unmatched', knownHosts)).toBeNull()
+  expect(allHostsProbeCount()).toBe(1)
+  expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
+})
+
+it('does not ask every glab login about an alias of another public forge', async () => {
+  addRemote('origin', 'git@github-work:acme/app.git')
+  mockSshConfig({ 'github-work': 'github.com' })
+  mockGlab({ sshHosts: { [apiHost]: sshHost }, projects: {} })
+
+  expect(await getProjectRef(repoPath, await getGlabKnownHosts())).toBeNull()
+  expect(allHostsProbeCount()).toBe(0)
+})
+
+it('does not wait again for every glab login after that check timed out', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  addRemote('origin', remote('demo/sample'))
+  mockGlab({
+    sshHosts: { [apiHost]: sshHost, [otherApiHost]: '' },
+    defaultHost: otherApiHost,
+    projects: { [apiHost]: ['demo/sample'] }
+  })
+  const answer = vi.mocked(glabExecFileAsync).getMockImplementation()!
+  const retry = Promise.withResolvers<void>()
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args, options) => {
+    if (args.includes('--all')) {
+      if (allHostsProbeCount() === 1) {
+        throw Object.assign(new Error('timed out'), { killed: true, signal: 'SIGTERM' })
+      }
+      await retry.promise
+    }
+    return answer(args, options)
+  })
+  const knownHosts = await getGlabKnownHosts()
+  expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
+
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getProjectRef(repoPath, knownHosts)).toBeNull()
+
+  retry.resolve()
+  await allHostsProbes.get('native')?.promise
+  vi.setSystemTime(Date.now() + 5 * 60_001)
+  expect(await getProjectRef(repoPath, knownHosts)).toEqual({ host: apiHost, path: 'demo/sample' })
+  expect(allHostsProbeCount()).toBe(2)
+})
+
 it('writes issues to the verified API host when every host shares the SSH host', async () => {
   addRemote('origin', remote('demo/sample'))
   mockGlab({
@@ -257,6 +365,62 @@ it('sends merge request review reads and writes to the verified API host', async
     `api projects/demo%2Fsample/merge_requests/43/approval_state @${apiHost}`,
     `api projects/demo%2Fsample/merge_requests/43/diffs @${apiHost}`
   ])
+})
+
+it.each(['standard', 'clamped', 'small', 'legacy'])(
+  'reads merge request files past the first page up to 300 on %s hosts',
+  async (host) => {
+    const changes = Array.from({ length: 301 }, (_, index) => ({ new_path: `file-${index + 1}` }))
+    vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+      const url = new URL(args.at(-1) ?? '', 'https://gitlab.example')
+      if (url.pathname.endsWith('/changes')) {
+        return { stdout: JSON.stringify({ changes, overflow: true }), stderr: '' }
+      }
+      if (host === 'legacy') {
+        throw new Error('HTTP 404')
+      }
+      const requestedSize = Number(url.searchParams.get('per_page'))
+      if (host === 'small' && requestedSize > 20) {
+        throw new Error('HTTP 400 invalid per_page')
+      }
+      const size = host === 'clamped' ? 20 : requestedSize
+      const page = Number(url.searchParams.get('page'))
+      const body = JSON.stringify(changes.slice((page - 1) * size, page * size))
+      const headers = host === 'clamped' ? `HTTP/2 200 OK\r\nX-Next-Page: ${page + 1}\r\n\r\n` : ''
+      return { stdout: headers + body, stderr: '' }
+    })
+
+    const files = await fetchMRFiles(repoPath, { host, path: 'team/app' }, 43)
+    expect(files).toHaveLength(300)
+    expect(files.at(-1)?.path).toBe('file-300')
+  }
+)
+
+it('keeps the merge request files already read when a later page fails', async () => {
+  const firstPage = Array.from({ length: 100 }, (_, index) => ({ new_path: `file-${index + 1}` }))
+  vi.mocked(glabExecFileAsync)
+    .mockResolvedValueOnce({ stdout: JSON.stringify(firstPage), stderr: '' })
+    .mockRejectedValue(new Error('HTTP 500'))
+
+  const files = await fetchMRFiles(repoPath, { host: 'paged.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(100)
+})
+
+it('keeps a large merge request inside the 8 MiB reply phones accept', async () => {
+  const diff = `@@ -1 +1 @@\n+${'x'.repeat(30_000)}`
+  const changes = Array.from({ length: 300 }, (_, index) => ({ new_path: `file-${index}`, diff }))
+  vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
+    const page = Number(
+      new URL(args.at(-1) ?? '', 'https://gitlab.example').searchParams.get('page')
+    )
+    return { stdout: JSON.stringify(changes.slice((page - 1) * 100, page * 100)), stderr: '' }
+  })
+
+  const files = await fetchMRFiles(repoPath, { host: 'large.example', path: 'team/app' }, 43)
+  expect(files).toHaveLength(300)
+  expect(files.slice(0, 100).every((file) => file.diff === diff)).toBe(true)
+  expect(files.at(-1)?.additions).toBe(1)
+  expect(Buffer.byteLength(JSON.stringify(files))).toBeLessThan(8 * 1024 * 1024)
 })
 
 it('leaves a host without an ssh_host to cwd inference, which knows its port', async () => {

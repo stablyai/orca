@@ -21,7 +21,7 @@ import {
 
 // Pinch zoom is transient CSS; release commits a real font preset so the grid reflows and native resizes the PTY.
 
-export function isIOSWebView() {
+function isIOSWebView() {
   if (/iP(ad|hone|od)/.test(navigator.userAgent)) {
     return true
   }

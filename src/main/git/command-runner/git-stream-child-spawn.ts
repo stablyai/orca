@@ -24,13 +24,13 @@ import {
   type WorkerThreadChildProcess
 } from '../../worker-thread-child-process/worker-thread-child-process'
 
-export type SpawnedGitStreamChild = {
+type SpawnedGitStreamChild = {
   child: ChildProcess | WorkerThreadChildProcess
   ownedGroupChild: ChildProcess | null
   ownedWorkerGroupChild: WorkerThreadChildProcess | null
 }
 
-export type GitStreamSpawnOptions = GitSpawnOptions & {
+type GitStreamSpawnOptions = GitSpawnOptions & {
   gitEnvRecipe?: GitEnvRecipe
 }
 

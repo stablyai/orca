@@ -1,8 +1,8 @@
 import { useContext, useState, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { Gauge } from 'lucide-react-native'
-import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
@@ -33,6 +33,8 @@ import {
   type MobileNativeChatUsageLimit
 } from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
+import { failToast } from '../../../../components/feedback/fail-toast'
+import { triggerError } from '../../../../platform/haptics/haptics'
 
 /** Which times the card names and acts on; only the current limit's card has `actions`. */
 function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
@@ -139,8 +141,9 @@ export function MobileNativeChatUsageLimitCard({
     void setAuto?.(on).then((ok) => {
       if (!ok) {
         if (toast) {
-          toast(failedText)
+          failToast(toast, failedText)
         } else {
+          triggerError()
           setFailed(true)
         }
       }

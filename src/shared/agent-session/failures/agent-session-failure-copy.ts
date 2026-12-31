@@ -42,6 +42,23 @@ export const AGENT_SESSION_FAILURE_COPY = {
   sendAgainToTryOnceMore: 'Send your message again to try once more.',
   couldNotStart: "{{agent}} couldn't start.",
   couldNotRestart: "{{agent}} couldn't restart.",
+  startProgramMissing: "A program it needs wasn't found on the computer running this chat.",
+  startProgramMissingStep:
+    'Check that {{agent}} starts in a terminal there, then send your message again.',
+  startNotAllowed:
+    "Orca wasn't allowed to run a program or use a folder on the computer running this chat.",
+  startNotAllowedStep: 'Check the permissions there, then send your message again.',
+  startStorageFull: 'Orca has no storage space left on the computer running this chat.',
+  startStorageFullStep: 'Free some up, then send your message again.',
+  startFolderNotPrivate: "The {{folder}} folder in Orca's data folder isn't private.",
+  startFolderNotPrivateStep:
+    'Let only the user who runs Orca own and open it, then send your message again.',
+  startNoAnswer: 'The computer running this chat took too long.',
+  startNoAnswerStep: 'Check whether it is overloaded, then send your message again.',
+  startNoAnswerHint: 'On Linux, its user service (systemd) may not be answering.',
+  startServiceRestarted: "Orca's background service restarted while this chat was starting.",
+  startServerLog:
+    "The server's log has more: logs/orcad.trace.ndjson in Orca's data folder on that computer.",
   mcpServerFailed: 'The {{server}} MCP server failed to connect. Reconnect it or remove it.',
   cliTooOld:
     'Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.',
@@ -96,7 +113,7 @@ export const AGENT_SESSION_FAILURE_COPY = {
   claudeAccountFolderMissing: CLAUDE_PROFILE_MISSING_MESSAGE,
   claudeAccountSetupFailed: CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   codexSystemHomeMissing:
-    'Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
+    'The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd "$HOME" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.',
   agentCommandNotRunnable:
     "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
   agentCommandFailed:
@@ -138,6 +155,11 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
   providerSafetyStopped:
     '{{agent}} stopped this response after a safety check. Review your request and send again.',
+  // Only a view says these: the host records the sentence above, which is true wherever it is passed on.
+  providerSafetyStoppedInChat:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.',
+  providerSafetyStoppedInGroup:
+    '{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.',
   providerResponseFailed:
     "{{agent}} couldn't finish this response. Open Details for more information.",
   providerResponseFailedQuoted: "{{agent}} couldn't finish this response: {{detail}}.",
@@ -258,6 +280,7 @@ export type AgentSessionFailureCopyValues = {
   loginCommand?: string
   slashCommand?: string
   detail?: string
+  folder?: string
   /** The WSL distro a WSL host runs in, as its host record names it. */
   distro?: string
   /** A usage limit's name, from the `usageLimitWindow*` pieces. */

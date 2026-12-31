@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { PRRefreshOutcome } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRRefreshOutcome } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import * as refresh from '../pull-requests/refresh/pr-refresh-coordinator'
 import { assemblePRRefreshFoundOutcome } from '../client/lookup/pr-refresh-outcome-assembly'
 import { PRRefreshQueue } from '../pull-requests/refresh/pr-refresh-queue'

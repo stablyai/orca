@@ -15,7 +15,7 @@ import type { AgentChildWorkView } from '../../agent-status/child-work/agent-sta
 import type { AgentSubagentSnapshot } from '../../agent-status/contracts/agent-status-subagent-snapshot'
 
 /** Keep the pre-view Codex background-task ID; journal links use the bare thread ID. */
-export function codexAgentBackgroundTaskId(threadId: string): string {
+function codexAgentBackgroundTaskId(threadId: string): string {
   return `codex-agent:${threadId}`
 }
 

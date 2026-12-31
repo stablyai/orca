@@ -1,4 +1,4 @@
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { UncommittedEntryRow } from './uncommitted-entry-row'
 

@@ -10,27 +10,26 @@ import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentDefaultContextMenu } from './agent-combobox-items'
 import { AgentLaunchSetupButton, type AgentPickerSetupIdentity } from './AgentLaunchSetupButton'
-import { applyAgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { chatUnavailableLabel, entrySetupLabel } from './launch-menu/agent-menu-row-presentation'
 import {
   agentMenuRowTooOld,
   agentPickerSurfaceReady,
   type NewTabAgentMenuRow
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   agentPickerDraft,
   type AgentPickerDraft,
   type AgentPickerEntry,
   type AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 import { useTranslate } from '@/i18n/use-translate'
 
 function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): NewTabAgentMenuRow {
-  return {
-    agent: entry.agent,
-    kind: surface === 'chat' ? 'chat' : 'cli',
-    executionHostId: entry.rows[0]?.executionHostId
-  }
+  const executionHostId = entry.rows[0]?.executionHostId
+  return surface === 'chat'
+    ? { agent: entry.agent, kind: 'chat', executionHostId }
+    : { agent: entry.agent, kind: 'cli', executionHostId }
 }
 
 export type AgentPickerMenuLaunch = (

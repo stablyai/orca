@@ -1,5 +1,5 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   createRuntimeGitLabApi,
   RuntimeCapabilityMissingError,
@@ -10,7 +10,6 @@ import { callRememberedRuntimeWrite } from '../rpc/calls/remembered-runtime-writ
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import {
   runtimeEnvironmentCapabilityProof,
-  runtimeEnvironmentSupportsCapability,
   type RuntimeCapabilityProof
 } from '../rpc/compatibility/runtime-capability-proof'
 import { captureRuntimeEnvironmentRequestRevision } from '../rpc/environment-revisions/runtime-environment-revision'
@@ -96,9 +95,7 @@ function runtimeGitLabApi(
           expectedEnvironmentRuntimeId: proof.runtimeId
         }
       )
-    },
-    supportsCapability: (capability) =>
-      runtimeEnvironmentSupportsCapability(environmentId, capability)
+    }
   })
 }
 
@@ -113,8 +110,7 @@ export function gitLabApiFor(
   } catch (error) {
     // Why: callers chain `.then`/`await`; an unknown owner must reject, not throw synchronously.
     return createRuntimeGitLabApi({
-      call: () => Promise.reject(error),
-      supportsCapability: () => Promise.resolve(false)
+      call: () => Promise.reject(error)
     })
   }
   return target.kind === 'environment'

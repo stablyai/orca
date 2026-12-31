@@ -39,10 +39,7 @@ export function upsertPromotedSettingsInContent(
   return result
 }
 
-export function upsertTopLevelSettingsInContent(
-  content: string,
-  updates: Map<string, string>
-): string {
+function upsertTopLevelSettingsInContent(content: string, updates: Map<string, string>): string {
   const { bom, text } = splitByteOrderMark(content)
   const lines = text.split('\n')
   let state = createTomlLineScanState()

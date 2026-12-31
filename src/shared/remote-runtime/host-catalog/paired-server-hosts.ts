@@ -19,7 +19,7 @@ import {
 import type { SshConnectionState } from '../ssh/ssh-types'
 import { getPairedDeviceIdsByEnvironment } from '../../workspace-view/workspace-creator-visibility'
 
-export type PairedServerHostInputs = {
+type PairedServerHostInputs = {
   environments: readonly {
     id: string
     name?: string | null
@@ -36,7 +36,7 @@ export type PairedServerHostInputs = {
 }
 
 /** A configured server's header facts: health and compatibility from the desktop's own status. */
-export type PairedServerHost = {
+type PairedServerHost = {
   hostId: `runtime:${string}`
   environmentId: string
   label: string

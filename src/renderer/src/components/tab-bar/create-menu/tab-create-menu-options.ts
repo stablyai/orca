@@ -1,10 +1,10 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { normalizeMatchQuery, scoreQueryTokens } from '../create-entry/query-token-match'
-import type { BuiltInWindowsTerminalShell } from '../../../../../shared/shell/launch/windows-terminal-shell'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
+import type { BuiltInWindowsTerminalShell } from '#shared/shell/launch/windows-terminal-shell'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 
-export type TabCreateMenuOptionKind =
+type TabCreateMenuOptionKind =
   | 'choose-simulator-device'
   | 'go-to-simulator'
   | 'new-browser'
@@ -16,7 +16,7 @@ export type TabCreateMenuOptionKind =
   | 'new-plugin-file'
 
 /** A plugin's new-file type, as the + menu offers it. */
-export type TabCreateMenuPluginNewFile = {
+type TabCreateMenuPluginNewFile = {
   key: string
   pluginKey: string
   pluginName: string
@@ -45,9 +45,9 @@ export type TabCreateMenuOptionsContext = {
   windowsShellEntries?: readonly { label: string; shell: BuiltInWindowsTerminalShell }[]
 }
 
-export const TAB_CREATE_MENU_QUERY_MAX_BYTES = 2 * 1024
+const TAB_CREATE_MENU_QUERY_MAX_BYTES = 2 * 1024
 
-export function isTabCreateMenuQueryTooLarge(
+function isTabCreateMenuQueryTooLarge(
   query: string,
   maxBytes = TAB_CREATE_MENU_QUERY_MAX_BYTES
 ): boolean {

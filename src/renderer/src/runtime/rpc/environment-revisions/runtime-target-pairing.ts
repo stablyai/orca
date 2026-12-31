@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentPairingId } from '../../hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentPairingChangedError } from './runtime-environment-pairing-refresh'
 import {
@@ -9,7 +9,7 @@ import {
 // The guard stays in the renderer, even if the target is serialized.
 export const runtimeRequestGuard = Symbol('runtimeRequestGuard')
 
-export type RuntimeRequestGuard = { revision: number | undefined; assertCurrent: () => void }
+type RuntimeRequestGuard = { revision: number | undefined; assertCurrent: () => void }
 
 /** Scoped to one operation so nested requests, including fallback and paged reads, share its guard. */
 export type RuntimeRpcTarget = RuntimeClientTarget & {

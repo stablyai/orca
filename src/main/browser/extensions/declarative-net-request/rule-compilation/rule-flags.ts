@@ -45,7 +45,7 @@ export function resourceTypeBit(type: DnrResourceType): number {
   return RESOURCE_TYPE_BITS[type]
 }
 
-export const REQUEST_METHOD = {
+const REQUEST_METHOD = {
   connect: 1,
   delete: 2,
   get: 4,

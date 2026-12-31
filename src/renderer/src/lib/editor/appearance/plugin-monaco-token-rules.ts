@@ -35,6 +35,7 @@ const MONACO_TOKEN_SCOPES: Record<string, string> = {
   constant: 'constant',
   keyword: 'keyword',
   'keyword.flow': 'keyword.control',
+  'keyword.constant': 'constant',
   'keyword.json': 'constant.language',
   operator: 'keyword.operator',
   delimiter: 'punctuation',
@@ -170,7 +171,7 @@ function rule(
 
 /** A rule per simple selector in `tokenColors`, for grammars that hand Monaco raw scopes, which
  *  Monaco's dotted-prefix rule match resolves exactly like TextMate's. */
-export function scopeTokenRules(
+function scopeTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null
 ): Monaco.editor.ITokenThemeRule[] {
@@ -180,7 +181,7 @@ export function scopeTokenRules(
 }
 
 /** Rules for Pierre's namespaced TextMate scopes. */
-export function markdownTokenRules(
+function markdownTokenRules(
   tokenColors: readonly TokenColorRule[],
   color: (value: string) => string | null,
   scopeRules = scopeTokenRules(tokenColors, color)

@@ -10,7 +10,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { loadNewAgentSurface } from '../../storage/session-view-preferences'
+import { loadPhoneAgentSurface } from '../../storage/session-view-preferences'
 import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
 import { useEffect, useMemo, useState } from 'react'
 import { readAgentChoice, type LauncherAgentChoice } from './launcher-last-choice'
@@ -96,12 +96,16 @@ export function useLauncherModels(args: {
   if (browsing && !opened) {
     setOpened(true)
   }
+  const [searching, setSearching] = useState(false)
+  if (searching && !browsing) {
+    setSearching(false)
+  }
   const browsed = opened || Boolean(picked?.model || picked?.effort)
   const { capabilities, hostSettings, executionHostId } = args
   const [surface, setSurface] = useState<'chat' | 'terminal' | null>()
   useEffect(() => {
     let current = true
-    void loadNewAgentSurface().then((value) => {
+    void loadPhoneAgentSurface().then((value) => {
       if (current) {
         setSurface(value)
       }
@@ -158,12 +162,19 @@ export function useLauncherModels(args: {
     surface
   ])
   const ids = useMemo(() => listed.map(({ id }) => id), [listed])
+  const demandAgent =
+    (browsing || Boolean(picked?.model || picked?.effort)) &&
+    listed.some(({ id }) => id === selectedAgent.id)
+      ? selectedAgent.id
+      : undefined
   const hostLists = useHostModelCatalogs({
     hostId: args.hostId,
     client: args.client,
     exec: args.executionHostId,
     agents: ids,
-    savedOnly: args.savedModelLists
+    savedOnly: args.savedModelLists,
+    demandAgent,
+    searching
   })
   const antigravityEffort =
     capabilities?.includes(AGENT_LAUNCH_ANTIGRAVITY_LISTED_EFFORT_RUNTIME_CAPABILITY) === true
@@ -237,6 +248,7 @@ export function useLauncherModels(args: {
   return {
     /** Each installed agent with the models it offers here. */
     lists,
+    onSearch: () => setSearching(true),
     antigravityEffort,
     /** The picked agent's options, as the chat's own rows. */
     options,

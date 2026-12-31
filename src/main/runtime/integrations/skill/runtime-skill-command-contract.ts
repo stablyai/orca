@@ -1,21 +1,21 @@
 import type {
   AgentSkillShareOperation,
   AgentSkillShareRequest
-} from '../../../../shared/skills/sharing/agent-skill-sharing-contract'
-import type { DiscoveredSkill } from '../../../../shared/skills/discovery/skills'
+} from '#shared/skills/sharing/agent-skill-sharing-contract'
+import type { DiscoveredSkill } from '#shared/skills/discovery/skills'
 import type { WslHostsSetting } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   SkillBundleInstallPreview,
   SkillBundleInstallPreviewRequest,
   SkillBundleInstallProgress,
   SkillBundleInstallRequest,
   SkillBundleInstallResult
-} from '../../../../shared/skills/installation/skill-bundle-install-contract'
+} from '#shared/skills/installation/skill-bundle-install-contract'
 import type {
   SkillUploadBeginRequest,
   SkillUploadChunkRequest
-} from '../../../../shared/skills/sharing/skill-upload-session-contract'
+} from '#shared/skills/sharing/skill-upload-session-contract'
 import type { SkillUploadSessionService } from '../../../skills/runtime-upload/skill-upload-session-service'
 import type {
   SkillCloudDownloadGrant,
@@ -25,7 +25,7 @@ import type {
   SkillCloudPublishRequest,
   SkillCloudPublishResult,
   SkillCloudVersion
-} from '../../../../shared/skills/sharing/skill-cloud-contract'
+} from '#shared/skills/sharing/skill-cloud-contract'
 import type { SkillCloudService } from '../../../skills/cloud/skill-cloud-package-service'
 import type {
   ManagedSkillInstall,
@@ -34,7 +34,7 @@ import type {
   SkillInstallRequest,
   SkillInstallResult,
   SkillRemoveRequest
-} from '../../../../shared/skills/installation/skill-install-contract'
+} from '#shared/skills/installation/skill-install-contract'
 import type { SkillProviderRootOverrides } from '../../../skills/providers/skill-provider-destinations'
 import type {
   BundledSkillAutoUpdateRequest,
@@ -42,8 +42,16 @@ import type {
   BundledSkillInstallResult,
   BundledSkillPlan,
   LocalBundledSkillPlanRequest
-} from '../../../../shared/skills/bundled/bundled-skill-plan'
-export type RuntimeSkillCommandSurface = {
+} from '#shared/skills/bundled/bundled-skill-plan'
+import type { RuntimeSkillCommands } from './runtime-skill-command-surface'
+
+/** Picked from the class, so go-to-definition on the service reaches the method. */
+export type RuntimeSkillCommandSurface = Pick<
+  RuntimeSkillCommands,
+  keyof RuntimeSkillCommandContract
+>
+
+export type RuntimeSkillCommandContract = {
   setSkillCloudService(service: SkillCloudService): void
   assertAgentSkillSharingAllowed(): void
   publishDiscoveredSkillsFromAgent(
@@ -71,12 +79,16 @@ export type RuntimeSkillCommandSurface = {
   ): ReturnType<SkillCloudService['resolveShare']>
   createSkillDownloadGrant(
     shareId: string,
-    options: SkillCloudOptions & { versionId?: string; installTarget?: 'local' | 'remote' }
+    options: SkillCloudOptions & {
+      versionId?: string
+      installTarget?: 'local' | 'remote'
+      signal?: AbortSignal
+    }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>>
   createSkillPackageVersionDownloadGrant(
     packageId: string,
     versionId: string,
-    options: SkillCloudOptions & { installTarget?: 'local' | 'remote' }
+    options: SkillCloudOptions & { installTarget?: 'local' | 'remote'; signal?: AbortSignal }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>>
   getSkillPackage(
     packageId: string,

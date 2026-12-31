@@ -1,7 +1,7 @@
 import type { ComponentFixture } from '../../../component-fixtures/component-fixture'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import type { OrcaProfileAuthStatus } from '../../../../../shared/orca-profiles/orca-profiles'
-import type { OrcaCloudTeamPolicy } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
+import type { OrcaCloudTeamPolicy } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { NEXT, about, narrow } from './general-update-settings-test-fixtures'
 
 /** Made-up team sign-in whose policy governs updates. */

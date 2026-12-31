@@ -2,9 +2,9 @@ import type { RuntimeStore } from '../../../runtime/construction/runtime-store-c
 import {
   AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import type { SweptSession } from './swept-transcript-eligibility'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readListedFolders, readWorkspaceParents } from './deleted-workspace-folders'
 import {
   sweepGoneWorkspaceFolderGroups,

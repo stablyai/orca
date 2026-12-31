@@ -1,7 +1,8 @@
 import { translate } from '@/i18n/i18n'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
-import type { GitCommitActionResult } from '../../../../../shared/git/commands/git-commit-action'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
+import type { GitCommitActionResult } from '#shared/git/commands/git-commit-action'
 
 export type GitGraphCommitAction =
   | 'checkout'
@@ -28,6 +29,19 @@ export function gitGraphActionMessage(result: GitCommitActionResult): string | u
       'gitGraph.actionFailed',
       'Git did not create a commit. Check the checkout and try again.'
     )
+  }
+  // A local create-branch refusal crosses Electron IPC as its English only.
+  if (message === HOST_COPY.branchNameInvalid) {
+    return translate('gitGraph.invalidBranchName', HOST_COPY.branchNameInvalid)
+  }
+  const existingBranch =
+    /^A local branch named (.+) already exists\. Switch to that branch instead\.$/s.exec(
+      message ?? ''
+    )?.[1]
+  if (existingBranch) {
+    return translate('hostCopy.branchAlreadyExists', HOST_COPY.branchAlreadyExists, {
+      branch: existingBranch
+    })
   }
   const operation =
     /^Finish or abort the (merge|rebase|cherry-pick|revert|git am) in progress before trying again\.$/.exec(

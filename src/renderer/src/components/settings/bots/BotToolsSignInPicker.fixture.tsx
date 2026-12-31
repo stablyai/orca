@@ -7,9 +7,9 @@ import { resetComposioClientForTest } from '@/components/bots/composio/composio-
 import { resetBotToolSignInsForTest } from '@/components/bots/tools/bot-tools-client'
 import { retryBotToolCheck } from '@/lib/bots/settings/bot-tools-revision'
 import { base, settle } from '@/components/bots/connectors/bot-connectors-host-fixture'
-import type { BotOwnTool } from '../../../../../shared/bot-tools'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import type { BotOwnTool } from '#shared/bot-tools'
+import type { Bot } from '#shared/bot-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { BotToolsSection } from './BotToolsSection'
 
 const HOST_PAGE = 'https://mcp.acme-notes.example/authorize?client_id=orca&state=fixture'

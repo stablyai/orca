@@ -1,43 +1,59 @@
 // Bottom tab bar glyphs only: outline when idle, solid when active. Row avatars keep their own icons.
-import Svg, { Circle, Path } from 'react-native-svg'
-import { Bell, Files, ListTodo, Zap, type LucideIcon } from 'lucide-react-native'
+import Chat01Icon from '@hugeicons/core-free-icons/Chat01Icon'
+import CheckListIcon from '@hugeicons/core-free-icons/CheckListIcon'
+import DashboardSpeed01Icon from '@hugeicons/core-free-icons/DashboardSpeed01Icon'
+import Files01Icon from '@hugeicons/core-free-icons/Files01Icon'
+import Folder02Icon from '@hugeicons/core-free-icons/Folder02Icon'
+import InboxIcon from '@hugeicons/core-free-icons/InboxIcon'
+import MoreHorizontalIcon from '@hugeicons/core-free-icons/MoreHorizontalIcon'
+import Notification02Icon from '@hugeicons/core-free-icons/Notification02Icon'
+import ZapIcon from '@hugeicons/core-free-icons/ZapIcon'
+import type { IconSvgObject } from '@hugeicons/core-free-icons/types'
+import Svg, { Path } from 'react-native-svg'
 import { BOT_EYES_PATH, BOT_FACE_PATH } from '../../../../src/shared/bots/avatars/bot-face-glyph'
 import type { HomeBarItemId } from './home-tabs'
+import {
+  BELL_SOLID,
+  CHAT_SOLID,
+  FILES_SOLID,
+  FOLDER_SOLID,
+  GAUGE_SOLID,
+  INBOX_SOLID,
+  ZAP_SOLID
+} from './home-tab-solid-shapes'
 
 export type HomeTabIconProps = { size: number; color: string; active: boolean }
 
-const OUTLINE = {
-  fill: 'none',
-  strokeWidth: 1.5,
-  strokeLinecap: 'round',
-  strokeLinejoin: 'round'
-} as const
+const STROKE = 1.75
+/** For a glyph with nothing to fill. */
+const HEAVY_STROKE = 2.5
 
-const TRAY =
-  'M2.25 13.838V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18v-4.162c0-.224-.034-.447-.1-.661L19.24 5.338a2.25 2.25 0 0 0-2.15-1.588H6.911a2.25 2.25 0 0 0-2.15 1.588L2.35 13.177a2.25 2.25 0 0 0-.1.661Z'
-const TRAY_NOTCH =
-  'M2.25 13.5h3.86a2.25 2.25 0 0 1 2.012 1.244l.256.512a2.25 2.25 0 0 0 2.013 1.244h3.218a2.25 2.25 0 0 0 2.013-1.244l.256-.512a2.25 2.25 0 0 1 2.013-1.244h3.859'
-
-// Why solid only below the notch: a fully filled tray reads as a blob at 24 pt.
-function FeedIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {active ? (
-        <Path
-          fill={color}
-          d={`${TRAY_NOTCH}V18a2.25 2.25 0 0 1-2.25 2.25h-15A2.25 2.25 0 0 1 2.25 18Z`}
-        />
-      ) : (
-        <Path {...OUTLINE} stroke={color} d={TRAY_NOTCH} />
-      )}
-      <Path {...OUTLINE} stroke={color} d={TRAY} />
-    </Svg>
-  )
+function tabIcon(icon: IconSvgObject, solid?: string) {
+  // One path for the whole glyph: every part shares one stroke.
+  const outline = icon.map(([, attrs]) => attrs.d).join('')
+  return function TabIcon({ size, color, active }: HomeTabIconProps) {
+    return (
+      <Svg width={size} height={size} viewBox="0 0 24 24">
+        {active && solid !== undefined ? (
+          <Path d={solid} fill={color} fillRule="evenodd" />
+        ) : (
+          <Path
+            d={outline}
+            fill="none"
+            stroke={color}
+            strokeWidth={active ? HEAVY_STROKE : STROKE}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        )}
+      </Svg>
+    )
+  }
 }
 
-// The bar draws the face smaller than its 24 grid, to weigh the same as the glyphs beside it.
-const BOTS_VIEW_BOX = '-2.54545 -2.54545 29.09091 29.09091'
-const BOTS_STROKE = 1.81818
+// The app's own bot mark. The bar draws it slightly smaller than its 24 grid, to weigh the same as the glyphs beside it.
+const BOTS_VIEW_BOX = '-1.33333 -1.33333 26.66667 26.66667'
+const BOTS_STROKE = 1.94444
 
 function BotsIcon({ size, color, active }: HomeTabIconProps) {
   return (
@@ -55,78 +71,17 @@ function BotsIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
-function SessionsIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {active ? (
-        <Path
-          fill={color}
-          d="M4.848 2.771A49.144 49.144 0 0 1 12 2.25c2.43 0 4.817.178 7.152.52 1.978.292 3.348 2.024 3.348 3.97v6.02c0 1.946-1.37 3.678-3.348 3.97a48.901 48.901 0 0 1-3.476.383.39.39 0 0 0-.297.17l-2.755 4.133a.75.75 0 0 1-1.248 0l-2.755-4.133a.39.39 0 0 0-.297-.17 48.9 48.9 0 0 1-3.476-.384c-1.978-.29-3.348-2.024-3.348-3.97V6.741c0-1.946 1.37-3.68 3.348-3.97Z"
-        />
-      ) : (
-        <Path
-          {...OUTLINE}
-          stroke={color}
-          d="M2.25 12.76c0 1.6 1.123 2.994 2.707 3.227 1.068.157 2.148.279 3.238.364.466.037.893.281 1.153.671L12 21l2.652-3.978c.26-.39.687-.634 1.153-.67 1.09-.086 2.17-.208 3.238-.365 1.584-.233 2.707-1.626 2.707-3.228V6.741c0-1.602-1.123-2.995-2.707-3.228A48.394 48.394 0 0 0 12 3c-2.392 0-4.744.175-7.043.513C3.373 3.746 2.25 5.14 2.25 6.741v6.018Z"
-        />
-      )}
-    </Svg>
-  )
-}
-
-const GAUGE_ARC = 'M4.206 18.75A9 9 0 1 1 19.794 18.75'
-const GAUGE_NEEDLE = 'M12 14.25L16.066 10.184'
-const GAUGE_NEEDLE_CUTOUT =
-  'M12.718 12.118L15.359 9.477A1 1 0 0 1 16.773 10.891L14.132 13.532A2.25 2.25 0 1 1 12.718 12.118Z'
-
-function UsageIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      {active ? (
-        <>
-          <Path fill={color} fillRule="evenodd" d={`${GAUGE_ARC}Z${GAUGE_NEEDLE_CUTOUT}`} />
-          <Path {...OUTLINE} stroke={color} d={`${GAUGE_ARC}Z`} />
-        </>
-      ) : (
-        <>
-          <Path {...OUTLINE} stroke={color} d={GAUGE_ARC + GAUGE_NEEDLE} />
-          <Circle cx={12} cy={14.25} r={1.5} fill={color} />
-        </>
-      )}
-    </Svg>
-  )
-}
-
-function lucideTabIcon(Icon: LucideIcon) {
-  return function LucideTabIcon({ size, color, active }: HomeTabIconProps) {
-    return <Icon size={size} color={color} strokeWidth={1.5} fill={active ? color : 'none'} />
-  }
-}
-
-// Three bare dots; they grow a touch when active, standing in for the other glyphs' solid state.
-const dots = (r: number) =>
-  [5, 12, 19]
-    .map((x) => `M${x - r} 12a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0Z`)
-    .join('')
-const DOTS_IDLE = dots(1.75)
-const DOTS_ACTIVE = dots(2.125)
-
-export function MoreIcon({ size, color, active }: HomeTabIconProps) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Path fill={color} d={active ? DOTS_ACTIVE : DOTS_IDLE} />
-    </Svg>
-  )
-}
+export const MoreIcon = tabIcon(MoreHorizontalIcon)
 
 export const HOME_TAB_ICONS: Record<HomeBarItemId, (props: HomeTabIconProps) => React.JSX.Element> =
   {
-    feed: FeedIcon,
+    feed: tabIcon(InboxIcon, INBOX_SOLID),
     bots: BotsIcon,
-    agents: SessionsIcon,
-    usage: UsageIcon,
-    activity: lucideTabIcon(Bell),
-    automations: lucideTabIcon(Zap),
-    tasks: lucideTabIcon(ListTodo),
-    artifacts: lucideTabIcon(Files)
+    agents: tabIcon(Chat01Icon, CHAT_SOLID),
+    workspaces: tabIcon(Folder02Icon, FOLDER_SOLID),
+    usage: tabIcon(DashboardSpeed01Icon, GAUGE_SOLID),
+    activity: tabIcon(Notification02Icon, BELL_SOLID),
+    automations: tabIcon(ZapIcon, ZAP_SOLID),
+    tasks: tabIcon(CheckListIcon),
+    artifacts: tabIcon(Files01Icon, FILES_SOLID)
   }

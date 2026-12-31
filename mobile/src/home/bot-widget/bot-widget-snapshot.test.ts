@@ -246,6 +246,7 @@ describe('bot widget snapshot', () => {
     )
     const servers = {
       hasRoster: true,
+      relaysThreads: true,
       available,
       stores: { ownInstallationId: 'mac', servers: available }
     }
@@ -266,7 +267,7 @@ describe('bot widget snapshot', () => {
       )
     expect(after({}, undefined)).toEqual([['a', 'working', false, NOON]])
     expect(after({ mac: servers }, undefined)).toEqual([['a', 'working', false, NOON]])
-    expect(after({ mac: servers }, { worktrees: [], deletesSeen: 0 })).toEqual([
+    expect(after({ mac: servers }, { worktrees: [], writesSeen: 0 })).toEqual([
       ['a', 'idle', false, later]
     ])
     next.bots.rows = [relayed('active', 1)]

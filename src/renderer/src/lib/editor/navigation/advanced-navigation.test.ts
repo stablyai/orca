@@ -72,6 +72,21 @@ describe('Multi-hop barrel re-exports (F12 + Hover)', () => {
     expect(defaultReexport[0]?.line).toBe(1)
     expect(searchFiles).not.toHaveBeenCalled()
 
+    const firstImport = `import { publicFormat as format } from './index'`
+    files['/repo/src/legacy.ts'] = 'export const publicFormat = 0'
+    const sourceName = await resolveSymbolDefinitions(
+      {
+        ...publicFormatRequest,
+        sourceText: `${firstImport}\nimport { publicFormat } from './legacy'`,
+        lineText: firstImport,
+        lineNumber: 1,
+        column: firstImport.indexOf('publicFormat') + 1,
+        disableWorkspaceSearch: true
+      },
+      host
+    )
+    expect(sourceName.map((t) => `${t.relativePath}:${t.line}`)).toEqual(['src/sub/impl.ts:2'])
+
     // Circular barrel must terminate cleanly without hanging.
     const cycleCaller = `import { missingSym } from './cycle-a'\nmissingSym()\n`
     const cycleRes = await resolveSymbolDefinitions(
@@ -97,6 +112,48 @@ describe('Rust, PHP (PSR-4), and Go same-package direct resolution', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
     clearComposerPsr4Cache()
+  })
+
+  it('distinguishes a Go version directory from a major version in the module name', async () => {
+    const paths = ['catalog/open.go', 'catalog/v2/client.go']
+    const files: Record<string, string> = {
+      '/repo/catalog/open.go': 'package catalog\nfunc Open() {}\n',
+      '/repo/catalog/v2/client.go': 'package catalog\nfunc Open() {}\n',
+      '/repo/go.mod': '// Shop\r\nmodule "example.org/shop" // local\r\n'
+    }
+    const request = {
+      worktreePath: '/repo',
+      filePath: '/repo/caller.go',
+      relativePath: 'caller.go',
+      languageId: 'go',
+      sourceText:
+        'package main\nimport "example.org/shop/catalog/v2"\nfunc main() { catalog.Open() }\n',
+      lineText: 'func main() { catalog.Open() }',
+      lineNumber: 3,
+      column: 23,
+      symbolName: 'Open'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({
+        files: paths.map((relativePath) => ({
+          relativePath,
+          filePath: `/repo/${relativePath}`,
+          matches: []
+        })),
+        totalMatches: 2,
+        truncated: false
+      }),
+      pathsExist: async (ps) => ps.map((p) => p in files),
+      readFile: async (p) => (files[p] ? { content: files[p] } : null)
+    }
+    expect(await resolveSymbolDefinitions(request, host)).toMatchObject([
+      { relativePath: 'catalog/v2/client.go' }
+    ])
+    clearDefinitionResolutionCache()
+    files['/repo/catalog/go.mod'] = 'module example.org/shop/catalog/v2'
+    expect(
+      (await resolveSymbolDefinitions(request, host)).map((t) => t.relativePath).sort()
+    ).toEqual(paths)
   })
 
   it('resolves PHP composer.json PSR-4 & __DIR__ require_once while rejecting absolute/traversal paths', async () => {

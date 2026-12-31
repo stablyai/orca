@@ -1,14 +1,13 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useEffect, useRef, useState } from 'react'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { getRepoHostIdentity } from '../../../../../shared/repository/repo-host-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { isPairedRuntimeHostId } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
-export type SettingsRepoHooksEntry = {
+type SettingsRepoHooksEntry = {
   hasHooks: boolean
   hooks: OrcaHooks | null
   mayNeedUpdate: boolean
@@ -29,10 +28,7 @@ const PERMANENT_HOOKS_RPC_ERROR_CODES = [
 ] as const
 
 function isPermanentHooksRpcError(error: unknown): boolean {
-  return (
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_3) ||
-    PERMANENT_HOOKS_RPC_ERROR_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
-  )
+  return PERMANENT_HOOKS_RPC_ERROR_CODES.some((code) => hasRuntimeRpcErrorCode(error, code))
 }
 
 function onceOnRetrySignal(retry: () => void): () => void {

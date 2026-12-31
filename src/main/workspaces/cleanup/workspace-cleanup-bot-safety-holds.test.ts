@@ -40,6 +40,8 @@ import {
   createBotUsageLimitHoldChecker,
   type BotUsageLimitHoldHost
 } from './workspace-cleanup-bot-usage-limit'
+import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { decideWorkspaceCleanups } from './workspace-cleanup-removal-step'
 
@@ -83,7 +85,8 @@ function createFeatureWorktree(branch: string): {
 } {
   const root = makeTempDir('orca-bot-safety-')
   const repoPath = join(root, 'repo')
-  const worktreePath = join(root, 'wt-bot')
+  // Git lists checkouts with forward slashes on Windows, and a worktree's id carries that path.
+  const worktreePath = join(root, 'wt-bot').replaceAll('\\', '/')
   execFileSync('git', ['init', '-b', 'main', repoPath], { encoding: 'utf8', env: testGitEnv() })
   writeFileSync(join(repoPath, 'README.md'), 'init\n')
   git(repoPath, ['add', 'README.md'])
@@ -154,7 +157,16 @@ afterEach(() => {
   }
 })
 
+// Unanswered, a temp folder's drive other than C: may lead into a stopped WSL distro, and cleanup keeps it.
+lastKnownWslMappedDrives.set(tmpdir().charAt(0).toUpperCase(), {
+  share: null,
+  at: 0,
+  lookup: 'read'
+})
+
 describe('bot worktree auto-cleanup mandatory safety invariants', () => {
+  installRealWorkerThreadChildProcesses()
+
   it('Safety #2: never bypasses fail-closed protections for shared-folder members on SQLITE_CORRUPT', async () => {
     const { repo, worktreePath, worktreeId, headOid } =
       createFeatureWorktree('bot/shared-folder-wt')

@@ -23,7 +23,7 @@ import {
   type WslMoveWorktreeRecord
 } from './wsl-move-windows-git-worktrees'
 
-export type WslMoveWorktreeRepairDeps = {
+type WslMoveWorktreeRepairDeps = {
   /** A fresh running check; a stopped distro is never booted by a read or by Git. */
   isDistroRunning: (distro: string) => Promise<boolean>
   /** Runs the distro's own Git, never starting the distro; `ok` false unless it exits with 0. */
@@ -36,7 +36,7 @@ export type WslMoveWorktreeRepairDeps = {
   readablePath?: (linuxPath: string, distro: string) => string
 }
 
-export type WslMoveWorktreeRepairTarget = {
+type WslMoveWorktreeRepairTarget = {
   /** The repo's saved path, a mapped drive (`W:\…`) or a distro share path. */
   repoPath: string
   distro: string

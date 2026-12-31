@@ -3,8 +3,8 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { parse as parseJsonc } from 'jsonc-parser'
 import * as z from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   copilotUserResponseSchema,
   parseCopilotResetAt,

@@ -1,5 +1,5 @@
 import { watchAttachMiss } from './ipc-pty-attach-miss-hold'
-import { getConnectionExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import { attachIpcPty } from './ipc-pty-attach'
 import { connectIpcPty } from './ipc-pty-connect'
 import { createIpcPtyInputMethods } from './ipc-pty-input-methods'
@@ -17,7 +17,7 @@ import {
   writePtyOrHoldDuringRelease
 } from '../../../../runtime/window-ownership/pty-ownership-release-hold'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
-import type { TerminalInputKind } from '../../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 
 export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTransport {
   const { connectionId } = opts
@@ -195,6 +195,11 @@ export function createIpcPtyTransport(opts: IpcPtyTransportOptions = {}): PtyTra
     },
 
     isHoldingInput: () => !destroyed && preconnectInputBuffer?.isBuffering() === true,
+
+    discardPreconnectInput() {
+      preconnectInputBuffer?.discardPending()
+      opts.onDiscardPreconnectInput?.()
+    },
 
     abandonPreconnectInput() {
       dropPreconnectInput('its pending connection was abandoned')

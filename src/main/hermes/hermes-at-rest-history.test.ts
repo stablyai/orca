@@ -291,6 +291,135 @@ async function adoptedChat(sessionId: string, saved: readonly (readonly [string,
 }
 
 describe('Hermes at-rest history refresh', () => {
+  it('keeps a newer subagent transcript out of an adopted chat after compression', async () => {
+    const chat = await adoptedChat('compressed', [['1', 'Before compression']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE sessions ADD COLUMN created_source TEXT')
+    db.prepare("UPDATE sessions SET end_reason = 'compression', ended_at = ? WHERE id = ?").run(
+      BASE_TS + 2,
+      providerSessionId
+    )
+    const child = db.prepare(
+      `INSERT INTO sessions (id, source, created_source, parent_session_id, started_at)
+       VALUES (?, 'tui', ?, ?, ?)`
+    )
+    child.run('continuation', 'tui', providerSessionId, BASE_TS + 3)
+    child.run('worker', 'subagent', providerSessionId, BASE_TS + 5)
+    const reply = db.prepare(
+      "INSERT INTO messages (session_id, role, content, timestamp) VALUES (?, 'assistant', ?, ?)"
+    )
+    reply.run(providerSessionId, 'Before compression', BASE_TS + 1)
+    reply.run('continuation', 'Actual continuation', BASE_TS + 4)
+    reply.run('worker', 'Worker reply', BASE_TS + 6)
+
+    await chat.refresh()
+
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Before compression',
+      'Actual continuation'
+    ])
+  })
+
+  it('imports the request in a Hermes compaction without recording the handoff as user speech', async () => {
+    const chat = await adoptedChat('handoff', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, _compressed_summary)
+       VALUES (?, ?, ?, ?, ?)`
+    )
+    const end =
+      '--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---'
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${'a'.repeat(70000)}\n\n${end}`
+    const frame =
+      '[STILL IN PROGRESS — this is the active request, restated after the compaction boundary because it was not finished yet. Continue it; do not start over.]'
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, 0)
+    insert.run(providerSessionId, 'user', `${summary}\n\n${frame}\nCheck the inbox`, BASE_TS + 2, 1)
+    insert.run(providerSessionId, 'assistant', 'Done', BASE_TS + 3, 0)
+    insert.run(providerSessionId, 'user', summary, BASE_TS + 4, 1)
+    const parts = [
+      { type: 'text', text: '[PRIOR CONTEXT — for reference only; not a new message]\n' },
+      { type: 'image_url', image_url: { url: 'data:image/png;base64,YQ==' } },
+      { type: 'text', text: 'Read this too' },
+      { type: 'text', text: `\n\n[END OF PRIOR CONTEXT — COMPACTION SUMMARY BELOW]\n\n${summary}` },
+      { type: 'text', text: `\n\n${frame}\nRead this too` }
+    ]
+    const replayed = [parts[1], { type: 'text', text: `${frame}\nAnd this` }]
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(parts)}`, BASE_TS + 5, 1)
+    insert.run(providerSessionId, 'user', `\u0000json:${JSON.stringify(replayed)}`, BASE_TS + 6, 0)
+    insert.run(providerSessionId, 'user', `Quoting a marker\n\n${end}`, BASE_TS + 7, 0)
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'Check the inbox',
+      'Done',
+      '[image]\nRead this too',
+      '[image]\nAnd this',
+      `Quoting a marker\n\n${end}`
+    ])
+  })
+
+  it('keeps a Hermes steer with its own words, including when only the sidecar has them', async () => {
+    const chat = await adoptedChat('steer', [['1', 'Ready']])
+    const { db, providerSessionId } = chat
+    db.exec('ALTER TABLE messages ADD COLUMN display_kind TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN api_content TEXT')
+    db.exec('ALTER TABLE messages ADD COLUMN _compressed_summary INTEGER DEFAULT 0')
+    const insert = db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    const marker = (text: string) =>
+      `[OUT-OF-BAND USER MESSAGE — delivered once]\n${text}\n[/OUT-OF-BAND USER MESSAGE]`
+    const steer = (n: number, text: string, sidecar: string | null) =>
+      insert.run(providerSessionId, 'user', text, BASE_TS + n, 'steer', sidecar)
+    insert.run(providerSessionId, 'assistant', 'Ready', BASE_TS + 1, null, null)
+    insert.run(providerSessionId, 'user', 'List all messages', BASE_TS + 2, null, null)
+    steer(3, marker('Only unread'), marker('Stale'))
+    steer(4, 'List all messages', `Private prefix\n${marker('Include senders')}\nPrivate suffix`)
+    insert.run(providerSessionId, 'user', marker('Quoted'), BASE_TS + 5, null, null)
+    steer(6, 'Keep this', 'Private context')
+    const parts = [{ type: 'text', text: marker('Include dates') }]
+    steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+    const summary = `[CONTEXT COMPACTION — REFERENCE ONLY]\n\n${marker('Earlier')}\n\n--- END OF CONTEXT SUMMARY — respond to the message below, not the summary above ---\n\n`
+    steer(8, `${summary}${marker('Later')}`, null)
+    insert.run(providerSessionId, 'user', 'Sort by date', BASE_TS + 9, null, null)
+    steer(9, `${summary}Sort by date`, `${summary}Sort by date\n${marker('Newest first')}`)
+    // Older sidecar corrections inherited both the prompt's slot and its timestamp.
+    db.prepare(
+      `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
+       WHERE session_id = ? AND content = 'List all messages'`
+    ).run(BASE_TS + 2, providerSessionId)
+    db.prepare('UPDATE messages SET display_order = 9 WHERE timestamp = ?').run(BASE_TS + 9)
+    // Compaction carries a copy of each correction. Hermes gave copies from before UIDs different ones.
+    db.exec('UPDATE messages SET display_order = 100 + id WHERE display_order IS NULL')
+    db.prepare(
+      `INSERT INTO messages(session_id, role, content, timestamp, display_kind, api_content, display_order, message_uid)
+       SELECT session_id, role, content, timestamp, display_kind, api_content, display_order, 'copy-' || id
+       FROM messages WHERE session_id = ? AND display_kind = 'steer' ORDER BY id`
+    ).run(providerSessionId)
+    db.prepare(
+      `UPDATE messages SET active = 0, compacted = 1
+       WHERE session_id = ? AND display_kind = 'steer' AND message_uid NOT LIKE 'copy-%'`
+    ).run(providerSessionId)
+    db.exec("UPDATE messages SET _compressed_summary = 1 WHERE content LIKE '[CONTEXT %'")
+
+    await chat.refresh()
+    expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
+      'Ready',
+      'List all messages',
+      'Only unread',
+      'Include senders',
+      marker('Quoted'),
+      'Keep this',
+      'Include dates',
+      'Later',
+      'Sort by date',
+      'Newest first'
+    ])
+  })
+
   it('keeps the original tool output when a later compaction archives its shortened copy', async () => {
     const chat = await adoptedChat('tool-carry', [['1', 'message 1']])
     insertRow(chat.db, chat.providerSessionId, 1)

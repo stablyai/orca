@@ -1,7 +1,7 @@
 // The Items tab's all-clear line: "Nothing needs you" in muted text at the list's top, on the panel's
 // content edge. The panel header already shows the bot, so the line carries no picture of its own.
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 export function BotItemsAllClear({
   groupName

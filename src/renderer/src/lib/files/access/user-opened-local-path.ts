@@ -1,8 +1,8 @@
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
-} from '../../../../../shared/file-access/local-file-access'
+} from '#shared/file-access/local-file-access'
 import { withUncHostConfirmation } from './unc-host-confirmation'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
@@ -10,8 +10,8 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { projectFolderLinkAccess, userNamedFileAccess } from './local-file-access'
-import { isPathInsideWorktree } from '../../../../../shared/terminal/links/terminal-links'
-import type { DirEntry } from '../../../../../shared/file-listing/directory-entry'
+import { isPathInsideWorktree } from '#shared/terminal/links/terminal-links'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
 
 export type UserOpenedPathStat = {
   isDirectory: boolean

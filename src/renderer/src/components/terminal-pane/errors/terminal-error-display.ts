@@ -153,7 +153,7 @@ export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
-export function isPaneOwnerUnverifiedError(error: string): boolean {
+function isPaneOwnerUnverifiedError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }

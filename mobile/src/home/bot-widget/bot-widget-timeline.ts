@@ -1,4 +1,4 @@
-import { formatBotDeepLink } from '../../../../src/shared/bot-deep-link'
+import { formatBotDeepLink } from '#shared/bot-deep-link'
 import { formatEventTime } from '../../i18n/event-time-format'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { paletteForScheme, type MobileColorScheme } from '../../theme/mobile-theme'

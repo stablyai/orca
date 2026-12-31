@@ -24,13 +24,17 @@ import type { BrowserGuestLookup } from '../registration/browser-guest-directory
 import type { BrowserGuestStateNotices } from '../rows/browser-guest-state-notices'
 import type { BrowserPageRowState } from '../rows/browser-page-row-state'
 import type { BrowserGuestLoadErrors } from './browser-guest-load-errors'
+import { keepBrowserDocument } from '../../browser-guest-document'
 import { createBrowserNavigationGuard } from './browser-navigation-guard'
 import type { BrowserPendingNavigations } from './browser-pending-navigations'
 import type { BrowserTabUserAgents } from './browser-tab-user-agents'
 
 type BrowserGuestNavigationPolicyDeps = {
   guests: Pick<BrowserGuestLookup, 'guestIdByPageId' | 'pageIdByGuestId' | 'popupOwnerByGuestId'>
-  navigations: Pick<BrowserPendingNavigations, 'start' | 'redirect' | 'fail' | 'forget'>
+  navigations: Pick<
+    BrowserPendingNavigations,
+    'start' | 'noteChosenByPage' | 'redirect' | 'fail' | 'forget'
+  >
   userAgents: Pick<BrowserTabUserAgents, 'presentAtNavigationStart' | 'retarget' | 'settleDemand'>
   loadErrors: Pick<BrowserGuestLoadErrors, 'report' | 'hide' | 'restoreHidden' | 'dropHidden'>
   rowState: Pick<
@@ -67,6 +71,7 @@ export class BrowserGuestNavigationPolicy {
     const willNavigateHandler = (event: Electron.Event, url: string): void => {
       // Electron emits this for renderer navigations even if the initiating frame is gone.
       browserStartedLoad = false
+      this.deps.navigations.noteChosenByPage(guest.id)
       if (isLocalFileLinkFromLocalPage(guest, url)) {
         return
       }
@@ -104,6 +109,7 @@ export class BrowserGuestNavigationPolicy {
       // A failed navigation must not leave its target as the current host.
       const failedNavigationWasCurrent = this.deps.navigations.fail(guest.id, validatedURL)
       if (failedNavigationWasCurrent) {
+        keepBrowserDocument(guest)
         void this.deps.userAgents.retarget(guest, guest.getURL())
       }
       const browserPageId = this.deps.guests.pageIdByGuestId.get(guest.id)
@@ -164,7 +170,12 @@ export class BrowserGuestNavigationPolicy {
         this.deps.rowState.clearFavicon(guest.id)
       }
       // getURL() still names the committed document; UA writers need the in-flight target.
-      this.deps.navigations.start(guest.id, url, isStartedByOwnPage(guest, event.initiator))
+      this.deps.navigations.start(
+        guest.id,
+        url,
+        isStartedByOwnPage(guest, event.initiator),
+        isInPlace ? 'same-document' : event.initiator ? 'with-initiator' : 'without-initiator'
+      )
       void this.deps.userAgents.presentAtNavigationStart(guest, url, isInPlace)
       this.deps.certificateTrust()?.onMainFrameNavigationStarted(guest.id)
       // Replacement navigation must not replay a previous pre-registration failure.

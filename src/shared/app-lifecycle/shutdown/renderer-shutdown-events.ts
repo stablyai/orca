@@ -7,8 +7,7 @@ export const ORCA_RENDERER_SHUTDOWN_CHECKPOINT_ABORTED_EVENT =
 export const ORCA_NATIVE_UNLOAD_FAILED_EVENT = 'orca:native-unload-failed'
 
 // DOM attributes carry failure details across renderer/preload worlds; event JS payloads cannot cross.
-export const ORCA_SHUTDOWN_CHECKPOINT_FAILURE_REASON_ATTRIBUTE =
-  'data-orca-shutdown-checkpoint-failure'
+const ORCA_SHUTDOWN_CHECKPOINT_FAILURE_REASON_ATTRIBUTE = 'data-orca-shutdown-checkpoint-failure'
 
 export function formatShutdownCheckpointFailureReason(error: unknown): string {
   try {

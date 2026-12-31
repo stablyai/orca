@@ -11,7 +11,7 @@ import { isJournalTag } from '#shared/agent-session/journal/agent-session-journa
 import type { JournalRowBase } from '../durable-rows/journal-row-schema'
 // Queue facts share the chat journal/reducer; no second stored copy may drift behind dispatch state.
 
-export type JournalQueueChange =
+type JournalQueueChange =
   | {
       op: 'queued'
       body: AgentJournalMessageItem

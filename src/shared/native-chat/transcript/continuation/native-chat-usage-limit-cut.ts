@@ -22,13 +22,22 @@ import { findInNativeChatTurn, latestNativeChatTurnSinceRequest } from './native
 export const NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE =
   'Continue where you left off. Retry with the same models you were using, including for subagents.'
 
+const CONTINUE_AFTER_COMMANDS_STOPPED = `${NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE} Your background commands were stopped, so restart any you still need.`
+
+export const nativeChatUsageLimitContinueMessage = (commandsStopped: boolean): string =>
+  commandsStopped ? CONTINUE_AFTER_COMMANDS_STOPPED : NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+
 /** Orca's own continue or a Continue button's: once accepted, only its words tell them from others. */
-export const isNativeChatUsageLimitContinue = (body: AgentJournalItemBody): boolean =>
+export const isNativeChatUsageLimitContinue = (
+  body: AgentJournalItemBody,
+  onlyAfterCommandStop = false
+): boolean =>
   body.kind === 'message' &&
   body.role === 'user' &&
   body.blocks.length === 1 &&
   body.blocks[0].type === 'text' &&
-  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
+  (body.blocks[0].text === CONTINUE_AFTER_COMMANDS_STOPPED ||
+    (!onlyAfterCommandStop && body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE))
 
 function automaticRetries(submissions: readonly AgentJournalSubmission[]) {
   const retries = new Map<string, string | null>()
@@ -172,7 +181,10 @@ export function latestNativeChatUsageLimitCut(
 ): NativeChatUsageLimitCut | null {
   return usageLimitCutFromLatest(
     items,
-    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, { latestTurn })
+    latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      latestTurn,
+      usageLimitOfRow: nativeChatUsageLimitOfRow
+    })
   )
 }
 
@@ -188,6 +200,7 @@ export function latestUnresolvedNativeChatUsageLimitCut(
   return usageLimitCutFromLatest(
     items,
     latestNativeChatTurnSinceRequest(items, submissions, bodyOf, undefined, {
+      usageLimitOfRow: nativeChatUsageLimitOfRow,
       ignoreUnconfirmedPending: true,
       latestTurn
     })
@@ -199,8 +212,7 @@ const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_ROWS = 1_000
 /** Bounds the lookback's requests too, since byte-limited pages can be short. */
 export const NATIVE_CHAT_USAGE_LIMIT_LOOKBACK_PAGES = 5
 
-/** The loaded rows hold the limit that ended the turn before a no-work wake turn, but not that
- *  turn's own row, so the cut needs older rows. */
+/** A report can fill the loaded tail, leaving the limit or its owning turn on an older page. */
 export function nativeChatUsageLimitCutNeedsOlderRows(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalCardSubmission[],
@@ -213,6 +225,7 @@ export function nativeChatUsageLimitCutNeedsOlderRows(
   ) {
     return false
   }
+  let unloadedRequest = false
   let limitedTurnItemId: string | null = null
   const latest = latestNativeChatTurnSinceRequest(
     items,
@@ -223,13 +236,18 @@ export function nativeChatUsageLimitCutNeedsOlderRows(
         limitedTurnItemId ??= item.turnScope.turnItemId
       }
     },
-    { ignoreUnconfirmedPending: true }
+    {
+      usageLimitOfRow: nativeChatUsageLimitOfRow,
+      ignoreUnconfirmedPending: true,
+      onUnloadedRequest: () => {
+        unloadedRequest = true
+      }
+    }
   )
-  return (
-    latest === null &&
-    limitedTurnItemId !== null &&
-    !items.some((item) => item.itemId === limitedTurnItemId)
-  )
+  if (limitedTurnItemId === null) {
+    return unloadedRequest && !!latestTurn.turn.originCallIds?.length
+  }
+  return latest === null && !items.some((item) => item.itemId === limitedTurnItemId)
 }
 
 /** The latest root turn, a conversation command's included, when nothing was sent since: its
@@ -241,6 +259,7 @@ export function latestNativeChatTurnItemIdSinceSend(
 ): string | null {
   return (
     latestNativeChatTurnSinceRequest(items, submissions, undefined, undefined, {
+      usageLimitOfRow: nativeChatUsageLimitOfRow,
       countCommandTurns: true,
       latestTurn
     })?.turnItem.itemId ?? null

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
-import { makeTestBot } from '../../../../../shared/bots/core/bot.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import {
   resolveCrossHostSenderBot,
   type CrossHostBotResolutionInput

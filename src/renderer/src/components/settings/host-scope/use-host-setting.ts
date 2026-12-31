@@ -6,15 +6,15 @@ import {
   getRuntimeEnvironmentRevision,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
+import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
-import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
@@ -22,7 +22,7 @@ import {
   resolveHostOwnedSetting,
   type HostOwnedSettingKey,
   type HostOwnedSettings
-} from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 
 /** `unsupported`: an older host that neither reports nor accepts the setting. */
 export type HostSetting<V> =
@@ -41,7 +41,7 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
   const { environmentId, connectionEpoch, read, updateFailedMessage } = args
@@ -163,7 +163,7 @@ export function useServerSettingValue<T>(args: {
     retry,
     update: async (updates, shown, onFailure) => {
       if (!environmentId || !ownerKey) {
-        return
+        return false
       }
       const written = ++generation.current
       if (shown !== undefined) {
@@ -186,6 +186,7 @@ export function useServerSettingValue<T>(args: {
         if (written === generation.current) {
           settle(ownerKey, result.settings)
         }
+        return true
       } catch (error) {
         // Text rows write per keystroke; one toast per host.
         toast.error(updateFailedMessage, {
@@ -199,6 +200,7 @@ export function useServerSettingValue<T>(args: {
           owedReread.current = { ownerKey, written }
           setRereads((count) => count + 1)
         }
+        return false
       }
     }
   }
@@ -206,13 +208,9 @@ export function useServerSettingValue<T>(args: {
 
 /** The picked host's name, or this computer's. */
 export function useSettingsHostLabel(owner: RuntimeClientTarget): string {
-  const environmentId = owner.kind === 'environment' ? owner.environmentId : null
-  const hostName = useAppStateValue((state) =>
-    environmentId
-      ? state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
-      : null
-  )
-  return hostName ?? getLocalExecutionHostLabel()
+  const hostName = useSavedHostName(owner.kind === 'environment' ? owner.environmentId : null)
+  const localRename = useLocalHostRename()
+  return (owner.kind === 'environment' ? hostName : localRename) ?? getLocalExecutionHostLabel()
 }
 
 /** Reads and writes one setting on the host that owns it: this app's settings, or a server's. */
@@ -229,7 +227,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  update: (value: HostOwnedSettings[K]) => Promise<void>
+  update: (value: HostOwnedSettings[K]) => Promise<boolean>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -256,14 +254,16 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
+          return true
         } catch (error) {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
+          return false
         }
       }
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, readOnly: false, update: async () => {} }
+    return { setting: { state: 'error' }, readOnly: false, update: async () => false }
   }
   const reported = remote.setting
   return {

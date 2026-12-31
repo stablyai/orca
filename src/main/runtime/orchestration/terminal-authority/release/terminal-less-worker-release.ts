@@ -27,7 +27,7 @@ export function repoWorktreeHostScope(
   return JSON.stringify({ kind: 'local', hostId: 'local' })
 }
 
-export type CreatedWorktreeEffect = {
+type CreatedWorktreeEffect = {
   createdAt: number | null
   hostScope: string | null
 }

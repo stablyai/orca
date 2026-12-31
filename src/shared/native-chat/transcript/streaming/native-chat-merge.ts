@@ -5,31 +5,7 @@ import {
   type NativeChatSource
 } from '../../native-chat-types'
 
-export type NativeChatSourcePriority = Record<NativeChatSource, number>
-
-/** Deduplicate by id: replace in place only from equal/higher authority; append new ids in arrival order.
- * Preserve first-seen order without mutating input; empty batches retain the existing reference. */
-export function mergeNativeChatMessagesWith(
-  existing: readonly NativeChatMessage[],
-  incoming: readonly NativeChatMessage[],
-  priority: NativeChatSourcePriority
-): NativeChatMessage[] {
-  if (incoming.length === 0) {
-    return existing as NativeChatMessage[]
-  }
-  const merged = [...existing]
-  const indexById = new Map<string, number>()
-  merged.forEach((message, index) => indexById.set(message.id, index))
-  applyIncoming(merged, indexById, incoming, priority)
-  return merged
-}
-
-export function mergeNativeChatMessages(
-  existing: readonly NativeChatMessage[],
-  incoming: readonly NativeChatMessage[]
-): NativeChatMessage[] {
-  return mergeNativeChatMessagesWith(existing, incoming, NATIVE_CHAT_SOURCE_PRIORITY)
-}
+type NativeChatSourcePriority = Record<NativeChatSource, number>
 
 /** Keep the recent tail without splitting a provider row. A non-positive limit means no cap. */
 export function boundNativeChatWindow(
@@ -46,8 +22,7 @@ export function boundNativeChatWindow(
   return messages.slice(start)
 }
 
-/** Cached id→index merger costs O(incoming) per frame. replaceList resets initial/loadEarlier bases; applyAppend streams batches.
- * Must equal mergeNativeChatMessagesWith for every input, checked by the differential oracle. */
+/** Cached id→index merger costs O(incoming) per frame. replaceList resets initial/loadEarlier bases; applyAppend streams batches. */
 export type NativeChatMerger = {
   list: NativeChatMessage[]
   readonly indexById: Map<string, number>
@@ -88,7 +63,7 @@ export function applyAppend(
   return next
 }
 
-// Share deduplication/source precedence between pure and cached mergers.
+/** Deduplicate by id: replace in place only from equal/higher authority; append new ids in arrival order. */
 function applyIncoming(
   list: NativeChatMessage[],
   indexById: Map<string, number>,

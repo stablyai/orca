@@ -78,25 +78,29 @@ export async function removeRegisteredSshTarget(
     return failedIds
   }
   // Every removal (Settings, CLI, paired client, a recipe VM's cleanup) ends here: the window
-  // drops the target's live state, and its rename must not outlive it.
+  // drops the target's live state, and settings naming it must not outlive it.
   broadcastSshTargetRemoved(targetId)
-  dropRemovedSshTargetDisplayLabel(targetId)
+  dropRemovedSshTargetSettings(targetId)
   return []
 }
 
-function dropRemovedSshTargetDisplayLabel(targetId: string): void {
+function dropRemovedSshTargetSettings(targetId: string): void {
   if (!persistedStore) {
     return
   }
+  const hostId = toSshExecutionHostId(targetId)
   const settings = persistedStore.getSettings()
   const current = settings.hostSettingOverrides
-  const next = clearHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel')
+  const next = clearHostSettingOverride(settings, hostId, 'displayLabel')
   if (current && next !== current) {
     persistedStore.updateSettings({ hostSettingOverrides: next }, { notifyListeners: true })
   }
+  if (settings.defaultWorktreeHostId === hostId) {
+    persistedStore.updateSettings({ defaultWorktreeHostId: null }, { notifyListeners: true })
+  }
 }
 
-export async function teardownSshTargetTransport(targetId: string): Promise<void> {
+async function teardownSshTargetTransport(targetId: string): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
   stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)

@@ -8,13 +8,9 @@ import { useStructuredAgentSessionRead } from '../../native-chat/session/structu
 import { projectStructuredAgentSessionMessages } from '@/runtime/native-chat/session-read/structured-agent-session-message-projection'
 import { nativeChatToolRowVerb } from '../../native-chat/tools/lines/native-chat-tool-line-label'
 import { NativeChatToolIcon } from '../../native-chat/tools/lines/NativeChatToolIcon'
-import { nativeChatToolLineLabel } from '../../../../../shared/native-chat/tools/native-chat-tool-line-label'
-import {
-  LOOK_STEPS_SHOWN,
-  lookSteps,
-  type LookStep
-} from '../../../../../shared/bots/look-around/bot-look-steps'
-import { orcaCliDisplayToolInput } from '../../../../../shared/cli/orca-cli-display-command'
+import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
+import { LOOK_STEPS_SHOWN, lookSteps, type LookStep } from '#shared/bots/look-around/bot-look-steps'
+import { orcaCliDisplayToolInput } from '#shared/cli/orca-cli-display-command'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'

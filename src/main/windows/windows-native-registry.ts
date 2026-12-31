@@ -21,12 +21,18 @@ export type WindowsNativeRegistryModule = {
   ) => Record<string, WindowsNativeRegistryValue | undefined> | null | undefined
 }
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 export const WINDOWS_REG_SZ = 1
 export const WINDOWS_REG_EXPAND_SZ = 2
 export const WINDOWS_REG_DWORD = 4
 export const WINDOWS_REG_MULTI_SZ = 7
 
-const requireFromMain = installSiblingRequire(__filename)
+let cachedRequireFromMain: NodeRequire | undefined
+function getRequireFromMain(): NodeRequire {
+  cachedRequireFromMain ??= installSiblingRequire(__filename)
+  return cachedRequireFromMain
+}
 
 /** Must match native/windows-registry/index.js, which the raw staged binding has no copy of. */
 export const WINDOWS_REGISTRY_CONTRACT_VERSION = 2
@@ -72,11 +78,14 @@ function isModuleNotFound(error: unknown): boolean {
 
 /** Null when nothing is staged (the desktop app); throws, every call, for a staged binding that won't load. */
 function loadStagedWindowsRegistry(): WindowsNativeRegistryModule | null {
+  if (process.platform !== 'win32' && typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    return null
+  }
   if (staged === undefined) {
     try {
       // An orcad slot ships the binding beside its entry, and no node_modules/@orca package.
       const path = join(installSiblingDir(__dirname), ORCAD_WINDOWS_REGISTRY_FILENAME)
-      staged = { registry: wrapStagedWindowsRegistry(requireFromMain(path)) }
+      staged = { registry: wrapStagedWindowsRegistry(getRequireFromMain()(path)) }
     } catch (error) {
       staged = isModuleNotFound(error) ? { registry: null } : { error }
     }
@@ -142,6 +151,9 @@ export function trustedWindowsRegistryPackagePath(
 let packaged: WindowsNativeRegistryModule | undefined
 
 export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
+  if (process.platform !== 'win32' && typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('Windows native registry is only available on win32')
+  }
   const registry = loadStagedWindowsRegistry()
   if (registry) {
     return registry
@@ -156,12 +168,13 @@ export function loadWindowsNativeRegistry(): WindowsNativeRegistryModule {
   }
   // Non-Windows installs omit this optional dependency; resolve it only when called.
   if (!packaged) {
+    const req = getRequireFromMain()
     const path = trustedWindowsRegistryPackagePath(
-      requireFromMain.resolve('@orca/windows-registry'),
+      req.resolve('@orca/windows-registry'),
       appRoots()
     )
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the package's index.d.ts is this shape.
-    packaged = requireFromMain(path) as WindowsNativeRegistryModule
+    packaged = req(path) as WindowsNativeRegistryModule
   }
   return packaged
 }

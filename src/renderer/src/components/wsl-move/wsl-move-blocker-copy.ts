@@ -5,7 +5,7 @@ import type {
   WslMoveBlocker,
   WslMoveBlockerKind,
   WslMoveBlockingChat
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import { wslMovePanesToClose } from './wsl-move-blocking-pane'
 
 export function wslMoveBlockerTitle(
@@ -124,7 +124,7 @@ function unverifiableHint(blocker: WslMoveBlocker, t: Translate): string {
 
 /** What the user can do about a blocker kind, given the actions main offers for it. */
 export function wslMoveBlockerHint(blocker: WslMoveBlocker, t: Translate = translate): string {
-  const { kind, chats } = blocker
+  const { kind, ids, chats, causes } = blocker
   if (chats && kind === 'agent-working') {
     return t(
       'wslMove.blockerHint.chatWorking',
@@ -138,6 +138,12 @@ export function wslMoveBlockerHint(blocker: WslMoveBlocker, t: Translate = trans
         'Let it finish, or stop it in its terminal, then check again.'
       )
     case 'process-running':
+      if (ids.every((id) => causes?.[id] === 'opencode_service')) {
+        return t(
+          'wslMove.blockerHint.openCodeService',
+          "OpenCode is still running in the background. Run `opencode service stop` in this terminal to stop it. This also stops OpenCode's work in other terminals."
+        )
+      }
       return t(
         'wslMove.blockerHint.processRunning',
         'Stop the program (for example a dev server or editor), then check again.'

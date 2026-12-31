@@ -23,6 +23,7 @@ import {
 export { getThemeEntries }
 
 export const APPEARANCE_EDITOR_THEME_SETTING_ID = 'appearance-editor-theme'
+export const APPEARANCE_DARK_EDITOR_THEME_SETTING_ID = 'appearance-editor-theme-dark'
 
 export const getCodeEditorThemeEntries = createLocalizedCatalog((): SettingsSearchEntry[] => [
   {
@@ -40,6 +41,15 @@ export const getCodeEditorThemeEntries = createLocalizedCatalog((): SettingsSear
       ['auto.components.settings.appearance.search.262fe1d24f', 'dark'],
       ['auto.components.settings.appearance.search.44d873fd18', 'light']
     ])
+  },
+  // Keep the generic command-palette entry above. Settings search can target either mode directly.
+  {
+    settingsSearchTargetId: APPEARANCE_EDITOR_THEME_SETTING_ID,
+    title: translate('settings.appearance.editorTheme.light', 'Light editor theme')
+  },
+  {
+    settingsSearchTargetId: APPEARANCE_DARK_EDITOR_THEME_SETTING_ID,
+    title: translate('settings.appearance.editorTheme.dark', 'Dark editor theme')
   }
 ])
 

@@ -4,13 +4,10 @@ import { useRepoSlugIndex } from '@/lib/workspace/catalog/repo-slug-index'
 import { launchWorkItemDirect } from '@/lib/workspace/creation/work-item/launch-work-item-direct'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
-import { buildTaskSourceContextFromRepo } from '../../../../../shared/work-items/task-source-context'
-import { githubProjectHost } from '../../../../../shared/github/projects/project-identity'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import { buildTaskSourceContextFromRepo } from '#shared/work-items/task-source-context'
+import { githubProjectHost } from '#shared/github/projects/project-identity'
+import type { GitHubProjectRow, GitHubProjectTable } from '#shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitHubItemDialogProjectOrigin } from '../../github-item-dialog/load-item-details/github-item-dialog-types'
 import {
   resolveMissingRepoProjectDialogState,

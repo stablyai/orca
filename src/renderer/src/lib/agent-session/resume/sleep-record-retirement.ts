@@ -1,5 +1,5 @@
 // Store-free so the terminal slice can retire a record without re-entering its own creation.
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { AutomaticAgentResumeClaim } from '@/store/terminals/terminal-contracts'
 import type { TerminalTabCloseReason } from '@/store/terminals/retirement/terminal-tab-retirement'
 

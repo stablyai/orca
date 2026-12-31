@@ -21,10 +21,10 @@ function fail(requestId: string, code: string, message: string): PluginViewReply
   return { requestId, ok: false, code, message }
 }
 
-export const PLUGIN_SHOT_REPLAY_SELECTOR = '[data-plugin-shot-replay]'
+const PLUGIN_SHOT_REPLAY_SELECTOR = '[data-plugin-shot-replay]'
 
 /** The preview's rect in CSS pixels, or null until it is laid out. */
-export function measurePluginShotReplay(): {
+function measurePluginShotReplay(): {
   x: number
   y: number
   width: number

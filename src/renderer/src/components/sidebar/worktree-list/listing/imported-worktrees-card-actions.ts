@@ -1,5 +1,5 @@
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { mergeExternalWorktreeInboxPaths } from '../../../../../../shared/worktree/visibility/external-worktree-inbox'
+import type { Repo } from '#shared/repository/repo-types'
+import { mergeExternalWorktreeInboxPaths } from '#shared/worktree/visibility/external-worktree-inbox'
 import { translate } from '@/i18n/i18n'
 
 export type ImportedWorktreeCardActionState = {
@@ -31,7 +31,7 @@ type ImportedWorktreeCardActionDeps = {
   ) => Promise<boolean>
 }
 
-export function getImportedWorktreesShowError(): string {
+function getImportedWorktreesShowError(): string {
   return translate(
     'auto.components.sidebar.importedWorktreesCardActions.showError',
     'Could not show discovered worktrees. Try again.'
