@@ -24,6 +24,7 @@ import {
   indexSharedBotHosts,
   withSharedBotSidebarOrder
 } from './shared-bot-host-index'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 const NO_HOSTS = indexSharedBotHosts([])
@@ -155,6 +156,15 @@ export function sharedBotHostFor(target: RuntimeClientTarget): SharedBotHostView
   return target.kind === 'environment'
     ? (catalog.byEnvironment.get(target.environmentId) ?? null)
     : null
+}
+
+/** Whether `environmentId` is known to be a shared agent's host. Its status says so before main has
+ *  listed the shares; a paired server is never taken for one. */
+export function isSharedBotEnvironment(environmentId: string): boolean {
+  return (
+    catalog.byEnvironment.has(environmentId) ||
+    readRuntimeStatuses().get(environmentId)?.snapshot?.sharedHost === true
+  )
 }
 
 /** Whether `environmentId` is a shared agent's host, once main has said which are: before then (or

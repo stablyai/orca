@@ -4,7 +4,6 @@ import { refreshRuntimeEnvironmentSshTargetMetadata } from '@/runtime/hosts/ssh/
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store'
 import { refreshRemoteAgentOrchestration } from '@/runtime/agent-orchestration/remote-agent-orchestration'
-import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { readHostActivityMarks } from '@/runtime/activity-marks/activity-mark-host-reads'
 import {
   createRuntimeProjectRefreshScheduler,
@@ -16,13 +15,10 @@ export function createRuntimeProjectCatalogRefreshScheduler(): RuntimeProjectRef
   return createRuntimeProjectRefreshScheduler({
     refresh: async (environmentId) => {
       const sidebar = refreshRuntimeSidebar(environmentId, { refreshGroups: true })
-      // A shared assistant's host keeps both for its owner and refuses them to a teammate.
-      if (!isSharedBotHost(toRuntimeExecutionHostId(environmentId))) {
-        // Why: project events can reveal target CRUD, but known target states already arrive by push.
-        void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
-        // Why: hosts without workspaceViewChanged still refresh their columns here.
-        void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
-      }
+      // Why: project events can reveal target CRUD, but known target states already arrive by push.
+      void refreshRuntimeEnvironmentSshTargetMetadata(environmentId).catch(() => {})
+      // Why: hosts without workspaceViewChanged still refresh their columns here.
+      void useAppStore.getState().fetchHostWorkspaceStatuses(environmentId)
       // A bot's link to its home changes with this event, as for this app's own catalog; unlisted hosts skip it.
       void refreshBotHost(toRuntimeExecutionHostId(environmentId))
       // Workers that started while this window was away, or the host slept, announced themselves to no one here.
