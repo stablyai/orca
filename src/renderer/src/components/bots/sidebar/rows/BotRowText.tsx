@@ -148,7 +148,9 @@ export function BotRowText({
       ) : null}
       {controlsEnd && (
         <span className="flex shrink-0 items-center">
-          <span className="flex can-hover:hidden row-end-active:flex">{menu}</span>
+          <span className="flex can-hover:w-0 can-hover:overflow-hidden row-end-active:w-auto row-end-active:overflow-visible">
+            {menu}
+          </span>
           {fold && 'onToggle' in fold ? (
             <button
               type="button"

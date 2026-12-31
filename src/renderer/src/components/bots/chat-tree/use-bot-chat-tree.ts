@@ -94,7 +94,7 @@ export type BotChatTree = BotChatTreeRead & {
 
 /** Finished workers shown past the host's newest, by chat; kept per surface, so each steps on its own. */
 type Chat = BotChatTreeRead['chats'][number]
-type LoadedPage = { rows: BotChatTreeWorker[]; total?: number }
+type LoadedPage = { rows: BotChatTreeWorker[]; total?: number; limit?: number }
 type LoadedPages = { botKey: string; byChat: Record<string, LoadedPage> }
 
 // Reuse a continuous prefix only if the overlap accounts for every new completion.
@@ -114,9 +114,12 @@ function continuousPage(chat: Chat, loaded?: LoadedPage) {
   ) {
     return undefined
   }
-  return added
-    ? { rows: [...chat.finished.slice(0, added), ...loaded.rows], total: chat.finishedTotal }
-    : loaded
+  if (!added) {
+    return loaded
+  }
+  const limit = loaded.limit ?? loaded.rows.length
+  const rows = [...chat.finished.slice(0, added), ...loaded.rows.slice(0, limit - added)]
+  return { rows, total: chat.finishedTotal, limit }
 }
 
 // Keep overlapping pages in step with the latest read before rendering any rows.
@@ -256,11 +259,9 @@ export function useBotChatTree(bot: Bot | null): BotChatTree {
           advanced = true
           setPages((current) => {
             const base = current.botKey === botKey ? current.byChat : {}
-            // What was on screen stays, so a worker finishing between pages never drops one.
-            return {
-              botKey,
-              byChat: { ...base, [chatId]: { rows: [...shown, ...page.finished], total } }
-            }
+            const rows = [...shown, ...page.finished]
+            const limit = Math.max(rows.length, shown.length + CHAT_TREE_CAPS.step)
+            return { botKey, byChat: { ...base, [chatId]: { rows, total, limit } } }
           })
         })
         .catch((error: unknown) => {

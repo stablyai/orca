@@ -54,8 +54,10 @@ export function groupSessions(
           ? 'running'
           : w.state === 'failed'
             ? 'failed'
-            : w.state === 'done' && w.completedSuccessfully && unread(w)
-              ? 'completed'
+            : w.state === 'done' && unread(w)
+              ? w.completedSuccessfully
+                ? 'completed'
+                : 'unread'
               : undefined
     groups.set(key, { worker: w, titles: group?.titles ?? [w.title], status })
   }

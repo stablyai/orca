@@ -217,8 +217,9 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   return (
     <TaskNavigation
       bot={bot}
+      onOpen={onOpen}
       expand={() => {
-        if (folded) {
+        if (useAppStore.getState().collapsedGroups.has(groupKey)) {
           toggleCollapsedGroup(groupKey)
         }
       }}

@@ -17,7 +17,7 @@ import { isBotItemSnoozed } from '#shared/bots/items/bot-items'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { useTranslate } from '@/i18n/use-translate'
-import { callBotRpc } from '@/lib/bot-hosts'
+import { useTaskResults } from './use-task-results'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useNow } from '@/lib/window-activity/use-now'
 import { ContextMenuItem } from '@/components/ui/context-menu'
@@ -102,7 +102,7 @@ type Card = {
   tree: BotChatTree
   ready: boolean
   failed: boolean
-  retryItems: () => void
+  retry: () => void
 }
 const cards = new Map<string, Card>()
 const listeners = new Set<() => void>()
@@ -129,12 +129,7 @@ function refresh() {
       if (!source) {
         return node
       }
-      const retry = source.failed
-        ? () => {
-            source.tree.retry()
-            source.retryItems()
-          }
-        : undefined
+      const retry = source.failed ? source.retry : undefined
       return { ...node, readIssue: { retry } }
     })
   )
@@ -151,57 +146,12 @@ type Navigation = {
   nodes: Map<string, Thread>
   summary: React.ReactNode
   open: () => void
+  openChat: (owner: Bot, chat: Thread['chat']) => void
   home: () => void
   create: React.ReactNode
   jump?: { id: string; finish: () => void }
 }
 export const TaskContext = createContext<Navigation | null>(null)
-
-function useResults(bot: Bot, tree: BotChatTree, excluded: Set<string>) {
-  const [results, setResults] = useState(new Map<string, State>())
-  const pending = JSON.stringify(
-    tree.chats
-      .filter((c) => !c.closed && !excluded.has(c.chatId) && c.unread && c.live === 'idle')
-      .map((c) => [c.chatId, c.liveSessionId ?? c.chatId, c.turnDone?.at ?? c.lastActiveAt])
-  )
-  const { hostId } = bot
-  useEffect(() => {
-    let stale = false
-    async function read() {
-      const next = new Map<string, State>()
-      const requests: [string, string, number][] = JSON.parse(pending)
-      for (const [id, sessionId, at] of requests) {
-        if (stale) {
-          return
-        }
-        try {
-          const reply = await callBotRpc({ hostId }, 'agentSession.history', {
-            sessionId,
-            direction: 'tail',
-            limit: 1
-          })
-          const turn = reply.ok ? reply.page.latestTurn?.turn : null
-          if (turn?.state === 'completed' && turn.outcome === 'success') {
-            next.set(`${id}/${at}`, 'completed')
-          }
-          if (turn?.outcome === 'failure') {
-            next.set(`${id}/${at}`, 'failed')
-          }
-        } catch (error) {
-          console.warn('[bots] Could not verify unread turn', error)
-        }
-      }
-      if (!stale) {
-        setResults(next)
-      }
-    }
-    void read()
-    return () => {
-      stale = true
-    }
-  }, [hostId, pending])
-  return results
-}
 
 // Keep both ends of a handoff subscribed independently of the virtual row lifetime.
 export function TaskSources({ bots }: { bots: readonly Bot[] }) {
@@ -228,6 +178,7 @@ function TaskSource({ bot }: { bot: Bot }) {
     [tree.chats, others]
   )
   const itemRead = useBotItems(bot)
+  const retryItems = itemRead.retry
   const items = itemRead.read?.items
   const now = useNow(30000, !!items?.some((i) => i.status === 'needs_you' && i.snoozedUntil))
   const candidates = useMemo(
@@ -256,7 +207,11 @@ function TaskSource({ bot }: { bot: Bot }) {
       })
     )
   )
-  const results = useResults(bot, tree, excluded)
+  const {
+    results,
+    failed: verificationFailed,
+    retry: retryResults
+  } = useTaskResults(bot, tree, excluded)
   const links = useMemo(
     () =>
       tree.chats.flatMap((c) =>
@@ -294,7 +249,9 @@ function TaskSource({ bot }: { bot: Bot }) {
               ))
           return !skip && !theirs
         })
-        const result = results.get(`${chat.chatId}/${chat.turnDone?.at ?? chat.lastActiveAt}`)
+        const result = results.get(
+          `${chat.chatId}/${chat.liveSessionId ?? chat.chatId}/${chat.turnDone?.at ?? chat.lastActiveAt}`
+        )
         const status = ownState(chat, !!ask, workers, result, unread, skip)
         const page = pageFor(chat.chatId)
         return {
@@ -327,6 +284,7 @@ function TaskSource({ bot }: { bot: Bot }) {
     tree.retry
   ])
   const failed =
+    verificationFailed ||
     itemRead.state === 'failed' ||
     itemRead.refreshFailed ||
     tree.state === 'failed' ||
@@ -335,9 +293,16 @@ function TaskSource({ bot }: { bot: Bot }) {
     !!tree.delegationsUnavailable
   const ready = !failed && itemRead.state === 'ready' && tree.state === 'ready'
   useEffect(() => {
-    cards.set(bot.id, { nodes, links, tree, failed, ready, retryItems: itemRead.retry })
+    const retry = () => {
+      tree.retry()
+      retryItems()
+      if (verificationFailed) {
+        retryResults()
+      }
+    }
+    cards.set(bot.id, { nodes, links, tree, failed, ready, retry })
     refresh()
-  }, [bot.id, nodes, links, tree, failed, ready, itemRead.retry])
+  }, [bot.id, nodes, links, tree, failed, ready, retryItems, verificationFailed, retryResults])
   useEffect(
     () => () => {
       cards.delete(bot.id)
@@ -351,10 +316,12 @@ function TaskSource({ bot }: { bot: Bot }) {
 export function TaskNavigation({
   bot,
   expand,
+  onOpen,
   children
 }: {
   bot: Bot
   expand: () => void
+  onOpen: () => void
   children: React.ReactNode
 }) {
   const t = useTranslate()
@@ -369,11 +336,12 @@ export function TaskNavigation({
     [all, source]
   )
   const [jump, setJump] = useState<Navigation['jump']>()
+  const latestOpen = React.useRef(0)
   const value = useMemo(() => {
     if (!source) {
       return null
     }
-    const { tree, retryItems, ready: readReady } = source
+    const { tree, retry, ready: readReady } = source
     const pending = [...nodes.values()].filter((n) => n.bot.id === bot.id && n.incomplete)
     const retryPage = pending.find((n) => n.retryPage)?.retryPage
     const readIssue =
@@ -383,8 +351,38 @@ export function TaskNavigation({
     const failed = source.failed || !!retryPage || !!readIssue?.retry
     const ready = source.ready && pending.length === 0
     const groups = destinations(nodes, bot.id)
+    function afterOpen(reveal?: Thread['chat']) {
+      const request = ++latestOpen.current
+      setJump(undefined)
+      return () => {
+        if (request !== latestOpen.current) {
+          return
+        }
+        onOpen()
+        if (reveal) {
+          expand()
+          setJump({ id: reveal.chatId, finish: () => setJump(undefined) })
+        }
+      }
+    }
+    function openChat(owner: Bot, chat?: Thread['chat'], reveal = false) {
+      const opened = afterOpen(reveal ? chat : undefined)
+      const opening =
+        chat && (chat.origin !== 'home' || chat.run || chat.closed)
+          ? openWorkspaceChatRow(owner, chat)
+          : openBotHomeTab(owner, { requireChat: true })
+      void opening
+        .then((ok) => {
+          if (ok) {
+            opened()
+          }
+        })
+        .catch((error: unknown) => {
+          console.error('[bots] Could not open sidebar chat', error)
+        })
+    }
     function home() {
-      void openBotHomeTab(bot)
+      openChat(bot)
     }
     function go(n?: Thread) {
       if (!n) {
@@ -394,18 +392,11 @@ export function TaskNavigation({
         } else if (readIssue?.retry) {
           readIssue.retry()
         } else {
-          tree.retry()
-          retryItems()
+          retry()
         }
         return
       }
-      expand()
-      setJump({ id: n.chat.chatId, finish: () => setJump(undefined) })
-      if (n.chat.origin === 'home') {
-        home()
-      } else {
-        openWorkspaceChatRow(bot, n.chat)
-      }
+      openChat(bot, n.chat, true)
     }
     const labels = {
       needsYou: t('bots.navigation.needsYou', 'Needs you'),
@@ -432,8 +423,7 @@ export function TaskNavigation({
               if (readIssue?.retry) {
                 readIssue.retry()
               } else if (!readReady) {
-                tree.retry()
-                retryItems()
+                retry()
               } else {
                 retryPage?.()
               }
@@ -489,13 +479,13 @@ export function TaskNavigation({
         className="flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent"
         onClick={(e) => {
           e.stopPropagation()
-          botNewChatLaunch(bot).startSideChat(bot.agent)
+          botNewChatLaunch(bot).startSideChat(bot.agent, afterOpen())
         }}
       >
         <Plus className="size-3.5" />
       </button>
     )
-    return { nodes, tree, summary, create, open: () => go(groups[0]?.target), home, jump }
-  }, [bot, source, nodes, jump, expand, t])
+    return { nodes, tree, summary, create, open: () => go(groups[0]?.target), openChat, home, jump }
+  }, [bot, source, nodes, jump, expand, onOpen, t])
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>
 }

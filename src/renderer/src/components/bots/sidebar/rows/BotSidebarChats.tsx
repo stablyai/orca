@@ -35,7 +35,7 @@ import {
   BotChatMoreButton,
   botChatHasMenu
 } from '../../chat-tree/BotChatRowMenu'
-import { openBotSession, openWorkspaceChatRow } from '../../chats/bot-session-open'
+import { openBotSession } from '../../chats/bot-session-open'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
   findFoldedRevealChatId,
@@ -179,11 +179,14 @@ export function BotSidebarChats({
     changes: tree.changes,
     held
   })
+  const visible = useMemo(
+    () => (nav ? visibleChats(view.chats, nav.nodes, folds) : recent),
+    [nav, view.chats, folds, recent]
+  )
   const frontRowShown =
     front !== null &&
-    (nav ? view.chats : showOlder ? [...recent, ...older] : recent).some(({ chat }) =>
-      isFront(chat, front.entityId)
-    )
+    (visible.some(({ chat }) => isFront(chat, front.entityId)) ||
+      (!nav && showOlder && older.some(({ chat }) => isFront(chat, front.entityId))))
   // Before paint, so the bot's card and the row never both draw as current.
   useLayoutEffect(() => {
     if (!frontRowShown || !onFrontRowShown) {
@@ -235,14 +238,9 @@ export function BotSidebarChats({
   const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange
-        ? [
-            ...(nav ? visibleChats(view.chats, nav.nodes, folds) : recent).flatMap((chatView) =>
-              chatView.open ? chatView.lines : []
-            ),
-            ...view.stray
-          ]
+        ? [...visible.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
         : null,
-    [onShortcutWorkersChange, recent, view.stray, nav, view.chats, folds]
+    [onShortcutWorkersChange, visible, view.stray]
   )
   useBotExpandedShortcutWorkersReport(
     onShortcutWorkersChange,
@@ -403,7 +401,7 @@ function BotSidebarChat({
       highlight()
     }
     if (nav) {
-      openWorkspaceChatRow(bot, chat)
+      nav.openChat(bot, chat)
       return
     }
     if (chat.origin === 'home') {
@@ -458,11 +456,7 @@ function BotSidebarChat({
               onKeyDown={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation()
-                if (source.chat.origin === 'home') {
-                  void openBotHomeTab(source.bot)
-                } else {
-                  openWorkspaceChatRow(source.bot, source.chat)
-                }
+                nav?.openChat(source.bot, source.chat)
               }}
             >
               <ArrowUpRight className="size-3" />

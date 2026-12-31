@@ -11,14 +11,38 @@ export function useTaskPages(tree: BotChatTree) {
   const { chats, loadMore, workerDetailsUnavailable, retry } = tree
   const visible = useWindowStreamVisible(0)
   const [loading, setLoading] = useState(false)
-  const [failed, setFailed] = useState(new Map<string, string>())
+  // 每个打开的聊天只自动续读一次，空值表示已尝试且没有待重试的游标。
+  const [attempts, setAttempts] = useState(new Map<string, string | null>())
   const busy = React.useRef(false)
   const blocked = workerDetailsUnavailable || tree.refreshFailed || tree.state !== 'ready'
   useEffect(() => {
-    if (blocked) {
-      setFailed((previous) => (previous.size ? new Map() : previous))
-    }
-  }, [blocked])
+    setAttempts((old) => {
+      if (!old.size) {
+        return old
+      }
+      const hasHome = chats.some((c) => c.origin === 'home' && !c.closed)
+      const open = new Set(
+        chats
+          .filter((c) => !c.closed || (hasHome && isBotGroupMemberSession(c.chatId)))
+          .map((c) => c.chatId)
+      )
+      let updated: Map<string, string | null> | undefined
+      for (const [id, failure] of old) {
+        if (!blocked && !open.has(id)) {
+          if (!updated) {
+            updated = new Map(old)
+          }
+          updated.delete(id)
+        } else if (blocked && failure) {
+          if (!updated) {
+            updated = new Map(old)
+          }
+          updated.set(id, null)
+        }
+      }
+      return updated ?? old
+    })
+  }, [chats, blocked])
   const next = React.useCallback(
     (id: string, cursor: string) => {
       if (busy.current) {
@@ -26,18 +50,13 @@ export function useTaskPages(tree: BotChatTree) {
       }
       busy.current = true
       setLoading(true)
+      setAttempts((old) => new Map(old).set(id, null))
       loadMore(id, (ok) => {
         busy.current = false
         setLoading(false)
-        setFailed((old) => {
-          const updated = new Map(old)
-          if (ok) {
-            updated.delete(id)
-          } else {
-            updated.set(id, cursor)
-          }
-          return updated
-        })
+        if (!ok) {
+          setAttempts((old) => (old.has(id) ? new Map(old).set(id, cursor) : old))
+        }
       })
     },
     [loadMore]
@@ -60,13 +79,13 @@ export function useTaskPages(tree: BotChatTree) {
           id: c.chatId,
           owner: room ? home.chatId : c.chatId,
           cursor,
-          failed: failed.get(c.chatId) === cursor,
+          failed: attempts.get(c.chatId) === cursor,
           count: shownRowCount(c.finishedTotal - c.finished.length, CHAT_TREE_CAPS.step),
-          first: c.finished.length <= CHAT_TREE_CAPS.finishedShown
+          first: !attempts.has(c.chatId) && c.finished.length <= CHAT_TREE_CAPS.finishedShown
         }
       ]
     })
-  }, [chats, failed])
+  }, [chats, attempts])
   const pending = pages.find((p) => p.first && !p.failed)
   const id = pending?.id
   const cursor = pending?.cursor

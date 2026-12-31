@@ -167,9 +167,10 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
     )
   }
   cancelPendingBotThreadOpen()
+  let activatedSessionId: string | null = null
   const readChatSessionId = (): Promise<string | null> =>
     openBotChat(bot, options?.rpc).catch((error: unknown) => {
-      if (options?.rpc) {
+      if (options?.rpc || (options?.requireChat && !activatedSessionId)) {
         throw error
       }
       console.error('Failed to open the bot chat:', error)
@@ -209,7 +210,6 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   // Switch to the bot's page and known Home tab right away when its home is already in the catalog,
   // so a slow or offline paired host never stalls the click or flashes a stale thread tab.
   let homeOpened = false
-  let activatedSessionId: string | null = null
   if (callerCurrent() && useAppStore.getState().getKnownWorktreeById(worktreeId, bot.hostId)) {
     homeOpened = openHomeNow()
     if (pathBlocked) {

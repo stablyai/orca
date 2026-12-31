@@ -1,14 +1,14 @@
 import React, { useContext, useEffect, useRef } from 'react'
 import { SquareTerminal, ArrowUpRight, ChevronDown } from 'lucide-react'
 import type { Bot } from '#shared/bot-types'
-import type { BotChatFold } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey, type BotChatFold } from '#shared/bots/chat-tree/bot-chat-tree'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
+import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
 import type { BotSidebarChatView } from '#shared/bots/sidebar/bot-sidebar-tree'
 import type { Worktree } from '#shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
-import { openBotHomeTab } from '@/lib/bot-catalog'
-import { openWorkspaceChatRow } from '../../chats/bot-session-open'
 import { botChatTreeWorkerOpen } from '../../chat-tree/BotChatTreeWorkerRow'
 import { StatusIcon, TaskContext } from './TaskNavigation'
 import { isFront, type Session, type Thread } from './chat-navigation'
@@ -70,21 +70,17 @@ function Workers({ node, front }: { node: Thread; front?: string }) {
 }
 
 function Related({ node }: { node: Thread }) {
-  const [open, setOpen] = React.useState(true)
   const { chat, bot, status } = node
-  const go = () => {
-    if (chat.origin === 'home') {
-      void openBotHomeTab(bot)
-    } else {
-      openWorkspaceChatRow(bot, chat)
-    }
-  }
+  const key = botChatFoldKey(bot.hostId, bot.id, chat.chatId)
+  const open = useAppStoreEntry('botChatFolds', key) !== 'folded'
+  const { toggle } = useBotChatPress(bot, chat.chatId)
+  const nav = useContext(TaskContext)
   return (
     <div className="min-w-0">
       <div className="flex items-center pr-6">
         <button
           type="button"
-          onClick={go}
+          onClick={() => nav?.openChat(bot, chat)}
           title={chat.title}
           className="flex h-6 min-w-0 flex-1 items-center gap-1.5 rounded-md px-1 text-xs text-muted-foreground hover:bg-accent"
         >
@@ -100,7 +96,7 @@ function Related({ node }: { node: Thread }) {
             aria-label={bot.name}
             aria-expanded={open}
             className="flex size-6 items-center justify-center"
-            onClick={() => setOpen(!open)}
+            onClick={() => toggle(open)}
           >
             <ChevronDown className={cn('size-3', !open && '-rotate-90')} />
           </button>
@@ -201,11 +197,14 @@ export function ThreadRows({
     }
     const target = nodes.get(jump.id)
     if (!target || (jump.id && !target.chat.run && !isFront(target.chat, front))) {
+      jump.finish()
       return
     }
-    let p = nodes.get(jump.id)?.parent
+    let revealing = false
+    let p = target.parent
     while (p && nodes.get(p)?.bot.id === bot.id) {
       if (folds[views.findIndex((v) => v.chat.chatId === p)] === 'folded') {
+        revealing = true
         appStoreActions.setBotChatFold(bot.hostId, bot.id, p, 'open')
       }
       p = nodes.get(p)?.parent
@@ -213,8 +212,8 @@ export function ThreadRows({
     const row = holder.current?.querySelector<HTMLElement>(
       `[data-bot-sidebar-chat="${CSS.escape(jump.id)}"]`
     )
-    if (row) {
-      row.scrollIntoView({ block: 'nearest' })
+    if (row || !revealing) {
+      row?.scrollIntoView({ block: 'nearest' })
       last.current = jump
       jump.finish()
     }

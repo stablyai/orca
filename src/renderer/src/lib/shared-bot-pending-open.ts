@@ -26,6 +26,7 @@ export type BotHomeOpenOptions = {
   current?: () => boolean
   /** Runs before a false result that needs no message: one was shown, or the user has moved on. */
   onQuietStop?: () => void
+  requireChat?: boolean
   rpc?: Parameters<typeof callRuntimeRpc>[3]
 }
 

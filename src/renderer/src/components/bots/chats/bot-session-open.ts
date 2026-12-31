@@ -213,11 +213,17 @@ export async function openReviewedBotChat(
 export function startAndOpenBotChat(
   bot: BotHome,
   start: () => Promise<BotChat>,
-  onError: (error: unknown) => void
+  onError: (error: unknown) => void,
+  onOpened?: () => void
 ): void {
   const intent = clickBotOpen()
   void start()
     .then((chat) => openBotChatTab(bot, chat, intent))
+    .then((opened) => {
+      if (opened) {
+        onOpened?.()
+      }
+    })
     .catch(onError)
     .finally(intent.stop)
 }
@@ -252,6 +258,14 @@ export function openBotSession(
   sessionId: string,
   workspaceId?: string
 ): void {
+  void showBotSession(bot, sessionId, workspaceId)
+}
+
+async function showBotSession(
+  bot: Bot | (BotHome & BotRef),
+  sessionId: string,
+  workspaceId?: string
+): Promise<boolean> {
   // Only a viewed teammate's workspace resolves elsewhere; any other open is the agent's own Home.
   const resolved = workspaceId && 'name' in bot ? resolveWorkspaceAction(bot, workspaceId) : null
   const teammate = resolved?.isOwnWorkspace === false ? resolved : null
@@ -264,29 +278,36 @@ export function openBotSession(
     cancelPendingChatOpen()
     targetBotChatLatest(sessionId)
     requestNativeChatComposerFocus(shown.id, { revealDraft: true })
-    return
+    return true
   }
   if (!teammate) {
     const agent = resolved?.agent ?? bot
-    void openBotChatTab(agent, sessionId).then((opened) =>
-      opened ? markSeen(agent, [sessionId]) : undefined
-    )
-    return
+    const opened = await openBotChatTab(agent, sessionId)
+    if (opened) {
+      void markSeen(agent, [sessionId])
+    }
+    return opened
   }
   if (!teammate.target) {
-    return
+    return false
   }
-  void activateAiVaultStructuredSession(
+  return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId: teammate.workspaceId } },
     undefined,
     teammate.activationTarget
   )
 }
 
-async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']>): Promise<void> {
+async function openTerminalRun(
+  bot: Bot,
+  run: NonNullable<BotChatTreeChat['run']>
+): Promise<boolean> {
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
-  const details = () => openBotAutomation(bot.hostId, run.automationId, run.runId)
+  const details = () => {
+    openBotAutomation(bot.hostId, run.automationId, run.runId)
+    return true
+  }
   const { worktreeId } = run
   const pane = parsePaneKey(run.paneKey ?? '')
   if (!pane || !worktreeId) {
@@ -328,7 +349,7 @@ async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
     return details()
   }
   if (!environmentId || !ownedHere) {
-    return
+    return true
   }
   // Only a tab_not_found reply can open the run record, and never after further input.
   const intent = watchChatOpenIntent()
@@ -359,19 +380,23 @@ async function openTerminalRun(bot: Bot, run: NonNullable<BotChatTreeChat['run']
       activeTabId === after.activeTabId &&
       pendingAutomationRunNavigation === after.pendingAutomationRunNavigation
     ) {
-      details()
+      return details()
     }
+    return outcome === 'applied'
   } finally {
     stop()
   }
 }
 
 /** Opens a chat row from the Chats panel inside `workspaceId` (defaulting to the agent's Home). */
-export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceId?: string): void {
+export async function openWorkspaceChatRow(
+  bot: Bot,
+  chat: BotChatTreeChat,
+  workspaceId?: string
+): Promise<boolean> {
   const { run } = chat
   if (run) {
-    void openTerminalRun(bot, run)
-    return
+    return openTerminalRun(bot, run)
   }
   const resolved = resolveWorkspaceAction(bot, workspaceId)
   if (chat.closed) {
@@ -381,9 +406,10 @@ export function openWorkspaceChatRow(bot: Bot, chat: BotChatTreeChat, workspaceI
       initialQuery: '',
       alongside: true
     })
-  } else if (chat.origin === 'home') {
-    void openWorkspaceHomeChatRow(resolved.agent, chat.chatId, resolved.workspaceId)
-  } else {
-    openBotSession(resolved.agent, chat.chatId, resolved.workspaceId)
+    return true
   }
+  if (chat.origin === 'home') {
+    return openWorkspaceHomeChatRow(resolved.agent, chat.chatId, resolved.workspaceId)
+  }
+  return showBotSession(resolved.agent, chat.chatId, resolved.workspaceId)
 }

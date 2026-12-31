@@ -11,7 +11,7 @@ import {
 
 type BotNewChatLaunch = {
   /** A side chat with the agent on `agent`. */
-  startSideChat: (agent: BotAgent) => void
+  startSideChat: (agent: BotAgent, onOpened?: () => void) => void
 }
 
 /** Starts side chats from a workspace's + menu, whether picked from the list or the search. */
@@ -24,10 +24,11 @@ export function botNewChatLaunch(
   // Opens the tab here as well as on the host, refreshing the tab list if it has not arrived yet.
   const opened = (
     start: () => ReturnType<typeof startWorkspaceAgentSession>,
-    resolved: ResolvedWorkspaceAction
+    resolved: ResolvedWorkspaceAction,
+    onOpened?: () => void
   ): void => {
     if (resolved.isOwnWorkspace) {
-      startAndOpenBotChat(resolved.agent, start, onError)
+      startAndOpenBotChat(resolved.agent, start, onError, onOpened)
       return
     }
     void start()
@@ -38,10 +39,15 @@ export function botNewChatLaunch(
           resolved.activationTarget
         )
       )
+      .then((active) => {
+        if (active) {
+          onOpened?.()
+        }
+      })
       .catch(onError)
   }
   return {
-    startSideChat: (agent) => {
+    startSideChat: (agent, onOpened) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
       const params =
         resolved.isOwnWorkspace && resolved.workspaceId === workspaceId && groupId
@@ -49,7 +55,8 @@ export function botNewChatLaunch(
           : { agent }
       opened(
         () => startWorkspaceAgentSession(resolved.agent, params, resolved.workspaceId),
-        resolved
+        resolved,
+        onOpened
       )
     }
   }
