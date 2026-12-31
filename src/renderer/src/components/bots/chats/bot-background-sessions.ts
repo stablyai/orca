@@ -87,10 +87,14 @@ function watch(): () => void {
     }
     for (const host of hostsWithBots()) {
       if (!stopFeeds.has(host.hostId)) {
-        stopFeeds.set(
-          host.hostId,
-          getStructuredAgentSessionStatusFeed(host.target).subscribe(() => recompute())
-        )
+        const feed = getStructuredAgentSessionStatusFeed(host.target)
+        // subscribe() only listens; activate() opens the host stream the snapshot reads.
+        const release = feed.activate()
+        const unsubscribe = feed.subscribe(() => recompute())
+        stopFeeds.set(host.hostId, () => {
+          unsubscribe()
+          release()
+        })
       }
     }
     if (stopFeeds.size > 0) {
@@ -119,7 +123,7 @@ function watch(): () => void {
   }
 }
 
-/** Watches only while something reads them; Home's own tab keeps this host's status feed open. */
+/** Watches only while something reads them; each listed bot host's status feed is held open here. */
 export function subscribeBotBackgroundSessionTabs(listener: () => void): () => void {
   listeners.add(listener)
   stopWatching ??= watch()

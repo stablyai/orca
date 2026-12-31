@@ -1,4 +1,5 @@
 import { findIndexedRepoOwner } from '@/lib/workspace/ownership/repo-owner-index'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import {
   activityTabHostsOf,
   resolveActivityExecutionHostId
@@ -151,7 +152,9 @@ function orphanedActivityRowInputs(state: AppState): readonly unknown[] {
     getStructuredAgentSessionTabs(state.unifiedTabsByWorktree),
     state.ptyIdsByTabId,
     state.runtimeAgentOrchestrationByPaneKey,
-    state.remoteAgentOrchestrationByHost
+    state.remoteAgentOrchestrationByHost,
+    // Tabless chats resolve their host from workspace owner inputs.
+    ...workspaceOwnerKeys.map((key) => state[key])
   ]
 }
 
