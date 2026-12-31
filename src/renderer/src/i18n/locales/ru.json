@@ -28567,6 +28567,7 @@
       "filesDropFailed": "Не удалось перетащить файлы.",
       "filesUploadFailed": "Не удалось загрузить файлы.",
       "filesResolveDroppedFailed": "Не удалось определить перетащенные файлы.",
+      "namedWorkspaceNotCreated": "«{{name}}» не создано.",
       "markdownOpenFailed": "Не удалось открыть файл Markdown.",
       "fileDuplicateFailed": "Не удалось дублировать «{{name}}».",
       "fileCreateFailed": "Не удалось создать «{{name}}».",
@@ -28581,8 +28582,7 @@
       "dropPathsTooLarge": "Список перетащенных путей слишком велик.",
       "fileOwnerResolveFailed": "Не удалось определить владельца файла.",
       "undoCreateKeptContent": "Не удалось отменить создание «{{name}}»: после создания добавлено содержимое.",
-      "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его.",
-      "namedWorkspaceNotCreated": "«{{name}}» не создано."
+      "redoDeleteKeptChanges": "«{{name}}» изменился после восстановления отменой, поэтому повтор действия сохранил его."
     },
     "agentNotes": {
       "customCliUnavailable": "Заметки остаются доступными для редактирования. При возможности выберите встроенный агент.",

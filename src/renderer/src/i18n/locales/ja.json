@@ -26258,6 +26258,7 @@
       "filesDropFailed": "ファイルをドロップできませんでした。",
       "filesUploadFailed": "ファイルをアップロードできませんでした。",
       "filesResolveDroppedFailed": "ドロップしたファイルを解決できませんでした。",
+      "namedWorkspaceNotCreated": "「{{name}}」は作成されませんでした。",
       "markdownOpenFailed": "Markdown ファイルを開けませんでした。",
       "fileDuplicateFailed": "「{{name}}」を複製できませんでした。",
       "fileCreateFailed": "「{{name}}」を作成できませんでした。",
@@ -26272,8 +26273,7 @@
       "dropTooManyPaths": "ドロップされたパスが多すぎます。",
       "dropPathsTooLarge": "ドロップされたパスのリストが大きすぎます。",
       "fileOwnerResolveFailed": "ファイルの所有者を解決できませんでした。",
-      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。",
-      "namedWorkspaceNotCreated": "「{{name}}」は作成されませんでした。"
+      "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
     },
     "agentNotes": {
       "customCliUnavailable": "メモは引き続き編集できます。可能であれば組み込みの Agent を選択してください。",

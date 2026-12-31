@@ -40,8 +40,8 @@ export function useQuickSubmitPreparation(
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
   const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
-  const { sentTextsRef } = groups.multipleCreateReset
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
+  const { sentTextsRef } = groups.multipleCreateReset
 
   const prepareQuickSubmit = useCallback(
     async (

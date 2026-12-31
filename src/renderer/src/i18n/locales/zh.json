@@ -26239,6 +26239,7 @@
       "filesDropFailed": "拖放文件失败",
       "filesUploadFailed": "上传文件失败",
       "filesResolveDroppedFailed": "解析拖放的文件失败",
+      "namedWorkspaceNotCreated": "未创建“{{name}}”。",
       "markdownOpenFailed": "打开 Markdown 文件失败",
       "fileDuplicateFailed": "复制“{{name}}”失败",
       "fileCreateFailed": "创建“{{name}}”失败",
@@ -26253,8 +26254,7 @@
       "dropTooManyPaths": "拖放内容包含的路径过多",
       "dropPathsTooLarge": "拖放路径列表过大",
       "fileOwnerResolveFailed": "解析文件所属主机失败",
-      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留",
-      "namedWorkspaceNotCreated": "未创建“{{name}}”。"
+      "redoDeleteKeptChanges": "“{{name}}”在撤销恢复后已发生更改，因此重做时已将其保留"
     },
     "agentNotes": {
       "customCliUnavailable": "备注仍可编辑。如可用，请选择内置智能体",

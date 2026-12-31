@@ -64,7 +64,7 @@ export function formatWorkspaceCreateError(error: unknown): WorkspaceCreateError
 /** Says which workspace it was, once the form holds the next one's name. */
 export function nameFailedWorkspace(
   name: string,
-  error?: WorkspaceCreateErrorDisplay
+  error: WorkspaceCreateErrorDisplay | null
 ): WorkspaceCreateErrorDisplay {
   const failed = translate(
     'components.toastFallbacks.namedWorkspaceNotCreated',

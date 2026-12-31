@@ -7,8 +7,9 @@ import { getWorkspaceSeedName } from '@/lib/workspace/creation/new-workspace'
 import { settleComposerSubmit } from '@/lib/workspace/creation/composer-submit-cancellation'
 import {
   formatWorkspaceCreateError,
+  getWorkspaceCreateErrorToastMessage,
   nameFailedWorkspace,
-  getWorkspaceCreateErrorToastMessage
+  type WorkspaceCreateErrorDisplay
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
@@ -172,6 +173,7 @@ export function useQuickSubmitAction(
           }
         }
       })
+      let failure: WorkspaceCreateErrorDisplay | null = null
       try {
         const smartGitHubSettlement = await settleComposerSubmit(
           resolvePendingSmartGitHubSubmit(),
@@ -200,24 +202,26 @@ export function useQuickSubmitAction(
           }
         )
       } catch (error) {
-        if (isSubmissionCancelled()) {
-          return
+        if (!isSubmissionCancelled()) {
+          failure = formatWorkspaceCreateError(error)
         }
-        const createError = formatWorkspaceCreateError(error)
-        const formattedError = returnSentTexts()
-          ? createError
-          : nameFailedWorkspace(workspaceNameSeed, createError)
-        if (handoff.fail(getWorkspaceCreateErrorToastMessage(formattedError))) {
-          return
-        }
-        setCreateError(formattedError)
-        toast.error(getWorkspaceCreateErrorToastMessage(formattedError))
       } finally {
-        handoff.dispose()
-        // Stopped without an error, such as for the setup choice.
-        if (!returnSentTexts()) {
-          setCreateError(nameFailedWorkspace(workspaceNameSeed))
+        // The setup question stops a create without a failure.
+        const shown = returnSentTexts() ? failure : nameFailedWorkspace(workspaceNameSeed, failure)
+        if (shown) {
+          const message = getWorkspaceCreateErrorToastMessage(shown)
+          if (failure) {
+            handoff.fail(message)
+          }
+          // Once handed over, the form is closed and the sidebar row tells the outcome.
+          if (!handoff.isHandedOff()) {
+            setCreateError(shown)
+            if (failure) {
+              toast.error(message)
+            }
+          }
         }
+        handoff.dispose()
         setCreating(false)
       }
     },

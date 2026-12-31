@@ -27588,6 +27588,7 @@
       "filesDropFailed": "Dateien konnten nicht abgelegt werden.",
       "filesUploadFailed": "Dateien konnten nicht hochgeladen werden.",
       "filesResolveDroppedFailed": "Abgelegte Dateien konnten nicht aufgelöst werden.",
+      "namedWorkspaceNotCreated": "„{{name}}“ wurde nicht erstellt.",
       "markdownOpenFailed": "Markdown-Datei konnte nicht geöffnet werden.",
       "fileDuplicateFailed": "„{{name}}“ konnte nicht dupliziert werden.",
       "fileCreateFailed": "„{{name}}“ konnte nicht erstellt werden.",
@@ -27597,8 +27598,7 @@
       "dropTooManyPaths": "Die abgelegten Elemente enthalten zu viele Pfade.",
       "dropPathsTooLarge": "Die Liste der abgelegten Pfade ist zu groß.",
       "fileOwnerResolveFailed": "Der Eigentümer der Datei konnte nicht ermittelt werden.",
-      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten.",
-      "namedWorkspaceNotCreated": "„{{name}}“ wurde nicht erstellt."
+      "redoDeleteKeptChanges": "„{{name}}“ wurde nach dem Wiederherstellen durch Rückgängig geändert und beim Wiederholen daher beibehalten."
     },
     "agentNotes": {
       "customCliUnavailable": "Deine Notizen bleiben bearbeitbar. Wähle, falls verfügbar, einen integrierten Agenten.",

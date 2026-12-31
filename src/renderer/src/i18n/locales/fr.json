@@ -27485,6 +27485,7 @@
       "filesDropFailed": "Impossible de déposer les fichiers.",
       "filesUploadFailed": "Impossible d'envoyer les fichiers.",
       "filesResolveDroppedFailed": "Impossible de résoudre les fichiers déposés.",
+      "namedWorkspaceNotCreated": "« {{name}} » n’a pas été créé.",
       "markdownOpenFailed": "Impossible d'ouvrir le fichier Markdown.",
       "fileDuplicateFailed": "Impossible de dupliquer « {{name}} ».",
       "fileCreateFailed": "Impossible de créer « {{name}} ».",
@@ -27499,8 +27500,7 @@
       "dropTooManyPaths": "Les éléments déposés contiennent trop de chemins.",
       "dropPathsTooLarge": "La liste des chemins déposés est trop volumineuse.",
       "fileOwnerResolveFailed": "Impossible de déterminer le propriétaire du fichier.",
-      "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation.",
-      "namedWorkspaceNotCreated": "« {{name}} » n’a pas été créé."
+      "redoDeleteKeptChanges": "Le rétablissement a conservé « {{name}} », car son contenu a changé après sa restauration par l’annulation."
     },
     "agentNotes": {
       "customCliUnavailable": "Vos notes restent modifiables. Choisissez un agent intégré si disponible.",

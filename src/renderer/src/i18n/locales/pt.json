@@ -28952,6 +28952,7 @@
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
+      "namedWorkspaceNotCreated": "“{{name}}” não foi criado.",
       "markdownOpenFailed": "Falha ao abrir o arquivo markdown.",
       "fileDuplicateFailed": "Falha ao duplicar '{{name}}'.",
       "fileCreateFailed": "Falha ao criar '{{name}}'.",
@@ -28961,8 +28962,7 @@
       "dropTooManyPaths": "Os itens soltos contêm caminhos demais.",
       "dropPathsTooLarge": "A lista de caminhos dos itens soltos é grande demais.",
       "fileOwnerResolveFailed": "Falha ao resolver o dono do arquivo.",
-      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer.",
-      "namedWorkspaceNotCreated": "“{{name}}” não foi criado."
+      "redoDeleteKeptChanges": "Ao refazer, '{{name}}' foi mantido porque foi alterado após ser restaurado ao desfazer."
     },
     "agentNotes": {
       "customCliUnavailable": "Suas notas continuam editáveis. Escolha um agente integrado, se disponível.",

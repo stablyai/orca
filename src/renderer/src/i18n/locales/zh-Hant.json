@@ -27582,6 +27582,7 @@
       "filesDropFailed": "無法拖放檔案。",
       "filesUploadFailed": "無法上傳檔案。",
       "filesResolveDroppedFailed": "無法解析拖放的檔案。",
+      "namedWorkspaceNotCreated": "未建立「{{name}}」。",
       "markdownOpenFailed": "無法開啟 Markdown 檔案。",
       "fileDuplicateFailed": "無法建立「{{name}}」的副本。",
       "fileCreateFailed": "無法建立「{{name}}」。",
@@ -27596,8 +27597,7 @@
       "dropTooManyPaths": "拖放包含過多路徑。",
       "dropPathsTooLarge": "拖放的路徑清單過大。",
       "fileOwnerResolveFailed": "無法確認此檔案屬於哪台主機。",
-      "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。",
-      "namedWorkspaceNotCreated": "未建立「{{name}}」。"
+      "redoDeleteKeptChanges": "「{{name}}」在復原後已有所變更，因此重做時已保留。"
     },
     "agentNotes": {
       "customCliUnavailable": "備註仍可編輯。如可用，請選擇內建代理程式。",
