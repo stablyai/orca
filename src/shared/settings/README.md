@@ -11,8 +11,9 @@ This guide covers settings in `GlobalSettings`. First decide who needs its value
 
 A portable setting can also be host-owned or client-readable. A host-owned one is in the `settings.get` reply already, so it needs no entry in step 8.
 
-**For a new on/off setting of this computer,** add one entry to [`declared-settings.ts`](./declared-settings.ts) instead of steps 1 and 2 and the list in step 4. Its type, default and `settings.json` name follow from it; the `settings.mdx` row does not.
-Choices, numbers and host-owned settings still take every step.
+**For a new on/off setting,** add one entry to [`declared-settings.ts`](./declared-settings.ts) instead of steps 1 and 2 and the lists in steps 4, 5 and 8. Its type, default, `settings.json` name and what paired devices may do with it follow from it; the `settings.mdx` row does not.
+With `change-on-host`, phones and agents may change it too: if it limits what agents may do, also list it in `PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS`.
+These still take every step: choices, numbers, a setting of this computer that the phone may change, and one that only new profiles get and paired devices can see.
 
 To add a setting, do steps 1 to 3, 6 and 7, and the step of each kind it is:
 
