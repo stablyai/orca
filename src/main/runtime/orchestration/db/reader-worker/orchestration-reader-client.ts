@@ -1,6 +1,7 @@
 // Read-only orchestration queries on their own thread: a contended or slow database waits there, not on
 // the runtime's loop. Started on first use, released when idle. A database with no file (tests) reads
 // in place; a failed, timed-out or crashed read fails its caller and never moves onto the runtime's thread.
+import { BotRequestOutcomeStore } from '../bot-requests/bot-request-outcomes'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import {
   currentWorkerEntryLayout,
@@ -62,6 +63,7 @@ const IN_PLACE: {
     args: OrchestrationReads[K]['args']
   ) => OrchestrationReads[K]['value']
 } = {
+  heldBotHandoffs: BotRequestOutcomeStore.readHeldBotHandoffs,
   peerWorkerReportPage: readPeerWorkerReportPage,
   consumedWorkerReports: readConsumedWorkerReports,
   connectorWorkerCandidates: (connection, args) =>

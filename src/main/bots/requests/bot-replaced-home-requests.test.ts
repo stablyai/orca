@@ -19,6 +19,7 @@ import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routi
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import {
   dropUnreadBotRequests,
+  recheckBotHandoffs,
   settleBotRequestTurn,
   settleBotRequestFailure
 } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
@@ -278,7 +279,7 @@ function limitedHandoff(ids: string[], target?: string) {
       .prepare('UPDATE messages SET to_handle=? WHERE id IN (SELECT value FROM json_each(?))')
       .run(`run:${run.id}`, JSON.stringify(ids))
   }
-  if (target === 'room') {
+  if (target?.startsWith('room')) {
     db.db
       .prepare(
         "UPDATE bot_requests SET record=json_set(record,'$.group',json_object('id','room','name','Room'))"
@@ -359,14 +360,14 @@ function limitedHandoff(ids: string[], target?: string) {
             kind: 'turn',
             turnId: 'b',
             userItemId: 'orca:next',
-            state: 'completed',
-            outcome: 'failure'
+            state: target === 'quit' ? 'interrupted' : 'completed',
+            outcome: target === 'quit' ? undefined : 'failure'
           }
         }
       ]
     }),
     turnContinuation: async ([turn]: string[]) =>
-      turn === 'a' && target === 'linked failure after restart'
+      turn === 'a' && (target === 'linked failure after restart' || target === 'quit')
         ? { clientMessageId: 'next', dispatchState: 'accepted' }
         : refused
           ? { clientMessageId: 'next', dispatchState: 'rejected' }
@@ -401,7 +402,12 @@ function limitedHandoff(ids: string[], target?: string) {
         return ended || notice === undefined ? 'ended' : 'pending'
       }
     },
-    journalReads: async () => reads,
+    journalReads: async (chat: string) => {
+      if (chat === NEW_HOME) {
+        throw new Error('unreadable chat')
+      }
+      return reads
+    },
     readUsageLimitContinue: async () =>
       target === 'overtaken' ? { state: 'scheduled', turnItemId: 'newer' } : undefined
   }
@@ -475,6 +481,37 @@ it('keeps a timed reset notice separate from the final result on repeated observ
   expect(db.botRequestOutcomes.getBotRequestOutcome(id)).toBe('unanswered')
   expect(askerTold()).toHaveLength(2)
 })
+
+it.each(['quit', 'restart', 'unreadable first', 'room hold'])(
+  'settles only proven ends after %s',
+  async (story) => {
+    const { fail, end } = limitedHandoff(['msg_a'], story)
+    if (story === 'unreadable first') {
+      request('msg_0', NEW_HOME, 'handoff')
+      db.db
+        .prepare(
+          "UPDATE bot_requests SET record=json_set(record,'$.limitSession',?,'$.limitTurn','z') WHERE message_id='msg_0'"
+        )
+        .run(NEW_HOME)
+    }
+    await fail(story === 'quit' ? 'moved' : 'held')
+    if (story !== 'room hold') {
+      await end('restart')
+      await recheckBotHandoffs(runtime, db)
+      if (story === 'quit') {
+        expect(askerTold()).toEqual([])
+        expect(db.botRequestOutcomes.getBotRequestOutcome('msg_a')).toBeNull()
+        await fail(undefined, 'b')
+      }
+      await recheckBotHandoffs(runtime, db)
+    }
+    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_a')).toBe('unanswered')
+    expect(askerTold()).toHaveLength(1)
+    if (story === 'unreadable first') {
+      expect(db.botRequestOutcomes.getBotRequestOutcome('msg_0')).toBeNull()
+    }
+  }
+)
 
 it.each([
   'held then person',

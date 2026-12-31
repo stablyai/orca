@@ -75,17 +75,13 @@ export function tellSender(
     settled()
     return true
   }
-  const pending = why === 'failed-continues' && record.purpose === 'handoff' && !record.group
   return (
     deliverNotice(runtime, db, request, {
       body: botRequestUnansweredText(record, why, reason, wasRead),
       settled,
       // The outcome and its notice commit together, so a crash can't record one without the other.
-      claim: () =>
-        pending
-          ? claimBotRequestHeldNotice(db, request.id)
-          : db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
-      ends: !pending,
+      claim: () => db.botRequestOutcomes.recordBotRequestOutcome(request.id, outcome),
+      ends: true,
       // A local handoff the recipient read and ended its turn on is still its job; record the outcome
       // passively on the sender's card/room instead of waking the sender with mail.
       passiveLocally:
@@ -125,14 +121,17 @@ export function tellSenderNotStarted(
 export function tellSenderHeld(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
-  request: MessageRow
+  request: MessageRow,
+  resetReason?: string
 ): 'told' | 'skipped' | 'unverified' | null {
   const record = openRecord(db, request.id)
   if (!record) {
     return null
   }
   return deliverNotice(runtime, db, request, {
-    body: botRequestHeldText(record, request),
+    body: resetReason
+      ? botRequestUnansweredText(record, 'failed-continues', resetReason)
+      : botRequestHeldText(record, request),
     settled: () => {},
     claim: () => claimBotRequestHeldNotice(db, request.id),
     ends: false
