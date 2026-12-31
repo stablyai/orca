@@ -5,6 +5,7 @@ import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-fa
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { isWorktreePathMissing } from '../../../workspaces/removal/worktree-removal-safety'
 import {
+  summarizeDirtyWorktreeStatus,
   DIRTY_WORKTREE_REMOVAL_DETAIL,
   SUBMODULE_DIRTY_REMOVAL_DETAIL,
   SUBMODULE_REMOVAL_REFUSAL,
@@ -166,8 +167,8 @@ export async function assertWorktreeCleanForRemoval(
     return
   }
 
-  const blockingStatus = blockingEntries ? blockingEntries.join('\n') : stdout
-  throw new WorktreeStatusRefusal(await dirtyDetail(), blockingStatus)
+  const detail = await dirtyDetail()
+  throw new WorktreeStatusRefusal(detail, summarizeDirtyWorktreeStatus(blockingEntries ?? stdout))
 }
 
 /**

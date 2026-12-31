@@ -2,11 +2,16 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as GitExecFile from '../../command-runner/git-exec-file'
-import { classifyWorktreeForceDeleteReason } from '#shared/worktree/removal/removal'
+import {
+  classifyWorktreeForceDeleteReason,
+  createLockedWorktreeRemovalError,
+  getLockedWorktreeRemovalReason
+} from '#shared/worktree/removal/removal'
+import { formatWorktreeRemovalError } from '../../../workspaces/paths/worktree-logic'
 import { assertRegisteredLocalWorktreePreflight } from '../../../workspaces/removal/registered-worktree-removal-reads'
-import { assertWorktreeCleanForRemoval } from './worktree-removal-preflight'
+import { assertWorktreeCleanForRemoval, WorktreeStatusRefusal } from './worktree-removal-preflight'
 
 const statusOutput = vi.hoisted((): { rows: string[] } => ({ rows: [] }))
 
@@ -69,6 +74,36 @@ describe('assertWorktreeCleanForRemoval with tolerated shared links', () => {
     await (blocking.length === 0
       ? expect(check).resolves.toBeUndefined()
       : expect(check).rejects.toMatchObject({ stdout: blocking.join('\n') }))
+  })
+
+  it('summarizes blocking paths after filtering without truncating Git lock reasons', async () => {
+    const check = (rows: string[]) => {
+      statusOutput.rows = ['?? link/ignored.txt', ...rows]
+      return assertWorktreeCleanForRemoval(worktree, false, { ignoredUntrackedPaths: ['link'] })
+    }
+    const paths = Array.from({ length: 4096 }, (_, i) => `?? f${String(i).padStart(5, '0')}`)
+    const sample = paths.slice(0, 20)
+    await expect(check(sample)).rejects.toMatchObject({ stdout: sample.join('\n') })
+    const first19 = sample.slice(0, 19)
+    await expect(check([...first19, '?? two\r\nlines.txt'])).rejects.toMatchObject({
+      stdout: [...first19, '?? two\\r\\nlines.txt'].join('\n')
+    })
+
+    const refusal = await check(paths).catch((error: unknown) => error)
+    assert.instanceOf(refusal, WorktreeStatusRefusal)
+    expect(refusal.stdout?.split('\n')).toEqual([
+      ...sample,
+      expect.stringContaining(
+        '... and 4076 more paths. Run `git status --short --untracked-files=all --ignore-submodules=none`'
+      )
+    ])
+    const formatted = formatWorktreeRemovalError(refusal, worktree, false)
+    expect(classifyWorktreeForceDeleteReason(formatted)).toBe('dirty')
+
+    const reason = Array.from({ length: 25 }, (_, i) => `lock line ${i}`).join('\n')
+    const lock = createLockedWorktreeRemovalError(reason)
+    const locked = formatWorktreeRemovalError(lock, worktree, false)
+    expect(getLockedWorktreeRemovalReason(locked)).toBe(reason)
   })
 })
 

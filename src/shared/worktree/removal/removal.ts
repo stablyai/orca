@@ -127,6 +127,28 @@ export const DIRTY_WORKTREE_REMOVAL_DETAIL = 'Worktree has uncommitted or untrac
 export const SUBMODULE_DIRTY_REMOVAL_DETAIL =
   'Worktree has uncommitted or untracked changes, and it contains submodules.'
 
+export const MAX_DIRTY_WORKTREE_STATUS_LINES = 20
+
+export function summarizeDirtyWorktreeStatus(
+  status: string | readonly string[],
+  limit = MAX_DIRTY_WORKTREE_STATUS_LINES
+): string {
+  const lines =
+    typeof status === 'string'
+      ? status.split(/\r?\n/).filter((line) => line.length > 0)
+      : status
+          .filter((entry) => entry.length > 0)
+          .map((entry) => entry.replace(/\r/g, '\\r').replace(/\n/g, '\\n'))
+  if (lines.length <= limit) {
+    return typeof status === 'string' ? status : lines.join('\n')
+  }
+  const omitted = lines.length - limit
+  return [
+    ...lines.slice(0, limit),
+    `... and ${omitted} more ${omitted === 1 ? 'path' : 'paths'}. Run \`git status --short --untracked-files=all --ignore-submodules=none\` in this worktree to inspect the full list.`
+  ].join('\n')
+}
+
 export const UNCHECKED_REMOVAL_PREFIX =
   'Orca could not check this workspace for uncommitted changes or submodules, so it deleted nothing.'
 
