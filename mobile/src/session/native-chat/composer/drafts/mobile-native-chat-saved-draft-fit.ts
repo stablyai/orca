@@ -9,6 +9,7 @@ import {
 import {
   isSavedDraftKept,
   parseSavedDrafts,
+  queuedWords,
   savedDraftsValue,
   unconfirmedPostImagesHash,
   type MobileNativeChatSavedDraft,
@@ -145,7 +146,7 @@ function fallbackSavedDraft(
       : previous.skillOrigin
   const files = retainStillPresent(previous.files, current.files, JSON.stringify)
   const inFlight = retainStillPresent(previous.inFlight, current.inFlight, (send) => send.id)
-  const queued = retainStillPresent(previous.queued ?? [], current.queued ?? [], JSON.stringify)
+  const queued = retainStillPresent(previous.queued ?? [], current.queued ?? [], queuedWords)
   const targetSelection = current.targetSelection
   const previousUnconfirmed = previous.unconfirmedPost
   const unconfirmedPost =

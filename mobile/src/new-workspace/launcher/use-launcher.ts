@@ -130,6 +130,8 @@ export function useLauncher(args: {
     repoServer,
     place,
     placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
+    project: repo?.displayName ?? '',
+    hostLabelById: args.hostLabelById,
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
     prompt: attachments.prompt,
