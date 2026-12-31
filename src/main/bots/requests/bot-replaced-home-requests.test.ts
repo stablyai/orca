@@ -145,7 +145,12 @@ afterEach(async () => {
 const settled = (sessionId: OrcaSessionId) =>
   delivery.deliverRestoredForHandle(formatOrcaSessionAddress(sessionId))
 
-function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question'): string {
+function request(
+  id: string,
+  to: OrcaSessionId,
+  purpose: 'handoff' | 'question',
+  runId?: string
+): string {
   db.botRequests.admitBotRequest({
     rootKey: id,
     fromBotId: 'asker',
@@ -166,7 +171,8 @@ function request(id: string, to: OrcaSessionId, purpose: 'handoff' | 'question')
     message: {
       id,
       from: asker,
-      to: formatOrcaSessionAddress(to),
+      to: runId ? `run:${runId}` : formatOrcaSessionAddress(to),
+      runId,
       subject: `Subject of ${id}`,
       type: purpose
     }
@@ -276,20 +282,19 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
 })
 
 type Notice = 'held' | 'moved' | 'superseded' | number | undefined
+function handoffRun(coordinatorOrcaSessionId: OrcaSessionId) {
+  return db.runs.createRun({
+    objective: 'owned',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId
+  }).id
+}
+
 function limitedHandoff(ids: string[], target?: string) {
-  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff') }))
+  const runId = target === 'run' ? handoffRun(OLD_HOME) : undefined
+  const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff', runId) }))
   db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
-  if (target === 'run') {
-    const run = db.runs.createRun({
-      objective: 'owned',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: OLD_HOME
-    })
-    db.db
-      .prepare('UPDATE messages SET to_handle=? WHERE id IN (SELECT value FROM json_each(?))')
-      .run(`run:${run.id}`, JSON.stringify(ids))
-  }
   if (target?.startsWith('room')) {
     db.db
       .prepare(
@@ -473,25 +478,44 @@ function limitedHandoff(ids: string[], target?: string) {
   }
 }
 
-it.each(['chat', 'run'])(
-  'settles a superseded handoff in the %s mailbox only at the latest idle end, including answered work',
-  async (mailbox) => {
-    const { finish } = limitedHandoff(['msg_first', 'msg_answered'], mailbox)
-    db.botRequestOutcomes.recordBotAnswer('msg_answered')
-    await finish('person', 'newer')
-    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
-    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
-    expect(askerTold()).toEqual([])
+it('settles a superseded handoff only at the latest idle end, including answered work', async () => {
+  const { finish } = limitedHandoff(['msg_first', 'msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  await finish('person', 'newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toBeNull()
+  expect(askerTold()).toEqual([])
 
-    await finish('newer')
-    expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
-    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
-      expect.any(String)
-    )
-    // Card-backed handoffs settle passively, without waking the sender.
-    expect(askerTold()).toEqual([])
-  }
-)
+  await finish('newer')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_first')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  // Card-backed handoffs settle passively, without waking the sender.
+  expect(askerTold()).toEqual([])
+})
+
+it('recovers superseded handoffs only for Runs the chat still coordinates', async () => {
+  const { finish } = limitedHandoff(['msg_open', 'msg_answered'], 'run')
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  const staleRun = handoffRun(OLD_HOME)
+  const stale = request('msg_stale', OLD_HOME, 'handoff', staleRun)
+  const other = request('msg_other', NEW_HOME, 'handoff', handoffRun(NEW_HOME))
+  db.inbox.markAsReadAndDelivered([stale], { kind: 'session', sessionId: OLD_HOME })
+  db.inbox.markAsReadAndDelivered([other], { kind: 'session', sessionId: NEW_HOME })
+  db.db
+    .prepare('UPDATE runs SET consumer_generation = consumer_generation + 1 WHERE id = ?')
+    .run(staleRun)
+
+  await finish('person')
+  expect(db.botRequestOutcomes.getBotRequestOutcome('msg_open')).toBe('unanswered')
+  expect(db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt).toEqual(
+    expect.any(String)
+  )
+  expect(db.botRequestOutcomes.getBotRequestOutcome(stale)).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(other)).toBeNull()
+  expect(askerTold()).toEqual([])
+})
 
 it('ends an answered superseded handoff even when no sender needs a notice', async () => {
   const { finish } = limitedHandoff(['msg_answered'])
@@ -505,14 +529,25 @@ it('ends an answered superseded handoff even when no sender needs a notice', asy
 })
 
 it('closes a long-forgotten handoff without asking its sender to redo it', async () => {
-  const { finish } = limitedHandoff(['msg_old', 'msg_recent'])
+  const { finish } = limitedHandoff(['msg_old', 'msg_peer', 'msg_recent'])
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired',
+    peerFingerprint: 'peer',
+    messageId: 'msg_peer',
+    senderLabel: 'Asker on a paired computer'
+  })
   // A worker's handoff has no card, so its sender hears an end by mail.
   db.db.prepare("UPDATE bot_requests SET record=json_set(record,'$.fromWorker',json('true'))").run()
-  db.db.prepare("UPDATE messages SET created_at=datetime('now','-2 days') WHERE id='msg_old'").run()
+  db.db
+    .prepare("UPDATE messages SET created_at=datetime('now','-2 days') WHERE id <> 'msg_recent'")
+    .run()
   await finish('person')
+  // Ended here only, the paired sender's own copy would stay open for good.
   expect(
-    ['msg_old', 'msg_recent'].map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))
-  ).toEqual(['unanswered', 'unanswered'])
+    ['msg_old', 'msg_peer', 'msg_recent'].map((id) =>
+      db.botRequestOutcomes.getBotRequestOutcome(id)
+    )
+  ).toEqual(['unanswered', null, 'unanswered'])
   expect(db.inbox.getAllMessagesForHandle(asker).map(({ reply_to }) => reply_to)).toEqual([
     'msg_recent'
   ])
