@@ -263,7 +263,9 @@ const run: CommandHandler = async ({ flags, client, cwd, json }) => {
   }
 
   const root = resolve(path)
-  const home = homedir()
+  const home = await realpath(homedir()).catch(() => {
+    throw localOnly
+  })
   if (
     isPathInsideOrEqual(root, home) ||
     ['.codex', '.claude', '.gemini', '.cursor', '.config', '.copilot', '.agents'].some((dir) =>
