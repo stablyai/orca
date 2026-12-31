@@ -103,8 +103,13 @@ export async function createOrcadProfileStateStartup(
       recordSharingAtLaunch(result.store)
     }
     const saved = result.store.getSettings()
-    if (!desktopProfile && readAgentHookAdmissionPhase(saved) === 'waiting') {
-      // No window will end this wait, so save what `orca agent hooks on` saves. A person's off is 'settled'.
+    // Only a profile no desktop has opened lacks a sharing choice; a desktop's own setup ends its wait.
+    if (
+      !desktopProfile &&
+      saved.telemetry?.optedIn === undefined &&
+      readAgentHookAdmissionPhase(saved) === 'waiting'
+    ) {
+      // Save what `orca agent hooks on` saves. A person's off is 'settled'.
       await result.store
         .updateSettingsAndFlush(agentHookMasterPatch(saved.agentHookAdmission, true))
         .catch((error) => console.warn('[agent-hooks] could not end the setup wait:', error))
