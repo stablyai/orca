@@ -17,7 +17,7 @@ import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transacti
 import {
   getRemoteDispatch,
   getRemoteOwnedQuestion,
-  recordRemoteAskAnswered
+  recordRemoteAskMail
 } from '../../db/remote-owned/remote-dispatch-records'
 import { isPersonCaller } from '../../../rpc/methods/orchestration/access/worker-approval-access'
 import { adoptRemoteAttempt } from '../../db/remote-owned/remote-placements'
@@ -133,9 +133,13 @@ export async function routeRemoteOwnedCall(
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
-  if (request.method === 'orchestration.reply' && subject.questionId) {
-    // The answer never runs this Orca's reply, so its question's ending is recorded here.
-    recordRemoteAskAnswered(db, subject.questionId)
+  // Neither a reply nor a send runs this Orca's own method, so what it does to a question is recorded here.
+  const isReply = request.method === 'orchestration.reply'
+  const isMail = request.method === 'orchestration.send' && values.type !== 'question'
+  const about = isReply ? subject.questionId : isMail ? stringField(values, 'threadId') : undefined
+  if (about) {
+    const sent = { dispatchId: subject.dispatchId, from: stringField(values, 'from') }
+    recordRemoteAskMail(db, about, isReply ? undefined : sent)
   }
   const forQuestion =
     request.method === 'orchestration.send' ? stringField(values, 'forQuestion') : undefined
