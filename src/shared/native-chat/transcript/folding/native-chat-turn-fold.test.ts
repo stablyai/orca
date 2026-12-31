@@ -106,14 +106,17 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
 })
 
 it('folds only successful worker commands with their own step, including its frozen fallback', () => {
-  const start = 'orca orchestration worker-start --spec "read a && b"'
+  const start = 'orca orchestration worker-start --spec "read `a && b`"'
   const messages: NativeChatMessage[] = []
   for (const [id, label, state] of [
     ['start', start, 'done'],
     ['wait', 'orca orchestration check --wait', 'done'],
     ['failed', start, 'blocked'],
     ['mixed', `npm test && ${start}`, 'done'],
-    ['late', start, 'done']
+    ['late', start, 'done'],
+    ['brief', 'orca orchestration worker-start --spec "$(cat brief.md)"', 'done'],
+    ['subshell', `( ${start} )`, 'done'],
+    ['pipe', `cat brief.md | ${start}`, 'done']
   ] as const) {
     messages.push({
       ...work(id),
@@ -134,9 +137,34 @@ it('folds only successful worker commands with their own step, including its fro
   const rows = messages.map((message) =>
     nativeChatTurnFoldRow(message, message.id === 'task-late' ? 'next' : 'turn', undefined)
   )
-  const folded = (expandedTurnKeys: Set<string>) =>
-    nativeChatTurnFold({ rows, settledTurnKeys: new Set(['turn', 'next']), expandedTurnKeys })
-      .foldedRows
-  expect(folded(new Set())).toEqual(new Set([0, 1, 2, 3, 4, 6, 8]))
-  expect(folded(new Set(['turn']))).toEqual(new Set([1, 3]))
+  const visible = (expandedTurnKeys: Set<string>) => {
+    const { foldedRows } = nativeChatTurnFold({
+      rows,
+      settledTurnKeys: new Set(['turn', 'next']),
+      expandedTurnKeys
+    })
+    return messages.filter((_, index) => !foldedRows.has(index)).map((message) => message.id)
+  }
+  expect(visible(new Set())).toEqual([
+    'task-failed',
+    'task-mixed',
+    'task-late',
+    'task-subshell',
+    'task-pipe'
+  ])
+  expect(visible(new Set(['turn']))).toEqual([
+    'start',
+    'wait',
+    'failed',
+    'task-failed',
+    'mixed',
+    'task-mixed',
+    'late',
+    'task-late',
+    'brief',
+    'subshell',
+    'task-subshell',
+    'pipe',
+    'task-pipe'
+  ])
 })

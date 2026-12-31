@@ -1,4 +1,4 @@
-import { shellSegments } from '../native-chat/tools/native-chat-opened-pull-requests'
+import { shellSegments } from '../shell/command-resolution/shell-segments'
 import {
   COMMAND_TOKEN_SCAN_MAX_CHARS,
   getCommandTokenPathBasename
@@ -73,8 +73,8 @@ export const runsOrcaOrchestrationWait = (command: unknown): boolean =>
 export const runsOrcaOrchestrationWorkerStart = (command: unknown): boolean =>
   orchestrationInvocations(command, 'worker-start').length > 0
 
-export function onlyWorkerCommands(command: string): boolean {
-  if (!command.includes('orchestration') || /[$<>]\(|`/.test(command)) {
+export function runsOnlyOrcaOrchestrationWorkerCommands(command: string): boolean {
+  if (!command.includes('orchestration')) {
     return false
   }
   const parts = shellSegments(command).filter((part) => part.trim())

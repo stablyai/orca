@@ -2,7 +2,7 @@
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error, under the words it cut short.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
-import { onlyWorkerCommands } from '../../../cli/orca-cli-invocations'
+import { runsOnlyOrcaOrchestrationWorkerCommands } from '../../../cli/orca-cli-invocations'
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../agent-session/conversation-context/agent-session-compaction'
 import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
@@ -144,7 +144,9 @@ function workerCommandParent(content: NativeChatRowContent): string | undefined 
     return undefined
   }
   const task = backgroundTasks[0]!
-  return task.kind === 'command' && task.state === 'done' && onlyWorkerCommands(task.label)
+  return task.kind === 'command' &&
+    task.state === 'done' &&
+    runsOnlyOrcaOrchestrationWorkerCommands(task.label)
     ? task.parentToolUseId
     : undefined
 }
