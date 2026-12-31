@@ -3,7 +3,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionStartProblem } from '../../../../shared/agent-session/failures/agent-session-start-problem'
+import type { AgentSessionStartProblem } from '#shared/agent-session/failures/agent-session-start-problem'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
