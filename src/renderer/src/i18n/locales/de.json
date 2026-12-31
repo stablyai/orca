@@ -37527,6 +37527,7 @@
     "limited": "Begrenzt",
     "unconfirmed": "Unbestätigt",
     "newChat": "Neuer Chat",
+    "newChatIn": "Neuer Chat in {{project}}",
     "options": "Thread-Optionen",
     "optionsActiveFilters_one": "Thread-Optionen ({{count}} Filter aktiv)",
     "optionsActiveFilters_other": "Thread-Optionen ({{count}} Filter aktiv)",

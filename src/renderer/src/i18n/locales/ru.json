@@ -38879,6 +38879,7 @@
     "limited": "Ограничено",
     "unconfirmed": "Не подтверждено",
     "newChat": "Новый чат",
+    "newChatIn": "Новый чат в {{project}}",
     "options": "Параметры обсуждений",
     "optionsActiveFilters_one": "Параметры обсуждений (активен {{count}} фильтр)",
     "optionsActiveFilters_few": "Параметры обсуждений (активно {{count}} фильтра)",

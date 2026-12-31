@@ -37524,6 +37524,7 @@
     "limited": "受限",
     "unconfirmed": "未確認",
     "newChat": "新聊天",
+    "newChatIn": "在 {{project}} 中開始新聊天",
     "options": "討論串選項",
     "optionsActiveFilters_one": "討論串選項（已啟用 {{count}} 個篩選條件）",
     "optionsActiveFilters_other": "討論串選項（已啟用 {{count}} 個篩選條件）",

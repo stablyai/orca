@@ -37524,6 +37524,7 @@
     "limited": "受限",
     "unconfirmed": "未确认",
     "newChat": "新对话",
+    "newChatIn": "在 {{project}} 中新建对话",
     "options": "对话选项",
     "optionsActiveFilters_one": "对话选项（已启用 {{count}} 个筛选条件）",
     "optionsActiveFilters_other": "对话选项（已启用 {{count}} 个筛选条件）",

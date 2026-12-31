@@ -37538,6 +37538,7 @@
       "quarterHour": "15분"
     },
     "newChat": "새 채팅",
+    "newChatIn": "{{project}}에서 새 채팅",
     "options": "스레드 옵션",
     "optionsActiveFilters_one": "스레드 옵션(필터 {{count}}개 활성)",
     "optionsActiveFilters_other": "스레드 옵션(필터 {{count}}개 활성)",

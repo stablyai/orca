@@ -38227,6 +38227,7 @@
       "quarterHour": "15 minutos"
     },
     "newChat": "Nuevo chat",
+    "newChatIn": "Nuevo chat en {{project}}",
     "options": "Opciones de hilos",
     "optionsActiveFilters_one": "Opciones de hilos ({{count}} filtro activo)",
     "optionsActiveFilters_other": "Opciones de hilos ({{count}} filtros activos)",

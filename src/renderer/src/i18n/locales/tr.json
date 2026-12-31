@@ -37527,6 +37527,7 @@
     "limited": "Sınırlı",
     "unconfirmed": "Doğrulanmadı",
     "newChat": "Yeni sohbet",
+    "newChatIn": "{{project}} içinde yeni sohbet",
     "options": "İleti dizisi seçenekleri",
     "optionsActiveFilters_one": "İleti dizisi seçenekleri ({{count}} filtre etkin)",
     "optionsActiveFilters_other": "İleti dizisi seçenekleri ({{count}} filtre etkin)",

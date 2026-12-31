@@ -37473,6 +37473,7 @@
     "reopenError": "Could not reopen thread",
     "new": "New thread",
     "newChat": "New chat",
+    "newChatIn": "New chat in {{project}}",
     "options": "Thread options",
     "optionsActiveFilters_one": "Thread options ({{count}} filter active)",
     "optionsActiveFilters_other": "Thread options ({{count}} filters active)",

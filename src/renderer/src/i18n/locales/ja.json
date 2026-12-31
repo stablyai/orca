@@ -37518,6 +37518,7 @@
       "quarterHour": "15 分"
     },
     "newChat": "新規チャット",
+    "newChatIn": "{{project}} で新規チャット",
     "options": "スレッドのオプション",
     "optionsActiveFilters_one": "スレッドのオプション（{{count}} 件のフィルターが有効）",
     "optionsActiveFilters_other": "スレッドのオプション（{{count}} 件のフィルターが有効）",
