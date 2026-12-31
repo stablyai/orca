@@ -3,7 +3,12 @@
 
 import { createMarkdownFenceTracker } from '#shared/markdown/markdown-fence-scanner'
 import { GLOB_DOUBLE_STAR_PATTERN, maskQuotedGlobMarks } from '#shared/markdown/markdown-glob-stars'
-import { codeSpanEnds, IMAGE_DESTINATION, matchLinkDestination } from './google-docs-markdown-scan'
+import {
+  codeSpanEnds,
+  IMAGE_DESTINATION,
+  matchLinkDestination,
+  matchPlainDestination
+} from './google-docs-markdown-scan'
 import { markdownHardBreaks } from './google-docs-hard-breaks'
 import { createListNumbers } from './google-docs-list-numbers'
 
@@ -88,11 +93,14 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
       marks.lastIndex = match.index + marker
       continue
     }
-    let link: { url: string; end: number } | undefined
+    let link: { url?: string; mail?: string; end: number } | undefined
     if (linkText !== undefined) {
       const destStart = match.index + whole.length
       const matched =
-        destStart < failedLinkRunEnd ? undefined : matchLinkDestination(line, destStart)
+        destStart < failedLinkRunEnd
+          ? undefined
+          : (matchLinkDestination(line, destStart) ??
+            matchPlainDestination(line, match.index, destStart))
       if (!matched || 'failedRunEnd' in matched) {
         if (matched && 'failedRunEnd' in matched && matched.failedRunEnd > failedLinkRunEnd) {
           failedLinkRunEnd = matched.failedRunEnd
@@ -123,7 +131,14 @@ function inline(line: string, offset: number, spans: Span[], marks = INLINE): st
     }
     if (link && linkText !== undefined) {
       const from = match.index + (linkedImage ? 3 : whole.startsWith('!') ? 2 : 1)
-      text += inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
+      const shown = inline(line.slice(from, from + linkText.length), start, spans, LABEL_INLINE)
+      text += shown
+      if (link.url === undefined) {
+        const { mail } = link
+        const words = shown.toLowerCase().split(/[\s<>(),;:]+/)
+        text += mail && !words.includes(mail.toLowerCase()) ? ` (${mail})` : ''
+        continue
+      }
       const url = link.url.replace(
         LINK_ESCAPE,
         (_, punctuation: string | undefined) => punctuation ?? '&'
