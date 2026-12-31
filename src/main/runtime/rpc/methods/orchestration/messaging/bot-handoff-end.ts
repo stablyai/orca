@@ -123,7 +123,7 @@ export async function finishBotHandoffs(
           parentId: id
         })
       ) {
-        db.botRequestOutcomes.recordBotHandoffEnded(id)
+        db.botRequestOutcomes.recordBotHandoffsEnded([id])
       }
     }
   }

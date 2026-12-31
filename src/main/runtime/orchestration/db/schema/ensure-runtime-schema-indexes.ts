@@ -138,11 +138,9 @@ export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
       ON worker_dispatches(dispatch_id, worktree_id);
     CREATE INDEX IF NOT EXISTS idx_worker_terminal_resources_owner_worktree
       ON worker_terminal_resources(owner_dispatch_id, worktree_id);
-    -- Named by INDEXED BY in listUnreadBotRequests, so they must exist however the file was made.
+    -- Named by INDEXED BY in listUnreadBotRequests and readChatHandoffs, so they must exist however the file was made.
     CREATE INDEX IF NOT EXISTS idx_bot_requests_to_bot
       ON bot_requests(to_bot_id, message_id);
-    CREATE INDEX IF NOT EXISTS idx_read_handoffs_by_chat
-      ON messages(to_handle, id) WHERE type = 'handoff' AND read = 1;
     CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_unread_id
       ON messages(id) WHERE read = 0;
     ${RETIRE_ALLOW_REASON_MAIL_TRIGGER_SQL}

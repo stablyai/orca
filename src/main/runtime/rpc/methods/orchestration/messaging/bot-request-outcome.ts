@@ -335,10 +335,12 @@ async function settleBotRequests(
           ...noticeIds,
           ...(recovery?.otherReports ?? [])
         ])
+      const old = new Set(recovery?.old)
+      const closing: string[] = []
       for (const message of messages) {
         if (message && (!deferActing || wokenParentIds.has(message.id))) {
-          if (recovery?.old?.includes(message.id)) {
-            db.botRequestOutcomes.recordBotRequestOutcome(message.id, 'unanswered')
+          if (old.has(message.id)) {
+            closing.push(message.id)
             continue
           }
           if (why === 'failed-continues' && tellSenderHeld(runtime, db, message, reason) !== null) {
@@ -347,6 +349,9 @@ async function settleBotRequests(
           const outcome = why === 'held' ? 'failed-continues' : why
           tellSender(runtime, db, message, 'unanswered', outcome, reason)
         }
+      }
+      if (closing.length > 0) {
+        db.botRequestOutcomes.recordHandoffsUnanswered(closing)
       }
     }
     if (!recovery) {
@@ -366,8 +371,8 @@ async function settleBotRequests(
       if (!recovery.current()) {
         return 'stale'
       }
-      for (const id of recovery.answered ?? []) {
-        db.botRequestOutcomes.recordBotHandoffEnded(id)
+      if (recovery.answered?.length) {
+        db.botRequestOutcomes.recordBotHandoffsEnded(recovery.answered)
       }
       notify()
     })

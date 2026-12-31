@@ -14,8 +14,8 @@ const CHAT_MAILBOXES = `WITH boxes AS (
 
 const OLD_HANDOFF = `m.created_at < datetime('now', '-1 day')`
 
-// A newer turn may have displaced an end without a worker report. Seek this chat's
-// read handoffs only. The account-switch reconciler owns requests held on a limit.
+// A newer turn may have displaced an end without a worker report. Start from this bot's requests and
+// skip ended ones before reading mail. The account-switch reconciler owns requests held on a limit.
 // An old one from a paired computer stays open: only a reply can end it there, and that asks for a redo.
 function readChatHandoffs(
   db: OrchestrationDbConnection,
@@ -27,12 +27,11 @@ function readChatHandoffs(
     .prepare(
       `${CHAT_MAILBOXES}
          SELECT m.id, m.sequence, o.outcome IS NOT NULL AS answered, ${OLD_HANDOFF} AS old
-         FROM boxes box
-         CROSS JOIN messages m INDEXED BY idx_read_handoffs_by_chat ON m.to_handle = box.value
-         CROSS JOIN bot_requests r ON r.message_id = m.id
-         LEFT JOIN bot_request_outcomes o ON o.message_id = m.id
-         WHERE m.type = 'handoff' AND m.read = 1
-           AND r.to_bot_id = ?2 AND r.purpose = 'handoff' AND o.ended_at IS NULL
+         FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+         LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
+         CROSS JOIN messages m ON m.id = r.message_id
+         WHERE r.to_bot_id = ?2 AND r.purpose = 'handoff' AND o.ended_at IS NULL
+           AND m.type = 'handoff' AND m.read = 1 AND m.to_handle IN (SELECT value FROM boxes)
            AND (o.outcome IN ('answered', 'posted') OR
              (o.outcome IS NULL AND json_valid(r.record) AND json_extract(r.record, '$.limitTurn') IS NULL
                AND NOT (${OLD_HANDOFF} AND EXISTS (
