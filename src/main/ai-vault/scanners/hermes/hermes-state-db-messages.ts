@@ -28,6 +28,7 @@ export type MessageIdentity = {
   active: number
   compacted: number
   display_order: number | null
+  is_steer: number
   message_uid: string | null
   session_id: string
 }
@@ -101,6 +102,7 @@ export function readMessageIdentities(
     db.prepare(`SELECT m.id, m.session_id, m.role, m.timestamp, ${has('active') ? 'm.active' : '1 AS active'},
       ${has('compacted') ? 'm.compacted' : '0 AS compacted'},
       ${has('display_order') ? 'm.display_order' : 'NULL AS display_order'},
+      ${has('display_kind') ? "m.role = 'user' AND m.display_kind IS 'steer'" : '0'} AS is_steer,
       ${has('message_uid') ? 'm.message_uid' : 'NULL AS message_uid'}
     FROM messages m
     WHERE m.session_id = ? AND m.role IN ('user', 'assistant', 'tool') ${modelOnlyClause(schema)}
@@ -143,12 +145,16 @@ export function displayedMessages(
   const groupOf = new Map<string, number>()
   for (const row of identities) {
     const removed = row.active === 0 && row.compacted === 0
+    // Older steers shared the prompt's slot and timestamp. Only a matching UID
+    // identifies the same correction across compactions.
     const keys = [
-      ...(row.display_order !== null ? [`slot:${row.session_id}:${row.display_order}`] : []),
+      ...(!row.is_steer && row.display_order !== null
+        ? [`slot:${row.session_id}:${row.display_order}`]
+        : []),
       ...(row.message_uid ? [`uid:${row.message_uid}`] : [])
     ]
     // Stores from before display identities: a carried copy keeps its role and timestamp.
-    if (keys.length === 0) {
+    if (keys.length === 0 && !row.is_steer) {
       keys.push(`copy:${row.role}:${row.timestamp}`)
     }
     let index = keys.map((key) => groupOf.get(key)).find((found) => found !== undefined)

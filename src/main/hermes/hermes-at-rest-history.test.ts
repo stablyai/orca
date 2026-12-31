@@ -381,6 +381,11 @@ describe('Hermes at-rest history refresh', () => {
     steer(6, 'Keep this', 'Private context')
     const parts = [{ type: 'text', text: marker('Include dates') }]
     steer(7, `\u0000json:${JSON.stringify(parts)}`, null)
+    // Older sidecar corrections inherited both the prompt's slot and its timestamp.
+    db.prepare(
+      `UPDATE messages SET display_order = 2, timestamp = ?, message_uid = 'row-' || id
+       WHERE session_id = ? AND content = 'List all messages'`
+    ).run(BASE_TS + 2, providerSessionId)
 
     await chat.refresh()
     expect((await listAllJournalBodies(chat.opened.journal)).map(bodyText)).toEqual([
