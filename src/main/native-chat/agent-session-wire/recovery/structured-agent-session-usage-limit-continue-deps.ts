@@ -77,6 +77,8 @@ export type UsageLimitContinueDeps = UsageLimitCutReads & {
   moveRefused?: (id: string, clientMessageId: string) => Promise<boolean>
   /** Whether an agent took the send `clientMessageId`, so its switch committed, wherever the chat runs now. */
   moveTaken?: (id: string, clientMessageId: string) => Promise<boolean>
+  /** Whether the journal holds the send `clientMessageId`; true when it can't be read. */
+  moveSubmitted?: (id: string, clientMessageId: string) => Promise<boolean>
   /** Runs after the automatic continue `continueId` was accepted; never rejects. */
   resumeStoppedGoal?: (
     id: string,

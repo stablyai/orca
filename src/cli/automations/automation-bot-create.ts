@@ -86,7 +86,7 @@ function withAgentSetup(
   if (next.agentSetup && next.runsIn !== 'new') {
     throw new RuntimeClientError('invalid_argument', chatRunAgentSetupRefusal())
   }
-  if (next.useBotFallback && !next.agentSetup && askedFallback) {
+  if (askedFallback && !next.agentSetup) {
     throw new RuntimeClientError('invalid_argument', BOT_FALLBACK_NEEDS_AGENT)
   }
   if (!next.useBotFallback || !next.agentSetup) {

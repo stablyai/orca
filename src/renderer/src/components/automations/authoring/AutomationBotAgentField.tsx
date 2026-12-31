@@ -67,9 +67,15 @@ export function AutomationBotAgentField({
                   }
                 }
           }
-          onChange={({ agent, launch }) =>
-            onChange({ ...target, agentSetup: { agent, ...(launch ? { launch } : {}) } })
-          }
+          onChange={({ agent, launch }) => {
+            // A first own agent starts with the fallback off, whatever an earlier one had.
+            const { useBotFallback, ...rest } = target
+            onChange({
+              ...rest,
+              ...(setup.own && useBotFallback ? { useBotFallback } : {}),
+              agentSetup: { agent, ...(launch ? { launch } : {}) }
+            })
+          }}
         />
         <Collapse open={inChat}>
           <p className="pt-1.5 text-xs text-muted-foreground">
