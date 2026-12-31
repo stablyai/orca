@@ -230,3 +230,77 @@ for (const width of [320, 560]) {
     expect(drops).toEqual([])
   })
 }
+
+/** Opens a kept page whose newest messages are late, then reads the loading text against the last row in every frame. */
+async function watchLatestLine(move: { scrollUp: number } | { chipRoom: string }): Promise<{
+  shiftAsTextShows: number
+  gaps: number[]
+}> {
+  const frame = () => new Promise(requestAnimationFrame)
+  const messages = Array.from({ length: 24 }, (_, index): NativeChatMessage => ({
+    id: `kept-${index}`,
+    role: index % 2 === 0 ? 'user' : 'assistant',
+    blocks: [{ type: 'text', text: 'The importer reads each row once and checks its columns.' }],
+    source: 'transcript',
+    state: 'completed',
+    timestamp: Date.parse('2026-12-04T09:00:00Z') + index * 30_000,
+    journalPosition: { sequence: index + 1, index: 0 },
+    journalRevision: 1
+  }))
+  const show: unknown = Reflect.get(window, 'showTurn')
+  if (typeof show === 'function') {
+    show({ messages, isWorking: false, readCurrent: false })
+  }
+  const lastRowBottom = () =>
+    [...document.querySelectorAll('[data-native-chat-row-key]')].at(-1)?.getBoundingClientRect()
+      .bottom ?? 0
+  const textTop = () => {
+    const line = document.querySelector('[data-native-chat-latest-loading]')
+    const words = line && document.createTreeWalker(line, NodeFilter.SHOW_TEXT).nextNode()
+    if (!words) {
+      return null
+    }
+    const range = document.createRange()
+    range.selectNode(words)
+    return range.getBoundingClientRect().top
+  }
+  let restingAt = 0
+  while (textTop() === null) {
+    restingAt = lastRowBottom()
+    await frame()
+  }
+  const shiftAsTextShows = lastRowBottom() - restingAt
+
+  const scroller = document.querySelector('[data-native-chat-scroll]')!
+  if ('scrollUp' in move) {
+    scroller.scrollTop -= move.scrollUp
+  } else {
+    // What the worker chip sets on the message list as it appears.
+    document
+      .querySelector('[data-transcript-controls]')!
+      .parentElement!.style.setProperty('--native-chat-worker-chip-room', move.chipRoom)
+  }
+  // Scrolling away takes the text off a frame later.
+  const gaps: number[] = []
+  for (let count = 0; count < 12; count += 1) {
+    const top = textTop()
+    if (top !== null) {
+      gaps.push(top - lastRowBottom())
+    }
+    await frame()
+  }
+  return { shiftAsTextShows, gaps }
+}
+
+// It was drawn over the scroller and covered the last reply's buttons.
+for (const move of [{ scrollUp: 10 }, { scrollUp: 30 }, { scrollUp: 48 }, { chipRoom: '26px' }]) {
+  test(`the loading line clears the last message, ${JSON.stringify(move)}`, async ({ page }) => {
+    const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+    await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+    await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+    const { shiftAsTextShows, gaps } = await page.evaluate(watchLatestLine, move)
+    expect(shiftAsTextShows).toBe(0)
+    expect(gaps.length).toBeGreaterThan(0)
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(16)
+  })
+}

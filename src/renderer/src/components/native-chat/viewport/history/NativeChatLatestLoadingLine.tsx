@@ -1,30 +1,36 @@
+import { useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
-/** Drawn over the room below the last row, outside the scroller, so it moves nothing and doesn't fade.
- *  An offscreen question's pill takes that room, so the line steps aside for it. */
+/** A row under the last message. It keeps its height before the text shows, so the text moves nothing. */
 export function NativeChatLatestLoadingLine({
-  mounted,
+  waiting,
+  selecting,
   shown
 }: {
-  /** Before the text, so assistive technology announces it. */
-  mounted: boolean
+  waiting: boolean
+  /** Closing the row would move selected text, so it stays until the selection clears. */
+  selecting: boolean
   shown: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (!mounted && !shown) {
+  const [held, setHeld] = useState(waiting)
+  const holds = waiting || (held && selecting)
+  if (held !== holds) {
+    setHeld(holds)
+  }
+  if (!holds) {
     return null
   }
   return (
     <div
       role="status"
       data-native-chat-latest-loading=""
-      className="native-chat-latest-loading native-chat-transcript-inset pointer-events-none absolute inset-x-0 bottom-[calc(var(--native-chat-end-room)-36px)] py-0! [[data-transcript-controls]:has([data-native-chat-needs-you-island][data-shown=true])_&]:hidden"
+      data-native-chat-find-skip
+      className="flex h-7 shrink-0 select-none items-center text-sm text-chat-foreground-faint"
     >
-      <div className="mx-auto flex h-8 w-full max-w-(--chat-content-max-width) items-center px-[5px] text-sm text-chat-foreground-faint">
-        {shown
-          ? t('components.native-chat.loadingLatestMessages', 'Loading latest messages…')
-          : null}
-      </div>
+      {waiting && shown
+        ? t('components.native-chat.loadingLatestMessages', 'Loading latest messages…')
+        : null}
     </div>
   )
 }
