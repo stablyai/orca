@@ -67,7 +67,6 @@
 1 src/renderer/src/components/settings/chat/CustomAcpAgentsSetting.tsx # custom ACP agents (#90052), only a fixture shows it yet
 1 src/renderer/src/components/task-page/linear/item-drawer/LinearItemDrawer.tsx # left over after #1970; PR #78770 still changes the sheet
 1 src/renderer/src/components/task-page/linear/item-drawer/linear-item-drawer-sheet.tsx # left over after #1970; PR #78770 still changes the sheet
-1 src/renderer/src/runtime/source-control/reviews/hosted-review-properties-client.ts # Pull request permissions cache (#71698)
 1 src/renderer/src/store/native-chat/drafts/native-chat-draft-reset.ts # test reset
 1 src/shared/agent-hook-listener/configuration/agent-hook-consent-offer.ts # hook consent (#73481), not wired yet
 1 src/shared/agent-hook-listener/state/agent-hook-status-cache.ts # left over after the revert of #10179; tests in PRs #67298, #80957 and #89556 use it
