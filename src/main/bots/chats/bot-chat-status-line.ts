@@ -1,6 +1,6 @@
 // A status line Orca writes into a bot's chat, as the journal shows it: no turn, no notification.
 import { randomUUID } from 'node:crypto'
-import type { AgentJournalPlainStatusItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 

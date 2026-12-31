@@ -5,7 +5,7 @@ import type {
 } from './agent-completion-coordinator-types'
 
 /** Untyped agent rows read as a generic agent, with main's notification label. */
-export function untypedAgentTitle(): string {
+function untypedAgentTitle(): string {
   return translate('notifications.agentFallback', 'Agent')
 }
 

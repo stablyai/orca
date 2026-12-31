@@ -31,7 +31,10 @@ import {
   type PairedConnectorReturn
 } from './connector-return-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import {
+  BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_SIGN_IN_OFF
+} from '../../../shared/connector-bot-slack-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import type {
   ConnectorConnectSource,
@@ -145,6 +148,11 @@ export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> 
   )
 }
 
+/** A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one, or
+ *  an older computer's start, would link whoever signs in: its page is never opened. */
+const linksAnybody = (slackLink: SlackPersonLink | undefined, authorizeUrl: string): boolean =>
+  slackLink !== undefined && !URL.parse(authorizeUrl)?.searchParams.get('team')
+
 async function startTrip(
   hostId: ExecutionHostId,
   source: ConnectorConnectSource,
@@ -157,7 +165,8 @@ async function startTrip(
   trip.paired = undefined
   trip.owner = options.owner ?? null
   trip.question = source === 'teams' ? nextTeamsQuestion() : undefined
-  setConnectorTrip(trip, { status: 'waiting' })
+  trip.hostTrip = undefined
+  setConnectorTrip(trip, { status: 'waiting', ...(options.slackLink ? { starting: true } : {}) })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
   let loopback: ConnectorLoopbackHandle | null = null
@@ -211,6 +220,16 @@ async function startTrip(
       void calls.cancel(started.value.tripId)
     }
     return
+  }
+  if (linksAnybody(options.slackLink, started.value.authorizeUrl)) {
+    loopback?.cancel()
+    void calls.cancel(started.value.tripId)
+    await settle(hostId, source, request, { ok: false, error: BOT_SLACK_SIGN_IN_OFF })
+    return
+  }
+  if (options.slackLink) {
+    trip.hostTrip = started.value.tripId
+    setConnectorTrip(trip, { status: 'waiting' })
   }
   const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
   if (loopback && !activeLoopback) {
@@ -266,7 +285,7 @@ async function startTrip(
   }
   if (opened === 'unrouted') {
     forgetPairedConnectorReturn(source, pairedReturn)
-    void calls.cancel()
+    void calls.cancel(started.value.tripId)
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
       useChosenBrowser && (destination === 'regular' || destination === 'local')
@@ -430,15 +449,16 @@ export function cancelConnectorConnect(
   if (owner !== undefined && trip.owner !== owner) {
     return
   }
-  const waiting = trip.view.status === 'waiting'
+  // One the host hasn't begun is ended once it has (startTrip); by now it would end another window's.
+  const waiting = trip.view.status === 'waiting' && !trip.view.starting
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  const { paired } = trip
+  const { paired, hostTrip } = trip
   trip.paired = undefined
   // The host's trip and its way back are another window's when none waits here, or a newer one began there.
   if (!waiting || (paired && !hasConnectorReturnHost(source, paired))) {
     return
   }
   forgetPairedConnectorReturn(source, paired)
-  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel()
+  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel(hostTrip)
 }

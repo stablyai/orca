@@ -1,13 +1,13 @@
 // Finding and flashing the Bots section's rows for "Reveal current", by the attributes each row carries.
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   BOTS_GROUP_KEY,
   getLineageGroupKey,
   getWorktreeLineageGroupKey
-} from '../../../../../shared/sidebar-list/sections/group-keys'
-import type { SidebarBotsRevealTarget } from '../../../../../shared/sidebar-list/sidebar-reveal-target'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/sidebar-list/sections/group-keys'
+import type { SidebarBotsRevealTarget } from '#shared/sidebar-list/sidebar-reveal-target'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 export type BotsRevealEntry = {
   id: string
