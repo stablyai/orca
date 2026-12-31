@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { SshConnectionState, SshTargetSummary } from '#shared/remote-runtime/ssh/ssh-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotEnvironment } from '../shared-bot-hosts/shared-bot-environment'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
 import { admitSshConnectionState } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import {

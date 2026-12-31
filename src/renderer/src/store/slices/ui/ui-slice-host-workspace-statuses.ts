@@ -1,4 +1,4 @@
-import { isSharedBotEnvironment } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { isSharedBotEnvironment } from '@/runtime/hosts/shared-bot-hosts/shared-bot-environment'
 import type { UISlice } from './ui-slice-contract'
 import { normalizeWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
 import { callRuntimeRpc } from '../../../runtime/rpc/calls/runtime-rpc-call'
