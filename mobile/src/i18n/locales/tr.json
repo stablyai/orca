@@ -2000,10 +2000,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "Etkin Codex hesabı için kazanılmış bir sıfırlama hakkı kullanır",
       "earnedReset": "Kazanılmış Codex hız sınırı sıfırlama hakkı",
-      "resetting": "Sıfırlanıyor…",
+      "resetting": "Sürüyor…",
       "resettingLabel": "Codex hız sınırları sıfırlanıyor",
       "scopedHint": "{{scopeLabel}} için kazanılmış bir sıfırlama hakkı kullanır",
-      "useReset": "Sıfırlama hakkını kullan",
+      "useReset": "Kullan",
       "useResetLabel": "Codex hız sınırı sıfırlama hakkını kullan"
     },
     "customKeyModal": {
@@ -5222,7 +5222,7 @@
     },
     "presentation": {
       "loadingTabs": "Sekmeler yükleniyor",
-      "tapToRetry": "{{status}} · Yeniden dene"
+      "tapToRetry": "{{status}} · Bağlan"
     },
     "documentReaders": {
       "markdownFailed": "Markdown yüklenemedi",

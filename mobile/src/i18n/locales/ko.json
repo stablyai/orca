@@ -2064,7 +2064,7 @@
       "resetting": "재설정 중…",
       "resettingLabel": "Codex 사용 한도 재설정 중",
       "scopedHint": "획득한 재설정권 1개를 {{scopeLabel}}에 사용합니다.",
-      "useReset": "재설정권 사용",
+      "useReset": "사용",
       "useResetLabel": "Codex 사용 한도 재설정권 사용"
     },
     "customKeyModal": {

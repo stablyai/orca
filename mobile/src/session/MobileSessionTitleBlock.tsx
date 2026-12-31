@@ -1,4 +1,4 @@
-import type { ReactNode, Ref } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { Pressable, Text, View, type HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
@@ -10,6 +10,7 @@ import type { ConnectionVerdict } from '../transport/connection/connection-healt
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { useSystemTextScale } from '../theme/use-system-text-scale'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import {
@@ -65,14 +66,25 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // The line ends in "· Retry", which stays when larger text cuts the reason.
-  const retryAt = showConnectionRetry ? subtitle.lastIndexOf(' · ') : -1
+  // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
+  const [reasonFirst, setReasonFirst] = useState('')
+  const retryAt = showConnectionRetry && reasonFirst !== subtitle ? subtitle.lastIndexOf(' · ') : -1
+  const reason = useRef<HostInstance>(null)
+  const shortestReason = 3 * type.navSubtitle.fontSize * useSystemTextScale()
+  useLayoutEffect(() => {
+    const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
+    // Zero on a covered page; one in view keeps its minWidth.
+    if (room > 0 && room < shortestReason) {
+      setReasonFirst(subtitle)
+    }
+  })
   const subtitleRow = (
     <>
       {status ? <StatusDot state={status.state} verdict={status.verdict} /> : null}
       {/* An outage is said here only, so here it is read out. */}
       <Text
-        style={styles.subtitle}
+        ref={reason}
+        style={[styles.subtitle, retryAt >= 0 && styles.reason]}
         numberOfLines={1}
         accessibilityLiveRegion={status ? 'polite' : 'none'}
       >
@@ -194,6 +206,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // A finger's height around the one line, without moving it.
   retryRow: { paddingTop: 6, marginTop: -6, paddingBottom: 14, marginBottom: -14 },
   subtitle: { ...type.navSubtitle, flexShrink: 1, color: colors.textSecondary },
+  reason: { minWidth: 1 },
   // Takes back the row's gap: it reads on from the reason.
   retry: { flexShrink: 0, marginLeft: -5 }
 }))
