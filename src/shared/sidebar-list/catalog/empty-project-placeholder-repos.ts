@@ -51,10 +51,9 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
     if (
       repo.projectGroupId != null ||
       (!args.sweepsSleepingMainWorktrees &&
-        repoWorktrees.some(
-          (worktree) =>
-            worktree.isBare || (args.hideDefaultBranchWorkspace && isDefaultBranch(worktree, repo))
-        ))
+        (repoWorktrees.some((worktree) => worktree.isBare) ||
+          (args.hideDefaultBranchWorkspace &&
+            repoWorktrees.every((worktree) => isDefaultBranch(worktree, repo)))))
     ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()

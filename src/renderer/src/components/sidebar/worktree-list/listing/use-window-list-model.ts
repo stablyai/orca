@@ -190,7 +190,9 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       hideSleepingWorkspaces: !effectiveFilterState.showSleepingWorkspaces,
       alwaysShowDefaultBranchWorkspace: effectiveFilterState.alwaysShowDefaultBranchWorkspace
     }),
-    hideDefaultBranchWorkspace: effectiveFilterState.hideDefaultBranchWorkspace,
+    // A project's own window needs no stand-in header.
+    hideDefaultBranchWorkspace:
+      !projectWindowScope && effectiveFilterState.hideDefaultBranchWorkspace,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,
