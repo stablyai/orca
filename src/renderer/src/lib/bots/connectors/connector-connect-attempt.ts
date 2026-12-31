@@ -1,7 +1,7 @@
 import type { ConnectorConnectSource } from '#shared/connectors/connector-cloud-contract'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { tripOf } from './connector-connect-store'
-import type { ConnectorLoopbackHandle } from './connector-loopback-relay'
+import type { ConnectorLoopbackHandle } from '@/lib/connector-loopback-relay'
 
 const OVER = Symbol('connector attempt over')
 
