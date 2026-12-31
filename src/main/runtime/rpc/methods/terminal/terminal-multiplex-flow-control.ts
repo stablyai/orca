@@ -39,8 +39,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
-      stream.ackRecoveryAwaitedBytes > 0 ||
-      stream.recoveryRepeatTimer
+      stream.ackRecoveryAwaitedBytes > 0
     ) {
       return
     }
@@ -52,7 +51,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     const imageBefore = stream.recoveryImage
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
-      const carriesHistory = linkHasRoomForHistory(stream)
+      const carriesHistory = !stream.repeatsImage && linkHasRoomForHistory(stream)
       const takeImage = () =>
         takeImageAndReadAhead(stream, () =>
           serializeBudgetedRequestedSnapshot(

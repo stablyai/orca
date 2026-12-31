@@ -10,6 +10,7 @@ import { partialRuntimeStore } from '../../../construction/test-context/runtime-
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
+import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { takeOutputAfterRecoveryImage } from './terminal-multiplex-recovery-image'
@@ -207,3 +208,91 @@ it('hands back only the stateless queries when the view leaves before its snapsh
   // A cursor reply this late can land after the program stopped waiting for it.
   expect(await view.hostRepliesSettled()).toEqual(['\x1b[?1;2c'])
 })
+
+const ASK = '\x1b[c'
+const ANSWER = '\x1b[?1;2c'
+
+/** A view that waits for an image with a query behind it, next to a hidden view. */
+async function queryBehindImage(before = '') {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, open, receive } = connection
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const hostReplies: string[] = []
+  runtime.parts.ptyHost.setPtyController({
+    write: (_ptyId, data) => {
+      hostReplies.push(data)
+      return true
+    },
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    getSize: () => ({ cols: 80, rows: 24 })
+  })
+  markHiddenRendererPty(PTY_ID)
+  const stream = await open(1, PTY_ID)
+  const hidden = await open(2, PTY_ID)
+  receive(hidden, TerminalStreamOpcode.SetOutputPaused, { paused: true })
+  const image = Promise.withResolvers<void>()
+  const output = `${before}$ ${ASK}`
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+    async () => {
+      await image.promise
+      return { data: 'IMAGE', cols: 80, rows: 24, seq: output.length, source: 'headless' }
+    }
+  )
+  const requested = state.sendRequestedSnapshot(stream, before ? {} : { requestId: 1 })
+  for (const block of before ? [before, output.slice(before.length)] : [output]) {
+    runtime.parts.ingestion.onPtyData(PTY_ID, block, NOW)
+  }
+  return {
+    pause: (paused: boolean) => receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused }),
+    leave: () => state.detachStream(stream.streamId, null),
+    finishImage: async () => {
+      image.resolve()
+      await requested
+      stream.outputBatcher.flush()
+      await vi.waitFor(() => expect(stream.ackRecoverySnapshotInFlight).toBe(false))
+    },
+    hostReplies: async () => {
+      await runtime.parts.screens.serializeMainTerminalBuffer(PTY_ID)
+      return hostReplies
+    },
+    sentToView: () => connection.events.filter((event) => JSON.stringify(event).includes('[c'))
+  }
+}
+
+type QueryBehindImage = Awaited<ReturnType<typeof queryBehindImage>>
+
+it.each<[string, string, string, (view: QueryBehindImage) => unknown]>([
+  ['view', 'the pause ends before the image is there', '', (view) => view.pause(false)],
+  ['host', 'the image is there during the pause', '', () => {}],
+  [
+    'host',
+    'a second pause begins before the image is there',
+    '',
+    (view) => {
+      view.pause(false)
+      view.pause(true)
+    }
+  ],
+  ['host', 'the view leaves', '', (view) => view.leave()],
+  [
+    'view',
+    'too much output waits, so that it is dropped for a second image',
+    'x'.repeat(256 * 1024),
+    (view) => view.pause(false)
+  ],
+  ['host', 'the same happens during the pause', 'x'.repeat(256 * 1024), () => {}]
+])(
+  'has only the %s answer a query that waits for an image in a pause when %s',
+  async (owner, _when, before, change) => {
+    const view = await queryBehindImage(before)
+    view.pause(true)
+    expect(await view.hostReplies()).toEqual([])
+    await change(view)
+    await view.finishImage()
+    view.pause(false)
+
+    expect(await view.hostReplies()).toEqual(owner === 'host' ? [ANSWER] : [])
+    expect(view.sentToView()).toHaveLength(owner === 'view' ? 1 : 0)
+  }
+)

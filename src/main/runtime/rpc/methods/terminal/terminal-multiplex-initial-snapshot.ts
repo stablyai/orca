@@ -17,7 +17,8 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import { continueBehindImage } from './terminal-multiplex-recovery-image'
+import { answerQueriesHeldByPause } from './terminal-multiplex-output-pause'
+import { continueBehindImage, takeImageAndReadAhead } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -47,12 +48,11 @@ export async function publishMultiplexInitialSnapshot(
     : MOBILE_SUBSCRIBE_SCROLLBACK_ROWS
   const numbering = runtime.parts.output.outputSequences.numberingOf(ptyId)
   let read = await runtime.parts.queries.readTerminal(request.terminal)
-  let serialized = await serializeBudgetedMobileSnapshot(
-    runtime.parts.screens,
-    ptyId,
-    undefined,
-    firstRows
-  )
+  const takeImage = () =>
+    takeImageAndReadAhead(stream, () =>
+      serializeBudgetedMobileSnapshot(runtime.parts.screens, ptyId, undefined, firstRows)
+    )
+  let serialized = await takeImage()
   if (!isMultiplexStreamAttached(state, stream)) {
     return null
   }
@@ -60,12 +60,7 @@ export async function publishMultiplexInitialSnapshot(
   if (stream.pendingOutputOverflowed) {
     discardPendingMultiplexOutput(stream)
     read = await runtime.parts.queries.readTerminal(request.terminal)
-    serialized = await serializeBudgetedMobileSnapshot(
-      runtime.parts.screens,
-      ptyId,
-      undefined,
-      firstRows
-    )
+    serialized = await takeImage()
     if (!isMultiplexStreamAttached(state, stream)) {
       return null
     }
@@ -151,6 +146,7 @@ export async function publishMultiplexInitialSnapshot(
   stream.lastResizeCols = serialized?.cols ?? size?.cols
   stream.buffering = false
   const pendingOutput = stream.pendingOutput.splice(0)
+  answerQueriesHeldByPause(state, stream)
   if (stream.readsCoveredOutput && typeof snapshotOutputSeq === 'number') {
     // The daemon's screen can be ahead of the output that has reached this process.
     continueBehindImage(state, stream, {

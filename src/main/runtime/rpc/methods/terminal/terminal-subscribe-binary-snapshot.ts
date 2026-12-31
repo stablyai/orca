@@ -14,6 +14,7 @@ import type {
   TerminalSubscribeBinaryState,
   TerminalSubscriptionArgs
 } from './terminal-subscribe-types'
+import { takeImageAndReadAhead } from './terminal-multiplex-recovery-image'
 import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
@@ -162,10 +163,12 @@ async function publishSnapshot(
   let read = sendBinary ? null : await runtime.parts.queries.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
-  let serialized = await serializeBudgetedMobileSnapshot(
-    runtime.parts.screens,
-    ptyId,
-    mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
+  let serialized = await takeImageAndReadAhead(state, () =>
+    serializeBudgetedMobileSnapshot(
+      runtime.parts.screens,
+      ptyId,
+      mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
+    )
   )
   if (state.closed) {
     return

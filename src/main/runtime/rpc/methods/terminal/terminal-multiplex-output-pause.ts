@@ -24,7 +24,11 @@ export function beginOutputPause(
   // Resumed output starts a new backlog; a stale label would seed slow rate samples.
   stream.ackOutputWaited = false
   releaseAckPendingHoldbackIfDrained(state, stream)
-  answerUndeliveredYieldedQueries(state.runtime, stream)
+  const waiting = stream.readsCoveredOutput ? stream.pendingOutput[0] : undefined
+  // Output that waits for an image can still go out, so its queries wait along.
+  const heldAfterSeq =
+    waiting?.meta?.seq && waiting.meta.seq - (waiting.meta.rawLength ?? waiting.data.length)
+  answerUndeliveredYieldedQueries(state.runtime, stream, heldAfterSeq)
   if (discardsQueuedOutput) {
     notePausedOutputDropped(state, stream)
   }
@@ -42,6 +46,16 @@ export function endOutputPause(
   stream.ackPendingOutputOverflowed ||= stream.owesImage === true
   if (stream.ackPendingOutputOverflowed || stream.ackPendingOutput.length > 0) {
     state.flushAckPendingOutput(stream)
+  }
+}
+
+/** The image is there: what waited for it is dropped if a pause is on, so the host owns those queries now. */
+export function answerQueriesHeldByPause(
+  { runtime }: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream
+): void {
+  if (stream.outputPaused && stream.readsCoveredOutput) {
+    answerUndeliveredYieldedQueries(runtime, stream)
   }
 }
 

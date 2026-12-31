@@ -18,7 +18,11 @@ import {
   serializeBudgetedRequestedSnapshot
 } from './terminal-snapshot-publication'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
-import { beginOutputPause, endOutputPause } from './terminal-multiplex-output-pause'
+import {
+  answerQueriesHeldByPause,
+  beginOutputPause,
+  endOutputPause
+} from './terminal-multiplex-output-pause'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import {
   continueBehindAnswer,
@@ -289,6 +293,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
           discardPendingMultiplexOutput(stream)
         }
         const pendingOutput = stream.pendingOutput.splice(0)
+        answerQueriesHeldByPause(state, stream)
         if (shouldFlushPendingOutput) {
           if (!stream.readsCoveredOutput) {
             if (typeof requestId !== 'number') {

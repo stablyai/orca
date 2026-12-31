@@ -295,14 +295,17 @@ export function replaySnapshotCoveredQueries(
 /** Main answers recent stateless queries the view will now never receive; each was owned by this stream alone. */
 export function answerUndeliveredYieldedQueries(
   runtime: TerminalMultiplexConnection['runtime'],
-  stream: TerminalMultiplexStream
+  stream: TerminalMultiplexStream,
+  heldAfterSeq = Number.POSITIVE_INFINITY
 ): void {
   const cutoff = Date.now() - YIELDED_QUERY_MAX_AGE_MS
   const data = stream.yieldedQueries
-    .filter((query) => !query.stateful && !query.shared && query.at >= cutoff)
+    .filter(
+      ({ seq, stateful, shared, at }) => seq <= heldAfterSeq && !stateful && !shared && at >= cutoff
+    )
     .map((query) => query.data)
     .join('')
-  stream.yieldedQueries = []
+  stream.yieldedQueries = stream.yieldedQueries.filter(({ seq }) => seq > heldAfterSeq)
   stream.yieldedQueryScan = EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   if (data) {
     runtime.parts.views.answerYieldedTerminalQueries(stream.ptyId, data)

@@ -136,9 +136,8 @@ export type TerminalMultiplexStream = {
   droppedThroughSeq: number
   /** The viewer asked for an image and has got none since; a pause can end the recovery image that was to answer it. */
   owesImage?: boolean
-  /** Recovery images in a row that each lost output behind them. */
-  recoveryRepeats: number
-  recoveryRepeatTimer?: ReturnType<typeof setTimeout>
+  /** The last recovery image already lacked output that was dropped behind it, so another one follows. */
+  repeatsImage: boolean
   pendingOutput: TerminalOutputChunk[]
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean

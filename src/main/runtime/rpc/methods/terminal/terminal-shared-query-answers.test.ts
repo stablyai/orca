@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   TERMINAL_STREAM_INPUT_FLAG_QUERY_REPLY,
   TerminalStreamOpcode,
+  encodeTerminalStreamJson,
   encodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import {
@@ -72,6 +73,25 @@ it.each([0, 200, 2000])(
     expect(written).toEqual(['\x1b[3;1R', '\x1b[3;2R'])
   }
 )
+
+it('counts one answer to a query that a view got only the end of', async () => {
+  const { state, first, second, print, reply, written } = await twoViews()
+  const pause = (paused: boolean) =>
+    state.handleSlotFrame(first, {
+      streamId: first.streamId,
+      opcode: TerminalStreamOpcode.SetOutputPaused,
+      seq: 0,
+      payload: encodeTerminalStreamJson({ paused })
+    })
+  pause(true)
+  print('\x1b[1')
+  pause(false)
+  print('6t\x1b[c')
+  await reply(first, '\x1b[6;20;10t')
+  await reply(second, '\x1b[6;20;10t')
+
+  expect(written).toEqual(['\x1b[6;20;10t'])
+})
 
 it('keeps typed keys that look like the answer', async () => {
   const { first, second, print, reply, type, written } = await twoViews()
