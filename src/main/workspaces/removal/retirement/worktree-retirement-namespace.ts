@@ -14,7 +14,7 @@ type RepoHostFields = Pick<Repo, 'connectionId' | 'executionHostId'>
 export type SshTargetLookup = (targetId: string) => SshIdentityFields | undefined
 
 /** Unknown SSH endpoints share a path-scoped bucket: over-retire rather than reissue a used path. */
-export const UNKNOWN_SSH_HOST_IDENTITY = 'ssh:?'
+const UNKNOWN_SSH_HOST_IDENTITY = 'ssh:?'
 
 /** Endpoint/account identity survives target-row replacement while still naming the same filesystem. */
 export function retirementHostIdentity(repo: RepoHostFields, lookup?: SshTargetLookup): string {
@@ -61,7 +61,7 @@ export function retirementNamespaceKeysToRead(
 }
 
 /** Outlive removed repos so re-add restores tombstones; bound growth by capacity instead. */
-export const MAX_RETIREMENT_NAMESPACES = 256
+const MAX_RETIREMENT_NAMESPACES = 256
 
 export function recordRetirementNamespaceRegistry(
   namespaces: Record<string, RetiredNameRegistry>,
@@ -84,7 +84,7 @@ function trimRetirementNamespaces(namespaces: Record<string, RetiredNameRegistry
   }
 }
 
-export type RetirementNamespaceHostMigration = {
+type RetirementNamespaceHostMigration = {
   /** Target-ID identities have one owner, so their namespaces can move. */
   moveFrom?: readonly string[]
   /** Endpoint identities can be shared by live targets; copy their tombstones without removing the source. */

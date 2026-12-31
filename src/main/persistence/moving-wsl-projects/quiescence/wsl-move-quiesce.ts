@@ -21,7 +21,7 @@ import {
   type WslMoveGateInputs
 } from './wsl-move-terminal-gate'
 
-export type WslMoveQuiesceScope = {
+type WslMoveQuiesceScope = {
   workspaceIds: readonly string[]
   workspaceKeys: ReadonlySet<string>
   /** Capture daemon session and distro before Sleep. */
@@ -118,7 +118,7 @@ async function chatsBlockingWslMovePause(
   return wslMoveChatBlockers((await gateInputs()).chats)
 }
 
-export type WslMoveQuiesceRefusalReason =
+type WslMoveQuiesceRefusalReason =
   | 'terminals-blocked'
   | 'terminals-changed'
   | 'quiesce-in-progress'
