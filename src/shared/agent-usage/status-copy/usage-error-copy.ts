@@ -320,6 +320,10 @@ export function getProviderUsageErrorMessage(
           'MiniMax session cookie expired. Replace it in Settings.'
         )
   }
+  // The stale-token catalog copy names the sign-in step; the generic auth filter would bury it.
+  if (p.provider === 'codebuddy' && p.usageMetadata?.failureKind === 'stale-token') {
+    return formatRateLimitUserFacingError(p.error, t) || p.error
+  }
   if (isUsageAuthError(p.error)) {
     const name = getProviderDisplayName(p.provider)
     return t(
