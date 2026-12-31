@@ -157,7 +157,8 @@ html, body {
 .code-block-wrapper { position: static !important; }
 
 @media print {
-  pre, code, table, img, svg { page-break-inside: avoid; }
+  tr, pre, img, svg { page-break-inside: avoid; }
+  thead { display: table-header-group; }
   h1, h2, h3, h4, h5, h6 { page-break-after: avoid; }
 }
 `
