@@ -16,6 +16,7 @@ import {
   countLiveBotWorkspaces,
   type BotWorkspaceLiveCounts
 } from '../../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+import { resolveBotSidebarRowActiveState } from '#shared/sidebar-list/selection/bot-sidebar-active-state'
 import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
@@ -55,6 +56,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   home,
   isActive,
   isPreviewed = false,
+  suppressDescendantHighlight = false,
   onOpen,
   dragIndex,
   rowRef,
@@ -73,6 +75,7 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   isActive: boolean
   /** A held Previous/Next key is on this bot's card. */
   isPreviewed?: boolean
+  suppressDescendantHighlight?: boolean
   onOpen: () => void
   dragIndex?: number
   rowRef?: React.Ref<HTMLDivElement>
@@ -97,8 +100,13 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   )
   const folded = alwaysExpanded ? false : foldedInStore
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
-  const { ordered, workspaces, lineageChildrenByParentIdentity, activeLine } =
-    useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
+  const {
+    ordered,
+    workspaces,
+    lineageChildrenByParentIdentity,
+    activeLine,
+    activeWorkerIsWindowMarker
+  } = useBotSidebarEntryWorkspaces(bot, home, ignoreSleepingWorkers)
   // The fold lists every worker; its counts are the viewer's own work alone.
   const statusWorkspaces = useBotStatusWorkers(windowMarkerKey ? null : bot, workspaces)
   const workspaceIds = useMemo(
@@ -118,8 +126,16 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
   const liveCounts = countLiveBotWorkspaces(statuses.values(), elsewhere)
   const lineLive = useBotLineLive(statuses)
   const [frontRowShown, setFrontRowShown] = useState(false)
-  // The chat in front marks its own row, so the card marks itself only when that row is not listed.
+  // The chat in front marks its own row, so the card takes the subtle parent highlight instead of primary.
   const chatRowIsCurrent = isActive && !isPreviewed && frontRowShown
+  const rowActiveState = resolveBotSidebarRowActiveState({
+    isWindowMarker: Boolean(windowMarkerKey),
+    isHomeActive: isActive,
+    chatRowIsCurrent,
+    suppressDescendant: suppressDescendantHighlight,
+    hasActiveWorker: activeLine !== undefined,
+    activeWorkerIsWindowMarker
+  })
   const activeLineId = activeLine?.id ?? null
   // Its project lists the line too while Hide bot workspaces is off, so only unfold when the bot is its sole listing.
   const listedOnlyHere = useAppStoreKey(
@@ -146,7 +162,8 @@ export const BotSidebarEntry = React.memo(function BotSidebarEntry({
       <BotRow
         bot={bot}
         home={home}
-        isActive={isActive && !chatRowIsCurrent}
+        isActive={rowActiveState === 'primary'}
+        hasActiveDescendant={rowActiveState === 'descendant'}
         onOpen={onOpen}
         asks={asks}
         elsewhere={elsewhere}

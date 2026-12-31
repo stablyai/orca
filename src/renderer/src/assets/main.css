@@ -3718,6 +3718,92 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--sidebar-ring) 18%, transparent);
 }
 
+/* Subtle parent indicator on a bot header row while one of its chat rows or worker worktrees is active. */
+[data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  ):not([data-worktree-card-selected]) {
+  background: color-mix(
+    in srgb,
+    var(
+        --worktree-sidebar-active,
+        color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+      )
+      55%,
+    transparent
+  );
+}
+
+.dark
+  [data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  ):not([data-worktree-card-selected]) {
+  background: color-mix(
+    in srgb,
+    var(
+        --worktree-sidebar-active,
+        color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent)
+      )
+      55%,
+    transparent
+  );
+}
+
+[data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  ):not([data-worktree-card-selected]):hover {
+  background: color-mix(
+    in srgb,
+    var(
+        --worktree-sidebar-active,
+        color-mix(in srgb, var(--worktree-sidebar-foreground) 8%, transparent)
+      )
+      80%,
+    transparent
+  );
+}
+
+.dark
+  [data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  ):not([data-worktree-card-selected]):hover {
+  background: color-mix(
+    in srgb,
+    var(
+        --worktree-sidebar-active,
+        color-mix(in srgb, var(--worktree-sidebar-foreground) 10%, transparent)
+      )
+      80%,
+    transparent
+  );
+}
+
+[data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  )::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 2px;
+  border-radius: 9999px;
+  pointer-events: none;
+  background: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 48%, transparent)
+  );
+}
+
+.dark
+  [data-worktree-card-surface][data-bot-row-active-descendant='true']:not(
+    [data-worktree-card-active]
+  )::after {
+  background: var(
+    --worktree-sidebar-active-border,
+    color-mix(in srgb, var(--worktree-sidebar-foreground) 45%, transparent)
+  );
+}
+
 /* Family paint owns the surface in both themes, including secondary occurrences. */
 .worktree-sidebar-family-root [data-worktree-card-surface][data-worktree-card-active],
 .dark .worktree-sidebar-family-root [data-worktree-card-surface][data-worktree-card-active] {

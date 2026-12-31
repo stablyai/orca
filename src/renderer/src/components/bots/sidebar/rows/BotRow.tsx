@@ -58,6 +58,7 @@ type BotRowProps = {
   bot: Bot
   home: FolderWorkspace
   isActive: boolean
+  hasActiveDescendant?: boolean
   onOpen: () => void
   /** The fold toggle for a bot with workspaces. */
   fold?: BotRowFold | null
@@ -84,6 +85,7 @@ export function BotRow({
   bot,
   home,
   isActive,
+  hasActiveDescendant = false,
   onOpen,
   fold = null,
   windowMarkerKey = null,
@@ -167,6 +169,7 @@ export function BotRow({
         }
         isUnread={isUnread}
         isActive={isMarker ? false : isActive || opening}
+        hasActiveDescendant={isMarker || isActive || opening ? false : hasActiveDescendant}
         dimmed={bot.paused || offline}
         actionsDisabled={offline || shared}
         dragHandle={dragHandle}
