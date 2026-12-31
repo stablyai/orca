@@ -52,7 +52,13 @@ export function findPhpParameter(
       }
     }
     // Only arrow functions capture surrounding variables implicitly.
-    if (scope.type !== 'arrow_function') {
+    const isCaptured =
+      scope.type === 'arrow_function' ||
+      scope.namedChildren
+        .find((child) => child?.type === 'anonymous_function_use_clause')
+        ?.descendantsOfType('variable_name')
+        .some((captured) => captured?.text === symbolName)
+    if (!isCaptured) {
       return null
     }
   }
