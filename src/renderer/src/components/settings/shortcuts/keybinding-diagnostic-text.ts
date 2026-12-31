@@ -10,6 +10,11 @@ import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindin
 import { localizedKeybindingTitle } from './keybinding-title-copy'
 
 const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
+  reservedEditorShortcut: () =>
+    translate(
+      'settings.shortcuts.validation.reservedEditorShortcut',
+      REASON_EN.reservedEditorShortcut
+    ),
   invalidFormat: () =>
     translate('settings.shortcuts.validation.invalidFormat', REASON_EN.invalidFormat),
   mixedModifiers: () =>

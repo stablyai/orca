@@ -106,6 +106,17 @@ const STATIC_TITLE_COPY = {
   'browser.annotateElement': () =>
     translate('keybindings.title.69b2b72c98', 'Annotate page element'),
   'editor.find': () => translate('keybindings.title.editorFind', 'Find in editor'),
+  'editor.findNext': () => translate('keybindings.title.editorFindNext', 'Find next'),
+  'editor.findPrevious': () => translate('keybindings.title.editorFindPrevious', 'Find previous'),
+  'editor.goToDefinition': () =>
+    translate('keybindings.title.editorGoToDefinition', 'Go to definition'),
+  'editor.goToReferences': () =>
+    translate('keybindings.title.editorGoToReferences', 'Go to references'),
+  'editor.renameSymbol': () => translate('keybindings.title.editorRenameSymbol', 'Rename symbol'),
+  'editor.formatDocument': () =>
+    translate('keybindings.title.editorFormatDocument', 'Format document'),
+  'editor.toggleLineComment': () =>
+    translate('keybindings.title.editorToggleLineComment', 'Toggle line comment'),
   'editor.replace': () => translate('keybindings.title.editorReplace', 'Replace in editor'),
   'editor.save': () => translate('keybindings.title.6a99c55b2d', 'Save file'),
   'editor.markdownPreview': () =>

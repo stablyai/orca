@@ -139,6 +139,7 @@ export function ShortcutRecorderButton({
       key: event.key,
       code: event.code,
       isComposing: event.nativeEvent.isComposing,
+      altGraph: event.getModifierState('AltGraph'),
       keyCode: event.keyCode,
       alt: event.altKey,
       meta: event.metaKey,

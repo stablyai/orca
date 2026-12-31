@@ -3,6 +3,7 @@ import type { KeybindingFileDiagnostic } from './types'
 // One English table: producers build the English text, the renderer translates by code with these fallbacks.
 /** Whole sentences that stand alone or fill a diagnostic's {{reason}}. */
 export const KEYBINDING_REASON_COPY = {
+  reservedEditorShortcut: 'This shortcut is reserved for typing or a system menu.',
   invalidFormat: 'Use a shortcut like Ctrl+Shift+P or Cmd+K.',
   mixedModifiers: 'Use either Mod or a platform-specific modifier, not both.',
   modifierRequired: 'Include at least one modifier key.',

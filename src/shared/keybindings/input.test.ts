@@ -1,11 +1,55 @@
 import { expect, it } from 'vitest'
 import {
   keybindingFromInput,
+  keybindingFromInputForAction,
   keyTokenFromInput,
   shouldUseNonLatinShortcutPhysicalFallback
 } from './input'
 import { keybindingMatchesAction, keybindingMatchesInput } from './matching'
 import type { KeybindingInput } from './types'
+
+it('records function keys without turning text editing into editor commands', () => {
+  const capture = (key: string, shift = false) =>
+    keybindingFromInputForAction('editor.findNext', { key, shift }, 'linux')
+  expect(capture('F12')).toEqual({ ok: true, value: 'F12' })
+  expect(capture('F3', true)).toEqual({ ok: true, value: 'Shift+F3' })
+  for (const key of ['Enter', 'Tab', 'Backspace', 'Delete', 'x']) {
+    expect(capture(key)).toMatchObject({ ok: false, errorCode: 'modifierRequired' })
+  }
+})
+
+it('keeps macOS text and menu shortcuts out of file editor remaps', () => {
+  const optionA = { key: 'å', code: 'KeyA', alt: true }
+  for (const input of [optionA, { key: 'v', meta: true }]) {
+    expect(keybindingFromInputForAction('editor.findNext', input, 'darwin')).toMatchObject({
+      ok: false,
+      errorCode: 'reservedEditorShortcut'
+    })
+  }
+  expect(
+    keybindingFromInputForAction(
+      'editor.formatDocument',
+      { key: 'F', alt: true, shift: true },
+      'darwin'
+    )
+  ).toEqual({ ok: true, value: 'Alt+Shift+F' })
+})
+
+it('rejects text-producing Alt remaps without losing non-Latin Ctrl shortcuts', () => {
+  for (const platform of ['win32', 'linux'] as const) {
+    const capture = (input: KeybindingInput) =>
+      keybindingFromInputForAction('editor.findNext', input, platform)
+    const letter = { key: 'ф', code: 'KeyA' }
+    expect(capture({ ...letter, alt: true })).toMatchObject({
+      ok: false,
+      errorCode: 'reservedEditorShortcut'
+    })
+    expect(capture({ ...letter, control: true })).toEqual({ ok: true, value: 'Mod+A' })
+    expect(capture({ key: 'a', code: 'KeyA', alt: true })).toEqual({ ok: true, value: 'Alt+A' })
+    expect(capture({ key: 'F6', altGraph: true }).ok).toBe(false)
+    expect(capture({ key: 'F6', keyCode: 229 }).ok).toBe(false)
+  }
+})
 
 it('records and matches a macOS Cmd chord on an accented letter key', () => {
   const cmdOe = { key: 'ö', code: 'Semicolon', meta: true }

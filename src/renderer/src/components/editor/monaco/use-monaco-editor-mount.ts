@@ -172,6 +172,7 @@ export function useMonacoEditorMount(params: MonacoEditorMountParams): OnMount {
       const { disposeInputBindings } = installMonacoEditorInputBindings({
         editorInstance,
         worktreeId,
+        autoFocusOwnerRef: autoHeight ? undefined : autoFocusOwnerRef,
         passiveMirror,
         editorContainerRef,
         propsRef,
