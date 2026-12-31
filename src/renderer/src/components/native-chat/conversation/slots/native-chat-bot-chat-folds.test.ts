@@ -12,9 +12,12 @@ import { nativeChatBotFoldCount, nativeChatBotFoldKey } from './native-chat-bot-
 import { nativeChatSlotJoinsActivityAbove } from './native-chat-activity-row-joins'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
 import {
+  createNativeChatCutZoneCursor,
+  createNativeChatPrependZoneCursor,
   createPaintedSuffixCut,
   nativeChatReanchoredExpanded,
   nativeChatResolvePaintedCut,
+  type NativeChatFoldBoundary,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import {
@@ -25,6 +28,8 @@ import { nativeChatCutTurnMayFold } from './use-native-chat-folded-cut-turn'
 import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
 
 const mk = <T>(n: number, fn: (i: number) => T) => Array.from({ length: n }, (_, i) => fn(i))
+const bounds = (seqs: readonly number[]): NativeChatFoldBoundary | undefined =>
+  seqs.reduceRight<NativeChatFoldBoundary | null>((next, seq) => ({ seq, next }), null) ?? undefined
 const autoRun = (runId: string) => ({
   runId,
   trigger: 'scheduled' as const,
@@ -107,8 +112,12 @@ describe('bot chat fold stability across painted cuts', () => {
   it('keeps painted 9-update and 39-update folds intact across prepends and separates catch-up additions', () => {
     const p9 = seqUpd('p', 101, 9)
     const p39 = seqUpd('old1', 62, 39)
-    const cut1 = { frozenFoldBoundarySeqs: [101], openingTailSeq: 109, openingTailIndex: 0 }
-    const cut2 = { frozenFoldBoundarySeqs: [62, 101], openingTailSeq: 109, openingTailIndex: 0 }
+    const cut1 = { frozenFoldBoundaries: bounds([101]), openingTailSeq: 109, openingTailIndex: 0 }
+    const cut2 = {
+      frozenFoldBoundaries: bounds([62, 101]),
+      openingTailSeq: 109,
+      openingTailIndex: 0
+    }
     const check = (rows: readonly NativeChatMessage[], at: number, paintedCut?: typeof cut1) => {
       const f = foldSlots(build(rows, { paintedCut }).slots)
       const u = f[at]!.updates!
@@ -231,7 +240,7 @@ describe('bot chat fold stability across painted cuts', () => {
     const ids = ['d-old2', 'd-old1', 'd-painted-1', 'd-painted-2', 'd-catchup']
     const rows = ids.map((id, i) => upd(id, 99 + i, 'dispatch-1'))
     const paintedCut = {
-      frozenFoldBoundarySeqs: [100, 101],
+      frozenFoldBoundaries: bounds([100, 101]),
       openingTailSeq: 102,
       openingTailIndex: 0
     }
@@ -254,7 +263,7 @@ describe('bot chat fold stability across painted cuts', () => {
       turnKeys: [undefined, 'fading-turn', undefined, undefined],
       turnStatuses: statuses('fading-turn', 1),
       leavingTurns: new Map([['fading-turn', null]]),
-      paintedCut: { frozenFoldBoundarySeqs: [101] }
+      paintedCut: { frozenFoldBoundaries: bounds([101]) }
     })
     const f = foldSlots(slots)
     const oldL = msgSlots(slots).find((s) => s.message.id === 'old-u')?.leaving
@@ -343,7 +352,7 @@ describe('bot chat fold stability across painted cuts', () => {
       const reply = msg('live-reply', count, { state: 'running', blocks: txt('Hi') })
       const saved = [...updates, reply]
       const paintedCut = {
-        frozenFoldBoundarySeqs: [100, 250],
+        frozenFoldBoundaries: bounds([100, 250]),
         openingTailSeq: count,
         openingTailIndex: 0
       }
@@ -379,7 +388,7 @@ describe('bot chat fold stability across painted cuts', () => {
       build(rows, {
         botChat: false,
         botAnswers: false,
-        paintedCut: { frozenFoldBoundarySeqs: [1, 50, 100] }
+        paintedCut: { frozenFoldBoundaries: bounds([1, 50, 100]) }
       })
       expect(visits).toBe(0)
 
@@ -451,7 +460,7 @@ describe('bot chat fold stability across painted cuts', () => {
     const messages = [plain('b-row', 1), autoOpener(2, 'r'), toolRow('tool-1', 3)]
     const turnKeys = ['B', 'A', 'A']
     const cut = nativeChatResolvePaintedCut(messages, turnKeys, {
-      frozenFoldBoundarySeqs: [3],
+      frozenFoldBoundaries: bounds([3]),
       paintedPartialMemberId: 'tool-1',
       paintedPartialTurnKey: 'tA'
     })
@@ -522,7 +531,7 @@ describe('bot chat fold stability across painted cuts', () => {
       }
       const turnKeys = [...mk(count - 2, () => undefined), 'A', 'A']
       const rawCut = {
-        frozenFoldBoundarySeqs: [count],
+        frozenFoldBoundaries: bounds([count]),
         paintedPartialMemberId: 'tool-1',
         paintedPartialTurnKey: 'tA'
       }
@@ -547,5 +556,113 @@ describe('bot chat fold stability across painted cuts', () => {
       hits = 0
       expect(run(rawCut, expanded).slice(1)).toEqual([count, undefined, true])
     }
+  })
+
+  it('bounds boundary reads to O(B) per structural build and copies 0 prior nodes across B=1, 150, 750', () => {
+    const ctx = {
+      readCurrent: true,
+      hasJournal: true,
+      readPhase: 'ready',
+      hasDrawnSlots: true,
+      turnKeys: []
+    }
+    for (const count of [300, 3_000, 30_000]) {
+      const rows = mk(count, (i) => upd(`u${i}`, i + 1, `d${i}`))
+      for (const b of new Set([1, Math.ceil(count / 200), Math.ceil(count / 40)])) {
+        const anchor = createPaintedSuffixCut()
+        let prevHead: NativeChatFoldBoundary | undefined
+        let copiedPrior = 0
+        for (let i = b - 1; i >= 0; i -= 1) {
+          anchor.commit('k', undefined, {
+            ...ctx,
+            structureRows: rows.slice(Math.floor((i * count) / b))
+          })
+          const head = anchor.read('k')!.frozenFoldBoundaries!
+          copiedPrior += Number(Boolean(prevHead && head.next !== prevHead))
+          prevHead = head
+        }
+        const seqs: number[] = []
+        for (let n: NativeChatFoldBoundary | null = prevHead!; n !== null; n = n.next) {
+          seqs.push(n.seq)
+        }
+        expect([copiedPrior, seqs.length]).toEqual([0, b])
+
+        let reads = 0
+        const proxied = seqs.reduceRight<NativeChatFoldBoundary | null>(
+          (next, seq) =>
+            new Proxy(
+              { seq, next },
+              {
+                get: (t, p, r) => (
+                  (reads += Number(p === 'seq' || p === 'next')),
+                  Reflect.get(t, p, r)
+                )
+              }
+            ),
+          null
+        )!
+        const botSlots = build(rows, { paintedCut: { frozenFoldBoundaries: proxied } }).slots
+        expect([botSlots.length, reads]).toEqual([b, b === 1 ? 4 : 6 * b])
+
+        reads = 0
+        const ordinary = build(rows, {
+          paintedCut: { frozenFoldBoundaries: proxied },
+          botAnswers: false,
+          botChat: false
+        }).slots
+        const joins = ordinary.filter((s) => s.kind === 'message' && s.followsActivity).length
+        expect([ordinary.length, joins, reads]).toEqual([count, count - b, 4 * b])
+      }
+    }
+  })
+
+  it('classifies mixed/reordered sequences identically to binary search and preserves alias + seam behavior', () => {
+    const seqs = mk(150, (i) => (i + 1) * 10)
+    const cut = { frozenFoldBoundaries: bounds(seqs), openingTailSeq: 1520, openingTailIndex: 2 }
+    const cutCursor = createNativeChatCutZoneCursor(cut)!
+    const prependCursor = createNativeChatPrependZoneCursor(cut)!
+    const probeSeqs = [5, 10, 750, 1500, 1520, 1520, 1600, 45, 49, 50, 1495, 15, 1510, 0]
+    for (const [at, sequence] of probeSeqs.entries()) {
+      const index = at === 5 ? 3 : at === 4 ? 2 : 0
+      const exp = seqs.filter((b) => b <= sequence).length
+      const pastTail = sequence > 1520 || (sequence === 1520 && index > 2)
+      expect(prependCursor({ sequence, index })).toBe(exp)
+      expect(cutCursor({ sequence, index })).toBe(pastTail ? -1 : exp)
+    }
+
+    const mixed = [
+      upd('m1', 105, 'd1'),
+      upd('m2', 106, 'd1'),
+      upd('m3', 55, 'd1'),
+      upd('m4', 107, 'd1'),
+      autoOpener(120, 'r'),
+      toolRow('tool-1', 121)
+    ]
+    const turnKeys = [undefined, undefined, undefined, undefined, 'A', 'A']
+    const mixedCut = nativeChatResolvePaintedCut(mixed, turnKeys, {
+      frozenFoldBoundaries: bounds([50, 100]),
+      openingTailSeq: 120,
+      openingTailIndex: 0,
+      paintedPartialMemberId: 'tool-1',
+      paintedPartialTurnKey: 'tA'
+    })
+    const res = build(mixed, {
+      turnKeys,
+      turnStatuses: statuses('A', 2),
+      paintedCut: mixedCut,
+      expandedTurnKeys: new Set(['tA'])
+    })
+    const got = msgSlots(res.slots).map((s) => [
+      s.message.id,
+      s.message.mergedEvents?.map((e) => e.id),
+      s.followsActivity
+    ])
+    expect(got).toEqual([
+      ['m2', ['m1'], undefined],
+      ['m3', undefined, undefined],
+      ['m4', undefined, undefined],
+      ['A', undefined, true],
+      ['tool-1', undefined, undefined]
+    ])
   })
 })

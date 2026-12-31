@@ -18,7 +18,7 @@ import {
 import { nativeChatRowRendersProse } from '#shared/native-chat/transcript/folding/native-chat-trailing-run'
 import type { NativeChatTimedRow } from './native-chat-timed-rows'
 import {
-  nativeChatPrependBoundaryZone,
+  createNativeChatPrependZoneCursor,
   type NativeChatPaintedCut
 } from './native-chat-transcript-input'
 import type {
@@ -158,16 +158,6 @@ function slotEdgePosition(
     : message.journalPosition
 }
 
-function crossesPrependBoundary(
-  previous: NativeChatMessageSlot,
-  slot: NativeChatMessageSlot,
-  paintedCut: NativeChatPaintedCut | undefined
-): boolean {
-  const prevZone = nativeChatPrependBoundaryZone(slotEdgePosition(previous, 'bottom'), paintedCut)
-  const currZone = nativeChatPrependBoundaryZone(slotEdgePosition(slot, 'top'), paintedCut)
-  return prevZone !== undefined && currZone !== undefined && prevZone !== currZone
-}
-
 /** Marks each slot that opens on an activity row right below another (`followsActivity`). */
 export function markNativeChatActivityJoins(
   slots: readonly NativeChatTranscriptSlot[],
@@ -176,20 +166,35 @@ export function markNativeChatActivityJoins(
 ): void {
   const pulledUp =
     (NATIVE_CHAT_ROW_GAP_PX - NATIVE_CHAT_ACTIVITY_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
-  const hasPrependBoundaries = (paintedCut?.frozenFoldBoundarySeqs?.length ?? 0) > 0
+  let prependZone: ReturnType<typeof createNativeChatPrependZoneCursor>
   let previous: NativeChatMessageSlot | undefined
+  let previousZone: number | undefined
   for (const slot of slots) {
     const edges = activityEdges(slot)
-    if (
-      slot.kind === 'message' &&
-      previous &&
-      edges.top &&
-      (!hasPrependBoundaries || !crossesPrependBoundary(previous, slot, paintedCut))
-    ) {
-      slot.followsActivity = true
-      slot.estimatedHeight -= pulledUp
+    let currZone: number | undefined
+    if (slot.kind === 'message' && previous && edges.top) {
+      let crosses = false
+      if (paintedCut?.frozenFoldBoundaries) {
+        prependZone ??= createNativeChatPrependZoneCursor(paintedCut)
+        const prevZone = previousZone ?? prependZone!(slotEdgePosition(previous, 'bottom'))
+        currZone = prevZone === undefined ? undefined : prependZone!(slotEdgePosition(slot, 'top'))
+        crosses = prevZone !== undefined && currZone !== undefined && prevZone !== currZone
+      }
+      if (!crosses) {
+        slot.followsActivity = true
+        slot.estimatedHeight -= pulledUp
+      }
     }
-    previous = slot.kind === 'message' && edges.bottom ? slot : undefined
+    if (slot.kind === 'message' && edges.bottom) {
+      previous = slot
+      previousZone =
+        !slot.itemNotes && !slot.updates && !slot.message.mergedEvents?.length
+          ? currZone
+          : undefined
+    } else {
+      previous = undefined
+      previousZone = undefined
+    }
   }
 }
 

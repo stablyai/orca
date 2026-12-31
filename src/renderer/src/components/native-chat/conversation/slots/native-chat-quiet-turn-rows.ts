@@ -15,8 +15,7 @@ import {
 } from '../turns/use-native-chat-quiet-turn-leave'
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import {
-  nativeChatCutZone,
-  nativeChatHasCutBounds,
+  createNativeChatCutZoneCursor,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
@@ -174,13 +173,12 @@ export function nativeChatShownRows(
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined
+  const cutZone = createNativeChatCutZoneCursor(paintedCut)
   const messages = nativeChatEventPlan(rows, {
     turnKeys,
     workers,
     quiet,
-    eventZone: nativeChatHasCutBounds(paintedCut)
-      ? (message) => nativeChatCutZone(message.journalPosition, paintedCut!)
-      : undefined,
+    eventZone: cutZone ? (message) => cutZone(message.journalPosition) : undefined,
     separatesEvents: timedAnchors
       ? (message) =>
           input.unfoldBotUpdates === true ||

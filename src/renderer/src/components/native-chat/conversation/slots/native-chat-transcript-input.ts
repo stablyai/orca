@@ -83,9 +83,15 @@ export function parentQueueSendsNext(subagentId: string | null, queueSendsNext?:
   return subagentId === null && Boolean(queueSendsNext)
 }
 
+/** Strictly ascending sequence boundary node; prepending an older page allocates one node with zero copies. */
+export type NativeChatFoldBoundary = {
+  readonly seq: number
+  readonly next: NativeChatFoldBoundary | null
+}
+
 export type NativeChatPaintedCut = {
   /** Strictly ascending sequence boundaries where painted pages began; older prepends stay separated. */
-  readonly frozenFoldBoundarySeqs?: readonly number[]
+  readonly frozenFoldBoundaries?: NativeChatFoldBoundary
   readonly openingTailSeq?: number
   readonly openingTailIndex?: number
   /** Stable painted member id, opening turn key, and resolved key (`null` = absent) of a partial turn. */
@@ -94,21 +100,18 @@ export type NativeChatPaintedCut = {
   readonly resolvedPartialTurnKey?: string | null
 }
 
-const NO_BOUNDARIES: readonly number[] = []
-
-export function nativeChatHasCutBounds(cut?: NativeChatPaintedCut): boolean {
+function nativeChatHasCutBounds(cut?: NativeChatPaintedCut): boolean {
   return (
     cut !== undefined &&
-    ((cut.frozenFoldBoundarySeqs?.length ?? 0) > 0 || cut.openingTailSeq !== undefined)
+    (cut.frozenFoldBoundaries !== undefined || cut.openingTailSeq !== undefined)
   )
 }
 
-function nativeChatPrependZone(seq: number, boundaries: readonly number[]): number {
-  let low = 0
-  let high = boundaries.length
+function upperBound(sorted: readonly number[], seq: number, low = 0): number {
+  let high = sorted.length
   while (low < high) {
     const mid = (low + high) >> 1
-    if (seq < boundaries[mid]!) {
+    if (seq < sorted[mid]!) {
       high = mid
     } else {
       low = mid + 1
@@ -117,15 +120,65 @@ function nativeChatPrependZone(seq: number, boundaries: readonly number[]): numb
   return low
 }
 
-export function nativeChatPrependBoundaryZone(
-  pos: NativeChatMessage['journalPosition'],
+function createPrependZoneLookup(
+  head: NativeChatFoldBoundary | undefined
+): (seq: number) => number {
+  if (!head) {
+    return () => 0
+  }
+  let lowerSeq = -Infinity
+  let cursor: NativeChatFoldBoundary | null = head
+  let upperSeq = head.seq
+  let zone = 0
+  let sorted: number[] | undefined
+  const jumpTo = (index: number): number => {
+    zone = index
+    lowerSeq = index > 0 ? sorted![index - 1]! : -Infinity
+    upperSeq = index < sorted!.length ? sorted![index]! : Infinity
+    return zone
+  }
+  return (seq: number): number => {
+    if (seq >= lowerSeq) {
+      if (seq < upperSeq) {
+        return zone
+      }
+      if (sorted) {
+        if (zone >= sorted.length) {
+          return zone
+        }
+        return jumpTo(
+          zone + 1 < sorted.length && seq < sorted[zone + 1]!
+            ? zone + 1
+            : upperBound(sorted, seq, zone + 1)
+        )
+      }
+      while (cursor !== null && seq >= upperSeq) {
+        lowerSeq = upperSeq
+        zone += 1
+        cursor = cursor.next
+        upperSeq = cursor === null ? Infinity : cursor.seq
+      }
+      return zone
+    }
+    if (!sorted) {
+      sorted = []
+      for (let node: NativeChatFoldBoundary | null = head; node !== null; node = node.next) {
+        sorted.push(node.seq)
+      }
+    }
+    return jumpTo(upperBound(sorted, seq))
+  }
+}
+
+export function createNativeChatPrependZoneCursor(
   cut?: NativeChatPaintedCut
-): number | undefined {
-  const boundaries = cut?.frozenFoldBoundarySeqs
-  if (!pos || !boundaries?.length) {
+): ((pos: NativeChatMessage['journalPosition']) => number | undefined) | undefined {
+  const head = cut?.frozenFoldBoundaries
+  if (!head) {
     return undefined
   }
-  return nativeChatPrependZone(pos.sequence, boundaries)
+  const lookup = createPrependZoneLookup(head)
+  return (pos) => (pos ? lookup(pos.sequence) : undefined)
 }
 
 export function nativeChatResolvePaintedCut(
@@ -150,22 +203,27 @@ export function nativeChatReanchoredExpanded(
   return from && to && to !== from && expanded.has(from) ? { from, to } : undefined
 }
 
-export function nativeChatCutZone(
-  pos: NativeChatMessage['journalPosition'],
-  { frozenFoldBoundarySeqs, openingTailSeq, openingTailIndex }: NativeChatPaintedCut
-): number | undefined {
-  if (!pos) {
+export function createNativeChatCutZoneCursor(
+  cut?: NativeChatPaintedCut
+): ((pos: NativeChatMessage['journalPosition']) => number | undefined) | undefined {
+  if (!nativeChatHasCutBounds(cut)) {
     return undefined
   }
-  const boundaries = frozenFoldBoundarySeqs ?? NO_BOUNDARIES
-  if (
-    openingTailSeq !== undefined &&
-    (pos.sequence > openingTailSeq ||
-      (pos.sequence === openingTailSeq && pos.index > (openingTailIndex ?? 0)))
-  ) {
-    return boundaries.length + 1
+  const { frozenFoldBoundaries, openingTailSeq, openingTailIndex = 0 } = cut!
+  const lookup = createPrependZoneLookup(frozenFoldBoundaries)
+  return (pos) => {
+    if (!pos) {
+      return undefined
+    }
+    if (
+      openingTailSeq !== undefined &&
+      (pos.sequence > openingTailSeq ||
+        (pos.sequence === openingTailSeq && pos.index > openingTailIndex))
+    ) {
+      return -1
+    }
+    return lookup(pos.sequence)
   }
-  return nativeChatPrependZone(pos.sequence, boundaries)
 }
 
 function firstLoadedPositioned(
@@ -262,9 +320,12 @@ export function createPaintedSuffixCut() {
           nextHeadFirstRowId = topRowId
           const first = firstLoadedPositioned(args.structureRows, isLoaded)
           if (first) {
-            const existing = nextCut.frozenFoldBoundarySeqs ?? NO_BOUNDARIES
-            if (existing.length === 0 || first.pos.sequence < existing[0]!) {
-              nextCut = { ...nextCut, frozenFoldBoundarySeqs: [first.pos.sequence, ...existing] }
+            const existing = nextCut.frozenFoldBoundaries
+            if (!existing || first.pos.sequence < existing.seq) {
+              nextCut = {
+                ...nextCut,
+                frozenFoldBoundaries: { seq: first.pos.sequence, next: existing ?? null }
+              }
             }
           }
         }
@@ -317,7 +378,7 @@ export function createPaintedSuffixCut() {
         firstMemberId: first.row.id,
         headFirstRowId: args.structureRows[0]?.id,
         cut: {
-          frozenFoldBoundarySeqs: [first.pos.sequence],
+          frozenFoldBoundaries: { seq: first.pos.sequence, next: null },
           ...(tail ? { openingTailSeq: tail.sequence, openingTailIndex: tail.index } : {}),
           ...(paintedPartialMemberId
             ? { paintedPartialMemberId, paintedPartialTurnKey: visiblePartialKey }
