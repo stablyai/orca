@@ -20,7 +20,12 @@ async function signInShared(cli: BotToolsCli, server: BotToolServer | undefined)
   const others = await Promise.all(cli.otherBotFolders.map((folder) => readBotToolServers(folder)))
   return others.some((servers) =>
     servers.some(
-      (other) => other.name === server.name && 'url' in other && other.url === server.url
+      (other) =>
+        other.name === server.name &&
+        'url' in other &&
+        other.url === server.url &&
+        // Its login is in Orca, so it doesn't use the CLI's.
+        !other.credential
     )
   )
 }

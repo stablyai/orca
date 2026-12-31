@@ -79,6 +79,43 @@ describe("a bot's tools file", () => {
     expect(existsSync(ran)).toBe(false)
   })
 
+  it.each([
+    { other: 'signs in through the CLI too', headers: undefined, signedOut: false },
+    { other: 'has its login in Orca', headers: { authorization: SECRET }, signedOut: true }
+  ])('removing a tool when another bot’s same tool $other: signed out $signedOut', async (row) => {
+    const root = tempDir('bot-tools-shared-')
+    const script = join(root, 'cli.cjs')
+    const ran = join(root, 'ran')
+    writeFileSync(
+      script,
+      `require("node:fs").writeFileSync(${JSON.stringify(ran)}, process.argv.slice(2, 5).join(" "))`
+    )
+    const folder = tempDir('bot-tools-removed-')
+    const otherFolder = tempDir('bot-tools-other-')
+    await writeBotToolServers(folder, [notion])
+    await writeBotToolServers(otherFolder, [
+      { ...notion, ...(row.headers ? { headers: row.headers } : {}) }
+    ])
+    await removeBotTool(
+      {
+        agent: 'codex',
+        botId: 'scout',
+        folder,
+        signInFolder: root,
+        otherBotFolders: [otherFolder],
+        command: process.execPath,
+        prefixArgs: [script],
+        env: {},
+        accountHome: null
+      },
+      'notion'
+    )
+    expect(await readBotToolServers(folder)).toEqual([])
+    expect(existsSync(ran) && readFileSync(ran, 'utf8')).toBe(
+      row.signedOut ? 'mcp logout notion' : false
+    )
+  })
+
   it('keeps header values out of the file, sealed in the host store bound to the address', async () => {
     const folder = tempDir('bot-tools-file-')
     await writeBotToolServers(folder, [{ ...notion, headers: { authorization: SECRET } }])
