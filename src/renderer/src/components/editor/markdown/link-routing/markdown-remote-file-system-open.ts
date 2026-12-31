@@ -11,6 +11,8 @@ import {
   resolveHostWorkspaceFile
 } from '@/lib/files/open/terminal-host-workspace-file'
 import { downloadAndOpenRemoteTerminalFile } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
+import { tryOpenRemoteSourceOwnerLinkLocally } from '@/lib/files/os-open/remote-mapped-local-open'
+import { useAppStore } from '@/store/index'
 import {
   resolveServedSshRuntimeChannel,
   sshFileChannelUnavailableMessage,
@@ -53,6 +55,17 @@ export async function openRemoteMarkdownFileWithSystemDefault({
   getState?: () => ServedSshRuntimeChannelState
   isCurrent?: () => boolean
 }): Promise<void> {
+  if (
+    await tryOpenRemoteSourceOwnerLinkLocally({
+      settings: useAppStore.getState().settings,
+      sourceOwner,
+      remotePath: absolutePath,
+      isCurrent
+    })
+  ) {
+    return
+  }
+
   let runtimeEnvironmentId: string
   let anchorWorktreeId: string | null
   let anchorWorktreeRoot: string | null

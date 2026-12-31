@@ -4,7 +4,9 @@ import type {
   ShellOpenExternalEditorRequest,
   ShellOpenExternalEditorResult,
   ShellOpenFileResult,
-  ShellOpenLocalPathResult
+  ShellOpenLocalPathResult,
+  ShellOpenRemoteMappedLocalRequest,
+  ShellOpenRemoteMappedLocalResult
 } from '../../../shared/shell/opening/shell-open-types'
 import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -47,6 +49,11 @@ export const shellApi = {
 
   openFileUri: (uri: string, ownerHostId: ExecutionHostId): Promise<ShellOpenFileResult> =>
     ipcRenderer.invoke('shell:openFileUri', uri, ownerHostId),
+
+  openRemoteMappedLocalPath: (
+    request: ShellOpenRemoteMappedLocalRequest
+  ): Promise<ShellOpenRemoteMappedLocalResult> =>
+    ipcRenderer.invoke('shell:openRemoteMappedLocalPath', request),
 
   pathsExist: (paths: string[]): Promise<ShellPathExistence[]> =>
     ipcRenderer.invoke('shell:pathsExist', paths),

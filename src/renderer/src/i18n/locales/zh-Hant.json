@@ -2099,6 +2099,42 @@
         "streaming": "串流傳輸",
         "egress": "出口",
         "traffic": "流量"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "遠端伺服器",
+        "sshDetail": "SSH",
+        "editMapping": "編輯對應",
+        "removeMapping": "移除對應",
+        "openLocallyByDefault": "預設在本機開啟",
+        "addMapping": "新增對應",
+        "emptyState": "尚無遠端路徑對應。請為 Google Drive、Dropbox 或 OneDrive 等同步資料夾新增對應。",
+        "defaultBadge": "預設",
+        "errorSelectHost": "請選擇遠端主機。",
+        "errorHostPrefix": "請輸入遠端主機上不含「..」片段的絕對資料夾路徑。",
+        "errorLocalPrefix": "請輸入此電腦上不含「..」片段的絕對資料夾路徑。",
+        "hostLabel": "遠端主機",
+        "hostPlaceholder": "選擇遠端主機",
+        "noRemoteHosts": "尚未配對任何遠端主機",
+        "hostPrefixLabel": "遠端主機資料夾前綴",
+        "localPrefixLabel": "此電腦上的本機資料夾",
+        "browse": "瀏覽…",
+        "openLocallyByDefaultDescription": "點擊相符的連結時，若本機副本存在則使用預設應用程式開啟，否則退回至遠端主機。",
+        "cancel": "取消",
+        "save": "儲存",
+        "title": "遠端檔案路徑對應",
+        "description": "將遠端主機資料夾對應至此電腦上的本機同步資料夾，讓檔案連結可直接開啟您的本機副本。僅儲存於此電腦。",
+        "keywords": {
+          "remote": "遠端",
+          "pathMapping": "路徑對應",
+          "localCopy": "本機副本",
+          "openOnThisComputer": "在此電腦上開啟",
+          "syncedFolder": "同步資料夾",
+          "fileLinks": "檔案連結",
+          "prefix": "前綴"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "無法儲存遠端路徑對應。"
       }
     },
     "agents": {
@@ -5290,6 +5326,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "此執行主機無法使用工作區連接埠。"
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "已封鎖開啟「{{value0}}」，因為它解析至已對應的本機資料夾之外。",
+          "notFound": "找不到本機副本：{{value0}}",
+          "revealFailed": "無法在此電腦上顯示「{{value0}}」。",
+          "openFailed": "無法在此電腦上開啟「{{value0}}」。",
+          "unconfirmed": "正在此電腦上開啟「{{value0}}」。系統開啟程式尚未確認啟動。"
+        }
       }
     },
     "hooks": {
@@ -7420,7 +7465,8 @@
             "openLinkInThisGroupRefused": "無法在此群組中開啟連結",
             "openInNewTab": "在新分頁中開啟",
             "openInThisGroupRefused": "無法在此群組中開啟 {{value0}}",
-            "openFailed": "無法開啟「{{value0}}」。"
+            "openFailed": "無法開啟「{{value0}}」。",
+            "openOnThisComputer": "在此電腦上開啟"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "磁碟空間分析",

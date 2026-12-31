@@ -2100,6 +2100,42 @@
         "streaming": "yayın",
         "egress": "çıkış",
         "traffic": "trafik"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Uzak sunucu",
+        "sshDetail": "SSH",
+        "editMapping": "Eşlemeyi düzenle",
+        "removeMapping": "Eşlemeyi kaldır",
+        "openLocallyByDefault": "Varsayılan olarak yerelde aç",
+        "addMapping": "Eşleme ekle",
+        "emptyState": "Henüz uzak yol eşlemesi yok. Google Drive, Dropbox veya OneDrive gibi eşitlenen bir klasör için eşleme ekleyin.",
+        "defaultBadge": "Varsayılan",
+        "errorSelectHost": "Bir uzak ana bilgisayar seçin.",
+        "errorHostPrefix": "Uzak ana bilgisayarda “..” bölümü olmadan mutlak bir klasör yolu girin.",
+        "errorLocalPrefix": "Bu bilgisayarda “..” bölümü olmadan mutlak bir klasör yolu girin.",
+        "hostLabel": "Uzak ana bilgisayar",
+        "hostPlaceholder": "Bir uzak ana bilgisayar seçin",
+        "noRemoteHosts": "Henüz eşleştirilmiş uzak ana bilgisayar yok",
+        "hostPrefixLabel": "Uzak ana bilgisayar klasör ön eki",
+        "localPrefixLabel": "Bu bilgisayardaki yerel klasör",
+        "browse": "Gözat…",
+        "openLocallyByDefaultDescription": "Eşleşen bir bağlantıya tıklamak yerel kopya varsa varsayılan uygulamada açar, yoksa uzak ana bilgisayara geri döner.",
+        "cancel": "İptal",
+        "save": "Kaydet",
+        "title": "Uzak dosya yolu eşlemeleri",
+        "description": "Dosya bağlantılarının yerel kopyanızı açabilmesi için uzak ana bilgisayar klasörlerini bu bilgisayardaki yerel eşitlenen klasörlerle eşleyin. Yalnızca bu bilgisayarda saklanır.",
+        "keywords": {
+          "remote": "uzak",
+          "pathMapping": "yol eşleme",
+          "localCopy": "yerel kopya",
+          "openOnThisComputer": "bu bilgisayarda aç",
+          "syncedFolder": "eşitlenen klasör",
+          "fileLinks": "dosya bağlantıları",
+          "prefix": "ön ek"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Uzak yol eşlemesi kaydedilemedi."
       }
     },
     "agents": {
@@ -5291,6 +5327,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Bu yürütme ana makinesi için çalışma alanı bağlantı noktaları kullanılamıyor."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "'{{value0}}' eşlenen yerel klasörün dışına çözümlendiği için açılması engellendi.",
+          "notFound": "Yerel kopya bulunamadı: {{value0}}",
+          "revealFailed": "'{{value0}}' bu bilgisayarda gösterilemedi.",
+          "openFailed": "'{{value0}}' bu bilgisayarda açılamadı.",
+          "unconfirmed": "'{{value0}}' bu bilgisayarda açılıyor. Sistem başlatıcısı henüz açılışı doğrulamadı."
+        }
       }
     },
     "hooks": {
@@ -7420,7 +7465,8 @@
             "download": "İndir…",
             "downloadAlreadyLocal": "“{{value0}}” zaten bu bilgisayarda.",
             "downloadFolderUnsupported": "“{{value0}}” klasörü bu ana makineden indirilemiyor.",
-            "openFailed": "'{{value0}}' açılamadı."
+            "openFailed": "'{{value0}}' açılamadı.",
+            "openOnThisComputer": "Bu bilgisayarda aç"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Disk alanı analizi",

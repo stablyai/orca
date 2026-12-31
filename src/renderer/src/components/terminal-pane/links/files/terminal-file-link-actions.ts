@@ -11,6 +11,7 @@ import {
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
+import { applyRemoteMappedFileLinkActions } from './terminal-remote-mapped-link-actions'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
@@ -207,7 +208,8 @@ export function buildFileLinkActions(
               run: () =>
                 openDetectedFilePath(filePath, line, column, {
                   ...deps,
-                  openWithSystemDefault: true
+                  openWithSystemDefault: true,
+                  skipRemotePathMapping: true
                 })
             }
   // Why: a paired web client has no local disk to save into.
@@ -313,10 +315,25 @@ export function buildFileLinkActions(
             },
             ...(systemDefaultRow ? { alternate: systemDefaultRow } : {})
           }
+  const mappedActions = applyRemoteMappedFileLinkActions({
+    filePath,
+    mappedPath,
+    line,
+    column,
+    deps,
+    fileContext,
+    opensInPlace,
+    isWorktreeRoot: worktreeRoot !== null,
+    rows,
+    secondaryActions,
+    t
+  })
   return {
     destination: mappedPath,
     kind: worktreeRoot ? 'workspace' : 'file',
-    ...rows,
-    ...(secondaryActions.length > 0 ? { secondaryActions } : {})
+    ...mappedActions.rows,
+    ...(mappedActions.secondaryActions.length > 0
+      ? { secondaryActions: mappedActions.secondaryActions }
+      : {})
   }
 }

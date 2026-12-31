@@ -17,6 +17,10 @@ import * as BM from '../browser/guest-lifecycle/browser-memory-saver'
 import { HEX_COLOR_RE } from '../color/color-validation'
 import { isAndroidGpuMode } from '../emulator/emulator-boot-settings'
 import { parseExecutionHostId } from '../execution-host/execution-host'
+import {
+  isValidRemotePathMapping,
+  REMOTE_PATH_MAPPINGS_MAX
+} from '../file-access/remote-path-mapping'
 import { GIT_DIFF_ENCODINGS } from '../git/diff/git-diff-encoding'
 import { githubProjectIdentityKey } from '../github/projects/project-identity'
 import { normalizeUiLanguage } from '../i18n/ui-language'
@@ -384,5 +388,22 @@ export const DESK_CHECKS = {
   ),
   commitMessageAi: aiCheck(V.salvageCommitMessageAiFields, COMMIT_AI, 'customPrompt'),
   sourceControlAi: aiCheck(V.salvageSourceControlAiFields, SOURCE_AI, 'instructionsByOperation'),
-  voice: obj({ ...V.VOICE_FIELD_CHECKS, dictationTerms: opt(arr(obj(V.DICTATION_TERM_SPEC))) })
+  voice: obj({ ...V.VOICE_FIELD_CHECKS, dictationTerms: opt(arr(obj(V.DICTATION_TERM_SPEC))) }),
+  remotePathMappings: (v) => {
+    if (!Array.isArray(v) || v.length > REMOTE_PATH_MAPPINGS_MAX || !G.noReservedDeep(v)) {
+      return false
+    }
+    const seen = new Set<string>()
+    return G.denseEvery(v, (item) => {
+      if (!isValidRemotePathMapping(item)) {
+        return false
+      }
+      const id = item.id.trim()
+      if (seen.has(id)) {
+        return false
+      }
+      seen.add(id)
+      return true
+    })
+  }
 } as const satisfies Partial<Record<keyof GlobalSettings, Check>>

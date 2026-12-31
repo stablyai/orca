@@ -782,6 +782,42 @@
         "streaming": "串流",
         "egress": "出口",
         "traffic": "流量"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "远程服务器",
+        "sshDetail": "SSH",
+        "editMapping": "编辑映射",
+        "removeMapping": "移除映射",
+        "openLocallyByDefault": "默认在本地打开",
+        "addMapping": "添加映射",
+        "emptyState": "暂无远程路径映射。为 Google Drive、Dropbox 或 OneDrive 等同步文件夹添加映射。",
+        "defaultBadge": "默认",
+        "errorSelectHost": "请选择一个远程主机。",
+        "errorHostPrefix": "请输入远程主机上不含“..”片段的绝对文件夹路径。",
+        "errorLocalPrefix": "请输入此电脑上不含“..”片段的绝对文件夹路径。",
+        "hostLabel": "远程主机",
+        "hostPlaceholder": "选择远程主机",
+        "noRemoteHosts": "尚未配对任何远程主机",
+        "hostPrefixLabel": "远程主机文件夹前缀",
+        "localPrefixLabel": "此电脑上的本地文件夹",
+        "browse": "浏览…",
+        "openLocallyByDefaultDescription": "点击匹配的链接时，若本地副本存在则使用默认应用打开，否则回退到远程主机。",
+        "cancel": "取消",
+        "save": "保存",
+        "title": "远程文件路径映射",
+        "description": "将远程主机文件夹映射到此电脑上的本地同步文件夹，以便文件链接打开您的本地副本。仅保存在此电脑上。",
+        "keywords": {
+          "remote": "远程",
+          "pathMapping": "路径映射",
+          "localCopy": "本地副本",
+          "openOnThisComputer": "在此电脑上打开",
+          "syncedFolder": "同步文件夹",
+          "fileLinks": "文件链接",
+          "prefix": "前缀"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "无法保存远程路径映射。"
       }
     },
     "agents": {
@@ -3973,6 +4009,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "此执行主机不支持工作区端口。"
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "已阻止打开“{{value0}}”，因为它解析到了映射的本地文件夹之外。",
+          "notFound": "未找到本地副本：{{value0}}",
+          "revealFailed": "无法在此电脑上显示“{{value0}}”。",
+          "openFailed": "无法在此电脑上打开“{{value0}}”。",
+          "unconfirmed": "正在此电脑上打开“{{value0}}”。系统打开程序尚未确认启动。"
+        }
       }
     },
     "hooks": {
@@ -6252,7 +6297,8 @@
             "copyFilePath": "复制文件路径",
             "copiedFilePath": "已复制文件路径",
             "copyFilePathFailed": "复制文件路径失败",
-            "openFailed": "无法打开“{{value0}}”。"
+            "openFailed": "无法打开“{{value0}}”。",
+            "openOnThisComputer": "在此电脑上打开"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "主机不可用",

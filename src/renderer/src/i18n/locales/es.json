@@ -785,6 +785,42 @@
         "streaming": "transmitido",
         "egress": "salida",
         "traffic": "tráfico"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Servidor remoto",
+        "sshDetail": "SSH",
+        "editMapping": "Editar asignación",
+        "removeMapping": "Quitar asignación",
+        "openLocallyByDefault": "Abrir localmente de forma predeterminada",
+        "addMapping": "Agregar asignación",
+        "emptyState": "Aún no hay asignaciones de rutas remotas. Agrega una asignación para una carpeta sincronizada como Google Drive, Dropbox o OneDrive.",
+        "defaultBadge": "Predeterminado",
+        "errorSelectHost": "Selecciona un host remoto.",
+        "errorHostPrefix": "Ingresa una ruta absoluta de carpeta en el host remoto sin segmentos “..”.",
+        "errorLocalPrefix": "Ingresa una ruta absoluta de carpeta en este equipo sin segmentos “..”.",
+        "hostLabel": "Host remoto",
+        "hostPlaceholder": "Selecciona un host remoto",
+        "noRemoteHosts": "Aún no hay hosts remotos emparejados",
+        "hostPrefixLabel": "Prefijo de carpeta en el host remoto",
+        "localPrefixLabel": "Carpeta local en este equipo",
+        "browse": "Examinar…",
+        "openLocallyByDefaultDescription": "Al hacer clic en un enlace coincidente se abre la copia local en su aplicación predeterminada si existe, o en el host remoto en caso contrario.",
+        "cancel": "Cancelar",
+        "save": "Guardar",
+        "title": "Asignaciones de rutas de archivos remotos",
+        "description": "Asigna carpetas de hosts remotos a carpetas sincronizadas locales en este equipo para que los enlaces de archivos abran tu copia local. Se guarda solo en este equipo.",
+        "keywords": {
+          "remote": "remoto",
+          "pathMapping": "asignación de ruta",
+          "localCopy": "copia local",
+          "openOnThisComputer": "abrir en este equipo",
+          "syncedFolder": "carpeta sincronizada",
+          "fileLinks": "enlaces de archivos",
+          "prefix": "prefijo"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "No se pudo guardar la asignación de ruta remota."
       }
     },
     "agents": {
@@ -4038,6 +4074,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Los puertos del espacio de trabajo no están disponibles para este host de ejecución."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Se bloqueó la apertura de '{{value0}}' porque se resuelve fuera de la carpeta local asignada.",
+          "notFound": "Copia local no encontrada: {{value0}}",
+          "revealFailed": "No se pudo mostrar '{{value0}}' en este equipo.",
+          "openFailed": "No se pudo abrir '{{value0}}' en este equipo.",
+          "unconfirmed": "Abriendo '{{value0}}' en este equipo. El lanzador del sistema aún no ha confirmado la apertura."
+        }
       }
     },
     "hooks": {
@@ -6360,7 +6405,8 @@
             "download": "Descargar…",
             "downloadAlreadyLocal": "'{{value0}}' ya está en este equipo.",
             "downloadFolderUnsupported": "La carpeta '{{value0}}' no se puede descargar desde este host.",
-            "openFailed": "No se pudo abrir '{{value0}}'."
+            "openFailed": "No se pudo abrir '{{value0}}'.",
+            "openOnThisComputer": "Abrir en este equipo"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "Host no disponible",

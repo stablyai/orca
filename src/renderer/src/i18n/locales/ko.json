@@ -760,6 +760,42 @@
         "streaming": "스트리밍",
         "egress": "송신",
         "traffic": "트래픽"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "원격 서버",
+        "sshDetail": "SSH",
+        "editMapping": "매핑 편집",
+        "removeMapping": "매핑 제거",
+        "openLocallyByDefault": "기본적으로 로컬에서 열기",
+        "addMapping": "매핑 추가",
+        "emptyState": "아직 원격 경로 매핑이 없습니다. Google Drive, Dropbox 또는 OneDrive 같은 동기화된 폴더의 매핑을 추가하세요.",
+        "defaultBadge": "기본값",
+        "errorSelectHost": "원격 호스트를 선택하세요.",
+        "errorHostPrefix": "\"..\" 세그먼트가 없는 원격 호스트의 절대 폴더 경로를 입력하세요.",
+        "errorLocalPrefix": "\"..\" 세그먼트가 없는 이 컴퓨터의 절대 폴더 경로를 입력하세요.",
+        "hostLabel": "원격 호스트",
+        "hostPlaceholder": "원격 호스트 선택",
+        "noRemoteHosts": "아직 페어링된 원격 호스트가 없습니다",
+        "hostPrefixLabel": "원격 호스트 폴더 접두사",
+        "localPrefixLabel": "이 컴퓨터의 로컬 폴더",
+        "browse": "찾아보기…",
+        "openLocallyByDefaultDescription": "일치하는 링크를 클릭하면 로컬 복사본이 있을 때 기본 앱으로 열고, 없으면 원격 호스트로 대체합니다.",
+        "cancel": "취소",
+        "save": "저장",
+        "title": "원격 파일 경로 매핑",
+        "description": "파일 링크에서 로컬 복사본을 열 수 있도록 원격 호스트 폴더를 이 컴퓨터의 동기화된 로컬 폴더에 매핑합니다. 이 컴퓨터에만 저장됩니다.",
+        "keywords": {
+          "remote": "원격",
+          "pathMapping": "경로 매핑",
+          "localCopy": "로컬 복사본",
+          "openOnThisComputer": "이 컴퓨터에서 열기",
+          "syncedFolder": "동기화된 폴더",
+          "fileLinks": "파일 링크",
+          "prefix": "접두사"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "원격 경로 매핑을 저장하지 못했습니다."
       }
     },
     "agents": {
@@ -3973,6 +4009,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "이 실행 호스트에서는 워크스페이스 포트를 사용할 수 없습니다."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "'{{value0}}'이(가) 매핑된 로컬 폴더 바깥을 가리키므로 열기가 차단되었습니다.",
+          "notFound": "로컬 복사본을 찾을 수 없음: {{value0}}",
+          "revealFailed": "이 컴퓨터에서 '{{value0}}'을(를) 표시하지 못했습니다.",
+          "openFailed": "이 컴퓨터에서 '{{value0}}'을(를) 열지 못했습니다.",
+          "unconfirmed": "이 컴퓨터에서 '{{value0}}'을(를) 여는 중입니다. 시스템 실행기가 아직 실행을 확인하지 않았습니다."
+        }
       }
     },
     "hooks": {
@@ -6252,7 +6297,8 @@
             "openLinkInThisGroupRefused": "이 그룹에서 링크를 열 수 없습니다",
             "openInNewTab": "새 탭에서 열기",
             "openInThisGroupRefused": "이 그룹에서 {{value0}}을(를) 열 수 없습니다",
-            "openFailed": "'{{value0}}'을(를) 열지 못했습니다."
+            "openFailed": "'{{value0}}'을(를) 열지 못했습니다.",
+            "openOnThisComputer": "이 컴퓨터에서 열기"
           },
           "TerminalQuickCommandsSubmenu": {
             "3ccc7981bb": "호스트를 사용할 수 없음",

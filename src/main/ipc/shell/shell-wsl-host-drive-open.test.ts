@@ -67,6 +67,7 @@ beforeEach(() => {
       { id: 'vscode', label: 'VS Code', command: VS_CODE },
       { id: 'notepad', label: 'Notepad++', command: NOTEPAD }
     ],
+    getRemotePathMappings: () => undefined,
     permitNetworkPaths: async (paths) => paths.map(() => false),
     getSshTarget: () => undefined,
     approveUncHost: () => true

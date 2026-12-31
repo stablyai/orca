@@ -1,4 +1,5 @@
 import { openMarkdownExternalUrl } from '@/lib/editor/markdown/markdown-external-url-open'
+import { tryOpenRemoteSourceOwnerLinkLocally } from '@/lib/files/os-open/remote-mapped-local-open'
 import { resolveMarkdownLinkTarget } from '@/lib/editor/markdown/markdown-internal-links'
 import {
   createMarkdownFileOpenRequest,
@@ -54,6 +55,18 @@ export function createMarkdownLinkAction(
 
       const isCurrent = beginFileOpen()
       if (!isCurrent()) {
+        return
+      }
+      if (
+        await tryOpenRemoteSourceOwnerLinkLocally({
+          settings: stateAtClick.settings,
+          sourceOwner: owner,
+          remotePath: target.absolutePath,
+          line: target.line ?? null,
+          column: target.column ?? null,
+          isCurrent
+        })
+      ) {
         return
       }
       const click: MarkdownFileLinkClick = { get, ctx, source, target, isCurrent }

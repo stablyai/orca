@@ -6,6 +6,7 @@ import { getBrowserUsePaneSearchEntries } from './use/browser-use-search'
 import { getBrowserPasswordsSearchEntry } from './passwords/browser-passwords-copy'
 import { getBrowserMemorySaverSearchEntry } from './browser-memory-saver-search'
 import { getBrowserExtensionsSearchEntry } from './extensions/browser-extensions-search'
+import { getRemotePathMappingsSearchEntry } from './routing/remote-path-mappings-search'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 
 const getMacBrowserPaneSearchEntries = createLocalizedCatalog(() =>
@@ -46,6 +47,7 @@ export const getRemoteBrowserPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     ...getBrowserUsePaneSearchEntries(),
     ...getCachedBrowserPaneSearchEntries(),
+    getRemotePathMappingsSearchEntry(),
     getBrowserMemorySaverSearchEntry()
   ]
 )

@@ -2852,6 +2852,42 @@
         "streaming": "transmitido",
         "egress": "saída",
         "traffic": "tráfego"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Servidor remoto",
+        "sshDetail": "SSH",
+        "editMapping": "Editar mapeamento",
+        "removeMapping": "Remover mapeamento",
+        "openLocallyByDefault": "Abrir localmente por padrão",
+        "addMapping": "Adicionar mapeamento",
+        "emptyState": "Ainda não há mapeamentos de caminho remoto. Adicione um mapeamento para uma pasta sincronizada, como Google Drive, Dropbox ou OneDrive.",
+        "defaultBadge": "Padrão",
+        "errorSelectHost": "Selecione um host remoto.",
+        "errorHostPrefix": "Insira um caminho absoluto de pasta no host remoto sem segmentos “..”.",
+        "errorLocalPrefix": "Insira um caminho absoluto de pasta neste computador sem segmentos “..”.",
+        "hostLabel": "Host remoto",
+        "hostPlaceholder": "Selecione um host remoto",
+        "noRemoteHosts": "Nenhum host remoto pareado ainda",
+        "hostPrefixLabel": "Prefixo da pasta no host remoto",
+        "localPrefixLabel": "Pasta local neste computador",
+        "browse": "Procurar…",
+        "openLocallyByDefaultDescription": "Clicar em um link correspondente abre a cópia local no aplicativo padrão quando ela existe, recorrendo ao host remoto caso contrário.",
+        "cancel": "Cancelar",
+        "save": "Salvar",
+        "title": "Mapeamentos de caminhos de arquivos remotos",
+        "description": "Mapeie pastas de hosts remotos para pastas locais sincronizadas neste computador para que os links de arquivos abram sua cópia local. Salvo apenas neste computador.",
+        "keywords": {
+          "remote": "remoto",
+          "pathMapping": "mapeamento de caminho",
+          "localCopy": "cópia local",
+          "openOnThisComputer": "abrir neste computador",
+          "syncedFolder": "pasta sincronizada",
+          "fileLinks": "links de arquivos",
+          "prefix": "prefixo"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Falha ao salvar o mapeamento de caminho remoto."
       }
     },
     "sidebarSections": {
@@ -6616,6 +6652,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "As portas do espaço de trabalho estão indisponíveis para este host de execução."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Abertura de '{{value0}}' bloqueada porque ela aponta para fora da pasta local mapeada.",
+          "notFound": "Cópia local não encontrada: {{value0}}",
+          "revealFailed": "Falha ao mostrar '{{value0}}' neste computador.",
+          "openFailed": "Falha ao abrir '{{value0}}' neste computador.",
+          "unconfirmed": "Abrindo '{{value0}}' neste computador. O inicializador do sistema ainda não confirmou a abertura."
+        }
       }
     },
     "components": {
@@ -20916,7 +20961,8 @@
             "download": "Baixar…",
             "downloadAlreadyLocal": "'{{value0}}' já está neste computador.",
             "downloadFolderUnsupported": "Não é possível baixar a pasta '{{value0}}' deste host.",
-            "openFailed": "Falha ao abrir '{{value0}}'."
+            "openFailed": "Falha ao abrir '{{value0}}'.",
+            "openOnThisComputer": "Abrir neste computador"
           },
           "MobileDriverOverlay": {
             "c6460cf584": "Retomar",

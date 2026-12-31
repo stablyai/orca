@@ -211,6 +211,7 @@ export type RuntimeStore = {
     terminalInlineImages?: GlobalSettings['terminalInlineImages']
     worktreeVisibilityDefaults?: GlobalSettings['worktreeVisibilityDefaults']
     allowedUncHosts?: GlobalSettings['allowedUncHosts']
+    remotePathMappings?: GlobalSettings['remotePathMappings']
     workspaceCleanupPolicy?: GlobalSettings['workspaceCleanupPolicy']
     hostSettingOverrides?: GlobalSettings['hostSettingOverrides']
     activeRuntimeEnvironmentId?: GlobalSettings['activeRuntimeEnvironmentId']

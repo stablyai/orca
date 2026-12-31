@@ -2208,6 +2208,42 @@
         "streaming": "трансляция",
         "egress": "исходящий",
         "traffic": "трафик"
+      },
+      "remotePathMappings": {
+        "remoteServerDetail": "Удалённый сервер",
+        "sshDetail": "SSH",
+        "editMapping": "Изменить сопоставление",
+        "removeMapping": "Удалить сопоставление",
+        "openLocallyByDefault": "Открывать локально по умолчанию",
+        "addMapping": "Добавить сопоставление",
+        "emptyState": "Сопоставлений удалённых путей пока нет. Добавьте сопоставление для синхронизированной папки, например Google Drive, Dropbox или OneDrive.",
+        "defaultBadge": "По умолчанию",
+        "errorSelectHost": "Выберите удалённый хост.",
+        "errorHostPrefix": "Введите абсолютный путь к папке на удалённом хосте без сегментов «..».",
+        "errorLocalPrefix": "Введите абсолютный путь к папке на этом компьютере без сегментов «..».",
+        "hostLabel": "Удалённый хост",
+        "hostPlaceholder": "Выберите удалённый хост",
+        "noRemoteHosts": "Удалённые хосты ещё не подключены",
+        "hostPrefixLabel": "Префикс папки на удалённом хосте",
+        "localPrefixLabel": "Локальная папка на этом компьютере",
+        "browse": "Обзор…",
+        "openLocallyByDefaultDescription": "Клик по подходящей ссылке открывает локальную копию в приложении по умолчанию, если она существует, иначе выполняется переход на удалённый хост.",
+        "cancel": "Отмена",
+        "save": "Сохранить",
+        "title": "Сопоставления путей к удалённым файлам",
+        "description": "Сопоставьте папки удалённых хостов с локальными синхронизированными папками на этом компьютере, чтобы ссылки на файлы открывали вашу локальную копию. Сохраняется только на этом компьютере.",
+        "keywords": {
+          "remote": "удалённый",
+          "pathMapping": "сопоставление путей",
+          "localCopy": "локальная копия",
+          "openOnThisComputer": "открыть на этом компьютере",
+          "syncedFolder": "синхронизированная папка",
+          "fileLinks": "ссылки на файлы",
+          "prefix": "префикс"
+        },
+        "hostPrefixPlaceholder": "G:\\My Drive",
+        "localPrefixPlaceholder": "/Users/me/Library/CloudStorage/GoogleDrive/My Drive",
+        "errorSaveFailed": "Не удалось сохранить сопоставление удалённого пути."
       }
     },
     "agents": {
@@ -5545,6 +5581,15 @@
       },
       "workspacePorts": {
         "targetUnavailable": "Порты рабочего пространства недоступны для этого хоста выполнения."
+      },
+      "files": {
+        "remoteMappedLocalOpen": {
+          "outsideMapping": "Открытие «{{value0}}» заблокировано, так как путь ведёт за пределы сопоставленной локальной папки.",
+          "notFound": "Локальная копия не найдена: {{value0}}",
+          "revealFailed": "Не удалось показать «{{value0}}» на этом компьютере.",
+          "openFailed": "Не удалось открыть «{{value0}}» на этом компьютере.",
+          "unconfirmed": "Открытие «{{value0}}» на этом компьютере. Системное средство запуска ещё не подтвердило открытие."
+        }
       }
     },
     "hooks": {
@@ -7718,7 +7763,8 @@
             "openLinkInThisGroupRefused": "Не удалось открыть ссылку в этой группе",
             "openInNewTab": "Открыть в новой вкладке",
             "openInThisGroupRefused": "Не удалось открыть {{value0}} в этой группе",
-            "openFailed": "Не удалось открыть «{{value0}}»."
+            "openFailed": "Не удалось открыть «{{value0}}».",
+            "openOnThisComputer": "Открыть на этом компьютере"
           },
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Анализ диска",
