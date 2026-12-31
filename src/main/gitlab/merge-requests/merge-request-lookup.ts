@@ -164,6 +164,19 @@ function isNotFound(error: unknown): boolean {
   return classifyGlabError(glabErrorText(error)).type === 'not_found'
 }
 
+/** A parent that refuses this user (403, 404) has nothing to show; unclear failures are still thrown. */
+async function unlessRefused<T>(read: Promise<T>): Promise<T | null> {
+  try {
+    return await read
+  } catch (error) {
+    // Only the status counts: the text also holds the project path, which can say "forbidden".
+    if (/\bHTTP 40[34]\b/.test(glabErrorText(error))) {
+      return null
+    }
+    throw error
+  }
+}
+
 async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) {
   const { repoPath, projectRef, connectionId, localGitOptions } = lookup
   const { stdout } = await glabExecFileAsync(
@@ -206,17 +219,18 @@ async function findLinkedMergeRequest(
       throw error
     }
     const { repoPath, projectRef, connectionId, localGitOptions } = lookup
-    const { parentPath } = await readReviewProjectIdentity(
-      repoPath,
-      projectRef,
-      connectionId,
-      localGitOptions
+    const origin = await unlessRefused(
+      readReviewProjectIdentity(repoPath, projectRef, connectionId, localGitOptions)
     )
-    if (!parentPath) {
+    if (!origin?.parentPath) {
       throw error
     }
-    const parentLookup = inForkParent(lookup, parentPath)
-    return withholdParentBase(parentLookup, (await fetchMergeRequest(parentLookup, iid)).info)
+    const parentLookup = inForkParent(lookup, origin.parentPath)
+    const inParent = await unlessRefused(fetchMergeRequest(parentLookup, iid))
+    if (!inParent) {
+      throw error
+    }
+    return withholdParentBase(parentLookup, inParent.info)
   }
 }
 
@@ -257,7 +271,7 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
   return null
 }
 
-/** Asks the parent of a fork only when origin has no open merge request; a failed read of either is thrown. */
+/** Asks the parent of a fork only when origin has no open merge request. */
 async function findInOriginOrParent(
   lookup: BranchMergeRequestLookup,
   parentPath: string | undefined,
@@ -269,11 +283,11 @@ async function findInOriginOrParent(
     return readOwn()
   }
   const parentLookup = inForkParent(lookup, parentPath)
-  const inParent = await discover(parentLookup)
+  const inParent = await unlessRefused(discover(parentLookup))
   const readInParent = async () =>
-    inParent && (await readVisibleMergeRequest(parentLookup, inParent))
+    inParent && (await unlessRefused(readVisibleMergeRequest(parentLookup, inParent)))
   return inParent && isActiveGitLabReview(inParent)
-    ? readInParent()
+    ? ((await readInParent()) ?? (await readOwn()))
     : ((await readOwn()) ?? (await readInParent()))
 }
 

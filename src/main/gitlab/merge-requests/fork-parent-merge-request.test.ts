@@ -14,7 +14,7 @@ vi.mock('../../git/command-runner/hosted-cli/glab-exec-file', () => ({
 let repoPath: string
 let isFork: boolean
 let reviews: { project: string; iid: number; state: string }[]
-let unreadable: string | null
+let parentFailure: string | null
 let asked: string[]
 
 function answer(url: string): unknown {
@@ -28,8 +28,8 @@ function answer(url: string): unknown {
       ...(isFork ? { forked_from_project: { id: 1, path_with_namespace: 'team/orca' } } : {})
     }
   }
-  if (project === unreadable) {
-    throw new Error('glab: 403 Forbidden (HTTP 403)')
+  if (project === 'team/orca' && parentFailure) {
+    throw new Error(parentFailure)
   }
   const rows = reviews
     .filter((review) => review.project === project)
@@ -74,7 +74,7 @@ beforeEach(() => {
   git('remote', 'add', 'origin', 'https://gitlab.com/me/orca.git')
   isFork = true
   reviews = []
-  unreadable = null
+  parentFailure = null
   vi.mocked(glabExecFileAsync).mockImplementation(async (args) => {
     const url = args.find((arg) => arg.startsWith('projects/'))
     return { stdout: url ? JSON.stringify(answer(url)) : '', stderr: '' }
@@ -118,10 +118,24 @@ it('finds the open merge request into the parent and withholds its base', async 
   expect((await look()).found).toBe('me/orca !4 base release')
 })
 
-it('reports a parent that cannot be read unless the fork has an open merge request', async () => {
-  unreadable = 'team/orca'
-  expect((await look()).found).toBe('unavailable')
-  reviews = [{ project: 'me/orca', iid: 3, state: 'closed' }]
+it.each(['glab: 403 Forbidden (HTTP 403)', 'glab: 404 Not Found (HTTP 404)'])(
+  'keeps the answer of the fork when the parent refuses with "%s"',
+  async (refusal) => {
+    parentFailure = refusal
+    expect(await look()).toEqual({
+      found: 'none',
+      asked: ['me/orca', 'me/orca list', 'team/orca list']
+    })
+    reviews = [{ project: 'me/orca', iid: 3, state: 'closed' }]
+    expect(await look()).toEqual({
+      found: 'me/orca !3 base release',
+      asked: ['me/orca list', 'team/orca list', 'me/orca !3']
+    })
+  }
+)
+
+it('never confirms an absence after an unclear failure of the parent', async () => {
+  parentFailure = 'glab api projects/team%2Fforbidden: 502 Bad Gateway (HTTP 502)'
   expect((await look()).found).toBe('unavailable')
   reviews = [{ project: 'me/orca', iid: 3, state: 'opened' }]
   expect((await look()).found).toBe('me/orca !3 base release')
