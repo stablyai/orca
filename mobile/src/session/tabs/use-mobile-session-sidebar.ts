@@ -123,9 +123,10 @@ export function useMobileSessionSidebar(wideLayout: boolean) {
     }
   }, [routeShown])
 
-  // While open, Back (Android Back, the iOS edge swipe) closes the sidebar before leaving the workspace.
+  // While any of it shows (mid-drag and closing too), Back (Android Back, the iOS edge swipe) closes
+  // the sidebar before leaving the workspace; `open` alone turns true only once a drag is released.
   useBackClaim(
-    open && !docked
+    shown && !docked
       ? () => {
           settle(0)
           return true
