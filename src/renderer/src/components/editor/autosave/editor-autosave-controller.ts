@@ -15,10 +15,8 @@ import {
   flushPendingEditorBuffer
 } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { needsSavePromptOnClose } from '@/store/slices/editor/buffers/editor-buffer-close-rule'
-import {
-  editorCloseTarget,
-  editorTabNeedsSavePrompt
-} from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { editorCloseTarget } from '@/store/slices/editor/tabs/editor-tab-close-target'
+import { editorContentIsReferenced } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { dropEditsOnClose } from '../save/flush/discard-editor-file-changes'
 import {
   autosaveSubscriberInputsEqual,
@@ -69,7 +67,12 @@ export function attachEditorAutosaveController(store: AppStoreApi): () => void {
       return !flushed || needsSavePromptOnClose(state, fileId)
     }
     const { tab } = editorCloseTarget(state, tabId)
-    return tab !== undefined && (!flushed || editorTabNeedsSavePrompt(state, tab))
+    // Another tab still shows the file, so closing this one drops nothing.
+    return (
+      tab !== undefined &&
+      !editorContentIsReferenced(state, tab.entityId, tab.id) &&
+      (!flushed || needsSavePromptOnClose(state, tab.entityId))
+    )
   }
 
   const handleSaveAndClose = async (event: Event): Promise<void> => {
