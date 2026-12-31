@@ -1,5 +1,6 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import * as windowsProcesses from '../../../windows/windows-process-table'
 import { rename } from 'node:fs/promises'
 import type { ShutdownIfIdleResult } from '../../protocol/daemon-rpc-contract'
 import {
@@ -37,6 +38,47 @@ afterEach(async () => {
     throw new AggregateError(failures, 'Daemon retirement receipt teardown failed')
   }
 })
+
+it.runIf(process.platform === 'win32')(
+  'never applies a late retirement reply or retries shutdown against a same-PID successor',
+  async () => {
+    const birth = vi.spyOn(windowsProcesses, 'readWindowsProcessCreationTime').mockReturnValue(100)
+    const fixture = await daemon()
+    const first = await fixture.start()
+    const owner = first.client.getDaemonIdentity()!
+    const request = first.client.request.bind(first.client)
+    const accepted = Promise.withResolvers<unknown>()
+    const deliver = Promise.withResolvers<void>()
+    vi.spyOn(first.client, 'request').mockImplementation(async (type, ...args) => {
+      const result = await request(type, ...args)
+      if (type === 'shutdownIfIdle') {
+        accepted.resolve(result)
+        await deliver.promise
+      }
+      return result
+    })
+    const retiring = first.adapter.requestIdleRetirement(owner.launchNonce)
+    await expect(accepted.promise).resolves.toMatchObject({ retiring: true })
+    await first.idled
+    first.client.disconnect()
+    birth.mockReturnValue(200)
+    const successor = await fixture.start()
+    await first.adapter.establishLifecycleLease()
+    deliver.resolve()
+    await expect(retiring).resolves.toEqual({ state: 'unverifiable' })
+    first.adapter.releaseIdleRetirementFence()
+    expect(first.client.getDaemonIdentity()?.pid).toBe(owner.pid)
+    expect(first.client.getDaemonIdentity()?.launchNonce).toBe(successor.launchNonce)
+    await expect(first.adapter.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+    expect(first.adapter.hasRetiredForIdle()).toBe(false)
+    expect(first.adapter.isIdleRetirementAdmissionClosed()).toBe(true)
+    first.client.disconnect()
+    await first.adapter.disconnectOnly()
+    await expect(successor.client.request('listSessions', undefined)).resolves.toMatchObject({
+      sessions: []
+    })
+  }
+)
 
 describe.skipIf(process.platform === 'win32')('daemon retirement receipts and relay counts', () => {
   it('keeps existing no-argument retirement working and rejects relays admitted before shutdownIfIdle', async () => {

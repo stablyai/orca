@@ -1,3 +1,5 @@
+import { sameDaemonIdentity } from '../../transport/client/daemon-client-hello-handshake'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type {
   DaemonPtyAdapterOptions,
@@ -8,8 +10,10 @@ import type { DaemonPtyIdentityAudit } from './daemon-pty-identity-audit'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { requestClientIdleRetirement } from '../routing/daemon-legacy-idle-retirement'
 import { settleRetiredProviderRelayStart } from '../../../provider-relay/provider-relay-ownership'
+import type { WindowsDaemonExitProof, WindowsDaemonStart } from '../routing/daemon-legacy-exit-proof'
 
 type IdleRetirementParts = {
+  windowsExitProof: WindowsDaemonExitProof | null
   client: DaemonClient
   closure: Pick<DaemonPtyClosure, 'adoptionClosed' | 'permanentlyClosed'>
   audit: Pick<DaemonPtyIdentityAudit, 'getLastAuthenticatedDaemonIdentity'>
@@ -21,6 +25,7 @@ type IdleRetirementParts = {
 export class DaemonPtyIdleRetirement {
   private idleRetirementAdmissionClosed = false
   private idleRetirementState: 'open' | 'checking' | 'retiring' | 'unverifiable' = 'open'
+  private dispatchedStart: WindowsDaemonStart | null = null
   private retiredInstance: string | undefined
   private releaseRetiredFenceOnSuccessor = false
   private idleRetirement: {
@@ -35,7 +40,14 @@ export class DaemonPtyIdleRetirement {
     expectedInstance?: string,
     canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
+    const { windowsExitProof } = this.parts
     const instance = this.parts.client.getDaemonIdentity()?.launchNonce
+    if (windowsExitProof) {
+      if (!instance || !this.matchesRetirementTarget()) {
+        return { state: 'unverifiable' }
+      }
+      expectedInstance ??= instance
+    }
     if (
       (expectedInstance !== undefined && instance !== expectedInstance) ||
       canDispatch?.() === false
@@ -78,24 +90,31 @@ export class DaemonPtyIdleRetirement {
     expectedInstance: string | undefined,
     canDispatch?: () => boolean
   ): Promise<DaemonIdleRetirementResult> {
+    const start = this.parts.windowsExitProof?.start
     try {
       await this.parts.client.ensureConnected()
     } catch {
-      // No retirement RPC was sent; reopen this adapter's admission.
-      this.reopenAfterRefusedIdleRetirement()
+      this.restoreBeforeDispatch()
       return { state: 'unverifiable' }
     }
     const liveIdentity = this.parts.client.getDaemonIdentity()
     const instance = liveIdentity?.launchNonce
     if (
       !liveIdentity ||
+      (start && !this.parts.windowsExitProof?.matches(start)) ||
+      !this.matchesRetirementTarget() ||
       (expectedInstance !== undefined && instance !== expectedInstance) ||
       (canDispatch && !canDispatch())
     ) {
-      this.reopenAfterRefusedIdleRetirement()
+      this.restoreBeforeDispatch()
       return { state: 'unverifiable' }
     }
+    this.dispatchedStart = start ? { ...start } : null
     const result = await requestClientIdleRetirement(this.parts.client)
+    if (!this.matchesRetirementTarget()) {
+      this.idleRetirementState = 'unverifiable'
+      return { state: 'unverifiable' }
+    }
     if (result.state === 'retiring') {
       this.parts.onAccepted?.(liveIdentity)
       this.retiredInstance = instance
@@ -115,9 +134,47 @@ export class DaemonPtyIdleRetirement {
     return result
   }
 
+  // A later authenticated live inventory rules out acceptance by this same fenced start.
+  captureBusyReconciliation() {
+    const attempt = this.dispatchedStart
+    if (!attempt || this.idleRetirementState !== 'unverifiable') {
+      return null
+    }
+    return (identity: DaemonEndpointIdentity | null): void => {
+      if (
+        this.idleRetirementState === 'unverifiable' &&
+        this.dispatchedStart === attempt &&
+        this.matchesRetirementTarget() &&
+        sameDaemonIdentity(attempt.identity, identity) &&
+        sameDaemonIdentity(identity, this.parts.client.getDaemonIdentity())
+      ) {
+        this.reopenAfterRefusedIdleRetirement()
+      }
+    }
+  }
+
+  settleExitedRetirement(): void {
+    if (this.dispatchedStart && this.matchesRetirementTarget()) {
+      settleRetiredProviderRelayStart(this.dispatchedStart.identity.launchNonce)
+    }
+  }
+
+  matchesRetirementTarget(): boolean {
+    const proof = this.parts.windowsExitProof
+    return !proof || (!!proof.start && (!this.dispatchedStart || proof.matches(this.dispatchedStart)))
+  }
+
+  private restoreBeforeDispatch(): void {
+    if (this.dispatchedStart) {
+      this.idleRetirementState = 'unverifiable'
+    } else {
+      this.reopenAfterRefusedIdleRetirement()
+    }
+  }
+
   isIdleRetirementAdmissionClosed = (): boolean => this.idleRetirementAdmissionClosed
   hasRetiredForIdle(): boolean {
-    if (this.idleRetirementState !== 'retiring') {
+    if (this.idleRetirementState !== 'retiring' || !this.matchesRetirementTarget()) {
       return false
     }
     const latest =
@@ -156,6 +213,7 @@ export class DaemonPtyIdleRetirement {
       return false
     }
     this.idleRetirementState = 'open'
+    this.dispatchedStart = null
     this.retiredInstance = undefined
     this.releaseRetiredFenceOnSuccessor =
       this.idleRetirementAdmissionClosed =

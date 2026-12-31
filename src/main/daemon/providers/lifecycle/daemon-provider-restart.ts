@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises'
 import { recoverConfirmedMacPrimaries } from '../../executable-host/macos/macos-retired-primary'
 import { getWindowsAdministratorStatus } from '../../../windows/windows-administrator-status'
 import * as localProviderListeners from '../../../providers/pty/local-provider-listeners'
@@ -11,7 +12,15 @@ import * as deferred from './daemon-provider-deferred-restart'
 import * as lifecycle from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import { awaitDaemonValueWithinCallerDeadline } from '../../launch/daemon-request-deadline'
+import { countLiveDaemonSessions, type ListSessionsResult } from '../../protocol/daemon-rpc-contract'
+import { authenticateDaemonEndpoint } from '../../transport/client/daemon-endpoint-authentication'
+import { readWindowsProcessCreationTime } from '../../../windows/windows-process-table'
 import { safeCallback } from '../../launch/daemon-cleanup-probes'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../../endpoint/publication/daemon-endpoint-probe'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import * as restartState from './daemon-restart-state'
 import * as restartTeardown from './daemon-restart-teardown'
@@ -24,6 +33,119 @@ export const restartDaemon = (
   options: restartState.RestartOptions = {}
 ): Promise<restartState.RestartDaemonResult> =>
   restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
+
+// A legacy refusal says nothing about whether the current daemon survived the same stop.
+export function captureWindowsIdleStop() {
+  const provider = daemonState.getDaemonProvider()
+  const spawner = daemonState.getDaemonSpawner()
+  if (!provider || !spawner || provider instanceof DegradedDaemonPtyProvider) {
+    return null
+  }
+  const current = routing.getCurrentDaemonAdapter(provider)
+  const proof = current.windowsExitProof
+  const start = proof?.start
+  if (!proof || !start) {
+    return null
+  }
+  const owner = start.identity
+  const stillOwned = () =>
+    provider === daemonState.getDaemonProvider() &&
+    spawner === daemonState.getDaemonSpawner() &&
+    !current.isPermanentlyClosed() &&
+    proof.matches(start) &&
+    !restartState.isDaemonRestartInFlight() &&
+    !isHostStoppingOrShuttingDown()
+  const exited = () => lifecycle.hasWatchedDaemonExit(owner) || proof.hasExited(start)
+  const client = current.getProviderRelayClient()
+  const reconcileBusy = async (deadline: number): Promise<void> => {
+    const reconcile = current.captureBusyReconciliation()
+    if (!client || !reconcile || Date.now() >= deadline) {
+      return
+    }
+    await client.ensureConnectedWithin(deadline - Date.now())
+    if (!stillOwned() || Date.now() >= deadline) {
+      return
+    }
+    const identity = client.getDaemonIdentity()
+    const inventory = await client.request<ListSessionsResult>(
+      'listSessions',
+      undefined,
+      deadline - Date.now()
+    )
+    if (!stillOwned() || Date.now() >= deadline) {
+      return
+    }
+    if (countLiveDaemonSessions(inventory) > 0) {
+      reconcile(identity)
+      return
+    }
+    // After the ordered inventory, a fresh hello proves refusal: acceptance closes the listener.
+    const hello = await awaitDaemonValueWithinCallerDeadline(
+      authenticateDaemonEndpoint(client),
+      deadline
+    )
+    if (
+      hello.completed &&
+      Date.now() < deadline &&
+      hello.value &&
+      sameEndpointIdentity(hello.value, owner) &&
+      stillOwned() &&
+      readWindowsProcessCreationTime(owner.pid) === start.born
+    ) {
+      reconcile(hello.value)
+    }
+  }
+  return {
+    async recover(timeoutMs: number, late?: Promise<boolean>): Promise<boolean> {
+      const deadline = Date.now() + timeoutMs
+      if (!stillOwned()) {
+        return false
+      }
+      if (current.isIdleRetirementAdmissionClosed() && !exited()) {
+        if (late && !current.hasRetiredForIdle() && !current.captureBusyReconciliation()) {
+          await awaitDaemonValueWithinCallerDeadline(late, deadline)
+        }
+        if (!stillOwned()) {
+          return false
+        }
+        await reconcileBusy(deadline).catch(() => undefined)
+        if (!stillOwned() || !current.isIdleRetirementAdmissionClosed()) {
+          return stillOwned() && !daemonState.isDaemonTerminalAdmissionClosed()
+        }
+        // The pipe can close before the process exits. Spend only the remaining cancellation budget.
+        if (client?.isConnected() && Date.now() < deadline) {
+          const closed = Promise.withResolvers<void>()
+          const unsubscribe = client.onConnectionClosed(() => closed.resolve())
+          try {
+            await awaitDaemonValueWithinCallerDeadline(closed.promise, deadline)
+          } finally {
+            unsubscribe()
+          }
+        }
+        if (stillOwned() && Date.now() < deadline && !exited()) {
+          await delay(deadline - Date.now(), undefined, { ref: false })
+        }
+      }
+      if (!stillOwned() || !exited()) {
+        return stillOwned() && !daemonState.isDaemonTerminalAdmissionClosed()
+      }
+      if (
+        !endpointIsProvenDead(await probeSocketConnect(spawner.endpoint.socketPath)) ||
+        !stillOwned()
+      ) {
+        return false
+      }
+      current.settleExitedRetirement()
+      lifecycle.noteDaemonIncarnationProvenStopped(spawner, owner)
+      const result = await restartDaemon({
+        expectedDaemonPid: owner.pid,
+        confirmedDaemon: owner,
+        endpointMayBeGone: true
+      })
+      return result.status === 'restarted'
+    }
+  }
+}
 
 async function runRestartDaemon(
   options: restartState.RestartOptions
@@ -202,17 +324,23 @@ async function runRestartDaemon(
   let committed = false
   try {
     assertActive()
-    const primaryCleanup = await cleanupDaemonForProtocol(
-      runtimeDir,
-      PROTOCOL_VERSION,
-      expectedOwner,
-      {
-        isCanceled: isRestartCanceled,
-        ownedLaunchNonce: recoveryNonce,
-        waitForProcessExit: true,
-        ...lifecycle.createRestartCleanupHooks(currentSpawner, expectedOwner, endPrimaryStoppedHost)
-      }
-    )
+    const idleRecovery = process.platform === 'win32' && targeted && options.endpointMayBeGone
+    if (
+      idleRecovery &&
+      (!confirmedDaemon ||
+        !lifecycle.isDaemonIncarnationProvenStopped(currentSpawner, expectedOwner) ||
+        !endpointIsProvenDead(await probeSocketConnect(currentSpawner.endpoint.socketPath)))
+    ) {
+      throw new adoption.DaemonEndpointOwnershipError('Could not verify retired terminal daemon')
+    }
+    const primaryCleanup = idleRecovery
+      ? { cleaned: true, killedCount: 0, killedRelayCount: 0 }
+      : await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expectedOwner, {
+          isCanceled: isRestartCanceled,
+          ownedLaunchNonce: recoveryNonce,
+          waitForProcessExit: true,
+          ...lifecycle.createRestartCleanupHooks(currentSpawner, expectedOwner, endPrimaryStoppedHost)
+        })
     if (primaryCleanup.cleaned) {
       endPrimaryStoppedHost()
     }

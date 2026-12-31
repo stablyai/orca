@@ -8,7 +8,7 @@ import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provi
 import type { PtyBackgroundStreamEvent } from '../../../providers/pty/events'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import { LegacyDaemonExitProof } from './daemon-legacy-exit-proof'
+import { LegacyDaemonExitProof, supportsLegacyDaemonExitProof } from './daemon-legacy-exit-proof'
 import { shutdownRoutedDaemonSession } from './daemon-routed-session-shutdown'
 import type {
   DaemonPtyRouterDataEvent,
@@ -117,8 +117,24 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     }
   }
 
-  requestIdleRetirement: DaemonRouterRetirement['requestIdleRetirement'] = (...args) =>
-    this.retirement.requestIdleRetirement(...args)
+  requestIdleRetirement: DaemonRouterRetirement['requestIdleRetirement'] = async (...args) => {
+    if (process.platform === 'win32') {
+      const adapters = this.allAdapters()
+      if (!adapters.every(supportsLegacyDaemonExitProof)) {
+        return { state: 'unverifiable' }
+      }
+      const starts = adapters.map((adapter) => adapter.windowsExitProof!.start!)
+      const canDispatch = args[1]
+      args[1] = () =>
+        canDispatch?.() !== false &&
+        adapters.every((adapter, i) => adapter.windowsExitProof?.matches(starts[i]))
+    }
+    const result = await this.retirement.requestIdleRetirement(...args)
+    if (process.platform === 'win32' && result.state !== 'retiring') {
+      this.drainedLegacy.retireAll(true)
+    }
+    return result
+  }
 
   releaseIdleRetirementFence(): void {
     this.retirement.releaseFence()
@@ -226,6 +242,9 @@ export class DaemonPtyRouter extends RoutedPtyProvider implements IPtyProvider {
     const args = { adapter, error, current, legacy, exitProof, subscriptions }
     const verdict = retireExitedLegacyAdapter(args)
     if (verdict === 'retired') {
+      if (process.platform === 'win32') {
+        adapter.settleExitedRetirement()
+      }
       this.drainedLegacy.forget(adapter)
     }
     return verdict

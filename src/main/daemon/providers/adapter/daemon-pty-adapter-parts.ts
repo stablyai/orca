@@ -12,6 +12,7 @@ import { readSystemdStopping } from '../../process-scopes/systemd-stopping-state
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { WslPaneBootIdentity } from '../wsl/daemon-wsl-pane-boot-identity'
 import type { DaemonPtyAdapterOptions } from './daemon-pty-adapter-options'
+import { WindowsDaemonExitProof } from '../routing/daemon-legacy-exit-proof'
 import { DaemonPtyClosure } from './daemon-pty-closure'
 import { DaemonPtyColdRestores } from './daemon-pty-cold-restores'
 import { DaemonPtyConnectionLifecycle } from './daemon-pty-connection-lifecycle'
@@ -49,11 +50,16 @@ export function createDaemonPtyAdapterParts(
 ) {
   const pidPath = opts.pidPath ?? null
   const runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
+  const windowsExitProof = process.platform === 'win32' ? new WindowsDaemonExitProof() : null
   const client = new DaemonClient({
+    assertControlIdentity: windowsExitProof?.observeControl,
     socketPath: opts.socketPath,
     tokenPath: opts.tokenPath,
     protocolVersion: opts.protocolVersion
   })
+  if (windowsExitProof) {
+    client.connectedListeners.add(() => windowsExitProof.authenticated(client.getDaemonIdentity()))
+  }
   const historyManager = opts.historyPath
     ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
     : null
@@ -63,6 +69,7 @@ export function createDaemonPtyAdapterParts(
 
   // Every part's constructor names the few of these it may use.
   const shared = {
+    windowsExitProof,
     client,
     historyManager,
     historyReader,
@@ -139,7 +146,7 @@ export function createDaemonPtyAdapterParts(
   const hostLoss = new DaemonPtyPreservedHostLoss(
     { ...shared, recovery, probes, audit, exits },
     opts.preservedEndpointLossProbeDelaysMs,
-    opts.preservedDaemonExited
+    opts.preservedDaemonExited ?? (windowsExitProof ? () => windowsExitProof.hasExited() : undefined)
   )
   const replacement = new DaemonPtyIdleReplacement({
     ...shared,
@@ -204,6 +211,8 @@ export function createDaemonPtyAdapterParts(
 
   const teardown = new DaemonPtyTeardown({
     ...shared,
+    canRetireOnDisconnect: () =>
+      !retirement.isIdleRetirementAdmissionClosed() && retirement.matchesRetirementTarget(),
     scheduler,
     checkpoints,
     coldRestores,

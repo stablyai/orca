@@ -73,6 +73,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.snapshots.supportsAuthoritativeBufferSnapshots && this.hasPty(id)
 
   // Which daemon this is
+  get windowsExitProof() {
+    return this.parts.windowsExitProof
+  }
   getDaemonIdentity = (): DaemonEndpointIdentity | null => this.client.getDaemonIdentity()
   getLastAuthenticatedDaemonIdentity = (): DaemonEndpointIdentity | null =>
     this.parts.audit.getLastAuthenticatedDaemonIdentity()
@@ -177,6 +180,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
 
   // Which terminals there are
   hasPty = (id: string): boolean => this.parts.sessions.active.has(id)
+  hasActiveSessions = (): boolean => this.parts.sessions.active.size > 0
   getActiveSessionIds = (): string[] => [...this.parts.sessions.active]
   probePtyLiveness = (id: string): Promise<boolean | null> => this.parts.probes.probePtyLiveness(id)
   listsSession = (id: string): Promise<boolean | null> => this.parts.probes.listsSession(id)
@@ -275,6 +279,9 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.retirement.requestIdleRetirement(...args)
   isIdleRetirementAdmissionClosed = (): boolean =>
     this.parts.retirement.isIdleRetirementAdmissionClosed()
+  captureBusyReconciliation = () => this.parts.retirement.captureBusyReconciliation()
+  settleExitedRetirement = (): void => this.parts.retirement.settleExitedRetirement()
+  matchesRetirementTarget = (): boolean => this.parts.retirement.matchesRetirementTarget()
   hasRetiredForIdle = (): boolean => this.parts.retirement.hasRetiredForIdle()
   releaseIdleRetirementFence = (): void => this.parts.retirement.releaseIdleRetirementFence()
   dispose = (disconnectClient = true): void => this.parts.teardown.dispose(disconnectClient)

@@ -35,6 +35,7 @@ type TeardownParts = {
   producers: Pick<DaemonPtyProducers, 'clearPauses' | 'resumeAllPaused'>
   recovery: Pick<DaemonPtyDaemonRecovery, 'reset'>
   respawn: Pick<DaemonPtyDaemonRespawn, 'releasePendingRespawnAdoptionLease'>
+  canRetireOnDisconnect: () => boolean
   replacement: Pick<DaemonPtyIdleReplacement, 'stopWatching'>
   audit: Pick<DaemonPtyIdentityAudit, 'dropListeners'>
   connection: Pick<DaemonPtyConnectionLifecycle, 'neverRouteEventsAgain' | 'stopEventRouting'>
@@ -92,6 +93,8 @@ export class DaemonPtyTeardown {
   }
 
   private async finishDisconnectOnly(keepHistoryShutdowns: Promise<void>[]): Promise<void> {
+    const generation =
+      process.platform === 'win32' ? this.parts.client.getAuthenticatedConnectionGeneration() : null
     // Let admitted sleep shutdowns finish recovery and kill RPCs before disconnecting their client.
     await Promise.allSettled(keepHistoryShutdowns)
     this.parts.closure.adoptionClosed = true
@@ -114,7 +117,14 @@ export class DaemonPtyTeardown {
     this.parts.producers.resumeAllPaused()
     this.clearSharedSessionCaches()
     this.parts.connection.stopEventRouting()
-    if (this.parts.client.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
+    // A disconnected Windows pipe may already belong to a newer daemon.
+    if (
+      this.parts.client.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION &&
+      (process.platform !== 'win32' ||
+        (this.parts.canRetireOnDisconnect() &&
+          generation !== null &&
+          generation === this.parts.client.getAuthenticatedConnectionGeneration()))
+    ) {
       try {
         const deadlineMs = Date.now() + 250
         const left = () => Math.max(1, deadlineMs - Date.now())

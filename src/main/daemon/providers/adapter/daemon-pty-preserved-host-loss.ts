@@ -36,7 +36,7 @@ export class DaemonPtyPreservedHostLoss {
   /** Ordinal of the newest connection this kept daemon lost. */
   private lastLostConnection: number | undefined
   /** Set once this adapter ended its sessions because its endpoint stayed gone. */
-  private preservedEndpointLossDeclared = false
+  private goneConnection: number | undefined
 
   constructor(
     private readonly parts: PreservedHostLossParts,
@@ -55,26 +55,31 @@ export class DaemonPtyPreservedHostLoss {
 
   /** Proven gone and not reconnected since; a later reconnect restores the daemon's own answers. */
   isProvenGone(): boolean {
-    return this.preservedEndpointLossDeclared && !this.parts.client.isConnected()
+    return (
+      this.goneConnection !== undefined &&
+      this.goneConnection === daemonConnectionOrdinal(this.parts.client) &&
+      !this.parts.client.isConnected()
+    )
   }
 
   private confirmPreservedDaemonLoss(): void {
     if (this.preservedEndpointLossProbe || this.parts.closure.adoptionClosed) {
       return
     }
+    const lost = this.lastLostConnection
     const stillLost = (): boolean =>
       !this.parts.closure.adoptionClosed &&
       this.parts.sessions.active.size > 0 &&
       !this.parts.client.isConnected()
     const probe = confirmPreservedEndpointLoss({
       connect: () => this.parts.ensureConnected(),
-      shouldContinue: stillLost,
+      shouldContinue: () => stillLost() && lost === this.lastLostConnection,
       processExited: () =>
         this.processExited(this.parts.audit.getLastAuthenticatedDaemonIdentity()?.pid),
       delaysMs: this.probeDelaysMs
     })
       .then((verdict) => {
-        if (verdict === 'gone' && stillLost()) {
+        if (verdict === 'gone' && stillLost() && lost === this.lastLostConnection) {
           this.endPreservedSessionsAsHostLoss()
         } else if (
           !this.parts.closure.adoptionClosed &&
@@ -111,7 +116,7 @@ export class DaemonPtyPreservedHostLoss {
     } catch {
       // Broken stderr must never block host-loss teardown.
     }
-    this.preservedEndpointLossDeclared = true
+    this.goneConnection = this.lastLostConnection
     this.parts.exits.endSessionsAsHostLoss(ids)
   }
 }

@@ -7,6 +7,11 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import {
+  beginProviderRelaySpawn,
+  providerRelayStartsCovered,
+  trackManagedProviderRelayOwnership
+} from '../../../provider-relay/provider-relay-ownership'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
 import * as inProcessSessions from '../../../providers/pty/kill-all'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
@@ -51,11 +56,16 @@ import { withManualRetry } from '../../../startup/pty-startup/desktop-daemon-ret
 import { createLocalPtyStartupPromises } from '../../../ipc/pty/provider/local-startup-promises'
 import { initDaemonPtyProvider } from './daemon-provider-init'
 import { cleanupCurrentProtocolRelayDaemon } from './daemon-provider-deferred-restart'
-import { restartDaemon } from './daemon-provider-restart'
+import { captureWindowsIdleStop, restartDaemon } from './daemon-provider-restart'
+import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
+import { DaemonPtyRouter } from '../routing/daemon-pty-router'
+import * as windowsProcesses from '../../../windows/windows-process-table'
+import { isDaemonIncarnationProvenStopped } from './daemon-current-adapter'
 import {
   canRecoverPersistentLocalPtys,
   ensureDaemonPtyProviderInitialized,
   getDaemonProvider,
+  installDaemonProvider,
   listLiveDaemonPtyIds,
   registerDeferredDaemonProviderInitializer,
   shutdownDaemon,
@@ -552,6 +562,104 @@ async function serveDaemon(
   servers.push(server)
   await server.start()
 }
+
+it.runIf(process.platform === 'win32')(
+  'replaces only the exited current start when a legacy client refused the same idle stop',
+  async () => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const servers: DaemonServer[] = []
+    const birth = vi.spyOn(windowsProcesses, 'readWindowsProcessCreationTime').mockReturnValue(100)
+    const spawner = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async ({ launchNonce }) => {
+        await serveDaemon(servers, PROTOCOL_VERSION, launchNonce!)
+        return { launchNonce, shutdown: () => servers.at(-1)!.shutdown() }
+      }
+    })
+    const older = {
+      protocolVersion: PROTOCOL_VERSION - 1,
+      socketPath: getDaemonSocketPath(dir, PROTOCOL_VERSION - 1),
+      tokenPath: getDaemonTokenPath(dir, PROTOCOL_VERSION - 1)
+    }
+    const observer = new DaemonClient(older)
+    const second = new DaemonClient(spawner.endpoint)
+    const untrack = trackManagedProviderRelayOwnership()
+    try {
+      await serveDaemon(servers, PROTOCOL_VERSION, 'primary')
+      await serveDaemon(servers, older.protocolVersion, 'older')
+      await observer.ensureConnected()
+      const current = new DaemonPtyAdapter(spawner.endpoint)
+      const legacy = new DaemonPtyAdapter(older)
+      const router = new DaemonPtyRouter({ current, legacy: [legacy] })
+      installDaemonProvider(spawner, router)
+      await Promise.all([current.establishLifecycleLease(), legacy.establishLifecycleLease()])
+      const owner = current.getDaemonIdentity()!
+      const recovery = captureWindowsIdleStop()!
+      const client = current.getProviderRelayClient()!
+      await second.ensureConnected()
+      await expect(second.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: [],
+        liveRelays: 0
+      })
+      const replies: unknown[] = []
+      const request = client.request.bind(client)
+      vi.spyOn(client, 'request').mockImplementation(async (type, ...args) => {
+        const result = await request(type, ...args)
+        if (type === 'shutdownIfIdle') {
+          replies.push(result)
+          throw new Error('lost retirement reply')
+        }
+        return result
+      })
+      await expect(current.requestIdleRetirement()).resolves.toEqual({ state: 'unverifiable' })
+      expect(replies).toEqual([{ retiring: false }])
+      current.releaseIdleRetirementFence()
+      expect(current.isIdleRetirementAdmissionClosed()).toBe(true)
+      await expect(recovery.recover(1_000)).resolves.toBe(true)
+      expect(current.isIdleRetirementAdmissionClosed()).toBe(false)
+      const generation = client.getAuthenticatedConnectionGeneration()
+      const inventory = current.listSessionsAndRelays
+      vi.spyOn(current, 'listSessionsAndRelays').mockImplementationOnce(async () => {
+        client.disconnect()
+        await current.establishLifecycleLease()
+        expect(client.getAuthenticatedConnectionGeneration()).not.toBe(generation)
+        second.disconnect()
+        return inventory()
+      })
+      beginProviderRelaySpawn(owner.launchNonce)(true)
+      beginProviderRelaySpawn('unrelated')(true)
+      expect((await router.requestIdleRetirement()).state).toBe('unverifiable')
+      expect(providerRelayStartsCovered(new Set(['unrelated']))).toBe(false)
+      router.releaseIdleRetirementFence()
+      expect(replies).toEqual([{ retiring: false }, { retiring: true }])
+      const pending = recovery.recover(1_000)
+      expect(getDaemonProvider()).toBe(router)
+      expect(current.isIdleRetirementAdmissionClosed()).toBe(true)
+      await servers[0].shutdown()
+      birth.mockReturnValue(200)
+      expect(await pending).toBe(true)
+      expect(providerRelayStartsCovered(new Set(['unrelated']))).toBe(true)
+      expect(providerRelayStartsCovered(new Set())).toBe(false)
+      expect(isDaemonIncarnationProvenStopped(spawner, owner)).toBe(true)
+      const next = getDaemonProvider()
+      expect(next instanceof DaemonPtyRouter && next.getLegacyAdapters()).toEqual([legacy])
+      await expect(recovery.recover(1_000)).resolves.toBe(false)
+      expect(getDaemonProvider()).toBe(next)
+      await expect(observer.request('listSessions', undefined)).resolves.toMatchObject({
+        sessions: []
+      })
+    } finally {
+      untrack()
+      second.disconnect()
+      observer.disconnect()
+      birth.mockRestore()
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await Promise.all(servers.map((server) => server.shutdown()))
+    }
+  }
+)
 
 it('keeps an older daemon terminal attached when the current daemon fails to start', async () => {
   const fallback = getLocalPtyProvider()
