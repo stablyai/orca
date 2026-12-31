@@ -122,7 +122,12 @@ async function gitPullRebaseFromBaseUnlocked(
           : ['rebase', rebaseRef]
         : ['merge', '--ff-only', rebaseRef]
       const replayUpstream = baseContainsForkPoint ? rebaseRef : (forkPoint ?? rebaseRef)
-      await refuseOverLocalFiles(rebaseRef, hasHead ? replayUpstream : null, operationOptions)
+      await refuseOverLocalFiles(
+        rebaseRef,
+        hasHead ? replayUpstream : null,
+        forkPoint === null,
+        operationOptions
+      )
       const { stdout, stderr } = baseContainsForkPoint
         ? await rebaseCommitsMissingFromBase(rebaseRef, integrationArgs, integrationOptions)
         : await gitExecFileAsync(integrationArgs, integrationOptions)
@@ -163,11 +168,12 @@ async function gitPullRebaseFromBaseUnlocked(
 /**
  * Git replaces ignored files silently, and `rebase` has no option against it. A failed check stops the
  * rebase too. `replayUpstream` is null on a branch without commits, where `merge` ignores
- * --no-overwrite-ignore.
+ * --no-overwrite-ignore. `skipsBasePatches` is Git's default of not replaying commits the base already has.
  */
 async function refuseOverLocalFiles(
   rebaseRef: string,
   replayUpstream: string | null,
+  skipsBasePatches: boolean,
   options: ReturnType<typeof gitOptionsForWorktree>
 ): Promise<void> {
   const diffOptions = { ...options, maxBuffer: INCOMING_DIFF_MAX_BUFFER }
@@ -178,7 +184,14 @@ async function refuseOverLocalFiles(
   if (replayUpstream) {
     // Replayed commits can add a file that a later one removes, so HEAD does not show it.
     const { stdout: replayed } = await gitExecFileAsync(
-      ['rev-list', '--no-merges', `${replayUpstream}..HEAD`, '--'],
+      [
+        'rev-list',
+        '--no-merges',
+        ...(skipsBasePatches
+          ? ['--cherry-pick', '--right-only', `${replayUpstream}...HEAD`]
+          : [`${replayUpstream}..HEAD`]),
+        '--'
+      ],
       diffOptions
     )
     const { stdout: written } = await gitExecFileAsync(
@@ -188,7 +201,7 @@ async function refuseOverLocalFiles(
         '--no-commit-id',
         '--root',
         ...INCOMING_DIFF_ARGS,
-        '--diff-filter=AMT'
+        '--diff-filter=AMDT'
       ],
       { ...diffOptions, stdin: replayed }
     )

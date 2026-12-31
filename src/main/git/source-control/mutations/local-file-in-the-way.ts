@@ -12,7 +12,7 @@ import {
 import { bulkPathspecCommands } from '../git-pathspec'
 import { ignoreAbsence, parentGitPaths, worktreeHostPaths } from './tracked-restore-guard'
 
-/** Output format findLocalFileInTheWay reads; callers add their own --diff-filter from A, M and T. */
+/** Output format findLocalFileInTheWay reads; callers add their own --diff-filter from A, M, D and T. */
 export const INCOMING_DIFF_ARGS = [
   '--raw',
   '-r',
@@ -41,11 +41,17 @@ export async function findLocalFileInTheWay(
   const incoming = new Map<string, { mode: string; oid: string } | null>()
   // A parent folder or gitlink can reuse an existing directory; only a file there is in the way.
   const directories = new Set<string>()
+  const removed = new Set<string>()
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [, mode, oid] = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) [AMT]$/.exec(fields[i]) ?? []
+    const [, mode, oid] =
+      /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) [AMDT]$/.exec(fields[i]) ?? []
     const path = fields[i + 1]
     if (!mode || !oid || !path) {
       throw new Error('Could not read the incoming changes.')
+    }
+    if (mode === '000000') {
+      removed.add(path)
+      continue
     }
     if (mode === '160000') {
       directories.add(path)
@@ -57,6 +63,12 @@ export async function findLocalFileInTheWay(
     }
     for (const parent of parentGitPaths(path)) {
       directories.add(parent)
+    }
+  }
+  // Written and removed again: even a matching local file would be gone afterwards.
+  for (const path of removed) {
+    if (incoming.has(path)) {
+      incoming.set(path, null)
     }
   }
   const { stdout: root } = await gitExecFileAsync(['rev-parse', '--show-toplevel'], execution)

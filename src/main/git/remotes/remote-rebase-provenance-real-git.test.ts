@@ -144,7 +144,8 @@ describe('gitPullRebaseFromBase against a real remote', () => {
 
   it.each([
     ['the base starts tracking', 'base'],
-    ['its own commits add and later remove', 'own commits']
+    ['its own commits add and later remove', 'own commits'],
+    ['its own commits add and later untrack unchanged', 'untracked']
   ])('refuses before replacing an ignored local file that %s', async (_name, addedBy) => {
     const { repoPath, git, write } = createPublishedFeatureBehindOrigin(false)
     if (addedBy === 'base') {
@@ -154,7 +155,7 @@ describe('gitPullRebaseFromBase against a real remote', () => {
       upstreamGit('commit', '--quiet', '-m', 'track .env')
       upstreamGit('push', '--quiet', 'origin', 'main')
     } else {
-      write('.env', 'old\n')
+      write('.env', addedBy === 'untracked' ? 'mine\n' : 'old\n')
       git('add', '.env')
       git('commit', '--quiet', '-m', 'add .env')
       git('rm', '--quiet', '.env')
