@@ -76,7 +76,7 @@ type Deps = {
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits:
     | (Pick<RateLimitService, 'cachedAccountUsage'> &
-        Partial<Pick<RateLimitService, 'readOtherAccounts'>>)
+        Partial<Pick<RateLimitService, 'readOtherAccounts' | 'onUsageRevision'>>)
     | null
   hasRecoveredAfter?: (key: string, since: number, now: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
@@ -263,20 +263,27 @@ export async function switchAccountAfterLimit(
     assertCurrent()
     const pending =
       !onward &&
-      'reason' in next &&
       next.unread &&
       wait > 0 &&
       deps.rateLimits?.readOtherAccounts?.(provider, next.unread)
     if (pending) {
-      const settled = pending.catch(() => {})
-      const read = await withTimeoutResult(settled, wait)
+      const before = next
+      const room = Promise.withResolvers<void>()
+      const off = deps.rateLimits?.onUsageRevision?.(() => {
+        const stopWaiting = (found: typeof next) =>
+          'candidate' in found && !found.unread && room.resolve()
+        void search().then(stopWaiting, () => {})
+      })
+      const settled = Promise.race([pending.catch(() => {}), room.promise])
+      const read = await withTimeoutResult(settled, wait).finally(off)
       // A usage update can clear guessed cooldowns during the read. Recheck all other settings.
       const { accountCooldowns, accountFallbackCooldowns } = deps.settings()
       settings = { ...settings, accountCooldowns, accountFallbackCooldowns }
       assertCurrent()
       next = await search()
       assertCurrent()
-      reread = !read.ok ? 'timeout' : 'candidate' in next ? 'helped' : 'no_help'
+      const idOf = (found: typeof next) => ('candidate' in found ? found.candidate.id : undefined)
+      reread = !read.ok ? 'timeout' : idOf(next) === idOf(before) ? 'no_help' : 'helped'
     }
     // With nobody to take over, wait where usage comes back, not on an account without a plan.
     const waitOn =

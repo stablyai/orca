@@ -363,14 +363,31 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
   }
 })
 
-it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
-  'checks unread blocks once before giving up (%s)',
+it.each([
+  'room',
+  'fresh',
+  'elapsed',
+  'failed',
+  'late',
+  'manual',
+  'restarted',
+  'restarted, all spent',
+  'restarted, unreadable'
+] as const)(
+  'checks unread accounts once before giving up or picking one blind (%s)',
   async (scenario) => {
     const root = mkdtempSync(join(tmpdir(), 'orca-reread-'))
     const rateLimits = new RateLimitService()
     try {
+      const restarted = scenario.startsWith('restarted')
       const ids =
-        scenario === 'late' ? [...'abcdefghijkl'] : scenario === 'fresh' ? [...'acb'] : ['a', 'b']
+        scenario === 'late'
+          ? [...'abcdefghijkl']
+          : scenario === 'fresh'
+            ? [...'acb']
+            : restarted
+              ? [...'abc']
+              : ['a', 'b']
       let clock = NOW
       const { accounts, settings: initial, transcriptPath } = makeCodexFixture(root, ids)
       const marks = Object.fromEntries(
@@ -378,7 +395,7 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
           .slice(1)
           .map(({ id }) => [`v1:m:${id}:all`, NOW + (scenario === 'elapsed' ? 1_000 : HOUR)])
       )
-      let settings = { ...initial, accountCooldowns: { codex: marks } }
+      let settings = { ...initial, accountCooldowns: { codex: restarted ? {} : marks } }
       rateLimits.setProviderUsagePolicyResolver(() => 'enabled')
       rateLimits.setInactiveCodexAccountsResolver(() =>
         accounts.slice(1).map(({ id, managedHomePath }) => ({
@@ -399,7 +416,11 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         if (scenario === 'elapsed') {
           clock += 2_000
         }
-        if (scenario === 'failed' || scenario === 'elapsed') {
+        if (
+          scenario === 'failed' ||
+          scenario === 'elapsed' ||
+          scenario === 'restarted, unreadable'
+        ) {
           throw new Error('offline')
         }
         if (scenario === 'manual') {
@@ -410,7 +431,7 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
           await pending.promise
         }
         return makeReading('codex', id, {
-          weekly: [id === ids.at(-1) ? 10 : 100, NOW + HOUR],
+          weekly: [id === ids.at(-1) && scenario !== 'restarted, all spent' ? 10 : 100, NOW + HOUR],
           updatedAt: NOW
         })
       })
@@ -453,8 +474,17 @@ it.each(['room', 'fresh', 'elapsed', 'failed', 'late', 'manual'] as const)(
         await vi.advanceTimersByTimeAsync(10001)
       }
       const outcome = await result
-      const helped = scenario === 'room' || scenario === 'fresh' || scenario === 'elapsed'
-      expect(moves).toEqual(helped ? ['b'] : [])
+      const helped = ['room', 'fresh', 'elapsed', 'restarted', 'restarted, all spent'].includes(
+        scenario
+      )
+      const moved: Partial<Record<typeof scenario, string[]>> = {
+        room: ['b'],
+        fresh: ['b'],
+        elapsed: ['b'],
+        restarted: ['c'],
+        'restarted, unreadable': ['b']
+      }
+      expect(moves).toEqual(moved[scenario] ?? [])
       if (scenario === 'fresh') {
         expect(fetchCodexRateLimits).toHaveBeenCalledTimes(1)
       }
