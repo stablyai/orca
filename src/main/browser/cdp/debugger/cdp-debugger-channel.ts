@@ -30,6 +30,47 @@ import { errorMessage } from '#shared/errors/error-message'
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
 export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
 
+// Blink's Network.enable defaults to 100 MiB total / 10 MiB per resource per target; cap unless caller sets its own.
+const DEFAULT_CDP_NETWORK_MAX_TOTAL_BUFFER_BYTES = 8 * 1024 * 1024
+const DEFAULT_CDP_NETWORK_MAX_RESOURCE_BUFFER_BYTES = 2 * 1024 * 1024
+
+function boundNetworkEnableParams(
+  method: string,
+  params: Record<string, unknown>
+): Record<string, unknown> {
+  if (method !== 'Network.enable') {
+    return params
+  }
+  const hasTotal = params.maxTotalBufferSize !== undefined
+  const hasResource = params.maxResourceBufferSize !== undefined
+  if (hasTotal && hasResource) {
+    return params
+  }
+  const explicitTotal =
+    typeof params.maxTotalBufferSize === 'number' ? params.maxTotalBufferSize : undefined
+  const explicitResource =
+    typeof params.maxResourceBufferSize === 'number' ? params.maxResourceBufferSize : undefined
+  return {
+    ...params,
+    ...(hasTotal
+      ? {}
+      : {
+          maxTotalBufferSize:
+            explicitResource !== undefined
+              ? Math.max(DEFAULT_CDP_NETWORK_MAX_TOTAL_BUFFER_BYTES, explicitResource)
+              : DEFAULT_CDP_NETWORK_MAX_TOTAL_BUFFER_BYTES
+        }),
+    ...(hasResource
+      ? {}
+      : {
+          maxResourceBufferSize:
+            explicitTotal !== undefined
+              ? Math.min(DEFAULT_CDP_NETWORK_MAX_RESOURCE_BUFFER_BYTES, explicitTotal)
+              : DEFAULT_CDP_NETWORK_MAX_RESOURCE_BUFFER_BYTES
+        })
+  }
+}
+
 export class CdpDebuggerChannel {
   private nativeDebugger: WebContents['debugger'] | null = null
   private debuggerMessageHandler: ((...args: unknown[]) => void) | null = null
@@ -172,10 +213,11 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
-    noteClientDragInterception(this.webContents, method, params, sessionId)
+    const boundedParams = boundNetworkEnableParams(method, params)
+    noteClientDragInterception(this.webContents, method, boundedParams, sessionId)
     noteGuestNetworkCommand(this.webContents, method, () => this.getClient() !== null)
     const options = { fromDebugger: true }
-    const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
+    const sent = sendGuestCdpCommand(this.webContents, method, boundedParams, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
       active.identity ??= readSettingsEpoch()
     }
