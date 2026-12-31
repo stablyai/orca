@@ -1,7 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserWindow, WebContents } from 'electron'
 
-vi.mock('electron', () => ({ BrowserWindow: {}, ipcMain: {}, webContents: {} }))
+vi.mock('electron', () => ({
+  BrowserWindow: { getAllWindows: () => [] },
+  ipcMain: {},
+  webContents: {}
+}))
 
 const { registerAppWindow, resetAppWindowRegistryForTests } =
   await import('../../window/app-window-registry')

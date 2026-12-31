@@ -10,7 +10,7 @@ import type { OrcaProfileAuthStatus } from '#shared/orca-profiles/orca-profiles'
 const TRUSTED_WEB_CONTENTS_ID = 7
 
 vi.mock('electron', () => ({
-  BrowserWindow: {},
+  BrowserWindow: { getAllWindows: () => [] },
   ipcMain: {
     handle: vi.fn()
   },

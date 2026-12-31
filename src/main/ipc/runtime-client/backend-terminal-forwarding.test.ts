@@ -27,6 +27,7 @@ const ipcState = vi.hoisted(() => ({
 
 vi.mock('electron', () => ({
   BrowserWindow: {
+    getAllWindows: () => [],
     fromWebContents: vi.fn((contents: unknown) =>
       typeof contents === 'object' && contents !== null
         ? (ipcState.windowsByContents.get(contents) ?? null)
