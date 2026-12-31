@@ -52,6 +52,22 @@ import type { AgentSessionContinuationRequest } from '../../../../../../shared/a
 type AiVaultTerminalLaunchStartup = AiVaultResumeStartup &
   Pick<Parameters<typeof launchAiVaultSessionAndReveal>[0], 'aiVaultTitle'>
 
+const sessionToStart = (
+  session: AiVaultSession,
+  worktreeId: string | undefined,
+  confirm: Parameters<typeof historySessionToStart>[1]
+): Promise<AiVaultSession | null> =>
+  historySessionToStart(session, confirm, {
+    canHandOff: canContinueAiVaultSessionInNewSession(session, worktreeId)
+  })
+
+const prepareContinuation = async (
+  target: Parameters<typeof loadHostPreparedAiVaultContinuation>[0]
+): Promise<AgentSessionContinuationRequest | null> =>
+  isHostPreparedAiVaultHandoff(target.session)
+    ? loadHostPreparedAiVaultContinuation(target)
+    : prepareAiVaultSessionContinuation(target)
+
 export function useAiVaultSessionLaunchActions({
   activeWorktree,
   activeWorktreeId,
@@ -98,23 +114,15 @@ export function useAiVaultSessionLaunchActions({
       if (session.structuredSession) {
         return
       }
-      const canHandOff = canContinueAiVaultSessionInNewSession(
-        session,
-        worktreeId ?? activeWorktreeId ?? activeWorktree?.id
-      )
-      let allowed: AiVaultSession | null
-      try {
-        allowed = await historySessionToStart(session, confirm, { canHandOff })
-      } catch (error) {
-        notifyAiVaultSessionPreparationFailure(error, session.agent)
-        return
-      }
-      if (!allowed) {
-        return
-      }
-      const isCurrent = beginAsyncClipboardCopy()
+      const targetId = worktreeId ?? activeWorktreeId ?? activeWorktree?.id
+      let isCurrent = (): boolean => true
       let command: string
       try {
+        const allowed = await sessionToStart(session, targetId, confirm)
+        if (!allowed) {
+          return
+        }
+        isCurrent = beginAsyncClipboardCopy()
         const preparedSession = await prepareAiVaultSessionForCopy(
           allowed,
           agentCmdOverrides?.[session.agent]
@@ -149,7 +157,7 @@ export function useAiVaultSessionLaunchActions({
     (
       session: AiVaultSession,
       targetWorktreeId: string | undefined,
-      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup>,
+      prepareStartup: (worktreeId: string) => Promise<AiVaultTerminalLaunchStartup | null>,
       describeFailure: (message: string) => string = (message) => message
     ): void => {
       const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
@@ -176,10 +184,12 @@ export function useAiVaultSessionLaunchActions({
       pending?.add(key)
       void prepareStartup(targetId.worktreeId)
         .then((startup) =>
-          launchAiVaultSessionAndReveal(
-            { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
-            describeFailure
-          )
+          startup
+            ? launchAiVaultSessionAndReveal(
+                { agent: session.agent, worktreeId: targetId.worktreeId, ...startup },
+                describeFailure
+              )
+            : undefined
         )
         .catch((error: unknown) =>
           notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
@@ -195,35 +205,27 @@ export function useAiVaultSessionLaunchActions({
         void activateAiVaultStructuredSession(session)
         return
       }
-      const canHandOff = canContinueAiVaultSessionInNewSession(
+      launchInTerminal(
         session,
-        targetWorktreeId ?? activeWorktreeId ?? activeWorktree?.id
+        targetWorktreeId,
+        async (worktreeId) => {
+          const allowed = await sessionToStart(session, worktreeId, confirm)
+          if (!allowed) {
+            return null
+          }
+          const prepared = await prepareAiVaultSessionForTerminalResume(allowed)
+          return {
+            ...buildResumeStartup(await dropDeletedRemoteResumeCwd(prepared), worktreeId),
+            aiVaultTitle: {
+              title: session.title,
+              ...(session.titleKind ? { kind: session.titleKind } : {})
+            }
+          }
+        },
+        (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
       )
-      const resume = (allowed: AiVaultSession): void =>
-        launchInTerminal(
-          session,
-          targetWorktreeId,
-          (worktreeId) =>
-            prepareAiVaultSessionForTerminalResume(allowed)
-              .then(dropDeletedRemoteResumeCwd)
-              .then((preparedSession): AiVaultTerminalLaunchStartup => ({
-                ...buildResumeStartup(preparedSession, worktreeId),
-                aiVaultTitle: {
-                  title: session.title,
-                  ...(session.titleKind ? { kind: session.titleKind } : {})
-                }
-              })),
-          (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
-        )
-      void historySessionToStart(session, confirm, { canHandOff })
-        .then((allowed) => allowed && resume(allowed))
-        .catch((error: unknown) =>
-          notifyAiVaultSessionPreparationFailure(error, session.agent, (message) =>
-            describeAiVaultResumeFailure(new Error(message), session.agent)
-          )
-        )
     },
-    [activeWorktree?.id, activeWorktreeId, buildResumeStartup, confirm, launchInTerminal]
+    [buildResumeStartup, confirm, launchInTerminal]
   )
 
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
@@ -312,11 +314,7 @@ export function useAiVaultSessionLaunchActions({
       continuationAttempt.current = attempt
       setContinuation({ request: null })
       void historySessionInCurrentFolder(session)
-        .then((current) =>
-          isHostPreparedAiVaultHandoff(current)
-            ? loadHostPreparedAiVaultContinuation({ ...target, session: current })
-            : prepareAiVaultSessionContinuation({ ...target, session: current })
-        )
+        .then((current) => prepareContinuation({ ...target, session: current }))
         .then((request) => {
           if (continuationAttempt.current !== attempt) {
             return

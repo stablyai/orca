@@ -6,8 +6,7 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
-  type AiVaultPrepareSessionResumeRequest,
-  type AiVaultPrepareSessionResumeResult
+  type AiVaultPrepareSessionResumeRequest
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -119,7 +118,7 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         const id = requireActiveEnvironment().id
         beforeSend = () => assertEnvironmentPairing(id, args.hostPairingRevision)
       }
-      return callRuntimeResult<AiVaultPrepareSessionResumeResult>(
+      return callRuntimeResult(
         'aiVault.prepareSessionResume',
         runtimeAiVaultResumeParams(args),
         copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
