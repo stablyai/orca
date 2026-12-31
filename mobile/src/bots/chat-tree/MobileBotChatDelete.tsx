@@ -18,11 +18,13 @@ import { callAgentSession } from '../../session/native-chat/agent-session/mobile
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { failToast } from '../../components/feedback/fail-toast'
+import type { BotChatTreeActions } from './MobileBotChatTree'
 
 // The desktop's wait: the host stops a running chat before it deletes it.
 const DELETE_TIMEOUT_MS = 120_000
 
-/** Asks, then deletes the chat on its host; null where the host can't take a phone's delete. */
+/** Asks, then deletes the chat on its host while its row waits; null where the host can't take a
+ *  phone's delete. */
 export function useMobileBotChatDelete(
   panel: {
     client: RpcClient | null
@@ -33,14 +35,16 @@ export function useMobileBotChatDelete(
   },
   present: PresentAutomationSheet,
   showToast: (message: string) => void
-): ((chat: BotChatTreeChat) => void) | null {
+): Required<Pick<BotChatTreeActions, 'deleteChat' | 'waits'>> | null {
   const t = useMobileTranslation()
+  const [deleting, setDeleting] = useState<ReadonlySet<string>>(new Set())
   const offered = useRouteCapability(AGENT_SESSION_PHONE_DELETE_RUNTIME_CAPABILITY)
   const { client } = panel
   if (!client || !panel.online || !offered) {
     return null
   }
   const remove = async (chat: BotChatTreeChat) => {
+    setDeleting((current) => new Set(current).add(chat.chatId))
     try {
       const result = await callAgentSession(
         client,
@@ -59,8 +63,10 @@ export function useMobileBotChatDelete(
     } catch {
       failToast(showToast, t('chats.delete.failed', "Couldn't delete the chat"))
     }
+    // One that was deleted waits until the list no longer has it.
+    setDeleting((current) => new Set([...current].filter((id) => id !== chat.chatId)))
   }
-  return (chat) =>
+  const deleteChat = (chat: BotChatTreeChat) =>
     present({
       kind: 'confirm',
       title: t('chats.delete.title', 'Delete this chat?'),
@@ -73,6 +79,7 @@ export function useMobileBotChatDelete(
       destructive: true,
       onConfirm: () => void remove(chat)
     })
+  return { deleteChat, waits: (chat) => deleting.has(chat.chatId) }
 }
 
 /** A chat row with the desktop's row menu on long-press, where the chat can be deleted. */
