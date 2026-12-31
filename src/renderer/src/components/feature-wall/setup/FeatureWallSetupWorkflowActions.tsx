@@ -46,15 +46,14 @@ export function promptForSetupGuideProject(openModal: (modal: 'add-repo') => voi
 
 /** The project chosen on the start page behind the guide, else the active one, else the first. */
 function readSetupGuideGitRepo(gitRepos: readonly Repo[]): Repo | null {
-  const { activeRepoId, settings, startPages } = useAppStore.getState()
+  const { activeRepoId, startPages } = useAppStore.getState()
   const page = shownStartPage(startPages)
   const draft = page && currentStartPage(page).draft
   const hostId = draft && targetHostId(draft.resume)
   const chosen =
     draft?.repoId &&
     findRepoForHost(gitRepos, draft.repoId, {
-      hostId: typeof hostId === 'string' ? hostId : null,
-      settings
+      hostId: typeof hostId === 'string' ? hostId : null
     })
   return chosen || (gitRepos.find((entry) => entry.id === activeRepoId) ?? gitRepos[0] ?? null)
 }
