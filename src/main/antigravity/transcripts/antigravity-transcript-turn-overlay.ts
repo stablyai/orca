@@ -13,6 +13,8 @@ type RawTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
   sawSystemMessage?: true
+  /** A failed planner response arrived without a content step; a following discard belongs to it. */
+  contentlessFailedAttempt?: true
   /** Only failed assistant steps were recorded and a SYSTEM/ERROR_MESSAGE discarded them all. */
   dropped?: true
   finalized?: AntigravityTranscriptTurn
@@ -73,6 +75,7 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
       user: orig.user,
       assistants: [...orig.assistants],
       ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {}),
+      ...(orig.contentlessFailedAttempt ? { contentlessFailedAttempt: true as const } : {}),
       ...(orig.dropped ? { dropped: true as const } : {})
     }
     patchedTurns.set(index, patched)
@@ -101,6 +104,19 @@ export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): v
   }
 }
 
+/** Records a failed planner response that decoded to no content step, so its following discard consumes it. */
+export function recordTranscriptContentlessFailedAttempt(overlay: TranscriptReadOverlay): void {
+  const { base, appendedTurns } = overlay
+  const total = base.rawTurns.length + appendedTurns.length
+  if (total === 0) {
+    return
+  }
+  const current = mutableOverlayTurn(overlay, total - 1)
+  if (current) {
+    current.contentlessFailedAttempt = true
+  }
+}
+
 /** Drops the failed model step(s) an explicit SYSTEM/ERROR_MESSAGE says the provider discarded. */
 export function recordTranscriptAttemptDiscard(overlay: TranscriptReadOverlay): void {
   const { base, appendedTurns, addedRecordIds } = overlay
@@ -114,15 +130,16 @@ export function recordTranscriptAttemptDiscard(overlay: TranscriptReadOverlay): 
   if (!current) {
     return
   }
-  let dropped = false
-  while (current.assistants.at(-1)?.failedAttempt) {
-    const step = current.assistants.pop()!
-    addedRecordIds.delete(step.recordId)
-    dropped = true
-  }
-  if (!dropped) {
+  if (current.contentlessFailedAttempt) {
+    current.contentlessFailedAttempt = undefined
     return
   }
+  const step = current.assistants.at(-1)
+  if (!step?.failedAttempt) {
+    return
+  }
+  current.assistants.pop()
+  addedRecordIds.delete(step.recordId)
   current.finalized = undefined
   if (current.user === null && current.assistants.length === 0) {
     current.dropped = true
