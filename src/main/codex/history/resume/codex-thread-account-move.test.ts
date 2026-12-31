@@ -1,9 +1,25 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import type * as NodeFsPromises from 'node:fs/promises'
+import {
+  appendFile,
+  link,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as legacyResume from './codex-legacy-session-resume'
 import { moveCodexThreadIntoAccountHome } from './codex-thread-account-move'
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof NodeFsPromises>()
+  return { ...actual, link: vi.fn(actual.link) }
+})
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
 const plain = `rollout-2026-10-29T16-06-51-${thread}.jsonl`
@@ -124,6 +140,24 @@ describe('moving a compressed Codex thread into another account home', () => {
     await rm(at(to, parent))
     await move()
     await expect(readFile(at(to, parent))).rejects.toThrow('ENOENT')
+  })
+
+  it('never leaves a stale copy of a side chat parent when homes cannot be hard linked', async () => {
+    const parentThread = '01a1873b-0000-7641-926c-60dddd810001'
+    const parent = `rollout-2026-10-29T09-00-00-${parentThread}.jsonl`
+    const child = `${JSON.stringify({ type: 'session_meta', payload: { history_mode: 'paginated', history_base: { thread_id: parentThread } } })}\n`
+    await rollout(from, child, plain)
+    await rollout(from, 'first turn\n', parent)
+    const refused = Object.assign(new Error('cross-device link'), { code: 'EXDEV' })
+    vi.mocked(link).mockRejectedValueOnce(refused)
+
+    await move()
+    expect(await readFile(at(to, plain), 'utf8')).toBe(child)
+    await expect(readFile(at(to, parent))).rejects.toThrow('ENOENT')
+
+    await appendFile(at(from, parent), 'newer turn\n')
+    await moveCodexThreadIntoAccountHome({ threadId: parentThread, fromHome: from, toHome: to })
+    expect(await readFile(at(to, parent), 'utf8')).toBe('first turn\nnewer turn\n')
   })
 
   it('restores both target twins if replacement installation fails', async () => {

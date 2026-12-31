@@ -67,7 +67,9 @@ export async function installCodexHistoryBases(
       await prepareCodexAccountRestartResume({
         ...install,
         sourceHome: location.home,
-        transcriptPath
+        transcriptPath,
+        // A copy would go stale while the base's own chat continues in its home.
+        hardlinkOnly: true
       })
     }
   }
