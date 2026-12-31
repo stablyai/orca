@@ -42,9 +42,13 @@ function botsMayBeExact(): boolean {
   return readBotsListedOrPending() && !isSecondarySidebarWindow()
 }
 
+function savedBotsHeightIsExact(): boolean {
+  return useAppStore.getState().sidebarBotsHeightIsExact && botsMayBeExact()
+}
+
 /** Threads always takes its saved height. A Bots height may only be a maximum. */
 function savedHeightIsExact(section: HTMLElement): boolean {
-  return isThreads(section) || (useAppStore.getState().sidebarBotsHeightIsExact && botsMayBeExact())
+  return isThreads(section) || savedBotsHeightIsExact()
 }
 
 /** Whether the section takes the height the user is dragging it to, even with fewer rows. */
@@ -58,10 +62,12 @@ function measureResizeMaxHeight(section: HTMLElement): number {
     : measureSidebarBotsMaxHeight(section)
 }
 
-/** Whether Bots keeps the height a resize ends with: only if the Projects list still has its rows. */
+/** Whether Bots keeps the height a resize ends with: only if the Projects list still has its rows.
+ *  A Threads resize can't make a maximum exact. */
 function endedBotsHeightIsExact(section: HTMLElement): boolean {
   const list = visibleProjectsList(section)
-  return list !== null && botsMayBeExact() && renderedHeight(list) >= PROJECTS_KEPT_HEIGHT
+  const mayBeExact = isThreads(section) ? savedBotsHeightIsExact() : botsMayBeExact()
+  return list !== null && mayBeExact && renderedHeight(list) >= PROJECTS_KEPT_HEIGHT
 }
 
 /** An exact size is taken even by a section with fewer rows; any other is only a maximum. */
