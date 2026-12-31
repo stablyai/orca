@@ -35,7 +35,7 @@ type MoveAdds<Field extends keyof ClaudeHostRunningSessionsMove> = AddedReplyFie
 /** No saved account was selected as the terminal started, so agy ran on the login it held. */
 const NO_ACCOUNT = ''
 
-export type AntigravityRunningPaneMovesHost = {
+type AntigravityRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
   hasNoWindow(): boolean
   tellWindow(change: AntigravityAccountSelectionChange): void

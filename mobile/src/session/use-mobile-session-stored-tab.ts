@@ -60,7 +60,7 @@ export function useMobileSessionStoredTab(
   const { terminalLastRows } = scope.tabReconciliation
   const { activeHandleRef, activeSessionTabTypeRef, pendingSelectionRef } = scope.selection
   const {
-    nativeChatTranscriptIsLocalReadable,
+    nativeChatReadability,
     nativeChatController: { sessionViewReady, isTabChatView }
   } = scope.nativeChat
   const request = useSessionRouteRequest('paneKey', SESSION_PANE_INTENT_PARAM)
@@ -122,12 +122,7 @@ export function useMobileSessionStoredTab(
     }
     const chat =
       tab && (tab.type === 'agent-session' || isTabChatView(tab.id))
-        ? storedTabChatTranscriptIdentity(
-            hostId,
-            worktreeId,
-            tab,
-            nativeChatTranscriptIsLocalReadable
-          )
+        ? storedTabChatTranscriptIdentity(hostId, worktreeId, tab, nativeChatReadability !== false)
         : null
     if (!chat) {
       return
@@ -160,7 +155,7 @@ export function useMobileSessionStoredTab(
     connected,
     hostId,
     isTabChatView,
-    nativeChatTranscriptIsLocalReadable,
+    nativeChatReadability,
     opensActiveTab,
     paneKey,
     pendingSelectionRef,

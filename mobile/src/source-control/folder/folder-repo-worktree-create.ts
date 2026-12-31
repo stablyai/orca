@@ -1,11 +1,11 @@
-import { WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE } from '../../../../src/shared/new-workspace/worktree-create-collision'
-import { hasRuntimeRpcErrorCode } from '../../../../src/shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { WORKTREE_CREATE_EXACT_NAME_TAKEN_CODE } from '#shared/new-workspace/worktree-create-collision'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { readNewWorktreeRuntimeCapabilities } from '../../new-workspace/creation/worktree-create-capability'
 import { createWorktreeWithNameRetry } from '../../new-workspace/creation/worktree-create-retry'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The host's refusal before creating, when the repo asks to run or skip setup; desktop matches the same text.
 const SETUP_DECISION_REQUIRED = 'Setup decision required for this repository'

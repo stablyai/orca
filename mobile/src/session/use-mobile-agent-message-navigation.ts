@@ -9,11 +9,11 @@ import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-
 import { useOpenMobileSession } from './use-open-mobile-session'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useFocusEffect } from 'expo-router'
-import type { AgentMessageSource } from '../../../src/shared/agent-session/journal/agent-session-message-source'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure
-} from '../../../src/shared/agent-session/view/open-structured-agent-session'
+} from '#shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { mobileStructuredSessionOpenMessage } from './native-chat/agent-session/mobile-structured-session-open-message'
 import { openMobileWorkerSession } from './native-chat/agent-session/open-mobile-worker-session'

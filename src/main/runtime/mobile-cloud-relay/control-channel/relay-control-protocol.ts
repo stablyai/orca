@@ -205,7 +205,7 @@ export function parseRelayControlMessage(raw: RawData): Record<string, unknown> 
   }
 }
 
-export type RelayHostHello = {
+type RelayHostHello = {
   relayHostId: string
   assignmentEpoch: number
   hostPublicKeyB64: string

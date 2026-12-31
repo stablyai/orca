@@ -1,7 +1,7 @@
 import type { ComponentProps } from 'react'
-import type { BotItemPendingComments } from '../../../../src/shared/bots/items/bot-item-pending-comments'
-import { botItemPendingCommentRow } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
-import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
+import type { BotItemPendingComments } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemPendingCommentRow } from '#shared/bots/items/bot-item-pending-comment-row'
+import type { BotItemSentAnswers } from '#shared/bots/items/use-bot-item-question-steps'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 
 type Card = ComponentProps<typeof MobileBotItemCommentCard>

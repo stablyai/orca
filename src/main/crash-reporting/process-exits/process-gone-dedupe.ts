@@ -6,7 +6,7 @@ type ProcessGoneDedupeOptions = {
   maxKeys?: number
 }
 
-export type ProcessGoneDedupeClaim = {
+type ProcessGoneDedupeClaim = {
   readonly key: string
 }
 

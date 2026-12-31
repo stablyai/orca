@@ -20,7 +20,7 @@ import type { LocalCreateBase } from './local-create-base'
 import type { LocalWorktreeCreate } from './local-create-context'
 import type { LocalCreateName } from './local-create-name'
 
-export type LocalCreateSparseCheckout = { directories: string[]; presetId: string | undefined }
+type LocalCreateSparseCheckout = { directories: string[]; presetId: string | undefined }
 
 export function resolveLocalCreateSparseCheckout({
   args,

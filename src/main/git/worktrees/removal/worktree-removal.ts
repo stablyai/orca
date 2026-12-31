@@ -192,7 +192,7 @@ async function performRemoveWorktree(
         }
       })
     } else if (usesNativeWindowsRemoval(worktreePath, options)) {
-      await removeWindowsCheckout(repoPath, worktreePath, force, {
+      const submodulesChecked = await removeWindowsCheckout(repoPath, worktreePath, force, {
         ...options,
         knownRemovedWorktree: await includeCommitsSinceListing(
           repoPath,
@@ -204,7 +204,10 @@ async function performRemoveWorktree(
       // Release only this administrative entry, and never override a newly acquired Git lock.
       if (await needsWindowsWorktreeRegistrationRemoval(repoPath, worktreePath, options)) {
         await assertWindowsCheckoutMissing(worktreePath)
-        await removeMissingWorktreeRegistration(repoPath, worktreePath, { ...options, force })
+        await removeMissingWorktreeRegistration(repoPath, worktreePath, {
+          ...options,
+          force: submodulesChecked
+        })
       }
     } else {
       const { hadMarker, expectedRoot } = await captureHostPreGitRemoveState(targetPath, options)

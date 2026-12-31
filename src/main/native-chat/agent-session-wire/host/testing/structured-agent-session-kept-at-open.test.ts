@@ -1,4 +1,5 @@
 import { once } from 'node:events'
+import { setImmediate } from 'node:timers/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
@@ -349,9 +350,23 @@ it.skipIf(process.platform === 'win32')(
       expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe(
         'unknown'
       )
+
+      const { noteRetiringProviderRelayDaemon, retiringProviderRelayAtLaunch } =
+        await import('../../../../provider-relay/provider-relay-exit-probes')
+      noteRetiringProviderRelayDaemon({ ...daemonInfo, launchNonce: 'daemon-start-alive' })
+      const retirement = retiringProviderRelayAtLaunch(unstampedLegacy)
+      expect(retiringProviderRelayAtLaunch({ ...unstampedLegacy, sessionId: 'peer' })).toBe(
+        retirement
+      )
+      expect(await Promise.race([retirement, setImmediate('pending')])).toBe('pending')
+      liveDaemon.kill('SIGKILL')
+      expect(await retirement).toBe(true)
+      expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe('gone')
     } finally {
       stopTracking()
-      liveDaemon.kill('SIGKILL')
+      if (!liveDaemon.killed) {
+        liveDaemon.kill('SIGKILL')
+      }
     }
   }
 )

@@ -137,7 +137,7 @@ function findTurnRow(
   return newest?.body.kind === 'turn' ? { itemId: newest.itemId, body: newest.body } : null
 }
 
-export type AgentJournalTurnRowDelivery = {
+type AgentJournalTurnRowDelivery = {
   /** False when the caller publishes immediately after queueing. */
   publish: boolean
   options?: Omit<StructuredAgentSessionRevisionOptions, 'turnScope'>

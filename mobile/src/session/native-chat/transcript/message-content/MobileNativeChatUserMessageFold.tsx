@@ -3,7 +3,7 @@ import { Pressable, Text, View } from 'react-native'
 import {
   NATIVE_CHAT_USER_MESSAGE_MAX_UNFOLDED_LINES,
   nativeChatUserMessageFolds
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-user-message-fold'
+} from '#shared/native-chat/transcript/folding/native-chat-user-message-fold'
 import { chatStylesSheet } from '../../../../components/markdown/mobile-markdown-chat-ramp'
 import { spacing, pressedStyle } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'

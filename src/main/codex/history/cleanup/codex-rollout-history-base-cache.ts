@@ -6,7 +6,7 @@ import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 const CACHE_CHECKPOINT_MS = 30_000
 const CACHE_SCHEMA_VERSION = 3
 
-export type CachedRolloutLinks = {
+type CachedRolloutLinks = {
   base: string | null
   attachedTo: string | null
 }

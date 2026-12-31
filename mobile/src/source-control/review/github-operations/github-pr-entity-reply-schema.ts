@@ -1,23 +1,16 @@
-import { normalizePRCheckHeadSha } from '../../../../../src/shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import * as z from 'zod'
-import {
-  openEnum,
-  salvagedOptional,
-  salvagingArray
-} from '../../../../../src/shared/validation/zod-salvage'
-import type {
-  GitHubReaction,
-  PRComment
-} from '../../../../../src/shared/github/comments/comment-types'
+import { openEnum, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import type { GitHubReaction, PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubAssignableUser,
   GitHubPRFile,
   GitHubPRMergeMethodSettings,
   GitHubPRReviewSummary,
   ProviderCheckSummary
-} from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity } from '../../../../../src/shared/github/repositories/repository-identity'
-import type { PRCheckDetail } from '../../../../../src/shared/github/checks/check-types'
+} from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
 // Require entity identity, salvage malformed list members, and default other fields for unguarded renderers.
 
@@ -199,12 +192,18 @@ const reactionSchema = z
   .looseObject({ content: z.enum(REACTION_CONTENT), count: z.number().finite() })
   .transform((reaction): GitHubReaction => ({ content: reaction.content, count: reaction.count }))
 
+/** Where a private picture can be read for a while, by the address in the text. */
+export function signedImageUrls(name: string) {
+  return salvagedOptional(name, z.record(z.string(), z.string()))
+}
+
 const prCommentSchema = z
   .looseObject({
     id: z.number().finite(),
     author: prText('author'),
     authorAvatarUrl: prText('authorAvatarUrl'),
     body: prText('body'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     createdAt: prText('createdAt'),
     url: prText('url'),
     reactions: salvagedOptional('reactions', salvagingArray(reactionSchema)),
@@ -226,6 +225,7 @@ const prCommentSchema = z
     author: comment.author ?? '',
     authorAvatarUrl: comment.authorAvatarUrl ?? '',
     body: comment.body ?? '',
+    ...(comment.bodyImageUrls ? { bodyImageUrls: comment.bodyImageUrls } : {}),
     createdAt: comment.createdAt ?? '',
     url: comment.url ?? '',
     reactions: comment.reactions?.length ? comment.reactions : undefined,

@@ -6,7 +6,7 @@ import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-r
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
 // Non-evictable floor matching shipped mobile's 60s unguarded replay ceiling.
 export const WORKTREE_CREATE_MIN_RETENTION_MS = 60_000
-export const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
+const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
 
 type LedgerEntry = {
   fingerprint: string

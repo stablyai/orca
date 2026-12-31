@@ -35,7 +35,7 @@ const terminalFocusAnswer = lazyZodSchema(() =>
   z.object({ focus: z.object({ navigated: z.boolean().optional() }) })
 )
 
-export const TERMINAL_CLOSE_REFUSAL =
+const TERMINAL_CLOSE_REFUSAL =
   'terminal.close closes only terminals of the focused workspace or ones this plugin opened'
 
 /** Whether the terminal belongs to the focused workspace now, as `terminal.sendText` checks. */

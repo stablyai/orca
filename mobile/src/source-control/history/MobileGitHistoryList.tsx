@@ -16,7 +16,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { connectionRetryAction } from '../../transport/connection/connection-retry-action'
-import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import {
   buildMobileCommitsListItems,
   buildMobileCommitsView,
@@ -44,6 +44,10 @@ export type MobileGitHistoryListProps = {
   // Changes when the branch head or its upstream counts move, from either tab or the desktop.
   refreshKey?: string
   branchName?: string
+  /** The full ref, or the commit a detached HEAD is on. */
+  checkout?: string
+  /** The commit that checkout is at. */
+  head?: string | null
   review?: SourceControlReviewBase | null
   busyAction?: string | null
   actionError?: string | null
@@ -70,6 +74,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   refreshNonce = 0,
   refreshKey = '',
   branchName,
+  checkout = '',
+  head = null,
   review = null,
   busyAction = null,
   actionError = null,
@@ -96,6 +102,8 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       client,
       connState,
       worktreeId,
+      checkout,
+      head,
       review,
       refreshKey,
       refreshNonce

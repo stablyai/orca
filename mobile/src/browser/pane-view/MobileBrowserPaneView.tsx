@@ -63,7 +63,7 @@ type MobileBrowserPaneViewProps = {
   goForward: () => void
   keyboardLift: number
   layoutRef: RefObject<BrowserTouchLayout | null>
-  navigateToAddress: () => Promise<void>
+  navigateToAddress: (address: string) => void
   proceedCertificate: (challengeId: string) => Promise<MobileCertificateProceedFailure | null>
   reconnectStream: () => void
   reloadPage: () => void
@@ -153,7 +153,8 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     certificateTrustSupported,
     onProceedCertificate: proceedCertificate
   })
-  // Keyed on received pixels, not ready status: ready streams may send no frames.
+  // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
+  // from the last visit needs no spinner over it.
   const spinning = useShownAfter(
     connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
     MOTION_ROLES.contentSwap.spinnerDelayMs
@@ -279,7 +280,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
           }
         }}
         focusWhenReady={addressFocus.pending}
-        navigateToAddress={() => void navigateToAddress()}
+        navigateToAddress={navigateToAddress}
         showStop={showStop}
         stopPage={stopPage}
         reloadPage={reloadPage}
