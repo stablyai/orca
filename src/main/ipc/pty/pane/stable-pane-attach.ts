@@ -19,7 +19,11 @@ import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-pr
 import { adoptUnaskedOlderDaemons } from '../../../daemon/providers/lifecycle/daemon-unasked-rescan'
 import { mayUnaskedDaemonOwnMissedPane } from '../../../pty/pane/unasked-daemon-pane-owner'
 import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
-import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import { getSilentDaemon } from '../../../daemon/launch/silent-daemon'
+import {
+  PANE_OWNER_SILENT_DAEMON_ERROR,
+  PANE_OWNER_UNASKED_DAEMON_ERROR
+} from '../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import type { StablePaneOwner, StablePaneSpawnContext } from './stable-owner'
 import { TerminalKilledError } from '../../../daemon/providers/adapter/daemon-pty-lifecycle-errors'
 
@@ -94,7 +98,9 @@ export async function attemptStablePaneAttach(
     }
     // Hold rather than start a second copy; a vanished owner keeps its existing outcome.
     if (unaskedMayOwn && ownerBeforeRetire !== null) {
-      throw new Error(PANE_OWNER_UNASKED_DAEMON_ERROR)
+      throw new Error(
+        getSilentDaemon() ? PANE_OWNER_SILENT_DAEMON_ERROR : PANE_OWNER_UNASKED_DAEMON_ERROR
+      )
     }
     // The adoption holds the pane's reservation, so its fresh bind can swap the dead binding.
     const kept = args.keepAbsentBinding ? keepAbsentPaneBindingForSwap(args, owner) : null
@@ -120,11 +126,17 @@ export async function attemptStablePaneAttach(
 
 /** Whether an attach held for an unasked daemon can now ask more daemons than it did. */
 async function canAskMoreDaemons(error: unknown, asked: DaemonProvider | null): Promise<boolean> {
+  if (!(error instanceof Error)) {
+    return false
+  }
+  // Another pane's rescan or a late start may have landed while this attach asked the older provider.
+  const replaced = getDaemonProvider() !== asked
+  if (error.message === PANE_OWNER_SILENT_DAEMON_ERROR) {
+    return replaced
+  }
   return (
-    error instanceof Error &&
     error.message === PANE_OWNER_UNASKED_DAEMON_ERROR &&
-    // Another pane's rescan may have landed while this attach asked the older provider.
-    (getDaemonProvider() !== asked || (await adoptUnaskedOlderDaemons()))
+    (replaced || (await adoptUnaskedOlderDaemons()))
   )
 }
 

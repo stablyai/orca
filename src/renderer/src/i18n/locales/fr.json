@@ -6911,6 +6911,7 @@
             "wslStartRetryHint": "WSL a mis trop de temps à répondre. Quand WSL est prêt, Réessayer relance ce terminal et exécute toute commande encore en attente.",
             "retryUnavailable": "La reconnexion n'a pas encore abouti. Réessayez sous peu.",
             "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
+            "ownerSilentDaemon": "Le service de terminal ne répond pas. Ce terminal y est peut-être encore en cours d'exécution. Redémarrez le service pour utiliser à nouveau les terminaux. Le redémarrage ferme vos terminaux ouverts et arrête vos agents.",
             "retryStillHeld": "Toujours retenu. Quittez puis rouvrez Orca.",
             "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
             "hostStoppedIdle": "Cet hôte s’est arrêté pendant qu’il était inactif. Ouvrez son espace de travail ou démarrez un terminal pour le redémarrer.",
@@ -27555,6 +27556,7 @@
         "checkingRelay": "Vérification…",
         "adoptedTitle": "Redémarrer le service du terminal en cours d’exécution ?",
         "adoptedDescription": "Orca s’est connecté à un service de terminal existant. Le redémarrage de ce service fermera ses terminaux et arrêtera ses agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu.",
+        "silentDescription": "Le service de terminal ne répond pas. Son redémarrage fermera les terminaux et arrêtera les agents qu’il exécute, y compris ceux sans onglet ouvert, ainsi que ceux ouverts depuis qu’il ne répond plus. Tout travail non enregistré sera perdu. Les terminaux des hôtes distants ne sont pas affectés.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
         "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."

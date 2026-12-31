@@ -76,6 +76,8 @@ export type PtyManagementApi = {
   }>
   /** New terminals run inside Orca and end with it; false while the severed-daemon warning says so. */
   unkeptTerminals: () => Promise<{ unkept: boolean }>
+  /** A nonce for `restart` when the terminal service is known not to answer; null otherwise. */
+  confirmSilentRestart: () => Promise<string | null>
   killAll: () => Promise<{
     killedCount: number
     remainingCount: number
