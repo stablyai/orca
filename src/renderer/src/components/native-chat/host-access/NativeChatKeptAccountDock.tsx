@@ -1,3 +1,4 @@
+import { useSavedHostSignIn } from './NativeChatSignInRow'
 import { useContext, useMemo } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -168,7 +169,9 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
   const t = useTranslate()
   const local = target.kind === 'local'
   const host = useStructuredAgentSessionHostPlace(target)
-  const signIn = useManagedAccountSignIn('claude', local ? account.accountId : null, null, 0)
+  const managed = useManagedAccountSignIn('claude', local ? account.accountId : null, null, 0)
+  const remote = useSavedHostSignIn(local ? null : target, account.accountId, host)
+  const signIn = remote ?? managed
   const text = local
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
@@ -193,6 +196,7 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
           place={place}
         />
       </p>
+      {remote?.prompt}
       {signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>

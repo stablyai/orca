@@ -126,7 +126,7 @@ export async function checkRows(
     ...session,
     transcriptPath: session.transcriptPath?.replace(home, system)
   }
-  expect(await check()).toBeUndefined()
+  await expect(check()).rejects.toMatchObject({ reason: 'cannot_check' })
   warm = false
   await expect(check()).rejects.toMatchObject({ reason: 'cannot_check' })
   expect(await check({ connectionId: 'ssh' })).toBeUndefined()

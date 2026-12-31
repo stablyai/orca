@@ -7,6 +7,8 @@ import { useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { HostAccountSignInPrompt } from '@/components/settings/accounts/sign-in/HostAccountSignInPrompt'
 import {
+  hasHostAccountSignIn,
+  signInClaudeAccountOnHost,
   subscribeHostAccountSignIns,
   keptSignInRunning,
   signInKeptChat
@@ -245,11 +247,7 @@ function RemoteKeptSignIn({
   const signingIn = useSyncExternalStore(subscribeHostAccountSignIns, () =>
     keptSignInRunning(owner, kept)
   )
-  const supported = useRuntimeHostStatusViewSelector(owner.environmentId, (entry) =>
-    lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
-      MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
-    )
-  )
+  const supported = useSupportsHostSignIn(owner.environmentId)
   const hostLabel = useStructuredAgentSessionHostPlace(owner)
   if (!supported && !signingIn) {
     return fallback(false)
@@ -273,4 +271,36 @@ function RemoteKeptSignIn({
       {details}
     </div>
   )
+}
+
+function useSupportsHostSignIn(id: string | null) {
+  return useRuntimeHostStatusViewSelector(id, (entry) =>
+    lastVerifiedRuntimeStatus(entry)?.capabilities?.includes(
+      MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+    )
+  )
+}
+
+export function useSavedHostSignIn(
+  owner: Parameters<typeof signInKeptChat>[0] | null,
+  accountId: string | null,
+  hostLabel: string
+) {
+  const supported = useSupportsHostSignIn(owner?.environmentId ?? null)
+  const signingIn = useSyncExternalStore(
+    subscribeHostAccountSignIns,
+    () => !!owner && hasHostAccountSignIn(owner, 'claude')
+  )
+  if (!owner || !accountId || !supported) {
+    return null
+  }
+  const signIn = () => {
+    void signInClaudeAccountOnHost(owner, accountId).catch((error: unknown) =>
+      toast.error(errorMessage(error))
+    )
+  }
+  const prompt = signingIn ? (
+    <HostAccountSignInPrompt owner={owner} provider="claude" hostLabel={hostLabel} />
+  ) : null
+  return { signingIn, signIn, prompt }
 }
