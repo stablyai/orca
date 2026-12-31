@@ -15,16 +15,16 @@ import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor,
   type SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionOptionDisabledReason
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   loneFastTier,
   speedButtonTiers
-} from '../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/native-chat/input/session-options/native-chat-session-speed-tiers'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
   descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action

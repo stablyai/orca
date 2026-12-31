@@ -319,8 +319,8 @@ async function reportHazards(hazards) {
   return false
 }
 
-// Under check:changed (ORCA_CODE_QUALITY_BASE set) a shrink fails only in files the change touches;
-// elsewhere, e.g. after a stale-CI merge to main, it is a notice so improvements never turn CI red.
+// Under check:changed (ORCA_CODE_QUALITY_BASE set) a shrink fails in files the change touches and is
+// not mentioned elsewhere; without a base it is a notice, so improvements never turn CI red.
 export function listTouchedFiles(root, base = process.env.ORCA_CODE_QUALITY_BASE) {
   if (!base) {
     return null
@@ -340,28 +340,24 @@ export function listTouchedFiles(root, base = process.env.ORCA_CODE_QUALITY_BASE
 function checkBailouts(root, current, details, touched) {
   const { grown, shrunk } = diffCounts(current, parseCountBaseline(readBailoutBaseline(root)))
   reportGrowth(grown, details)
-  const enforced = new Set(shrunk.filter(({ file }) => touched?.has(file)).map(({ file }) => file))
-  for (const { file, now, allowed } of shrunk) {
-    const level = enforced.has(file) ? 'error' : 'notice'
-    const line = `::${level}::${file}: now ${now} bailout(s), baseline ${allowed}. Record it: ${COMMAND} --prune`
-    if (level === 'error') {
-      console.error(line)
-    } else {
-      console.log(line)
-    }
-  }
-  if (shrunk.length > 0) {
-    const touchedNote =
-      enforced.size > 0
-        ? ` (${enforced.size} in files this change touches, which must be recorded)`
-        : ''
-    const write = enforced.size > 0 ? console.error : console.log
+  const improved = touched ? shrunk.filter(({ file }) => touched.has(file)) : shrunk
+  const others = shrunk.length - improved.length
+  const [level, write] = touched ? ['error', console.error] : ['notice', console.log]
+  for (const { file, now, allowed } of improved) {
     write(
-      `\n${shrunk.length} baseline row(s) improved${touchedNote}.\n` +
-        `Lock it in: ${COMMAND} --prune\nthen commit ${BAILOUT_BASELINE}.`
+      `::${level}::${file}: now ${now} bailout(s), baseline ${allowed}. Record it: ${COMMAND} --prune`
     )
   }
-  return grown.length + enforced.size === 0
+  if (improved.length > 0) {
+    const touchedNote = touched ? ' in files this change touches, which must be recorded' : ''
+    const othersNote =
+      others > 0 ? ` It also records ${others} improved file(s) you did not change.` : ''
+    write(
+      `\n${improved.length} baseline row(s) improved${touchedNote}.\n` +
+        `Lock it in: ${COMMAND} --prune\nthen commit ${BAILOUT_BASELINE}.${othersNote}`
+    )
+  }
+  return grown.length === 0 && (!touched || improved.length === 0)
 }
 
 function updateBailoutBaseline(root, current) {
@@ -393,8 +389,8 @@ export async function main(root = process.cwd(), arg = undefined) {
   const touched = listTouchedFiles(root)
   const ok = [
     scan.staleUncompiled.length === 0,
-    checkBailouts(root, bailouts, scan.diagnostics, touched),
-    await reportHazards(scan.hazards)
+    await reportHazards(scan.hazards),
+    checkBailouts(root, bailouts, scan.diagnostics, touched)
   ].every(Boolean)
   const seconds = ((performance.now() - startedAt) / 1000).toFixed(1)
   if (!ok) {

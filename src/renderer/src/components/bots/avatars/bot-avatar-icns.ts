@@ -1,6 +1,6 @@
 // A macOS .icns bundle holds one icon at several sizes; modern entries are plain PNGs the browser decodes.
-import { BOT_AVATAR_SIZE } from '../../../../../shared/bot-avatar'
-import { readPngDimensions } from '../../../../../shared/file-preview/raster-image-dimensions'
+import { BOT_AVATAR_SIZE } from '#shared/bot-avatar'
+import { readPngDimensions } from '#shared/file-preview/raster-image-dimensions'
 
 const HEADER_BYTES = 8
 

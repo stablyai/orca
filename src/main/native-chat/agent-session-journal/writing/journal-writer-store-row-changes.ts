@@ -21,6 +21,7 @@ import type { AgentSessionBackgroundDiff } from '../../../runtime/agent-session/
 type KeyedRowWrites = { upsert: [key: string, json: string][]; remove: string[] }
 
 export type AgentSessionStoreRowWrites = {
+  move?: string
   records: KeyedRowWrites
   /** Conversations each chat just left; rows already saved are never repeated here. */
   pastConversations: AgentSessionPastConversationRows

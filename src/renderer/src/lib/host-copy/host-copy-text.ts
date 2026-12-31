@@ -1,10 +1,11 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { HOST_COPY, hostCopyStatusRowCode } from '../../../../shared/host-copy/host-copy'
-import type { SkillDiscoverySource } from '../../../../shared/skills/discovery/skills'
-import { hostCopyDataCode } from '../../../../shared/host-copy/host-copy-error'
+import { HOST_COPY, hostCopyStatusRowCode } from '#shared/host-copy/host-copy'
+import type { SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { antigravityHostCopyText } from '@/lib/host-copy/antigravity-host-copy-text'
+import { branchSwitchHostCopyText } from '@/lib/host-copy/branch-switch-host-copy-text'
 import { claudeHostCopyText } from '@/lib/host-copy/claude-host-copy-text'
 import { orcaAccountRefusalText } from '@/lib/host-copy/orca-account-refusal-copy'
 import { googleHostCopyText } from '#shared/google/google-host-copy-text'
@@ -43,6 +44,7 @@ export function hostCopyCodeText(
   }
   return (
     antigravityHostCopyText(code, t) ??
+    branchSwitchHostCopyText(code, t, params) ??
     claudeHostCopyText(code, t, params) ??
     orcaAccountRefusalText(code, t, params) ??
     googleHostCopyText(code, t)
@@ -53,7 +55,7 @@ export function hostCopyCodeText(
  *  else the message as the host sent it. */
 export function hostRpcErrorText(error: Error, t: Translate = translate): string {
   const data = error instanceof RuntimeRpcCallError ? error.response.error.data : undefined
-  return hostCopyCodeText(hostCopyDataCode(data), t) ?? error.message
+  return hostCopyCodeText(hostCopyDataCode(data), t, hostCopyDataParams(data)) ?? error.message
 }
 
 /** A host result's coded sentence in the UI language; no code or an unknown one keeps the host's English. */
@@ -63,6 +65,8 @@ export function hostCopyCodedText(
   t: Translate = translate
 ): string {
   switch (code) {
+    case 'gitLabJobTraceHeadOmitted':
+      return t('hostCopy.gitLabJobTraceHeadOmitted', HOST_COPY.gitLabJobTraceHeadOmitted)
     case 'gitAmInProgress':
       return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
     case 'noMergeInProgress':

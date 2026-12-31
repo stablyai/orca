@@ -3,7 +3,7 @@ import type {
   RuntimeGitLabQueryCommandsDeps
 } from './runtime-gitlab-query-commands'
 import type { RuntimeGitLabMutationCommands } from './runtime-gitlab-mutation-commands'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 type GitLabQuerySurface = Pick<
   RuntimeGitLabQueryCommands,

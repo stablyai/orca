@@ -17,5 +17,8 @@ export function isGrowthEnforced(from = ENFORCED_FROM, eventPath = process.env.G
 
 /** Growth rules skip tests, their helpers and generated code. */
 export function isGrowthExempt(file) {
-  return isTestOnlySourcePath(file) || /(?:^|\/)testing\/|\.generated\./.test(file)
+  return (
+    isTestOnlySourcePath(file) ||
+    /(?:^|\/)testing\/|\.generated\.|^resources\/plugins\/declarative\/[^/]+\.mjs$/.test(file)
+  )
 }

@@ -5,8 +5,8 @@ import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-tar
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useHostBots } from '@/lib/bot-catalog'
 import {
@@ -14,7 +14,7 @@ import {
   crossHostBotMentionToken,
   deriveBotMentionHostBadge,
   orderActiveHostMentionBots
-} from '../../../../../shared/bots/chats/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import { usePairedServerClientHosts } from '../hosts/use-paired-server-client-mentions'
 import {
   NativeChatBotChatTitleContext,
@@ -56,7 +56,7 @@ export function useBotChatComposerRoom(
 ): NativeChatBotChatRoom | undefined {
   const t = useTranslate()
   const self = useBotForWorkspace(workspaceId ?? null, hostId ?? undefined)
-  const bots = useBots(useBotsEnabled() && workspaceId !== undefined && hostId !== null, 'roster')
+  const bots = useBots(useBotsEnabled() && hostId !== null, 'roster')
   // On a paired server: the bots of every host here its agents can message list after its own.
   const clientHosts = usePairedServerClientHosts(hostId)
   const listed = useMemo(() => {
@@ -176,8 +176,7 @@ export function BotChatRoom({
   )
 }
 
-/** A bot's chat's `@` room for what writes to that chat from outside it, such as an item's comment
- *  box: the bot's workspace and host stand in for the chat tab's. */
+/** The host supplies the bot roster even before a new chat has a workspace or session. */
 export function BotWorkspaceChatRoom({
   workspaceId,
   hostId,

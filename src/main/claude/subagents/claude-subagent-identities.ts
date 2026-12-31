@@ -1,5 +1,5 @@
 import { ClaudeTaskInvocations } from '../background-tasks/claude-task-invocations'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { ClaudeSubagentIds } from './claude-subagent-id-aliases'
 import type { ClaudeJournaledSubagents } from './claude-subagent-journaled-identities'
 import {
@@ -14,7 +14,7 @@ const MAX_KNOWN_SUBAGENTS = 1024
 
 type KnownSubagent = { run: string | null; attempt: number }
 
-export type ClaudeSubagentIdentitiesDeps = {
+type ClaudeSubagentIdentitiesDeps = {
   /** Top-level spawn calls can still receive an announcement; sidechain-only calls cannot. */
   isForwardedParentTool?: (toolUseId: string) => boolean
   /** Resolve grandchildren through the child that journaled their spawn call. */

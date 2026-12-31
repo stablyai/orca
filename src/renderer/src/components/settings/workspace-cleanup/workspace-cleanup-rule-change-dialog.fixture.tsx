@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { WorkspaceCleanupPreviewRow } from '../../../../../shared/workspace-cleanup/workspace-cleanup-run'
+import type { WorkspaceCleanupPreviewRow } from '#shared/workspace-cleanup/workspace-cleanup-run'
 import { WorkspaceCleanupRuleChangeDialog } from './workspace-cleanup-rule-change-dialog'
 
 const MB = 1024 * 1024

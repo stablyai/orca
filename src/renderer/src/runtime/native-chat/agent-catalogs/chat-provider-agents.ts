@@ -1,6 +1,6 @@
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
 import {
   hostStructuredAgentsVersion,
@@ -26,7 +26,7 @@ export function chatProviderAgents(
 }
 
 /** Host-registered custom ACP agents (non-built-in structured chat providers). */
-export function customChatProviderAgents(
+function customChatProviderAgents(
   executionHostId: string,
   statuses: HostStructuredAgentsStatuses
 ): readonly AgentSessionRegisteredAgent[] {

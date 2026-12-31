@@ -4,10 +4,7 @@ import {
   prFlag,
   prText
 } from '../../source-control/review/github-operations/github-pr-entity-reply-schema'
-import {
-  detailCheckListSchema,
-  taskMutationEnvelopeSchema
-} from '../task-provider-entity-reply-schema'
+import { taskMutationEnvelopeSchema } from '../task-provider-entity-reply-schema'
 
 // Require the result container; issue-create consumers already guard each member and build their own fallbacks.
 export const hostedIssueCreatedSchema = z.looseObject({
@@ -42,17 +39,4 @@ export const gitlabMergeRequestMergeSchema = z.looseObject({
   ok: prFlag('ok'),
   error: prText('error'),
   autoMerge: prFlag('autoMerge')
-})
-
-// Drop rows without name/status, which both checks panels and the shared classifier read unguarded.
-export const githubPullRequestChecksSchema = detailCheckListSchema
-
-// Require a diff container only; consumers guard contents and flags, including absent too-large markers.
-export const githubPullRequestFileContentsSchema = z.looseObject({
-  original: prText('original'),
-  modified: prText('modified'),
-  originalIsBinary: prFlag('originalIsBinary'),
-  modifiedIsBinary: prFlag('modifiedIsBinary'),
-  originalTooLarge: prFlag('originalTooLarge'),
-  modifiedTooLarge: prFlag('modifiedTooLarge')
 })

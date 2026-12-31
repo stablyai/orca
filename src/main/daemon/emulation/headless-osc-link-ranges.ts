@@ -119,7 +119,7 @@ export function collectNormalBufferOscLinkRanges(
   return collectOscLinkRangesInRows(terminal, buffer, 0, Math.min(endRow, buffer.length))
 }
 
-function collectOscLinkRangesInRows(
+export function collectOscLinkRangesInRows(
   terminal: Terminal,
   buffer: IBuffer,
   startRow: number,

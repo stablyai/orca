@@ -20,7 +20,7 @@ import {
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useWindowsTerminalCapabilityOwnerKey } from '@/runtime/hosts/capabilities/useWindowsTerminalCapabilityOwnerKey'
 import { resolveSettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const AgentsPane = lazy(() =>
   import('@/components/settings/agents/AgentsPane').then((module) => ({

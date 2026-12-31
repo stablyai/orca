@@ -38,7 +38,7 @@ import {
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import type { OnboardingFeatureSetupRuntimeContext } from '../../../onboarding/onboarding-feature-setup-runtime'
 import { appStoreActions } from '@/store/actions'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** As "Open browser" on the start page, which needs no project. */
 async function openBrowserWithoutProject(): Promise<void> {

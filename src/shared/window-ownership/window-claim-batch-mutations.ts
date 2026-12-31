@@ -32,7 +32,7 @@ import {
   type WorkspaceWindowClaim
 } from './window-claims'
 
-export type DeduplicatedBatchClaims<T extends WindowClaim = WindowClaim> = {
+type DeduplicatedBatchClaims<T extends WindowClaim = WindowClaim> = {
   /** Topmost non-subsumed claims in caller order. */
   readonly claims: readonly T[]
   /** Subsumed descendant claims whose conflicting overrides in other windows must still be dropped. */

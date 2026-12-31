@@ -1,10 +1,10 @@
 export const ORCA_OS_CA_POLICY_SET_ENV = 'ORCA_OS_CA_POLICY_SET'
 
 // Matches Node/Bun CA policy and config-file flags (`_` is interchangeable with `-`); a false match only skips.
-export const CA_POLICY_FLAG_RE =
+const CA_POLICY_FLAG_RE =
   /(?:^|[\s"'])--(?:(?:no[-_])?use[-_](?:system|bundled|openssl)[-_]ca|experimental[-_](?:default[-_])?config[-_]file)(?=$|[\s="'])/
 
-export function hasCaPolicyFlagInArgs(args: readonly string[]): boolean {
+function hasCaPolicyFlagInArgs(args: readonly string[]): boolean {
   return args.some((arg) => CA_POLICY_FLAG_RE.test(arg))
 }
 

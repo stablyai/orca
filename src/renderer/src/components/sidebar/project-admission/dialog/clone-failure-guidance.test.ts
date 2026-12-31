@@ -3,7 +3,7 @@ import {
   CLONE_DESTINATION_EXISTS_ADVICE,
   CLONE_SSH_PASSPHRASE_HINT,
   getGitCloneFailureMessage
-} from '../../../../../../shared/git/remotes/git-clone-failure-message'
+} from '#shared/git/remotes/git-clone-failure-message'
 import { localizeCloneFailureGuidance } from './clone-failure-guidance'
 
 vi.mock('@/i18n/i18n', () => ({

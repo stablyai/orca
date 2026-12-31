@@ -15,6 +15,19 @@ enum MobileWebShellBridge {
     return #"{"v":1,"type":"parked","pathname":\#(json)}"#
   }
 
+  /// One step of the left-edge swipe, for a page granted `backSwipeProgress` to follow. The page
+  /// goes Back itself on an `end` with `commit`, so native sends nothing else for that swipe.
+  static func backSwipeFrame(dx: Double, end: (vx: Double, commit: Bool)? = nil) -> String {
+    let move = #"{"v":1,"type":"backSwipe","phase":"\#(end == nil ? "move" : "end")","dx":\#(jsonNumber(dx))"#
+    guard let end else { return move + "}" }
+    return move + #","vx":\#(jsonNumber(end.vx)),"commit":\#(end.commit)}"#
+  }
+
+  /// One decimal, and 0 for a value JSON cannot spell.
+  static func jsonNumber(_ value: Double) -> String {
+    value.isFinite ? String(format: "%.1f", value) : "0"
+  }
+
   /// Enforce the shared UTF-8 JSON byte ceiling natively, before parsing.
   static let maxMessageByteCount = 640 * 1024
 

@@ -1,10 +1,10 @@
-import { ActivityIndicator, ScrollView, Text, View } from 'react-native'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
+import { ScrollView, Text, View } from 'react-native'
 import type { PRCheckRunDetails } from '../../../../../../src/shared/github/checks/check-types'
 import { presentCheckDetail, type CheckDetailJob } from './pr-check-detail-content'
 import { mobilePrSidebarStylesSheet } from '../mobile-pr-sidebar-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { WaitSpinner } from '../../../../components/feedback/WaitSpinner'
 
 // Cache detail after first expansion; loading/error track only in-flight read.
 export type DetailEntry =
@@ -15,14 +15,9 @@ export type DetailEntry =
 // Match desktop check conclusion/summary/annotations/failed jobs; keep output muted and scrollable to bound sidebar layout.
 export function PRCheckDetailView({ entry }: { entry: DetailEntry | undefined }) {
   const styles = useThemedStyles(mobilePrSidebarStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   if (!entry || entry.status === 'loading') {
-    return (
-      <View style={styles.checkDetailArea}>
-        <ActivityIndicator color={colors.textSecondary} />
-      </View>
-    )
+    return <WaitSpinner style={styles.checkDetailArea} />
   }
   if (entry.status === 'error') {
     return (

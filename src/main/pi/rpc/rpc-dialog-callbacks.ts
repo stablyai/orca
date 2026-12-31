@@ -1,5 +1,5 @@
-import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import { HOST_COPY } from '../../../shared/host-copy/host-copy'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -14,7 +14,7 @@ import {
   PI_RPC_SUBAGENTS_CHANNEL,
   PiRpcChildWorkRoster
 } from './rpc-child-work-roster'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 type Callback = { presentation: PiRpcDialogPresentation; claimed: boolean; bytes: number }
 const DECORATION = new Set([
@@ -27,8 +27,8 @@ const DECORATION = new Set([
 ])
 /** App dialog caps stay at half the daemon's (64 dialogs / 4 MiB) so an open dialog is never evicted behind the UI. */
 export const PI_RPC_MAX_DIALOG_BYTES = 512 * 1024
-export const PI_RPC_MAX_PENDING_DIALOGS = 32
-export const PI_RPC_MAX_PENDING_DIALOG_BYTES = 512 * 1024
+const PI_RPC_MAX_PENDING_DIALOGS = 32
+const PI_RPC_MAX_PENDING_DIALOG_BYTES = 512 * 1024
 
 export class PiRpcDialogCallbacks {
   private readonly pending = new Map<string, Callback>()

@@ -1,4 +1,4 @@
-export type MobileDisplayModesHost = {
+type MobileDisplayModesHost = {
   defaultsToDesktop(ptyId: string): boolean
   /** A phone is subscribed, in its leave grace, or still holds the terminal's fit. */
   isPhonePresent(ptyId: string): boolean

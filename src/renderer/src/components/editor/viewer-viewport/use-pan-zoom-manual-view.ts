@@ -4,7 +4,7 @@ import {
   imagePanZoomCache,
   setWithLRU
 } from '@/lib/editor/view-state/editor-view-state-cache'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 function recallCachedManualView(
   cacheKey: string | null | undefined,

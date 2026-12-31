@@ -25,8 +25,8 @@ import {
 import {
   generatedTitleReplacesExisting,
   generatedTitleSourceText
-} from '../../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import { chatPaneKeySessionId } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 export function createAgentStatusLiveActions(
   runtime: AgentStatusRuntime

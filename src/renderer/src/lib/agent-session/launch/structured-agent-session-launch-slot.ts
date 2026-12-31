@@ -1,5 +1,5 @@
 import type { TabsSlice } from '@/store/slices/tabs/tabs-slice-contract'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import { getStructuredLaunchStateBySessionId } from './structured-agent-session-launch-state-store'
 import { readStructuredAgentLaunchRecord } from './structured-agent-session-launch-persistence'
 
