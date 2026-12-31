@@ -245,8 +245,14 @@ export async function resolveSymbolDefinitions(
     cacheScopeKey
   )
   const findSites = goPackage ? findGoPackageNames : (host.findDefinitions ?? findDefinitionsInText)
+  const owners = sameFile?.javaStaticOwners
   const findDefs: typeof findSites = async (grammarId, content, symbolName) =>
-    withLineContent(await findSites(grammarId, content, symbolName), content)
+    withLineContent(
+      owners
+        ? await findDefinitionsInText(grammarId, content, symbolName, owners)
+        : await findSites(grammarId, content, symbolName),
+      content
+    )
   sameFile = await openModuleMember(
     sameFile,
     request,
@@ -270,7 +276,6 @@ export async function resolveSymbolDefinitions(
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
   if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
-    const owners = sameFile?.javaStaticOwners
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -283,10 +288,8 @@ export async function resolveSymbolDefinitions(
       cacheScopeKey,
       signal: request.signal,
       host,
-      findDefs: owners
-        ? async (id, text, name) =>
-            withLineContent(await findDefinitionsInText(id, text, name, owners), text)
-        : findDefs
+      preferJavaEnum: Boolean(owners),
+      findDefs
     })
     if (request.signal?.aborted) {
       return []
@@ -393,7 +396,9 @@ export async function resolveSymbolDefinitions(
         }))
       }
     )
-    return perCandidateResults.flat()
+    const hits = perCandidateResults.flat()
+    const constants = owners && hits.filter((hit) => hit.javaEnumOwner)
+    return constants?.length ? constants : hits
   }
 
   const mentions = await host.searchFiles(textSearch, request.signal).catch(() => null)

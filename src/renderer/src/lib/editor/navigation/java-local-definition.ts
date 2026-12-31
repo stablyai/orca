@@ -38,7 +38,7 @@ export function javaStaticImportOwners(user: Node): Set<string> | undefined {
     return undefined
   }
   const onImport = user.parent?.parent?.type === 'import_declaration' ? user.parent.parent : null
-  if (!onImport && (!isVariableName(user) || insideDeclaringEnum(user))) {
+  if (!onImport && (!isVariableName(user) || mayHaveJavaMember(user))) {
     return undefined
   }
   const owners = new Set<string>()
@@ -67,8 +67,15 @@ export function javaStaticImportOwners(user: Node): Set<string> | undefined {
   return owners.size ? owners : undefined
 }
 
-function insideDeclaringEnum(user: Node): boolean {
+function mayHaveJavaMember(user: Node): boolean {
   for (let parent = user.parent; parent; parent = parent.parent) {
+    // An inherited field shadows a static import. Keep normal lookup without a type hierarchy.
+    if (
+      (parent.type.endsWith('_body') || parent.type === 'enum_body_declarations') &&
+      [...findSupertypeNames(parent.parent)].some(Boolean)
+    ) {
+      return true
+    }
     if (
       parent.type === 'enum_body' &&
       parent.namedChildren.some(

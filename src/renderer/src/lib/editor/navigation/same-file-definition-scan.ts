@@ -244,6 +244,10 @@ export async function scanSameFileDefinitions(
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
           !(isCppType && isNestedCppFunctionName(node))
       )
+      const javaStaticOwners =
+        javaUser && /\bimport(?:\s+static\b|\s*\/)/.test(sourceText)
+          ? javaStaticImportOwners(javaUser)
+          : undefined
       const needsReceiver = scopeTypes
         ? findMembersOutOfReach(tree, sourceText, symbolName, definitionNodes, lineNumber, column)
         : null
@@ -251,6 +255,15 @@ export async function scanSameFileDefinitions(
         const site = nodeToSite(node)
         const outOfScope =
           scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
+        if (javaStaticOwners && javaUser && node.parent?.type === 'variable_declarator') {
+          const body = node.parent.parent?.parent
+          if (
+            body &&
+            (javaUser.startIndex < body.startIndex || javaUser.endIndex > body.endIndex)
+          ) {
+            return { ...site, needsReceiver: true }
+          }
+        }
         if (!outOfScope && needsReceiver?.has(node.id)) {
           return { ...site, needsReceiver: true }
         }
@@ -275,10 +288,6 @@ export async function scanSameFileDefinitions(
             )
           : null
       if (!grammar.query.captureNames.includes('import') || tree.rootNode.hasError) {
-        const javaStaticOwners =
-          javaUser && /\bimport(?:\s+static\b|\s*\/)/.test(sourceText)
-            ? javaStaticImportOwners(javaUser)
-            : undefined
         return {
           sites,
           importStatementsText: null,
