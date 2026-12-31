@@ -182,7 +182,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
 }
 
-export type RuntimeNestedWorktreeRemovalHost = {
+type RuntimeNestedWorktreeRemovalHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

@@ -25,6 +25,19 @@ import type {
 
 const EMPTY_NOTICE_REPOS: readonly (readonly [string, Repo])[] = []
 
+/** A repo id keeps one registration for every host, but an empty project's header must act on the listed one. */
+function withPlaceholderRegistrations(
+  repoMap: Map<string, Repo>,
+  placeholderRepos: ReadonlyMap<string, Repo>
+): Map<string, Repo> {
+  for (const [repoId, repo] of placeholderRepos) {
+    if (repoMap.get(repoId) !== repo) {
+      return new Map([...repoMap, ...placeholderRepos])
+    }
+  }
+  return repoMap
+}
+
 export function buildOrderedGroups(args: {
   groupBy: WorktreeGroupBy
   naturalWorktrees: readonly Worktree[]
@@ -34,7 +47,7 @@ export function buildOrderedGroups(args: {
   doneLaneOrder?: readonly string[]
   projectIndex: ProjectGroupingIndex | null
   displayRootByIdentity?: ReadonlyMap<string, Worktree>
-  placeholderRepoIds: ReadonlySet<string>
+  placeholderRepos: ReadonlyMap<string, Repo>
   importedWorktreesByRepo: ReadonlyMap<string, ImportedWorktreesCardCandidate>
   newExternalWorktreesInboxByRepo: ReadonlyMap<string, NewExternalWorktreesInboxCandidate>
   pendingByRepo: ReadonlyMap<string, PendingCreationRef[]>
@@ -52,7 +65,7 @@ export function buildOrderedGroups(args: {
     doneLaneOrder,
     projectIndex,
     displayRootByIdentity,
-    placeholderRepoIds,
+    placeholderRepos,
     importedWorktreesByRepo,
     newExternalWorktreesInboxByRepo,
     pendingByRepo,
@@ -79,9 +92,9 @@ export function buildOrderedGroups(args: {
       repoIdOf: (worktree) => worktree.repoId,
       displayRepoIdOf: (worktree) =>
         (displayRootByIdentity?.get(getWorktreeHostIdentity(worktree)) ?? worktree).repoId,
-      repoMap,
+      repoMap: withPlaceholderRegistrations(repoMap, placeholderRepos),
       projectIndex,
-      placeholderRepoIds,
+      placeholderRepoIds: placeholderRepos.keys(),
       noticeRepos,
       pendingRepoIds: pendingByRepo.keys(),
       repoOrder,

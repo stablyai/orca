@@ -9,7 +9,7 @@ import {
 import { warmUpWebShell } from './warm-up-web-shell'
 import {
   countAgentsNeedingYouByHost,
-  selectAgentsNeedingYou,
+  selectWaitingAgents,
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useThreadClock } from '../agents/threads/use-thread-clock'
@@ -51,9 +51,15 @@ import { useHomeStoredCountsRestore } from './use-home-stored-counts-restore'
 import { useHomeUnreachableHosts } from './use-home-unreachable-hosts'
 import { useMobileHomeHostConnections } from './use-mobile-home-host-connections'
 import { useHomeAgentRefetch } from './use-home-agent-refetch'
+import { useBotsLastAsks } from './use-bots-last-asks'
 import { useHomeActiveAgents } from './use-home-active-agents'
+import { useHomeAnswers } from './use-home-answers'
+import { useHomeReadsVouch } from './use-home-reads-vouch'
 import { hydrateHomeTabHosts } from './tabs/home-tab-host'
 import { useHomeWorktreeInfo } from './use-home-wsl-agents'
+import { useLeftQueuedMessages } from './use-left-queued-messages'
+import { useKeptWorkspaces } from './workspaces/use-kept-workspaces'
+import { useWorkspaceReadAhead } from './workspaces/use-workspace-read-ahead'
 
 export type MobileHomeData = ReturnType<typeof useMobileHomeData>
 
@@ -94,19 +100,15 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     const clients = new Map(allClients.map((entry) => [entry.hostId, entry.client]))
     return hosts.map((host) => ({ hostId: host.id, client: clients.get(host.id) ?? null }))
   }, [hosts, allClients])
-  // A read from before the desktop's latest connect, or from an earlier launch, can't vouch for agents or usage.
-  const isLive = useCallback(
-    (hostId: string, readAt: number): boolean => {
-      const connectedAt = hostLastConnected[hostId]
-      return connectedAt != null && readAt >= connectedAt
-    },
-    [hostLastConnected]
-  )
+  const isLive = useHomeReadsVouch(hostStates, hostLastConnected, homeFocused)
 
   useHomeStoredCountsRestore(queryClient, loadedHostCatalog ?? EMPTY_HOST_CATALOG)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
+  const keptWorkspaces = useKeptWorkspaces(worktreeInfo)
+  useLeftQueuedMessages({ allClients, hostLastConnected, worktreeInfo, focused: homeFocused })
+  useWorkspaceReadAhead(allClients, worktreeInfo, homeFocused)
   const statsQueries = useMemo(
     () => homeHosts.map((host) => homeQueryOptions(homeStatsQuery, host)),
     [homeHosts]
@@ -125,7 +127,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     () => homeHosts.map(({ hostId }) => accountsSnapshotOptions(hostId)),
     [homeHosts]
   )
-  // Usage is live: only a snapshot from this connection shows, never a stored or disconnected one.
+  // Usage is live: a stored or disconnected snapshot never shows.
   const combineAccounts = useCallback(
     (results: QueryObserverResult<AccountsSnapshot | null>[]): Record<string, AccountsSnapshot> => {
       const byHost: Record<string, AccountsSnapshot> = {}
@@ -245,11 +247,6 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     }),
     [sortedHosts, hostStates, worktreeInfo, now, pendingActivity, pendingThreads]
   )
-  const agentsNeedingYou = useMemo(() => selectAgentsNeedingYou(agentList), [agentList])
-  const needsYouByHost = useMemo(
-    () => countAgentsNeedingYouByHost(agentsNeedingYou),
-    [agentsNeedingYou]
-  )
   const connectedHosts = useMemo(
     () => sortedHosts.filter((host) => hostStates[host.id] === 'connected'),
     [sortedHosts, hostStates]
@@ -266,7 +263,18 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
   const hostsConnecting = hosts.some(
     (host) => hostStates[host.id] !== 'connected' && !unreachableHosts.has(host.id)
   )
-  const { activeAgents, activePending, activeKnown } = useHomeActiveAgents(
+  const waitingAgents = useMemo(() => selectWaitingAgents(agentList), [agentList])
+  // A computer still redialing keeps its count; one Home gave up on keeps only its rows on Feed.
+  const agentsNeedingYou = useMemo(
+    () => waitingAgents.filter((row) => !unreachableHosts.has(row.hostId)),
+    [waitingAgents, unreachableHosts]
+  )
+  const needsYouByHost = useMemo(
+    () => countAgentsNeedingYouByHost(agentsNeedingYou),
+    [agentsNeedingYou]
+  )
+  const answers = useHomeAnswers(agentList)
+  const { activeAgents, activePending } = useHomeActiveAgents(
     agentList,
     autoConnectHostIds,
     hostAttempts,
@@ -280,12 +288,19 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     unreachableHosts,
     worktreeInfo,
     now,
-    subscribed: homeFocused
+    subscribed: homeFocused,
+    isLive
   })
 
+  const lastAskingBots = useBotsLastAsks(bots.rows, hostStates)
+  const askingBots = useMemo(
+    () => lastAskingBots.filter((row) => !unreachableHosts.has(row.pairedHostId)),
+    [lastAskingBots, unreachableHosts]
+  )
   const needsYou = useFeedAsks({
-    agents: agentsNeedingYou,
-    bots: bots.rows,
+    agents: waitingAgents,
+    bots: lastAskingBots,
+    away: unreachableHosts,
     clients: allClients,
     active: homeFocused,
     now,
@@ -297,7 +312,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )
   const activityNeedsYou =
-    agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
+    agentsNeedingYou.length + useActivityBotCount(askingBots, allClients, homeFocused, now)
   const watching = useAppInForeground(homeFocused)
   const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
@@ -327,7 +342,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     changeThread,
     activeAgents,
     activePending,
-    activeKnown,
+    answers,
     bots,
     agentList,
     agentsNeedingYou,
@@ -338,6 +353,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     hostConnections,
     homeFocused,
     hostsConnecting,
+    keptWorkspaces,
     needsYouByHost,
     refreshAgents,
     refreshFeed,

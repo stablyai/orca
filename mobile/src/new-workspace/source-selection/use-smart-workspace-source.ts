@@ -1,17 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   buildSmartWorkspaceSourceRows,
   getSmartWorkspaceEmptyHint,
   isBlockingJiraUrlIntent,
   type SmartNameMode,
   type SmartWorkspaceSourceRow
-} from '../../../../src/shared/new-workspace/smart-workspace-source-results'
-import type { JiraIssue, JiraSite, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import type { JiraIssue, JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { fanOutSmartSearch, type SmartFanOutResult } from './smart-source-fan-out'
 import { lookupJiraIssueByUrl } from '../../tasks/providers/jira/jira-mobile-url-lookup'
 import type { MrStateFilter } from './mobile-composer-source-types'
@@ -207,6 +207,8 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
 
   return {
     rows,
+    /** The rows still answer the search before this one. */
+    rowsPending: queryResult === null,
     loading,
     error: paste.jiraFailed
       ? t(

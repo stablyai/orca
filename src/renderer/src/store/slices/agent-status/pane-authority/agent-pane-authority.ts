@@ -21,7 +21,7 @@ function evictOldestAgentPaneAuthorityAliases(): void {
   }
 }
 
-export type AgentPaneAuthorityTransfer = {
+type AgentPaneAuthorityTransfer = {
   physicalPaneKey: string
   previousOwnerPaneKey: string
   ownerPaneKey: string

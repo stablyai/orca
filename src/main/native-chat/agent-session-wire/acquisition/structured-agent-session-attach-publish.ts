@@ -12,7 +12,6 @@ import type { DeferredStructuredAgentSessionEventSink } from '../journal-ingress
 import { indexProviderChild } from '../host/structured-agent-session-provider-child'
 import { noteStructuredAgentSessionProviderStarted } from '../startup/structured-agent-session-provider-started'
 import type { StructuredAgentSessionStartupAttempt } from '../startup/structured-agent-session-startup-attempt-contract'
-import '../termination/structured-agent-session-child-exit'
 import { structuredAgentSessionEndedEventExit } from '../termination/structured-agent-session-child-exit-record'
 import {
   applyStructuredRewindRecovery,
@@ -20,12 +19,12 @@ import {
   type StructuredRewindRecoveryEvidence
 } from '../rewind/structured-rewind-recovery'
 
-export type AttachCandidate = {
+type AttachCandidate = {
   child: StructuredAgentSessionProviderChild
   sink: DeferredStructuredAgentSessionEventSink
 }
 
-export type BoundAttach = {
+type BoundAttach = {
   acquisitionGeneration: string | null
   /** The account home the spawned child launched under, when its adapter reports one. */
   accountHome?: AgentSessionAccountHome

@@ -1,12 +1,17 @@
 import { translate } from '../../i18n/mobile-i18n'
-import { withGitHubTargetOperation } from '../../source-control/review/github-operations/github-work-item-operation'
-import { githubTaskKey, requireGitHubTaskTarget, sameGitHubTask } from './github-task-identity'
+import {
+  githubTaskKey,
+  requireGitHubTaskTarget,
+  sameGitHubTask,
+  taskItemResultKey
+} from './github-task-identity'
 import { withKeptDetail } from './kept-task-detail'
+import { readGitHubTask } from './task-detail-read-ahead'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
-} from '../../../../src/shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import {
@@ -23,7 +28,7 @@ import {
   refreshedGitLabTask,
   updateRows
 } from './refreshed-hosted-task'
-import type { HostedReviewDecision } from '../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewDecision } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { buildGitHubCheckSummary } from '../hosted-review/github-check-summary'
 import { buildGitLabCheckSummary } from '../hosted-review/gitlab-check-summary'
 import { useEffect, useRef } from 'react'
@@ -36,6 +41,7 @@ import {
   linearIssueCommentsRead,
   linearIssueRead
 } from './mobile-task-item-detail-operations'
+import { askableRead } from '../../query/askable-reads'
 
 type ItemDetailLoadingInput = Pick<
   ListAndDetailEffectsModel,
@@ -49,6 +55,7 @@ type ItemDetailLoadingInput = Pick<
   | 'setDetailError'
   | 'setDetailLoading'
   | 'setItemDetail'
+  | 'savingItems'
   | 'setItems'
   | 'tasksSupported'
 >
@@ -81,6 +88,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     setDetailError,
     setDetailLoading,
     setItemDetail,
+    savingItems,
     setItems,
     tasksSupported
   } = model
@@ -105,46 +113,45 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
     const startedAt = Date.now()
-    const showDetail = (read: DetailPayload) =>
-      setItemDetail(actionItem, (kept) => withKeptDetail(actionItem, read, kept, startedAt))
+    const showDetail = (read: DetailPayload, askedAt = startedAt) =>
+      setItemDetail(
+        actionItem,
+        (kept) => withKeptDetail(actionItem, read, kept, askedAt),
+        Date.now()
+      )
+    const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
     setDetailError('')
     setDetailLoading(true)
 
     const loadDetails = async (): Promise<void> => {
       if (actionItem.provider === 'github') {
         const target = requireGitHubTaskTarget(actionItem.source)
-        const params = {
-          repo: `id:${actionItem.source.repoId}`,
-          number: target.number,
-          type: target.type
-        }
-        const reply = await withGitHubTargetOperation({
-          client,
-          params,
-          ownerRepo: target.repository,
-          read: true,
-          canonical,
-          send: (selected, exact, options) =>
-            githubItemDetailRead.request(selected, { ...params, ...exact }, options)
-        })
+        const { reply, askedAt } = await readGitHubTask(client, actionItem, canonical, !previous)
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)
         }
         if (!stale) {
-          showDetail({
-            provider: 'github',
-            targetKey: githubTaskKey(actionItem.source),
-            body: details.body ?? '',
-            bodyUnavailable: details.bodyUnavailable,
-            imageUrls: details.bodyImageUrls,
-            comments: details.comments ?? [],
-            commentsLoaded: details.commentsLoaded,
-            labels: details.item?.labels ?? actionItem.source.labels,
-            assignees: details.assignees ?? [],
-            headSha: details.headSha,
-            checks: details.checks ?? []
-          })
+          showDetail(
+            {
+              provider: 'github',
+              targetKey: githubTaskKey(actionItem.source),
+              body: details.body ?? '',
+              bodyUnavailable: details.bodyUnavailable,
+              imageUrls: details.bodyImageUrls,
+              comments: details.comments ?? [],
+              commentsLoaded: details.commentsLoaded,
+              labels: details.item?.labels ?? actionItem.source.labels,
+              assignees: details.assignees ?? [],
+              headSha: details.headSha,
+              mergeMethodSettings: details.item.mergeMethodSettings,
+              checks: details.checks ?? []
+            },
+            askedAt
+          )
+          if (isSaving()) {
+            return
+          }
           const listedChecks = details.checks?.length
             ? buildGitHubCheckSummary(details.checks)
             : undefined
@@ -189,6 +196,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             ...(details.headSha ? { headSha: details.headSha } : {}),
             pipelineJobs: details.pipelineJobs ?? []
           })
+          if (isSaving()) {
+            return
+          }
           const checksSummary = buildGitLabCheckSummary(
             details.pipelineJobs ?? [],
             details.pipeline
@@ -298,6 +308,9 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
           comments,
           ...(accepted.accepted ? {} : { commentsLoaded: false })
         })
+        if (isSaving()) {
+          return
+        }
         const refreshed = (task: Extract<TaskItem, { provider: 'linear' }>) => {
           if (!isSame(task.source) || isOlderRead(issue.updatedAt, task.updatedAt)) {
             return task
@@ -338,7 +351,7 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
       }
     }
 
-    void loadDetails()
+    void askableRead(loadDetails)
       .catch((err) => {
         if (!stale) {
           setDetailError(
@@ -352,6 +365,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
         if (!stale) {
           setDetailLoading(false)
         }
+        // The answer that landed stands; an earlier ask answering after it is old.
+        stale = true
       })
 
     return () => {
