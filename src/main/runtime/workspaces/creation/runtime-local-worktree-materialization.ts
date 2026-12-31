@@ -20,6 +20,8 @@ import {
 } from '../../../workspaces/creation/worktree-create-task-folder'
 import type { WorktreeCreateTimingRecorder } from '../../../workspaces/creation/worktree-create-timing'
 import { hostWorktreeTargetForRepo } from '../../../persistence/host-qualified-worktree-meta'
+import { resolveRuntimeSetupDecision } from './runtime-local-worktree-setup'
+import { companionSetupNotRunWarning } from '../task-folder/companion-setup-script'
 import type { ProjectMultiMemberWorktreePlan } from '../task-folder/project-worktree-companion-members'
 
 export async function materializeRuntimeLocalWorktree<T>(args: {
@@ -149,12 +151,24 @@ export async function materializeRuntimeLocalWorktree<T>(args: {
     localWorktreeGitOptions,
     timing
   )
+  const companionWarnings = materializedTaskFolder
+    ? [
+        materializedTaskFolder.staleBaseWarning,
+        await companionSetupNotRunWarning({
+          anchorRepo: repo,
+          anchorCheckoutPath: created.path,
+          members: materializedTaskFolder.members,
+          setupDecision: resolveRuntimeSetupDecision(request),
+          store
+        })
+      ]
+        .filter(Boolean)
+        .join(' ')
+    : ''
   return {
     worktree,
     metadataResult,
-    ...(materializedTaskFolder?.staleBaseWarning
-      ? { staleBaseWarning: materializedTaskFolder.staleBaseWarning }
-      : {}),
+    ...(companionWarnings ? { staleBaseWarning: companionWarnings } : {}),
     ...(includeCopyWarning ? { includeCopyWarning } : {})
   }
 }

@@ -30,6 +30,8 @@ import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-
 import { MAX_ORCA_YAML_BYTES } from '#shared/workspace-setup/orca-yaml-file-limit'
 import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
+import { getCommittedStoreTrustedOrcaHooks } from '../../client/mutate-trusted-orca-hooks'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
 type CompanionSetupStep = {
@@ -168,6 +170,31 @@ export async function resolveTrustedCompanionSetupSteps(args: {
   }
 
   return { steps, unapprovedMembers, ...(skippedByPolicy.length ? { skippedByPolicy } : {}) }
+}
+
+/** Names the linked repositories whose setup a server create left out. Reads their orca.yaml and runs nothing. */
+export async function companionSetupNotRunWarning(
+  args: Omit<
+    Parameters<typeof resolveTrustedCompanionSetupSteps>[0],
+    'approvals' | 'getCommittedTrust'
+  > & { store: RuntimeStore }
+): Promise<string | undefined> {
+  const { store, ...create } = args
+  const {
+    steps,
+    unapprovedMembers = [],
+    skippedByPolicy = []
+  } = await resolveTrustedCompanionSetupSteps({
+    ...create,
+    getCommittedTrust: () => ({
+      repos: store.getRepos(),
+      trustedOrcaHooks: getCommittedStoreTrustedOrcaHooks(store)
+    })
+  })
+  const names = [...steps.map((step) => step.displayName), ...unapprovedMembers, ...skippedByPolicy]
+  return names.length > 0
+    ? `Setup did not run for ${names.join(', ')}. Run it in each linked repository if needed.`
+    : undefined
 }
 
 /** Chain the repos' setup scripts in one runner, each in its own scope so `exit 0` ends only its repo. */
