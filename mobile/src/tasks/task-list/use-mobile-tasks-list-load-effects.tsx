@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { translate } from '../../i18n/mobile-i18n'
-import { applyGitHubTaskSearch } from '../screen/mobile-tasks-filter-selection'
 import type { TaskPaginationActionsModel } from './use-mobile-tasks-task-pagination-actions'
 
 /** Applies the typed search and loads what the list shows. */
@@ -20,11 +20,8 @@ export function useMobileTasksListLoadEffects(
     | 'repoListEnsureLoaded'
     | 'setAppliedQuery'
     | 'setError'
-    | 'setGithubKind'
-    | 'setTasksView'
     | 'taskStateHydrated'
     | 'tasksSupported'
-    | 'tasksView'
     | 'taskUiReady'
   >
 ): void {
@@ -42,11 +39,8 @@ export function useMobileTasksListLoadEffects(
     repoListEnsureLoaded,
     setAppliedQuery,
     setError,
-    setGithubKind,
-    setTasksView,
     taskStateHydrated,
     tasksSupported,
-    tasksView,
     taskUiReady
   } = model
   useEffect(() => {
@@ -54,21 +48,12 @@ export function useMobileTasksListLoadEffects(
       return
     }
     const timer = setTimeout(() => {
-      if (provider === 'github') {
-        applyGitHubTaskSearch({
-          githubKind,
-          query,
-          setAppliedQuery,
-          setGithubKind,
-          setTasksView,
-          tasksView
-        })
-      } else {
-        setAppliedQuery(query.trim())
-      }
+      setAppliedQuery(
+        provider === 'github' ? scopeGitHubTaskSearch(query, githubKind) : query.trim()
+      )
     }, 300)
     return () => clearTimeout(timer)
-  }, [githubKind, provider, query, taskStateHydrated, tasksView])
+  }, [githubKind, provider, query, taskStateHydrated])
 
   useEffect(() => {
     if (!taskUiReady || provider !== 'linear') {

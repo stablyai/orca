@@ -1,8 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import type { TaskProvider } from '#shared/work-items/task-providers'
-import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
-import { hasExplicitTaskScope, parseTaskQuery } from '#shared/work-items/task-query'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
 import {
@@ -39,25 +37,6 @@ export function selectTasksTab(model: TaskFilterModel, tab: TasksTab): void {
 
 export function selectTaskState(model: TaskFilterModel, state: TaskState): void {
   listGitHubTasks(model, model.githubKind, state)
-}
-
-type GitHubSearchModel = Pick<
-  TaskFilterModel,
-  'githubKind' | 'query' | 'setAppliedQuery' | 'setGithubKind' | 'setTasksView' | 'tasksView'
->
-
-/** Applies the typed search; on Issues, a filter only pull requests match moves to their tab. */
-export function applyGitHubTaskSearch(model: GitHubSearchModel): void {
-  const applied = scopeGitHubTaskSearch(model.query, model.githubKind)
-  if (
-    model.tasksView === 'issues' &&
-    !hasExplicitTaskScope(model.query) &&
-    parseTaskQuery(applied).scope === 'pr'
-  ) {
-    model.setTasksView('prs')
-    model.setGithubKind('prs')
-  }
-  model.setAppliedQuery(applied)
 }
 
 export type TaskBoard = 'github' | 'linear'
