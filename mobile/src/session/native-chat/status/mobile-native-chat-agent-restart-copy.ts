@@ -1,5 +1,5 @@
 import type { Translate } from '../../../i18n/mobile-i18n'
-import type { PaneAgentRestartRefusal } from '../../../../../src/shared/native-chat/agent-presence/pane-agent-restart-contract'
+import type { PaneAgentRestartRefusal } from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import type { MobileNativeChatAgentRestartPhase } from './use-mobile-native-chat-agent-restart'
 
 /** What a restart still waiting on the agent says. */

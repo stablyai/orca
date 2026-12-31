@@ -7,11 +7,11 @@ import {
   nativeChatTerminalAgentRestart,
   sessionTerminalClose
 } from '../../../terminal/session/mobile-session-terminal-operations'
-import { isResumableTuiAgent } from '../../../../../src/shared/agent-session/lifecycle/agent-session-resume'
+import { isResumableTuiAgent } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type {
   PaneAgentRestartMode,
   PaneAgentRestartRefusal
-} from '../../../../../src/shared/native-chat/agent-presence/pane-agent-restart-contract'
+} from '#shared/native-chat/agent-presence/pane-agent-restart-contract'
 import {
   useMobileNativeChatAgentPresence,
   type MobileNativeChatAgentPresence
