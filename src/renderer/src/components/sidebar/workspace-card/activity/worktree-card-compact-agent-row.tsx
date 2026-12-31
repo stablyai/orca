@@ -86,7 +86,8 @@ export function getCompactAgentSecondary(
   return formatAgentTypeLabel(agent.agentType)
 }
 
-/** Beside a model chip the line asks for its title's full width; the status after it takes what is left. */
+/** Beside a model chip the line asks for its title's full width. The status after it takes what is left,
+ *  or drops whole onto a clipped second line when that is under 2.5rem. */
 function classesBesideModelChip(
   hasChip: boolean,
   titleTrails: boolean
@@ -94,13 +95,20 @@ function classesBesideModelChip(
   if (!hasChip) {
     return {}
   }
-  return {
-    line: 'flex flex-auto',
-    lead: 'max-w-full shrink-0 truncate',
-    // "Stopping…" leads its line, so the title trails there.
-    trail: titleTrails ? 'ms-1 min-w-0 flex-auto truncate' : 'ms-1 w-0 flex-1 truncate'
-  }
+  const lead = 'max-w-full shrink-0 truncate'
+  // "Stopping…" leads its line, so the title trails there.
+  return titleTrails
+    ? { line: 'flex flex-auto', lead, trail: 'min-w-0 flex-auto truncate' }
+    : {
+        line: 'flex h-[1lh] flex-auto flex-wrap',
+        lead,
+        // The percentage keeps this minimum out of the line's own size, so a status never costs the chip its place.
+        trail: 'w-0 min-w-[min(2.5rem,100%)] flex-1 truncate'
+      }
 }
+
+/** Starts with a no-break space, which also shows where the status is its own flex item. */
+const STATUS_SEPARATOR = '\u00a0- '
 
 function CompactAgentTime({
   at,
@@ -244,9 +252,16 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const timestamp =
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
   // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
+  // Beside a model chip its room is always kept, so hovering cannot push the chip out.
   const archiveBeforeBadges =
     archive && hasChildDisclosure ? (
-      <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
+      <span
+        className={cn(
+          'inline-flex shrink-0',
+          !showModelChip &&
+            'can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto'
+        )}
+      >
         <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
@@ -281,7 +296,10 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
       {order.trailingText && (
-        <span className={trailClassName}> - {shownNode(order.trailingText)}</span>
+        <span className={trailClassName}>
+          {STATUS_SEPARATOR}
+          {shownNode(order.trailingText)}
+        </span>
       )}
     </span>
   )
@@ -316,7 +334,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             now={now}
             leadClassName={leadClassName}
             trailClassName={trailClassName}
-            separator=" - "
+            separator={STATUS_SEPARATOR}
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
@@ -353,10 +371,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <>
       {modelChip ? (
         // A chip that does not fit beside the whole title wraps to a second line, which is clipped.
-        <span className="flex h-6 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1 overflow-y-clip">
-          <span className="compact-agent-row-main flex h-6 min-w-0 flex-auto items-center gap-1">
-            {rowMain}
-          </span>
+        <span className="compact-agent-row-wrap flex h-6 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1 overflow-y-clip">
+          <span className="flex h-6 min-w-0 flex-auto items-center gap-1">{rowMain}</span>
           {modelChip}
         </span>
       ) : (

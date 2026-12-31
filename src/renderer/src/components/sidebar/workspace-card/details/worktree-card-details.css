@@ -7,8 +7,8 @@
     margin-inline: -0.25rem;
   }
 
-  .compact-agent-row > :first-child:not(:has(> .compact-agent-row-main)),
-  .compact-agent-row-main > :first-child {
+  .compact-agent-row > :first-child:not(.compact-agent-row-wrap),
+  .compact-agent-row-wrap > :first-child > :first-child {
     margin-inline-end: -0.125rem;
   }
 
