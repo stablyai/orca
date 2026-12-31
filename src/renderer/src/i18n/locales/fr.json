@@ -30495,6 +30495,11 @@
         "provisionFailed": "La VM n'a pas été créée, ou sa création a été interrompue. Ouvrez les Paramètres pour la détruire ou la retirer."
       },
       "suspendFailed": "Impossible de suspendre l'espace de travail VM"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Impossible de vérifier #{{number}} dans {{repos}}.",
+      "pickOne": "#{{number}} existe dans {{repos}}. Choisissez-en un.",
+      "pickFound": "Choisissez le résultat trouvé pour l’utiliser."
     }
   },
   "tabHoverCard": {

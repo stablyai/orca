@@ -29848,6 +29848,11 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
+      "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
+      "pickFound": "Pick the one that was found to use it."
     }
   },
   "tabHoverCard": {

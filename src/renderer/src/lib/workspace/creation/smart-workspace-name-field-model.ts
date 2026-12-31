@@ -3,6 +3,7 @@ import type React from 'react'
 import type { useAppStore } from '@/store'
 import type { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubNumberChoice } from '@/lib/work-items/github/group-github-number-lookup'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraSite } from '../../../../../shared/jira/jira-types'
 import type { LinearIssue } from '../../../../../shared/linear/issue-types'
@@ -47,6 +48,8 @@ export type SmartWorkspaceNameFieldProps = {
   linearSourceContext?: TaskSourceContext | null
   githubSourceContext?: TaskSourceContext | null
   jiraSourceContext?: TaskSourceContext | null
+  /** Create found the typed number in several repos, or could not check one of them. */
+  githubNumberChoice?: GitHubNumberChoice | null
   inputRef?: React.RefObject<HTMLInputElement | null>
   inputId?: string
   onPlainEnter?: () => void
@@ -122,6 +125,7 @@ export type WorkItemSourceSearchProps = Pick<
   | 'jiraSourceContext'
   | 'githubItemType'
   | 'githubTitleType'
+  | 'githubNumberChoice'
 > & {
   sourceSelected?: boolean
   /** Smart mode lists branches before anything is typed. */

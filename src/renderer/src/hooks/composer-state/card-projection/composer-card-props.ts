@@ -160,6 +160,7 @@ export function buildComposerCardProps(groups: ComposerGroups) {
     onOpenJiraSettings: handleOpenJiraSettings,
     smartNameGitHubSourceContext: selectedRepoGitHubSourceContext,
     smartNameJiraSourceContext,
+    githubNumberChoice: groups.githubSubmitResolution.numberChoice,
     smartNameMode,
     smartNameSelection,
     onClearSmartNameSelection: handleClearSmartNameSelection,

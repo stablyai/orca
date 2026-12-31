@@ -29797,6 +29797,11 @@
         "provisionFailed": "VM が作成されなかったか、作成が中断されました。設定を開いて、破棄または削除してください。"
       },
       "suspendFailed": "VM ワークスペースの一時停止に失敗しました"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} で #{{number}} を確認できませんでした。",
+      "pickOne": "#{{number}} は {{repos}} にあります。1 つ選んでください。",
+      "pickFound": "見つかった項目を使うには、それを選んでください。"
     }
   },
   "tabHoverCard": {

@@ -30928,6 +30928,11 @@
     "sourceSearch": {
       "failed": "Не удалось выполнить поиск в {{value0}}.",
       "branches": "Ветки"
+    },
+    "githubNumberChoice": {
+      "unchecked": "Не удалось проверить #{{number}} в {{repos}}.",
+      "pickOne": "#{{number}} есть в {{repos}}. Выберите один вариант.",
+      "pickFound": "Выберите найденный вариант, чтобы использовать его."
     }
   },
   "tabHoverCard": {

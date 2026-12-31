@@ -151,6 +151,7 @@ export type NewWorkspaceComposerCardProps = {
   onCreateMultipleChange?: (next: boolean) => void
   smartNameGitHubSourceContext?: TaskSourceContext | null
   smartNameJiraSourceContext?: TaskSourceContext | null
+  githubNumberChoice?: SmartWorkspaceNameFieldProps['githubNumberChoice']
   forkPushWarning: string | null
   detectedAgentIds: Set<TuiAgent> | null
   onOpenAgentSettings: (invoker: HTMLButtonElement) => void

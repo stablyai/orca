@@ -1,5 +1,5 @@
 import type { ComposerGroups } from '../composer-groups'
-import { useCallback } from 'react'
+import { useCallback, useState } from 'react'
 import { resolveGitHubWorkItemIdentity } from '#shared/new-workspace/github-work-item-identity'
 import { getWorkspaceSourceProvider } from '#shared/new-workspace/workspace-source'
 import { resolveGitHubPrStartPointForRepo } from '@/lib/source-control/review/github-pr-start-point'
@@ -17,7 +17,11 @@ import {
   lookupGitHubWorkItemForSource,
   lookupGitHubWorkItemByOwnerRepoForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
-import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import {
+  GitHubNumberChoiceNeeded,
+  readGroupGitHubLookups,
+  type GitHubNumberChoice
+} from '@/lib/work-items/github/group-github-number-lookup'
 import {
   type PendingSmartGitHubSubmitResolution,
   getGitHubLinkedWorkItemIdentity
@@ -61,6 +65,15 @@ export function useGitHubSubmitResolution(
     setStartFromResetHint
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, lastAutoNameRef, smartSourceSelectionRef } = groups.asyncComposerState
+
+  const [numberChoice, setNumberChoice] = useState<GitHubNumberChoice | null>(null)
+  const folderRepoIds = folderSourceRepos.map((repo) => repo.id).join('\n')
+  if (
+    numberChoice &&
+    (linkedWorkItem || numberChoice.query !== name || numberChoice.repoIds !== folderRepoIds)
+  ) {
+    setNumberChoice(null)
+  }
 
   const resolvePendingSmartGitHubSubmit =
     useCallback(async (): Promise<PendingSmartGitHubSubmitResolution> => {
@@ -148,28 +161,44 @@ export function useGitHubSubmitResolution(
 
       const submitSelection = { kind: 'github-submit-lookup', query: name } as const
       smartSourceSelectionRef.current = submitSelection
-      const item = isProjectGroupTarget
-        ? (
-            await Promise.all(
-              folderSourceRepos.filter(isGitRepoKind).map((repo) =>
-                lookupSmartGitHubSubmitItem({
-                  repoPath: repo.path,
-                  repoId: repo.id,
-                  sourceContext: buildTaskSourceContextFromRepo({
-                    provider: 'github',
-                    projectId: repo.id,
-                    repo
-                  }),
-                  intent,
-                  wakeWslDistro: true,
-                  workItem: lookupGitHubWorkItemForSource,
-                  workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
-                }).catch(() => null)
-              )
-            )
+      const groupRepos = isProjectGroupTarget ? folderSourceRepos.filter(isGitRepoKind) : []
+      const { items: groupItems, uncheckedRepos } = readGroupGitHubLookups(
+        groupRepos,
+        await Promise.allSettled(
+          groupRepos.map((repo) =>
+            lookupSmartGitHubSubmitItem({
+              repoPath: repo.path,
+              repoId: repo.id,
+              sourceContext: buildTaskSourceContextFromRepo({
+                provider: 'github',
+                projectId: repo.id,
+                repo
+              }),
+              intent,
+              wakeWslDistro: true,
+              workItem: lookupGitHubWorkItemForSource,
+              workItemByOwnerRepo: lookupGitHubWorkItemByOwnerRepoForSource
+            })
           )
-            .filter((candidate): candidate is GitHubWorkItem => candidate !== null)
-            .sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0]
+        )
+      )
+      // A bare number names one item per repo, so only the user can say which one it is.
+      if (
+        intent.kind === 'hash-number' &&
+        groupItems.length > 0 &&
+        groupItems.length + uncheckedRepos.length > 1
+      ) {
+        setNumberChoice({
+          query: name,
+          repoIds: folderRepoIds,
+          number: intent.number,
+          items: groupItems,
+          uncheckedRepoNames: uncheckedRepos.map((repo) => repo.displayName)
+        })
+        throw new GitHubNumberChoiceNeeded()
+      }
+      const item = isProjectGroupTarget
+        ? groupItems[0]
         : selectedRepo && selectedRepoIsGit
           ? await lookupSmartGitHubSubmitItem({
               repoPath: selectedRepo.path,
@@ -256,6 +285,7 @@ export function useGitHubSubmitResolution(
       return resolution
     }, [
       baseBranch,
+      folderRepoIds,
       folderSourceRepos,
       isProjectGroupTarget,
       linkedWorkItem,
@@ -284,6 +314,7 @@ export function useGitHubSubmitResolution(
     ])
 
   return {
+    numberChoice,
     resolvePendingSmartGitHubSubmit
   }
 }

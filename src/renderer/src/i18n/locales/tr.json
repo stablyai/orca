@@ -29818,6 +29818,11 @@
         "provisionFailed": "Sanal makine oluşturulamadı veya oluşturma işlemi yarıda kesildi. Makineyi yok etmek veya kaydını kaldırmak için Ayarlar’ı açın."
       },
       "suspendFailed": "Sanal makinedeki çalışma alanı askıya alınamadı"
+    },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
+      "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
+      "pickFound": "Bulunan sonucu kullanmak için seçin."
     }
   },
   "tabHoverCard": {

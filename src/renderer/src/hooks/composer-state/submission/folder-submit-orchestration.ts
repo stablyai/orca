@@ -22,6 +22,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { canResolveFolderSmartGitHubSubmit } from '../composer-decisions'
+import { GitHubNumberChoiceNeeded } from '@/lib/work-items/github/group-github-number-lookup'
 
 // Setup trust and the folder create pipeline load on submit; a failed load reports like any create error.
 const loadWorkspaceSetupTrust = () =>
@@ -224,7 +225,7 @@ export function useFolderSubmitOrchestration(
           })
         }
       } catch (error) {
-        if (isSubmissionCancelled()) {
+        if (isSubmissionCancelled() || error instanceof GitHubNumberChoiceNeeded) {
           return
         }
         const formattedError = formatWorkspaceCreateError(error)
