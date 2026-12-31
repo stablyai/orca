@@ -205,6 +205,17 @@ export class PtyInputJournals {
       line.journal.resume(line.target.stream, line.target.endpoint)
     }
     this.report()
+    void this.forgetGone().catch(() => {})
+  }
+
+  /** A terminal that ended while nobody listened sends no exit. One question at a time; a lost connection ends the round. */
+  private async forgetGone(): Promise<void> {
+    for (const [id, shell] of this.shells) {
+      const alive: unknown = await ipcRenderer.invoke('pty:hasPty', { id })
+      if (alive === false && this.shells.get(id) === shell) {
+        this.learn(id, undefined)
+      }
+    }
   }
 
   ended(id: string): void {
