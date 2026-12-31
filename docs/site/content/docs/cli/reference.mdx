@@ -137,6 +137,7 @@ Quote a multi-word query or pass `--query "<text>"`. `--scope conversation` and 
 ```bash
 orca worktree list --repo id:<repoId> --json
 orca worktree ps --json
+orca worktree instructions --worktree current --json
 orca worktree current --json
 orca worktree show --worktree active --json
 orca worktree create --repo id:<repoId> --name fix-login --json
@@ -145,6 +146,10 @@ orca worktree set --worktree active --comment "reproduced failure; testing token
 orca worktree set --worktree active --workspace-status in-review --unread --json
 orca worktree rm --worktree "id:<worktreeId>" --json
 ```
+
+`worktree instructions` checks one local Git or folder workspace for text overlap candidates for review. It compares `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `SKILL.md`, `copilot-instructions.md` and `.cursor/rules/**/*.mdc`. It removes ASCII spaces and compares sets of three consecutive Unicode characters. Shorter instructions count as one token. The score is the number of shared trigrams divided by the number of distinct trigrams across both files. Use `--threshold 0.8` to raise the default minimum of 0.62. Byte equality is reported separately. Matching boilerplate can give a high score.
+
+The read-only scan skips links, blank files, `.git` and `node_modules`. It checks up to 20,000 entries, 12 directory levels and 100 instruction files, with a 128 KiB per-file and 1 MiB total budget. Check the skipped counts and truncation flag before interpreting the results. File contents stay on this computer.
 
 When `worktree create` runs from inside an Orca-managed worktree, Orca records the new worktree as a child when it can infer the relationship. Pass `--parent-worktree active` to be explicit, or `--no-parent` when the new work is independent.
 
