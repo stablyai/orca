@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { PRViewedCheckbox } from '@/components/github/PRViewedCheckbox'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import type { DiffSection } from '@/components/editor/diff/sections/diff-section-types'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
 
 /**
  * Renders each section's Viewed checkbox. A landed viewed write folds its file and unviewed reopens it,

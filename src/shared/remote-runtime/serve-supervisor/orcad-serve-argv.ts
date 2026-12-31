@@ -37,6 +37,17 @@ export function serveOptionArgs(args: ServeOrcaAppArgs, prefix: '--' | '--serve-
   ]
 }
 
+/** Replacement args for cutover candidates and later foreground generations without conflicting pairing flags. */
+export function foregroundReplacementServeArgs(args: ServeOrcaAppArgs): ServeOrcaAppArgs {
+  return {
+    ...args,
+    force: false,
+    noPairing: true,
+    mobilePairing: false,
+    grantDesktopControl: false
+  }
+}
+
 /** `bindHost` exists for tests, which must not listen on every interface. */
 export function orcadServeArgs(
   args: ServeOrcaAppArgs,

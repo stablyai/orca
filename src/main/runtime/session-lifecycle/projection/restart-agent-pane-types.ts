@@ -1,3 +1,4 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { PaneRestartWorker } from '../../terminal/lifecycle/pane-restart-worker'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
@@ -5,6 +6,7 @@ import type { AgentProviderSessionMetadata } from '../../../../shared/agent-sess
 import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 export type PaneRestartSession = {
+  onHold?: (reason: TerminalHoldReason) => void
   manualMove?: {
     readonly busy: boolean
     stopBegan: boolean
@@ -22,6 +24,7 @@ export type PaneRestartSession = {
   worker?: PaneRestartWorker
   alreadyAtRest?: boolean
   useSelectedAccount?: true
+  pinDestination?: true
   claudeResumeFolder?: ClaudeResumeFolder
 }
 
@@ -62,6 +65,7 @@ export type AgentPaneRestartResult =
       ok: true
       ptyId: string
       keptOldAccount?: true
+      withoutScreen?: true
       followupAccepted?: Promise<boolean>
       /** The terminal a manual move created. */
       created?: RuntimeTerminalCreate

@@ -41,6 +41,7 @@ export function WorktreeTitleInlineRenameEditor({
   const savingRef = useRef(false)
   const mountedRef = useRef(true)
   const inputElementRef = useRef<HTMLInputElement | null>(null)
+  const openingValueRef = useRef(displayName)
   const [value, setValue] = useState(displayName)
   const [saving, setSaving] = useState(false)
   const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
@@ -91,6 +92,11 @@ export function WorktreeTitleInlineRenameEditor({
   const commitRename = useCallback(
     async (restoreFocus = false) => {
       if (savingRef.current) {
+        return
+      }
+      // The name can change while the field is open; an untouched draft must not save the old one over it.
+      if (value === openingValueRef.current) {
+        cancelRename(restoreFocus)
         return
       }
 

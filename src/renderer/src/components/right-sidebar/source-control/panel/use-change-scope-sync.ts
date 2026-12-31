@@ -1,8 +1,8 @@
 import { useEffect, useReducer, useRef } from 'react'
 import { translate } from '@/i18n/i18n'
 import { readGitCommandFailureMessage } from '../commit/git-command-failure-message'
-import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
-import type { GitBranchChangeEntry } from '../../../../../../shared/git/diff/git-diff-compare-types'
+import type { GitHistoryItem } from '#shared/git/history/git-history-types'
+import type { GitBranchChangeEntry } from '#shared/git/diff/git-diff-compare-types'
 import type { GitHistoryPanelState } from '../sync/use-git-history'
 import {
   ALL_CHANGES_SCOPE,

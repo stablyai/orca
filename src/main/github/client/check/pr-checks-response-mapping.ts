@@ -1,12 +1,14 @@
-import { normalizePRCheckHeadSha } from '../../../../shared/github/checks/pr-check-head'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import {
   mapCheckRunRESTConclusion,
+  mapCheckStatus
+} from '#shared/github/checks/check-run-state-mapping'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import { githubRepositoryWebHost } from '../../repositories/github-repository-host'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
+import {
   mapCommitStatusRESTStatus,
   mapCommitStatusRESTConclusion,
-  mapCheckStatus,
   mapCheckConclusion
 } from '../../api/github-read-response'
 import {
@@ -20,11 +22,8 @@ import { nullableString, nullableNumber, parseActionsRunId } from './check-detai
 import {
   CHECK_OUTCOME_RANK,
   classifyCheckOutcome
-} from '../../../../shared/source-control/checks/provider-check-summary'
-import {
-  checkRunTimes,
-  commitStatusTimes
-} from '../../../../shared/source-control/checks/pr-check-time'
+} from '#shared/source-control/checks/provider-check-summary'
+import { checkRunTimes, commitStatusTimes } from '#shared/source-control/checks/pr-check-time'
 function mapGraphQLCheckRunContext(
   context: Extract<PRCheckContext, { __typename: 'CheckRun' }>
 ): PRCheckDetail | null {

@@ -3,9 +3,9 @@
 import type { BigIntStats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { isLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import {
   antigravityConversationIdFromTranscriptPath,
   compareAntigravityChunkFileNames,

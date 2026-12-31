@@ -1,6 +1,6 @@
 import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
-import type { PluginSyntaxMetadata } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
-import { parsePluginSyntaxPayload } from '../../../../shared/plugins/artifacts/plugin-syntax-artifact'
+import type { PluginSyntaxMetadata } from '#shared/plugins/artifacts/plugin-syntax-artifact'
+import { parsePluginSyntaxPayload } from '#shared/plugins/artifacts/plugin-syntax-artifact'
 import {
   pluginSyntaxRevisionKey,
   recordPluginSyntaxFailure

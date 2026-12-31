@@ -35,7 +35,7 @@ import {
   isDirectOpenCodeGenerationCommand,
   openCodeGenerationLauncherBoundary,
   mergeOpenCodeGenerationArgs
-} from '../../../text-generation/launch/opencode-generation-command'
+} from './opencode-generation-command'
 import { buildAntigravityGenerationInput } from '../../../text-generation/output/antigravity-generation-stream'
 
 // Share pure request/prompt-to-spawn validation and argv planning between local main and SSH JSON-RPC generators.
@@ -74,7 +74,7 @@ export type CommitMessagePlan<Argument = string> = {
   openCodeTask?: { prefixArgs: string[]; runArgs: string[] }
 }
 
-export type CommitMessagePlanResult =
+type CommitMessagePlanResult =
   | { ok: true; plan: CommitMessagePlan; localArgs: GenerationArgument[] }
   | ({ ok: false } & TextGenerationFailureFields)
 

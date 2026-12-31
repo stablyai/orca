@@ -1,5 +1,5 @@
 import { Fragment, type ReactElement, type ReactNode } from 'react'
-import { RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { ListFilter, RefreshCw } from 'lucide-react'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -123,7 +123,7 @@ export function UsageTrackingPaneShell(props: UsageTrackingPaneShellProps): Reac
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon-xs" aria-label={props.optionsLabel}>
-                      <SlidersHorizontal className="size-3.5" />
+                      <ListFilter className="size-3.5" />
                     </Button>
                   </DropdownMenuTrigger>
                 </TooltipTrigger>

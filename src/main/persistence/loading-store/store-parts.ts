@@ -36,8 +36,8 @@ import { OrcadStayedTabImportPersistence } from '../migrating-orcad-catalog/stay
 import { OrcadCommitDurability } from '../migrating-orcad-catalog/catalog-commit/orcad-commit-durability'
 import { OrcadMigrationBlobInstallPersistence } from '../migrating-orcad-catalog/blob-transfer/orcad-migration-blob-install-persistence'
 import { areHostBotsEnabled } from '../../bots/access/bot-team-policy'
-import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
-import { botHome } from '../../../shared/bots/chats/bot-home-of'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { botHome } from '#shared/bots/chats/bot-home-of'
 
 export type StoreParts = ReturnType<typeof createStoreParts>
 

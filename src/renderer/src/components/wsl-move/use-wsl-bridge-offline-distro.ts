@@ -1,5 +1,5 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { wslUncPathSubject, type WslUncPathSubject } from '../../../../shared/file-access/wsl-paths'
+import { wslUncPathSubject, type WslUncPathSubject } from '#shared/file-access/wsl-paths'
 import {
   selectWslBridgeOfflineLocalPath,
   selectWslBridgeOfflineRepoDistro,

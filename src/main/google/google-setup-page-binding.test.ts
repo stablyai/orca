@@ -2,13 +2,13 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { BotHomeOf } from '../../shared/bots/chats/bot-home-of'
+import type { BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import {
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE
-} from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { teammateTabListKey } from '../bots/team-share/teammate-rules'
 import {
   setPageTextWithheld,
@@ -37,7 +37,11 @@ const BOT_A = { id: 'bot-a', folderWorkspaceId: 'folder-a' }
 const BOT_B = { id: 'bot-b', folderWorkspaceId: 'folder-b' }
 const FOLDER_A = folderWorkspaceKey(BOT_A.folderWorkspaceId)
 const FOLDER_B = folderWorkspaceKey(BOT_B.folderWorkspaceId)
-const makeRuntime = () => ({ getRuntimeId: () => 'rt-vps', bots: { list: () => [BOT_A, BOT_B] } })
+const makeRuntime = () =>
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the page check reads the bots and only uses the runtime as a map key.
+  ({ parts: { bots: { records: { list: () => [BOT_A, BOT_B] } } } }) as unknown as Parameters<
+    typeof requireSetupPageInAgentWorkspace
+  >[0]
 const checkPage = (
   rt: ReturnType<typeof makeRuntime>,
   botId: string,

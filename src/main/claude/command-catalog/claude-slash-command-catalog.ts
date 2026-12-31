@@ -123,9 +123,7 @@ function carriesCommandCatalog(message: Record<string, unknown>): boolean {
 }
 
 // Chat also runs terminal-only commands; filtering them makes the menu change after a turn.
-export function readClaudeSlashCommands(
-  message: Record<string, unknown>
-): AgentSessionSlashCommand[] {
+function readClaudeSlashCommands(message: Record<string, unknown>): AgentSessionSlashCommand[] {
   const skills = new Set(names(message.skills))
   return names(message.slash_commands).map((name) => ({
     name,

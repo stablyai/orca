@@ -1,6 +1,6 @@
 import type { OptionalProjectItemField } from './project-view-cache'
-import type { GitHubProjectOwnerType } from '../../../shared/github/projects/project-types'
-import type { GitHubProjectViewError } from '../../../shared/github/projects/project-result-types'
+import type { GitHubProjectOwnerType } from '#shared/github/projects/project-types'
+import type { GitHubProjectViewError } from '#shared/github/projects/project-result-types'
 import { acquire, release } from '../execution/github-operation-slots'
 import { extractExecError } from '../../git/command-runner/process-capture/exec-error'
 import { ghExecFileAsync } from '../../git/command-runner/hosted-cli/gh-exec-file'

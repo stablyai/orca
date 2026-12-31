@@ -1,9 +1,9 @@
-import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   agentSessionExecutionLocationsEqual,
   type AgentSessionExecutionLocation
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
 
 type QuestionAttentionDeps = {
   deliver: (

@@ -12,8 +12,8 @@ import {
   dropBotMemoryFact,
   isEmptyBotMemoryChange,
   tagBotMemoryChanges
-} from '../../../shared/bot-memory-lines'
-import type { BotMemoryAuthor } from '../../../shared/bots/soul-memory/bot-memory-history'
+} from '#shared/bot-memory-lines'
+import type { BotMemoryAuthor } from '#shared/bots/soul-memory/bot-memory-history'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import {
   type BotMemoryHistory,
@@ -176,7 +176,13 @@ export function createBotMemoryRecord(
               : next === current || (await fs.replaceText(path, current, next))
           if (wrote) {
             const fromRecord = text === null ? NO_CHANGE : botMemoryChange(text, recorded)
-            made = changeOfBoth(fromFile, fromRecord)
+            const inFile = new Set(
+              asked.added.filter((line) => line.alreadyInFile).map(botMemoryLineKey)
+            )
+            const added = fromRecord.added.map((line) =>
+              inFile.has(botMemoryLineKey(line)) ? { ...line, alreadyInFile: true } : line
+            )
+            made = changeOfBoth(fromFile, { ...fromRecord, added })
             if (owner && bots.get(botId) === owner) {
               noted(botId, by, made)
               // Both wordings, where the file's and the record's differ (a source tag dropped).
@@ -257,8 +263,8 @@ export function createBotMemoryRecord(
       }))
       return made.removed.length > 0
     },
-    /** Puts back what history row `id` changed, leaving alone any fact a later change touched or
-     *  that is gone; false when nothing was left to undo. */
+    /** Puts back what history row `id` changed, leaving alone any fact a later change touched,
+     *  that is gone, or that the file already had; false when nothing was left to undo. */
     undo: async (botId: string, folder: string, id: string): Promise<boolean> => {
       const made = await change(botId, folder, { kind: 'undo', of: id }, async (file, record) => {
         // Read on the bot's queue, so the changes queued ahead of this Undo count as later.
@@ -277,7 +283,8 @@ export function createBotMemoryRecord(
               [...added, ...removed].map(botMemoryLineKey)
             )
         )
-        const present = new Set([...botMemoryFactKeys(file), ...botMemoryFactKeys(record ?? '')])
+        const inFile = botMemoryFactKeys(file)
+        const present = new Set([...inFile, ...botMemoryFactKeys(record ?? '')])
         const live = row.change.added.filter(
           (line) => present.has(botMemoryLineKey(line) ?? '') && !later.has(botMemoryLineKey(line))
         )
@@ -287,8 +294,15 @@ export function createBotMemoryRecord(
         return {
           added: superseded
             ? []
-            : row.change.removed.filter((line) => !later.has(botMemoryLineKey(line))),
-          removed: live
+            : row.change.removed
+                .filter((line) => !later.has(botMemoryLineKey(line)))
+                // Only a Tidy-up's: undoing the Undo of an edit or a Forget takes the old words out again.
+                .map((line) =>
+                  row.by.kind === 'tidy-up' && inFile.has(botMemoryLineKey(line) ?? '')
+                    ? { ...line, alreadyInFile: true }
+                    : line
+                ),
+          removed: live.filter((line) => !line.alreadyInFile)
         }
       })
       return !isEmptyBotMemoryChange(made)

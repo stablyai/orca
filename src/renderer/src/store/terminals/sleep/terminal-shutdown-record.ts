@@ -1,4 +1,4 @@
-export type CopyOnWriteRecord<T> = {
+type CopyOnWriteRecord<T> = {
   /** The source until the first write, then the one clone every later write reuses. */
   read: () => Record<string, T>
   /** No-op for an absent key, so deleting nothing never clones. */

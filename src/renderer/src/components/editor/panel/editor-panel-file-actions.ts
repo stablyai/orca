@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { editorViewPlacement } from '@/store/slices/editor/tabs/editor-view-placement'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { getEditorPanelRenderModel } from './editor-panel-render-model'
 
@@ -53,6 +53,7 @@ export function editorPanelFileActions(
       },
       {
         sourceFileId: file.id,
+        focusEditor: true,
         ...editorViewPlacement(useAppStore.getState(), file, viewStateId)
       }
     )

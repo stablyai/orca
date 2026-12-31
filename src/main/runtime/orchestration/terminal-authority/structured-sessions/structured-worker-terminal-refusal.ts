@@ -1,10 +1,10 @@
 /** Redirect live structured handles to their equivalent operation rather than falsely reporting terminal_handle_stale.
  * terminal.show must not invent PTY/leaf/runtime ids that make read-only identity look writable. */
 
-import { MAIL_EXAMPLE_NOTE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
+import { MAIL_EXAMPLE_NOTE } from '#shared/orchestration/mailbox/agent-status-rule'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { resolveStructuredWorkerAuthority } from './structured-worker-authority'
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 
 const TERMINAL_HANDLE_STALE = 'terminal_handle_stale'
 const AGENT_SESSION_HAS_NO_TERMINAL = 'terminal_unsupported_for_agent_session'

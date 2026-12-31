@@ -213,6 +213,7 @@ export class ImageAddon implements ITerminalAddon, IImageApi {
         terminal.onWriteParsed(() => { scrollMask.cancel(); hide(); }),
         terminal.onScroll(() => scrollMask.set(hide)),
         terminal.onResize(hide),
+        terminal.buffer.onBufferChange(() => kittyStorage.releaseBitmaps()),
         terminal._core._inputHandler._parser.registerApcHandler({ final: 'G' }, kittyHandler)
       );
       hide();

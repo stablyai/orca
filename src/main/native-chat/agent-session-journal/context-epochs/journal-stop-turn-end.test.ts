@@ -5,8 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalTurnItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { connectorReplyTurnOutcome } from '../../../../shared/agent-session/journal/journal-connector-reply-turn'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { connectorReplyTurnOutcome } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import { claudeTurnEndForResult } from '../../../claude/structured/turns/claude-turn-lifecycle-item'
 import {
   codexTurnLifecycleState,

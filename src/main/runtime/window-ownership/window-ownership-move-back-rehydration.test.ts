@@ -5,8 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ipcMain, type BrowserWindow } from 'electron'
 
 const ipcHandlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       ipcHandlers.set(channel, handler)
@@ -16,25 +15,23 @@ vi.mock('electron', async (original) => ({
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import {
-  MAIN_WINDOW_KEY,
-  workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
-import type { BrowserWorkspace } from '../../../shared/browser/workspaces/browser-workspace-types'
-import type { Tab, TabGroup } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '#shared/window-ownership/window-claims'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedBrowserPage,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { wt } from '../../../shared/window-ownership/window-ownership.test-fixture'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { wt } from '#shared/window-ownership/window-ownership.test-fixture'
 import { createRendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import { registerSessionHandlers } from '../../ipc/session'
 import { setActiveSink } from '../../observability/tracer'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
+import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import {
   hasFullTrustWindow,
   registerAppWindow,
@@ -318,12 +315,17 @@ describe('runtime partition ownership move-back rehydration barrier (item 769)',
 
     const mainEvent = registerWindow('main', MAIN_WINDOW_KEY, 501)
     const runtime = {
-      windowOwnership: ownership,
-      resolveWorkspaceIdentity: (key: string) =>
-        key === SHARED_BOT_FOLDER
-          ? workspaceIdentityOf(SHARED_BOT_HOST, key)
-          : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key),
-      closeTerminalSurfaceFromRenderer: vi.fn(async () => {})
+      parts: {
+        window: { windowOwnership: ownership },
+        catalog: {
+          resolveWorkspaceIdentity: (key: string) =>
+            key === SHARED_BOT_FOLDER
+              ? workspaceIdentityOf(SHARED_BOT_HOST, key)
+              : workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, key)
+        },
+        layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+        tabClose: { closeTerminalSurfaceFromRenderer: async () => {} }
+      }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the OrcaRuntimeService fields read by registerSessionHandlers.
     registerSessionHandlers(

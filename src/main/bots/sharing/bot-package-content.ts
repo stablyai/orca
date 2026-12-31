@@ -2,7 +2,7 @@
 // allowlist, then read by every review page, the safety check, the archive and the recipient's writer.
 // Nothing reads the raw files again.
 import { parseDocument, stringify } from 'yaml'
-import { isBotAvatarImage } from '../../../shared/bot-avatar'
+import { isBotAvatarImage } from '#shared/bot-avatar'
 import {
   BOT_PACKAGE_AVATAR_PATH,
   BOT_PACKAGE_SOUL_PATH,
@@ -10,13 +10,13 @@ import {
   botPackagePartOf,
   type BotPackageV1,
   type BotShareFlag
-} from '../../../shared/bots/sharing/bot-package'
-import { scanBotText, withoutUnsafeText } from '../../../shared/bots/sharing/bot-text-scan'
-import { compareCodeUnits } from './bot-package-transport'
+} from '#shared/bots/sharing/bot-package'
+import { scanBotText, withoutUnsafeText } from '#shared/bots/sharing/bot-text-scan'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 import { stripPngMetadata } from './png-metadata-strip'
 
 /** A file as written, by its package path; documents only, so always text. */
-export type BotPackageFile = Readonly<{ path: string; text: string }>
+type BotPackageFile = Readonly<{ path: string; text: string }>
 
 export type BotPackageContent = Readonly<{
   bot: BotPackageV1
@@ -40,7 +40,7 @@ const SKILL_DOCUMENT = /\.(?:md|markdown|txt)$/i
 const AUTO_LOADED = new Set(['claude.md', 'agents.md', 'gemini.md'])
 
 /** Whether a file of a shared skill (its path inside the skill folder) can be kept. */
-export function isSkillDocument(path: string): boolean {
+function isSkillDocument(path: string): boolean {
   const segments = path.split('/')
   const file = segments.at(-1)?.toLowerCase() ?? ''
   return (
@@ -75,7 +75,7 @@ function documentText(bytes: Uint8Array): string | null {
  * (duplicates, aliases, merge keys, tags, errors) whose name is the folder's and whose description is
  * a string: the skill can't be read safely, so it isn't kept.
  */
-export function skillMdFor(text: string, name: string): { text: string; dropped: string[] } | null {
+function skillMdFor(text: string, name: string): { text: string; dropped: string[] } | null {
   const lines = text.split('\n')
   const end =
     lines[0]?.trimEnd() === '---'
@@ -121,7 +121,10 @@ export function skillMdFor(text: string, name: string): { text: string; dropped:
 
 /** A tool address that carries a credential (`?token=`, `?key=`…) is never kept. */
 function toolUrlCarriesSecret(url: string): boolean {
-  return scanBotText(url).some((flag) => flag.kind === 'secret')
+  const { pathname, search } = new URL(url)
+  return [url, `https://tool${pathname}${search}`].some((address) =>
+    scanBotText(address).some((flag) => flag.kind === 'secret')
+  )
 }
 
 /** bot.json's strings, each with its dotted path. */

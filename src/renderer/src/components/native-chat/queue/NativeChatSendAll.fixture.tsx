@@ -3,7 +3,7 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
 import { NativeChatComposer } from '../composer/NativeChatComposer'
 import { NativeChatDock } from '../pane/dock/NativeChatDock'
-import type { QueueBatchControl } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import type { QueueBatchControl } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import type { StructuredAgentSessionQueuedMessagesController } from './use-structured-agent-session-queued-messages'
 import { NativeChatQueuedMessageList } from './NativeChatQueuedMessageList'
 

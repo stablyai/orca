@@ -98,6 +98,27 @@ export function resolveKeybindingOverrides(
   }
 }
 
+/** Settings keeps a switched-off action's saved chord, but no default gives that chord up for it. */
+export function resolveStoredKeybindingOverrides(
+  platform: NodeJS.Platform,
+  saved: KeybindingOverrides,
+  defaultOverrides: KeybindingOverrides,
+  ignoredActionIds: readonly KeybindingActionId[],
+  unavailableActionIds: readonly KeybindingActionId[] = []
+): KeybindingOverrides {
+  const resolved = resolveKeybindingOverrides(platform, saved, defaultOverrides, [
+    ...ignoredActionIds,
+    ...unavailableActionIds
+  ])
+  for (const actionId of unavailableActionIds) {
+    const bindings = saved[actionId]
+    if (bindings) {
+      resolved[actionId] = bindings
+    }
+  }
+  return resolved
+}
+
 function usesChord(
   actionId: KeybindingActionId,
   binding: string,
@@ -138,12 +159,13 @@ export function settleKeybindingConflicts(
   return { ignored, yielded }
 }
 
-/** A chord that defaults already gave up to this action must not make its other edits fail. */
+/** A chord this action holds because defaults or switched-off actions gave it up must not make its other edits fail. */
 export function keybindingConflictBlocksSave(
   { binding: chord, actionIds }: KeybindingConflict,
   actionId: KeybindingActionId,
   platform: NodeJS.Platform,
-  currentOverrides: KeybindingOverrides
+  currentOverrides: KeybindingOverrides,
+  unavailableActionIds: readonly KeybindingActionId[] = []
 ): boolean {
   const holdsChord = (id: KeybindingActionId): boolean =>
     getEffectiveKeybindingsForAction(id, platform, currentOverrides).some((binding) =>
@@ -152,7 +174,10 @@ export function keybindingConflictBlocksSave(
   return (
     actionIds.includes(actionId) &&
     !actionIds.every((id) =>
-      id === actionId ? holdsChord(id) : Object.hasOwn(currentOverrides, id) && !holdsChord(id)
+      id === actionId
+        ? holdsChord(id)
+        : unavailableActionIds.includes(id) ||
+          (Object.hasOwn(currentOverrides, id) && !holdsChord(id))
     )
   )
 }

@@ -1,8 +1,9 @@
 import { Plus } from 'lucide-react-native'
-import { useEffect, useState } from 'react'
-import { Pressable, View } from 'react-native'
+import { useEffect } from 'react'
+import { Pressable, StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { pressFeedbackStyle } from '../../components/controls/press-feedback'
+import { glassSurface } from '../../components/glass/glass-surface'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -25,7 +26,6 @@ export function MobileHomeFab(props: {
   const colors = useMobileColors()
   const reducedMotion = useReduceMotion()
   const shown = useSharedValue(props.visible ? 1 : 0)
-  const [pressed, setPressed] = useState(false)
 
   // Stays mounted while hidden, so a quick flip back to the tab reverses the fade mid-way.
   useEffect(() => {
@@ -47,36 +47,36 @@ export function MobileHomeFab(props: {
     <View
       style={[styles.anchor, { bottom: props.bottom }]}
       pointerEvents={props.visible ? 'box-none' : 'none'}
+      aria-hidden={!props.visible}
     >
       <Animated.View style={style}>
         <Pressable
           accessibilityRole="button"
-          accessibilityElementsHidden={!props.visible}
-          importantForAccessibility={props.visible ? 'auto' : 'no-hide-descendants'}
           accessibilityLabel={props.accessibilityLabel}
-          onPressIn={() => setPressed(true)}
-          onPressOut={() => setPressed(false)}
+          tabIndex={props.visible ? 0 : -1}
           onPress={props.onPress}
           hitSlop={6}
         >
-          <Animated.View
-            style={[
-              styles.button,
-              pressFeedbackStyle('surface', pressed, {
-                fill: colors.translucentFill,
-                reduceMotion: reducedMotion
-              })
-            ]}
-          >
-            <Plus size={26} strokeWidth={2.4} color={colors.onCreateActionFill} />
-          </Animated.View>
+          {({ pressed }) => (
+            <Animated.View
+              style={[
+                styles.button,
+                pressFeedbackStyle('glass', pressed, {
+                  fill: colors.translucentFill,
+                  reduceMotion: reducedMotion
+                })
+              ]}
+            >
+              <Plus size={26} strokeWidth={2} color={colors.textPrimary} />
+            </Animated.View>
+          )}
         </Pressable>
       </Animated.View>
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
+const stylesSheet = themedStyleSheet((colors, scheme) => ({
   anchor: {
     position: 'absolute',
     right: 18
@@ -88,6 +88,10 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center',
     // The page's + and every list's floating create share this fill.
-    backgroundColor: colors.createActionFill
+    ...glassSurface('control', scheme, {
+      backgroundColor: colors.sheetGroup,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: colors.composerBorder
+    })
   }
 }))

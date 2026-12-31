@@ -17,7 +17,7 @@ import type { XtermConptyOptions } from '#shared/terminal/pty/native-process/xte
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 
-export type HeadlessTerminalModelsHost = {
+type HeadlessTerminalModelsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
   getController(): RuntimePtyController | null

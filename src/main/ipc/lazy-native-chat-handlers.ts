@@ -1,5 +1,5 @@
 import type * as NativeChatIpc from './native-chat'
-import { BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS } from '../../shared/backend/backend-native-chat-ipc-channels'
+import { BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-native-chat-ipc-channels'
 import type { AgentHookIpcRegistrar } from './agent-hooks/agent-hooks'
 import { registerLazyIpcGroup } from './lazy-ipc-group'
 
@@ -53,7 +53,9 @@ export function registerLazyNativeChatHandlers(
     const subscriptionId = args.subscriptionId
     void loadedModule
       .then((mod) => {
-        mod.teardownSubscription(senderId, subscriptionId)
+        if (!disposed && !event.sender.isDestroyed()) {
+          mod.teardownSubscription(senderId, subscriptionId)
+        }
       })
       .catch(() => undefined)
   }

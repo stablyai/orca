@@ -1,26 +1,26 @@
 /** Damp rendered park oscillation by retaining panes: bursts threaten React #185, sustained flips repeatedly remount/replay. This bounds churn without fixing its unknown driver; apply pins to all rendered tabs, including non-cold-park drivers. Retention force-park bypasses sustained pins, never burst protection. */
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
-import { REACT_NESTED_UPDATE_LIMIT } from '../../../../../../shared/crash-reporting/react-update-depth-attribution'
+import { REACT_NESTED_UPDATE_LIMIT } from '#shared/crash-reporting/react-update-depth-attribution'
 
 export const TERMINAL_TAB_PARK_FLIP_WINDOW_MS = 60_000
 /** Flips per window that no sane park policy should reach. */
 export const TERMINAL_TAB_PARK_FLIP_NOTICE_LIMIT = 12
 /** Consecutive sustained notices double pin duration up to the ceiling; burst pins stay one window. Reset only after a full quiet window past the pin deadline. */
-export const TERMINAL_TAB_PARK_FLIP_SUSTAINED_PIN_MAX_MS = 8 * TERMINAL_TAB_PARK_FLIP_WINDOW_MS
+const TERMINAL_TAB_PARK_FLIP_SUSTAINED_PIN_MAX_MS = 8 * TERMINAL_TAB_PARK_FLIP_WINDOW_MS
 
 /** Measured upper bound after the passive-effect pin engages. */
 const PARK_PIN_SETTLE_COMMITS = 6
 /** Worst-case commits from pane, watcher, and store work per verdict flip. */
-export const TERMINAL_TAB_PARK_FLIP_COMMIT_COST = 12
+const TERMINAL_TAB_PARK_FLIP_COMMIT_COST = 12
 /** Pin threshold derived from React's remaining commit budget. */
-export const TERMINAL_TAB_PARK_FLIP_BURST_LIMIT = Math.max(
+const TERMINAL_TAB_PARK_FLIP_BURST_LIMIT = Math.max(
   2,
   Math.floor(
     (REACT_NESTED_UPDATE_LIMIT - PARK_PIN_SETTLE_COMMITS) / TERMINAL_TAB_PARK_FLIP_COMMIT_COST
   )
 )
 /** Honest cold parking cannot round-trip inside this horizon. */
-export const TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS = 1_000
+const TERMINAL_TAB_PARK_FLIP_BURST_WINDOW_MS = 1_000
 
 export type ParkVerdictFlipRecord = {
   parked: boolean
@@ -215,7 +215,7 @@ export function recordParkVerdictFlips(args: {
   }
 }
 
-export type ParkVerdictPinSelection = {
+type ParkVerdictPinSelection = {
   pinnedTabIds: Set<string>
   /** Earliest live pin deadline, so a caller can wake exactly when damping lapses. */
   earliestPinExpiryMs: number | null

@@ -24,7 +24,7 @@ export function discoverWaitingPanes(
     return start?.status === 'failed' && isResumeAccountFailure(start.reason)
   }
   const inspect = async (paneKey: string, starting?: boolean) => {
-    const saved = savedResumeRecord(runtime.requireStore(), paneKey)
+    const saved = savedResumeRecord(runtime.parts.host.requireStore(), paneKey)
     const pane = parsePaneKey(paneKey)
     if (!waits(paneKey) || !pane || !saved || saved.connectionId) {
       return

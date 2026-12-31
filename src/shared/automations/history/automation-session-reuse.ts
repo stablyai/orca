@@ -13,7 +13,7 @@ import { parseExecutionHostId } from '../../execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '../../file-access/cross-platform-path'
 import { windowsDriveSeparatorKey } from '../../terminal/pty/lifecycle/pty-session-id-format'
 
-export type AutomationSessionTarget = Pick<WorkspaceRunContext, 'hostId' | 'repoId' | 'path'> & {
+type AutomationSessionTarget = Pick<WorkspaceRunContext, 'hostId' | 'repoId' | 'path'> & {
   runtimeEnvironmentId?: string | null
 }
 

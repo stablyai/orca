@@ -9,13 +9,13 @@ import {
   editorModelSiblingTabs,
   editorTabModelUri,
   isCodeViewTab
-} from '../../save/queue/editor-code-view-tab'
+} from '@/lib/editor/monaco/editor-code-view-tab'
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '@/lib/editor/autosave/editor-autosave'
 import type { FileContent } from '../../loading/editor-panel-content-types'
-import { getModelText, replaceModelText } from './monaco-model-file-text'
+import { getModelText, replaceModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
 export function applyEditorBufferText(

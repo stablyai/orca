@@ -2,23 +2,23 @@
 // the workspaces whose view or content facts differ from main's loaded partition, reusing the
 // Loader's output instead of re-deriving stored views.
 
-import { structuralValuesEqual } from '../../shared/collections/structural-value-equality'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   presentViewRecordMaps,
   type WindowViewRecord
-} from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-layout/persistence/window-view-record'
 import type {
   WorkspaceLayout,
   WorkspaceLayoutModel
-} from '../../shared/workspace-layout/workspace-layout-model'
-import { workspaceMembership } from '../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { LoadedWorkspaceLayoutRead } from '../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { MAX_SLICED_WORKSPACES } from '../../shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
-import { collectLayoutLeafIdsInOrder } from '../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/workspace-layout-model'
+import { workspaceMembership } from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { MAX_SLICED_WORKSPACES } from '#shared/workspace-layout/persistence/workspace-layout-session-refs-cache'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 
 const ownEntry = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
   record && Object.hasOwn(record, key) ? record[key] : undefined

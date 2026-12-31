@@ -133,8 +133,9 @@ export function Presence({
   useEffect(() => {
     // Fade only when the target changes: a mount runs no frames, and a quick hide-and-show still
     // replaces the fade-out (whose callback then reports unfinished) instead of skipping it.
+    // Hiding the screen cancels a running fade, so a value short of its target fades on from there.
     const target = shown ? 1 : 0
-    if (target === fadeTarget.current) {
+    if (target === fadeTarget.current && opacity.value === target) {
       return
     }
     fadeTarget.current = target
@@ -146,7 +147,12 @@ export function Presence({
   }, [opacity, shown])
   // The page bundle has no worklet plugin, so web mappers read only the dependency list.
   const fadeStyle = useAnimatedStyle(() => ({ opacity: opacity.value }), [opacity])
-  const content = <Animated.View style={fadeStyle}>{shown ? children : last}</Animated.View>
+  const content = (
+    // On its way out it takes no taps, so nothing on it runs twice.
+    <Animated.View style={fadeStyle} pointerEvents={shown ? undefined : 'none'}>
+      {shown ? children : last}
+    </Animated.View>
+  )
   if (animateHeight) {
     return <AutoHeight open={shown}>{content}</AutoHeight>
   }
