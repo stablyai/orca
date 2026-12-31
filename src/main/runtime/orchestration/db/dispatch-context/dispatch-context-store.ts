@@ -24,6 +24,7 @@ import {
   dispatchLinkRows,
   type DispatchCreatorLink
 } from './dispatch-links-by-id'
+import { WORKER_DISPATCH_WORKTREE_EXPR } from '../worker-dispatch/worker-created-worktrees'
 import { retireRemotePlacement } from '../remote-owned/remote-placement-hold'
 import { DISPATCH_CONTEXT_COLUMN_LIST } from '../row-column-lists'
 import {
@@ -271,7 +272,7 @@ export class DispatchStore extends OrchestrationStore {
       this.db
         .prepare(
           `SELECT 1 FROM dispatch_contexts dc JOIN worker_dispatches wd ON wd.dispatch_id = dc.id
-            WHERE dc.status IN ('pending', 'dispatched') AND wd.worktree_id = ?
+            WHERE dc.status IN ('pending', 'dispatched') AND (${WORKER_DISPATCH_WORKTREE_EXPR}) = ?
               AND (dc.creator_orca_session_id IS NULL
                 OR dc.creator_orca_session_id NOT IN (SELECT value FROM json_each(?)))
             LIMIT 1`

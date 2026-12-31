@@ -267,12 +267,13 @@ describe('bot deletion & group cleanup invariants', () => {
       [join(root, 'taken'), 'bot-2'],
       [join(root, 'project', 'tool'), 'bot-1'],
       [join(root, 'worktree', 'tree'), 'bot-1'],
+      [join(root, 'by-hand', 'tree'), 'bot-1'],
       [elsewhere, 'bot-1']
     ]) {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, 'bot.json'), JSON.stringify({ id }))
     }
-    for (const dir of ['project', 'worktree']) {
+    for (const dir of ['project', 'worktree', 'by-hand']) {
       writeFileSync(join(root, dir, 'bot.json'), JSON.stringify({ id: 'bot-1' }))
     }
     mkdirSync(join(root, 'unnamed'))
@@ -282,6 +283,12 @@ describe('bot deletion & group cleanup invariants', () => {
     const runtime = stub<OrcaRuntimeService>({
       parts: {
         window: { headlessServer: true },
+        // A worktree Git made without Orca is only in this listing.
+        catalog: {
+          resolvedWorktrees: {
+            peek: () => ({ worktrees: [{ path: join(root, 'by-hand', 'tree') }] })
+          }
+        },
         host: {
           requireStore: () => ({
             getRepos: () => [{ path: join(userData, 'alias') }],
@@ -298,6 +305,7 @@ describe('bot deletion & group cleanup invariants', () => {
     expect(await planned('mine')).toBe('no-trash')
     expect(await planned('project')).toBe('in-use')
     expect(await planned('worktree')).toBe('in-use')
+    expect(await planned('by-hand')).toBe('in-use')
     for (const folder of ['taken', 'unnamed', 'linked', '../elsewhere', '.']) {
       expect(await planned(folder), folder).toBe('not-its-own')
     }

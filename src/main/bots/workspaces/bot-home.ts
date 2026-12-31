@@ -7,7 +7,10 @@ import { BOT_MEMORY_SEED_INTRO } from '../../../shared/bot-memory-lines'
 import type { Bot } from '../../../shared/bot-types'
 import { type BotRosterEntry, botRosterFields, soulSpecialty } from '../../../shared/bot-roster'
 import { starterSoul } from '../../../shared/bot-soul'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import {
+  isPathInsideOrEqual,
+  normalizeRuntimePathForComparison
+} from '../../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../../shared/project/groups/project-group-types'
@@ -20,6 +23,13 @@ import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import { profileStateRoot, type ProfileStatePaths } from '../core/profile-state-root'
 
 type BotFileStamp = { size: number; mtimeMs: number; ctimeMs?: number; ino?: number }
+
+/** A bot being deleted takes nothing new in its folder: no project, no workspace. */
+export function assertNotInLeavingBotHome(bots: readonly Bot[] | undefined, path: string): void {
+  if (bots?.some((bot) => bot.deleting && isPathInsideOrEqual(botHomeFolder(bot), path))) {
+    throw new Error('bot_not_found')
+  }
+}
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {

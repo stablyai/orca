@@ -3,6 +3,7 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
@@ -50,6 +51,7 @@ type ChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
 
 // A send that reopens the chat between its stop and the commit is stopped again, this many times.
 const STOP_ATTEMPTS = 3
+const START_END_MS = 5_000
 
 /** The chat a session belongs to: every record its /clear lineage shares, keyed by its first. */
 function chatLineage(
@@ -177,6 +179,7 @@ async function stopChat(
     const { sessionId } = record
     if (
       host.hasSession(sessionId) ||
+      host.reads.agentStarting(sessionId) ||
       host.tabs.isSessionTabVisible(sessionId) ||
       runtime.parts.chats.chatTabPeople(sessionId).length > 1
     ) {
@@ -192,8 +195,9 @@ async function stopChat(
         chatGone: true,
         skipBotHandover: true
       })
-      // A chat still starting stops once its start has ended.
-      if (!closed.stopped && !(await closed.whenStartEnds)) {
+      // A chat still starting stops once its start has ended, which a stuck agent may never do.
+      const { whenStartEnds = Promise.resolve(false) } = closed
+      if (!closed.stopped && !(await withTimeout(whenStartEnds, START_END_MS, false))) {
         console.warn('[chat-delete] could not stop the chat', closed.reason)
         return false
       }
@@ -351,6 +355,13 @@ export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
   return [...new Set(providers)]
     .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
     .sort()
+}
+
+/** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
+export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> {
+  const ids = chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId))
+  const ended = Promise.all(ids.map(host.reads.startAttemptsEnded))
+  return withTimeout(ended.then(Boolean), START_END_MS, false)
 }
 
 /** Deletes a deleted bot's chats: nothing is handed on. */

@@ -16,6 +16,7 @@ import { normalizeStoredTaskSourceContext } from '../../../shared/work-items/tas
 import { normalizeWorkspaceLinkedItem } from '../../../shared/workspace-attachments/workspace-linked-item'
 import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { assertNotInLeavingBotHome } from '../../bots/workspaces/bot-home'
 import { retireAtRestCommandContext } from '../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { removeWorkspaceSessionOwnerEverywhere } from './session-owner-removal'
 import { keepsWslMovedFolderSessions } from '../moving-wsl-projects/desktop-state/wsl-moved-chat-record-lookup'
@@ -83,6 +84,7 @@ export class FolderWorkspacePersistenceOperations {
     if (!group || !folderPath) {
       throw new Error('Folder-backed project group not found.')
     }
+    assertNotInLeavingBotHome(this.state.bots, folderPath)
     const now = Date.now()
     const linkedTask = normalizeWorkspaceLinkedItem(input.linkedTask)
     const sourceContext = normalizeStoredTaskSourceContext(input.linkedTaskSourceContext)

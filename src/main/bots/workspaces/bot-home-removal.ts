@@ -41,7 +41,7 @@ export async function planBotFolder(
 const trashOf = (runtime: OrcaRuntimeService) =>
   runtime.parts.window.headlessServer ? null : hostTrash()
 
-const isGone = (path: string): Promise<boolean> =>
+export const isGone = (path: string): Promise<boolean> =>
   lstat(path).then(() => false, isDefinitiveAbsence)
 
 /** A real folder directly in the bots folder whose bot.json names this bot. */
@@ -84,7 +84,8 @@ async function holdsWorkspace(
       ),
     ...Object.keys(store.getAllWorktreeMetaForHost(LOCAL_EXECUTION_HOST_ID)).flatMap(
       (id) => splitWorktreeId(id)?.worktreePath ?? []
-    )
+    ),
+    ...(runtime.parts.catalog.resolvedWorktrees.peek()?.worktrees ?? []).map(({ path }) => path)
     // Resolving a WSL path can wake its distro.
   ].filter((path) => !wslDistroForPath(path))
   const real = await mapWithConcurrency(paths, 16, (path) => realpath(path).catch(() => path))
