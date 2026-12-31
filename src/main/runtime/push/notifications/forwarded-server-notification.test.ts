@@ -564,4 +564,133 @@ describe('forwarded-server-notification', () => {
     expect(emitted[0]).toBe('notification:["runtime:env-3","burst-1"]')
     expect(emitted[259]).toBe('notification:["runtime:env-3","burst-260"]')
   })
+
+  it('keeps dismissal context, protects reused IDs from older dismissals, and dedupes >1024 gap events across interrupted catch-up', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-fwd-gap-order-'))
+    cleanups.push(() => removeTreeSync(dir))
+    const controller = new RuntimeMobileNotificationController()
+    controller.configureDismissalStore(dir)
+    cleanups.push(() => controller.closeDismissals())
+
+    const emitted: string[] = []
+    controller.onDispatched((event) => {
+      if (event.notificationId) {
+        emitted.push(`${event.type}:${event.notificationId}`)
+      }
+    })
+
+    // 1) Interrupted catch-up preserves live dismissal A/3 so reconnecting does not replay A/2.
+    const session = new RemoteNotificationStreamSession('env-gap', controller, () => NOW)
+    const seed = session.onReady('epoch-1')
+    session.completeMissedRead(seed.generation, [], 'epoch-1')
+    session.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-1',
+        notificationSeq: 1,
+        notificationId: 'baseline'
+      })
+    )
+    emitted.length = 0
+    session.onDisconnected()
+    session.onReady('epoch-1')
+    session.onLiveEvent(createDismissWire('alert-a', 3, 'epoch-1'))
+    session.onDisconnected()
+    const secondCatchup = session.onReady('epoch-1')
+    session.completeMissedRead(
+      secondCatchup.generation,
+      [
+        createNotificationWire({
+          notificationEpoch: 'epoch-1',
+          notificationSeq: 2,
+          notificationId: 'alert-a'
+        }),
+        createDismissWire('alert-a', 3, 'epoch-1')
+      ],
+      'epoch-1'
+    )
+    expect(emitted).toEqual([])
+
+    // 2) Historical dismissal at seq 2 must not retire a newer live alert reusing ID 'reused' at seq 3 (seed & catchup).
+    emitted.length = 0
+    const reusedSeedSession = new RemoteNotificationStreamSession(
+      'env-reused',
+      controller,
+      () => NOW
+    )
+    const reusedSeed = reusedSeedSession.onReady('epoch-r')
+    reusedSeedSession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-r',
+        notificationSeq: 3,
+        notificationId: 'reused'
+      })
+    )
+    reusedSeedSession.completeMissedRead(
+      reusedSeed.generation,
+      [createDismissWire('reused', 2, 'epoch-r')],
+      'epoch-r'
+    )
+    expect(emitted).toEqual(['notification:["runtime:env-reused","reused"]'])
+
+    emitted.length = 0
+    reusedSeedSession.onDisconnected()
+    const reusedCatchup = reusedSeedSession.onReady('epoch-r')
+    reusedSeedSession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-r',
+        notificationSeq: 5,
+        notificationId: 'reused-2'
+      })
+    )
+    reusedSeedSession.completeMissedRead(
+      reusedCatchup.generation,
+      [createDismissWire('reused-2', 4, 'epoch-r')],
+      'epoch-r'
+    )
+    expect(emitted).toEqual(['notification:["runtime:env-reused","reused-2"]'])
+
+    // 3) >1,024 live alerts during an interrupted catch-up are still deduped on the next catch-up.
+    emitted.length = 0
+    const largeGapSession = new RemoteNotificationStreamSession('env-big', controller, () => NOW)
+    const bigSeed = largeGapSession.onReady('epoch-big')
+    largeGapSession.completeMissedRead(bigSeed.generation, [], 'epoch-big')
+    largeGapSession.onLiveEvent(
+      createNotificationWire({
+        notificationEpoch: 'epoch-big',
+        notificationSeq: 1,
+        notificationId: 'big-start'
+      })
+    )
+    largeGapSession.onDisconnected()
+    largeGapSession.onReady('epoch-big')
+    for (let seq = 10; seq <= 1100; seq += 1) {
+      largeGapSession.onLiveEvent(
+        createNotificationWire({
+          notificationEpoch: 'epoch-big',
+          notificationSeq: seq,
+          notificationId: `big-${seq}`
+        })
+      )
+    }
+    emitted.length = 0
+    largeGapSession.onDisconnected()
+    const resumedBigCatchup = largeGapSession.onReady('epoch-big')
+    largeGapSession.completeMissedRead(
+      resumedBigCatchup.generation,
+      [
+        createNotificationWire({
+          notificationEpoch: 'epoch-big',
+          notificationSeq: 1099,
+          notificationId: 'big-1099'
+        }),
+        createNotificationWire({
+          notificationEpoch: 'epoch-big',
+          notificationSeq: 1100,
+          notificationId: 'big-1100'
+        })
+      ],
+      'epoch-big'
+    )
+    expect(emitted).toEqual([])
+  })
 })

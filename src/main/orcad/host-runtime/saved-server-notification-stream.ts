@@ -67,6 +67,7 @@ export class SavedServerNotificationStream {
   private missedReadRetryTimer: ReturnType<typeof setTimeout> | undefined
   private missedReadRetryDelayMs = 0
   private missedReadUnsupported = false
+  private activeMissedReadGeneration = 0
   private connecting = false
   private unsupported = false
   private stopped = false
@@ -95,7 +96,7 @@ export class SavedServerNotificationStream {
     this.stopped = true
     clearTimeout(this.retryTimer)
     this.retryTimer = undefined
-    this.clearMissedReadRetry()
+    this.invalidateMissedRead()
     this.abortController.abort()
     this.subscription?.close()
     this.subscription = null
@@ -106,6 +107,11 @@ export class SavedServerNotificationStream {
     clearTimeout(this.missedReadRetryTimer)
     this.missedReadRetryTimer = undefined
     this.missedReadRetryDelayMs = 0
+  }
+
+  private invalidateMissedRead(): void {
+    this.activeMissedReadGeneration = 0
+    this.clearMissedReadRetry()
   }
 
   private scheduleMissedReadRetry(action: RemoteNotificationMissedReadAction): void {
@@ -166,7 +172,7 @@ export class SavedServerNotificationStream {
       return
     }
     this.unsupported = true
-    this.clearMissedReadRetry()
+    this.invalidateMissedRead()
     const active = this.subscription
     this.subscription = null
     active?.close()
@@ -201,7 +207,7 @@ export class SavedServerNotificationStream {
           return
         }
         closed = true
-        this.clearMissedReadRetry()
+        this.invalidateMissedRead()
         if (byFrame) {
           endedByFrame = true
           const active = this.subscription
@@ -288,11 +294,13 @@ export class SavedServerNotificationStream {
     }
     if (result.type === 'ready') {
       this.retryDelayMs = 0
-      this.clearMissedReadRetry()
+      this.invalidateMissedRead()
       const epoch =
         typeof result.epoch === 'string' && result.epoch.length > 0 ? result.epoch : undefined
       const action = this.session.onReady(epoch)
+      this.activeMissedReadGeneration = action.generation
       if (this.missedReadUnsupported) {
+        this.activeMissedReadGeneration = 0
         this.session.failMissedRead(action.generation, { retryable: false })
         return
       }
@@ -330,12 +338,13 @@ export class SavedServerNotificationStream {
           preparation: BACKGROUND_PREPARATION
         }
       )
-      if (this.stopped) {
+      if (this.stopped || action.generation !== this.activeMissedReadGeneration) {
         return
       }
       if (!response.ok) {
         if (isRefusedByHost(response.error)) {
           this.missedReadUnsupported = true
+          this.invalidateMissedRead()
           this.session.failMissedRead(action.generation, { retryable: false })
           return
         }
@@ -350,15 +359,16 @@ export class SavedServerNotificationStream {
         }
         return
       }
-      this.clearMissedReadRetry()
+      this.invalidateMissedRead()
       const { events, epoch } = parseMissedNotificationsReply(response.result)
       this.session.completeMissedRead(action.generation, events, epoch)
     } catch (error) {
-      if (this.stopped) {
+      if (this.stopped || action.generation !== this.activeMissedReadGeneration) {
         return
       }
       if (isRefusedByHost(error)) {
         this.missedReadUnsupported = true
+        this.invalidateMissedRead()
         this.session.failMissedRead(action.generation, { retryable: false })
         return
       }

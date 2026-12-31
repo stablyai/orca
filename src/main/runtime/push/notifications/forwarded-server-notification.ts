@@ -19,11 +19,74 @@ export {
   type RemoteNotificationWireEvent
 }
 
-const MAX_UNRESOLVED_GAP_DEDUP_KEYS = 1024
+type SeqRange = { start: number; end: number }
+type LiveWatermark = { epoch: string | undefined; seq: number | undefined }
+
+function isEventSupersededByLive(
+  event: RemoteNotificationWireEvent,
+  supersededById: ReadonlyMap<string, LiveWatermark>
+): boolean {
+  if (event.notificationId === undefined) {
+    return false
+  }
+  const live = supersededById.get(event.notificationId)
+  if (!live) {
+    return false
+  }
+  if (event.notificationSeq === undefined || live.seq === undefined) {
+    return true
+  }
+  if (event.notificationEpoch && live.epoch && event.notificationEpoch !== live.epoch) {
+    return true
+  }
+  return event.notificationSeq < live.seq
+}
 
 export type RemoteNotificationMissedReadAction =
   | { mode: 'seed'; epoch: string | undefined; generation: number }
   | { mode: 'catchup'; lastSeenSeq: number; epoch: string | undefined; generation: number }
+
+function addSeqToRanges(rangesByEpoch: Map<string, SeqRange[]>, epoch: string, seq: number): void {
+  const ranges = rangesByEpoch.get(epoch)
+  if (!ranges) {
+    rangesByEpoch.set(epoch, [{ start: seq, end: seq }])
+    return
+  }
+  ranges.push({ start: seq, end: seq })
+  ranges.sort((a, b) => a.start - b.start)
+  let write = 0
+  for (let read = 1; read < ranges.length; read += 1) {
+    const prev = ranges[write]!
+    const next = ranges[read]!
+    if (next.start <= prev.end + 1) {
+      prev.end = Math.max(prev.end, next.end)
+    } else {
+      write += 1
+      ranges[write] = next
+    }
+  }
+  ranges.length = write + 1
+}
+
+function rangesContainSeq(
+  rangesByEpoch: ReadonlyMap<string, readonly SeqRange[]>,
+  epoch: string,
+  seq: number
+): boolean {
+  const ranges = rangesByEpoch.get(epoch)
+  if (!ranges) {
+    return false
+  }
+  for (const range of ranges) {
+    if (seq < range.start) {
+      return false
+    }
+    if (seq <= range.end) {
+      return true
+    }
+  }
+  return false
+}
 
 function advanceCursor(
   currentEpoch: string | undefined,
@@ -63,8 +126,10 @@ export class RemoteNotificationStreamSession {
   private pendingLiveMinSeq: number | undefined
   private pendingLiveMaxEpoch: string | undefined
   private pendingLiveMaxSeq = 0
-  private readonly pendingLiveDismissedIds = new Set<string>()
-  private readonly deliveredDuringGap = new Set<string>()
+  /** Latest live watermark per originated notification ID while recovery is pending. */
+  private readonly liveSupersededById = new Map<string, LiveWatermark>()
+  /** Exact seq intervals delivered live during an unresolved catch-up gap, merged per epoch. */
+  private readonly deliveredDuringGapRanges = new Map<string, SeqRange[]>()
 
   constructor(
     private readonly environmentId: string,
@@ -78,7 +143,6 @@ export class RemoteNotificationStreamSession {
     this.pendingLiveMinSeq = undefined
     this.pendingLiveMaxEpoch = undefined
     this.pendingLiveMaxSeq = 0
-    this.pendingLiveDismissedIds.clear()
     if (!this.hasWatermark) {
       this.pendingMode = 'seed'
       return { mode: 'seed', epoch: readyEpoch, generation: this.generation }
@@ -111,18 +175,22 @@ export class RemoteNotificationStreamSession {
     const minLiveSeq = this.pendingLiveMinSeq
     const liveMaxEpoch = this.pendingLiveMaxEpoch
     const liveMaxSeq = this.pendingLiveMaxSeq
-    const liveDismissedIds = new Set(this.pendingLiveDismissedIds)
+    const supersededById = new Map(this.liveSupersededById)
     this.clearPendingState()
+    this.liveSupersededById.clear()
 
     const effectiveEpoch =
       responseEpoch ?? readyEpoch ?? missed.at(-1)?.notificationEpoch ?? liveMaxEpoch
-    // Exclude events that already arrived live after ready so seed never swallows live alerts
-    // and reconnect catch-up caps only genuinely missed history.
+    // Exclude events already delivered live during this or an interrupted catch-up attempt.
     const preLiveMissed = missed.filter((event) => {
       if (
         event.notificationEpoch &&
         event.notificationSeq !== undefined &&
-        this.deliveredDuringGap.has(`${event.notificationEpoch}:${event.notificationSeq}`)
+        rangesContainSeq(
+          this.deliveredDuringGapRanges,
+          event.notificationEpoch,
+          event.notificationSeq
+        )
       ) {
         return false
       }
@@ -135,10 +203,12 @@ export class RemoteNotificationStreamSession {
         event.notificationSeq < minLiveSeq
       )
     })
-    this.deliveredDuringGap.clear()
+    this.deliveredDuringGapRanges.clear()
 
     if (mode === 'seed') {
-      retireSurvivingSeedDeliveries(this.target, this.environmentId, preLiveMissed)
+      retireSurvivingSeedDeliveries(this.target, this.environmentId, preLiveMissed, (event) =>
+        isEventSupersededByLive(event, supersededById)
+      )
       // Advance only the history watermark in seed mode, not lastDeliveredSeq, so a post-ready
       // live frame arriving on a separate socket after the seed snapshot is still delivered.
       this.advanceSeenWatermark(effectiveEpoch, preLiveMissed, liveMaxEpoch, liveMaxSeq)
@@ -154,11 +224,7 @@ export class RemoteNotificationStreamSession {
       : preLiveMissed
     const now = this.now()
     for (const event of selectReconnectCatchupEvents(unseen, now)) {
-      if (
-        event.type === 'notification' &&
-        event.notificationId !== undefined &&
-        liveDismissedIds.has(event.notificationId)
-      ) {
+      if (isEventSupersededByLive(event, supersededById)) {
         continue
       }
       deliverForwardedServerNotificationEvent(this.target, this.environmentId, event, now)
@@ -195,7 +261,8 @@ export class RemoteNotificationStreamSession {
     const liveMaxEpoch = this.pendingLiveMaxEpoch
     const liveMaxSeq = this.pendingLiveMaxSeq
     this.clearPendingState()
-    this.deliveredDuringGap.clear()
+    this.liveSupersededById.clear()
+    this.deliveredDuringGapRanges.clear()
     if (liveMaxEpoch !== undefined) {
       this.advanceSeenWatermark(liveMaxEpoch, [], liveMaxEpoch, liveMaxSeq)
       this.hasWatermark = true
@@ -204,18 +271,23 @@ export class RemoteNotificationStreamSession {
   }
 
   onDisconnected(): void {
-    // If live events already arrived during initial seed before disconnect, commit their watermark
-    // so reconnecting does not re-seed and suppress them or miss subsequent offline events.
-    if (this.pendingMode === 'seed' && this.pendingLiveMaxEpoch !== undefined) {
-      this.advanceSeenWatermark(
-        this.pendingLiveMaxEpoch,
-        [],
-        this.pendingLiveMaxEpoch,
-        this.pendingLiveMaxSeq
-      )
-      this.hasWatermark = true
+    // If live events arrived during initial seed before disconnect, commit their watermark so
+    // reconnecting switches to catch-up instead of re-seeding over them.
+    if (this.pendingMode === 'seed') {
+      if (this.pendingLiveMaxEpoch !== undefined) {
+        this.advanceSeenWatermark(
+          this.pendingLiveMaxEpoch,
+          [],
+          this.pendingLiveMaxEpoch,
+          this.pendingLiveMaxSeq
+        )
+        this.hasWatermark = true
+      }
+      this.liveSupersededById.clear()
+      this.deliveredDuringGapRanges.clear()
     }
-    // Invalidate an in-flight seed/catchup so its stale reply cannot flush after disconnect.
+    // Preserve liveSupersededById and deliveredDuringGapRanges across an interrupted catch-up
+    // until a subsequent reconnect resolves the gap.
     this.generation += 1
     this.clearPendingState()
   }
@@ -226,7 +298,6 @@ export class RemoteNotificationStreamSession {
     this.pendingLiveMinSeq = undefined
     this.pendingLiveMaxEpoch = undefined
     this.pendingLiveMaxSeq = 0
-    this.pendingLiveDismissedIds.clear()
   }
 
   private acceptLiveEvent(event: RemoteNotificationWireEvent): void {
@@ -245,8 +316,22 @@ export class RemoteNotificationStreamSession {
       }
     }
     if (this.pendingMode !== null) {
-      if (event.type === 'dismiss' && isOriginatedOnRemoteServer(event)) {
-        this.pendingLiveDismissedIds.add(event.notificationId)
+      if (event.notificationId !== undefined && isOriginatedOnRemoteServer(event)) {
+        const previous = this.liveSupersededById.get(event.notificationId)
+        if (
+          !previous ||
+          previous.seq === undefined ||
+          event.notificationSeq === undefined ||
+          (event.notificationEpoch &&
+            previous.epoch &&
+            event.notificationEpoch !== previous.epoch) ||
+          event.notificationSeq >= previous.seq
+        ) {
+          this.liveSupersededById.set(event.notificationId, {
+            epoch: event.notificationEpoch,
+            seq: event.notificationSeq
+          })
+        }
       }
       if (event.notificationSeq !== undefined) {
         if (
@@ -266,11 +351,12 @@ export class RemoteNotificationStreamSession {
           } else {
             this.pendingLiveMaxSeq = Math.max(this.pendingLiveMaxSeq, event.notificationSeq)
           }
-          if (
-            this.pendingMode === 'catchup' &&
-            this.deliveredDuringGap.size < MAX_UNRESOLVED_GAP_DEDUP_KEYS
-          ) {
-            this.deliveredDuringGap.add(`${event.notificationEpoch}:${event.notificationSeq}`)
+          if (this.pendingMode === 'catchup') {
+            addSeqToRanges(
+              this.deliveredDuringGapRanges,
+              event.notificationEpoch,
+              event.notificationSeq
+            )
           }
         }
       }

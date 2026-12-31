@@ -273,7 +273,8 @@ export function deliverForwardedServerNotificationEvent(
 export function retireSurvivingSeedDeliveries(
   target: ForwardedServerNotificationTarget,
   environmentId: string,
-  events: readonly RemoteNotificationWireEvent[]
+  events: readonly RemoteNotificationWireEvent[],
+  isSupersededByLive?: (event: RemoteNotificationWireEvent) => boolean
 ): void {
   const originated = events.filter(isOriginatedOnRemoteServer)
   const lastNotificationIndex = new Map<string, number>()
@@ -289,7 +290,11 @@ export function retireSurvivingSeedDeliveries(
   const executionHost = toRuntimeExecutionHostId(environmentId)
   const dismissedWrappedIds = new Set<string>()
   for (const [notificationId, dismissIdx] of lastDismissIndex) {
-    if (dismissIdx > (lastNotificationIndex.get(notificationId) ?? -1)) {
+    const dismissEvent = originated[dismissIdx]!
+    if (
+      !isSupersededByLive?.(dismissEvent) &&
+      dismissIdx > (lastNotificationIndex.get(notificationId) ?? -1)
+    ) {
       dismissedWrappedIds.add(notificationDeliveryId(notificationId, executionHost))
     }
   }
