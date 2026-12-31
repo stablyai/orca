@@ -31,6 +31,8 @@ export function useSessionThreads(hostId: string): {
   threads: readonly AgentListRow[]
   /** When they were read from the computer as it is now; null while they never were, or it is out of reach. */
   readAt: number | null
+  /** The last read failed; another goes out by itself. */
+  failed: boolean
 } {
   const { client, state } = useHostClient(hostId)
   const shown = useRouteShown()
@@ -39,7 +41,7 @@ export function useSessionThreads(hostId: string): {
     const timer = setTimeout(() => setReads(true), FIRST_READ_DELAY_MS)
     return () => clearTimeout(timer)
   }, [])
-  const { data, dataUpdatedAt } = useHostQuery(
+  const { data, dataUpdatedAt, isError } = useHostQuery(
     hostWorktreeCatalogQuery,
     { hostId, client },
     HOST_LIST_TARGET,
@@ -68,5 +70,5 @@ export function useSessionThreads(hostId: string): {
     )
     return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
   }, [data, hostId, live, now, state])
-  return { threads, readAt: live && data ? dataUpdatedAt : null }
+  return { threads, readAt: live && data ? dataUpdatedAt : null, failed: isError }
 }

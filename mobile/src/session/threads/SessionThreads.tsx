@@ -33,7 +33,7 @@ export function SessionThreads({ controller }: { controller: SessionThreadsContr
   const strip = useSideRailStrip()
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const { state } = useHostClient(hostId)
-  const { threads, readAt } = useSessionThreads(hostId)
+  const { threads, readAt, failed } = useSessionThreads(hostId)
   const [open, setOpen] = useState(false)
   const buttonRef = useRef<HostInstance>(null)
   const router = useRouteHandoff()
@@ -91,7 +91,9 @@ export function SessionThreads({ controller }: { controller: SessionThreadsContr
               })
             : readAt !== null
               ? t('homeSessions.emptyTitle', 'No threads yet')
-              : null
+              : failed
+                ? t('common.loadError.generic', 'Something went wrong. Try again.')
+                : null
         }
         openPaneKey={openPaneKey}
         onOpen={(row) => {
