@@ -59,6 +59,7 @@ import { TerminalToolbarRail } from './TerminalToolbarRail'
 import { sideRailLayout } from '../../../layout/side-rail-strip'
 import { useSideRailStrip } from '../../../layout/side-rail'
 import {
+  DIRECTION_PAD_HEIGHT,
   RAIL_KEY_REACH,
   TOOLBAR_HEIGHT,
   TOOLBAR_KEY_REACH,
@@ -82,6 +83,7 @@ const KEY_ICONS = new Map<string, LucideIcon>([
 ])
 /** The longest word the strip fits at the size of its other keys. */
 const RAIL_LABEL_CHARS = 5
+const ARROW_KEY_IDS = ['arrowUp', 'arrowDown', 'arrowLeft', 'arrowRight']
 const MODIFIER_LABELS: Record<TerminalToolbarModifierId, string> = { ctrl: 'Ctrl', alt: 'Alt' }
 
 export type MobileTerminalToolbarController = Pick<
@@ -176,18 +178,18 @@ export function MobileTerminalToolbar({
   }, [])
   const customById = new Map(customKeys.map((key) => [key.id, key]))
   const strip = useSideRailStrip()
+  const overKeyboard = strip !== null && !sideRailLayout(strip, true).slots.includes('main')
   // Over the keyboard the strip has no room for the arrows' own pad, so the D-pad button is back.
-  const railPad =
-    rail &&
-    directionPadEnabled &&
-    strip !== null &&
-    sideRailLayout(strip, true).slots.includes('main')
+  const railPad = rail && directionPadEnabled && !overKeyboard
   const items = resolveTerminalToolbarItems(toolbarItemIds, new Set(customById.keys())).filter(
     // The strip has its own Enter, and while typing the keyboard does.
     ({ id }) => !(rail && id === 'enter') && !(railPad && id === 'dpad')
   )
   // The open Shortcuts panel takes the pad's place, and gives it back.
-  const padShown = padOpen && !shortcutsOpen && items.some((item) => item.id === 'dpad')
+  // Sideways over the keyboard the terminal is too short to float it, so the arrows are keys.
+  const arrowKeys = rail && maxPadBottom > 0 && maxPadBottom < DIRECTION_PAD_HEIGHT
+  const padShown =
+    padOpen && !shortcutsOpen && !arrowKeys && items.some((item) => item.id === 'dpad')
   const pad = useFadePresence(padShown, MOTION_ROLES.menuOpen.fromScale)
   // Spare room before the mic: the agent's keys when they fit whole, else extra keys that do;
   // the agent's keys are always in Shortcuts.
@@ -206,7 +208,7 @@ export function MobileTerminalToolbar({
     (extra: StyleProp<ViewStyle> = null, off = !canSend) =>
     ({ pressed }: { pressed: boolean }) => [
       styles.item,
-      rail && styles.railItem,
+      rail && [styles.railItem, overKeyboard && styles.railItemShort],
       extra,
       pressed && styles.pressed,
       off && styles.disabled
@@ -403,6 +405,7 @@ export function MobileTerminalToolbar({
       disabled={!canSend}
       groupStyle={[styles.smartGroup, rail && styles.railSmartGroup]}
       keyStyle={[styles.smartKey, rail && styles.railSmartKey]}
+      wordStyle={rail && styles.railSmartWord}
       reach={reach}
       onPressIn={(key) => touch.arm(`smart:${key.id}`)}
       onPress={(key, event) => touch.fire(`smart:${key.id}`, event, () => onSmartKey(key))}
@@ -449,7 +452,9 @@ export function MobileTerminalToolbar({
         >
           {agentKeys}
           {agentKeys ? <View style={styles.railDivider} /> : null}
-          {items.map(render)}
+          {items.map((item) =>
+            arrowKeys && item.id === 'dpad' ? ARROW_KEY_IDS.map(builtInKey) : render(item)
+          )}
           {trailing}
         </TerminalToolbarRail>
       ) : (

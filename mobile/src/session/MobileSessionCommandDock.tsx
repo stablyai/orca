@@ -236,7 +236,7 @@ export function MobileSessionCommandDock({
                   status: liveStatus,
                   statusShown: dictating || isAttaching,
                   width: dockWidth,
-                  maxPadBottom: terminalHeight,
+                  maxPadBottom: inRail ? terminalHeight - keyboardLift : terminalHeight,
                   rail: inRail
                 }
               : undefined

@@ -76,7 +76,7 @@ function Slide({
       ref={windowRef}
       style={[
         styles.panelWindow,
-        beside && { width: beside.width, [beside.side === 'right' ? 'left' : 'right']: undefined }
+        beside && { width: beside.width, [beside.side === 'right' ? 'left' : 'right']: 'auto' }
       ]}
       pointerEvents={open ? 'box-none' : 'none'}
     >

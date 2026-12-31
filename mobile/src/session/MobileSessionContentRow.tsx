@@ -13,7 +13,10 @@ import { stylesSheet } from './mobile-session-styles'
 import type { PendingNewTab } from './tabs/pending-new-tab'
 import { SessionPageStage } from './motion/SessionPageStage'
 import type { SessionPageMotion } from './motion/use-session-page-motion'
-import { TerminalRailScheme } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import {
+  TerminalRailScheme,
+  useTerminalRailGround
+} from '../terminal/session/accessory-keys/terminal-rail-ground'
 import { MobileSessionActiveContent } from './MobileSessionActiveContent'
 import {
   MobileSessionCommandDock,
@@ -71,6 +74,7 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   const t = useMobileTranslation()
   const { hostId, worktreeId } = controller.route
   const pausedBot = useMobilePausedBot(controller)
+  const terminalGround = useTerminalRailGround(controller)
   const { worktreeName } = controller.workspace
   const { activePanel, setActivePanel, sessionContentRowWidth, canDockPanel } =
     controller.screenLayout
@@ -104,7 +108,13 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
   )
   return (
     <View style={styles.sessionContentRow} onLayout={handleSessionContentRowLayout}>
-      <View ref={setColumn} style={styles.sessionContentMain}>
+      <View
+        ref={setColumn}
+        style={[
+          styles.sessionContentMain,
+          terminalGround !== null && { backgroundColor: terminalGround }
+        ]}
+      >
         {createWarning.setupUpdate ? (
           <View style={styles.createWarningNotice}>
             <View style={styles.createWarningNoticeRow}>
