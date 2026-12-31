@@ -33,9 +33,9 @@ export async function settleTerminalServiceForRemoval<
 >({ store, runtime }: WorktreeRemovalContext, args: T): Promise<T> {
   const { repoId, worktreePath } = parseWorktreeId(args.worktreeId)
   let { hostId } = args
-  let known = Boolean(hostId && worktreeHostIdentity(store, args.worktreeId, hostId).identityKey)
-  if (!known) {
-    const owner = resolveWorktreeRemovalRepoOwner(store, repoId, hostId)
+  let known = Boolean(hostId && store.getRepoForHost(repoId, hostId))
+  if (!hostId) {
+    const owner = resolveWorktreeRemovalRepoOwner(store, repoId)
     if (owner.kind === 'ambiguous') {
       return args
     }
