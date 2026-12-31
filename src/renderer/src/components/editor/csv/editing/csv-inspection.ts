@@ -268,6 +268,22 @@ export type CsvInspectionView = {
   restoredSelection?: CsvCellSelection | null
 }
 
+/** The row of a record after another program changed the file; -1 when it is gone or not the only one. */
+function rowOfSameCsvRecord(
+  before: CsvTextDocument,
+  after: CsvTextDocument,
+  index: number
+): number {
+  const cells = before.rows[index]
+  const same = (row: string[] | undefined): boolean =>
+    !!cells && row?.length === cells.length && cells.every((value, column) => row[column] === value)
+  if (same(after.rows[index])) {
+    return index
+  }
+  const row = after.rows.findIndex(same)
+  return row === after.rows.findLastIndex(same) ? row : -1
+}
+
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
 function sameCsvRecord(before: CsvTextDocument, after: CsvTextDocument, index: number): boolean {
   const cells = before.rows[index]
@@ -299,11 +315,17 @@ export function remapCsvInspectionSelection(
   if (!selection || !before || !after) {
     return null
   }
-  // A replacement can put a different record at the same source row.
-  if (before.source !== after.source && after.source !== locallyAppliedSource) {
-    return null
-  }
   const { firstRow, lastRow, lastColumn } = csvSelectionBounds(selection)
+  if (before.source !== after.source && after.source !== locallyAppliedSource) {
+    // A replacement can put a different record at the same source row.
+    return firstRow === lastRow
+      ? selectCsvSourceRow(
+          selection,
+          rowOfSameCsvRecord(before, after, csvSourceRow(firstRow, previous)),
+          next
+        )
+      : null
+  }
   if (before.delimiter !== after.delimiter) {
     if (before.source !== after.source || lastColumn >= after.columnCount) {
       return null
@@ -326,10 +348,18 @@ export function remapCsvInspectionSelection(
     }
     return selection
   }
-  const source = csvSourceRow(firstRow, previous)
-  if (source <= 0) {
-    return source === 0 ? selection : null
-  }
-  const row = next ? next.indexOf(source) + 1 : source
-  return row ? { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } } : null
+  return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
+}
+
+/** The same cells in the view row that shows a source row; null when it is not in view. */
+function selectCsvSourceRow(
+  selection: CsvCellSelection,
+  source: number,
+  inspectionRows: readonly number[] | null
+): CsvCellSelection | null {
+  // The header is the first row of every view.
+  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+  return row < 0
+    ? null
+    : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }
 }
