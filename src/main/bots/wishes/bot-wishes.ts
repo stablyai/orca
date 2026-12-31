@@ -41,7 +41,7 @@ export class BotWishes {
 
   /** The bot's wishes nobody has decided, newest first. */
   list(botId: string): Promise<BotWish[]> {
-    return this.step(() =>
+    return this.asked(() =>
       Promise.all(
         this.ofBot(botId)
           .filter(({ decided }) => !decided)
@@ -51,7 +51,7 @@ export class BotWishes {
   }
 
   show(botId: string, id: string): Promise<BotWishPage> {
-    return this.step(async () => {
+    return this.asked(async () => {
       const wish = this.find(botId, id)
       const { edits, decided, saving } = wish
       if (decided || saving) {
@@ -64,7 +64,7 @@ export class BotWishes {
   }
 
   decide({ botId, id, mark, yes, by, mayDecide }: BotWishAnswer): Promise<void> {
-    return this.step(async () => {
+    return this.asked(async () => {
       if (!mayDecide()) {
         throw noWish()
       }
@@ -100,7 +100,7 @@ export class BotWishes {
       if (!now.decided) {
         throw now.saving ? notKnownYet() : changedSince()
       }
-    }).finally(() => void this.tellOwed())
+    })
   }
 
   /** The bot was deleted: its wishes go too. */
@@ -109,23 +109,32 @@ export class BotWishes {
     return this.step(() => store.save(store.all().filter((wish) => wish.botId !== botId)))
   }
 
-  /** Tells each chat what it has not heard yet; what fails now goes with the next answer or start. */
+  /** Tells each chat what it has not heard yet; one that can't be reached now is tried again when
+   *  requests are read or answered, when a bot's chat ends a turn, and at the next start. */
   async tellOwed(): Promise<void> {
-    try {
-      const owed = await this.step(async () => this.deps.store.all().filter((wish) => wish.owed))
-      for (const wish of owed) {
-        const bot = this.botOf(wish.botId)
-        if (bot && (await this.deps.tell(wish, bot))) {
-          await this.step(async () => {
-            if (this.deps.store.all().some(({ id }) => id === wish.id)) {
-              await this.deps.store.put({ ...wish, owed: false })
-            }
-          })
-        }
-      }
-    } catch (error) {
-      console.warn('[bots] an answer to a wish was not sent', error)
+    const owed = await this.step(async () =>
+      this.deps.store.all().filter((wish) => wish.owed)
+    ).catch(notSent)
+    for (const wish of owed ?? []) {
+      await this.tell(wish).catch(notSent)
     }
+  }
+
+  private async tell(wish: StoredWish): Promise<void> {
+    const { store, tell } = this.deps
+    const bot = this.botOf(wish.botId)
+    if (bot && (await tell(wish, bot))) {
+      await this.step(async () => {
+        if (store.all().some(({ id }) => id === wish.id)) {
+          await store.put({ ...wish, owed: false })
+        }
+      })
+    }
+  }
+
+  /** A step for a caller; reading may find that a save went through, which its chat is owed. */
+  private asked<T>(work: () => Promise<T>): Promise<T> {
+    return this.step(work).finally(() => void this.tellOwed())
   }
 
   private step<T>(work: () => Promise<T>): Promise<T> {
@@ -235,3 +244,5 @@ const notKnownYet = () =>
     'item_changed',
     'Orca can’t read the file now, so it can’t tell if this was saved.'
   )
+const notSent = (error: unknown): void =>
+  console.warn('[bots] an answer to a wish was not sent', error)

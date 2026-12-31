@@ -322,8 +322,8 @@ describe('a wish for the soul or memory', () => {
     unreadable = false
     expect(await show(id)).toMatchObject({ status })
     expect(text()).toBe(file)
-    await wishes.tellOwed()
-    expect(sent).toHaveLength(status === 'approved' ? 1 : 0)
+    // Reading alone tells the chat: no press and no start follows.
+    await vi.waitFor(() => expect(sent).toHaveLength(status === 'approved' ? 1 : 0))
   })
 
   it('approves nothing over a line that is not there any more', async () => {
@@ -355,17 +355,14 @@ describe('a wish for the soul or memory', () => {
     ).toMatchObject({ fit: 'changed' })
     const signs = await show(await ask({ id: 'w3', edits: [{ old: '', next: '---\r\n***' }] }))
     expect(signs.text?.after).toBe(`${SOUL}---\n***\n`)
+    writeFileSync(soul(), `${SOUL}---\n***\n`)
+    expect(await show('w3')).toMatchObject({ fit: 'there' })
   })
 
   it.each([
     ['spacing', '- 2026-01-01 Ben  pays.', 'there', undefined],
     ['date', '- 2026-02-02 Ben pays.', 'there', undefined],
-    [
-      'more lines',
-      'Lea pays.\r\nTom asks.\nRosa plans.',
-      'fits',
-      '# Memory\n- 2026-12-30 Tom asks.\n- 2026-12-30 Rosa plans.\n- 2026-01-01 Lea pays.\n\n- Old note.\n'
-    ]
+    ['line into several', 'Tom pays.\nBen pays.', 'changed', undefined]
   ])('never loses a memory line to a change of its %s', async (_what, next, fit, after) => {
     writeFileSync(memoryFile(), '# Memory\n\n- 2026-01-01 Ben pays.\n- Old note.\n')
     const id = await ask({ file: 'memory', edits: [{ old: '- 2026-01-01 Ben pays.', next }] })

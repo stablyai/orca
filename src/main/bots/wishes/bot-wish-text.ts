@@ -27,26 +27,29 @@ function editSoul(text: string, { old, next }: BotWishEdit): Edited {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const raw = rawLines(text)
   const lines = raw.map(bare)
-  const added = next === '' ? [] : next.split(LINE_BREAK).map((line) => `${line}${eol}`)
+  const added = next === '' ? [] : next.split(LINE_BREAK)
+  const starts = (block: string[]): number[] =>
+    lines.flatMap((_line, start) =>
+      block.every((line, offset) => lines[start + offset] === line) ? [start] : []
+    )
+  const written = added.map((line) => `${line}${eol}`)
   if (old === '') {
-    const known = next.split(LINE_BREAK).filter((line) => HAS_WORDS.test(line))
-    const standing = known.filter((line) => lines.includes(line)).length
-    return standing > 0 && standing === known.length
-      ? 'there'
-      : standing > 0
-        ? null
-        : { text: `${text}${text === '' || text.endsWith('\n') ? '' : eol}${added.join('')}` }
+    if (starts(added).length > 0) {
+      return 'there'
+    }
+    const end = text === '' || text.endsWith('\n') ? '' : eol
+    return added.some((line) => HAS_WORDS.test(line) && lines.includes(line))
+      ? null
+      : { text: `${text}${end}${written.join('')}` }
   }
   const was = old.split(LINE_BREAK)
-  const [at, ...others] = lines.flatMap((_line, start) =>
-    was.every((line, offset) => lines[start + offset] === line) ? [start] : []
-  )
+  const [at, ...others] = starts(was)
   return at === undefined || others.length > 0
     ? null
-    : { text: raw.toSpliced(at, was.length, ...added).join('') }
+    : { text: raw.toSpliced(at, was.length, ...written).join('') }
 }
 
-/** One line of a memory edit; its record knows a fact by its words, dates and spacing aside. */
+/** Its record knows a fact by its words, dates and spacing aside. */
 function editMemory(text: string, { old, next }: BotWishEdit, date: string): Edited {
   const fact = botMemoryLineFact(next).text
   if (old.trim() === '') {
@@ -66,22 +69,17 @@ function editMemory(text: string, { old, next }: BotWishEdit, date: string): Edi
   return fact && edited === text ? null : { text: dropBotMemoryFact(edited, was).text }
 }
 
-/** A memory edit line by line, the last first: a new fact goes above the ones before it. */
-function memoryLines({ old, next }: BotWishEdit): BotWishEdit[] {
-  const [was, now] = [old.split(LINE_BREAK), next.split(LINE_BREAK)]
-  return Array.from({ length: Math.max(was.length, now.length) }, (_line, at) => ({
-    old: was[at] ?? '',
-    next: now[at] ?? ''
-  })).toReversed()
-}
-
 export function readBotWish(
   { file, edits, date }: Pick<StoredWish, 'file' | 'edits' | 'date'>,
   before: string
 ): BotWishReading {
   const soul = file === 'soul'
+  // Edits of several facts at once could take out one that another puts in.
+  if (!soul && edits.some(({ old, next }) => edits.length > 1 || LINE_BREAK.test(old + next))) {
+    return { fit: 'changed' }
+  }
   let after = before
-  for (const edit of soul ? edits : edits.flatMap(memoryLines)) {
+  for (const edit of edits) {
     const edited = soul ? editSoul(after, edit) : editMemory(after, edit, date)
     if (!edited) {
       return { fit: 'changed' }
