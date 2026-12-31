@@ -1,5 +1,5 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 
@@ -7,6 +7,7 @@ import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-se
 type UsageLimitAccountUsage = {
   /** Attributed home and account identity; state kept for another account never applies. */
   key: string
+  redeemedAt?: number
   /** The reading now, or null once it no longer describes this account. */
   read: () => ProviderRateLimits | null
   /** A non-forced fetch that keeps the poller's Retry-After and failure backoff; with
@@ -27,14 +28,14 @@ export type UsageLimitAccountScope = {
 }
 
 /** What attributing a chat to an account reads from the host. */
-export type UsageLimitAccountAttributionHost = Pick<
+type UsageLimitAccountAttributionHost = Pick<
   StructuredAgentSessionHostDeps,
   'launchAccountHome' | 'usageLimitAutoContinue'
 > & { store: Pick<AgentSessionRecordStore, 'getRecord'> }
 
 /** What a chat's attribution was computed under: the sources' witness and the launch the record
  *  named. A send binds to both. */
-export type UsageLimitAttributionBinding = {
+type UsageLimitAttributionBinding = {
   witness: string | undefined
   launchFence: number | undefined
   runtimeFence: number | undefined

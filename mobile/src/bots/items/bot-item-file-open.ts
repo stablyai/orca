@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { workspaceRouteParams } from '../../navigation/workspace-execution-host'
-import { isChatAttachmentStorePath } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isChatAttachmentStorePath } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import {
   navigateToMobileFilePreview,
   type MobileFilePreviewRouter
@@ -18,8 +18,8 @@ import { displayNameFromPreviewPath } from '../../files/preview/mobile-file-prev
 import {
   isRuntimePathAbsolute,
   isWindowsAbsolutePathLike
-} from '../../../../src/shared/file-access/cross-platform-path'
-import type { Bot } from '../../../../src/shared/bot-types'
+} from '#shared/file-access/cross-platform-path'
+import type { Bot } from '#shared/bot-types'
 import { resolveMobileMarkdownHostFileLink } from '../../files/markdown/mobile-markdown-host-file-link'
 import { readListedHostBots } from '../core/host-bot-store'
 import { botHomeWorktreeId, hostBotsKey } from '../core/host-bots-read'
@@ -92,7 +92,7 @@ export function openBotItemFile(
   // `notes.md:12` opens notes.md at line 12; `file:///` URIs decode once while preserving encoded colons.
   const parsedPath = splitFilePathLineSuffix(path)
   const { path: filePath, line, column } = parsedPath
-  const displayPath = /^file:\//i.test(path) ? filePath : path
+  const displayPath = line === null || /^file:\//i.test(path) ? filePath : path
   const openInFolder = (folderWorktreeId: string, relativePath: string): void =>
     navigateToMobileFilePreview(
       router,
@@ -114,7 +114,7 @@ export function openBotItemFile(
   }
   if (allowHostFiles) {
     if (!client) {
-      toast(t('common.waitingForHost', 'Waiting for host…'))
+      toast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
       return
     }
     void resolveMobileMarkdownHostFileLink(
@@ -161,7 +161,7 @@ export function openBotItemFile(
     return
   }
   if (!client) {
-    toast(t('common.waitingForHost', 'Waiting for host…'))
+    toast(t('common.loadError.unreachable', "Couldn't reach your computer. Try again."))
     return
   }
   // As on the desktop, an absolute path opens inside this bot's folder or, for a reassigned item, another bot's on the host.

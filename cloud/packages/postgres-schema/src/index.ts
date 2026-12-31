@@ -1,3 +1,4 @@
+export { applyOnlineSchema, type OnlineSchemaOptions } from './apply-online-schema.js'
 export {
   applyPostgresSchema,
   schemaDeferrable,

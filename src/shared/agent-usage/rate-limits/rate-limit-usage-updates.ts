@@ -72,7 +72,7 @@ export function applyAccountUsageUpdates<T extends { updatedAt: number }, S exte
   return next
 }
 
-export type AccountUsageStreamDelta<T = ProviderRateLimits> = {
+type AccountUsageStreamDelta<T = ProviderRateLimits> = {
   type: 'usageDelta'
   /** A live update refers to the last roster sent on this subscription. */
   rosterRevision: number

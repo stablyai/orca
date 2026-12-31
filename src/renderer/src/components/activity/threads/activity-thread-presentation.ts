@@ -1,15 +1,17 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import {
   agentListStatusNeedsYou,
   type AgentListStatus as ActivityThreadStatusId
-} from '../../../../../shared/agent-status/presentation/agent-list-status'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { getAgentRowPrimaryText } from '../../../../../shared/agent-status/presentation/agent-row-primary-text'
-import { showsAgentToolPreview } from '../../../../../shared/agent-status/presentation/agent-row-tool-preview'
+} from '#shared/agent-status/presentation/agent-list-status'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { showsAgentToolPreview } from '#shared/agent-status/presentation/agent-row-tool-preview'
 import {
   agentMainAgentVerdict,
   agentVerdictDisplayMark,
   type AgentMainAgentVerdictSource
-} from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
   getActivityThreadTaskTitle,
   getActivityThreadWorkspaceTitle,
@@ -18,14 +20,14 @@ import {
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { ActivityGroupBy } from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { ActivityGroupBy } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type {
   AgentStatusEntry,
   AgentStatusState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { isHistoricalActivityState } from '../events/activity-event-state'
 import type {
   ActivityEvent,
@@ -53,7 +55,7 @@ export function formatRelativeTime(
   now = Date.now(),
   intlLocale?: string
 ): string {
-  return formatUiRelativeTime(timestamp - now, intlLocale)
+  return formatUiRelativeTime(timestamp - now, intlLocale, now)
 }
 
 function truncatePreservingSurrogates(value: string, maxLength: number): string {
@@ -68,7 +70,7 @@ function truncatePreservingSurrogates(value: string, maxLength: number): string 
   return truncated
 }
 
-export function activityThreadResponseRenderPreview({
+function activityThreadResponseRenderPreview({
   responsePreview
 }: {
   responsePreview: string
@@ -112,10 +114,14 @@ export function agentSummary(event: ActivityEvent): string {
     return prompt || 'The agent is working on the current turn.'
   }
   if (event.state === 'done') {
-    const message = event.entry.lastAssistantMessage?.trim()
+    const message = agentShownMessage(event.entry.lastAssistantMessage).trim()
     return message || prompt || 'Completed the current turn.'
   }
-  return prompt || event.entry.lastAssistantMessage?.trim() || 'The agent paused for user input.'
+  return (
+    prompt ||
+    agentShownMessage(event.entry.lastAssistantMessage).trim() ||
+    'The agent paused for user input.'
+  )
 }
 
 export function agentMeta(event: ActivityEvent): string {
@@ -204,8 +210,12 @@ function threadCurrentState(
 }
 
 export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = translate): string {
+  return activityStatusLabel(activityThreadStatusId(thread), t)
+}
+
+export function activityStatusLabel(status: ActivityThreadStatusId, t: Translate): string {
   // Literal translation keys/fallbacks register catalog references and avoid bundling every state string at boot.
-  switch (activityThreadStatusId(thread)) {
+  switch (status) {
     case 'working':
       return t('auto.components.activity.ActivityPrototypePage.state.working', 'Working')
     case 'monitoring':
@@ -240,9 +250,9 @@ export function threadAgentStateLabel(thread: AgentPaneThread, t: Translate = tr
   }
 }
 
-export type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
+type ActivityThreadStatusKind = 'tool' | 'message' | 'state' | 'none'
 
-export type ActivityThreadRowCopy = {
+type ActivityThreadRowCopy = {
   taskTitle: string
   statusLine: string
   statusKind: ActivityThreadStatusKind
@@ -303,6 +313,19 @@ export function activityThreadRowCopy(
     }
   }
   return { taskTitle, statusLine: '', statusKind: 'none', needsAttention, workspaceLabel }
+}
+
+const plainMessagePreviewCache = new WeakMap<AgentPaneThread, string>()
+
+export function activityThreadPlainMessagePreview(thread: AgentPaneThread): string {
+  const cached = plainMessagePreviewCache.get(thread)
+  if (cached !== undefined) {
+    return cached
+  }
+  const { statusKind, statusLine } = activityThreadRowCopy(thread)
+  const preview = statusKind === 'message' ? markdownPlainText(statusLine) : ''
+  plainMessagePreviewCache.set(thread, preview)
+  return preview
 }
 
 /** The row names what its group header doesn't: the project chip, the workspace, or both. */

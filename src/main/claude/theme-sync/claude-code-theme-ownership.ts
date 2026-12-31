@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { parseHooksJsonText } from '../../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJsonAsync } from '../../agent-hooks/installation/configuration/hooks-json-write-async'
 import { withManagedHookInstallLock } from '../../agent-hooks/installation/locking/managed-hook-install-lock'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { orcaUserDir } from '../../credentials/orca-user-directory'
 
 /** What Orca replaced in one config dir's settings.json, so turning the sync off can put it back. */
@@ -56,7 +56,7 @@ export async function readClaudeThemeOwnership(): Promise<OwnershipByConfigDir |
 }
 
 /** One config dir's record, read and written under Orca's managed-hook lock. */
-export type ClaudeThemeOwnershipSlot = {
+type ClaudeThemeOwnershipSlot = {
   entry: ClaudeThemeOwnership | undefined
   /** Saves `next` (undefined removes it) before the caller goes on. */
   save: (next: ClaudeThemeOwnership | undefined) => Promise<void>

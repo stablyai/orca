@@ -36,16 +36,9 @@ export function mergeDraggedHostSectionOrder(
   hostOptionIds: readonly ExecutionHostId[]
 ): ExecutionHostId[] {
   const visibleHostIds = new Set(orderedVisibleHostIds)
-  const knownHostIds = new Set(hostOptionIds)
-  const nextOrder: ExecutionHostId[] = [...orderedVisibleHostIds]
-  const seen = new Set(nextOrder)
-  // Why: dragging only covers rendered hosts; keep non-rendered SSH/runtime hosts in the saved order so they return in place.
-  for (const hostId of [...workspaceHostOrder, ...hostOptionIds]) {
-    if (!knownHostIds.has(hostId) || visibleHostIds.has(hostId) || seen.has(hostId)) {
-      continue
-    }
-    nextOrder.push(hostId)
-    seen.add(hostId)
-  }
-  return nextOrder
+  // A filtered fallback host has no picker entry, so only the saved order remembers its slot.
+  const savedPlaces = new Set([...workspaceHostOrder, ...hostOptionIds, ...visibleHostIds])
+  const dragged = [...visibleHostIds]
+  let next = 0
+  return [...savedPlaces].map((id) => (visibleHostIds.has(id) ? dragged[next++] : id))
 }

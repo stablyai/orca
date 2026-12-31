@@ -15,10 +15,10 @@ import { showWorktreeCreationReadyToast } from '@/lib/workspace/creation/worktre
 import { seedBackgroundWorktreeCreationTerminals } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
 import { prepareCreatedWorktreeActivation } from '@/lib/workspace/creation/worktree-creation-initial-tabs'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { OwnershipWorktreeCreationLaunchPayload } from '../../../../../shared/window-ownership/window-ownership-contracts'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OwnershipWorktreeCreationLaunchPayload } from '#shared/window-ownership/window-ownership-contracts'
 
-export type CreatedWorktreeLaunchOutcome = {
+type CreatedWorktreeLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
 }
@@ -203,6 +203,7 @@ export async function launchCreatedWorktreeFromCrossWindowPayload(
     ...(payload.agentLaunchRoute ? { agentLaunchRoute: payload.agentLaunchRoute } : {}),
     ...(payload.requestedSurface ? { requestedSurface: payload.requestedSurface } : {}),
     ...(payload.launchInputs ? { launchInputs: payload.launchInputs } : {}),
+    ...(payload.terminalCommand ? { startup: { command: payload.terminalCommand } } : {}),
     ...(payload.issueCommand ? { issueCommand: payload.issueCommand } : {}),
     pendingFirstAgentMessageRename: false,
     note: '',

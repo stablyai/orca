@@ -1,4 +1,4 @@
-import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import type { CreatedWorkspaceWarning } from '../../host-new-worktree-session-route'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
@@ -20,56 +20,57 @@ import {
 import type { OrcaYamlTrustPrompt } from '../mobile-tasks-project-workspace-types'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 
-export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksWorkspaceSparseDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     canSaveWorkspaceSparseDraft,
+    form,
     groupFieldStyles,
     saveWorkspaceSparsePreset,
-    setWorkspaceSparseDraft,
     t,
     taskUiReady,
-    workspaceCreateDraft,
-    workspaceSparseDraft,
+    updateForm,
     workspaceSparseDraftError,
-    workspaceSparseDraftParsed,
-    workspaceSparseSaving
+    workspaceSparseDraftParsed
   } = model
+  const { sparseDraft } = form
   const count = workspaceSparseDraftParsed?.directories.length ?? 0
   return (
     <BottomDrawer
-      visible={taskUiReady && workspaceCreateDraft != null && workspaceSparseDraft != null}
+      visible={form.target != null && sparseDraft != null}
       onClose={() => {
-        if (!workspaceSparseSaving) {
-          setWorkspaceSparseDraft(null)
+        if (!form.sparseSaving) {
+          updateForm({ sparseDraft: null })
         }
       }}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX + 2}
     >
-      {workspaceSparseDraft ? (
+      {sparseDraft ? (
         <View>
           <SheetHeader
             title={
-              workspaceSparseDraft.mode === 'new'
+              sparseDraft.mode === 'new'
                 ? t('tasks.workspaceTrustDrawers.newSparsePreset', 'New Sparse Preset')
                 : t('tasks.workspaceTrustDrawers.editSparsePreset', 'Edit Sparse Preset')
             }
             leading={{
               label: t('common.cancel', 'Cancel'),
-              onPress: () => setWorkspaceSparseDraft(null),
-              disabled: workspaceSparseSaving
+              symbol: 'close',
+              onPress: () => updateForm({ sparseDraft: null }),
+              disabled: form.sparseSaving
             }}
             trailing={{
               label: t('common.save', 'Save'),
+              symbol: 'check',
               onPress: () => void saveWorkspaceSparsePreset(),
-              disabled: !canSaveWorkspaceSparseDraft,
-              busy: workspaceSparseSaving
+              disabled: !taskUiReady || !canSaveWorkspaceSparseDraft,
+              busy: form.sparseSaving
             }}
           />
           <ListGroup style={groupFieldStyles.underHeader}>
             <TextField
               key="name"
-              value={workspaceSparseDraft.name}
-              onChangeText={(name) => setWorkspaceSparseDraft({ ...workspaceSparseDraft, name })}
+              value={sparseDraft.name}
+              onChangeText={(name) => updateForm({ sparseDraft: { ...sparseDraft, name } })}
               placeholder={t('tasks.workspaceTrustDrawers.nameLabel', 'Name')}
               autoCapitalize="none"
               autoCorrect={false}
@@ -78,9 +79,9 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
             />
             <MessageBox
               key="directories"
-              value={workspaceSparseDraft.directoriesText}
+              value={sparseDraft.directoriesText}
               onChangeText={(directoriesText) =>
-                setWorkspaceSparseDraft({ ...workspaceSparseDraft, directoriesText })
+                updateForm({ sparseDraft: { ...sparseDraft, directoriesText } })
               }
               placeholder={'src/renderer\npackages/ui'}
               accessibilityLabel={t('tasks.workspaceTrustDrawers.directoriesLabel', 'Directories')}
@@ -106,7 +107,7 @@ export function renderMobileTasksWorkspaceSparseDrawer(model: ConnectionPresenta
   )
 }
 
-export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksSetupTrustDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     colors,
     createWorkspace,
@@ -125,20 +126,19 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
     >
       {setupPrompt ? (
         <View>
-          <View style={styles.sheetHeader}>
-            <Text style={styles.sheetTitle}>
-              {t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
-            </Text>
-            <Text style={styles.sheetSubtitle}>
-              {t(
-                'tasks.workspaceTrustDrawers.setupSubtitle',
-                '{{name}} requires a setup choice before creating this workspace.',
-                {
-                  name: setupPrompt.repoName
-                }
-              )}
-            </Text>
-          </View>
+          <SheetHeader
+            title={t('tasks.workspaceTrustDrawers.setupTitle', 'Run Setup Script?')}
+            onClose={() => setSetupPrompt(null)}
+          />
+          <Text style={styles.sheetNote}>
+            {t(
+              'tasks.workspaceTrustDrawers.setupSubtitle',
+              '{{name}} requires a setup choice before creating this workspace.',
+              {
+                name: setupPrompt.repoName
+              }
+            )}
+          </Text>
 
           <View style={styles.setupPromptBox}>
             <View style={styles.detailSectionHeader}>
@@ -180,7 +180,7 @@ export function renderMobileTasksSetupTrustDrawer(model: ConnectionPresentationM
 // Prompts already acted on: callbacks delivered before the busy render must not act twice.
 const actedPrompts = new WeakSet<OrcaYamlTrustPrompt>()
 
-export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentationModel) {
+export function renderMobileTasksOrcaYamlTrustDrawer(model: WorkspaceCreationSheetsModel) {
   const {
     client,
     createWorkspace,
@@ -226,13 +226,14 @@ export function renderMobileTasksOrcaYamlTrustDrawer(model: ConnectionPresentati
           notice = createdSetupRunFailed()
           return
         }
-        // The prompt stays up after a failed save, so it may be approved again.
-        actedPrompts.delete(prompt)
-        setOrcaYamlTrustPrompt(prompt)
+        // The reason shows in the sheet under this question, whose Create asks it again.
+        setOrcaYamlTrustPrompt(null)
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.workspaceTrustDrawers.trustFailed', 'Failed to trust setup script.')
+            : translate('tasks.workspaceTrustDrawers.trustFailed', 'Failed to trust setup script.'),
+          prompt.request.item,
+          'create'
         )
       } finally {
         // The workspace exists either way; opening it ends the review and frees its item.

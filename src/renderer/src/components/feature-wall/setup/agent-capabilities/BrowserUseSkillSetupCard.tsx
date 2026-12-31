@@ -7,7 +7,7 @@ import { AgentSkillSetupPanel } from '@/components/skills/setup/AgentSkillSetupP
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 
 export function BrowserUseSkillSetupCard(props: {
   compact?: boolean

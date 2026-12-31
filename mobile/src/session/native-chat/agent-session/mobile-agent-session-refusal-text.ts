@@ -1,6 +1,6 @@
-import { agentSessionStartRefusalParts } from '../../../../../src/shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentSessionRefusalReference } from '../../../../../src/shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionRefusalFailure } from '../../../../../src/shared/agent-session/failures/agent-session-write-failure'
+import { agentSessionStartRefusalParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
+import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { mobileAgentSessionWriteNoticeText } from './agent-session-write-notice-copy'
 

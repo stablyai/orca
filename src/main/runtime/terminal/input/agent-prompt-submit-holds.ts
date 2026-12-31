@@ -14,7 +14,7 @@ import type { TerminalScreens } from '../output/terminal-screens'
 import type { TerminalRunFactsRegister } from '../lifecycle/terminal-run-facts'
 import { isAgentPromptPermissionBlocked } from './agent-prompt-permission-hold'
 
-export type AgentPromptSubmitHoldsHost = {
+type AgentPromptSubmitHoldsHost = {
   getActivity(handle: string, ptyId: string): AgentPromptActivity
   readWaitScreen(ptyId: string): Promise<RuntimeVisibleTerminalState | null | undefined>
   getPaneAgent(ptyId: string): TerminalAgent | null
@@ -96,6 +96,7 @@ export class AgentPromptSubmitHolds {
     const resolvedScreen = screen ?? null
     return {
       held: readPastedPromptSubmitHold(
+        this.host.getPaneAgent(ptyId),
         resolvedScreen,
         pasted,
         readPermissionSignal(permissionBaseline, this.host.getActivity(handle, ptyId)),
@@ -159,6 +160,7 @@ export class AgentPromptSubmitHolds {
     }
     const state = this.screens.wholeModel(ptyId)
     return readPastedPromptSubmitHold(
+      this.host.getPaneAgent(ptyId),
       state && projectTerminalVisibleLines(state.emulator),
       pasted,
       readPermissionSignal(permissionBaseline, currentActivity),

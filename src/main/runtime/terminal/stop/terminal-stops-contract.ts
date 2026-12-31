@@ -1,3 +1,4 @@
+import type { SharedWorktreeSleeps } from './shared-worktree-sleeps'
 import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-contract'
 import type { PaneAgents } from '../../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../../construction/runtime-host-contract'
@@ -17,6 +18,7 @@ import type { CoordinatorPaneRetirement } from '../lifecycle/coordinator-pane-re
 import type { PtyHost } from '../lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { WorktreeTerminalInventory } from './worktree-terminal-inventory'
 import type { WorktreeTerminalStops } from './worktree-terminal-stop'
 
@@ -29,10 +31,12 @@ export type TerminalStops = {
   /** Stops the terminals a layout command replaces before its write; false keeps their bindings. */
   stopLayoutCommandTerminals(command: WindowLayoutCommand, ptyIds: readonly string[]): boolean
   stopTerminalsForWorktree: WorktreeTerminalStops['stop']
+  sleepTerminalsForWorktree: SharedWorktreeSleeps['sleep']
   getLivePtyIdsForWorktree: WorktreeTerminalInventory['livePtyIds']
 }
 
 export type TerminalStopsDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -50,13 +54,3 @@ export type TerminalStopsDeps = {
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_STOPS_API = [
-  'closeTerminalsForWorktree',
-  'coordinatorPanes',
-  'sleepTerminalBesideOthers',
-  'sleepTerminalsForWorktree',
-  'stopExactTerminalsForWorktree',
-  'stopTerminalsForWorktree'
-] as const

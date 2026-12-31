@@ -46,7 +46,7 @@ export class DegradedDaemonOwnerRecovery {
   probe = async (sessionId: string): Promise<boolean | null> =>
     await this.livenessResolver.probe(sessionId)
 
-  discoverRoutes = async (): Promise<void> => await this.attachResolver.discoverRoutes()
+  discoverRoutes = async (): Promise<boolean> => await this.attachResolver.discoverRoutes()
 
   async listProcesses(
     opts?: Parameters<IPtyProvider['listProcesses']>[0]
@@ -112,6 +112,19 @@ export class DegradedDaemonOwnerRecovery {
   forgetRoute(sessionId: string): void {
     this.attachResolver.forgetRoute(sessionId)
     this.livenessResolver.forgetRoute(sessionId)
+  }
+
+  /** Leaves a daemon that never started out of every owner lookup, which it would fail. */
+  withhold(adapter: DaemonPtyAdapter): void {
+    this.daemonAdapters.splice(this.daemonAdapters.indexOf(adapter), 1)
+    this.attachResolver.dropProvider(adapter)
+    this.livenessResolver.dropProvider(adapter)
+  }
+
+  admit(adapter: DaemonPtyAdapter): void {
+    this.daemonAdapters.push(adapter)
+    this.attachResolver.addProvider(adapter)
+    this.livenessResolver.addProvider(adapter)
   }
 
   subscribe(

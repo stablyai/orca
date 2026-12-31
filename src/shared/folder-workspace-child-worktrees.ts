@@ -14,7 +14,7 @@ export type FolderWorkspaceChildWorktrees = {
   lineageChildrenByParentIdentity: Map<string, Worktree[]>
 }
 
-export function getWorktreeActivityTime(worktree: Worktree): number {
+function getWorktreeActivityTime(worktree: Worktree): number {
   return Math.max(worktree.lastActivityAt ?? 0, worktree.createdAt ?? 0, worktree.sortOrder ?? 0)
 }
 
@@ -137,7 +137,7 @@ export function getLineageChildWorktree(
 }
 
 /** A link recorded for an earlier worktree at the same path names a different workspace. */
-export function lineageNamesWorktreeInstance(
+function lineageNamesWorktreeInstance(
   lineage: Pick<WorkspaceLineage, 'childInstanceId'>,
   worktree: Pick<Worktree, 'instanceId'>
 ): boolean {

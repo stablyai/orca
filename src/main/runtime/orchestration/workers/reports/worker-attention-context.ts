@@ -1,8 +1,8 @@
-import type { FleetAgentStatusEvidence } from '../../../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import type { FleetSessionObservation } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { projectOrchestrationFleetAttention } from '../../../../../shared/orchestration/fleet/orchestration-fleet-attention'
-import { resolveFleetWorkerOutcome } from '../../../../../shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
-import { projectLiveness } from '../../../../../shared/orchestration/fleet/orchestration-fleet-worker-projection'
+import type { FleetAgentStatusEvidence } from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import type { FleetSessionObservation } from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { projectOrchestrationFleetAttention } from '#shared/orchestration/fleet/orchestration-fleet-attention'
+import { resolveFleetWorkerOutcome } from '#shared/orchestration/fleet/orchestration-fleet-outcome-resolution'
+import { projectLiveness } from '#shared/orchestration/fleet/orchestration-fleet-worker-projection'
 import type { OrchestrationProjectionReads } from '../../crew/orchestration-projection-view'
 import type { WorkerAttentionFacts } from '../../db/worker-terminal/worker-terminal-attention-query'
 import type { DispatchContextRow, TaskRow } from '../../db/orchestration-records'
@@ -42,8 +42,10 @@ export function projectWorkerAttentionContext(args: {
       dispatchStatus: args.facts.dispatchStatus
     }),
     pendingInput: args.facts.pendingInput,
+    pendingInputSequence: args.facts.pendingInputSequence,
     pendingGuidance: args.facts.pendingGuidance,
     pendingApproval: args.facts.pendingApproval,
+    pendingApprovalSequence: args.facts.pendingApprovalSequence,
     interrupted:
       args.facts.terminationReason === 'operator_close' ||
       args.facts.terminationReason === 'signaled',

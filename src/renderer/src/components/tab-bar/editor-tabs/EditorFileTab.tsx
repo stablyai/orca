@@ -1,11 +1,12 @@
 import { editorTabWorkspace } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useSortable } from '@dnd-kit/sortable'
 import { TabRenameInput } from '../strip/TabRenameInput'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { basename } from '@/lib/path'
+import { cn } from '@/lib/class-names'
 import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { renameFileOnDisk } from '@/lib/editor/file-operations/rename-file'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -204,7 +205,11 @@ export default function EditorFileTab({
     onActivate,
     disabled: isRenaming
   })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(file.tabId ?? file.id, isActive)
 
   const tabRoot = (
@@ -247,7 +252,13 @@ export default function EditorFileTab({
       }}
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+      <span
+        className={cn(
+          'mr-1 flex min-w-0 flex-1 items-baseline gap-1',
+          // In a crowded strip the file name keeps its room and the "deleted" note drops out of sight.
+          isMissingFileMutation && !isRenaming && 'h-4 flex-wrap overflow-hidden'
+        )}
+      >
         {isRenaming ? (
           <TabRenameInput
             ref={setRenameInputElement}
@@ -281,7 +292,12 @@ export default function EditorFileTab({
           />
         ) : (
           <span
-            className={`${TAB_LABEL_WIDTH_CLASSES}${isPreviewTab ? ' italic' : ''}${isMissingFileMutation ? ' line-through' : ''}`}
+            className={cn(
+              TAB_LABEL_WIDTH_CLASSES,
+              isPreviewTab && 'italic',
+              isMissingFileMutation &&
+                'min-w-[calc-size(max-content,min(size,1.75rem))] line-through'
+            )}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
               if (isPreviewTab && onMakePermanent) {

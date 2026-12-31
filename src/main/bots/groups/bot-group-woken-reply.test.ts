@@ -2,21 +2,21 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalItemBody,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotGroup } from '../../../shared/bots/groups/bot-group'
-import { botGroupRoomTimeline } from '../../../shared/bots/groups/bot-group-room-order'
-import { botGroupTurnChain } from '../../../shared/bots/groups/bot-group-turn-chain.test-fixture'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
+import { botGroupTurnChain } from '#shared/bots/groups/bot-group-turn-chain.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { clearHostQuitPending, markHostQuitPending } from '../../startup/quit/host-shutdown-state'
+import { clearHostQuitPending, markHostQuitPending } from '../../host/host-shutdown-state'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import { removeBotFromGroups } from './bot-group-membership'
 import { runtimeBotGroups, type BotGroupRuntime } from './bot-group-runtime'
-import { readBotGroupTurnRows } from './bot-group-turn-rows'
+import { presentBotGroupPageMessage, readBotGroupTurnRows } from './bot-group-turn-rows'
 import { journalSubmission } from '../chats/bot-journal-submission.test-fixture'
 
 const journal = vi.hoisted(() => vi.fn())
@@ -87,10 +87,17 @@ function room() {
     rmSync(directory, { recursive: true, force: true })
   })
   const runtime: OrcaRuntimeService = Object.assign(Object.create(null), {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    parts: {
+      bots: {
+        notifyBotGroupsChanged: () => {},
+        records: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+      },
+      orchestration: {
+        getOrchestrationDb: () => db,
+        getExistingOrchestrationDbForReceipts: () => db
+      },
+      window: { windowOwnership: { isFrozenForQuit: () => false } }
+    }
   })
   const groups = runtimeBotGroups(runtime)
   const group: BotGroup = {
@@ -150,7 +157,7 @@ function shown({ store }: BotGroupRuntime) {
   }
   const replies = [...store.roomReplies.listBotGroupRoomReplyWakes('room-1', undefined, range)]
   return botGroupRoomTimeline(
-    store.messages('room-1'),
+    store.messages('room-1').map(presentBotGroupPageMessage),
     replies.flatMap(({ reply }) => reply ?? [])
   ).map(({ id, turns }) => [id, ...turns.flatMap((turn) => turn.reply ?? [])])
 }
@@ -169,9 +176,8 @@ it('posts a woken turn’s reply as the room’s newest and hands off once, acro
   await noteBotGroupMemberReply(restored.runtime, SCOUT, '1')
   expect(shown(restored)).toEqual([
     ['original'],
-    [LINE],
     ['later'],
-    [`reply:${LINE}`, '@Bob the build is ready'],
+    [LINE, '@Bob the build is ready'],
     [`handoff:${LINE}:bot-1`]
   ])
   expect(restored.store.listing()[0].latest?.text).toBe('@Bob the build is ready')
@@ -193,7 +199,7 @@ it('tells a Codex goal turn, whose named prompt exists nowhere, from a prompt ty
   await wake(groups, typed)
   expect(shown(groups)).toEqual([['original']])
   await wake(groups, chat([said('Goal step done')], { opener }))
-  expect(shown(groups)).toEqual([['original'], [LINE], [`reply:${LINE}`, 'Goal step done']])
+  expect(shown(groups)).toEqual([['original'], [LINE, 'Goal step done']])
 })
 
 it.each([
@@ -250,9 +256,9 @@ it('posts the whole reply once when a person’s post joined the woken turn', as
   )
   await wake(groups, read)
   const rows = shown(groups)
-  expect(rows.slice(0, 3)).toEqual([['original'], [LINE], ['joined']])
-  expect(rows).toHaveLength(4)
-  expect(rows[3][1]).toContain('Yes, it is green.')
+  expect(rows.slice(0, 2)).toEqual([['original'], ['joined']])
+  expect(rows).toHaveLength(3)
+  expect(rows[2][1]).toContain('Yes, it is green.')
 })
 
 it('keeps the woken turn’s rows when its bot leaves the room', async () => {
@@ -331,9 +337,14 @@ it('reads further back than its first window for the request', async () => {
   expect(groups.store.message(`woken:${SCOUT}:turn-3`)?.rootRequestId).toBe('original')
 })
 
-it.each(['mail', 'answer'] as const)(
-  'wakes a member once when the woken turn’s own %s already did, across a restart',
-  async (kind) => {
+it.each([
+  ['mail', 'turn-0'],
+  ['answer', 'turn-0'],
+  // Its record can lose that name once it answered a second job too.
+  ['mail', undefined]
+] as const)(
+  'wakes a member once when the woken turn’s own %s already did, across a restart (%s)',
+  async (kind, originAtEnd) => {
     const { groups, post, restart } = room()
     post('B')
     const read = wokenChat(['original', 'B'], 'I asked @Bob to review', 'turn-0')
@@ -344,19 +355,39 @@ it.each(['mail', 'answer'] as const)(
       turnItemId: 'turn-2'
     })
     if (kind === 'mail') {
-      groups.noteMailed(scope, 'bot-1')
+      groups.noteMailed(scope, 'bot-1', 'msg-1')
     } else {
       groups.saveAnswer({ ...scope!, askerBotId: 'bot-1' }, 'Yes')
     }
     const line = `woken:${SCOUT}:turn-2`
     const restored = restart()
-    await wake(restored, read, '2')
-    expect(shown(restored)).toEqual([
-      ['original'],
-      [line],
-      ['B'],
-      [`reply:${line}`, 'I asked @Bob to review']
-    ])
+    await wake(restored, wokenChat(['original', 'B'], 'I asked @Bob to review', originAtEnd), '2')
+    expect(shown(restored)).toEqual([['original'], ['B'], [line, 'I asked @Bob to review']])
+  }
+)
+
+it.each(['original', 'handed on'])(
+  'sends the request its work came from when other work ran since (%s)',
+  async (from) => {
+    const { groups, post } = room()
+    const { turns, ...line } = post('B')
+    const served = { rootRequestId: 'B', rootSequence: line.sequence }
+    const handed = turns.map((turn) => ({ ...turn, operationId: 'handed on' }))
+    const author = { kind: 'bot', id: 'bot-1', name: 'Bob' } as const
+    groups.store.append({ ...line, ...served, id: 'handed on', author, turns: handed })
+    const openers = from === 'original' ? ['original', 'handed on'] : ['handed on', 'original']
+    journal.mockReset()
+    journal.mockResolvedValue(wokenChat(openers, 'Done', 'turn-0'))
+    const scope = await groups.peerScope(SCOUT, 'bot-1', {
+      rootItemId: agentJournalSubmissionKey(openers[1]!),
+      turnItemId: 'turn-2'
+    })
+    const request = from === 'original' ? 'original' : 'B'
+    expect(scope).toMatchObject({
+      operationId: from,
+      rootRequestId: request,
+      originalHumanInstruction: expect.stringContaining(request)
+    })
   }
 )
 
@@ -369,7 +400,7 @@ it('hands off to a member that only an earlier turn mailed', async () => {
     rootItemId: agentJournalSubmissionKey('original'),
     turnItemId: 'turn-0'
   })
-  groups.noteMailed(scope, 'bot-1')
+  groups.noteMailed(scope, 'bot-1', 'msg-1')
   await wake(groups, read, '1')
   expect(shown(groups).map(([id]) => id)).toContain(`handoff:${LINE}:bot-1`)
   await vi.waitFor(() => expect(groups.deliveries.size).toBe(0))

@@ -9,7 +9,16 @@ export type RegisteredRpcMethod =
 export async function loadAllRpcMethods(): Promise<readonly RegisteredRpcMethod[]> {
   const methods: RegisteredRpcMethod[] = [...EAGER_RPC_METHODS]
   for (const group of DEFAULT_LAZY_RPC_METHOD_GROUPS) {
-    methods.push(...(await group.load()))
+    const loaded = await group.load()
+    const unreachable = loaded.find(
+      ({ name }) => DEFAULT_LAZY_RPC_METHOD_GROUPS.find((entry) => entry.matches(name)) !== group
+    )
+    if (unreachable) {
+      throw new Error(
+        `No call can reach '${unreachable.name}': its lazy group does not match that name, or an earlier group does. Add it to its group's exactNames, or move the group up.`
+      )
+    }
+    methods.push(...loaded)
   }
   return methods
 }

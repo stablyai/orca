@@ -1,5 +1,5 @@
 import { posix as pathPosix } from 'node:path'
-import { quotePosixShell as quoteShellString } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell as quoteShellString } from '#shared/shell/launch/shell-argument-quoting'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import type { SkillProviderRootOverrides } from '../providers/skill-provider-destinations'
 import {
@@ -15,7 +15,7 @@ const MAX_PLUGIN_METADATA_BYTES = 4 * 1024 * 1024
 const WSL_METADATA_TIMEOUT_MS = 5_000
 const WSL_METADATA_MAX_OUTPUT_BYTES = 32 * 1024 * 1024
 
-export function buildWslClaudePluginMetadataCommand(paths: readonly string[]): string {
+function buildWslClaudePluginMetadataCommand(paths: readonly string[]): string {
   const lines = [
     'set -u',
     '(set -o pipefail) 2>/dev/null && set -o pipefail',
@@ -38,10 +38,7 @@ export function buildWslClaudePluginMetadataCommand(paths: readonly string[]): s
   return lines.join('\n')
 }
 
-export function parseWslClaudePluginMetadataOutput(
-  output: string,
-  fileCount: number
-): (string | null)[] {
+function parseWslClaudePluginMetadataOutput(output: string, fileCount: number): (string | null)[] {
   const contents = Array<string | null>(fileCount).fill(null)
   const fields = output.split('\0')
   let index = 0

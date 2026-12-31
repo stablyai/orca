@@ -26,10 +26,16 @@ export function TerminalCustomShellInput({
       onChange={(event) => {
         const next = event.target.value.trimStart()
         setDraft(next)
-        onEdit(next)
+        if (next !== '') {
+          onEdit(next)
+        }
       }}
       onBlur={() => {
         setDraft(null)
+        if (draft === '') {
+          onEdit('')
+          return
+        }
         onCommit()
       }}
     />

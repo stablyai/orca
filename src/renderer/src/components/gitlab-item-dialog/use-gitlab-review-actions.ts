@@ -9,8 +9,8 @@ import type {
   GitLabAssignableUser,
   GitLabMRReviewersUpdateResult,
   GitLabWorkItem
-} from '../../../../shared/gitlab/gitlab-types'
-import { getGitLabContextLineOldNumber } from '../../../../shared/gitlab/mr-inline-comment-position'
+} from '#shared/gitlab/gitlab-types'
+import { getGitLabContextLineOldNumber } from '#shared/gitlab/mr-inline-comment-position'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
@@ -29,6 +29,7 @@ export function useGitLabReviewActions(
 ) {
   const {
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -36,9 +37,8 @@ export function useGitLabReviewActions(
     mountedRef,
     reviewerOptions,
     reviewerOptionsLoading,
+    sendInlineComment,
     setDetails,
-    setInlineCommentBody,
-    setInlineCommentSubmitting,
     setResolvingThreadId,
     setReviewerDraftId,
     setReviewerOptions,
@@ -61,17 +61,14 @@ export function useGitLabReviewActions(
         setReviewerOptions(dedupeGitLabUsers(users))
       }
     } catch {
-      if (ownsResult()) {
-        setReviewerOptions([])
-      }
+      // Options stay unset so the next click asks again.
     } finally {
-      if (mountedRef.current) {
+      if (ownsResult()) {
         setReviewerOptionsLoading(false)
       }
     }
   }, [
     claimDetailsOwner,
-    mountedRef,
     repoSelector,
     reviewerOptions,
     reviewerOptionsLoading,
@@ -179,7 +176,8 @@ export function useGitLabReviewActions(
     if (!file || line === null || bodyState.status !== 'ready') {
       return
     }
-    if (!details.baseSha || !details.startSha || !details.headSha) {
+    const { baseSha, startSha, headSha } = details
+    if (!baseSha || !startSha || !headSha) {
       toast.error(
         translate(
           'auto.components.GitLabItemDialog.ffdd9a78e1',
@@ -189,9 +187,8 @@ export function useGitLabReviewActions(
       return
     }
     const oldLine = getGitLabContextLineOldNumber(file.diff, line)
-    setInlineCommentSubmitting(true)
     const ownsResult = claimDetailsOwner()
-    try {
+    const sent = await sendInlineComment(async () => {
       const result = await gitLabApiFor(repoSelector).addMRInlineComment({
         ...repoSelector,
         iid: item.number,
@@ -202,21 +199,19 @@ export function useGitLabReviewActions(
           ...(file.oldPath ? { oldPath: file.oldPath } : {}),
           line,
           ...(oldLine !== undefined ? { oldLine } : {}),
-          baseSha: details.baseSha,
-          startSha: details.startSha,
-          headSha: details.headSha
+          baseSha,
+          startSha,
+          headSha
         }
       })
       if (!mountedRef.current) {
-        return
+        return result.ok
       }
       if (result.ok) {
         if (ownsResult()) {
           setDetails((current) =>
             current ? { ...current, comments: [...current.comments, result.comment] } : current
           )
-          // Text typed while this comment was sending stays.
-          setInlineCommentBody((current) => (current === inlineCommentBody ? '' : current))
         }
         useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
         toast.success(
@@ -225,17 +220,19 @@ export function useGitLabReviewActions(
       } else {
         toast.error(codeHostErrorText(result))
       }
-    } catch (error) {
+      return result.ok
+    }).catch((error: unknown) => {
       if (mountedRef.current) {
         showGitLabMutationError(error)
       }
-    } finally {
-      if (ownsResult()) {
-        setInlineCommentSubmitting(false)
-      }
+      return false
+    })
+    if (sent) {
+      clearInlineCommentTarget()
     }
   }, [
     claimDetailsOwner,
+    clearInlineCommentTarget,
     details,
     inlineCommentBody,
     inlineCommentFilePath,
@@ -243,9 +240,8 @@ export function useGitLabReviewActions(
     item,
     mountedRef,
     repoSelector,
-    setDetails,
-    setInlineCommentBody,
-    setInlineCommentSubmitting
+    sendInlineComment,
+    setDetails
   ])
 
   const handleResolveDiscussion = useCallback(
@@ -254,6 +250,7 @@ export function useGitLabReviewActions(
         return
       }
       setResolvingThreadId(threadId)
+      const ownsResult = claimDetailsOwner()
       try {
         const res = await gitLabApiFor(repoSelector).resolveMRDiscussion({
           ...repoSelector,
@@ -263,7 +260,7 @@ export function useGitLabReviewActions(
           projectRef: item.projectRef
         })
         if (res.ok) {
-          if (mountedRef.current) {
+          if (ownsResult()) {
             setDetails((current) =>
               current
                 ? {
@@ -284,12 +281,12 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
-        if (mountedRef.current) {
+        if (ownsResult()) {
           setResolvingThreadId(null)
         }
       }
     },
-    [item, repoSelector, mountedRef, setDetails, setResolvingThreadId]
+    [claimDetailsOwner, item, mountedRef, repoSelector, setDetails, setResolvingThreadId]
   )
 
   return {

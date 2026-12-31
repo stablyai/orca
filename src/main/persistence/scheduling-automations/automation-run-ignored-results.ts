@@ -1,4 +1,4 @@
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 
 /** Runs an update returned unchanged because the final-status rule ignored its result. */
 const ignoredRunResults = new WeakSet<AutomationRun>()

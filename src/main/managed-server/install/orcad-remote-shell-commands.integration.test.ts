@@ -19,7 +19,7 @@ import {
 import { openProfileStateDatabase } from '../../persistence/profile-state/database/profile-state-database'
 import { orcadLivenessProbeCommand, parseOrcadLiveness } from './orcad-remote-launch'
 import { ORCAD_PID_FILENAME, ORCAD_READINESS_FILENAME } from './orcad-remote-host-support'
-import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { ORCAD_STOP_REQUEST_FILENAME } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { parseOrcadStopOutcome, stopOrcadCommand } from './orcad-remote-process-control'
 import {
   captureOrcadStateSnapshotCommand,

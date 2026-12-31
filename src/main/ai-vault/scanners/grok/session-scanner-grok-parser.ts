@@ -7,10 +7,10 @@ import {
   openTranscriptReadStream,
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { dirname } from 'node:path'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { grokTranscriptPathForMetadata } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { grokTranscriptPathForMetadata } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
 import type { FileWithMtime, SessionAccumulator } from '../../session-scanner-types'
 import type { TranscriptMessageSink } from '../../transcripts/session-transcript-consumers'
 import {
@@ -25,7 +25,7 @@ import {
   stripGrokUserQueryEnvelope
 } from './session-scanner-grok-user-text'
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { numberValue } from '../../parsing/session-scanner-token-values'

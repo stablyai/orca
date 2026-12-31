@@ -136,6 +136,23 @@ describe('two teammates both named Alice', () => {
   })
 })
 
+it('keeps the start time of a finished server-owned worker, which has no record here', () => {
+  const finished: BotChatTreeDispatch = {
+    ...dispatch('d-server', 'side', 'wt-server'),
+    settled: true,
+    startedAt: 1_000_000,
+    at: 1_600_000,
+    serverEnvironmentId: 'env-server'
+  }
+  const tree = buildBotChatTree({
+    chats: [chat('side')],
+    placed: [{ dispatch: finished, chatId: 'side' }],
+    workers: new Map()
+  })
+  const row = tree.chats.find((entry) => entry.chatId === 'side')?.finished[0]
+  expect(row).toMatchObject({ startedAt: 1_000_000, settledAt: 1_600_000 })
+})
+
 it('keeps owner read marks and tabs out of a teammate search on the same cached tree', async () => {
   const tree = buildBotChatTree({
     chats: [chat('release', { unread: true, tab: true })],

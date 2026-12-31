@@ -6,11 +6,12 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
+  isLarkPassingSendError,
   isLarkTokenExpiredError,
   isLarkTransientError,
-  LarkApiError,
-  type LarkRawRecord
+  LarkApiError
 } from './lark-http-transport'
+import type { LarkRestClient } from './lark-rest-client'
 
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
@@ -43,8 +44,8 @@ const PERMANENT_SEND_CODES = new Set([
   230111, // message about to self-destruct
   232009 // chat dissolved
 ])
-// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
-const PASSING_SEND_CODES = new Set([230020, 230049])
+// Of these, the ones about the quoted message alone: the same words still go to the group unquoted.
+const QUOTE_REFUSED_CODES = new Set([230011, 230019, 230050, 230054, 230072, 230111])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -64,15 +65,18 @@ const hasLarkRefusalCode = (error: unknown): error is LarkApiError & { code: num
   !isLarkAuthError(error) &&
   !isLarkTokenExpiredError(error)
 
+export const isLarkQuoteRefusal = (error: unknown): boolean =>
+  hasLarkRefusalCode(error) && QUOTE_REFUSED_CODES.has(error.code)
+
 export const isLarkPermanentSendFailure = (error: unknown): boolean =>
   hasLarkRefusalCode(error) &&
   (isLarkSendPermissionError(error) || PERMANENT_SEND_CODES.has(error.code))
 
 /** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
 export const isLarkLastingRefusal = (error: unknown): boolean =>
-  hasLarkRefusalCode(error) && !PASSING_SEND_CODES.has(error.code)
+  hasLarkRefusalCode(error) && !isLarkPassingSendError(error)
 
-type ScopeClient = { authedGet: (path: string) => Promise<LarkRawRecord> }
+type ScopeClient = Pick<LarkRestClient, 'authedGet'>
 
 export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boolean | undefined> =>
   holdsLarkScope(client, SEND_AS_BOT_SCOPES)
@@ -81,23 +85,36 @@ export const checkLarkSendAsBotPermission = (client: ScopeClient): Promise<boole
 export const checkLarkHearsApps = (client: ScopeClient): Promise<boolean | undefined> =>
   holdsLarkScope(client, HEAR_APPS_SCOPES).catch(() => undefined)
 
-/** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes). */
-async function holdsLarkScope(
+const holdsLarkScope = async (
   client: ScopeClient,
   wanted: ReadonlySet<string>
-): Promise<boolean | undefined> {
+): Promise<boolean | undefined> => {
+  const granted = await grantedLarkScopes(client)
+  return granted && [...wanted].some((scope) => granted.has(scope))
+}
+
+/** Side-effect-free check via GET /open-apis/application/v6/scopes (requires no extra scopes);
+ *  undefined when Feishu/Lark didn't say. */
+export async function grantedLarkScopes(
+  client: ScopeClient,
+  options?: { maxRateLimitRetries?: number }
+): Promise<ReadonlySet<string> | undefined> {
   try {
     const scopes = asLarkRecord(
-      (await client.authedGet('/open-apis/application/v6/scopes')).data
+      (await client.authedGet('/open-apis/application/v6/scopes', options)).data
     )?.scopes
     if (!Array.isArray(scopes)) {
       return undefined
     }
-    return scopes.some((entry) => {
-      const rec = asLarkRecord(entry)
-      const name = asLarkString(rec?.scope_name)
-      return name !== undefined && wanted.has(name) && asLarkNumber(rec?.grant_status) === 1
-    })
+    return new Set(
+      scopes.flatMap((entry) => {
+        const rec = asLarkRecord(entry)
+        const name = asLarkString(rec?.scope_name)
+        // One granted for signed-in users only is no use to the app's own calls.
+        const forApp = rec?.scope_type !== 'user'
+        return name !== undefined && forApp && asLarkNumber(rec?.grant_status) === 1 ? [name] : []
+      })
+    )
   } catch (error) {
     if (isLarkAuthError(error)) {
       throw error
@@ -130,20 +147,22 @@ export function recordLarkSendOutcome(
     (existing) =>
       existing.installationId === app.installationId &&
       (next ? existing.canSendReplies === false : existing.canSendReplies !== false)
-  ).finally(() => {
-    const remaining = (inFlightOutcomeWrites.get(app.appId) ?? 1) - 1
-    if (remaining <= 0) {
-      inFlightOutcomeWrites.delete(app.appId)
-    } else {
-      inFlightOutcomeWrites.set(app.appId, remaining)
-    }
-  })
+  )
+    .catch(() => undefined)
+    .finally(() => {
+      const remaining = (inFlightOutcomeWrites.get(app.appId) ?? 1) - 1
+      if (remaining <= 0) {
+        inFlightOutcomeWrites.delete(app.appId)
+      } else {
+        inFlightOutcomeWrites.set(app.appId, remaining)
+      }
+    })
 }
 
 export async function runLarkOutboxSend(ctx: {
   appId: string
   send: () => Promise<boolean>
-  cleanup: () => Promise<void>
+  cleanup: (refused: unknown) => Promise<void>
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
 }): Promise<boolean> {
   try {
@@ -163,7 +182,7 @@ export async function runLarkOutboxSend(ctx: {
       code: error instanceof LarkApiError ? error.code : null,
       error
     })
-    await ctx.cleanup()
+    await ctx.cleanup(error)
     return true
   }
 }

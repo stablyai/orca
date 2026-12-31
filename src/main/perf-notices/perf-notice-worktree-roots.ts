@@ -1,12 +1,9 @@
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
-import { isFolderRepo } from '../../shared/repository/repo-kind'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { splitWorktreeId } from '../../shared/worktree/id'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { splitWorktreeId } from '#shared/worktree/id'
 import {
   computeWorkspaceRoot,
   getWorktreePathSettings,

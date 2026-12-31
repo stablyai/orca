@@ -1,5 +1,5 @@
 import { app } from 'electron'
-import type { UpdateStatus } from '../../../shared/updater/update-status-types'
+import type { UpdateStatus } from '#shared/updater/update-status-types'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import { TeamUpdateRestartController } from '../lifecycle/team-update-restart'
 import type { TeamUpdateRestartScope } from '../lifecycle/team-update-restart-record'
@@ -11,7 +11,8 @@ const DEFAULT_RESTART_DEADLINE_HOURS = 24
 
 export type TeamRestartOptions = {
   scope: () => TeamUpdateRestartScope | undefined
-  hasWorkingAgents: () => boolean
+  hasWorkingAgents: () => boolean | Promise<boolean>
+  isBackendMovingChat?: () => Promise<boolean>
 }
 
 /** The restart a team requires once its version is downloaded: when it is due and what it shows. */
@@ -39,6 +40,7 @@ export class RequiredTeamRestart {
           ? (settings.teamPolicy()?.restartDeadlineHours ?? DEFAULT_RESTART_DEADLINE_HOURS)
           : undefined,
       hasWorkingAgents: () => this.options?.hasWorkingAgents() ?? false,
+      isBackendMovingChat: () => this.options?.isBackendMovingChat?.(),
       publish: (version, teamRestart) => {
         if (status.current.state === 'downloaded' && status.current.version === version) {
           status.send({

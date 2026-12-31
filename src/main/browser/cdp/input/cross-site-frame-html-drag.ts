@@ -8,6 +8,8 @@ import {
 import { withAgentInputInjection } from './agent-input-injection'
 import { assertFrameSessionLive, endWithFrameSession } from './cross-site-frame-session-end'
 import { unlessDialogOpens } from './page-dialog-wait'
+import { isPressHeldInFrame } from './pressed-pointer-route'
+import { CANCELLING_MOUSE_RELEASE } from '../../routing/input-ownership/remote-cli-page-admission'
 
 // Chromium keeps a CDP drag out of the OS only when its press came through the page's own session, so
 // Orca intercepts a drag that its press started in a cross-site frame and delivers it itself.
@@ -60,6 +62,45 @@ export function isOrcaInterceptedDrag(webContents: WebContents, method: string):
 export function forgetFrameDrag(webContents: WebContents): void {
   dragByGuest.delete(webContents)
   clientDragSources.delete(webContents)
+}
+
+/** Takes the open drag that started in the frame, and returns the event that ends it there. */
+export function takeFrameDragCancel(
+  webContents: WebContents,
+  frameId: string | undefined
+): Record<string, unknown> | null {
+  const drag = dragByGuest.get(webContents)
+  if (!drag || drag.frameId !== frameId) {
+    return null
+  }
+  dragByGuest.delete(webContents)
+  return dragCancelOf(drag.data)
+}
+
+function dragCancelOf(data: unknown): Record<string, unknown> {
+  return { type: 'dragCancel', x: -1, y: -1, data }
+}
+
+/** Cancels a press in the frame that took it (the page without a session); `buttons` stay held there. */
+export async function cancelPressInFrame(
+  send: GuestSessionCdpSender,
+  sessionId: string | undefined,
+  dragCancel: Record<string, unknown> | null,
+  buttons: number
+): Promise<void> {
+  if (dragCancel) {
+    // The frame takes no mouse input until its drag ends.
+    await settle(send('Input.dispatchDragEvent', dragCancel, sessionId))
+  }
+  const events: Record<string, unknown>[] = [{ ...CANCELLING_MOUSE_RELEASE, buttons }]
+  if (buttons === 0) {
+    // Clear implicit pointer capture in Chromium without delivering a click to the captured control.
+    events.push({ type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
+  }
+  // Bounded, as a hung frame may never answer and would hold the page's queue.
+  await Promise.all(
+    events.map((event) => settle(send('Input.dispatchMouseEvent', event, sessionId)))
+  )
 }
 
 /**
@@ -190,6 +231,11 @@ export async function sendFrameDragInput(
       sendInput('Input.dispatchMouseEvent', params, source.sessionId)
     )
     if (!data) {
+      return true
+    }
+    if (!isPressHeldInFrame(webContents, source.frameId)) {
+      // The press ended while its drag was starting, so the frame ignored the release.
+      await cancelPressInFrame(send, source.sessionId, dragCancelOf(data), 0)
       return true
     }
     moving = { frameId: source.frameId, data, over: null }

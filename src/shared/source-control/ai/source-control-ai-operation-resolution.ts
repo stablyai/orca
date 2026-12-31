@@ -25,7 +25,8 @@ import {
   listsAccountModels,
   resolveThinkingLevel,
   resolveUnchosenWorkspaceAgent,
-  selectPersistedModelId
+  selectPersistedModelId,
+  withSavedPlainModel
 } from './settings/source-control-ai-model-selection'
 import {
   resolveActionRecipeForTextOperation,
@@ -54,7 +55,7 @@ export type ResolvedSourceControlAiGenerationParams = {
   agentCommandOverride?: string
 }
 
-export type ResolvedSourceControlAiOperation = {
+type ResolvedSourceControlAiOperation = {
   enabled: boolean
   params: ResolvedSourceControlAiGenerationParams
   prCreationDefaults: Required<SourceControlAiPrCreationDefaults>
@@ -241,8 +242,9 @@ export function resolveSourceControlAiForOperation(
     // Only an account listing skips a pick; elsewhere the nearest pick stands, as before.
     isAvailable: (modelId) => !listing || listing.some((candidate) => candidate.id === modelId)
   })
+  const listedModels = withSavedPlainModel(models, resolvedAgent, persistedModelId)
   const pickedModel =
-    models.find((candidate) => candidate.id === persistedModelId) ??
+    listedModels.find((candidate) => candidate.id === persistedModelId) ??
     (runsUnlistedPicks && persistedModelId
       ? getCommitMessageModel(resolvedAgent, persistedModelId)
       : undefined)

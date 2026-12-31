@@ -5,15 +5,27 @@ import { foldWhitespace } from '../../text/whitespace-folding'
 export const GENERATED_TAB_TITLE_MAX_LENGTH = 40
 export const GENERATED_TAB_TITLE_SOURCE_SCAN_LIMIT = 512
 
-export const LEADING_CLAUSE_PUNCT_RE = /^[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B]+/u
+// Keeps the dot of a leading ".NET".
+export const LEADING_CLAUSE_PUNCT_RE =
+  /^(?:(?!\.(?:NET|Net)(?!\p{L}))[\s.!?;,\u3002\uFF61\uFF01\uFF1F\uFF1B])+/u
+// The dots in ".NET", "ASP.NET" and "System.Text"; "login.Then" is a sentence end without its space.
+const NAME_DOT_SOURCE = String.raw`(?<!\.)\.(?=(?:NET|Net)(?!\p{L}))|\.(?=\p{Lu})(?<=(?<![\p{LC}\p{N}])\p{Lu}[\p{LC}\p{N}]*\.)`
+// The last dot of "e.g.", "i.e." and "vs." does not end the sentence.
+export const NOT_AFTER_ABBREVIATION_SOURCE = String.raw`(?<!(?<![\p{L}\p{N}.])(?:[Ee]\.g|[Ii]\.e|[Vv]s))`
 // A dot before a lowercase letter, digit or path slash belongs to a file name or version.
-const CLAUSE_SPLIT_RE =
-  /\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]/u
+const CLAUSE_SPLIT_RE = new RegExp(
+  String.raw`(?!${NAME_DOT_SOURCE})${NOT_AFTER_ABBREVIATION_SOURCE}\.(?![\p{Ll}\p{N}]|\.?[/\\])|[!?;\u3002\uFF61\uFF01\uFF1F\uFF1B\n\r\u2028\u2029]`,
+  'u'
+)
+// The "#" in "C#" and each "+" in "C++", but not the "#" in "bug#12".
+const NAME_SHARP_SOURCE = String.raw`(?<=(?<![\p{LC}\p{N}])[A-Za-z])#(?!\p{LC})`
+const NAME_PLUS_SOURCE = String.raw`(?<=\p{LC})\+(?=\+(?![+\p{LC}]))|(?<=\p{LC}\+)\+(?![+\p{LC}])`
+const MARKUP_RE = new RegExp(String.raw`(?!${NAME_SHARP_SOURCE})[\x60*_~#>[\]{}()]`, 'gu')
 // Outside these scripts quote marks often touch words, so an apostrophe there counts as a quote mark.
 const WORD_LETTER_SOURCE = String.raw`[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}]`
 // Keeps the apostrophe in "don't" and "l'app"; other punctuation and stray marks become spaces.
 const TITLE_SCRUB_RE = new RegExp(
-  String.raw`\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*|(?:^|\s)\p{M}+`,
+  String.raw`(?!${NAME_DOT_SOURCE}|${NAME_SHARP_SOURCE}|${NAME_PLUS_SOURCE})(?:\.(?![\p{Ll}\p{N}])|[^\p{L}\p{M}\p{N}\s.](?<!(?:${WORD_LETTER_SOURCE}|\p{N})\p{M}*['\u2019](?=${WORD_LETTER_SOURCE}))\p{M}*)|(?:^|\s)\p{M}+`,
   'gu'
 )
 
@@ -84,7 +96,7 @@ export function deriveGeneratedTabTitle(prompt: string): string | null {
   // Strip URLs before punctuation: underscores in /merge_requests would leak fragments. Avoid a word boundary so _https://…_ also matches.
   const label = getAgentPromptLabel(promptPreview).replace(/https?:\/\/\S+/gi, ' ')
   const firstClause = firstNumberedItemText(label)
-    .replace(/[`*_~#>[\]{}()]/g, ' ')
+    .replace(MARKUP_RE, ' ')
     // Leading URLs, blank lines, or sentence marks would otherwise leave the first clause empty.
     .replace(LEADING_CLAUSE_PUNCT_RE, '')
     // A '-' separates only when it does not join a word, so 'feature-flags' keeps its prefix.

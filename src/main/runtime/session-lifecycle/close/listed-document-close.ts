@@ -1,7 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { RuntimeSessionTabCloseReason } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
-import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   closeMobileEditorSessionTab,
   type MobileEditorSessionTab
@@ -9,6 +7,7 @@ import {
 import {
   delegatedMobileSessionTabClose,
   refusedMobileSessionTabClose,
+  type MobileSessionTabCloseOptions,
   type MobileSessionTabCloseOutcome
 } from './mobile-session-tab-close-outcome'
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
@@ -19,7 +18,7 @@ export class ListedDocumentClose {
   constructor(
     private readonly deps: Pick<
       SessionTabClosingDeps,
-      'window' | 'host' | 'sessions' | 'browser' | 'layout' | 'tabs'
+      'mainSurfaces' | 'window' | 'host' | 'sessions' | 'browser' | 'layout' | 'tabs'
     >
   ) {}
 
@@ -41,8 +40,8 @@ export class ListedDocumentClose {
     return {
       closed:
         tab.type === 'agent-session'
-          ? this.closeChat(worktreeId, tab, options.reason)
-          : this.closeEditor(worktreeId, tab, options.force),
+          ? this.closeChat(worktreeId, tab, options)
+          : this.closeEditor(worktreeId, tab, options),
       declined: delegatedMobileSessionTabClose()
     }
   }
@@ -50,13 +49,14 @@ export class ListedDocumentClose {
   private closeChat(
     worktreeId: string,
     tab: Extract<DocumentAsk['tab'], { type: 'agent-session' }>,
-    reason: RuntimeSessionTabCloseReason | undefined
+    { reason, force, pinConfirmed }: MobileSessionTabCloseOptions
   ): Promise<boolean> {
     const { window, host, sessions, tabs } = this.deps
     return closeMobileStructuredSessionPresentation({
       tab,
       worktreeId,
       reason,
+      consent: { force, pinConfirmed },
       local: () => sessions.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
       rows: () => tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
       notifier: window.windowNotifierFor(worktreeId),
@@ -67,21 +67,21 @@ export class ListedDocumentClose {
   private async closeEditor(
     worktreeId: string,
     tab: MobileEditorSessionTab,
-    force: boolean | undefined
+    { force, pinConfirmed }: MobileSessionTabCloseOptions
   ): Promise<true> {
-    const { window, host, layout } = this.deps
+    const { mainSurfaces, window, layout } = this.deps
     const { notifier } = window
     await closeMobileEditorSessionTab(
-      host.service,
+      this.deps,
       {
-        ...(notifier?.closeSessionTab
+        ...(notifier
           ? {
               closeSessionTabInWindow: (tabId, inWorktreeId) =>
-                notifier.closeSessionTab!(tabId, inWorktreeId, { force })
+                notifier.closeSessionTab(tabId, inWorktreeId, { force, pinConfirmed })
             }
           : {}),
         ownsMainLayoutTab: (inWorktreeId, tabId) =>
-          startedMainTerminalSurfaces(host.service)?.ownedTabOf(inWorktreeId, tabId)?.id === tabId,
+          mainSurfaces.started?.ownedTabOf(inWorktreeId, tabId)?.id === tabId,
         applyLayoutCommand: (command) => layout.applyLayoutCommand(command)
       },
       worktreeId,

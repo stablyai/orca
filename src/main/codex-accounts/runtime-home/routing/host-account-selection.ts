@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -131,8 +131,8 @@ export class HostAccountSelection {
     this.store.updateSettings({
       activeCodexManagedAccountId: null,
       activeCodexManagedAccountIdsByRuntime: {
-        ...normalizeCodexRuntimeSelection(settings),
-        host: null
+        host: null,
+        wsl: normalizeCodexRuntimeSelection(settings).wsl
       }
     })
   }

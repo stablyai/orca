@@ -1,6 +1,6 @@
 import { subscribeToIpc } from './subscribe-to-ipc'
 import type { PreloadApi } from '../api-types'
-import { readBotChangeScopeWithItems } from '../../shared/bots/core/bot-change-scope'
+import { readBotChangeScopeWithItems } from '#shared/bots/core/bot-change-scope'
 
 export const botChangesApi = {
   onChanged: (callback) => {
