@@ -1,6 +1,7 @@
 // A webhook automation's setup card in its chat: Copy URL up front, key, secret and sample call one
 // link away. Drawn in place of the saved row, so the URL is never folded away.
 import React, { useId, useState } from 'react'
+import { useNativeChatDisclosure } from '../messages/disclosure/native-chat-disclosure-store'
 import { ChevronRight, Webhook } from 'lucide-react'
 import { GoogleSetupReceipt } from '@/components/bots/google/setup-cards/GoogleSetupCardParts'
 import { useWebhookActions } from '@/components/bots/webhooks/use-webhook-actions'
@@ -53,7 +54,7 @@ export function NativeChatWebhookSetupCard({
   // "Last call 2 min ago" moves on only once there is a call.
   const now = useNow(WEBHOOK_AGO_TICK_MS, called)
   const [copied, setCopied] = useState(() => copiedHooks.has(hookId))
-  const [open, setOpen] = useState(false)
+  const { open, setOpen } = useNativeChatDisclosure(undefined, false)
   const panelId = useId()
   const pending = read.status === 'loading' || summary?.state === 'pending'
   const state = summary && summary.state !== 'live' ? webhookStateStatus(summary) : null
@@ -107,7 +108,7 @@ export function NativeChatWebhookSetupCard({
               size="inlineText"
               aria-expanded={open}
               aria-controls={panelId}
-              onClick={() => setOpen((value) => !value)}
+              onClick={() => setOpen(!open)}
             >
               {t('components.native-chat.webhookSetup.keyAndSecret', 'Key and signing secret')}
               <ChevronRight

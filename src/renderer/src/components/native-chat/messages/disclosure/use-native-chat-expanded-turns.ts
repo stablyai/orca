@@ -10,7 +10,7 @@ const NO_EXPANDED_TURNS: ReadonlySet<string> = new Set()
 /** A transcript's expanded turns, kept with its chat tab so a released view returns with them open. */
 export function useNativeChatExpandedTurns(
   transcriptKey: string
-): [ReadonlySet<string>, (turnKey: string) => void, (turnKey: string) => void] {
+): [ReadonlySet<string>, (turnKey: string) => void, (turnKey: string) => void, () => void] {
   const [expanded, setExpanded] = useNativeChatViewState(
     `expanded-turns:${transcriptKey}`,
     NO_EXPANDED_TURNS,
@@ -27,5 +27,6 @@ export function useNativeChatExpandedTurns(
       ),
     [setExpanded]
   )
-  return [expanded, toggle, expand]
+  const collapse = useCallback(() => setExpanded(NO_EXPANDED_TURNS), [setExpanded])
+  return [expanded, toggle, expand, collapse]
 }

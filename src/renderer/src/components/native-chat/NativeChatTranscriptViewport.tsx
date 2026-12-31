@@ -4,8 +4,13 @@ import { copyNativeChatSelection } from '../../../../shared/native-chat/input/qu
 import { NativeChatJumpToLatest } from './viewport/scroll/NativeChatJumpToLatest'
 import {
   NativeChatDisclosureContext,
-  useNativeChatDisclosures
+  useNativeChatTranscriptDisclosures
 } from './messages/disclosure/native-chat-disclosure-store'
+import {
+  NativeChatMessageFoldsContext,
+  useNativeChatMessageFolds,
+  type NativeChatFoldSource
+} from './messages/disclosure/NativeChatMessageSummary'
 import type { ReaderGesture } from './viewport/scroll/native-chat-autoscroll'
 import { NativeChatForwardedGestureContext } from './viewport/scroll/native-chat-reader-scroll-input'
 import {
@@ -26,6 +31,7 @@ export function NativeChatTranscriptViewport({
   forwardedGesture,
   showJump,
   onJump,
+  folds,
   besideJump,
   overlays,
   label,
@@ -40,6 +46,7 @@ export function NativeChatTranscriptViewport({
   forwardedGesture: (gesture: ReaderGesture) => void
   showJump: boolean
   onJump: () => void
+  folds?: NativeChatFoldSource
   besideJump?: ReactNode
   /** Drawn over the scroller, beside Jump to latest. */
   overlays?: ReactNode
@@ -52,9 +59,16 @@ export function NativeChatTranscriptViewport({
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  const disclosures = useNativeChatDisclosures(memoryKey, deferToolRunMount)
+  const { store, collapse } = useNativeChatTranscriptDisclosures(memoryKey, deferToolRunMount)
+  const { context, collapseMessages } = useNativeChatMessageFolds(memoryKey, folds)
+  const collapseAll = () => {
+    folds?.collapseTurns?.()
+    collapse?.()
+    collapseMessages?.()
+    onJump()
+  }
   return (
-    <NativeChatDisclosureContext.Provider value={disclosures}>
+    <NativeChatDisclosureContext.Provider value={store}>
       <NativeChatForwardedGestureContext.Provider value={forwardedGesture}>
         {/* Never shorter than the worker chip that sits on its end (0 without one). An inline-size
             container, so the scroller's 100cqi is its own outer width in every host. */}
@@ -73,11 +87,20 @@ export function NativeChatTranscriptViewport({
             className="scrollbar-sleek scrollbar-sleek-contained relative h-full overflow-x-hidden overflow-y-auto [overflow-anchor:none] [scrollbar-gutter:stable_both-edges] focus-visible:outline-none"
           >
             <NativeChatTranscriptScrollContext.Provider value={toolRunScroll}>
-              {children}
+              <NativeChatMessageFoldsContext.Provider value={context}>
+                {children}
+              </NativeChatMessageFoldsContext.Provider>
             </NativeChatTranscriptScrollContext.Provider>
           </div>
           {overlays}
-          <NativeChatJumpToLatest visible={showJump} onJump={onJump} beside={besideJump} />
+          <NativeChatJumpToLatest
+            visible={showJump}
+            onJump={onJump}
+            onCollapseAll={
+              collapse || collapseMessages || folds?.collapseTurns ? collapseAll : undefined
+            }
+            beside={besideJump}
+          />
         </div>
       </NativeChatForwardedGestureContext.Provider>
     </NativeChatDisclosureContext.Provider>

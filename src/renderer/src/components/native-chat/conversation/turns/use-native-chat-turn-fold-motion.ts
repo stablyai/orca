@@ -45,7 +45,7 @@ export function useNativeChatTurnFoldMotion({
   NativeChatTranscriptSlotsInput,
   'liveTurnKey' | 'turnKeys' | 'turnStatuses' | 'isWorking'
 >) {
-  const [expanded, toggle, expandTurn] = useNativeChatExpandedTurns(transcriptKey)
+  const [expanded, toggle, expandTurn, collapseTurns] = useNativeChatExpandedTurns(transcriptKey)
   // Find also expands turns, but its history hold must survive until navigation lands.
   const [turnToggleRevision, noteTurnToggle] = useReducer((value: number) => value + 1, 0)
   const onToggleExpandedTurn = useCallback(
@@ -114,6 +114,7 @@ export function useNativeChatTurnFoldMotion({
     (settled.includes(liveTurnKey) || turnStatuses.active?.workedSeconds === null)
   return {
     expandedTurnIds,
+    collapseTurns: expanded.size ? collapseTurns : undefined,
     expandTurn,
     onToggleExpandedTurn,
     turnToggleRevision,

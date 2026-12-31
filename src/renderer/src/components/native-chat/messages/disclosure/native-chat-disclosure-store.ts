@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useState,
   useSyncExternalStore
@@ -22,6 +23,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 export type NativeChatDisclosureStore = {
   deferToolRunMount?: boolean
   subscribe?: (listener: () => void) => () => void
+  trackOpen?: (close: () => void) => () => void
   read: (key: string) => boolean | undefined
   /** Opening with `group` (a key prefix) closes that group's other open keys: one open at a time. */
   write: (key: string, open: boolean, group?: string) => void
@@ -91,12 +93,35 @@ export function useNativeChatDisclosures(
   memoryKey?: string,
   deferToolRunMount = false
 ): NativeChatDisclosureStore {
+  return useNativeChatTranscriptDisclosures(memoryKey, deferToolRunMount).store
+}
+
+// Line wrapping is a reading preference, not an expanded detail.
+function isExpanded(open: boolean, key: string): boolean {
+  return open && !key.startsWith('code-wrap:')
+}
+
+export function useNativeChatTranscriptDisclosures(memoryKey?: string, deferToolRunMount = false) {
   const tab = useContext(NativeChatViewTabContext)
   const slot = disclosureSlot(memoryKey)
   const [open, setOpen] = useNativeChatViewState<ReadonlyMap<string, boolean>>(
     slot,
     NO_DISCLOSURES,
     KEPT_TRANSCRIPTS_PER_TAB
+  )
+  // Local and default-open rows have no saved choice until the reader closes them.
+  const [unsaved] = useState(() => new Set<() => void>())
+  const [hasUnsaved, setHasUnsaved] = useState(false)
+  const trackOpen = useCallback(
+    (close: () => void) => {
+      unsaved.add(close)
+      setHasUnsaved(true)
+      return () => {
+        unsaved.delete(close)
+        setHasUnsaved(unsaved.size > 0)
+      }
+    },
+    [unsaved]
   )
   const [toolRunMeasurements] = useState(() => new Map<string, VirtualItem[]>())
   const [reasoningScroll] = useState(() => new Map<string, NativeChatReasoningScroll>())
@@ -132,10 +157,36 @@ export function useNativeChatDisclosures(
   )
   // A tab-backed context stays stable so opening a result only rerenders the rows whose values changed.
   const local = tab ? NO_DISCLOSURES : open
-  return useMemo(() => {
+  const store = useMemo(() => {
     const reader = tab ? observeDisclosures(tab, slot) : { read: (key: string) => local.get(key) }
-    return { ...reader, write, toolRunMeasurements, reasoningScroll, deferToolRunMount }
-  }, [tab, slot, local, write, toolRunMeasurements, reasoningScroll, deferToolRunMount])
+    return { ...reader, write, trackOpen, toolRunMeasurements, reasoningScroll, deferToolRunMount }
+  }, [tab, slot, local, write, trackOpen, toolRunMeasurements, reasoningScroll, deferToolRunMount])
+  const hasExpanded = useMemo(() => {
+    for (const [key, value] of open) {
+      if (isExpanded(value, key)) {
+        return true
+      }
+    }
+    return false
+  }, [open])
+  const collapse = () => {
+    unsaved.forEach((close) => close())
+    reasoningScroll.clear()
+    toolRunMeasurements.clear()
+    if (!hasExpanded) {
+      return
+    }
+    setOpen((current) => {
+      const next = new Map(current)
+      current.forEach((value, key) => {
+        if (isExpanded(value, key)) {
+          next.set(key, false)
+        }
+      })
+      return next
+    })
+  }
+  return { store, collapse: hasExpanded || hasUnsaved ? collapse : undefined }
 }
 
 export type NativeChatDisclosure = {
@@ -163,15 +214,20 @@ export function useNativeChatDisclosure(
     read,
     read
   )
-  const open = saved ?? localOpen
+  const open = isStored ? (saved ?? initialOpen) : localOpen
   const setOpen = useCallback(
     (next: boolean) => {
-      setLocal({ key, initialOpen, open: next })
       if (key !== undefined && write) {
         write(key, next, group)
+      } else {
+        setLocal({ key, initialOpen, open: next })
       }
     },
     [group, initialOpen, key, write]
   )
+  const trackOpen = store?.trackOpen
+  useEffect(() => {
+    return open && saved === undefined ? trackOpen?.(() => setOpen(false)) : undefined
+  }, [open, saved, setOpen, trackOpen])
   return { open, setOpen, deferToolRunMount: store?.deferToolRunMount }
 }

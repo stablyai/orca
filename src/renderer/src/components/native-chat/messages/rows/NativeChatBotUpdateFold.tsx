@@ -125,12 +125,10 @@ export const NativeChatBotUpdateFold = memo(function NativeChatBotUpdateFold({
   const liveMarks = useMemo(() => foldMarks(updates, t), [updates, t])
   const head = useNativeChatCalmFoldHead(count, updates.at(-1)!, liveMarks)
   const [shownMember, setShownMember] = useState<string>()
-  const revealKey =
-    revealedMember || shownMember
-      ? updates.find((message) =>
-          botUpdateMemberIds(message).includes(revealedMember ?? shownMember!)
-        )?.id
-      : undefined
+  const member = revealedMember ?? (disclosed ? shownMember : undefined)
+  const revealKey = member
+    ? updates.find((message) => botUpdateMemberIds(message).includes(member))?.id
+    : undefined
   // A navigation request lives one layout. Keep its member mounted after landing.
   useLayoutEffect(() => {
     if (revealedMember && revealKey) {

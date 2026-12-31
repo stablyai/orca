@@ -1,3 +1,4 @@
+import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate, type Translate } from '../../../../i18n/use-translate'
@@ -105,18 +106,21 @@ export function NativeChatDetailsDisclosure({
   bodyClassName?: string
   children: React.ReactNode
 } & DisclosureOpenProps): React.JSX.Element {
+  const disclosure = useNativeChatDisclosure(undefined, false)
   return (
     <details
       className={cn(
         'group text-xs text-chat-foreground-faint',
         revealChevronOnHover && 'group/timeline-row'
       )}
-      open={open}
-      onToggle={
-        onOpenChange
-          ? (event) => onOpenChange(event.currentTarget.open, event.currentTarget)
-          : undefined
-      }
+      open={open ?? disclosure.open}
+      onToggle={(event) => {
+        const details = event.currentTarget
+        if (open === undefined) {
+          disclosure.setOpen(details.open)
+        }
+        onOpenChange?.(details.open, details)
+      }}
     >
       <summary
         className={cn(
