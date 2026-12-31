@@ -33493,6 +33493,7 @@
       "sortManualDescription": "Faites glisser les bots pour les organiser. Les nouveaux bots se placent en haut.",
       "sortSmartDescription": "Les bots qui ont besoin de vous passent en premier, puis le tri se fait par activité récente.",
       "manualSortSwitchDescription": "Avec le tri « Manuel », les bots restent là où vous les déposez.",
+      "hideFailed": "Masquer les bots en échec",
       "hidePaused": "Masquer les bots en pause",
       "workerDisplay": "Affichage des workers",
       "hideSleepingWorkers": "Masquer les workers en veille",

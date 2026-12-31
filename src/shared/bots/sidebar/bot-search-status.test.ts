@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { botSearchStatuses, type BotSearchStatus } from './bot-search-status'
+import { botLatestTurnFailed, botSearchStatuses, type BotSearchStatus } from './bot-search-status'
 import { createBotSidebarSearchIndex } from './bot-sidebar-search'
 
 const bot = (id: string, name: string, paused = false) => ({
@@ -39,15 +39,34 @@ it('narrows a query, and the paused bots it reports as hidden, to what the filte
 })
 
 it.each<[Parameters<typeof botSearchStatuses>[0], BotSearchStatus[]]>([
-  [{ status: 'permission', paused: false, hostDown: false }, ['needsYou']],
-  [{ status: 'working', paused: false, hostDown: false }, ['working']],
-  [{ status: 'inactive', paused: false, hostDown: false }, ['idle']],
-  [{ status: 'inactive', paused: true, hostDown: false }, ['paused']],
+  [{ status: 'permission', paused: false, failed: false, hostDown: false }, ['needsYou']],
+  [{ status: 'working', paused: false, failed: false, hostDown: false }, ['working']],
+  [{ status: 'inactive', paused: false, failed: false, hostDown: false }, ['idle']],
+  [{ status: 'inactive', paused: true, failed: false, hostDown: false }, ['paused']],
+  [{ status: 'inactive', paused: false, failed: true, hostDown: false }, ['failed']],
+  // Trying again, so the old failure is over.
+  [{ status: 'working', paused: false, failed: true, hostDown: false }, ['working']],
   // Still finishing its turn, so both filters find it.
-  [{ status: 'working', paused: true, hostDown: false }, ['working', 'paused']],
+  [{ status: 'working', paused: true, failed: false, hostDown: false }, ['working', 'paused']],
   // The last known status of a disconnected host must not read as live.
-  [{ status: 'working', paused: false, hostDown: true }, []],
-  [{ status: 'working', paused: true, hostDown: true }, ['paused']]
+  [{ status: 'working', paused: false, failed: false, hostDown: true }, []],
+  [{ status: 'working', paused: true, failed: false, hostDown: true }, ['paused']]
 ])('reads %o as %o', (input, expected) => {
   expect(botSearchStatuses(input)).toEqual(expected)
+})
+
+it('takes a bot as failed only while its newest turn is the failed one', () => {
+  const turn = (updatedAt: number, outcome: 'failure' | 'success') => ({
+    state: 'done' as const,
+    updatedAt,
+    mainAgent: { state: 'done' as const, outcome }
+  })
+  expect(botLatestTurnFailed(undefined, [])).toBe(false)
+  expect(botLatestTurnFailed(turn(1, 'failure'), [])).toBe(true)
+  expect(botLatestTurnFailed(turn(1, 'failure'), [turn(2, 'success')])).toBe(false)
+  expect(botLatestTurnFailed(turn(1, 'success'), [turn(2, 'failure')])).toBe(true)
+  expect(botLatestTurnFailed(turn(1, 'failure'), [{ state: 'working', updatedAt: 0.5 }])).toBe(
+    false
+  )
+  expect(botLatestTurnFailed(undefined, [turn(2, 'failure')], 3)).toBe(false)
 })

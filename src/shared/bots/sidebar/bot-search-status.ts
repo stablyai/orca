@@ -1,13 +1,19 @@
+import {
+  agentVerdictDisplayMark,
+  type AgentMainAgentVerdictSource
+} from '../../agent-status/lifecycle/agent-main-agent-verdict'
 import type { WorktreeStatus } from '../../worktree/row-display/worktree-status-rollup'
 import { foldBotStatus } from './bot-row-status'
 
-export const BOT_SEARCH_STATUSES = ['needsYou', 'working', 'idle', 'paused'] as const
+export const BOT_SEARCH_STATUSES = ['needsYou', 'working', 'failed', 'idle', 'paused'] as const
 export type BotSearchStatus = (typeof BOT_SEARCH_STATUSES)[number]
 
 /** The statuses a search result shows; a paused bot still finishing its turn is both. */
 export function botSearchStatuses(input: {
   status: WorktreeStatus
   paused: boolean
+  /** Its latest turn failed (`botLatestTurnFailed`). */
+  failed: boolean
   /** A down host's live status is only its last known one. */
   hostDown: boolean
 }): BotSearchStatus[] {
@@ -22,5 +28,26 @@ export function botSearchStatuses(input: {
   if (live === 'working') {
     return ['working', ...paused]
   }
-  return input.paused ? paused : ['idle']
+  if (input.paused) {
+    return paused
+  }
+  return [input.failed ? 'failed' : 'idle']
+}
+
+type Turn = AgentMainAgentVerdictSource & { updatedAt: number }
+
+/** Whether a bot's newest turn, in its Chat or a thread, failed and nothing runs there since. */
+export function botLatestTurnFailed(
+  chat: Turn | undefined,
+  threads: readonly Turn[],
+  chatStartedAt = 0
+): boolean {
+  // Threads from before the Chat began belong to the old conversation, as in the row's line.
+  const turns = [...(chat ? [chat] : []), ...threads.filter((t) => t.updatedAt > chatStartedAt)]
+  const [first, ...rest] = turns
+  if (!first || turns.some((turn) => turn.state !== 'done')) {
+    return false
+  }
+  const newest = rest.reduce((a, b) => (b.updatedAt > a.updatedAt ? b : a), first)
+  return agentVerdictDisplayMark(newest) === 'failed'
 }

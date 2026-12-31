@@ -33146,6 +33146,7 @@
       "sortManualDescription": "ボットをドラッグして並べ替えます。新規ボットは先頭に追加されます。",
       "sortSmartDescription": "対応が必要なボットを先頭に、続いてアクティビティが新しい順に並べます。",
       "manualSortSwitchDescription": "「手動」では、ボットはドロップした位置に残ります。",
+      "hideFailed": "失敗したボットを非表示",
       "hidePaused": "一時停止中のボットを非表示",
       "workerDisplay": "ワーカーの表示設定",
       "hideSleepingWorkers": "スリープ中のワーカーを非表示",

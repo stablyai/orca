@@ -87,6 +87,7 @@ export function useBotPreviewFacts(
           homeUnread: home.isUnread,
           paused: bot.paused
         })
+        const itemsNeedYou = mark === 'a' || mark === 'p'
         const attention = facts.attention || mark === 'a'
         // Agent Activity ranks what the row shows: a down host's cached marks rank as quiet.
         const hostDown = botHostDownOfMark(mark)
@@ -95,7 +96,7 @@ export function useBotPreviewFacts(
           : mark === 'p'
             ? 'attention'
             : botPreviewSignal({ ...facts, attention })
-        return { ...facts, bot, home, attention, sortSignal, hostDown }
+        return { ...facts, bot, home, attention, itemsNeedYou, sortSignal, hostDown }
       }),
     [rows, homeWorkersByHostIdentity, hostMarks]
   )

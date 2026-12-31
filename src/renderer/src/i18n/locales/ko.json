@@ -33105,6 +33105,7 @@
       "sortManualDescription": "봇을 드래그하여 정렬하세요. 새 봇은 맨 위에 추가됩니다.",
       "sortSmartDescription": "확인이 필요한 봇을 먼저, 그다음 최근 활동 순으로 표시합니다.",
       "manualSortSwitchDescription": "‘수동’을 선택하면 봇이 끌어다 놓은 위치에 그대로 유지됩니다.",
+      "hideFailed": "실패한 봇 숨기기",
       "hidePaused": "일시 중지된 봇 숨기기",
       "workerDisplay": "워커 표시 설정",
       "hideSleepingWorkers": "절전 중인 워커 숨기기",

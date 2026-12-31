@@ -6,11 +6,16 @@ import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { mascotAvatar } from '#shared/bot-avatar'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import {
+  DEFAULT_BOT_SIDEBAR_VIEW,
+  type BotSidebarView
+} from '#shared/bots/sidebar/bot-sidebar-view'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { stubBots } from '@/component-fixtures/fixture-bots'
 import { ConfirmationDialogProvider } from '@/components/dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSplit } from '@/components/sidebar/SidebarBotsSplit'
+import { saveBotPins } from './ordering/bot-pins'
 import { SidebarBotsSection } from './SidebarBotsSection'
 
 const NOW = Date.now()
@@ -35,7 +40,8 @@ const bots = [
   bot('build', 'Build monitor', 'F1', 1),
   bot('docs', 'Docs writer', 'H1', 2),
   bot('triage', 'Triage', 'B1', 3),
-  bot('old', 'Old helper', 'M1', 4, true)
+  bot('old', 'Old helper', 'M1', 4, true),
+  bot('deploy', 'Deployer', 'K2', 5)
 ]
 const group = (id: string, name: string, order: number): BotGroup => ({
   id,
@@ -67,7 +73,11 @@ const status = (
 const statuses = [
   status('chat-build', 'build', 'working'),
   status('chat-triage', 'triage', 'waiting'),
-  status('room-infra-build', 'infra', 'working')
+  status('room-infra-build', 'infra', 'working'),
+  {
+    ...status('chat-deploy', 'deploy', 'done'),
+    mainAgent: { state: 'done' as const, outcome: 'failure' as const, stateStartedAt: NOW }
+  }
 ]
 
 const settle = (ms = 80): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -98,11 +108,16 @@ async function filterBy(frame: HTMLElement, picks: string[], close: boolean): Pr
   }
 }
 
-function scene(interact?: (frame: HTMLElement) => Promise<void>) {
+function scene(
+  interact?: (frame: HTMLElement) => Promise<void>,
+  view: Partial<BotSidebarView> = {},
+  pins: readonly string[] = []
+) {
   return defineFixture({
     width: 320,
     store: {
       sidebarBotsHeight: 4000,
+      botSidebarView: { ...DEFAULT_BOT_SIDEBAR_VIEW, ...view },
       folderWorkspaces: [...bots, ...groups].map((each) =>
         makeFolderWorkspace({
           id: each.folderWorkspaceId,
@@ -117,6 +132,7 @@ function scene(interact?: (frame: HTMLElement) => Promise<void>) {
     setup: () => {
       stubBots(bots, undefined, { results: { 'bots.groups.list': { groups } } })
       publishBotGroups(groups)
+      saveBotPins(() => ({ keys: pins, folded: false }))
     },
     render: () => (
       <ConfirmationDialogProvider>
@@ -136,5 +152,9 @@ function scene(interact?: (frame: HTMLElement) => Promise<void>) {
 
 export const menu = scene((frame) => filterBy(frame, ['Working'], false))
 export const working = scene((frame) => filterBy(frame, ['Working'], true))
+export const failed = scene((frame) => filterBy(frame, ['Failed'], true))
+const PINS = ['local/review', 'local/deploy']
+export const pinnedFailed = scene(undefined, {}, PINS)
+export const failedHidden = scene(undefined, { hideFailedBots: true }, PINS)
 export const idle = scene((frame) => filterBy(frame, ['Idle'], true))
 export const paused = scene((frame) => filterBy(frame, ['Paused'], true))

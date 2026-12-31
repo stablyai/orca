@@ -27,9 +27,11 @@ import {
   type BotHomeWorkerInput
 } from './ordering/use-bot-sidebar-arrangement'
 import { useBotPreviewFacts } from './rows/BotCollapsedPreview'
+import { restsOnFailedTurn, useBotLatestStatuses } from './use-bot-latest-status'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 
 const emptyIds: ReadonlySet<string> = new Set()
+const noRows: Extract<BotSidebarSelectionEntry, { kind: 'bot' }>[] = []
 export function useBotSidebarList(
   savedEntries: BotSidebarSelectionEntry[],
   botWorkspaceId: string | null,
@@ -55,7 +57,7 @@ export function useBotSidebarList(
   const homeWorkersByHostIdentity = new Map(
     savedEntries.map(({ home }, i) => [getFolderWorkspaceHostIdentity(home), homeWorkers[i]!])
   )
-  const savedRows = savedEntries.filter((e) => e.kind === 'bot')
+  const savedRows = useMemo(() => savedEntries.filter((e) => e.kind === 'bot'), [savedEntries])
   const savedFacts = useBotPreviewFacts(savedRows, homeWorkersByHostIdentity)
   const sortSignals = new Map<string, BotPreviewSignal>()
   const factById = new Map<string, (typeof savedFacts)[number]>()
@@ -75,11 +77,14 @@ export function useBotSidebarList(
   const sortBy = useAppStoreKey('botSidebarView', (s) => s.sortBy)
   const manual = sortBy === 'manual'
   const hideSleeping = useAppStoreKey('botSidebarView', (s) => s.hideSleepingBots) && !tabScoped
+  const hideFailed = useAppStoreKey('botSidebarView', (s) => s.hideFailedBots) && !tabScoped
+  const latestStatuses = useBotLatestStatuses(hideFailed ? savedRows : noRows)
   const pending = usePublishedPendingBots(hideSleeping)
   const pins = useBotPins(foldersEnabled)
   const pinKeys = askSet(pins.keys)
   const permissions = new Map<string, readonly (string | null)[]>()
   const asleepIds = new Set<string>()
+  const failedIds = new Set<string>()
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
     if (sortBy === 'smart') {
@@ -91,6 +96,13 @@ export function useBotSidebarList(
     if (asks?.length) {
       permissions.set(botRefKey(fact.bot), asks)
     }
+    const { workers, workerStatuses } = homeWorkersByHostIdentity.get(home) ?? {}
+    const open =
+      botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
+      workers?.some((w) => w.id === activeWorkspaceId) === true
+    if (!open && restsOnFailedTurn(fact, latestStatuses.get(key), workerStatuses)) {
+      failedIds.add(key)
+    }
     if (!hideSleeping) {
       continue
     }
@@ -101,9 +113,7 @@ export function useBotSidebarList(
       !poppedOutEntryKeys.has(key) &&
       !pinKeys.has(key) &&
       (fact.bot.paused || !pending?.has(botRefKey(fact.bot)))
-    const workers = homeWorkersByHostIdentity.get(home)?.workers
-    const away = botWorkspaceId !== folderWorkspaceKey(fact.home.id)
-    if (sleeping && away && !workers?.some((w) => w.id === activeWorkspaceId)) {
+    if (sleeping && !open) {
       asleepIds.add(key)
     }
   }
@@ -113,7 +123,7 @@ export function useBotSidebarList(
     asleepIds,
     sortSignals,
     poppedOutEntryKeys,
-    { ignoreFilters: tabScoped, pinned: pinKeys }
+    { ignoreFilters: tabScoped, pinned: pinKeys, failedIds }
   )
   const [preview, setPreview] = useOptimistic<{
     ids: readonly string[]

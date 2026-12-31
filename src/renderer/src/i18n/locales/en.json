@@ -34436,6 +34436,7 @@
       "sortManualDescription": "Drag bots to arrange them. New bots go on top.",
       "sortSmartDescription": "Bots that need you, then most recent activity.",
       "manualSortSwitchDescription": "Manual keeps bots where you drop them.",
+      "hideFailed": "Hide failed bots",
       "hidePaused": "Hide paused bots",
       "hidePoppedOut": "Hide popped-out bots",
       "hideShared": "Hide shared agents",

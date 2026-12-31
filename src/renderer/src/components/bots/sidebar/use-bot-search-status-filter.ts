@@ -1,18 +1,17 @@
 import { useMemo, useState } from 'react'
-import { useWorktreeActivityStatuses } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-statuses'
 import { useLiveBotHostIds } from '@/lib/bot-host-views'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { botSearchStatuses, type BotSearchStatus } from '#shared/bots/sidebar/bot-search-status'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
-import { selectBotWorkspaceActivityStatus } from '../home-chat/use-bot-home-status'
 import {
   createRoomStatusesSelector,
   NO_ROOM_STATUSES
 } from './ordering/use-bot-sidebar-arrangement'
 import type { BotSearchEntry } from './rows/BotSearchResultRow'
+import { useBotLatestStatuses } from './use-bot-latest-status'
 
 const NO_ENTRIES: readonly BotSearchEntry[] = []
+const NO_STATUS = { status: 'inactive', failed: false } as const
 
 /** Whether an entry has one of the picked statuses, read live; null while none is picked. */
 export function useBotSearchStatusFilter(
@@ -21,16 +20,12 @@ export function useBotSearchStatusFilter(
 ): ((entry: BotSearchEntry) => boolean) | null {
   const active = picked.size > 0
   const read = active ? entries : NO_ENTRIES
-  const homeIds = useMemo(
-    () =>
-      read.flatMap((entry) => (entry.kind === 'bot' ? [folderWorkspaceKey(entry.home.id)] : [])),
-    [read]
-  )
+  const bots = useMemo(() => read.flatMap((entry) => (entry.kind === 'bot' ? [entry] : [])), [read])
   const groups = useMemo(
     () => read.flatMap((entry) => (entry.kind === 'group' ? [entry] : [])),
     [read]
   )
-  const homeStatuses = useWorktreeActivityStatuses(homeIds, selectBotWorkspaceActivityStatus)
+  const botStatuses = useBotLatestStatuses(bots)
   const [selectRoomStatuses] = useState(createRoomStatusesSelector)
   const roomStatuses = useAppStoreFieldsWhen(
     groups.length > 0,
@@ -48,15 +43,16 @@ export function useBotSearchStatusFilter(
       botSearchStatuses(
         entry.kind === 'bot'
           ? {
-              status: homeStatuses.get(folderWorkspaceKey(entry.home.id)) ?? 'inactive',
+              ...(botStatuses.get(entry.id) ?? NO_STATUS),
               paused: entry.bot.paused,
               hostDown: !liveHosts.has(entry.bot.hostId)
             }
           : {
               status: roomStatuses.get(entry.id) ?? 'inactive',
               paused: false,
+              failed: false,
               hostDown: !liveHosts.has(entry.group.hostId)
             }
       ).some((status) => picked.has(status))
-  }, [active, homeStatuses, roomStatuses, liveHostIds, picked])
+  }, [active, botStatuses, roomStatuses, liveHostIds, picked])
 }

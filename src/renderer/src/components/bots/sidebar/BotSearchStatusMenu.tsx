@@ -17,6 +17,7 @@ import { BOT_SEARCH_STATUSES, type BotSearchStatus } from '#shared/bots/sidebar/
 const STATUS_LABELS: Record<BotSearchStatus, (t: Translate) => string> = {
   needsYou: (t) => t('sidebar.cardSlot.needsYou', 'Needs you'),
   working: (t) => t('sidebar.cardSlot.working', 'Working'),
+  failed: (t) => t('workspace.activity.failed', 'Failed'),
   idle: (t) => t('bots.row.idle', 'Idle'),
   paused: (t) => t('bots.row.paused', 'Paused')
 }

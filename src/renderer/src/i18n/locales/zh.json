@@ -34654,6 +34654,7 @@
       "sortManualDescription": "拖动 bots 进行排列。新 bots 会放在最上方",
       "sortSmartDescription": "需要你处理的 bots 优先，其次按最近活动排序",
       "manualSortSwitchDescription": "使用“手动”排序时，bot 会留在你拖放的位置。",
+      "hideFailed": "隐藏失败的 bots",
       "hidePaused": "隐藏已暂停的 bots",
       "hideSleepingBotsAria": "隐藏没有运行中任务、没有待你处理事项、也没有未读内容的 bots",
       "workerDisplay": "工作者显示选项",

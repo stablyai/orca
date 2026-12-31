@@ -34,6 +34,7 @@ export function BotSidebarFilterHint({
       appStoreActions.setBotSidebarView({
         hidePausedBots: false,
         hideSleepingBots: false,
+        hideFailedBots: false,
         hidePoppedOutBots: false,
         hideSharedBots: false
       })

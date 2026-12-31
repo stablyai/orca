@@ -239,7 +239,11 @@ export function useBotSidebarArrangement(
   asleepIds: ReadonlySet<string>,
   sortSignals: ReadonlyMap<string, BotPreviewSignal>,
   poppedOutIds?: ReadonlySet<string>,
-  options?: { readonly ignoreFilters?: boolean; readonly pinned?: ReadonlySet<string> }
+  options?: {
+    readonly ignoreFilters?: boolean
+    readonly pinned?: ReadonlySet<string>
+    readonly failedIds?: ReadonlySet<string>
+  }
 ): Entry[] {
   const ignoreFilters = options?.ignoreFilters === true
   const view = useAppStoreKey('botSidebarView')
@@ -253,6 +257,7 @@ export function useBotSidebarArrangement(
     ? {
         ...view,
         hideSleepingBots: false,
+        hideFailedBots: false,
         hideSharedBots: false,
         hidePoppedOutBots: false
       }
@@ -309,6 +314,7 @@ export function useBotSidebarArrangement(
       const room = roomStatuses.get(entry.id)
       return {
         asleep: asleepIds.has(entry.id),
+        failed: options?.failedIds?.has(entry.id) === true,
         signal:
           entry.kind === 'bot'
             ? (sortSignals.get(entry.id) ?? null)

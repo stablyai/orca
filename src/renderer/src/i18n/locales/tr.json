@@ -35305,6 +35305,7 @@
       "sortManualDescription": "Sıralamak için botları sürükleyin. Yeni botlar en üste eklenir.",
       "sortSmartDescription": "Önce sizden işlem bekleyen botlar, ardından en son etkin olanlar.",
       "manualSortSwitchDescription": "“Elle” sıralamada botlar bıraktığınız yerde kalır.",
+      "hideFailed": "Başarısız botları gizle",
       "hidePaused": "Duraklatılan botları gizle",
       "workerDisplay": "Alt ajan görünümü",
       "hideSleepingWorkers": "Uykudaki alt ajanları gizle",

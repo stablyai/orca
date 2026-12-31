@@ -36150,6 +36150,7 @@
       "sortManualDescription": "Arraste bots para ordenar. Novos bots vão para o topo.",
       "sortSmartDescription": "Bots que precisam de você, depois atividade mais recente.",
       "manualSortSwitchDescription": "Com a ordenação “Manual”, os bots ficam onde você os solta.",
+      "hideFailed": "Ocultar bots com falha",
       "hidePaused": "Ocultar bots pausados",
       "workerDisplay": "Exibição de workers",
       "hideSleepingWorkers": "Ocultar workers inativos",

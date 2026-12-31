@@ -204,6 +204,7 @@ function BotSidebarSearchPanel({
     (s) =>
       s.botsVisibleHostIds !== null ||
       s.botSidebarView.hideSleepingBots ||
+      s.botSidebarView.hideFailedBots ||
       s.botSidebarView.hidePoppedOutBots ||
       s.botSidebarView.hideSharedBots
   )

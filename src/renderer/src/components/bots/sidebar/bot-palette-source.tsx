@@ -123,6 +123,7 @@ export function useBotPaletteSource({
       )
     const activityOf = (entry: (typeof entries)[number]): BotSidebarEntryActivity => ({
       asleep: false,
+      failed: false,
       signal: entry.kind === 'bot' && readBotWaits(entry.bot).length > 0 ? 'attention' : null,
       activityAt:
         entry.kind === 'bot'

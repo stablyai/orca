@@ -32994,6 +32994,7 @@
       "sortManualDescription": "拖曳 bots 即可調整順序。新 bots 會放在最上面。",
       "sortSmartDescription": "先顯示需要你處理的 bots，再依最近活動排序。",
       "manualSortSwitchDescription": "手動排序會將 bots 保留在你拖放的位置。",
+      "hideFailed": "隱藏失敗的 bots",
       "hidePaused": "隱藏已暫停的 bots",
       "workerDisplay": "工作者顯示選項",
       "hideSleepingWorkers": "隱藏休眠中的工作者",
