@@ -4,7 +4,7 @@ import type { BackendPort } from './backend-port-rpc-core'
 import type { BackendDocumentBinding } from './backend-service-constants'
 
 export type BackendStreamFrame = {
-  t: 'ssh' | 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server'
+  t: 'ssh' | 'pty' | 'tp' | 'push' | 'runtime' | 'receipt' | 'server' | 'speech'
   c: string
   p?: unknown
   bytes?: number
@@ -85,6 +85,19 @@ export function isDirectMethod(method: string): boolean {
   return directMethods.has(method)
 }
 
+function validSpeechFeed(args: unknown): boolean {
+  return (
+    Array.isArray(args) &&
+    args.length === 3 &&
+    args[0] instanceof Uint8Array &&
+    args[0].buffer.byteLength <= 8 * 1024 * 1024 &&
+    args[0].byteLength % 4 === 0 &&
+    args[0].byteOffset % 4 === 0 &&
+    args[1] === 16000 &&
+    typeof args[2] === 'string'
+  )
+}
+
 function validFrame(value: object, direction: Direction): value is BackendStreamFrame {
   if (
     Array.isArray(value) ||
@@ -109,6 +122,13 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     case 'ssh':
       return (
         direction === 'toBackend' && 'p' in value && SSH_TERMINAL_INPUT.some((c) => c === value.c)
+      )
+    case 'speech':
+      return (
+        direction === 'toBackend' &&
+        value.c === 'speech:feedAudio' &&
+        'p' in value &&
+        validSpeechFeed(value.p)
       )
     case 'server':
       return (
@@ -150,18 +170,25 @@ export function demuxBackendPort(
   reject: () => void
 ): BackendPort & { sendStream(frame: BackendStreamFrame): boolean } {
   return {
-    postMessage: (message) => port.postMessage(message),
+    postMessage: (message, transfer) => port.postMessage(message, transfer),
     onClose: (listener) => port.onClose(listener),
     close: () => port.close(),
     onMessage: (listener) =>
-      port.onMessage((message) => {
+      port.onMessage((message, ports) => {
         if (message && typeof message === 'object' && 't' in message) {
+          if (ports?.length) {
+            for (const port of ports) {
+              port.close()
+            }
+            reject()
+            return
+          }
           if (!validFrame(message, incoming) || !receive(message)) {
             reject()
           }
           return
         }
-        listener(message)
+        listener(message, ports)
       }),
     sendStream(frame) {
       if (!validFrame(frame, incoming === 'toBackend' ? 'toRenderer' : 'toBackend')) {

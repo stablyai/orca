@@ -1,6 +1,6 @@
 import { isThematicBreak, trimQuoteText } from './markdown-list-parse'
 import { quotedItemLines } from './markdown-quote-escape'
-import { headingMarkdown } from './markdown-headings'
+import { atxHeading, headingMarkdown } from './markdown-headings'
 import { codeBlockMarkdown } from './html-code-block-markdown'
 import { alignedSeparator, escapeTableCell } from './markdown-table-rows'
 import { inlineChildren, inlineNodesMarkdown, trailingLineBreaks } from './html-inline-markdown'
@@ -210,13 +210,12 @@ function quoteMarkdown(element: Element, legacyChildIndent: boolean): string {
 }
 
 function headingBlocksMarkdown(element: Element): string {
-  const prefix = '#'.repeat(Number(element.tagName.slice(1)))
   const blocks: string[] = []
   let inline: Node[] = []
   const flushInline = () => {
     const markdown = inlineNodesMarkdown(inline).trim()
     if (markdown) {
-      blocks.push(`${prefix} ${markdown}`)
+      blocks.push(atxHeading(element, markdown))
     }
     inline = []
   }
