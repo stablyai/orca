@@ -75,7 +75,7 @@ export function tellSender(
     settled()
     return true
   }
-  const pending = why === 'failed-continues' && record.purpose === 'handoff'
+  const pending = why === 'failed-continues' && record.purpose === 'handoff' && !record.group
   return (
     deliverNotice(runtime, db, request, {
       body: botRequestUnansweredText(record, why, reason, wasRead),

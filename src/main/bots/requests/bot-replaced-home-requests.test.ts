@@ -19,6 +19,7 @@ import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routi
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import {
   dropUnreadBotRequests,
+  settleBotRequestTurn,
   settleBotRequestFailure
 } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { handOverReplacedBotChatRuns } from '../chats/bot-chat-replacement'
@@ -263,15 +264,34 @@ it('tells the sender of a request whose card in the old Home Chat cannot be sett
 })
 
 type Notice = 'held' | 'moved' | 'superseded' | number | undefined
-function limitedHandoff(ids: string[]) {
+function limitedHandoff(ids: string[], target?: string) {
   const messages = ids.map((id) => ({ messageId: request(id, OLD_HOME, 'handoff') }))
   db.inbox.markAsReadAndDelivered(ids, { kind: 'session', sessionId: OLD_HOME })
+  if (target === 'run') {
+    const run = db.runs.createRun({
+      objective: 'owned',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: OLD_HOME
+    })
+    db.db
+      .prepare('UPDATE messages SET to_handle=? WHERE id IN (SELECT value FROM json_each(?))')
+      .run(`run:${run.id}`, JSON.stringify(ids))
+  }
+  if (target === 'room') {
+    db.db
+      .prepare(
+        "UPDATE bot_requests SET record=json_set(record,'$.group',json_object('id','room','name','Room'))"
+      )
+      .run()
+  }
   const opener = {
     itemId: 'mail',
     body: { kind: 'message', from: { orchestration: { message: 'mail-notice', messages } } }
   }
   let notice: Notice = 'held'
-  const waiting = Promise.withResolvers<void>()
+  let ended = false
+  let refused = false
   const next = {
     itemId: 'next',
     body: {
@@ -323,10 +343,34 @@ function limitedHandoff(ids: string[]) {
   }
   const reads = {
     turnAttribution: async (id: string) =>
-      id === 'a' ? { opener, messages: [opener] } : { opener: next, messages: [next] },
+      id === 'a'
+        ? { opener, messages: [opener] }
+        : id === 'b'
+          ? { opener: next, messages: [next] }
+          : { messages: [] },
     acceptedSendOfRow: async () => ({ continuesTurnItemId: 'a' }),
     requestFailure: failure.read,
-    usageLimitSweepCut: async () => ({ turnItemId: 'a', chain: 0 })
+    automationRun: async () => ({
+      submissions: [{ clientMessageId: 'next', dispatchState: 'accepted', providerItemId: null }],
+      items: [
+        {
+          itemId: 'b',
+          body: {
+            kind: 'turn',
+            turnId: 'b',
+            userItemId: 'orca:next',
+            state: 'completed',
+            outcome: 'failure'
+          }
+        }
+      ]
+    }),
+    turnContinuation: async ([turn]: string[]) =>
+      turn === 'a' && target === 'linked failure after restart'
+        ? { clientMessageId: 'next', dispatchState: 'accepted' }
+        : refused
+          ? { clientMessageId: 'next', dispatchState: 'rejected' }
+          : null
   }
   const host = {
     deps: {
@@ -347,27 +391,46 @@ function limitedHandoff(ids: string[]) {
           changed = undefined
         }
       },
-      noticeAt: async () => notice,
+      noticeAt: async () => {
+        if (target?.startsWith('read error')) {
+          throw new Error('unreadable')
+        }
+        return notice
+      },
       disposition: async () => {
-        waiting.resolve()
-        return notice === undefined ? 'ended' : 'pending'
+        return ended || notice === undefined ? 'ended' : 'pending'
       }
     },
     journalReads: async () => reads,
-    readUsageLimitContinue: async () => undefined
+    readUsageLimitContinue: async () =>
+      target === 'overtaken' ? { state: 'scheduled', turnItemId: 'newer' } : undefined
   }
 
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the test supplies only the host reads used by the mailbox.
   setStructuredAgentSessionHost(host as never)
   return {
-    waiting: waiting.promise,
+    overtaken: async (unreadable: boolean) => {
+      const turn = { superseded: AbortSignal.abort(), runIfCurrent: async () => {} }
+      await settleBotRequestFailure(runtime, {
+        ...failure,
+        turn,
+        read: async () =>
+          unreadable
+            ? null
+            : { ...(await failure.read()), items: (await failure.read()).items.slice(0, 1) }
+      })
+    },
     fail: async (value: Notice, id = 'a') => {
       notice = value
       await settleBotRequestFailure(runtime, { ...failure, id })
     },
-    end: (restart: boolean) => {
-      notice = undefined
-      if (restart) {
+    end: async (story: string) => {
+      ended = true
+      refused = story === 'refused'
+      notice = refused ? 'moved' : undefined
+      if (story.includes('person')) {
+        await settleBotRequestTurn(runtime, OLD_HOME, 'person')
+      } else if (story.endsWith('restart')) {
         setStructuredAgentSessionHost(null)
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restore the same mailbox host.
         setStructuredAgentSessionHost(host as never)
@@ -377,6 +440,7 @@ function limitedHandoff(ids: string[]) {
     }
   }
 }
+
 it('keeps two handoffs open through a hold and a move without telling either sender to take over', async () => {
   const ids = ['msg_a', 'msg_b']
   const { fail } = limitedHandoff(ids)
@@ -412,25 +476,56 @@ it('keeps a timed reset notice separate from the final result on repeated observ
   expect(askerTold()).toHaveLength(2)
 })
 
-it.each([false, true])(
-  'settles a cancelled hold once, including after a restart (%s)',
-  async (restart) => {
-    const { fail, end, waiting } = limitedHandoff(['msg_cancel'])
-    await fail('held')
-    expect(askerTold()).toEqual([])
-    const mailed = Promise.withResolvers<void>()
-    const stop = watchBotHandoffLimits(runtime, db)
-    try {
-      vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() =>
-        mailed.resolve()
+it.each([
+  'held then person',
+  'reset then person',
+  'run',
+  'refused',
+  'linked failure after restart',
+  'overtaken',
+  'unreadable',
+  'room',
+  'stop',
+  'restart',
+  'read error pending',
+  'read error',
+  'exhausted'
+])('ends two handoffs once each: %s', async (story) => {
+  const ids = ['msg_a', 'msg_b']
+  const { fail, end, overtaken } = limitedHandoff(ids, story)
+  const stop = watchBotHandoffLimits(runtime, db)
+  try {
+    if (story === 'overtaken' || story === 'unreadable') {
+      await overtaken(story === 'unreadable')
+    } else {
+      const timed = story === 'reset then person' || story === 'room'
+      await fail(
+        timed
+          ? 1800000000000
+          : story === 'refused'
+            ? 'moved'
+            : story === 'exhausted' || story === 'read error'
+              ? undefined
+              : 'held'
       )
-      await waiting
-      end(restart)
-      await mailed.promise
-      expect(askerTold()).toHaveLength(1)
-      expect(db.botRequestOutcomes.getBotRequestOutcome('msg_cancel')).toBe('unanswered')
-    } finally {
-      stop()
+      if (story !== 'exhausted' && story !== 'read error' && story !== 'room') {
+        expect(askerTold()).toHaveLength(timed ? 2 : 0)
+        await end(story)
+        await end(story)
+      }
     }
+    await vi.waitFor(() =>
+      expect(ids.map((id) => db.botRequestOutcomes.getBotRequestOutcome(id))).toEqual([
+        'unanswered',
+        'unanswered'
+      ])
+    )
+    const replies = db.inbox
+      .getAllMessagesForHandle(asker)
+      .flatMap((m) => (m.reply_to ? [m.reply_to] : []))
+    expect(replies.sort()).toEqual(ids)
+    expect(askerTold()).toHaveLength(story === 'reset then person' ? 4 : 2)
+  } finally {
+    stop()
   }
-)
+})
