@@ -241,6 +241,7 @@
       "notificationSettingsFailed": "Die Benachrichtigungseinstellungen konnten nicht aktualisiert werden. Erneut versuchen.",
       "progress": "Einrichtungsfortschritt",
       "saveChoiceFailed": "Die Auswahl konnte nicht gespeichert werden. Erneut versuchen.",
+      "saveChoiceUnconfirmed": "Orca konnte nicht bestätigen, dass die Auswahl gespeichert wurde.",
       "stepProgress": "Schritt {{step}} von {{total}}"
     },
     "notifications": {
@@ -3700,6 +3701,7 @@
       "markRead": "Als gelesen markieren",
       "markUnread": "Als ungelesen markieren",
       "muteNotifications": "Benachrichtigungen stummschalten",
+      "muteUnconfirmed": "Orca konnte nicht bestätigen, dass deine Änderung an den Benachrichtigungen gespeichert wurde.",
       "unmuteNotifications": "Benachrichtigungen aktivieren",
       "status": "Status",
       "handOff": "Übergeben",
@@ -3708,6 +3710,7 @@
       "workspaceKept": "„{{name}}“ behalten"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Checks: abgebrochen",
       "checksFailing": "Checks: fehlgeschlagen",
       "checksPassing": "Checks: erfolgreich",
       "checksPending": "Checks: ausstehend",
@@ -4166,6 +4169,10 @@
       "reopenMr": "Merge Request wieder öffnen"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "Ein Commit",
+      "rebaseDetailNoBase": "Spielt jeden Commit neu ein",
+      "subtitleNoBase": "In den Ziel-Branch des Pull Requests",
+      "subtitleMrNoBase": "In den Ziel-Branch des Merge Requests",
       "squashDetail": "Ein Commit auf {{base}}",
       "mergeDetail": "Behält alle Commits",
       "rebaseDetail": "Spielt jeden Commit auf {{base}} neu ein",
@@ -5427,6 +5434,7 @@
       "selectAll": "Alles auswählen"
     },
     "terminalInput": {
+      "notSentAsking": "Nicht gesendet, der Agent hat eine Frage",
       "notSentReconnecting": "Nicht gesendet, Verbindung wird wiederhergestellt"
     }
   },
@@ -9521,7 +9529,13 @@
       "composioKeyNeedsPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung. Er benötigt {{permission}}.",
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
-      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar.",
+      "deleteChatsUnavailable": "Orca kann die Chats dieses Bots gerade nicht öffnen. Es wurde nichts gelöscht.",
+      "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
+      "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
+      "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "automations": {
       "couldNotFinish": "Fehlgeschlagen",
@@ -10473,6 +10487,18 @@
         "notYet": "Schließe zuerst die Einrichtung ab, um auszuwählen, wer {{name}} in Teams fragen kann.",
         "noMatchDetail": "Nur Personen aus einem Team, in dem du mit {{name}} bist, können hinzugefügt werden. Alle anderen erhalten eine private Nachricht mit dem Hinweis, dich um Zugriff zu bitten."
       }
+    },
+    "delete": {
+      "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",
+      "chatsShared": "{{name}} und die Chats aller Personen mit ihm werden endgültig gelöscht.",
+      "trash": "Seine Dateien kommen in den Papierkorb.",
+      "recycleBin": "Seine Dateien kommen in den Papierkorb.",
+      "noTrash": "Seine Dateien bleiben auf dem anderen Computer.",
+      "inUse": "Sein Ordner bleibt, weil ein Projekt oder Arbeitsbereich darin liegt.",
+      "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
+      "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
+      "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     }
   },
   "hostMutation": {
