@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useReducer, useRef, type RefObject } from 'react'
 import type { HostInstance, ScrollViewInstance } from 'react-native'
-import type { BotGroupTranscript } from '../../../src/shared/bots/groups/bot-group-transcript'
+import type { BotGroupTranscript } from '#shared/bots/groups/bot-group-transcript'
 
 export type MobileBotGroupQuestionJump = {
   /** Keeps a drawn post or turn, by its id. */

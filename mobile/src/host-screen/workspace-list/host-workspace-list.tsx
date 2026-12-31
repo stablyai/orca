@@ -24,9 +24,9 @@ import type {
   WorkspaceListItem,
   Worktree
 } from '../../worktree/workspace-list/workspace-list-types'
-import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../../src/shared/repository/appearance/repo-badge-color'
-import { getWorktreeCardDetails } from '../../../../src/shared/worktree/row-display/card-properties'
+import { MOBILE_PROJECT_ADMISSION_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { getWorktreeCardDetails } from '#shared/worktree/row-display/card-properties'
 import { hostScreenStylesSheet as stylesSheet } from '../host-screen-styles'
 import { useRepoLookById } from '../catalog/host-repo-looks'
 import { HostListHeader } from './host-list-header'

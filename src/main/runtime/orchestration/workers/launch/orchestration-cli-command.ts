@@ -157,7 +157,7 @@ function unresolvedTerminalCliTarget(): OrchestrationCliTarget {
   }
 }
 
-export function resolveStructuredSessionAgent(
+function resolveStructuredSessionAgent(
   handle: string,
   db: OrchestrationDb | null | undefined
 ): string | null {

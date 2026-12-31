@@ -4,7 +4,7 @@ type Rect = { x: number; y: number; width: number; height: number }
 type Size = { width: number; height: number }
 
 /** Chrome's action popup limits. */
-export const BROWSER_EXTENSION_POPUP_MIN: Size = { width: 25, height: 25 }
+const BROWSER_EXTENSION_POPUP_MIN: Size = { width: 25, height: 25 }
 export const BROWSER_EXTENSION_POPUP_MAX: Size = { width: 800, height: 600 }
 const ANCHOR_GAP_PX = 2
 

@@ -1,7 +1,4 @@
-import {
-  hostCopyDataCode,
-  hostCopyDataParams
-} from '../../../../src/shared/host-copy/host-copy-error'
+import { hostCopyDataCode, hostCopyDataParams } from '#shared/host-copy/host-copy-error'
 import { offlineWslRefusalText } from '../../automations/automation-offline-wsl-project-text'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostCopyCodeText } from '../../session/native-chat/host-copy-text'
