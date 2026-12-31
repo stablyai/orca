@@ -94,3 +94,69 @@ it('keeps a traded token when pairing another link in another tab removes its re
   stored = null
   expect(source.nextPlan(true)).toEqual({ kind: 'legacy-token', deviceToken: 'own' })
 })
+
+// Staying on the link here would leave it valid although this page used it.
+it('signs in with a traded token that is not stored because its pairing was cleared', () => {
+  const source = linkExchangeCredentialSource({
+    linkToken: 'link',
+    read: () => null,
+    save: () => {}
+  })
+  expect(source.linkExchanged?.('own')).toBe(true)
+  expect(source.nextPlan(true)).toEqual({ kind: 'legacy-token', deviceToken: 'own' })
+})
+
+// The host keeps the first token asked for; asking with another leaves the used link valid.
+it('asks again with the token it proposed, whatever another tab stores or clears', () => {
+  let stored: WebLinkExchange | null = null
+  const source = linkExchangeCredentialSource({
+    linkToken: 'link',
+    read: () => stored,
+    save: (exchange) => {
+      stored = exchange
+    }
+  })
+  const first = source.nextPlan(true)
+  expect(first).toEqual({
+    kind: 'legacy-token',
+    deviceToken: 'link',
+    replacement: expect.any(String)
+  })
+  stored = { deviceToken: 'theirs' }
+  expect(source.nextPlan(true)).toEqual(first)
+  stored = null
+  expect(source.nextPlan(true)).toEqual(first)
+})
+
+// A dial must still open a socket while storage cannot be read.
+it('keeps signing in with its traded token while storage cannot be read', () => {
+  let readable = true
+  const source = linkExchangeCredentialSource({
+    linkToken: 'link',
+    read: () => {
+      if (!readable) {
+        throw new Error('blocked')
+      }
+      return null
+    },
+    save: () => {}
+  })
+  expect(source.linkExchanged?.('own')).toBe(true)
+  readable = false
+  expect(source.nextPlan(true)).toEqual({ kind: 'legacy-token', deviceToken: 'own' })
+  expect(source.nextPlan(false)).toEqual({ kind: 'legacy-token', deviceToken: 'own' })
+})
+
+// The token is stored although the save failed later, so staying on the link would leave it valid.
+it('signs in with a traded token that was stored before its save failed', () => {
+  let stored: WebLinkExchange | null = null
+  const source = linkExchangeCredentialSource({
+    linkToken: 'link',
+    read: () => stored,
+    save: (exchange) => {
+      stored = exchange
+      throw new Error('quota')
+    }
+  })
+  expect(source.linkExchanged?.('own')).toBe(true)
+})

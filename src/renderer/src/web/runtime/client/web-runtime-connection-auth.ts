@@ -192,6 +192,7 @@ export class WebRuntimeConnectionAuth {
       return { kind: 'retry' }
     }
     // Why once at most: the redial signs in with the stored token, which then equals the refused one.
+    // While storage cannot be read, it retries with the reconnect backoff until it can.
     if (
       this.plan?.kind === 'legacy-token' &&
       this.credential.replacedElsewhere?.(this.plan.deviceToken)

@@ -87,8 +87,7 @@ export class WebRuntimeConnectionTransport {
       isDocumentVisible: clock.isDocumentVisible,
       isConnected: () => this.state === 'connected',
       getSocket: () => this.ws,
-      hasPendingRequests: () =>
-        this.requestRegistry.pending.size > 0 || this.subscriptionRegistry.hasUnansweredRequest(),
+      hasPendingRequests: () => this.hasPendingRequests(),
       sendProbe: () =>
         this.sendEncrypted({
           id: `web-heartbeat-${this.nextId()}`,
@@ -131,6 +130,10 @@ export class WebRuntimeConnectionTransport {
     })
   }
 
+  private hasPendingRequests(): boolean {
+    return this.requestRegistry.pending.size > 0 || this.subscriptionRegistry.hasUnansweredRequest()
+  }
+
   private handleAuthenticated(): void {
     const socket = this.ws
     const handshake = this.handshake
@@ -153,7 +156,7 @@ export class WebRuntimeConnectionTransport {
       if (
         this.ws === socket &&
         this.state === 'connected' &&
-        this.requestRegistry.pending.size > 0 &&
+        this.hasPendingRequests() &&
         Date.now() < waitUntil
       ) {
         this.timers.arm('handshake', LATE_EXCHANGE_IDLE_POLL_MS, () => onceIdle(run, waitUntil))

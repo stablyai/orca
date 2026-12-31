@@ -101,8 +101,8 @@ export function saveStoredWebRuntimeEnvironment(environment: StoredWebRuntimeEnv
   if (stored?.id === environment.id && pairingRevision(stored) > pairingRevision(environment)) {
     return
   }
-  // Why: a token traded for another link must not outlive that pairing.
-  removeStoredLinkExchanges(environment)
+  // Why: a token traded for another link, or for this link before it was cleared, must not outlive that pairing.
+  removeStoredLinkExchanges(stored && isSameLink(stored, environment) ? environment : null)
   window.localStorage.setItem(
     ENVIRONMENT_STORAGE_KEY,
     JSON.stringify(keepReplacedTokens(environment, stored, readStoredLinkExchange(environment)))
@@ -154,7 +154,12 @@ function linkExchangeKeys(environment: LinkIdentity): { accepted: string; pendin
   }
 }
 
-/** What any tab stored for the link this environment was paired with. */
+function isSameLink(a: LinkIdentity, b: LinkIdentity): boolean {
+  const keys = linkExchangeKeys(a)
+  return keys !== null && keys.accepted === linkExchangeKeys(b)?.accepted
+}
+
+/** What any tab stored for the link this environment was paired with; throws while storage cannot be read. */
 export function readStoredLinkExchange(environment: LinkIdentity): WebLinkExchange | null {
   const keys = linkExchangeKeys(environment)
   if (!keys) {
@@ -168,10 +173,19 @@ export function readStoredLinkExchange(environment: LinkIdentity): WebLinkExchan
   return pending ? { deviceToken: pending } : null
 }
 
-/** Once accepted, the environment stores the new token in place of the link's. */
+/**
+ * Stores nothing unless this link is still the saved pairing: one cleared or replaced in another
+ * tab must get no new record. Throws when storage fails or the link names no paired device. Once
+ * accepted, the environment stores the new token in place of the link's.
+ */
 export function saveStoredLinkExchange(environment: LinkIdentity, exchange: WebLinkExchange): void {
   const keys = linkExchangeKeys(environment)
   if (!keys) {
+    // Why throw: as with a storage failure, the page stays on a link whose trade it cannot record.
+    throw new Error('No paired device to record a traded token under.')
+  }
+  const stored = readStoredWebRuntimeEnvironment()
+  if (!stored || !isSameLink(stored, environment)) {
     return
   }
   if (!exchange.accepted) {
@@ -180,9 +194,11 @@ export function saveStoredLinkExchange(environment: LinkIdentity, exchange: WebL
   }
   window.localStorage.setItem(keys.accepted, exchange.deviceToken)
   window.localStorage.removeItem(keys.pending)
-  const stored = readStoredWebRuntimeEnvironment()
-  if (stored && linkExchangeKeys(stored)?.accepted === keys.accepted) {
-    saveStoredWebRuntimeEnvironment(stored)
+  // Why read again: another tab may have cleared or replaced the pairing meanwhile; saving the
+  // snapshot from before the writes would bring back the used link.
+  const current = readStoredWebRuntimeEnvironment()
+  if (current && isSameLink(current, environment)) {
+    saveStoredWebRuntimeEnvironment(current)
   }
 }
 

@@ -40,9 +40,9 @@ export type WebRuntimeCredentialSource = {
   migrationUnavailable(): void
   /** A sealed device_revoked naming `deviceId`: delete the key only if it is ours. */
   deviceRevoked(deviceId: string): Promise<boolean>
-  /** The host will take `replacement`; true once it is stored, so signing in with it is safe. */
+  /** The host will take `replacement`; true once signing in with it is safe: stored, or its pairing is no longer the saved one. */
   linkExchanged?(replacement: string): boolean
-  /** Another tab traded the link for a token other than `deviceToken`; the next plan signs in with it. */
+  /** Another tab traded the link for a token other than `deviceToken`, or storage cannot be read to tell; retry. */
   replacedElsewhere?(deviceToken: string): boolean
   /** Send the token over v2 to hosts that take it (falling back for older hosts); keyed pages use keys instead. */
   tryV2Token?: boolean

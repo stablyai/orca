@@ -18,16 +18,27 @@ import { readCapabilities } from './web-runtime-device-key-migration'
  */
 export function linkExchangeCredentialSource(args: {
   linkToken: string
+  /** Throws while storage cannot be read. */
   read: () => WebLinkExchange | null
+  /** Writes nothing once this link is no longer the saved pairing; throws when it cannot record. */
   save: (exchange: WebLinkExchange) => void
 }): WebRuntimeCredentialSource {
   const link = { kind: 'legacy-token', deviceToken: args.linkToken } as const
   let unavailable = false
-  // Why also in memory: pairing another link in another tab removes this link's record, not this page's access.
+  // Why also in memory: another tab can clear this pairing or pair another link. That removes the
+  // records and stops `save` from writing new ones, but must not end this page's access.
+  let proposal: string | null = null
   let own: string | null = null
+  let unreadable = false
+  // Why catch here: a dial must still open a socket, with the token in memory or the link.
   const readOwn = (): string | null => {
-    const stored = args.read()
-    own = stored?.accepted ? stored.deviceToken : own
+    try {
+      const stored = args.read()
+      own = stored?.accepted ? stored.deviceToken : own
+      unreadable = false
+    } catch {
+      unreadable = true
+    }
     return own
   }
   return {
@@ -41,13 +52,15 @@ export function linkExchangeCredentialSource(args: {
         return link
       }
       try {
-        const pending = args.read()?.deviceToken
-        const replacement = pending ?? createExchangeDeviceToken()
-        if (!pending) {
+        const stored = args.read()?.deviceToken
+        // Why ours first: the host may hold it already and refuses any other token for this link.
+        const replacement = proposal ?? stored ?? createExchangeDeviceToken()
+        if (!stored && !proposal) {
           // Why before asking: a reply lost to a reload is asked for again with the same token.
           args.save({ deviceToken: replacement })
         }
-        return args.read()?.deviceToken === replacement ? { ...link, replacement } : link
+        proposal = replacement
+        return { ...link, replacement }
       } catch {
         return link
       }
@@ -59,13 +72,17 @@ export function linkExchangeCredentialSource(args: {
       try {
         args.save({ deviceToken: replacement, accepted: true })
       } catch {
-        // Why: a token that is not stored must not be signed in with; a reload would lose access.
+        // Why read back: a save can fail after the token is stored, and then the link must not stay
+        // valid. A token that is not stored must not be signed in with; a reload would lose access.
+        return readOwn() === replacement
       }
-      return readOwn() === replacement
+      own = replacement
+      return true
     },
     replacedElsewhere: (deviceToken) => {
       const accepted = readOwn()
-      return accepted !== null && accepted !== deviceToken
+      // Why retry while unreadable: another tab may have traded the link; the redial reads again.
+      return accepted !== null ? accepted !== deviceToken : unreadable
     }
   }
 }
