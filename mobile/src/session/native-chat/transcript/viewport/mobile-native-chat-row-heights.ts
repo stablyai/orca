@@ -1,4 +1,4 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type { MobileNativeChatTurnRow } from '../projection/use-mobile-native-chat-row-props'
 import {
   clearSavedMobileNativeChatHeights,
@@ -37,7 +37,7 @@ export type ScrollMotion = {
   upwardPxPerMs?: number
 }
 
-export type RowDisclosure = Pick<
+type RowDisclosure = Pick<
   MobileNativeChatTurnRow,
   | 'foldedAway'
   | 'hasReceipt'
@@ -48,6 +48,7 @@ export type RowDisclosure = Pick<
   | 'turnDiff'
   | 'workRun'
   | 'rowGap'
+  | 'keptOpen'
 > &
   Partial<Pick<MobileNativeChatTurnRow, 'withoutMeta' | 'effectPlace'>>
 
@@ -133,7 +134,7 @@ export function resolvedRowState(
   return state
 }
 
-export function createRowHeightsState(
+function createRowHeightsState(
   scope: string,
   layoutKey: string,
   initial?: ReadonlyMap<string, MeasuredRowHeight>

@@ -22,6 +22,7 @@ export async function deliverLocalMessage(
         asker: input.asker,
         reply: input.reply,
         ...(input.images?.length ? { images: input.images } : {}),
+        ...(input.sentBefore ? { sentBefore: input.sentBefore } : {}),
         ...(input.notAnAnswer ? { notAnAnswer: true as const } : {})
       }
       const sent = await seam.send(host, key, id, message, prepare)

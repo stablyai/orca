@@ -20,6 +20,10 @@ export async function recordedInTurn(
     if (!inTurn) {
       return result
     }
+    // No turn read their instructions: none ran, and the cloud is told so by "taken".
+    if ('answered' in result) {
+      return { ...result, inTurn: true }
+    }
     await inTurn.record(seam.linkedChat(key))
   } catch (error) {
     console.warn('[connectors] could not record the automations a turn ran', error)

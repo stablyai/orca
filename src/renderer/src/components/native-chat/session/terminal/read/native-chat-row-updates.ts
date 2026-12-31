@@ -1,5 +1,5 @@
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
-import { boundNativeChatWindow } from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { boundNativeChatWindow } from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import type { ReadState } from './native-chat-live-session-contract'
 
 export const NO_NATIVE_CHAT_ROW_UPDATES: ReadonlyMap<string, NativeChatMessage> = new Map()

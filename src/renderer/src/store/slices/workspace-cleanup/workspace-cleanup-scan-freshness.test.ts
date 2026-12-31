@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { makeFacetCandidate as makeCandidate } from '@/components/workspace-cleanup/query/workspace-cleanup-facet.test.fixture'
 import { selectWorkspaceCleanupGitEvidenceTargets } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import {

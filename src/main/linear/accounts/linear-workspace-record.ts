@@ -1,7 +1,4 @@
-import type {
-  LinearWorkspace,
-  LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+import type { LinearWorkspace, LinearWorkspaceSelection } from '#shared/linear/workspace-types'
 
 export type LinearWorkspaceFile = {
   version: 1

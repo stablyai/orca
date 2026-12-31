@@ -8,7 +8,7 @@ import {
   isDollarAmount,
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
-} from '../../../../../src/shared/markdown/markdown-math-rules'
+} from '#shared/markdown/markdown-math-rules'
 import { UNCLOSED_MATH } from './mobile-markdown-math-nodes'
 
 // Desktop chat's math grammar (src/shared/markdown/chat-markdown-math.ts) for markdown-it.

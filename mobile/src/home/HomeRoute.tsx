@@ -24,7 +24,7 @@ import { useAppInForeground } from './use-app-in-foreground'
 import { useHomePageSwap, type HomePage } from './use-home-page-swap'
 import { useHomeSparePage } from './use-home-spare-page'
 import { useNextHomePage } from './use-next-home-page'
-import { DismissOnceOpened } from '../new-workspace/sent/DismissOnceOpened'
+import { useSentTrayInView } from '../new-workspace/sent/sent-workspaces'
 import { usePageHomeOnboarding } from './use-page-home-onboarding'
 
 // A launch that reopened another screen draws Home once that one is up, or as soon as it is asked for.
@@ -121,6 +121,8 @@ function PageHome(props: {
 }) {
   usePageHomeOnboarding()
   useAppNotifications()
+  // Its page draws the tray, which the app can't see.
+  useSentTrayInView(useIsFocused())
   useHomeSparePage(props.hostIds)
   const { shown } = props
   const link = usePageHomeLink(shown.page.buildId)
@@ -133,7 +135,6 @@ function PageHome(props: {
   ]
   return (
     <View style={{ flex: 1 }}>
-      <DismissOnceOpened />
       <UsageWidgetPageSync />
       {pages.map(({ page, tab, waiting }) => (
         <View

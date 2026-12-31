@@ -1,12 +1,12 @@
-import { tuiAgentToAgentKind } from '../../../../shared/agent-status/identity/agent-kind'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type {
   PathSource,
   ShellHydrationFailureReason
-} from '../../../../shared/shell/launch/shell-path-hydration-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/shell/launch/shell-path-hydration-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 
-export type AgentPickedSnapshot = {
+type AgentPickedSnapshot = {
   agent: TuiAgent
   detectedAgentIds: readonly TuiAgent[]
   isDetecting: boolean

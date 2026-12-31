@@ -1,4 +1,4 @@
-export type BuildAgentNotificationIdArgs = {
+type BuildAgentNotificationIdArgs = {
   worktreeId?: string | null
   paneKey?: string | null
   stateStartedAt?: number | null

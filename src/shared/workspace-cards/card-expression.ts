@@ -12,13 +12,13 @@ export { CardExpressionError } from './card-expression-tokens'
 export type CardExpressionScope = Readonly<Record<string, unknown>>
 export type CardExpressionValue = (scope: CardExpressionScope) => unknown
 
-export type CompiledCardExpression = {
+type CompiledCardExpression = {
   evaluate: CardExpressionValue
   /** First path segment of every fact the expression reads, e.g. `ws` for `ws.branch`. */
   roots: ReadonlySet<string>
 }
 
-export const CARD_EXPRESSION_LIMITS = { maxLength: 2048, maxDepth: 32 } as const
+const CARD_EXPRESSION_LIMITS = { maxLength: 2048, maxDepth: 32 } as const
 
 const FUNCTIONS: Readonly<Record<string, (...args: unknown[]) => unknown>> = {
   len: (value) => (typeof value === 'string' || Array.isArray(value) ? value.length : 0),
@@ -48,7 +48,7 @@ const BINARY_PRECEDENCE: Readonly<Record<string, number>> = {
 const LITERALS: Readonly<Record<string, unknown>> = { true: true, false: false, null: null }
 
 /** Why own properties only: a template must never reach prototypes, constructors or methods. */
-export function readCardFactPath(scope: CardExpressionScope, segments: readonly string[]): unknown {
+function readCardFactPath(scope: CardExpressionScope, segments: readonly string[]): unknown {
   let value: unknown = scope
   for (const segment of segments) {
     if (!isRecord(value) || !Object.hasOwn(value, segment)) {

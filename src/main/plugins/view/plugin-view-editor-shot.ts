@@ -8,12 +8,12 @@ import type { WebContents } from 'electron'
 import type {
   PluginViewColorScheme,
   PluginViewReply
-} from '../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import {
   pluginEditorActInputEvents,
   type PluginEditorShotAct
-} from '../../../shared/plugins/view/plugin-editor-shot-acts'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/view/plugin-editor-shot-acts'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   capturePluginPanelPng,
   settlePluginFrameGuest,

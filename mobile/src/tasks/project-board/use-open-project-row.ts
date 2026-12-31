@@ -1,6 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
-import { groupDetailComments } from '../item-detail/mobile-tasks-item-comments'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { DetailPayload, GitHubDetailPayload } from '../mobile-tasks-provider-detail-types'
 import type { ProjectRepoNotInOrcaPrompt } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
@@ -10,7 +8,7 @@ import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-ro
 export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) {
   const [projectRowItem, setProjectRowItem] = useState<GitHubProjectRow | null>(null)
   const [projectRowDetail, setProjectRowDetail] = useState<DetailPayload | null>(null)
-  const [projectRowDetailLoading, setProjectRowDetailLoading] = useState(false)
+  const [, setProjectRowDetailLoading] = useState(false)
   const [projectRowDetailError, setProjectRowDetailError] = useState('')
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
@@ -57,30 +55,19 @@ export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) 
     setProjectRepoNotInOrca(null)
     setProjectRowDetail(null)
   }, [])
-  const projectRowHandoff = useBottomDrawerFollowUp(closeProjectRow)
-  // Memoize grouping so detail-text edits do not regroup unchanged comments.
-  const projectDetailCommentGroups = useMemo(
-    () =>
-      groupDetailComments(projectRowDetail?.provider === 'github' ? projectRowDetail.comments : []),
-    [projectRowDetail]
-  )
-
   return {
     projectRowItem,
     setProjectRowItem,
     closeProjectRow,
-    projectRowHandoff,
     isProjectRowOpen,
     reportProjectRowError,
     patchOpenProjectRowDetail,
     projectRowDetail,
     setProjectRowDetail,
-    projectRowDetailLoading,
     setProjectRowDetailLoading,
     projectRowDetailError,
     setProjectRowDetailError,
     clearProjectRowDetail,
-    projectDetailCommentGroups,
     projectRepoNotInOrca,
     setProjectRepoNotInOrca
   }

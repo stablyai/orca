@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { AutomationGoogleTrigger } from '../../shared/automation-google-triggers'
+import type { AutomationGoogleTrigger } from '#shared/automation-google-triggers'
 import type { GoogleApi } from './google-api-client'
 import { GoogleTriggerChecker, type GoogleTriggerCheckerDeps } from './google-trigger-checker'
 import type { GoogleTriggerState } from './google-trigger-state'

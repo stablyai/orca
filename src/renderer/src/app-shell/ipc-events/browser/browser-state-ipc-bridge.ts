@@ -1,5 +1,4 @@
 import { watchBrowserHostPixelRatio } from './browser-host-pixel-ratio'
-import { isBrowserPagePlacedOnThisDesktop } from '@/store/slices/browser/hosts/browser-host-state'
 import {
   acceptBrowserGuestMetadata,
   clearBrowserGuestMetadata
@@ -11,9 +10,8 @@ import {
   isClientHostedBrowserSourcePage,
   openClientHostedUrlBesideBrowserPage
 } from '@/lib/browser/palette/open-client-hosted-link-beside-page'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { getLocalFloatingBrowserPageIds } from '@/app-shell/ipc-events/mobile-driver/mobile-driver-ipc-bridge'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { BrowserHistoryEdit } from '#shared/workspace-session/browser-history-edit'
@@ -42,17 +40,6 @@ import {
 import { registerBrowserPasskeyRequestIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-passkey-request-state'
 import { registerBrowserSignInImportOfferIpcBridge } from '@/components/browser-pane/assemble-chrome/feedback/browser-sign-in-import-offer-state'
 
-/** Client-hosted webview events originate in this desktop even for remote workspaces; runtime-active guards would incorrectly drop them. */
-function isClientHostedBrowserPage(browserPageId: string): boolean {
-  const handle = useAppStore.getState().remoteBrowserPageHandlesByPageId[browserPageId]
-  return handle ? isBrowserPagePlacedOnThisDesktop(handle) : false
-}
-
-/** Local floating pages stay hosted in this desktop even while viewing a remote server. */
-function isLocalFloatingBrowserPage(browserPageId: string): boolean {
-  return getLocalFloatingBrowserPageIds().has(browserPageId)
-}
-
 /** One automation-visibility lease per page while main reports it held; repeats are ignored. */
 function createMainOwnedPaintHolds(): {
   set: (browserPageId: string, held: boolean) => void
@@ -79,10 +66,8 @@ function createMainOwnedPaintHolds(): {
   }
 }
 
-export function registerBrowserStateIpcBridge(
-  unsubs: (() => void)[],
-  isRuntimeEnvironmentActive: () => boolean
-): void {
+// This desktop reports its own guests and automation targets regardless of the default host.
+export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onFullscreenChanged((isFullScreen) => {
       useAppStore.getState().setIsFullScreen(isFullScreen)
@@ -90,9 +75,6 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     window.api.browser.onGuestLoadFailed(({ browserPageId, loadError }) => {
-      if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {
-        return
-      }
       useAppStore.getState().updateBrowserPageState(browserPageId, {
         loading: false,
         loadError
@@ -129,13 +111,6 @@ export function registerBrowserStateIpcBridge(
   }
   const unsubscribeCertificateFailure = window.api.browser.onCertificateFailureChanged?.(
     ({ browserPageId, failure }) => {
-      if (
-        isRuntimeEnvironmentActive() &&
-        !isClientHostedBrowserPage(browserPageId) &&
-        !isLocalFloatingBrowserPage(browserPageId)
-      ) {
-        return
-      }
       useAppStore.getState().setBrowserPageCertificateFailure(browserPageId, failure)
     }
   )
@@ -182,9 +157,6 @@ export function registerBrowserStateIpcBridge(
   }
   unsubs.push(
     window.api.browser.onNavigationUpdate(({ browserPageId, url, title }) => {
-      if (isRuntimeEnvironmentActive() && !isLocalFloatingBrowserPage(browserPageId)) {
-        return
-      }
       const store = useAppStore.getState()
       // The redacted live registry must precede the raw persisted store update.
       rememberLiveBrowserUrl(browserPageId, redactKagiSessionToken(url))
@@ -200,9 +172,7 @@ export function registerBrowserStateIpcBridge(
   )
   unsubs.push(
     window.api.browser.onActivateView(({ worktreeId, browserPageId }) => {
-      acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId, {
-        floatingOnly: isRuntimeEnvironmentActive()
-      })
+      acquireBrowserAutomationBootstrapLease(worktreeId, browserPageId)
     })
   )
   // Why: main owns capture holds and sends each page's first hold and last release; no reply is awaited.
@@ -274,19 +244,16 @@ export function registerBrowserStateIpcBridge(
   }
   unsubs.push(
     window.api.browser.onPaneFocus(({ worktreeId, browserPageId }) => {
-      if (isRuntimeEnvironmentActive()) {
-        return
-      }
       const store = useAppStore.getState()
-      const targetWorktreeId = worktreeId ?? store.activeWorktreeId
-      if (targetWorktreeId) {
-        store.focusBrowserTabInWorktree(targetWorktreeId, browserPageId)
+      const page = findPage(store.browserPagesByWorkspace, browserPageId)
+      if (page && (!worktreeId || worktreeId === page.worktreeId)) {
+        store.focusBrowserTabInWorktree(page.worktreeId, browserPageId)
       }
     })
   )
   unsubs.push(
     // Why no runtime guard: only guests in this process ask, so SSH-routed pages in a server-owned workspace open here too.
-    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, referrerToken }) => {
+    window.api.browser.onOpenLinkInOrcaTab(({ browserPageId, url, activate, ...newPage }) => {
       const store = useAppStore.getState()
       const sourcePage = Object.values(store.browserPagesByWorkspace)
         .flat()
@@ -312,7 +279,7 @@ export function registerBrowserStateIpcBridge(
         url,
         activate: activate ?? true,
         placement,
-        referrerToken
+        ...newPage
       })
       if (openedPageId) {
         markBrowserPageOpenedByPage(openedPageId)

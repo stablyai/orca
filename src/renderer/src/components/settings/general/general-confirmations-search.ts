@@ -42,7 +42,14 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       translate(
         'auto.components.settings.GeneralPane.confirm_running_work_close',
         'Confirm before closing active chats or terminals'
-      )
+      ),
+      [
+        'auto.components.settings.terminal.search.1b00063795',
+        'Ask before closing running terminals'
+      ],
+      ['auto.components.settings.terminal.search.process', 'process'],
+      ['auto.components.settings.terminal.search.prompt', 'prompt'],
+      ['auto.components.settings.terminal.search.stop', 'stop']
     ])
   },
   workspace: {
@@ -62,6 +69,20 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
         'auto.components.settings.GeneralWorkspaceSettingsSection.c2d4beaf3a',
         'Ask before deleting workspaces'
       )
+    ])
+  },
+  thread: {
+    id: 'general-skip-delete-thread-confirm',
+    title: translate('settings.general.confirmations.thread', 'Deleting a thread'),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.84c67d0108', 'delete'],
+      ['settings.general.search.keywords.thread', 'thread'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
+      ['auto.components.settings.general.search.7e9b556873', 'skip'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before']
     ])
   },
   automation: {
