@@ -16,7 +16,11 @@ import { watchBunDaemonCrashes } from './bun-daemon-crash'
 import * as serverHost from '../executable-host/linux/orcad-bun-daemon'
 import * as appImageLaunch from '../executable-host/linux/daemon-appimage-launch'
 import * as generationLaunch from '../executable-host/linux/daemon-appimage-generation-launch'
-import { waitForAppImageCopyPreExtraction } from '../../cli/appimage/appimage-copy-pre-extraction'
+import {
+  getAppImageCopyProblem,
+  waitForAppImageCopyPreExtraction
+} from '../../cli/appimage/appimage-copy-pre-extraction'
+import { trackAppImageCopyMissing } from '../../telemetry/appimage-copy-telemetry'
 import { setRunningAppImageGenerationRoot } from '../../cli/appimage/appimage-running-generation'
 import * as macFork from '../executable-host/macos/macos-daemon-fork-reason'
 import type { MacDaemonStartTrace } from '../executable-host/macos/macos-daemon-launch-job'
@@ -213,10 +217,13 @@ export function createOutOfProcessLauncher(
           if (
             generation &&
             'fallback' in generation &&
-            generation.fallback === 'no-extracted-copy' &&
-            (await waitForAppImageCopyPreExtraction())
+            generation.fallback === 'no-extracted-copy'
           ) {
-            generation = resolveGeneration()
+            if (await waitForAppImageCopyPreExtraction()) {
+              generation = resolveGeneration()
+            } else {
+              trackAppImageCopyMissing(getAppImageCopyProblem())
+            }
           }
           return generation && 'launch' in generation ? generation.launch : null
         }
