@@ -36904,6 +36904,15 @@
       "action": "Passer à {{agent}}",
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
     },
+    "visibility": {
+      "hide": "Masquer dans la barre latérale",
+      "show": "Afficher dans la barre latérale",
+      "hidden": "{{name}} masqué dans la barre latérale",
+      "list": "Bots masqués ({{count}})",
+      "title": "Bots masqués",
+      "mark": "Masqué dans la barre latérale",
+      "saveFailed": "Impossible d’enregistrer la visibilité des bots sur cet appareil."
+    },
     "pins": {
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
       "removed": "{{name}} désépinglé",

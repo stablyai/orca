@@ -36207,6 +36207,15 @@
       "thisChatOnly": "仅限此聊天",
       "defaultStays": "{{name}} 的默认智能体仍为 {{agent}}。如需更改，请在主聊天中切换。"
     },
+    "visibility": {
+      "hide": "从侧边栏隐藏",
+      "show": "在侧边栏显示",
+      "hidden": "已从侧边栏隐藏 {{name}}",
+      "list": "已隐藏的 Bot（{{count}}）",
+      "title": "已隐藏的 Bot",
+      "mark": "已从侧边栏隐藏",
+      "saveFailed": "无法在此设备上保存 Bot 的显示设置。"
+    },
     "pins": {
       "saveFailed": "无法在此设备上保存置顶。",
       "removed": "已取消置顶 {{name}}",

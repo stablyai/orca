@@ -35996,6 +35996,15 @@
       "action": "{{agent}} ajanına geç",
       "body": "Ana sohbet, yeni sohbetler ve otomasyonlar {{agent}} kullanacak. Gruplar da geçiş yapar. Diğer sohbetler ve Slack yazışmaları değişmeyecek."
     },
+    "visibility": {
+      "hide": "Kenar çubuğunda gizle",
+      "show": "Kenar çubuğunda göster",
+      "hidden": "{{name}} kenar çubuğunda gizlendi",
+      "list": "Gizli botlar ({{count}})",
+      "title": "Gizli botlar",
+      "mark": "Kenar çubuğunda gizli",
+      "saveFailed": "Bot görünürlüğü bu cihaza kaydedilemedi."
+    },
     "pins": {
       "saveFailed": "Sabitlenenler bu cihaza kaydedilemedi.",
       "removed": "{{name}} sabitlemesi kaldırıldı",

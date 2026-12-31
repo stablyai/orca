@@ -36811,6 +36811,15 @@
       "action": "Trocar para {{agent}}",
       "body": "O Home Chat, os novos chats e as automações usarão {{agent}}. Os grupos também mudam. Os outros chats e threads do Slack não mudarão."
     },
+    "visibility": {
+      "hide": "Ocultar da barra lateral",
+      "show": "Mostrar na barra lateral",
+      "hidden": "{{name}} ocultado da barra lateral",
+      "list": "Bots ocultos ({{count}})",
+      "title": "Bots ocultos",
+      "mark": "Oculto na barra lateral",
+      "saveFailed": "Não foi possível salvar a visibilidade dos bots neste dispositivo."
+    },
     "pins": {
       "saveFailed": "Não foi possível salvar os itens fixados neste dispositivo.",
       "removed": "Fixação de {{name}} removida",

@@ -36105,6 +36105,15 @@
       "action": "Zu {{agent}} wechseln",
       "body": "Der Home-Chat, neue Chats und Automatisierungen verwenden {{agent}}. Gruppen wechseln ebenfalls. Andere Chats und Slack-Threads bleiben unverändert."
     },
+    "visibility": {
+      "hide": "In der Seitenleiste ausblenden",
+      "show": "In der Seitenleiste anzeigen",
+      "hidden": "{{name}} in der Seitenleiste ausgeblendet",
+      "list": "Ausgeblendete Bots ({{count}})",
+      "title": "Ausgeblendete Bots",
+      "mark": "In der Seitenleiste ausgeblendet",
+      "saveFailed": "Die Sichtbarkeit der Bots konnte auf diesem Gerät nicht gespeichert werden."
+    },
     "pins": {
       "saveFailed": "Angeheftete Einträge konnten auf diesem Gerät nicht gespeichert werden.",
       "removed": "Anheftung von {{name}} aufgehoben",

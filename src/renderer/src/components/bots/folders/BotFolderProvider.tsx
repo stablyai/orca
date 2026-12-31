@@ -158,6 +158,9 @@ export function BotFolderProvider({
           if (at !== -1) {
             keepRowFocus(listRef.current, [(rows[at + 1] ?? rows[at - 1])?.id])
           }
+        } else {
+          const folder = grouped?.byKey.get(id)
+          keepRowFocus(listRef.current, [id, folder && `folder:${folder.id}`])
         }
       },
       listed,

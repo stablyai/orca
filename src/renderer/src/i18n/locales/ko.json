@@ -36309,6 +36309,15 @@
       "thisChatOnly": "이 채팅만",
       "defaultStays": "{{name}}의 기본 에이전트는 {{agent}}(으)로 유지됩니다. 변경하려면 홈 채팅에서 전환하세요."
     },
+    "visibility": {
+      "hide": "사이드바에서 숨기기",
+      "show": "사이드바에 표시",
+      "hidden": "사이드바에서 {{name}} 숨김",
+      "list": "숨긴 봇 ({{count}})",
+      "title": "숨긴 봇",
+      "mark": "사이드바에서 숨겨짐",
+      "saveFailed": "이 기기에 봇 표시 설정을 저장하지 못했습니다."
+    },
     "pins": {
       "saveFailed": "이 기기에 고정 정보를 저장하지 못했습니다.",
       "removed": "{{name}} 고정 해제됨",
