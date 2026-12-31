@@ -27,6 +27,10 @@ type Tap = Down & {
 }
 
 let last: Tap | null = null
+let landedAt: number | null = null
+
+/** When the finger behind the press being handled came down; now for a key's or a screen reader's. */
+export const pressLandedAt = (): number => landedAt ?? performance.now()
 
 /** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */
 export function stretchDoubleTap(ms: number): void {
@@ -188,6 +192,8 @@ export function startIgnoringRepeatTaps(): void {
         }
         return
       }
+      landedAt = down.at
+      setTimeout(() => (landedAt = null))
       const tap: Tap = {
         ...down,
         places: placesOnScreen(),

@@ -1,5 +1,6 @@
 import { Text, View } from 'react-native'
 import { GitMerge, GitPullRequest, Sparkles, type LucideIcon } from 'lucide-react-native'
+import { usePressOnce } from '../../../../components/bottom-drawer/second-tap-guard'
 import { SheetPrimaryButton } from '../../../../components/sheets/SheetPrimaryButton'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { spacing } from '../../../../theme/mobile-theme'
@@ -103,9 +104,7 @@ export function PrTabBottomAction({ tab, bottomInset }: { tab: MobilePrTab; bott
       <View style={footerStyle}>
         {errorLine}
         {canMarkReady ? (
-          // Keyed, so a double tap is not carried on by the Merge when ready that takes its place.
           <ActionButton
-            key="ready"
             tone="secondary"
             label={t('pullRequest.prActionsSection.markReadyButton', 'Ready for review')}
             onPress={actions.markReadyForReview}
@@ -249,13 +248,15 @@ function ActionButton({
 }) {
   const styles = useThemedStyles(prTabStylesSheet)
   const colors = useMobileColors()
+  // Merge when ready takes the place of Ready for review.
+  const press = usePressOnce(label)(onPress ?? noop)
   if (tone !== 'secondary') {
     return (
       <SheetPrimaryButton
         tone={tone === 'merge' ? 'merge' : 'default'}
         icon={Icon}
         label={label}
-        onPress={onPress ?? noop}
+        onPress={press}
         busy={busy}
         disabled={disabled || !onPress}
       />
@@ -270,7 +271,7 @@ function ActionButton({
       spinnerColor={colors.textPrimary}
       pending={busy}
       disabled={disabled || !onPress}
-      onPress={onPress ?? noop}
+      onPress={press}
     />
   )
 }

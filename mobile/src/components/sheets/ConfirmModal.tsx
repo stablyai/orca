@@ -106,7 +106,8 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <RisenSheetRows style={styles.buttons}>
+      {/* Keyed, so when another question takes this one's place a tap on this one can't answer it. */}
+      <RisenSheetRows key={[title, message, confirmLabel].flat().join('\n')} style={styles.buttons}>
         {cancelLabel === null ? null : (
           <MobilePendingButton
             label={cancelLabel ?? t('common.cancel', 'Cancel')}
