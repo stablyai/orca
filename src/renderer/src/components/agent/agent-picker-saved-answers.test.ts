@@ -120,3 +120,31 @@ it('invalidates in-flight prefetches on evictHost without clobbering replacement
   await flushMicrotasks()
   expect(savedAgentPickerAnswer(ENV_READD, 'claude', 'id:wt-env')).toEqual(fresh)
 })
+
+it('uses an account-level modelsDifferByWorkspace catalog only when no workspace is named', () => {
+  const accountCodex: AgentSessionModelCatalogResult = {
+    origin: 'probe',
+    fetchedAt: 1,
+    listingNamesConfiguredModel: true,
+    modelsDifferByWorkspace: true,
+    models: [{ id: 'gpt-6.3-astra', label: 'GPT-6.3-Astra', isDefault: true, efforts: [] }]
+  }
+  recordHostModelCatalogSnapshot(LOCAL, 'codex', null, accountCodex)
+
+  const workspaceLess = savedAgentPickerAnswer(LOCAL, 'codex', undefined)
+  expect(workspaceLess?.origin).toBe('probe')
+  expect(workspaceLess?.origin === 'probe' ? workspaceLess.models.map((m) => m.id) : []).toEqual([
+    'gpt-6.3-astra'
+  ])
+  expect(workspaceLess?.origin === 'probe' ? workspaceLess.models[0]?.isDefault : undefined).toBe(
+    false
+  )
+  // Must still never leak into a specific workspace whose config can differ.
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', 'id:wt-1')).toBeUndefined()
+
+  // Conversely, a specific workspace's modelsDifferByWorkspace catalog must not leak to workspace-less launches.
+  forgetHostModelCatalogSnapshots(LOCAL, ['codex'])
+  recordHostModelCatalogSnapshot(LOCAL, 'codex', 'id:wt-1', accountCodex)
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', undefined)).toBeUndefined()
+  expect(savedAgentPickerAnswer(LOCAL, 'codex', 'id:wt-1')).toEqual(accountCodex)
+})

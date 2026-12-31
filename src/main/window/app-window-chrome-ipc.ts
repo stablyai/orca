@@ -1,6 +1,7 @@
-import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
+import { sendToAllFullWindows } from './app-window-routing'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
 import type { TitleBarOverlayColors } from './presentation/window-title-bar-overlay'
 
@@ -111,4 +112,15 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     const entry = fullSenderWindow(event)
     return entry !== null && entry.window.isMaximized()
   })
+
+  app.on('accessibility-support-changed', () => {
+    sendToAllFullWindows('ui:accessibilitySupportChanged')
+  })
+  ipcMain.removeHandler?.('ui:isAccessibilitySupportEnabled')
+  ipcMain.handle(
+    'ui:isAccessibilitySupportEnabled',
+    (event): boolean =>
+      fullSenderWindow(event) !== null &&
+      app.getAccessibilitySupportFeatures().includes('webContents')
+  )
 }

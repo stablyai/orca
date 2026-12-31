@@ -1,11 +1,11 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
-import type { GitPushTarget, GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { GitPushTarget, GitWorktreeInfo } from '#shared/worktree/types'
 import type { AcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import type { VerifiedMergedBranchHead } from '../../../git/worktrees/worktree-operation-options'
@@ -59,6 +59,8 @@ export type RemoveManagedWorktreeOptions = {
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** Cleanup can veto before PTY teardown, pruning a missing checkout or recording a retry. */
   beforePtyStop?: () => Promise<void>
+  /** Cleanup's last veto, once every terminal and chat here has stopped and before files go. */
+  afterPtyStop?: () => Promise<void>
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
   beforeCallerStop?: BeforeCallerStop
@@ -66,7 +68,7 @@ export type RemoveManagedWorktreeOptions = {
 
 export type RemovalPtyStopOptions = Pick<
   RemoveManagedWorktreeOptions,
-  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'afterPtyStop' | 'beforeCallerStop'
 >
 
 export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {

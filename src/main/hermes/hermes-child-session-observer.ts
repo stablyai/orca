@@ -24,6 +24,7 @@ import {
   resolveDefaultHermesHomeAsync,
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
+import { isRecord } from '#shared/validation/record'
 
 const DEFAULT_TIMING = {
   activePollMs: 1_000,
@@ -38,10 +39,6 @@ const MAX_CONSECUTIVE_FAILURES = 5
 export type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
   dbPath?: string
   readSubagents?: (query: HermesSubagentsQuery) => Promise<HermesSubagentsReadResult>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 async function resolveHermesDbPathAsync(env: Readonly<Record<string, string>>): Promise<string> {

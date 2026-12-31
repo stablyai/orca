@@ -1,7 +1,7 @@
 import { isClaudeTranscriptRootPrompt } from './claude-transcript-root-prompt'
 import { createClaudeReusedMessageIdObserver } from './claude-reused-message-ids'
 import { isClaudeConversationEntry } from './claude-conversation-fork-boundary'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { open } from 'node:fs/promises'
 import { claudeRecord } from '../structured/journal/claude-structured-item-translation'
 

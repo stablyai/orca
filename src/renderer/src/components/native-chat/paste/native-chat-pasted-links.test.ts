@@ -40,3 +40,30 @@ it('keeps code copied from a linked code block as written', () => {
     )
   ).toBe('Call [Copy](https://example.org/copy):\nfunc Copy(dst Writer, src Reader) error')
 })
+
+it('uses only visible clipboard links and label text, including on a fallback match', () => {
+  expect(
+    withPastedLinks(
+      'Open report then report',
+      'Open <a href="https://example.org/before">report<span hidden> (download)</span></a> then <a href="https://example.org/after">report</a>'
+    )
+  ).toBe('Open [report](https://example.org/before) then [report](https://example.org/after)')
+  expect(
+    withPastedLinks(
+      '请阅读文档',
+      '请阅读<a href="https://example.org/guide">文档<span style="display:none"> (PDF)</span></a>'
+    )
+  ).toBe('请阅读[文档](https://example.org/guide)')
+  expect(
+    withPastedLinks(
+      '☑ Review',
+      '<span hidden><a href="https://example.org/archive">Review</a></span><input type="checkbox"> <a href="https://example.org/current">Review</a>'
+    )
+  ).toBe('☑ [Review](https://example.org/current)')
+  expect(
+    withPastedLinks(
+      'Open report now',
+      'Open <a hidden style="display:inline-block" href="https://example.org/report">report</a> now'
+    )
+  ).toBe('Open [report](https://example.org/report) now')
+})

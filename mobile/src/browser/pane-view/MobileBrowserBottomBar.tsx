@@ -10,12 +10,16 @@ import {
   type TextInputInstance
 } from 'react-native'
 import { ChevronLeft, Ellipsis, Keyboard, Lock, RotateCw, X } from 'lucide-react-native'
+import { MotionView } from '../../components/motion/css-transition'
+import { useKeyboardFollow, useRaisedByKeyboard } from '../../components/motion/keyboard-follow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { TextField } from '../../components/composer-input/TextField'
 import { COMPOSER_TEXT_SIZE } from '../../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../../components/motion/dim-fade'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import { mobileBrowserAddressLabel } from './browser-url'
@@ -59,11 +63,12 @@ export function MobileBrowserBottomBar(props: Props) {
   const menuAnchor = useRef<HostInstance>(null)
   const addressInputRef = useRef<TextInputInstance>(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  // Cancel stays until the keyboard is down: iOS's late click at the tapped spot would otherwise open ⋯.
+  // Cancel stays until the bar has come down: iOS's late click at the tapped spot would otherwise open ⋯.
   const [editing, setEditing] = useState(false)
+  const raised = useRaisedByKeyboard(props.keyboardLift > 0)
   if (props.addressFocused && !editing) {
     setEditing(true)
-  } else if (!props.addressFocused && props.keyboardLift === 0 && editing) {
+  } else if (!props.addressFocused && !raised && editing) {
     setEditing(false)
   }
   const keyboard: BarButtonSpec = {
@@ -72,16 +77,13 @@ export function MobileBrowserBottomBar(props: Props) {
     onPress: props.onKeyboard,
     disabled: props.controlsDisabled
   }
+  // Editing the address rides the keyboard, as the session's other docks do.
+  const follow = useKeyboardFollow(
+    editing && props.keyboardLift > 0 ? props.keyboardLift + spacing.sm : 0
+  )
   return (
-    <View
-      style={[
-        styles.bar,
-        { paddingBottom: Math.max(props.bottomInset, spacing.sm) },
-        // Editing the address rides the keyboard, as the session's other docks do.
-        editing && props.keyboardLift > 0
-          ? { transform: [{ translateY: -props.keyboardLift - spacing.sm }] }
-          : null
-      ]}
+    <MotionView
+      style={[styles.bar, { paddingBottom: Math.max(props.bottomInset, spacing.sm) }, follow]}
     >
       {props.bare ? (
         <View style={[styles.row, styles.rowEnd]}>
@@ -129,7 +131,7 @@ export function MobileBrowserBottomBar(props: Props) {
         groups={props.menuGroups}
         onClose={() => setMenuOpen(false)}
       />
-    </View>
+    </MotionView>
   )
 }
 
@@ -162,6 +164,7 @@ function AddressPill({
     }
   }, [focusWhenReady, controlsDisabled, inputRef])
   const label = mobileBrowserAddressLabel(url)
+  const placeholder = t('browser.bottomBar.addressPlaceholder', 'Search or enter address')
   const ReloadIcon = showStop ? X : RotateCw
   return (
     <View style={styles.pill}>
@@ -178,11 +181,11 @@ function AddressPill({
         autoCapitalize="none"
         autoCorrect={false}
         keyboardType={Platform.OS === 'ios' ? 'url' : 'default'}
-        // Browser reads inputMode, not native keyboardType; keep it undefined on native where it would override URL keyboard.
-        inputMode={Platform.OS === 'web' ? 'url' : undefined}
+        // Android WebView ignores enterkeyhint on type=url and moves focus to the page input.
+        inputMode={Platform.OS === 'web' && hostOs() !== 'android' ? 'url' : undefined}
         numberOfLines={1}
         returnKeyType="go"
-        placeholder={t('browser.addressField.urlPlaceholder', 'URL')}
+        placeholder={placeholder}
         accessibilityLabel={t('browser.bottomBar.address', 'Address')}
         editable={!controlsDisabled}
       />
@@ -195,7 +198,7 @@ function AddressPill({
               numberOfLines={1}
               ellipsizeMode={label?.file ? 'middle' : 'tail'}
             >
-              {label?.text ?? t('browser.bottomBar.addressPlaceholder', 'Search or enter address')}
+              {label?.text ?? placeholder}
             </Text>
           </View>
           <Pressable
@@ -297,7 +300,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     opacity: feedback.pressedOpacity
   },
   disabled: {
-    opacity: feedback.disabledOpacity
+    opacity: feedback.disabledOpacity,
+    ...DIM_FADE
   },
   pill: {
     flex: 1,

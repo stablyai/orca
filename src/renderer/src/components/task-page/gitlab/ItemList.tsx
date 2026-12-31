@@ -15,7 +15,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import {
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 export function TaskPageGitLabItemList({
   groups
 }: {

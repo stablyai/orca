@@ -1,7 +1,4 @@
-import {
-  normalizeTagToVersion,
-  publishesServerBuild
-} from '../../../shared/updater/release-channel'
+import { normalizeTagToVersion, publishesServerBuild } from '#shared/updater/release-channel'
 import { compareVersions, isPrereleaseVersion, isValidVersion } from './updater-fallback'
 import { isPerfPrereleaseTag } from './updater-prerelease-feed'
 import { isTagOldEnoughForDelay, validatePinnedInstallPolicy } from './updater-pinned-remote-target'

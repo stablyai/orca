@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ComponentType } from 'react'
+import { useContext, useEffect, useId, useRef, useState, type ComponentType } from 'react'
 import {
   Keyboard,
   Platform,
@@ -6,6 +6,7 @@ import {
   StyleSheet,
   Text,
   View,
+  type HostInstance,
   type TextInputInstance,
   type ViewStyle
 } from 'react-native'
@@ -13,20 +14,33 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { X } from 'lucide-react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
-import { hexToRgb } from '../../../../src/shared/color/rgba-contrast'
+import { hexToRgb } from '#shared/color/rgba-contrast'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useWindowBottomKeyboardHeight } from '../../platform/keyboard/use-window-bottom-keyboard-height'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
+import { useBackClaim } from '../../navigation/use-back-claim'
+import { hostOs } from '../../platform/host-os'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
+import { MotionView } from '../motion/css-transition'
+import { useKeyboardFollow, useRaisedByKeyboard } from '../motion/keyboard-follow'
 import { MobileSearchField } from '../controls/MobileSearchField'
 import { useMobileDictationClearance } from '../../dictation/mobile-dictation-host-context'
 import { MENU_SHADOW } from '../../ui/theme/ui-theme'
+import { TabBarHeightContext } from './above-tab-bar'
+import { useSecondTabTap } from './second-tab-tap'
 
-const FADE_TOP_HEIGHT = 36
+/** The fade over the field: part of the covered height, but only the page shows in it. */
+export const BOTTOM_SEARCH_BAR_FADE = 36
 const BUTTON_SIZE = 44
+const BAR_INSET = spacing.md
+
+/** The bar's height at rest, for what floats over a page that draws one. */
+export const bottomSearchBarHeight = (bottomInset: number) =>
+  BOTTOM_SEARCH_BAR_FADE + BUTTON_SIZE + Math.max(bottomInset, spacing.lg)
 const LEADING_SLIDE_MS = 220
 const LIGHT_RIM = 'inset 0px 1px 0px #ffffff, inset 0px 0px 0px 1px rgba(255, 255, 255, 0.9)'
 
@@ -46,6 +60,9 @@ type BarButton = {
   icon: ComponentType<IconProps>
   accessibilityLabel: string
   onPress: () => void
+  /** A hold offers more; its hint tells a screen reader what. */
+  onLongPress?: () => void
+  accessibilityHint?: string
   disabled?: boolean
   /** A filter is applied: the button lights up and shows the count. */
   badge?: number
@@ -81,12 +98,16 @@ type BottomSearchBarProps = {
   accessibilityLabel?: string
   /** Pinned under a sheet's page: the sheet insets its sides and rides the keyboard, and the fade is the sheet's colour. */
   inSheet?: boolean
+  /** On a sheet's page drawn as a screen, which lifts nothing: the room that screen keeps under the bar. */
+  roomBelow?: number
   /** Over a grouped page (grey under white groups): the fade is the page's grey. */
   grouped?: boolean
   /** True while kept mounted inside a display:none container (e.g. collapsed embedded sidebar). */
   hidden?: boolean
   /** Emphasize the field and buttons over a grouped background, as on Feed. */
   prominent?: boolean
+  /** The list above is a centred column on a wide screen, which the field keeps to. */
+  inColumn?: boolean
 }
 
 // Search lives under the thumb on every list screen: a wide field, with a filter button and the primary action beside it.
@@ -108,35 +129,53 @@ export function BottomSearchBar({
   editable,
   accessibilityLabel,
   inSheet = false,
+  roomBelow,
   grouped = false,
   hidden = false,
-  prominent = false
+  prominent = false,
+  inColumn = false
 }: BottomSearchBarProps) {
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const rawKeyboardHeight = useWindowBottomKeyboardHeight(aboveNavigationBar ? 0 : insets.bottom)
-  const keyboardHeight = hidden ? 0 : rawKeyboardHeight
-  const keyboardUp = keyboardHeight > 0
+  const barRef = useRef<HostInstance>(null)
+  const keyboardHeight = useWindowBottomKeyboardHeight(
+    aboveNavigationBar ? 0 : insets.bottom,
+    barRef,
+    roomBelow !== undefined
+  )
+  const keyboardUp = keyboardHeight > 0 && !hidden
+  const tabBarHeight = useContext(TabBarHeightContext)
+  const restingPadding = inSheet ? 0 : Math.max(bottomInset, spacing.lg)
+  // The keyboard also covers what is under the bar, such as a tab bar or the room for the home indicator.
+  const covered = (roomBelow ?? tabBarHeight) + restingPadding
+  const rides = !inSheet || roomBelow !== undefined
+  const lift = keyboardUp && rides ? Math.max(0, keyboardHeight - covered + spacing.sm) : 0
+  const follow = useKeyboardFollow(lift)
   const fadeId = `bottom-search-bar-fade-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const fadeColor = inSheet ? colors.sheetSurface : grouped ? colors.groupedPage : colors.bgBase
   const searchInputRef = useRef<TextInputInstance>(null)
   const [focused, setFocused] = useState(false)
   const [barHeight, setBarHeight] = useState(0)
-  const coveredHeight = barHeight + (inSheet ? 0 : keyboardHeight)
+  const [shown, setShown] = useState(true)
+  const coveredHeight = barHeight + lift
   useEffect(() => {
-    onCoveredHeightChange?.(coveredHeight)
-  }, [coveredHeight, onCoveredHeightChange])
+    if (barHeight > 0) {
+      onCoveredHeightChange?.(coveredHeight)
+    }
+  }, [barHeight, coveredHeight, onCoveredHeightChange])
   useEffect(() => {
     if (hidden && focused) {
       searchInputRef.current?.blur()
       setFocused(false)
     }
   }, [hidden, focused])
-  useMobileDictationClearance(hidden ? 0 : coveredHeight)
-  // Close stays until the keyboard is down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
+  useMobileDictationClearance(hidden || !shown ? 0 : coveredHeight)
   const searching = focused || keyboardUp || (hasSearch ?? value.trim() !== '')
+  // Close stays until the bar has come down: iOS's late click at the tapped spot would otherwise hit the primary action that replaced it.
+  const raised = useRaisedByKeyboard(keyboardUp)
 
   const closeSearch = () => {
     if (onClear) {
@@ -147,25 +186,31 @@ export function BottomSearchBar({
     setFocused(false)
     Keyboard.dismiss()
   }
+  useSecondTabTap(searching && !hidden ? closeSearch : null)
+  // iOS has no Back button, and its edge swipe leaves the screen, search or not.
+  useBackClaim(
+    searching && !hidden && hostOs() === 'android'
+      ? () => {
+          closeSearch()
+          return true
+        }
+      : null
+  )
 
   return (
-    <View
-      style={[
-        styles.bar,
-        inSheet
-          ? styles.barInSheet
-          : keyboardUp
-            ? { bottom: keyboardHeight, paddingBottom: spacing.sm }
-            : { paddingBottom: Math.max(bottomInset, spacing.lg) }
-      ]}
+    <MotionView
+      ref={barRef}
+      style={[styles.bar, inSheet && styles.barInSheet, { paddingBottom: restingPadding }, follow]}
       onLayout={(event) => {
-        const nextHeight = event.nativeEvent.layout.height
-        if (!hidden || nextHeight > 0) {
-          setBarHeight(nextHeight)
+        // A screen left behind lays out at 0; its list keeps the room, or Back would find it scrolled.
+        const { height } = event.nativeEvent.layout
+        setShown(height > 0)
+        if (height > 0) {
+          setBarHeight(height)
         }
       }}
     >
-      {/* Solid fill starts at FADE_TOP_HEIGHT; web uses CSS gradient to avoid WebView SVG url(#id) collisions. */}
+      {/* Solid fill starts at BOTTOM_SEARCH_BAR_FADE; web uses CSS gradient to avoid WebView SVG url(#id) collisions. */}
       {Platform.OS === 'web' ? (
         <View
           pointerEvents="none"
@@ -173,25 +218,30 @@ export function BottomSearchBar({
             StyleSheet.absoluteFill,
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: react-native-web passes CSS backgroundImage through to DOM styles; guarded by Platform.OS === 'web'.
             {
-              backgroundImage: `linear-gradient(to bottom, ${transparentColor(fadeColor)} 0px, ${fadeColor} ${FADE_TOP_HEIGHT}px, ${fadeColor} 100%)`
+              backgroundImage: `linear-gradient(to bottom, ${transparentColor(fadeColor)} 0px, ${fadeColor} ${BOTTOM_SEARCH_BAR_FADE}px, ${fadeColor} 100%)`
             } as ViewStyle
           ]}
         />
       ) : (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height={FADE_TOP_HEIGHT}>
+          <Svg width="100%" height={BOTTOM_SEARCH_BAR_FADE}>
             <Defs>
               <LinearGradient id={fadeId} x1="0" y1="0" x2="0" y2="1">
                 <Stop offset="0" stopColor={fadeColor} stopOpacity={0} />
                 <Stop offset="1" stopColor={fadeColor} stopOpacity={1} />
               </LinearGradient>
             </Defs>
-            <Rect width="100%" height={FADE_TOP_HEIGHT} fill={`url(#${fadeId})`} />
+            <Rect width="100%" height={BOTTOM_SEARCH_BAR_FADE} fill={`url(#${fadeId})`} />
           </Svg>
           <View style={[styles.scrimSolid, { backgroundColor: fadeColor }]} />
         </View>
       )}
-      <View style={styles.row}>
+      <View
+        style={[
+          styles.row,
+          inColumn && isWideLayout && [styles.column, { maxWidth: contentMaxWidth - 2 * BAR_INSET }]
+        ]}
+      >
         {leading ? (
           <LeadingSlot
             button={leading}
@@ -221,7 +271,7 @@ export function BottomSearchBar({
             style={[styles.field, prominent && styles.prominent]}
           />
         </View>
-        {searching ? (
+        {searching || raised ? (
           <RoundButton
             button={{
               icon: X,
@@ -234,7 +284,7 @@ export function BottomSearchBar({
           <RoundButton button={primary} emphasis={!primary.plain} prominent={prominent} />
         ) : null}
       </View>
-    </View>
+    </MotionView>
   )
 }
 
@@ -291,6 +341,19 @@ function RoundButton({
   return (
     <Pressable
       onPress={button.onPress}
+      onLongPress={button.onLongPress}
+      accessibilityHint={button.accessibilityHint}
+      // A screen reader can't hold a button; it finds the same thing in the actions menu.
+      accessibilityActions={
+        button.onLongPress && button.accessibilityHint
+          ? [{ name: 'longpress', label: button.accessibilityHint }]
+          : undefined
+      }
+      onAccessibilityAction={(event) => {
+        if (event.nativeEvent.actionName === 'longpress') {
+          button.onLongPress?.()
+        }
+      }}
       disabled={button.disabled}
       hitSlop={4}
       accessibilityRole="button"
@@ -325,20 +388,21 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     left: 0,
     right: 0,
     bottom: 0,
-    paddingTop: FADE_TOP_HEIGHT,
-    paddingHorizontal: spacing.md
+    paddingTop: BOTTOM_SEARCH_BAR_FADE,
+    paddingHorizontal: BAR_INSET
   },
   // Overlap 1pt into the gradient's opaque edge to avoid fractional-DPI seams on native Android.
   scrimSolid: {
     flex: 1,
     marginTop: -1
   },
-  barInSheet: { paddingHorizontal: 0, paddingBottom: 0 },
+  barInSheet: { paddingHorizontal: 0 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
   },
+  column: { width: '100%', alignSelf: 'center' },
   // The slot carries its own gap, so the row's gap is cancelled once it folds to zero.
   leadingSlot: {
     marginRight: -spacing.sm

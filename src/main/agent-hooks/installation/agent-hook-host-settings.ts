@@ -2,23 +2,23 @@ import type { HookServerStartOptions } from '../server/transport/hook-server-sta
 import * as hooks from './managed-agent-hook-status-report'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../../runtime/terminal/output/terminal-output-part'
-import { titleHasAgentName } from '../../../shared/agent-status/title/agent-name-token-match'
+import { titleHasAgentName } from '#shared/agent-status/title/agent-name-token-match'
 import type * as LazyWslHookRelay from '../wsl-relay/lazy-wsl-hook-relay'
 import { getPtyIdForPaneKey } from '../../pty/pane/key-state'
 import { wslLocalPtyPresence } from '../wsl-relay/wsl-local-pty-presence'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentHookServer } from '../server/agent-hook-server'
 import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent,
   type AgentStatusHooksSettings as HookSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { Store } from '../../persistence/loading-store/store'
 import {
   readAgentHookAdmissionPhase,
   type LocalAgentHookAdmission
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { isHookStartupQuitting, pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import { firstLocalCliHookListener } from './first-cli-launch-hook-notice'
 
@@ -282,21 +282,33 @@ export async function afterAgentHookDecision(
   }
 }
 
+export function syncHookServerSettingsOnChange(
+  server: AgentHookServer,
+  updates: Partial<GlobalSettings>,
+  settings: GlobalSettings
+): void {
+  if (
+    'agentHookAdmission' in updates ||
+    'agentStatusHooksEnabled' in updates ||
+    ('disabledTuiAgents' in updates && localHookAdmission(settings))
+  ) {
+    applyHookSettings(server, settings)
+  }
+}
+
 export function updateHookTransport(
   server: AgentHookServer,
   relay: Pick<typeof LazyWslHookRelay, 'resumeLoadedWslHookRelays' | 'disposeLoadedWslHookRelays'>,
   updates: Partial<GlobalSettings>,
   settings: GlobalSettings
 ): void {
+  syncHookServerSettingsOnChange(server, updates, settings)
   if ('agentHookAdmission' in updates || 'agentStatusHooksEnabled' in updates) {
-    applyHookSettings(server, settings)
     if (isAgentStatusHooksEnabled(agentHookHostSettings(settings, true))) {
       relay.resumeLoadedWslHookRelays()
     } else {
       relay.disposeLoadedWslHookRelays({ permanent: false })
     }
-  } else if ('disabledTuiAgents' in updates && localHookAdmission(settings)) {
-    applyHookSettings(server, settings)
   }
 }
 

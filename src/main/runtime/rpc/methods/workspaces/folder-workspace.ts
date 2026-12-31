@@ -1,7 +1,12 @@
 import { isAgentCommand } from '../../callers/agent-command'
 import { folderArchivePlaces, refuseStartInStoppedDistro } from './agent-start-stopped-distro'
 import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
-import { isThreadHomeRequestOrGroup } from '../../../../../shared/folder-workspaces/thread-home'
+import {
+  isThreadHomeRequestOrGroup,
+  THREAD_HOME_REQUEST
+} from '../../../../../shared/folder-workspaces/thread-home'
+import { isThreadFolder } from '../../../repositories/thread-home'
+import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { resolveWorkspaceStatusInput } from '#shared/workspace/status/workspace-status-warning'
 import { defineMethod, type RpcContext } from '../../core'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -26,9 +31,24 @@ function assertMobileCanChangeFolder({ runtime, clientKind }: RpcContext, id: st
     return
   }
   const workspace = runtime.getVisibleFolderWorkspace(id)
-  if (!workspace || isThreadHomeRequestOrGroup(workspace.projectGroupId)) {
+  if (
+    !workspace ||
+    // Older threads share one folder, which a phone can't tell from a thread of its own.
+    (isThreadHomeRequestOrGroup(workspace.projectGroupId) &&
+      !isThreadFolder(workspace.id, workspace.folderPath))
+  ) {
     throw new Error('folder_workspace_not_found')
   }
+}
+
+function canStartWithoutProject(context: RpcContext, projectGroupId: string): boolean {
+  return (
+    isConsentDesktop(context) ||
+    (projectGroupId === THREAD_HOME_REQUEST &&
+      context.clientKind === 'mobile' &&
+      !context.plugin &&
+      isPersonCaller(context))
+  )
 }
 
 export const FOLDER_WORKSPACE_METHODS = [
@@ -60,7 +80,10 @@ export const FOLDER_WORKSPACE_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: FolderWorkspaceCreate,
     handler: async ({ clientWriteId, ...params }, context) => {
-      if (isThreadHomeRequestOrGroup(params.projectGroupId) && !isConsentDesktop(context)) {
+      if (
+        isThreadHomeRequestOrGroup(params.projectGroupId) &&
+        !canStartWithoutProject(context, params.projectGroupId)
+      ) {
         throw new Error('folder_workspace_project_group_not_found')
       }
       const viewerSupported = terminalImageViewerSupported(context)

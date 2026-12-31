@@ -4,12 +4,12 @@ import {
   diffForToolCallRow,
   diffFromText,
   type NativeChatDiffLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-diff'
-import type { NativeChatWebSearchResult } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/native-chat-diff'
+import type { NativeChatWebSearchResult } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'

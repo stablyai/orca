@@ -1,8 +1,8 @@
-import type { EditorDraft } from '../../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
+import type { EditorDraft } from '#shared/workspace-layout/persistence/workspace-layout-beside'
 import type { AppState, AppStoreSet } from '../../../types'
 import { editorBufferSiblingViewIds, type EditorBufferViewIndex } from './editor-buffer-views'
 
-export type FrameEditorDraftBaseline = {
+type FrameEditorDraftBaseline = {
   readonly draft: EditorDraft | null
   /** True once this window locally edited or cleared the file after receiving it (ABA guard). */
   readonly locallyEdited: boolean

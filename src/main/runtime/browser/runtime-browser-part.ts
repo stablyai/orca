@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { randomUUID } from 'node:crypto'
 import type {
   ClientHostedBrowserRow,
@@ -166,9 +167,13 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
   }
 
   // Why: browser profiles change in main's session registry, outside runtime methods.
-  notifyBrowserProfilesChanged(): void {
-    this.deps.window.notifier?.browserProfilesChanged?.()
-    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged' })
+  notifyBrowserProfilesChanged(change?: BrowserSessionProfileChange): void {
+    this.deps.window.notifier?.browserProfilesChanged()
+    this.notifyBrowserProfileClients(change)
+  }
+
+  notifyBrowserProfileClients(change?: BrowserSessionProfileChange): void {
+    this.deps.events.emitClientEvent({ type: 'browserProfilesChanged', ...change })
   }
 
   browserTabCreate(

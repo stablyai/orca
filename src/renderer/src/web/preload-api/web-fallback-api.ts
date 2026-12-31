@@ -52,7 +52,7 @@ function warnFallbackNamespaceOnce(path: string[]): void {
   )
 }
 
-export function getFallbackResult(path: string[], args: unknown[]): unknown {
+function getFallbackResult(path: string[], args: unknown[]): unknown {
   const name = path.at(-1) ?? ''
   if (name.startsWith('on')) {
     return noopUnsubscribe

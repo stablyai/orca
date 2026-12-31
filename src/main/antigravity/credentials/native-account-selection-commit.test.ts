@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { recordInactiveAntigravityUsageReadings } from '../accounts/native-account-inactive-usage'
 import {
   AntigravitySelectionSuperseded,
   reconcilePendingAntigravitySelection
@@ -103,6 +104,62 @@ const reconcileDeps = {
   parseCredential: parseAntigravityNativeCredential,
   resolveLogin: resolveAntigravityLogin
 }
+
+describe('concurrent Antigravity vault edits', () => {
+  function threeAccounts() {
+    const accounts = ['a', 'b', 'c'].map((id, i) =>
+      savedAccount(id, id, 'consumer', credential(id, i + 1))
+    )
+    return createServiceHarness({ accounts, selectedAccountId: 'a' }, accounts[0].credentials)
+  }
+
+  it('keeps a renewal of C while refreshing A on the way to B', async () => {
+    const h = threeAccounts()
+    h.setNative(refreshedWithoutIdToken(4))
+    vi.mocked(h.store.read).mockImplementationOnce(async () => {
+      const snapshot = h.getVault()
+      await h.service.runPromptFreeUsageOp(
+        (deps) =>
+          recordInactiveAntigravityUsageReadings(deps, { runtime: 'host', wslDistro: null }, [
+            {
+              accountId: 'c',
+              originalCredentials: credential('c', 3),
+              refreshedCredentials: credential('c', 5)
+            }
+          ]),
+        'parallel'
+      )
+      return snapshot
+    })
+    await h.service.selectAccount('b')
+    expect(h.getVault().accounts[2].credentials === credential('c', 5)).toBe(true)
+    expect(h.getVault().accounts[0].credentials === refreshedWithoutIdToken(4)).toBe(true)
+  })
+
+  it.each([false, true])(
+    'keeps a rename during automatic selection (rollback %s)',
+    async (rollback) => {
+      const h = threeAccounts()
+      const selection = h.service.selectAccount('b', undefined, {
+        source: 'a',
+        prepare: async () => {
+          await h.service.renameAccount('c', 'Work')
+          return () => {
+            if (rollback) {
+              throw new AntigravitySelectionSuperseded()
+            }
+          }
+        }
+      })
+      await (rollback
+        ? expect(selection).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+        : selection)
+      expect(h.getVault().accounts[2].displayName).toBe('Work')
+      expect(h.getVault().pendingAutomaticSelection).toBeUndefined()
+      expect(h.getVault().selectedAccountId).toBe(rollback ? 'a' : 'b')
+    }
+  )
+})
 
 describe('guarded Antigravity GCP leave and pending reconciliation', () => {
   it('rejects a guarded switch without writing when a GCP source has same subject but drifted contents', async () => {

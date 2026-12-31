@@ -228,6 +228,10 @@ export class RelayedProviderChild extends EventEmitter implements ProviderChild 
     return true
   }
 
+  async captureBeforeDelete(): Promise<void> {
+    await this.options.channel.captureBeforeDelete(this.relayId)
+  }
+
   async close(grace?: 'brief'): Promise<void> {
     this.releaseOutput()
     const shouldClose = this.state !== 'exited' || this.exitCleanup.isCloseUnproven

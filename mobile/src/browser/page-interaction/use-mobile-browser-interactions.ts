@@ -16,7 +16,11 @@ import type {
   BrowserZoomState
 } from './browser-touch-geometry'
 import type { BrowserDialogState } from '../screencast/mobile-browser-stream-events'
-import type { BrowserPageCommandSend, BrowserPageParams } from './use-mobile-browser-request'
+import type {
+  BrowserPageCommandSend,
+  BrowserPageParams,
+  RefusesBrowserInput
+} from './use-mobile-browser-request'
 import type { BrowserScreencastFrameMetadata } from '../screencast/browser-screencast-protocol'
 import {
   createBrowserPointerController,
@@ -41,6 +45,7 @@ type MobileBrowserInteractionArgs = {
   layoutRef: { current: BrowserTouchLayout | null }
   onToast: (message: string, durationMs?: number) => void
   pageParams: () => BrowserPageParams | null
+  refusesInput: RefusesBrowserInput
   sendBrowserRequest: SendBrowserRequest
   setDialog: Dispatch<SetStateAction<BrowserDialogState | null>>
   setError: Dispatch<SetStateAction<string | null>>
@@ -78,6 +83,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
     layoutRef,
     onToast,
     pageParams,
+    refusesInput,
     sendBrowserRequest,
     setDialog,
     setError,
@@ -93,6 +99,7 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
       layoutRef,
       onToast,
       pageParams,
+      refusesInput,
       sendBrowserRequest,
       setDialog,
       setError,
@@ -138,8 +145,8 @@ export function useMobileBrowserInteractions(args: MobileBrowserInteractionArgs)
         if (!point) {
           return
         }
-        void latestRef.current.sendPointerClick(point, 'right')
         latestRef.current.onToast(translate('browser.interactions.rightClick', 'Right click'))
+        void latestRef.current.sendPointerClick(point, 'right')
       },
       onWheel: (local, screenDx, screenDy, gestureId, singleTouch) => {
         // Clamp wheel anchor to the frame so captured drags keep scrolling past letterbox edges.

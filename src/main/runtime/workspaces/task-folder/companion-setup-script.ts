@@ -32,7 +32,7 @@ import { parseOrcaYaml } from '#shared/workspace-setup/orca-yaml'
 import { getSetupPathEnv } from '../../../workspace-hooks/setup-hook-env-vars'
 import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
-export type CompanionSetupStep = {
+type CompanionSetupStep = {
   memberId: string
   displayName: string
   sourcePath: string

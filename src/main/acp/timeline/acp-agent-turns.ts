@@ -124,7 +124,8 @@ export class AcpAgentTurns {
       const { events, tasks } = this.tools.background(turn, join, {
         at: ending.at,
         unverifiable: true,
-        include: filter
+        include: (call) =>
+          filter(call) || (this.dialect.inTurnBackgroundExecute === true && call.execute === true)
       })
       return [
         ...wakeSettled,

@@ -74,6 +74,7 @@ const SHOW = defineMethod({
   params: BotItemsOwnerShow,
   handler: async (params, context) => {
     ownerActor(context)
+    context.signal?.throwIfAborted()
     const { botItems } = context.runtime.parts.bots
     const after = params.after !== undefined ? parseBotItemEventId(params.after) : 0
     const before = params.before !== undefined ? parseBotItemEventId(params.before) : 0
@@ -108,7 +109,8 @@ const SHOW = defineMethod({
           orchestration.orchestrationDbPath() ??
           orchestration.getOrchestrationDb()
         )
-      }
+      },
+      signal: context.signal
     })
     assertItemsOfBot(params.botId, [record])
     const page = newest ? events.slice(-limit) : events.slice(0, limit)

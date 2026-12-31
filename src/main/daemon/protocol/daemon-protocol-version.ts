@@ -53,6 +53,8 @@ export const HISTORY_SEED_TRANSFER_PROTOCOL_VERSION = 30
 export const COMPLETION_PROCESS_INSPECTION_PROTOCOL_VERSION = 27
 export const PTY_FLOW_CONTROL_PROTOCOL_VERSION = 19
 export const TAKE_PENDING_OUTPUT_PROTOCOL_VERSION = 13
+// First version whose every build reports drainedRecords; without them a rotation keeps only live rows.
+export const DRAINED_RECORDS_PROTOCOL_VERSION = 34
 export const GET_FOREGROUND_PROCESS_PROTOCOL_VERSION = 11
 export const GET_SNAPSHOT_PROTOCOL_VERSION = 4
 // Why: `getSize` landed in v18; older daemons reject it as an unknown request type.

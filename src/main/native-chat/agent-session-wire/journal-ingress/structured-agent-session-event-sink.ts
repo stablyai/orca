@@ -89,6 +89,8 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
     /** Reads the existing stream owner; no text is copied into the sink. */
     bindLiveText?(source: StructuredAgentSessionLiveTextSource): () => void
     publishLiveText?(): StructuredAgentSessionSinkAdmission
+    /** Whether a viewer shows this chat now. */
+    shown?(): boolean
     observeExit?: exits.StructuredAgentSessionExitObservation['record']
     /** Adapters report only their acquisition's own spontaneous root exit, never a requested close. */
     observeRootExit?: exits.StructuredAgentSessionRootExitReceipt['observe']
@@ -287,6 +289,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     sink: {
       bindLiveText: queue.bindLiveText,
       publishLiveText: queue.publishLiveText,
+      shown: queue.shown,
       observeExit: exit.record,
       observeRootExit: rootExit.observe,
       onRootExit: rootExit.listen,

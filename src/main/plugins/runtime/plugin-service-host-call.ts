@@ -24,6 +24,7 @@ import type {
   PluginSurface
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
+import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
 type PluginHostCallRuntime = {
@@ -78,7 +79,7 @@ type FindApprovedPlugin = (
 ) => ValidDiscoveredPlugin | null
 
 /** Admission snapshot plus a live re-check: same install, same manifest, still approved. */
-export function createPluginHostCallScope(
+function createPluginHostCallScope(
   admitted: ValidDiscoveredPlugin,
   findApprovedPlugin: FindApprovedPlugin,
   caller: PluginHostCaller | undefined,
@@ -131,6 +132,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             desktop: input.desktop,
             panels: input.panels,
             renderer: getPluginHostRendererActions(),
+            wslHosts: getPluginWslHosts(),
             declaredSettings: plugin?.manifest.contributes.settings,
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,

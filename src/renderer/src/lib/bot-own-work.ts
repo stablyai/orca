@@ -3,17 +3,17 @@
 // a change names). Every status count of an agent reads it through here, so it shows only the
 // reader's own work; lists and opening don't, and show everyone's.
 import { useMemo, useSyncExternalStore } from 'react'
-import type { BotRowLineChat } from '../../../shared/bots/sidebar/bot-row-line'
+import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botOthersWorkScope,
   botStatusWorkers,
   type BotOthersWork,
   type BotOthersWorkScope
-} from '../../../shared/bots/sharing/bot-others-work'
-import { BOT_CHATS_OWN_MAX_IDS } from '../../../shared/rpc-contract/bots-params'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/bots/sharing/bot-others-work'
+import { BOT_CHATS_OWN_MAX_IDS } from '#shared/rpc-contract/bots-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { Worktree } from '#shared/worktree/types'
 import { readBots, readHostBots, subscribeToBotChanges } from './bot-catalog-snapshot'
 import { createBotHostPerBotRead } from './bot-host-per-bot-read'
 import type { BotRef } from './bot-hosts'
@@ -34,7 +34,7 @@ function ownsAnyBotOnHost(hostId: ExecutionHostId): boolean {
   )
 }
 
-export type BotOwnWork = {
+type BotOwnWork = {
   /** Its own side chats; undefined when it has none. */
   chats?: readonly BotRowLineChat[]
   /** Its work that is someone else's; undefined when none, and from an older host. */

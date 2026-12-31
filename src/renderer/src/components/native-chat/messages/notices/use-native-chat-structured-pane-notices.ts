@@ -214,6 +214,10 @@ export function useNativeChatStructuredPaneNotices({
     install.signIn !== null || notices.some((notice) => notice.signIn !== undefined)
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
-  const rowSetup = useMemo(() => ({ ...setup, signInInComposer }), [setup, signInInComposer])
+  const backgroundWork = controller.backgroundTasks.holdsWork
+  const rowSetup = useMemo(
+    () => ({ ...setup, signInInComposer, backgroundWork }),
+    [setup, signInInComposer, backgroundWork]
+  )
   return { setup: rowSetup, notices: shown }
 }

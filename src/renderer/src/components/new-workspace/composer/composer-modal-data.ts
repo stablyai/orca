@@ -1,17 +1,16 @@
-import type {
-  AgentPickerDraft,
-  AgentPickerEntry
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { ComposerHostPairing } from '@/lib/workspace/creation/composer-host-pairing'
+import type { AgentPickerDraft } from '#shared/agent-launch/picker/agent-launch-picker'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
 import type { DirectWorkItemSetupRequest } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import { getLinearLinkedWorkItemBranchName } from '@/lib/work-items/linear/linear-linked-work-item'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '../../../../../shared/workspace/creation/workspace-source'
-import type { WorkspaceStatus } from '../../../../../shared/worktree/types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { WorkspaceSource as WorkspaceCreateTelemetrySource } from '#shared/workspace/creation/workspace-source'
+import type { WorkspaceStatus } from '#shared/worktree/types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import type { BaseBranchStartPoint } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import type { ComposerChoices } from '@/hooks/composer-state/composer-choices'
@@ -23,44 +22,46 @@ import type { quickWorkspacePickerInputs } from '@/lib/workspace/creation/quick-
 export type ComposerAgentPick = {
   agent: TuiAgent | null
   surface?: AgentLaunchSurface
+  /** The owner of the launch inputs, even while the form is waiting for its project. */
+  target?: {
+    projectId: string | null
+    hostId?: string
+    repoId?: string
+    pairing?: ComposerHostPairing
+  }
   draft?: AgentPickerDraft
   launch?: ReturnType<typeof quickWorkspacePickerInputs>
 }
 
 export type ComposerModalData = {
-  recovery?: {
-    note: string
-    agent: TuiAgent | null
-    surface?: AgentLaunchSurface
-    draft?: AgentPickerDraft
-    entry?: AgentPickerEntry
-    /** The project and computer it was picked for. */
-    contextKey?: string
-    hostKey?: string
-  }
+  restoreBrowserFocus?: boolean
   directSetup?: DirectWorkItemSetupRequest
-  initialNote?: string
-  /** The opening note was generated from the linked review, not typed. */
-  initialNoteIsAuto?: boolean
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
   /** Unified sidebar only: opens as a new workspace, whatever the project has. */
   startsWorkspace?: boolean
+  /** An explicit chat shortcut starts without a project. */
+  startInChat?: boolean
   /** Unified sidebar only: generic New / Cmd+N may reopen any unsent draft while defaulting fresh pages to a workspace. */
   reopenAnyDraft?: boolean
-  /** Unified sidebar only: a create failed after its form had closed, so this one brings it back. */
+  /** A create failed after its form had closed, so this one brings it back. */
   reopened?: boolean
-  /** Unified sidebar only: a draft's own choices, for when it is opened again. */
+  /** A draft's own choices, for when it is opened again. */
   resumed?: {
     places: Readonly<Record<string, string | null>>
     command: string
     projectless: boolean
+    /** The host picked for when there is no project. */
+    projectlessHostId?: ExecutionHostId
+    projectlessPairing?: ComposerHostPairing
     /** The bot or group it was written to, in place of a project and an agent. */
     contact?: StartPageContactPick
     choices?: ComposerChoices
     /** Absent while the default agent was good enough. */
     agent?: ComposerAgentPick
+    /** Reopen only, never in a draft: the form was using this agent moments ago. */
+    agentWasInUse?: boolean
     members?: SavedMemberBranches
     /** The name the page opened with, which nobody typed. */
     openedName?: string
@@ -90,7 +91,23 @@ export type ComposerModalData = {
 
 /** The user already filled this form once: a create failed and Reopen brought it back. */
 export function isReopenedCreate(modalData: ComposerModalData): boolean {
-  return Boolean(modalData.reopened || (modalData.recovery && !modalData.resumed))
+  return modalData.reopened === true
+}
+
+/** The sidebar's project buttons name a repo or a folder group. Generic New may also carry a repo. */
+export function isSidebarProjectStart(data: ComposerModalData): boolean {
+  if (
+    data.telemetrySource !== 'sidebar' ||
+    data.reopenAnyDraft ||
+    data.resumed ||
+    isReopenedCreate(data)
+  ) {
+    return false
+  }
+  if (data.initialRepoId) {
+    return data.startsWorkspace === true
+  }
+  return data.startsWorkspace === undefined && Boolean(data.initialProjectGroupId)
 }
 
 /** The opener asked for a new workspace: an issue, a lane, a parent. */
@@ -128,7 +145,7 @@ export function hasComposerModalUnsavedDraft(
 ): boolean {
   return (
     cardProps.name.trim() !== (modalData.prefilledName ?? '').trim() ||
-    cardProps.note.trim() !== (modalData.recovery?.note ?? '').trim() ||
+    cardProps.note.trim() !== '' ||
     // A Linear issue brings its own branch name.
     ![undefined, '', getLinearLinkedWorkItemBranchName(modalData.linkedWorkItem)].includes(
       cardProps.branchNameOverride?.trim()

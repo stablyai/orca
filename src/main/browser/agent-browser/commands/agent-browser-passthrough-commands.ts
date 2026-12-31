@@ -1,5 +1,5 @@
 import { BrowserError } from '../../browser-error'
-import { parseShellArgs, UnclosedShellQuoteError } from '../../../../shared/shell-args'
+import { parseShellArgs, UnclosedShellQuoteError } from '#shared/shell-args'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
 import { isAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import { isTeamBrowserAgentCookieAccessBlocked } from '../../browser-team-policy'

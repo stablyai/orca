@@ -8,16 +8,16 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   authorityKey,
   hostAuthorityFromOperationRoute,
   type HostAuthority,
   type HostAuthorityEndpoint
-} from '../../../../../shared/execution-host/host-authority'
-import type { ExecutionHostOwnerMatch } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+} from '#shared/execution-host/host-authority'
+import type { ExecutionHostOwnerMatch } from '#shared/execution-host/worktree-execution-host-resolution'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -142,7 +142,7 @@ export function resolveRecordOwner(
 }
 
 /** A host's copy, also before it lists: an unlisted SSH copy takes its server from repo setup, as its record would. */
-export function resolveOwnerOnHost(
+function resolveOwnerOnHost(
   state: WorktreeOperationRouteState,
   workspaceId: string,
   hostId: ExecutionHostId

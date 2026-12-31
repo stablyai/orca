@@ -9,7 +9,7 @@ import {
   type LayoutChangeEvent
 } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
-import { isCommandToolName } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-activity'
+import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { useMobilePendingControl } from '../../../../components/controls/use-mobile-pending-control'
 import { MobileEdgeFadeScrollView } from '../../../../components/list/MobileEdgeFadeScrollView'
@@ -25,7 +25,7 @@ import {
   isUrlApprovalSubject,
   URL_APPROVAL_DECLINE_OPTION_ID,
   URL_APPROVAL_OPEN_OPTION_ID
-} from '../../../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+} from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   isApprovalStopOption,
   splitTwoButtonApproval,

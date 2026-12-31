@@ -3,7 +3,7 @@
 const DEFAULT_FAILURE_THRESHOLD = 3
 const DEFAULT_WINDOW_MS = 60_000
 
-export type UnpairedDeviceAuthThrottleOptions = {
+type UnpairedDeviceAuthThrottleOptions = {
   onTrigger: () => void
   // Failures within windowMs needed before onTrigger fires (default 3 in 60s).
   failureThreshold?: number

@@ -3,7 +3,7 @@ import {
   CALM_STATUS_IDLE,
   stepCalmStatusReveal,
   type CalmStatusReveal
-} from '../../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
+} from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import type { ConnectionState } from './connection-state'
 import {
   getLastBackgroundResumeAt,

@@ -6,9 +6,9 @@ import type { SFTPWrapper } from 'ssh2'
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { hooksJsonErrorStatus } from '../agent-hooks/installation/configuration/hooks-json-read'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'

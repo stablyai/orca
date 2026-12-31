@@ -35,7 +35,7 @@ import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-brid
 import type { RpcContext } from '../../rpc/core'
 import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
 
-export type BrowserRpcRoutingHost = {
+type BrowserRpcRoutingHost = {
   readonly key: RuntimeKey
   readonly pages: RuntimeBrowserPageRegistry
   readonly leases: BrowserHostLeaseRegistry

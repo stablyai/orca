@@ -1,3 +1,5 @@
+import { SelectedAccountChats } from './structured-agent-session-usage-limit-selected'
+import { deriveAccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import {
@@ -31,6 +33,23 @@ it('targets the selected account only for a moved cut with a current witness', a
     const record = agentSessionRecordFixture({
       sessionId: id,
       provider,
+      providerHandleChain:
+        provider === 'antigravity'
+          ? [
+              {
+                linkId: id,
+                origin: 'created',
+                mintedAtFence: 3,
+                observedAt: ENDED,
+                handle: {
+                  agent: provider,
+                  transport: 'acp',
+                  nativeId: id,
+                  resumeCursor: JSON.stringify({ v: 1, auth: 'agy-login', model: 'gemini-2.5-pro' })
+                }
+              }
+            ]
+          : [],
       accountHome: home,
       launchedAccount: { fence: 3, accountId: id, route: 'managed', accountHome: home }
     })
@@ -43,7 +62,13 @@ it('targets the selected account only for a moved cut with a current witness', a
     const launch = mode === 'reset' ? home : { ...NEXT, variable: home.variable }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this send reads only the host record, witness and usage scope.
     const host = {
-      store: { getRecord: () => record },
+      store: {
+        getRecord: () => record,
+        hostId: record.location.executionHostId,
+        listVisibleSessionIds: () => [id],
+        listBackgroundSessionIds: () => [],
+        isSessionTabVisible: () => true
+      },
       logger: {
         warn: (message: string) => {
           throw new Error(message)
@@ -51,6 +76,7 @@ it('targets the selected account only for a moved cut with a current witness', a
       },
       launchAccountHome: async () => launch,
       usageLimitAutoContinue: {
+        isWorkspaceAsleep: () => false,
         accountWitness: () => witness,
         accountUsage: async () => ({
           scope: launch.path,
@@ -111,6 +137,28 @@ it('targets the selected account only for a moved cut with a current witness', a
     })
     const cut = holds.withSwitchReset(id, raw)
     expect(cut.resetsAt).toBe(SWITCHED)
+    if (provider === 'antigravity') {
+      const selected = new SelectedAccountChats({
+        deps,
+        holds,
+        cold,
+        attempts: new Map(),
+        available: () => true,
+        activeCut: (_, c) => c,
+        tick: async () => {}
+      })
+      await selected.enqueue({
+        provider,
+        switchedAt: SWITCHED,
+        current: () => true,
+        usable: (_, model, group) =>
+          deriveAccountQuotaDemand({ provider, model, group }).scope === 'gemini'
+      })
+      const pending = selected.take(id, cut)
+      expect(pending).toBeDefined()
+      await pending?.send()
+      return
+    }
     await sendUsageLimitContinue({
       deps,
       holds,

@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
-import { botSlackApps } from '../../../../src/shared/bot-types'
-import { slackSetupProblemCode } from '../../../../src/shared/bots/connectors/slack-setup-problem-details'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import { botSlackApps } from '#shared/bot-types'
+import { slackSetupProblemCode } from '#shared/bots/connectors/slack-setup-problem-details'
+import { slackTeamState } from '#shared/connector-bot-slack-contract'
 import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
@@ -20,7 +20,7 @@ import {
   type SlackAdminPress,
   type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
-} from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/bots/slack-orca-setup'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Each workspace's name as one of the host's bots there reads it (one read per bot, again once the

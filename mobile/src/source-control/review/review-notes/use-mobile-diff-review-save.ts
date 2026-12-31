@@ -1,9 +1,6 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerError } from '../../../platform/haptics/haptics'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { persistMobileDiffReview, type ViewedWrite } from './mobile-review-notes-operations'
@@ -17,6 +14,7 @@ import {
   reviewDescriptorFromItem,
   type ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type ReviewSaveInput = {
   client: RpcClient | null
@@ -57,7 +55,7 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
       try {
         const base = previous.kind === 'ready' ? previous.comments : comments
         if (client?.getState() !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         const saved = await persistMobileDiffReview(client, worktreeId, comments, base, viewed)
         if (saved === undefined) {

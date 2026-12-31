@@ -48,17 +48,16 @@ export function MobileNativeChatFloatingControls({
       <View pointerEvents="box-none" style={styles.floatingControls}>
         <Animated.View
           pointerEvents={showJumpToTail ? 'box-none' : 'none'}
-          accessibilityElementsHidden={!showJumpToTail}
-          importantForAccessibility={showJumpToTail ? 'auto' : 'no-hide-descendants'}
+          aria-hidden={!showJumpToTail}
           style={{ opacity: shown, transform: [{ scale }] }}
         >
           <Pressable
+            accessibilityRole="button"
             accessibilityLabel={
               showJumpToTail
                 ? t('session.nativeChatFloatingControls.scrollToLatest', 'Scroll to latest')
                 : undefined
             }
-            disabled={!showJumpToTail}
             focusable={showJumpToTail}
             style={({ pressed }) => [styles.fab, pressed && { opacity: feedback.pressedOpacity }]}
             // A 44 pt target around the 38 pt button.

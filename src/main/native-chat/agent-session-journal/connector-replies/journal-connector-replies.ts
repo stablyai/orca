@@ -1,7 +1,7 @@
-import type { ConnectorFailure } from '../../../../shared/connectors/connector-cloud-contract'
+import type { ConnectorFailure } from '#shared/connectors/connector-cloud-contract'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   answersThroughOutbox,
   type JournalConnectorFilledReply,
@@ -10,7 +10,7 @@ import {
   type JournalConnectorReplyFill,
   type JournalConnectorReplyKey,
   type JournalConnectorReplyRetryRows
-} from '../../../../shared/agent-session/journal/journal-connector-reply'
+} from '#shared/agent-session/journal/journal-connector-reply'
 
 // The reply outbox's writes. Each runs on the journal's writer connection,
 // inside the command or maintenance transaction that owns the change it follows.

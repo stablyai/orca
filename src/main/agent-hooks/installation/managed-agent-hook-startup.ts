@@ -76,12 +76,14 @@ export function startDesktopAgentHooks(host: {
   isQuitting: () => boolean
   resolveCodexAccountHomes: () => string[]
   resolveCodexLaunchHome: () => string | null
-}): void {
+}): () => void {
   const birthProof = ensureAgentHookBirthProof(host.store)
   const pathReady = host.isPackaged ? hydrateAgentCliShellPath() : Promise.resolve()
-  if (host.installManagedHooks) {
-    watchClaudePermissionHookSettings(host.store, host.isQuitting)
-  }
+  const stopPermissionWatch = host.installManagedHooks
+    ? watchClaudePermissionHookSettings(host.store, host.isQuitting)
+    : undefined
+  let stopWaiting: (() => void) | undefined
+  let disposed = false
   let skippedCodex = false
   const waiting = () => readAgentHookAdmissionPhase(host.store.getSettings()) === 'waiting'
   const startManaged = () => {
@@ -129,6 +131,9 @@ export function startDesktopAgentHooks(host: {
     resolveLaunchHome: host.resolveCodexLaunchHome
   })
   runAfterAgentHookBirthProof(birthProof, () => {
+    if (disposed) {
+      return
+    }
     if (!waiting()) {
       if (host.installManagedHooks) {
         startManaged()
@@ -140,6 +145,7 @@ export function startDesktopAgentHooks(host: {
         return
       }
       unsubscribe?.()
+      stopWaiting = undefined
       // Explicit commands have their own install pass.
       const admission = settings.agentHookAdmission
       if (
@@ -156,5 +162,12 @@ export function startDesktopAgentHooks(host: {
         startManaged()
       }
     })
+    stopWaiting = unsubscribe
   })
+  return () => {
+    disposed = true
+    stopWaiting?.()
+    stopWaiting = undefined
+    stopPermissionWatch?.()
+  }
 }

@@ -1,14 +1,14 @@
 /** Read live pairing revisions/repo tables at use time; cached values can fence against a re-paired authority or a project that moved hosts. */
 
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { LegacyAutomationPartitionContext } from '../../../../../shared/automations/ownership/automation-legacy-list-partition'
-import type { StableAutomationAuthorityRef } from '../../../../../shared/automations/ownership/automation-owner-ref'
+import type { Repo } from '#shared/repository/repo-types'
+import type { LegacyAutomationPartitionContext } from '#shared/automations/ownership/automation-legacy-list-partition'
+import type { StableAutomationAuthorityRef } from '#shared/automations/ownership/automation-owner-ref'
 import { automationAuthorityCatalogKey } from './automation-host-catalog-types'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 type RepoConnection = Pick<Repo, 'connectionId' | 'executionHostId'>
 

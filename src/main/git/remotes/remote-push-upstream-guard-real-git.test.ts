@@ -4,11 +4,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { resolveConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
+import { resolveConfiguredBranchPushTarget } from '#shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
-} from '../../../shared/git/remotes/git-push-target-resolution'
+} from '#shared/git/remotes/git-push-target-resolution'
 import * as gitExecFileModule from '../command-runner/git-exec-file'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'

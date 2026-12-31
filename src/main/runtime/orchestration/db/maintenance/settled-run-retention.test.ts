@@ -443,6 +443,13 @@ describe('settled Run retention', () => {
     insertReq('old-dropped-dispatched', 1, 'dropped', { linked: true })
     insertReq('recent-dropped', 1, 'dropped', { recent: true })
 
+    // Sent to a paired computer: its mail is there, and no card here shows it.
+    run(
+      `INSERT INTO bot_requests (message_id, root_key, from_bot_id, to_bot_id, purpose, depth, record, created_at)
+       VALUES ('old-paired', 'root', 'bot-a', 'bot:b', 'handoff', 1, '{"peerConversation":"peerconv_1"}', ?)`,
+      LONG_AGO
+    )
+
     expireRows()
 
     const ids = (t: string) =>

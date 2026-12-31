@@ -1,12 +1,15 @@
-import type {
-  ConnectorAsker,
-  ConnectorAnswer
-} from '../../shared/connectors/connector-cloud-contract'
-import { slackChannelPlaceOf, type SlackPlace } from '../../shared/connectors/slack-place'
+import type { ConnectorAsker, ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
+import { slackChannelPlaceOf, type SlackPlace } from '#shared/connectors/slack-place'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { nameLinkedPlace } from './external-conversation-place'
-import { isBotAgent } from '../../shared/bot-types'
+import { isBotAgent } from '#shared/bot-types'
 import * as chatHost from './external-conversation-chat'
+import {
+  clearChat,
+  cleared,
+  directCommandOf,
+  sayInOrcasWords
+} from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -71,7 +74,7 @@ export class ExternalConversationSeam {
   /** Built by the first watcher, so an unwatched seam subscribes to nothing. */
   private events: ConversationEvents | null = null
   private readonly audiences = new WatchAudiences(
-    () => this.deps.promptsAudience?.() === true,
+    () => this.deps.promptsAudience(),
     (key) => findLink(this.deps.store, key)?.link.account
   )
   private readonly releaseRemovals: () => void
@@ -86,13 +89,11 @@ export class ExternalConversationSeam {
         if (linkedTo === worktreeId && !findLink(this.deps.store, key)) {
           this.linked.delete(id)
           this.chain.cancel(id, 'agent_not_reachable')
-          this.deps.onUnlinked?.(unlinkedOf(key))
+          this.deps.onUnlinked(unlinkedOf(key))
         }
       }
     })
-    if (deps.unwatchedChatHost) {
-      followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
-    }
+    followUnwatchedSeam(deps, this.chatDeliveries, deps.unwatchedChatHost, this.abort.signal)
   }
 
   dispose(reason: 'connectors_disabled'): void {
@@ -116,10 +117,20 @@ export class ExternalConversationSeam {
     answer: string | ConnectorAnswer,
     meta?: AnswerMeta
   ): Promise<Delivery> {
+    const given = typeof answer === 'string' ? { optionId: answer } : answer
+    if (given.text !== undefined && meta?.asker && meta.deliveryId) {
+      const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
+      // A command answers nothing: its question stays open unless its chat was cleared.
+      if (directCommandOf(key, words)) {
+        return this.send(host, key, meta.deliveryId, words).then((sent) =>
+          sent.outcome === 'accepted' && !sent.cleared ? refused('prompt_unsupported') : sent
+        )
+      }
+    }
     const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
     return answerConversation(host, seam, key, {
       promptId,
-      ...(typeof answer === 'string' ? { optionId: answer } : answer),
+      ...given,
       ...meta,
       signal: this.abort.signal
     })
@@ -166,7 +177,7 @@ export class ExternalConversationSeam {
     return Boolean(
       linked &&
       (conversationOwnsTurn(linked.link, this.turnFacts(chats)) ||
-        this.deps.slackMirror?.()?.turnPosted(sessionId))
+        this.deps.slackMirror()?.turnPosted(sessionId))
     )
   }
 
@@ -290,16 +301,16 @@ export class ExternalConversationSeam {
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
     const dropped = unlinkedByRelink(this.deps.store, key, chat)
-    const written = writeChatLink(this.deps.store, key, chat, text)
-    dropped.forEach((d) => this.deps.onUnlinked?.(d))
-    const linked = (asker && this.deps.slackMirror?.()?.opened(written, asker, fresh)) || written
+    const written = writeChatLink(this.deps.store, key, chat, text, asker?.appName)
+    dropped.forEach((d) => this.deps.onUnlinked(d))
+    const linked = (asker && this.deps.slackMirror()?.opened(written, asker, fresh)) || written
     const kept = !linked ? findLink(this.deps.store, key) : null
     if (linked) {
-      this.events?.linked(linked, this.deps.actsForOf?.(chat.sessionId))
-      this.deps.onLinked?.()
+      this.events?.linked(linked, this.deps.actsForOf(chat.sessionId))
+      this.deps.onLinked()
     } else if (kept) {
       // One an automation began, or an older Orca, may learn only now that it is in a Teams channel.
-      const known = (asker && this.deps.slackMirror?.()?.opened(kept, asker, false)) || kept
+      const known = (asker && this.deps.slackMirror()?.opened(kept, asker, false)) || kept
       this.events?.delivered(known.link)
     }
     const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
@@ -311,15 +322,15 @@ export class ExternalConversationSeam {
   /** Which side began the chat's latest turn, as its host admitted the message. */
   messageAdmitted(message: AdmittedMessage): void {
     if (recordAdmittedTurn(this.deps, message, this.abort.signal)) {
-      this.deps.slackMirror?.()?.admitted(message)
+      this.deps.slackMirror()?.admitted(message)
     }
   }
 
   private unlinked(dropped: LinkedConversation): void {
     this.linked.delete(conversationId(dropped.link))
     this.events?.unlinked(dropped)
-    this.deps.onUnlinked?.(unlinkedOf(dropped.link, dropped.link.bot))
-    this.deps.onLinked?.()
+    this.deps.onUnlinked(unlinkedOf(dropped.link, dropped.link.bot))
+    this.deps.onLinked()
   }
 
   private async deliverToChat(
@@ -330,6 +341,25 @@ export class ExternalConversationSeam {
     signal: AbortSignal
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
+    if (chat.bot && directCommandOf(key, message) === 'new') {
+      if (!message.reply) {
+        return refused('agent_not_reachable')
+      }
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      const why = await clearChat(host.chat, key, chat.sessionId, message.deliveryId, signal)
+      if (why && typeof why !== 'string') {
+        return why
+      }
+      const line = { ...message.reply, deliveryId: message.deliveryId }
+      const said = await sayInOrcasWords(key, chat.sessionId, line, why ?? cleared()).catch(
+        () => false
+      )
+      this.deps.repliesFilled()
+      // Once cleared it is taken, said or not: a second delivery could clear newer words.
+      return said || !why
+        ? { outcome: 'accepted', answered: true, ...(why ? {} : { cleared: true }) }
+        : refused('agent_not_reachable')
+    }
     // A bot's request (and any carried follow-ups) may list images; they go with its words.
     const agent = chatHost.sessionProviderOf(host.chat, chat.sessionId)
     const images = await fetchAskerImages(this.deps.askerImages, chat, key, message, signal, agent)
@@ -346,7 +376,7 @@ export class ExternalConversationSeam {
       payload
     )
     if (message.reply) {
-      this.deps.replyAdmitted?.(chat.sessionId)
+      this.deps.replyAdmitted(chat.sessionId)
     }
     if (delivered.outcome !== 'refused') {
       const loc = { worktreeId: chat.worktreeId, sshHostId: null }

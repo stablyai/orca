@@ -8,6 +8,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useAccessibilityAnnouncer } from '../../platform/accessibility/accessibility-announcer'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { RisenSheetRows } from '../bottom-drawer/second-tap-guard'
 
 export type OrcaHookTrustPrompt = {
   kind: 'setup' | 'archive'
@@ -96,7 +97,11 @@ export function OrcaHookTrustDrawer({
             </Text>
           ) : null}
 
-          <View style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}>
+          {/* Keyed by the script: one that changed under the finger is a new question. */}
+          <RisenSheetRows
+            key={`answers:${prompt.contentHash}`}
+            style={[styles.trustActionGroup, busy && styles.trustActionsBusy]}
+          >
             {repoWideTrust ? (
               <>
                 <Pressable
@@ -106,6 +111,7 @@ export function OrcaHookTrustDrawer({
                   ]}
                   disabled={busy}
                   onPress={onAlwaysTrust}
+                  accessibilityRole="button"
                 >
                   <Check size={16} color={colors.textPrimary} />
                   <Text style={[styles.trustActionText, styles.trustPrimaryActionText]}>
@@ -124,6 +130,7 @@ export function OrcaHookTrustDrawer({
                   ]}
                   disabled={busy}
                   onPress={onRunOnce}
+                  accessibilityRole="button"
                 >
                   <Check size={16} color={colors.textPrimary} />
                   <Text
@@ -147,12 +154,13 @@ export function OrcaHookTrustDrawer({
               ]}
               disabled={busy}
               onPress={onDontRun}
+              accessibilityRole="button"
             >
               <Text style={styles.trustActionText}>
                 {t('components.setupHookTrustDrawer.dontRun', "Don't run")}
               </Text>
             </Pressable>
-          </View>
+          </RisenSheetRows>
         </View>
       ) : null}
     </BottomDrawer>

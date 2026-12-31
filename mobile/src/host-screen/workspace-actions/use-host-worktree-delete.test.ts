@@ -8,7 +8,7 @@ import {
   rpcSuccess,
   type FakeRpcClient
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
 import { markRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
@@ -17,7 +17,7 @@ import { useHostWorktreeDelete } from './use-host-worktree-delete'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
-const UNREACHABLE = "Couldn't reach the desktop. Try again."
+const UNREACHABLE = "Couldn't reach your computer. Try again."
 const SCRIPT = { archiveTrust: { contentHash: 'hash-1', scriptContent: 'make clean' } }
 const row = mountFixture<Worktree>({
   worktreeId: 'repo-1::/w/feature',

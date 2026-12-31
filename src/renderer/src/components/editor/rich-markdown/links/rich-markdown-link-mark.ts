@@ -14,10 +14,7 @@ import { Plugin, PluginKey } from '@tiptap/pm/state'
 import { AddMarkStep, ReplaceStep } from '@tiptap/pm/transform'
 import type { EditorView } from '@tiptap/pm/view'
 import { find as findLinks } from 'linkifyjs'
-import {
-  findProseUrlEnd,
-  splitAtProseUrlTerminators
-} from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 import { encodeMarkdownLinkDestination } from '../../markdown/source-scanning/markdown-link-destination'
 import { parse, sourceContexts } from '../document/rich-markdown-source-blocks'
 import { isBulkFormattingFollowUp } from '../clipboard/rich-markdown-bulk-edit'

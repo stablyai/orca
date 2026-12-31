@@ -14,8 +14,8 @@ import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/automation-definition'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { listAutomationsForTarget } from '../hosts/automation-host-client'
@@ -93,7 +93,7 @@ export async function saveOrcaAutomation(
   const targetEdited = !currentAutomation || local.targetEdited
   const timezone = currentAutomation?.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone
   const { rrule, missedRunGraceMinutes } = buildDraftSchedule(draft, time)
-  const precheck = buildDraftPrecheck(draft)
+  const precheck = buildDraftPrecheck(draft, draftAtOpen, currentAutomation)
   const recordedContext =
     currentAutomation && editingDestination && isSameAutomationWorkspace(currentAutomation, draft)
       ? recordedAutomationRunContext(
@@ -119,7 +119,10 @@ export async function saveOrcaAutomation(
       )
     : projectHostSetups
   let setupDecision =
-    !currentAutomation || edited('setupDecision')
+    !currentAutomation ||
+    edited('setupDecision') ||
+    // New run uses the setup default when unset, and Worktree never runs setup.
+    edited('workspaceMode')
       ? resolveAutomationSetupDecisionForSave({
           workspaceMode: draft.workspaceMode,
           repoId: draft.projectId,

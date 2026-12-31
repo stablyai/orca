@@ -184,16 +184,16 @@ export async function resolveDirectImportDefinitions(
   }
 
   // 2. Language-specific local imports: Rust, PHP, Python absolute packages, Java imports, and C/C++ headers/siblings.
-  const langImport = await findLanguageImportMatch(
+  const langImport = await findLanguageImportMatch({
     family,
     worktreePath,
     relativePath,
     sourceText,
     importText,
     symbolName,
-    host.readFile,
+    readFile: host.readFile,
     cacheScopeKey
-  )
+  })
   if (signal?.aborted) {
     return []
   }

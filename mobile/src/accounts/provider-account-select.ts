@@ -1,3 +1,4 @@
+import { accountPlace } from './account-place'
 import type { AccountsSnapshot } from './accounts-snapshot'
 import type { ProviderKey } from './usage/usage-selectors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -10,7 +11,10 @@ export async function requestProviderAccountSelect(
   provider: ProviderKey,
   accountId: string | null
 ): Promise<void> {
-  const codexTarget = provider === 'codex' ? snapshot?.rateLimits.codexTarget : null
+  // The tapped account's own place, not the one shown: the host refuses an account of another place.
+  const account = provider === 'codex' && snapshot?.codex.accounts.find((a) => a.id === accountId)
+  const codexTarget =
+    provider !== 'codex' ? null : account ? accountPlace(account) : snapshot?.rateLimits.codexTarget
   if (provider === 'codex' && !codexTarget) {
     return
   }

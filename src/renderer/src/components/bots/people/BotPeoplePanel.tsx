@@ -10,15 +10,15 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/chats/bot-home-of'
-import { botChatPeople } from '../../../../../shared/bots/chats/bot-chat-people'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Bot } from '#shared/bot-types'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
+import { botChatPeople } from '#shared/bots/chats/bot-chat-people'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   OWNER_VIEW_ACCOUNT,
   personWorkspaceKey,
   type PersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'

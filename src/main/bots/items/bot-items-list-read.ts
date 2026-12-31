@@ -1,6 +1,10 @@
 // Bot item list filters and shared account scoping.
 import type SyncDatabase from '../../sqlite/sync-database'
 import { botItemPrRefOfUrl, type BotItemStatus } from '../../../shared/bots/items/bot-items'
+import {
+  getProvenWorkspaceReferenceIdentity,
+  parseWorkspaceReferenceUrl
+} from '#shared/workspace-attachments/workspace-reference-identity'
 import type { BotItemLinkInput } from './bot-items-input'
 
 export type BotItemListQuery = {
@@ -64,8 +68,16 @@ export function readStatusEvents(
   )
 }
 
+/** Other stored URLs that name what this link does. */
+export function readUrlsNaming(db: SyncDatabase, link: BotItemLinkInput): string[] {
+  if (link.kind === 'pr') {
+    return readPlainUrlsOfPr(db, link.ref)
+  }
+  return link.kind === 'url' ? readUrlsOfSameWork(db, link.ref) : []
+}
+
 /** Links kept as plain URLs that display as this PR; the display's own parser decides, so both agree. */
-export function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
+function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
   return db
     .prepare(
       `SELECT DISTINCT ref FROM item_links WHERE kind = 'url' AND ref LIKE 'http%github.com/%/pull/%'`
@@ -73,4 +85,27 @@ export function readPlainUrlsOfPr(db: SyncDatabase, prRef: string): string[] {
     .all()
     .map((row) => String(row.ref))
     .filter((url) => botItemPrRefOfUrl(url) === prRef)
+}
+
+/** Links to the issue or review this URL opens. One of its comments, or a Linear title that changed
+ *  since, gives the same issue another URL. */
+function readUrlsOfSameWork(db: SyncDatabase, url: string): string[] {
+  const work = workIdentityOfUrl(url)
+  if (!work) {
+    return []
+  }
+  return db
+    .prepare(`SELECT DISTINCT ref FROM item_links WHERE kind = 'url'`)
+    .all()
+    .map((row) => String(row.ref))
+    .filter((ref) => workIdentityOfUrl(ref) === work)
+}
+
+/** Undefined for a page that is no issue or review. */
+function workIdentityOfUrl(url: string): string | undefined {
+  try {
+    return getProvenWorkspaceReferenceIdentity(parseWorkspaceReferenceUrl(url))
+  } catch {
+    return undefined
+  }
 }

@@ -27,6 +27,7 @@ import {
   buildHeadlessSnapshotMetadata,
   buildHeadlessTerminalSnapshot
 } from './headless-emulator-snapshot'
+import { readReplySizedSnapshot, type ReplySnapshotOptions } from './reply-sized-snapshot'
 import { restoreOscLinks, type RestoredOscLinks } from './headless-osc-link-ranges'
 import { TerminalOscCwdTitleScanner } from './terminal-osc-cwd-title-scanner'
 import {
@@ -37,6 +38,7 @@ import { installDeviceAttributesResponder } from './startup-device-attributes-re
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
 import type { TerminalOscLinkRange } from '../../../shared/terminal/links/terminal-osc-link-ranges'
 import { readTerminalCursorLineContext } from '../../../shared/terminal/input/terminal-cursor-line-context'
+import type { TerminalPaneColumns } from '#shared/terminal/input/terminal-composer-draft'
 import type { TerminalGridReadOptions } from '../../../shared/terminal/viewport/terminal-line-applied-columns'
 import * as emulatorRows from './headless-terminal-rows'
 import { noteParsedOutput } from './quiet-output-memory-release'
@@ -356,6 +358,16 @@ export class HeadlessEmulator {
     )
   }
 
+  /** For daemon replies: drops the oldest rows that would push the reply over the wire limit. */
+  getReplySnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot {
+    return readReplySizedSnapshot(
+      this.terminal,
+      this.serializer,
+      (scrollbackRows) => this.getSnapshot({ scrollbackRows }),
+      opts
+    )
+  }
+
   getSnapshotMetadata() {
     return buildHeadlessSnapshotMetadata(this.terminal, this.oscText.cwd, this.oscText.lastTitle)
   }
@@ -383,6 +395,10 @@ export class HeadlessEmulator {
 
   getVisibleRows(options?: TerminalGridReadOptions): emulatorRows.HeadlessTerminalRow[] {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
+  }
+
+  getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {
+    return emulatorRows.readHeadlessTerminalRowBesidePane(this.terminal, row, pane, text)
   }
 
   getBufferTailRows(limit: number): emulatorRows.HeadlessTerminalRow[] {

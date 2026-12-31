@@ -11,7 +11,7 @@ export function localTodayAsUtcMidnightMs(): number {
 
 export type RoadmapZoom = 'month' | 'quarter' | 'year'
 
-export type RoadmapDateSource =
+type RoadmapDateSource =
   | { kind: 'date-range'; startField: GitHubProjectField; targetField: GitHubProjectField }
   | { kind: 'date-point'; field: GitHubProjectField }
   | { kind: 'iteration'; field: GitHubProjectField }
@@ -135,7 +135,7 @@ function collectRowPlacementFields(
 }
 
 /** Read GitHub YYYY-MM-DD dates, tolerating the date portion of full ISO timestamps. */
-export function parseRoadmapDate(value: string): number | null {
+function parseRoadmapDate(value: string): number | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
   if (!match) {
     return null

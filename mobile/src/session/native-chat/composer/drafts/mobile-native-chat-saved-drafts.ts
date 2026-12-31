@@ -1,7 +1,7 @@
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import { isStructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { isPlainRecord } from '../../../../../../src/shared/validation/plain-record'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isStructuredAgentSessionTargetSelection } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
@@ -29,7 +29,7 @@ export type MobileNativeChatInFlightSend = {
   baselineTailMessageId: string | null
   queuedDuringWork?: boolean
   command?: boolean
-  // Set only for a queued send, so either one sends it back to the queue.
+  fromOfflineQueue?: true
   alternate?: true
   goal?: true
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -87,6 +87,8 @@ export function createUnconfirmedPost(
 export type MobileNativeChatSavedDraft = {
   // Finds the chat again when it was reopened under a new tab id.
   sessionId?: string
+  // Its tab is gone; it waits for the chat to be opened again.
+  closedAt?: number
   text: string
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
@@ -156,6 +158,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
       typeof send.baselineTailMessageId === 'string' ? send.baselineTailMessageId : null,
     ...(send.queuedDuringWork === true ? { queuedDuringWork: true } : {}),
     ...(send.command === true ? { command: true } : {}),
+    ...(send.fromOfflineQueue === true ? { fromOfflineQueue: true } : {}),
     ...parseSendMode(send),
     ...(targetSelection ? { targetSelection } : {})
   }
@@ -255,6 +258,7 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
       ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
+      ...(typeof draft.closedAt === 'number' ? { closedAt: draft.closedAt } : {}),
       text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,

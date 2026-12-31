@@ -1,6 +1,6 @@
 import React from 'react'
 import { CircleAlert } from 'lucide-react'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -34,7 +34,7 @@ function sourceGroupHeading(kind: RowEntry['kind'], t: Translate): string | unde
 
 const LOADING_ROW_WIDTHS = ['w-1/2', 'w-2/5', 'w-3/5', 'w-1/3']
 
-export type SourceLoadingRows = {
+type SourceLoadingRows = {
   label: string
   /** How many rows these stand in for, so the list keeps its height. */
   replaces?: number

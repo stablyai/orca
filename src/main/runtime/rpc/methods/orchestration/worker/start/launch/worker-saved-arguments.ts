@@ -32,7 +32,7 @@ function savedChoiceFlags(
 }
 
 /** Saved flags a terminal launch kept; undefined when its recorded launch can't account for one. */
-export function terminalSavedArguments(args: {
+function terminalSavedArguments(args: {
   saved: readonly string[]
   choices?: AgentModelOptionChoices
   requested?: AgentLaunchPreferences

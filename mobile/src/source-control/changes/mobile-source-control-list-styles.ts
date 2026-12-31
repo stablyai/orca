@@ -5,7 +5,7 @@ import { COMPOSER_CONTROL_SIZE } from '../../components/composer-input/composer-
 
 const FILE_ROW_SLOT = 24
 /** Where a file row's name starts inside the row: the slot, then 12 pt. */
-export const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
+const FILE_ROW_TEXT_INSET = FILE_ROW_SLOT + spacing.md
 
 export const listStylesSheet = themedStyleSheet((colors) => ({
   listContent: {
@@ -115,6 +115,12 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     borderRadius: radii.control,
     alignItems: 'center',
     justifyContent: 'center'
+  },
+  // The row's whole height: quick taps land while rows slide, and a near miss would open the diff.
+  moveTarget: {
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    marginVertical: -2
   },
   conflictActions: {
     flexDirection: 'row',

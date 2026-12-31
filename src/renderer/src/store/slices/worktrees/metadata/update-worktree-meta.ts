@@ -6,11 +6,11 @@ import {
 import {
   getWorkspaceAttachments,
   normalizeWorkspaceAttachmentUpdate
-} from '../../../../../../shared/workspace-attachments/workspace-attachments'
+} from '#shared/workspace-attachments/workspace-attachments'
 import { translate } from '@/i18n/i18n'
-import { isPositiveHostedReviewNumber } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { isPositiveHostedReviewNumber } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
@@ -35,13 +35,10 @@ import {
   type WorkspaceOwnerRef
 } from '@/lib/workspace/ownership/resolve-owner'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 

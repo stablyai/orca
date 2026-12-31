@@ -4,22 +4,19 @@ import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
 import {
   automationOwnerConflictMessage,
   matchAutomationOwnerConflict,
   stripAutomationOwnerConflictCode,
   type AutomationOwnerConflictCode
-} from '../../../../../shared/automations/ownership/automation-owner-conflict'
+} from '#shared/automations/ownership/automation-owner-conflict'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-ref'
+import type { AutomationDestination } from '#shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationActionAvailability,

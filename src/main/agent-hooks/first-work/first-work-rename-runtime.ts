@@ -1,3 +1,4 @@
+import { isWslHookRelayConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { OptionalStorePartsPick } from '../../persistence/loading-store/store-parts'
 import { access } from 'node:fs/promises'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
@@ -17,6 +18,8 @@ import type { RuntimeAccountController } from '../../runtime/agent-session/envir
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { RuntimeEvents } from '../../runtime/events/runtime-events-contract'
 import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
+import type { WorkspaceLookupsPart } from '../../runtime/workspaces/catalog/workspace-lookups-part'
+import type { TerminalRecords } from '../../runtime/terminal/records/terminal-records-contract'
 import type { SessionTabEdits } from '../../runtime/session-tabs/session-tab-edits-contract'
 import { resolveWorktreeMetaOwner } from '../../persistence/host-qualified-worktree-meta'
 import { workspaceMetadataSetRow } from '#shared/worktree/metadata/workspace-metadata-set'
@@ -47,15 +50,17 @@ export function firstWorkRenameDeps(
     OptionalStorePartsPick<{
       scheduling: 'advanceWorkspaceMetadataCursor'
       metadata: 'migrateWorktreeIdentity'
-      sessions: 'getWorktreeIdForTab'
+      sessions: 'getWorkspaceSession' | 'getWorktreeIdForTab'
     }>,
   runtime: {
     parts: {
       host: { accounts: Pick<RuntimeAccountController, 'getCommitMessageAgentEnvironment'> }
+      records: Pick<TerminalRecords, 'windowTabs'>
       events: Pick<
         RuntimeEvents,
         'notifyFolderWorkspaceChanged' | 'notifyBranchRenamed' | 'publishWorkspaceMetadataSet'
       >
+      catalog: Pick<WorkspaceLookupsPart, 'invalidateResolvedWorktreeCache'>
       tabEdits: Pick<SessionTabEdits, 'notifyWorktreeFolderRenamed'>
     }
   }
@@ -125,8 +130,10 @@ export function firstWorkRenameDeps(
         meta.branchNameIsUserChosen !== true
       )
     },
-    setDisplayName: (worktreeId, displayName) => {
-      rememberBranchRenameFailureOutput(worktreeId, null)
+    setDisplayName: (worktreeId, displayName, { replaces, branchPending } = {}) => {
+      if (!branchPending) {
+        rememberBranchRenameFailureOutput(worktreeId, null)
+      }
       const scope = parseWorkspaceKey(worktreeId)
       if (scope?.type === 'folder') {
         store.updateFolderWorkspace!(scope.folderWorkspaceId, {
@@ -144,15 +151,22 @@ export function firstWorkRenameDeps(
       const saved =
         store.getWorktreeMetaForHost?.(target.id, target.hostId) ?? store.getWorktreeMeta(target.id)
       // A rename during generation clears the flag, and the user's name wins.
-      if (saved?.pendingFirstAgentMessageRename === false) {
+      if (
+        saved?.pendingFirstAgentMessageRename === false &&
+        (replaces === undefined ||
+          saved.displayName !== replaces ||
+          // Dismiss keeps the title already shown.
+          saved.branchNameIsUserChosen === true)
+      ) {
         return
       }
+      const replacedName = saved?.displayName
       const meta = store.setWorktreeMeta(target, {
         displayName,
         // Pin the generated title across branch renames and catalog refreshes.
         displayNameIsPinned: true,
         pendingFirstAgentMessageRename: false,
-        firstAgentMessageRenameError: null
+        ...(branchPending ? {} : { firstAgentMessageRenameError: null })
       })
       // Publish the title immediately, independently of the repo scan for the new branch.
       if (
@@ -160,6 +174,8 @@ export function firstWorkRenameDeps(
         meta.displayName === displayName &&
         store.parts?.scheduling?.advanceWorkspaceMetadataCursor
       ) {
+        // The branch refresh can be a minute away; a listing read before it must agree.
+        runtime.parts.catalog.invalidateResolvedWorktreeCache()
         runtime.parts.events.publishWorkspaceMetadataSet({
           kind: 'set',
           domain: 'workspaceMetadata',
@@ -171,7 +187,11 @@ export function firstWorkRenameDeps(
           row: {
             ...workspaceMetadataSetRow(meta),
             linkedItems: meta.linkedItems ?? [],
-            automaticName: { instanceId: meta.instanceId, displayName }
+            automaticName: {
+              instanceId: meta.instanceId,
+              displayName,
+              ...(replacedName ? { replaces: replacedName } : {})
+            }
           }
         })
       }
@@ -238,7 +258,22 @@ export function firstWorkRenameDeps(
       store.setWorktreeMeta(target, { firstAgentMessageRenameError: error })
       runtime.parts.events.notifyBranchRenamed(getRepoIdFromWorktreeId(worktreeId))
     },
-    resolveWorktreeIdForTab: (tabId) => store.parts!.sessions!.getWorktreeIdForTab!(tabId),
+    resolveWorktreeIdForTab: (tabId, { connectionId, worktreeId: hint }) => {
+      const sessions = store.parts!.sessions!
+      // A relayed SSH tab may share its id with a local window. Keep its saved mapping.
+      if (connectionId && !isWslHookRelayConnectionId(connectionId)) {
+        return sessions.getWorktreeIdForTab!(tabId)
+      }
+      const live = runtime.parts.records.windowTabs.get(tabId)?.worktreeId
+      if (live) {
+        return live
+      }
+      const tabs = hint && sessions.getWorkspaceSession!().tabsByWorktree?.[hint]
+      if (hint && Array.isArray(tabs) && tabs.some((tab) => tab.id === tabId)) {
+        return hint
+      }
+      return sessions.getWorktreeIdForTab!(tabId)
+    },
     onRenamed: (repoIdOrWorktreeId) => {
       if (parseWorkspaceKey(repoIdOrWorktreeId)?.type === 'folder') {
         runtime.parts.events.notifyFolderWorkspaceChanged()

@@ -20,10 +20,10 @@ import { orcaRebaseMarkerFromResult } from './orca-rebase-marker'
 import { recordFailedRemoteAction } from './settle-worktree-notices'
 import type { SourceControlStatusRefresh } from './use-status-refresh'
 import { runWithFinally } from '@/lib/run-with-finally'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runGitRemoteOutcome } from '@/diagnostics/telemetry/workflow-outcomes'
 
-export type SourceControlRemoteActionKind =
+type SourceControlRemoteActionKind =
   | 'push'
   | 'force_push'
   | 'pull'
@@ -34,7 +34,7 @@ export type SourceControlRemoteActionKind =
   | 'rebase'
 
 // Distinguish failures from supersession/no-ops so Create PR cannot treat supersession as destructive failure.
-export type RunRemoteActionResult =
+type RunRemoteActionResult =
   | { status: 'ok'; autostashConflict?: boolean }
   | { status: 'failed'; error: SourceControlActionError }
   | { status: 'superseded' }

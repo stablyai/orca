@@ -168,7 +168,8 @@ export function useKeybindingActionEditor() {
       ),
       {
         ignoredActionIds: ignoredConflictActionIds,
-        includeMainProcessInterception: true
+        includeMainProcessInterception: true,
+        includeWorkspaceCapture: true
       }
     ).find((conflict) =>
       keybindingConflictBlocksSave(conflict, actionId, platform, keybindings, unavailableActionIds)

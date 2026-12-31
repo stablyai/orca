@@ -1,11 +1,11 @@
-import type { ExactTerminalStopResult } from '../../../../../shared/rpc-contract/terminal/terminal-rpc-results'
+import type { ExactTerminalStopResult } from '#shared/rpc-contract/terminal/terminal-rpc-results'
 import {
   replaceRecordEntries,
   replaceTabBuckets
 } from '@/store/record-transitions/keyed-record-transitions'
 import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
-import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
   unregisterPtyDataHandlers

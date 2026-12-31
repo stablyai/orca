@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import type { KeybindingInput, KeybindingOverrides } from '../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingInput, KeybindingOverrides } from '#shared/keybindings/types'
 
 export function isMacPlatform(): boolean {
   return typeof navigator !== 'undefined' && navigator.userAgent.includes('Mac')

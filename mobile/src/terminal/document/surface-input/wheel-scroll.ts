@@ -9,7 +9,7 @@ import type { TerminalDocumentScope } from '../document-scope'
 
 const WHEEL_SEQUENCE_IDLE_MS = 150
 
-export function wheelEventPixelDeltaY(scope: TerminalDocumentScope, e: WheelEvent) {
+function wheelEventPixelDeltaY(scope: TerminalDocumentScope, e: WheelEvent) {
   const delta = e.deltaY
   if (typeof delta !== 'number' || !Number.isFinite(delta) || delta === 0) {
     return 0

@@ -30,6 +30,7 @@ it.each<[source: string, math: string[]]>([
   ['The storm caused $70 billion in damage, and the radio cost $300 at retail.', []],
   ['It costs $5 and $x = 2$', ['x = 2']],
   ['$HOME and $PATH', []],
+  ['Use cp "$SRC" "$DST" on $USER@$HOST:$PORT for ~$n$ files.', ['n']],
   // CJK text runs into the next variable or price without a space.
   ['把$name改成$title，再检查“$user”和“$pass”。変数${name}を${title}に。$user와$pass를 확인', []],
   ['每月100$到200$左右。', []],
@@ -50,4 +51,44 @@ it.each<[source: string, math: string[]]>([
   [String.raw`3$\pi$, 4$\pi$`, [String.raw`\pi`, String.raw`\pi`]]
 ])('%j', (source, math) => {
   expect(openAndSave(source)).toEqual({ math, saved: source })
+})
+
+it('saves a formula typed into a note as typed, and escapes only the text around it', () => {
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({
+      codec: createRichMarkdownEditorCodec(),
+      hidesIndentation: true
+    }),
+    content: '',
+    contentType: 'markdown'
+  })
+  const typed = String.raw`*Given* $x_1$, $\frac{a^*}{b}$ and $a<b + c$ or $d>e$, it costs $5_a, not $6_b.`
+  editor.view.dispatch(editor.state.tr.insertText(typed))
+  expect(editor.getMarkdown()).toBe(
+    String.raw`\*Given\* $x_1$, $\frac{a^*}{b}$ and $a&lt;b + c$ or $d>e$, it costs $5\_a, not $6\_b.`
+  )
+  editor.destroy()
+})
+
+// Two `$` in a row read as display math, so a bare `*` beside them would reopen as italic.
+it.each([
+  ['after a formula', 2, '$a*b*c$ and $d*e*f$', String.raw`$x$$a\*b\*c$ and $d*e*f$`],
+  ['before a formula', 1, '$d*e*f$ and $a*b*c$', String.raw`$d*e*f$ and $a\*b\*c$$x$`],
+  ['before another typed one', 2, ' $a*b*c$$y$', String.raw`$x$ $a\*b\*c$$y$`]
+])('keeps the stars of a formula typed right %s', (_, position, typed, saved) => {
+  const editor = new Editor({
+    element: null,
+    extensions: createRichMarkdownExtensions({
+      codec: createRichMarkdownEditorCodec(),
+      hidesIndentation: true
+    }),
+    content: '$x$',
+    contentType: 'markdown'
+  })
+  editor.view.dispatch(editor.state.tr.insertText(typed, position))
+  expect(editor.getMarkdown()).toBe(saved)
+  editor.commands.setContent(saved, { contentType: 'markdown' })
+  expect(editor.getText()).toContain('$a*b*c')
+  editor.destroy()
 })

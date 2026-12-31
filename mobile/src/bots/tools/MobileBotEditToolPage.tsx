@@ -2,13 +2,13 @@
 // rows open a page per value, saved with bots.tools.update. Saved header and variable values never
 // reach the phone, only their names.
 import { useEffect, useState, type ReactNode } from 'react'
-import type { BotToolDetails } from '../../../../src/shared/bot-tools'
+import type { BotToolDetails } from '#shared/bot-tools'
 import {
   botToolDraftError,
   botToolDraftInput,
   draftFromServer,
   type BotToolDraft
-} from '../../../../src/shared/bots/tools/bot-tool-draft'
+} from '#shared/bots/tools/bot-tool-draft'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

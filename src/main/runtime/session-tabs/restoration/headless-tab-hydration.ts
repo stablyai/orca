@@ -42,7 +42,7 @@ export type HeadlessTabHydrationOptions = {
   workspaceSession?: WorkspaceSessionState
 }
 
-export type HeadlessTabHydrationHost = {
+type HeadlessTabHydrationHost = {
   getStore(): RuntimeStore | null
   getSession(worktreeId: string): WorkspaceSessionState | null
   hasAuthoritativeWindow(): boolean

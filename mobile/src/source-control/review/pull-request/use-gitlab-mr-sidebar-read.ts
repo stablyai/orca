@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { QueryClient, UseQueryResult } from '@tanstack/react-query'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitLabProjectRef } from '../../../../../src/shared/gitlab/gitlab-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import { readHostQueryLive, useHostQuery } from '../../../query/host-query'
 import { isHostNotConnectedError } from '../../../query/host-query-errors'
 import { hostQueryKey, type HostQueryTarget } from '../../../query/host-query-key'
@@ -67,11 +67,11 @@ export function useHostedReviewProviderRead(args: {
   }
 }
 
-export function usePrSidebarDemand(scope: string | null, initialDemand?: 'summary' | 'details') {
+export function usePrSidebarDemand(scope: string | null, always = false) {
   const [demand, setDemand] = useState<{ scope: string | null; details: boolean } | null>(null)
   const raised = demand?.scope === scope ? demand : null
-  const demanded = raised !== null || initialDemand !== undefined
-  const detailsDemanded = raised?.details === true || initialDemand === 'details'
+  const demanded = always || raised !== null
+  const detailsDemanded = always || raised?.details === true
   const raiseDemand = useCallback(
     (details: boolean) =>
       setDemand((current) =>

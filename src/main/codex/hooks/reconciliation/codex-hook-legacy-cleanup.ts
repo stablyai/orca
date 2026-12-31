@@ -115,7 +115,7 @@ async function sweepLegacySystemManagedHooks(): Promise<void> {
   }
 }
 
-export function stripLegacyManagedProfileBlock(content: string): string {
+function stripLegacyManagedProfileBlock(content: string): string {
   const regions = findManagedTomlBlocks(content, {
     startMarker: LEGACY_ORCA_PROFILE_BLOCK_START,
     endMarker: LEGACY_ORCA_PROFILE_BLOCK_END

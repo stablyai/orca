@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react'
-import { View, Text, Pressable } from 'react-native'
+import { View, Text } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { spacing, radii, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { BottomDrawer } from '../bottom-drawer/BottomDrawer'
+import { RisenSheetRows, useHoldTaps } from '../bottom-drawer/second-tap-guard'
 import { MobilePendingButton } from '../controls/MobilePendingButton'
 
 type ContentProps = {
@@ -57,13 +59,19 @@ export function ConfirmContent({
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
+  const holdTaps = useHoldTaps()
   const messageStyle = [styles.message, styles.text, media ? styles.centred : null]
   const messageLines = typeof message === 'string' || !message ? null : keyedMessageLines(message)
   return (
     <>
       <View style={styles.content}>
         {media ? <View style={styles.media}>{media}</View> : null}
-        <Text style={[styles.title, styles.text, media ? styles.centred : null]}>{title}</Text>
+        <Text
+          style={[styles.title, styles.text, media ? styles.centred : null]}
+          accessibilityRole="header"
+        >
+          {title}
+        </Text>
         {typeof message === 'string' ? (
           message ? (
             <Text style={messageStyle}>{message}</Text>
@@ -77,57 +85,42 @@ export function ConfirmContent({
         )}
         {details}
       </View>
-      <View style={styles.buttons}>
+      <RisenSheetRows style={styles.buttons}>
         {cancelLabel === null ? null : (
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              styles.cancelButton,
-              confirmInSheet && styles.middle,
-              pressed && styles.pressed
-            ]}
+          <MobilePendingButton
+            label={cancelLabel ?? t('common.cancel', 'Cancel')}
+            numberOfLines={0}
             disabled={confirmInSheet?.busy}
             onPress={() => {
+              holdTaps()
               onCancelPress?.()
               onCancel()
             }}
-          >
-            <Text style={styles.cancelText}>{cancelLabel ?? t('common.cancel', 'Cancel')}</Text>
-          </Pressable>
-        )}
-        {confirmInSheet ? (
-          <MobilePendingButton
-            label={confirmLabel ?? t('common.confirm', 'Confirm')}
-            numberOfLines={0}
-            pending={confirmInSheet.busy}
-            disabled={!confirmInSheet.ready}
-            onPress={() => onConfirm?.()}
-            spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
-            style={[
-              styles.button,
-              styles.middle,
-              destructive ? styles.destructiveButton : styles.confirmButton
-            ]}
-            labelStyle={[destructive ? styles.destructiveText : styles.confirmText, styles.centred]}
+            spinnerColor={colors.textSecondary}
+            style={[styles.button, styles.cancelButton]}
+            labelStyle={styles.cancelText}
           />
-        ) : (
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              destructive ? styles.destructiveButton : styles.confirmButton,
-              pressed && styles.pressed
-            ]}
-            onPress={() => {
-              onConfirm?.()
-              onCancel()
-            }}
-          >
-            <Text style={destructive ? styles.destructiveText : styles.confirmText}>
-              {confirmLabel ?? t('common.confirm', 'Confirm')}
-            </Text>
-          </Pressable>
         )}
-      </View>
+        <MobilePendingButton
+          label={confirmLabel ?? t('common.confirm', 'Confirm')}
+          numberOfLines={0}
+          pending={confirmInSheet?.busy}
+          disabled={confirmInSheet?.ready === false}
+          onPress={() => {
+            holdTaps()
+            if (destructive) {
+              triggerMediumImpact()
+            }
+            onConfirm?.()
+            if (!confirmInSheet) {
+              onCancel()
+            }
+          }}
+          spinnerColor={destructive ? colors.onStatusRed : colors.bgBase}
+          style={[styles.button, destructive ? styles.destructiveButton : styles.confirmButton]}
+          labelStyle={destructive ? styles.destructiveText : styles.confirmText}
+        />
+      </RisenSheetRows>
     </>
   )
 }
@@ -169,11 +162,12 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   button: {
     flex: 1,
+    minHeight: 48,
     paddingVertical: spacing.sm + 2,
     borderRadius: radii.control,
-    alignItems: 'center'
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  middle: { justifyContent: 'center' },
   cancelButton: {
     backgroundColor: colors.sheetGroup
   },
@@ -183,20 +177,20 @@ const stylesSheet = themedStyleSheet((colors) => ({
   destructiveButton: {
     backgroundColor: colors.statusRed
   },
-  pressed: {
-    opacity: 0.7
-  },
   cancelText: {
     ...type.button,
-    color: colors.textSecondary
+    color: colors.textSecondary,
+    textAlign: 'center'
   },
   confirmText: {
     ...type.button,
-    color: colors.bgBase
+    color: colors.bgBase,
+    textAlign: 'center'
   },
   // The desktop's destructive-foreground: dark ink on dark's light red, white on light's.
   destructiveText: {
     ...type.button,
-    color: colors.onStatusRed
+    color: colors.onStatusRed,
+    textAlign: 'center'
   }
 }))

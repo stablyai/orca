@@ -175,6 +175,13 @@ function TeamsPublished({
           { name: bot.name }
         )}
       </p>
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'bots.teams.published.wait',
+          '{{name}} may not answer right away. Teams can take up to a day to make a new app work for everyone.',
+          { name: bot.name }
+        )}
+      </p>
       <DialogFooter>
         {closeButton}
         <TeamsPageButton bot={bot} url={url}>

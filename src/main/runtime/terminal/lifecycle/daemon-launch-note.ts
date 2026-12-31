@@ -1,5 +1,5 @@
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import type { LaunchedAgentForeground } from '../wait/launched-agent-foreground-verdict'
 import type { ExactAgentName } from '../wait/launched-agent-foreground'
@@ -12,8 +12,8 @@ import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   holdLaunch,
   recordReattachedLaunch,
@@ -21,7 +21,7 @@ import {
   type LaunchEvidence
 } from '../launch/launch-evidence'
 
-export type DaemonLaunchNotesHost = {
+type DaemonLaunchNotesHost = {
   getPtyController(): Pick<RuntimePtyController, 'setLaunchNote'> | null
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeavesForPty(ptyId: string): readonly RuntimeLeafRecord[]

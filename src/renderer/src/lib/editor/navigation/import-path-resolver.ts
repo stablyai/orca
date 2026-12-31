@@ -12,12 +12,12 @@ import {
 import type { PackageSubpathMode } from './package-subpath-targets'
 import { extractRequirePathAtColumn } from './require-path-specifier'
 import { stripInlineTypeModifier } from './named-reexport-specifiers'
-import { buildTsconfigAliasCandidates, loadWorktreeTsconfigPaths } from './tsconfig-paths-resolver'
-import { stripScriptComments } from '../../../../../shared/text/script-comment-stripping'
+import { resolveTsconfigAliasTarget } from './tsconfig-paths-resolver'
+import { stripScriptComments } from '#shared/text/script-comment-stripping'
 
 export { buildRelativeImportCandidates, joinWorktreePath } from './import-candidate-paths'
 
-export type ImportSpecifierAtCursor = {
+type ImportSpecifierAtCursor = {
   specifier: string
   packageMode?: PackageSubpathMode
   /** 1-based start column of the specifier text inside the line. */
@@ -273,7 +273,7 @@ export async function resolveImportTargetPath(
   currentRelativePath: string,
   specifier: string,
   family: LanguageFamilyId,
-  pathsExist: (filePaths: string[]) => Promise<boolean[]>,
+  pathsExist: (filePaths: string[], options?: { codedAbsenceOnly?: boolean }) => Promise<boolean[]>,
   readFile: (filePath: string) => Promise<{ content: string; isBinary?: boolean } | null>,
   signal?: AbortSignal,
   cacheScopeKey = 'local',
@@ -289,10 +289,15 @@ export async function resolveImportTargetPath(
       : relCandidates
     return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
-  const findTsconfigAliasTarget = async (targetPath: string) => {
-    const config = await loadWorktreeTsconfigPaths(worktreePath, readFile, cacheScopeKey)
-    return signal?.aborted ? null : findExisting(buildTsconfigAliasCandidates(targetPath, config))
-  }
+  const findTsconfigAliasTarget = (targetPath: string) =>
+    resolveTsconfigAliasTarget(
+      targetPath,
+      { worktreePath, relativePath: currentRelativePath, cacheScopeKey },
+      pathsExist,
+      readFile,
+      findExisting,
+      signal
+    )
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {

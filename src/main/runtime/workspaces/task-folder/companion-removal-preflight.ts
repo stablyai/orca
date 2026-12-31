@@ -1,11 +1,11 @@
 import { lstat, stat } from 'node:fs/promises'
 import path from 'node:path'
-import type { TaskFolderMemberCheckout } from '../../../../shared/project/task-folder/task-folder-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   CheckoutIdentityRefusal,
   SUBMODULE_REMOVAL_REFUSAL
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { resolveGitDir } from '../../../git/source-control/resolve-git-dir'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { getErrorCode } from '../../../git/worktrees/worktree-operation-options'
@@ -13,7 +13,8 @@ import {
   WorktreeStatusRefusal,
   assertRemovableSubmodules
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
-import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { rethrowWslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
@@ -75,6 +76,8 @@ export async function assertCompanionSubmodulesSafe(
 export async function assertCompanionMembersCleanForRemoval(args: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
+  taskFolderRoot?: string
+  worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
   /** A phone always forces, but its delete sheet never lists these repositories' changes. */
@@ -108,7 +111,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
     if (!(await pathExists(member.checkoutPath))) {
       // A forced delete of a missing checkout loses nothing.
-      if (!args.force) {
+      if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
         unreadableMembers.push(member.displayName)
       }
       continue

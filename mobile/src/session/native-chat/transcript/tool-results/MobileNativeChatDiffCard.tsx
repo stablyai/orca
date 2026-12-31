@@ -5,14 +5,14 @@ import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwn
 import { MobileNativeChatChangedFilesCardContext } from './mobile-native-chat-changed-files-card-context'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
-import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { nativeChatEditFilePatchText } from '#shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
   nativeChatEditGutterChars,
   unifiedLineNumber,
   type NativeChatEditFile,
   type NativeChatEditLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+} from '#shared/native-chat/tools/native-chat-edit-model'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

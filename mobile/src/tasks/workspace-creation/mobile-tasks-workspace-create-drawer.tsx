@@ -1,4 +1,4 @@
-import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'
@@ -6,7 +6,11 @@ import { MobileWorkspaceNameInput } from '../../components/rename/MobileWorkspac
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { workspaceAgentLabel } from '../../new-workspace/creation/workspace-agent-selection'
 import { PickerModal } from '../../components/sheets/PickerModal'
-import { AutoHeight } from '../../components/motion/AutoHeight'
+import { AutoHeight, Presence } from '../../components/motion/AutoHeight'
+import { describeLoadError } from '../../components/feedback/load-error-description'
+import { MobileStateDetails } from '../../components/feedback/MobileStateView'
+import { SettingsNote } from '../../settings/settings-screen-frame'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import {
   LIST_LEADING_INSET,
   ListGroup,
@@ -32,6 +36,7 @@ export function renderMobileTasksWorkspaceCreateDrawer(
     creatingKey,
     form,
     handleWorkspaceNameDraftChange,
+    itemFailures,
     resolvedWorkspaceAgent,
     t,
     taskUiReady,
@@ -57,6 +62,12 @@ export function renderMobileTasksWorkspaceCreateDrawer(
       ? t('tasks.workspaceCreateDrawer.detectingAgents', 'Detecting agents...')
       : workspaceAgentLabel(t, resolvedWorkspaceAgent)
   const creating = target != null && creatingKey === target.item.key
+  const failure =
+    target &&
+    itemFailures.find(
+      ({ action, key }) => action === 'create' && key === taskItemResultKey(target.item)
+    )
+  const failed = failure ? describeLoadError(failure.text, t) : null
   return (
     <BottomDrawer
       visible={taskUiReady && target != null}
@@ -169,6 +180,15 @@ export function renderMobileTasksWorkspaceCreateDrawer(
                 : t('tasks.workspaceCreateDrawer.repositoryNotFound', 'Repository not found.')}
             </Text>
           )}
+
+          <Presence>
+            {failed ? (
+              <>
+                <SettingsNote error>{failed.message}</SettingsNote>
+                {failed.details ? <MobileStateDetails details={failed.details} /> : null}
+              </>
+            ) : null}
+          </Presence>
 
           <View style={styles.footer}>
             <SheetPrimaryButton

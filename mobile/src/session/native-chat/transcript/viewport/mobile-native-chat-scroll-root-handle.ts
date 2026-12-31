@@ -33,7 +33,7 @@ export const mobileNativeChatScrollRootKey = (node: Element): string | undefined
   owners.get(node)?.id
 
 /** The first viewport crossed from the requesting owner, never a deeper descendant's frame. */
-export function mobileNativeChatScrollFrame(node: Element, within: Element): Element | undefined {
+function mobileNativeChatScrollFrame(node: Element, within: Element): Element | undefined {
   let frame: Element | undefined
   for (let at: Element | null = node; at && at !== within; at = at.parentElement) {
     if (owners.has(at)) {
@@ -80,7 +80,7 @@ function hasOverflowYClip(el: Element): boolean {
   return OVERFLOW_CLIP_RE.test(getComputedStyle(el).overflowY)
 }
 
-export function mobileNativeChatVisible(
+function mobileNativeChatVisible(
   node: Element,
   root: Element,
   rootRect?: { top: number; bottom: number }

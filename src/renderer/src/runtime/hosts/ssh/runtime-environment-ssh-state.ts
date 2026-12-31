@@ -1,24 +1,21 @@
 import { useAppStore } from '@/store/index'
-import type {
-  SshConnectionState,
-  SshTargetSummary
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionState, SshTargetSummary } from '#shared/remote-runtime/ssh/ssh-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
-import { admitSshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import { admitSshConnectionState } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
 import {
   collectSshTargetGenerations,
   sshTargetGenerationsEqual,
   sshTargetLabelsEqual
 } from '@/store/slices/ssh/ssh-target-metadata'
-import { sanitizeSshTargetGeneration } from '../../../../../shared/remote-runtime/ssh/ssh-target-generation'
-import { forEachWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { sanitizeSshTargetGeneration } from '#shared/remote-runtime/ssh/ssh-target-generation'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 
 /** Mirror server-owned SSH state into only its per-environment bucket so paired desktops get reconnect overlays (STA-1468); local SSH maps remain independent. */
 
 const SSH_RPC_TIMEOUT_MS = 15_000
 // Decorative reads share the host’s 8-slot foreground lane; bound concurrency to cut N×15s stalls without starving interactions.
-export const SSH_STATE_READ_CONCURRENCY = 3
+const SSH_STATE_READ_CONCURRENCY = 3
 
 function environmentTarget(environmentId: string): { kind: 'environment'; environmentId: string } {
   return { kind: 'environment', environmentId }

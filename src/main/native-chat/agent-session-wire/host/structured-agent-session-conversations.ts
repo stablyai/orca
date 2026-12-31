@@ -187,8 +187,10 @@ export class StructuredAgentSessionConversations extends Map<
     const adopted = super.set(sessionId, session)
     session.workChanged()
     this.publish(sessionId, 'reset')
-    this.delivery.observe?.(sessionId, journal)
-    this.delivery.onOpened?.(sessionId)
+    if (!journal.locked) {
+      this.delivery.observe?.(sessionId, journal)
+      this.delivery.onOpened?.(sessionId)
+    }
     return adopted
   }
 

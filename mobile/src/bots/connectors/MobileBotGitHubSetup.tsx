@@ -9,9 +9,9 @@ import {
   BOT_GITHUB_OFF,
   GITHUB_BOT_MENTION,
   type ConnectorGitHubInstallation
-} from '../../../../src/shared/connector-bot-github-contract'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import { joinSentences } from '../../../../src/shared/text/sentence-joining'
+} from '#shared/connector-bot-github-contract'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'

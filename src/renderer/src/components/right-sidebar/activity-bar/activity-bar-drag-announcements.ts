@@ -4,10 +4,7 @@ import type { ActivityBarItem } from './activity-bar-buttons'
 
 /** The name a drag announcement uses for a tab: its accessible name, which tells colliding
  *  plugin panels apart, rather than its id. */
-export function activityBarDragName(
-  items: readonly ActivityBarItem[],
-  id: string | number
-): string {
+function activityBarDragName(items: readonly ActivityBarItem[], id: string | number): string {
   const item = items.find((candidate) => candidate.id === id)
   return item ? (item.accessibleTitle ?? item.title) : ''
 }

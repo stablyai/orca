@@ -5,6 +5,7 @@ import {
   getDefaultSshTargetLabel,
   getEditingTargetFromSshConfigHost,
   getSshTargetDraftConnectionFields,
+  getSshTargetDraftIdentityFile,
   hasAdvancedConnectionValues,
   type EditingTarget
 } from '../../../ssh-host-form/ssh-target-draft'
@@ -20,7 +21,7 @@ import {
   type SshTarget,
   type SshTargetAddResult,
   type SshTargetCreateInput
-} from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 
 import { isDuplicateSshTarget, type SshTargetIdentity } from './ssh-target-duplicate'
 
@@ -76,7 +77,7 @@ export async function saveNewSshHostFromForm<T extends SshTargetIdentity>({
       )
     }
   }
-  const identityFile = form.identityFile.trim() || undefined
+  const identityFile = getSshTargetDraftIdentityFile(form)
   const proxyCommand = form.proxyCommand.trim() || undefined
   const jumpHost = form.jumpHost.trim() || undefined
   const systemSshConnectionReuse = form.systemSshConnectionReuse ? undefined : false

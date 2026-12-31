@@ -17,7 +17,7 @@ export type BotMemoryFact = {
   source: string | null
 }
 
-export const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
+const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
 
 const FACT_LINE = /^(\s*[-*]\s+)(.*)$/
 /** The how-to line a new bot's MEMORY.md starts with (bot-home.ts), not a fact. */

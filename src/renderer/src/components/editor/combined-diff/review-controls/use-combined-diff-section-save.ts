@@ -6,57 +6,70 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import { ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
 import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
-import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
+import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
+import { getLargeDiffRenderLimit } from '#shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
   getStoredTextDiffResult,
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import {
   EDITOR_NOT_SAVED_MESSAGE,
   editorSaveRefusalMessage,
+  isEditorSaveOwnerChangedError,
+  observeRemoteEditorSaveOutcome,
   writeEditorSave,
-  type EditorSaveResult
+  type EditorSaveResult,
+  type EditorSaveTrigger
 } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
+import { isPhysicalFileHeld, wasGitDiscardedSince } from '../../autosave/editor-autosave-holds'
 import { editorPhysicalFileKey } from '@/lib/editor/autosave/editor-physical-file-key'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
 import { confirmEditorUtf8Conversion } from '../../save/commands/editor-file-save-attempt'
 import { shownCombinedDiffSaves } from './shown-combined-diff-saves'
+import { useCombinedDiffAutoSave } from './use-combined-diff-auto-save'
 
 /** A diff too large to show drops its text once saved, so its '' must not count as an edit. */
 function isSavedWithoutText(section: DiffSection): boolean {
   return !section.dirty && !!section.diffResult && isPrunedTextDiffResult(section.diffResult)
 }
 
+// Keyed by the loaded result a save replaces; outlives the view, whose remembered sections miss a save that ends after it closed.
+const writtenByLoadedResult = new WeakMap<
+  GitDiffResult,
+  { operation: DiffSection['operation']; content: string }
+>()
+
+type SectionSaveTrigger = Extract<EditorSaveTrigger, 'user' | 'stage' | 'autosave'>
+
 export function useCombinedDiffSectionSave({
   file,
   isVisible,
+  sections,
   sectionsRef,
   setSections
 }: {
   file: OpenFile
   isVisible: boolean
+  sections: readonly DiffSection[]
   sectionsRef: React.RefObject<DiffSection[]>
   setSections: React.Dispatch<React.SetStateAction<DiffSection[]>>
 }) {
   const modifiedEditorsRef = useRef<Map<number, monacoEditor.IStandaloneCodeEditor>>(new Map())
-  const writtenBySectionRef = useRef(
-    new Map<string, { operation: DiffSection['operation']; content: string }>()
-  )
   const runSectionSave = useCallback(
     async (
       sectionKey: string,
       mode: 'overwrite' | 'convert' | 'overwrite-convert' | undefined,
       operation: NonNullable<DiffSection['operation']>,
-      interactive: boolean
+      trigger: SectionSaveTrigger
     ): Promise<EditorSaveResult | undefined> => {
       // Why by key: rows can be rebuilt while a save waits; a gone section is not saved.
       const index = sectionsRef.current.findIndex((s) => s.key === sectionKey)
@@ -67,8 +80,10 @@ export function useCombinedDiffSectionSave({
       const modifiedEditor = modifiedEditorsRef.current.get(index)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
-      // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.
-      const previousWrite = writtenBySectionRef.current.get(section.key)
+      // Why first: an earlier save of this section may have written it before state caught up.
+      const previousWrite = section.diffResult
+        ? writtenByLoadedResult.get(section.diffResult)
+        : undefined
       const writtenContent =
         previousWrite?.operation === operation ? previousWrite.content : undefined
       if (
@@ -114,32 +129,49 @@ export function useCombinedDiffSectionSave({
         markConflict()
         return 'blocked-stale'
       }
+      let isRemoteTarget =
+        operation.context.target.kind === 'environment' ||
+        Boolean(file.runtimeEnvironmentId?.trim())
       try {
         const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
-        writer.assertCurrent()
-        const writeResult = await withEditorFileWriteLock(
-          editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath),
-          () => {
-            writer.assertCurrent()
-            return writeEditorSave(
-              writer.mutationContext(),
-              absolutePath,
-              content,
-              undefined,
-              overwrite || loaded === undefined
-                ? { kind: 'explicit-overwrite', convertToUtf8: mode === 'overwrite-convert' }
-                : {
-                    kind: 'guarded',
-                    signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
-                    allowMissing: false,
-                    // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
-                    requireLosslessUtf8:
-                      mode !== 'convert' &&
-                      (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
-                  }
-            )
+        isRemoteTarget = writer.context.target.kind === 'environment'
+        const beforeConnectionGeneration = writer.activeConnectionGeneration()
+        let provenRuntimeId: string | undefined
+        const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
+        const writeResult = await withEditorFileWriteLock(fileKey, async () => {
+          writer.assertCurrent()
+          if (
+            trigger === 'autosave' &&
+            (isPhysicalFileHeld(fileKey) ||
+              wasGitDiscardedSince(fileKey, section.typedAtGitDiscardCount ?? 0))
+          ) {
+            return null
           }
-        )
+          return writeEditorSave(
+            writer.mutationContext(),
+            absolutePath,
+            content,
+            undefined,
+            overwrite || loaded === undefined
+              ? { kind: 'explicit-overwrite', convertToUtf8: mode === 'overwrite-convert' }
+              : {
+                  kind: 'guarded',
+                  signature: utf8DiskSignature ?? getDiskBaselineSignature(loaded),
+                  allowMissing: false,
+                  // Why: text without U+FFFD decoded losslessly, so only U+FFFD needs the host's byte check.
+                  requireLosslessUtf8:
+                    mode !== 'convert' &&
+                    (utf8DiskSignature !== undefined || loaded.includes('\uFFFD'))
+                },
+            (runtimeId) => {
+              provenRuntimeId = runtimeId
+              writer.assertCurrent(runtimeId)
+            }
+          )
+        })
+        if (!writeResult) {
+          return 'failed'
+        }
         if (!writeResult.ok) {
           if (writeResult.diskConflict === 'not-utf8') {
             return 'not-utf8'
@@ -148,10 +180,16 @@ export function useCombinedDiffSectionSave({
           return 'blocked-stale'
         }
         try {
-          writer.assertCurrent()
-        } catch {
+          writer.assertCurrent(provenRuntimeId)
+        } catch (err) {
+          observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
           return undefined
         }
+        observeRemoteEditorSaveOutcome({
+          kind: 'written',
+          operation: writer,
+          beforeConnectionGeneration
+        })
         // Why: the section list can be rebuilt while the write is pending, so re-resolve
         // by key — the captured index may now point at a different file.
         const savedIndex = sectionsRef.current.findIndex(
@@ -160,7 +198,10 @@ export function useCombinedDiffSectionSave({
         if (savedIndex === -1) {
           return 'written'
         }
-        writtenBySectionRef.current.set(sectionKey, { operation, content })
+        const replacedResult = sectionsRef.current[savedIndex].diffResult
+        if (replacedResult) {
+          writtenByLoadedResult.set(replacedResult, { operation, content })
+        }
         setSections((prev) =>
           prev.map((s) => {
             if (s.key !== sectionKey || s.operation !== operation || isSavedWithoutText(s)) {
@@ -218,8 +259,9 @@ export function useCombinedDiffSectionSave({
       } catch (err) {
         console.error('Save failed:', err)
         // Why: a section keeps the host it loaded from, so after a reconnect "try again" can't work.
-        const ownerChanged = err instanceof Error && err.message === getOwnerChangedMessage()
-        if (!interactive) {
+        const ownerChanged = isEditorSaveOwnerChangedError(err)
+        observeRemoteEditorSaveOutcome({ kind: 'error', error: err, isRemote: isRemoteTarget })
+        if (trigger !== 'user') {
           throw ownerChanged ? err : new Error(EDITOR_NOT_SAVED_MESSAGE)
         }
         toast.error(
@@ -243,7 +285,7 @@ export function useCombinedDiffSectionSave({
     (
       index: number,
       mode?: 'overwrite',
-      interactive = true
+      trigger: SectionSaveTrigger = 'user'
     ): Promise<EditorSaveResult | undefined> => {
       const section = sectionsRef.current[index]
       const key = section?.key
@@ -255,24 +297,23 @@ export function useCombinedDiffSectionSave({
       // Why catch: a failed Stage save reports to Stage and must not drop the save queued behind it.
       const previous = chains.get(key)?.catch(() => undefined) ?? Promise.resolve()
       const next = previous.then(async () => {
-        const result = await runSectionSave(key, mode, operation, interactive)
+        const result = await runSectionSave(key, mode, operation, trigger)
         // Why: conversion can't be undone, so ask like the editor does; no dialog host means refuse.
         return result === 'not-utf8' &&
-          interactive &&
+          trigger === 'user' &&
           confirm &&
           (await confirmEditorUtf8Conversion(confirm, section.path))
           ? runSectionSave(
               key,
               mode === 'overwrite' ? 'overwrite-convert' : 'convert',
               operation,
-              interactive
+              trigger
             )
           : result
       })
       const tracked = next.finally(() => {
         if (chains.get(key) === tracked) {
           chains.delete(key)
-          writtenBySectionRef.current.delete(key)
         }
       })
       chains.set(key, tracked)
@@ -291,24 +332,38 @@ export function useCombinedDiffSectionSave({
     if (!isVisible) {
       return
     }
+    // A save still under way can write text that was undone since, so its section counts as unsaved.
+    const isUnsaved = (s: DiffSection): boolean =>
+      s.dirty || sectionSaveChainsRef.current.has(s.key)
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
-      // A save still under way can write text that was undone since, so its section counts as unsaved.
-      const isUnsaved = (s: DiffSection): boolean =>
-        s.dirty || sectionSaveChainsRef.current.has(s.key)
       const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
-        const result = index === -1 ? 'written' : await saveSection(index, undefined, false)
+        const result = index === -1 ? 'written' : await saveSection(index, undefined, 'stage')
         if (result !== 'written') {
           throw new Error(editorSaveRefusalMessage(result))
         }
       }
     }
+    // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
+    const saveOnShortcut = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail?.fileId === file.id) {
+        for (const [index, section] of sectionsRef.current.entries()) {
+          if (isUnsaved(section)) {
+            void saveSection(index)
+          }
+        }
+      }
+    }
     shownCombinedDiffSaves.set(saveSections, file)
+    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     return () => {
       shownCombinedDiffSaves.delete(saveSections)
+      window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
     }
   }, [file, isVisible, saveSection, sectionsRef])
+
+  useCombinedDiffAutoSave({ saveSection, sections, sectionsRef })
 
   const handleSectionSaveRef = useRef(handleSectionSave)
   useLayoutEffect(() => {

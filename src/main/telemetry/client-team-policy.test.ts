@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { Store } from '../persistence/loading-store/store'
 
 const fakeInstances: FakePostHog[] = []
@@ -60,7 +60,7 @@ vi.mock('posthog-node', () => ({
   PostHog: FakePostHog
 }))
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0' }),
   hasAppEnvironment: () => true
 }))

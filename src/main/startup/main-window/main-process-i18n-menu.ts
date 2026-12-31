@@ -1,5 +1,5 @@
 import { app, BrowserWindow } from 'electron'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { setMainUiLanguage } from '../../i18n/main-i18n'
 import {
   registerAppMenu,

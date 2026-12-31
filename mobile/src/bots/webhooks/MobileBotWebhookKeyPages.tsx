@@ -29,6 +29,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneWebhook } from './mobile-webhook-operations'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { failToast } from '../../components/feedback/fail-toast'
 
 // A made secret is copied, never shown.
 const SECRET_MASK = '••••••••'
@@ -147,7 +148,7 @@ export function MobileBotWebhookSecret(props: {
       return true
     } catch {
       if (attempt === copyAttempt.current) {
-        props.showToast(t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
+        failToast(props.showToast, t('bots.webhooks.copyFailed', 'Couldn’t copy. Try again.'))
       }
       return false
     }

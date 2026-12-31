@@ -27,7 +27,7 @@ import {
 } from './claude-relay-kept-mode'
 import { createClaudeKeptLinePump } from './claude-kept-line-pump'
 import { relayWriteNeverReachedAgent } from './claude-relay-write-failure'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Present on a connection to an agent that kept running while Orca was closed. */
 export type ClaudeKeptAgentRelay = {
@@ -127,7 +127,7 @@ export function claudeChatConnectionOpener(
     // A kept agent is reattached whatever this launch's grants: it carries the ones it started with.
     (await openKeptClaudeAgentConnection(chatKey, launch, handlers, appBound)) ??
     (open ?? (await import('../claude-stream-json-connection')).openClaudeStreamJsonConnection)(
-      appBound ? launch : { ...launch, relayChatKey: chatKey },
+      appBound ? { ...launch, directChat: true } : { ...launch, relayChatKey: chatKey },
       handlers
     )
 }

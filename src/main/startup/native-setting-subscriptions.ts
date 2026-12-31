@@ -4,7 +4,7 @@ import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-com
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { isTeamBrowserExtensionsBlocked } from '../browser/browser-team-policy'
 import { onTeamFeatureBlockChanged } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '#shared/orca-profiles/orca-cloud-team-policy'
 import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
 function syncBrowserExtensionSupport(nativeSettings: NativeSettingsProjection): void {

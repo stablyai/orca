@@ -1,7 +1,7 @@
 import type {
   TerminalPaneRevealReply,
   TerminalPaneRevealTarget
-} from '../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+} from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import { requestRendererReply } from './renderer-reply-request'
 import type { RendererRelayWindow, RendererReplySource } from './renderer-reply-source'
 

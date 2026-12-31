@@ -25,6 +25,7 @@ import {
 } from '../conversation/agent-conversation-acceptance'
 import { liveEntryChildFields } from './agent-status-live-entry-children'
 import {
+  inheritedWorkingPrompt,
   resolveLiveEntryBoundary,
   resolveLiveEntryConnection,
   resolveLiveEntryModel,
@@ -150,9 +151,12 @@ export function buildAgentStatusLiveEntry(
       : {}),
     ...(metadata?.structuredHostOwned === true ? { structuredHostOwned: true as const } : {}),
     stateStartedAt,
+    ...(payload.attentionTurnAt !== undefined ? { attentionTurnAt: payload.attentionTurnAt } : {}),
     stateObservedAt,
     ...(turnStartedAt !== undefined ? { turnStartedAt } : {}),
     ...(payload.personSentAt !== undefined ? { personSentAt: payload.personSentAt } : {}),
+    ...(payload.pendingPromptIds && { pendingPromptIds: payload.pendingPromptIds }),
+    ...(payload.turnFaultId !== undefined && { turnFaultId: payload.turnFaultId }),
     ...turnEnd,
     agentType: identity.agentType,
     ...resolveLiveEntryModel(existing, identity.agentType, payload),
@@ -199,6 +203,9 @@ export function buildAgentStatusLiveEntry(
     interrupted: payload.interrupted,
     ...(payload.permissionSettled ? { permissionSettled: true as const } : {}),
     ...resolveLiveEntryBoundary(existing, payload)
+  }
+  if (!conversation.reset && !providerSessionChanged) {
+    entry.workingPromptDigest = inheritedWorkingPrompt(existing, entry)
   }
   entry.firstStateStartedAt = conversationSessionStartedAt(
     entry,

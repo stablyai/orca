@@ -9,11 +9,11 @@ import {
   botItemHasLiveWake,
   botItemStaleAgeDays,
   isBotItemSnoozed
-} from '../../../shared/bots/items/bot-items'
-import type { BotAgent } from '../../../shared/bot-types'
-import type { BotWorkerSummary } from '../../../shared/bots/work/bot-work-list'
-import { fenceQuotedText, quotedFor } from '../../../shared/quoted-text-fence'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/bots/items/bot-items'
+import type { BotAgent } from '#shared/bot-types'
+import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
+import { fenceQuotedText, quotedFor } from '#shared/quoted-text-fence'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import { cleanBotWorkText } from '../work/bot-work-turn-note'
 
@@ -57,7 +57,7 @@ type ItemRead = Pick<
 > &
   Partial<Pick<BotItem, 'chat' | 'question'>>
 
-export type BotItemInChat = { number: number; key: string; chatId: string }
+type BotItemInChat = { number: number; key: string; chatId: string }
 
 /** `since`: the event that put it In progress, 0 when it was added so. */
 export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }

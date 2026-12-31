@@ -54,7 +54,7 @@ export function McpStatusDot({ tone }: { tone: 'amber' | 'red' }) {
 }
 
 /** A detail as the mocks draw it: a small label, then the value in the code face. */
-export function McpDetailRow({
+function McpDetailRow({
   label,
   value,
   secret = false

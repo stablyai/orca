@@ -48,7 +48,7 @@ export type AutomationMoveOperationContext = {
   ) => void
 }
 
-export type AutomationEditDestinationInput = {
+type AutomationEditDestinationInput = {
   currentAutomation: Automation | null
   editingAutomationId: string | null
   editingDestination: {
@@ -66,7 +66,7 @@ export type AutomationEditDestinationInput = {
   rowRecoveryHost: (rowKey: string | null) => { stableKey: string } | null
 }
 
-export type AutomationEditDestinationResult =
+type AutomationEditDestinationResult =
   | {
       ok: true
       editDestination: AutomationDestination | undefined

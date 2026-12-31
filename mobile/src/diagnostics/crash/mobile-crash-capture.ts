@@ -4,16 +4,22 @@ import { Platform } from 'react-native'
 import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { randomV4Uuid } from '../../platform/random-v4-uuid'
 import { postMobileFeedback, type MobileFeedbackPostResult } from '../mobile-feedback-post'
-import { crashErrorName, crashMessageLine, crashRouteLabel } from './crash-message-line'
+import {
+  crashErrorName,
+  crashMessageLine,
+  crashRouteLabel,
+  iosTerminationReasonLine
+} from './crash-message-line'
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
+  metricKitDetails,
   type MobileCrashEnvironment,
   type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, MAX_MOBILE_CRASH_REPORTS } from './mobile-crash-store'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 function environment(): MobileCrashEnvironment {
   const platform = Platform.OS === 'ios' ? 'ios' : 'android'
@@ -92,7 +98,7 @@ export const mobileCrashStore = createMobileCrashStore({
 })
 
 /** What a thrown value says about itself; getters on it may throw. */
-export function crashErrorDetails(error: unknown): Record<string, unknown> {
+function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
@@ -203,6 +209,7 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
   // On iOS the fatal ends in an abort (signal 6) that MetricKit reports for a period, not a moment.
   return (
     Platform.OS === 'ios' &&
+    entry.jsError !== false &&
     /\bsignal 6\b/.test(text(entry.name) ?? '') &&
     typeof entry.from === 'number' &&
     typeof entry.to === 'number' &&
@@ -213,6 +220,17 @@ function isSavedJsFatal(entry: Record<string, unknown>, build: string | undefine
       ...(build ? { build: build.slice(build.indexOf(' ') + 1) } : {})
     })
   )
+}
+
+function nativeCrashMessage(entry: Record<string, unknown>): string | undefined {
+  if (Platform.OS === 'ios') {
+    return iosTerminationReasonLine(entry.message, text(entry.name))
+  }
+  // Android's ANR description names the app component and can resemble a network location.
+  if (entry.kind === 'anr') {
+    return text(entry.message)?.split(/\r?\n/, 1)[0]
+  }
+  return crashMessageLine(entry.message, text(entry.name))
 }
 
 /**
@@ -244,13 +262,10 @@ export function importNativeCrashes(): void {
           ...(build ? { crashedBuild: build } : {}),
           details: {
             error_name: text(entry.name) ?? 'unknown',
-            error_message:
-              entry.kind === 'anr'
-                ? // Android's own wording, around the app's component name: nothing in it is a network location.
-                  text(entry.message)?.split(/\r?\n/, 1)[0]
-                : crashMessageLine(entry.message, text(entry.name)),
+            error_message: nativeCrashMessage(entry),
             native_stack: text(entry.stack),
-            thread: text(entry.thread)
+            thread: text(entry.thread),
+            ...(Platform.OS === 'ios' ? metricKitDetails(entry) : {})
           }
         })
       }

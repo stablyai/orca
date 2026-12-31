@@ -1,10 +1,10 @@
 // Fill unsaved choices from execution evidence, never startup/config reports or host defaults; and
 // receipt the host instructions a taken turn carried.
 
-import type { AgentSessionBotContextKeys } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession,
@@ -24,7 +24,7 @@ type RanOptionsContext = {
 
 type RanOptions = Partial<Record<'model' | 'effort', string>>
 
-export type StructuredAgentSessionHandedOptions = {
+type StructuredAgentSessionHandedOptions = {
   clientMessageId?: string
   queuedMessageId?: string
   message?: AgentSessionExecutionOptions
@@ -218,7 +218,7 @@ export function createStructuredAgentSessionRanRecorder(
 }
 
 /** Post-handover bookkeeping failures log without refusing the send. */
-export async function recordStructuredAgentSessionRanOptions(
+async function recordStructuredAgentSessionRanOptions(
   context: RanOptionsContext,
   sessionId: string,
   fence: number,

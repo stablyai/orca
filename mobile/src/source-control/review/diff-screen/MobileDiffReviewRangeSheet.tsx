@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { KeyboardAvoidingView, Text, View } from 'react-native'
 import { GitPullRequest, Sparkles } from 'lucide-react-native'
-import { getRuntimePathBasename } from '../../../../../src/shared/file-access/cross-platform-path'
-import { tuiAgentDisplayName } from '../../../../../src/shared/agent-launch/catalog/tui-agent-display-names'
-import type { DiffHunkLine } from '../../../../../src/shared/github/comments/pr-comment-diff-hunk'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { DiffHunkLine } from '#shared/github/comments/pr-comment-diff-hunk'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { hostOs } from '../../../platform/host-os'
 import { gitHubCommentRange } from '../diff-actions/mobile-diff-review-github'
@@ -19,6 +19,7 @@ import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
+import { useActionError } from '../../../query/offline-refusal'
 
 type Props = {
   controller: ReturnType<typeof useMobileDiffReviewController>
@@ -47,7 +48,7 @@ export function MobileDiffReviewRangeSheet({
   const { agent, agentName, terminals } = useAgentTerminals(controller)
   const [destination, setDestination] = useState<'agent' | 'github'>('agent')
   const [busy, setBusy] = useState(false)
-  const [postError, setPostError] = useState<string | null>(null)
+  const [postError, setPostError] = useActionError(controller.connState === 'connected')
   const body = controller.composerBody.trim()
   const onGitHub = gitHubCommentRange(controller.github, item, range) !== null
   const toGitHub = onGitHub && destination === 'github'

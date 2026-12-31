@@ -9,7 +9,7 @@ import { createMobileSessionTerminalCreateFeedback } from './mobile-session-term
 import { buildTerminalSendParams } from '../../input-delivery/terminal-send-request'
 import { terminalRecordsEqual } from '../inventory/mobile-terminal-records'
 import type { MobileNewTabAgentOption } from '../../../session/agent-launch/mobile-new-tab-agent-options'
-import { formatAgentTypeLabel } from '../../../../../src/shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   hostSupportsMobileChatFork,
   mobileChatForkCreateReplyMessage,
@@ -19,13 +19,18 @@ import type { MobileSessionTab } from '../../../session/tabs/mobile-session-tabs
 import type { TerminalRecord as Terminal } from '../inventory/mobile-terminal-records'
 import { useMobileTerminalCreateRouteOwner } from './use-mobile-terminal-create-route-owner'
 import { launchMobileSessionQuickCommand } from '../../quick-commands/mobile-session-quick-command-launch'
-import type { TerminalQuickCommand } from '../../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
   requestMobileSessionTerminalCreate,
   type MobileSessionTerminalCreateOptions
 } from './mobile-session-terminal-create-request'
-import { isAgentSessionHandleProvider } from '../../../../../src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { createMobileStructuredAgentSession } from '../../../session/native-chat/agent-session/mobile-structured-agent-session-launch'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import {
+  createMobileCustomStructuredAgentSession,
+  createMobileStructuredAgentSession
+} from '../../../session/native-chat/agent-session/mobile-structured-agent-session-launch'
 import {
   launchesThroughHost,
   launchNewTabAgentThroughHost
@@ -36,13 +41,72 @@ import {
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
 import { armCreatedSelection } from '../../../session/tabs/unlisted-created-tab'
+import { showPendingTerminal } from './pending-terminal-tab'
 import { clearPendingTerminalSelection } from '../streaming/mobile-terminal-stream-subscribe'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
 import { hostViewModeForNewAgentTab } from '../../../storage/session-view-preferences'
-import { placeCreatedSessionTab } from '../../../../../src/shared/workspace-layout/tab-groups/session-tab-placement'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../src/shared/execution-host/execution-host'
-import { resolveHostAgentStartupShell } from '../../../../../src/shared/shell/launch/windows-terminal-shell'
-import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { placeCreatedSessionTab } from '#shared/workspace-layout/tab-groups/session-tab-placement'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { resolveHostAgentStartupShell } from '#shared/shell/launch/windows-terminal-shell'
+import { SESSION_TABS_SPLIT_GROUP_PLACEMENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+
+type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
+
+async function launchCustomChatInWorkspace(
+  scope: MobileSessionTerminalCreateScope,
+  args: {
+    client: NonNullable<MobileSessionTerminalCreateScope['connection']['client']>
+    agent: string
+    agentLabel?: string
+    clientMutationId: string
+    reportCreateFailure: (reason: string) => void
+    isCurrent: () => boolean
+  }
+): Promise<CreateOutcome> {
+  const { activeSessionTabId, sessionTabsRef } = scope.tabState
+  const { pendingSelectionRef } = scope.selection
+  const activeTab = activeSessionTabId
+    ? sessionTabsRef.current.find((tab) => tab.id === activeSessionTabId)
+    : undefined
+  const placementAfterTabId = activeTab?.type === 'terminal' ? activeTab.parentTabId : activeTab?.id
+  const tabPlacement =
+    placementAfterTabId &&
+    scope.connection.hostCapabilities?.includes(
+      AGENT_SESSION_CREATE_TAB_PLACEMENT_RUNTIME_CAPABILITY
+    )
+      ? { afterTabId: placementAfterTabId }
+      : undefined
+  pendingSelectionRef.current = launchedSelection(args.clientMutationId, {}, null)
+  const structured = await createMobileCustomStructuredAgentSession(
+    args.client,
+    scope.route.worktreeId,
+    args.agent,
+    { agentLabel: args.agentLabel, tabPlacement }
+  )
+  if (structured.kind === 'created') {
+    pendingSelectionRef.current = withLaunchReply(
+      pendingSelectionRef.current,
+      args.clientMutationId,
+      { sessionId: structured.sessionId }
+    )
+    void scope.tabReconciliation.fetchSessionTabs()
+    return 'accepted'
+  }
+  pendingSelectionRef.current = withoutUnansweredLaunch(
+    pendingSelectionRef.current,
+    args.clientMutationId
+  )
+  if (structured.kind === 'failed') {
+    args.reportCreateFailure(structured.message)
+    return 'reported-failure'
+  }
+  if (args.isCurrent()) {
+    scope.creation.setCreateError(structured.message)
+    triggerError()
+    scope.feedback.showToast(structured.message, 1800)
+  }
+  return 'reported-failure'
+}
 
 export function useMobileSessionTerminalCreateActions(scope: MobileSessionTerminalCreateScope) {
   const { worktreeId } = scope.route
@@ -72,7 +136,6 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         })
       : undefined
 
-  type CreateOutcome = 'created' | 'accepted' | 'busy' | 'unavailable' | 'reported-failure'
   async function handleCreateTerminal(
     agent?: MobileNewTabAgentOption['agent'],
     options?: MobileSessionTerminalCreateOptions,
@@ -111,17 +174,33 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
 
     setCreating(true)
     setCreateError('')
+    const agentLabel = options?.agentLabel
+    const endPendingTab = sourceFork
+      ? null
+      : showPendingTerminal(scope, clientMutationId, agent, agentLabel)
     triggerSelection()
 
     try {
+      if (agent && !isTuiAgent(agent)) {
+        const outcome = await launchCustomChatInWorkspace(scope, {
+          client,
+          agent,
+          agentLabel,
+          clientMutationId,
+          reportCreateFailure,
+          isCurrent
+        })
+        return sourceOutcome(outcome)
+      }
+      const builtInAgent = agent && isTuiAgent(agent) ? agent : undefined
       if (
-        agent &&
+        builtInAgent &&
         launchesThroughHost(options) &&
         (await launchNewTabAgentThroughHost({
           client,
           hostCapabilities,
           worktreeId,
-          agent,
+          agent: builtInAgent,
           options,
           nativeChatDefault,
           lock: clientMutationId,
@@ -138,10 +217,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       }
       // COMPAT(agent.launch.v2): older hosts keep the paths below; remove once hosts before v1.4.206 are refused.
       // Bare structured-provider launches follow host createSupport; prompted launches keep their startup semantics.
-      if (isAgentSessionHandleProvider(agent) && options === undefined) {
+      if (isAgentSessionHandleProvider(builtInAgent) && options === undefined) {
         // Arm before requesting so later user tab picks supersede the launch.
         pendingSelectionRef.current = launchedSelection(clientMutationId, {}, null)
-        const structured = await createMobileStructuredAgentSession(client, worktreeId, agent)
+        const structured = await createMobileStructuredAgentSession(
+          client,
+          worktreeId,
+          builtInAgent
+        )
         if (structured.kind === 'created') {
           const reply = { sessionId: structured.sessionId }
           pendingSelectionRef.current = withLaunchReply(
@@ -167,12 +250,14 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         worktreeId,
         afterTabId,
         clientMutationId,
-        agent,
+        agent: builtInAgent,
         options,
         shell: options?.shell,
         ...(sourceFork ? { sourceChatFork: { sessionId: sourceFork.sessionId } } : {}),
         viewMode:
-          sourceFork || options?.terminalView ? undefined : await hostViewModeForNewAgentTab(agent)
+          sourceFork || options?.terminalView
+            ? undefined
+            : await hostViewModeForNewAgentTab(builtInAgent)
       })
       if (!isCurrent()) {
         return sourceOutcome('accepted')
@@ -310,6 +395,7 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
         )
         releaseTerminalCreateLock({ creatingTerminalRef, setCreating }, clientMutationId)
       }
+      endPendingTab?.()
     }
   }
 

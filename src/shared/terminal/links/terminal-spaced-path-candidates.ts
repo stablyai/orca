@@ -17,7 +17,8 @@ const SPACED_PATH_WORD_REGEX = / ((?:[^\s()[\]{}'",;<>|`]|\([^()\s]*\)[\\/])+)/y
 const PATH_WORD_CHAR_PATTERN = /[^\s()[\]{}'",;<>|`]/
 // Common file systems cap a name at 255, so a longer word is no folder and is not worth walking.
 const MAX_PATH_NAME_LENGTH = 255
-const FILENAME_PATTERN = /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+)?(?::\d+)?[.,;:!?]*$/u
+const FILENAME_PATTERN =
+  /\.[\p{L}\p{N}][\p{L}\p{N}\p{M}_+-]*(?::\d+(?:-\d+(?::\d+)?|:\d+(?:-\d+(?::\d+)?)?)?)?[.,;:!?]*$/u
 
 // Tested on the two characters before a word: line start, a column gap, or a `label: `.
 const PRINTED_PATH_START_PATTERN = /^(?:\s*|[^]?[^\S ]|:\s)$/
@@ -60,7 +61,7 @@ function growLeftSpacedPathRange(
 }
 
 /** Rooted: one reading per following word, up to ten; relative: its first filename, and one reading from the printed start on its left. `wordEndIndex` ends the path's own word. */
-export function growSpacedPathRanges(
+function growSpacedPathRanges(
   lineText: string,
   path: DetectedTerminalFileLinkRange,
   rawEndIndex: number

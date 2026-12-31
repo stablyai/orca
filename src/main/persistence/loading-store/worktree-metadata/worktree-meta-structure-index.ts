@@ -27,14 +27,14 @@ type WorktreeMetaStructureIndex = {
   readonly normalizedWorktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type WorktreeIdentityAliasesIndex = {
+type WorktreeIdentityAliasesIndex = {
   readonly byHostId: Map<string, string[]>
   readonly byHostRepoPrefix: Map<string, string[]>
   readonly byWorktreeId: Map<string, string[]>
   readonly worktreeIdsByRepoId: Map<string, string[]>
 }
 
-export type SingleTargetWorktreeAlias = {
+type SingleTargetWorktreeAlias = {
   readonly worktreeId: string
   readonly executionHostId: string
   readonly identityKey: string
@@ -50,7 +50,7 @@ const singleTargetAliasesByRecord = new WeakMap<
   readonly SingleTargetWorktreeAlias[]
 >()
 
-export function trackIndexedWorktreeMetaRecord(worktreeMeta: Record<string, WorktreeMeta>): void {
+function trackIndexedWorktreeMetaRecord(worktreeMeta: Record<string, WorktreeMeta>): void {
   trackedRecords.add(worktreeMeta)
 }
 
@@ -72,7 +72,7 @@ export function trackIndexedWorktreeMetaState(state: {
   trackIndexedWorktreeIdentityAliasesRecord(state.worktreeIdentityAliases)
 }
 
-export function trackIndexedWorktreeIdentityAliasesRecord(
+function trackIndexedWorktreeIdentityAliasesRecord(
   aliases: Record<string, string[]> | undefined
 ): void {
   if (aliases) {

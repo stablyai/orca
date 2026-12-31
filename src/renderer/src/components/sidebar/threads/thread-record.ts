@@ -1,15 +1,25 @@
+import { settledThreadKey } from './thread-keys'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   indexedDbConnection,
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+} from '#shared/execution-host/execution-host'
+import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
+import {
+  choiceRevision,
+  messageFields,
+  snoozeAfterMessage,
+  snoozeOf
+} from './snooze/snooze-history'
+import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
+import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadTurn } from '#shared/threads/thread-record'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -17,6 +27,14 @@ export type PendingClose = { revision?: number } & (
   | { kind: 'terminal'; handle: string; ptyId: string; incarnationId?: string | null; pane: string }
 )
 
+export type WorkerRequests = {
+  pane: string
+  dispatch: string
+  input?: number
+  approval?: number
+  /** Absent until the pane arrives. An observed working pane has an empty list. */
+  prompts?: readonly string[]
+}
 export type SavedThread = {
   /** A terminal tab without a reported conversation. Only explicit choices are saved. */
   tabOnly?: true
@@ -27,13 +45,32 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
+  /** Links prompts observed locally to later host status updates. */
+  promptId?: string
+  promptAt?: number
+  promptInteractionId?: string
   reopenedAt?: number
   /** When its idle CLI last reopened the session; a resume opens no turn. */
   resumedAt?: number
   protectedFromCompletion?: boolean
+  /** Hidden until then. Removed on waking. */
+  snoozedUntil?: number
+  /** When the user or a wake last changed the snooze. */
+  snoozeChangedAt?: number
+  /** Questions and faults already present when snoozed must not wake it. */
+  snoozedOver?: number
+  snoozedPromptIds?: readonly string[]
+  snoozedWorkers?: readonly WorkerRequests[]
+  snoozedFault?: number | string
+  /** Set on another computer: what already stood there, only its host knows, so news ends it from there. */
+  snoozeFromHost?: boolean
+  /** When a snooze ended by itself; kept until the user sees the thread. */
+  wokeAt?: number
   key: string
   host: ExecutionHostId
   workspace: string
@@ -49,6 +86,7 @@ export type SavedThread = {
 }
 export type SidebarThread = AgentPaneThread & {
   waitingWorkers?: readonly AgentPaneThread[]
+  waitingWorkerRequests?: readonly WorkerRequests[]
   saved?: SavedThread
   untitledChat?: boolean
   /** The pane has no name for its resumed session yet; a saved one is better. */
@@ -86,24 +124,40 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
   await committedTransaction(tx)
 }
 
+function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
+  return {
+    turn: threadTurn(entry),
+    ...(entry?.mirroredSubmission ??
+      threadMessageIdentity(
+        entry,
+        isClientAuthoritativeAgentStatusPane(thread.paneKey) &&
+          entry?.mirroredEvidenceReceivedAt === undefined
+          ? undefined
+          : (entry?.updatedAt ?? thread.latestTimestamp)
+      ))
+  }
+}
+
+export const launchPaneKey = (tabId: string) => `launch-${tabId}`
+
+/** A launched tab whose agent has not reported a turn. */
+export const isLaunchRow = ({ tabPaneKey, paneKey, tab }: SidebarThread) =>
+  (tabPaneKey ?? paneKey) === launchPaneKey(tab.id)
+
 export function describe(thread: SidebarThread, reported: string | undefined): SavedThread | null {
   const { agentType: agent, worktree, tab } = thread
   const pane = thread.tabPaneKey ?? thread.paneKey
   const chat = chatPaneKeySessionId(pane)
   const entry = thread.currentAgentEntry ?? thread.paneEntry ?? thread.latestEvent?.entry
-  const tabOnly = thread.plainTerminal || pane === `launch-${tab.id}`
+  const tabOnly = thread.plainTerminal || isLaunchRow(thread) || undefined
   if (!chat && !entry && !tabOnly) {
     return null
   }
   const provider = chat || tabOnly ? null : (entry?.providerSession?.id ?? reported ?? null)
   const host = getWorktreeExecutionHostId(worktree, thread.repo ?? undefined)
   const workspace = worktree.id
-  const key = JSON.stringify([
-    host,
-    workspace,
-    ...(chat ? ['chat', chat] : ['terminal', agent, provider ?? pane]),
-    ...(thread.plainTerminal && thread.tabPaneKey ? [thread.paneKey] : [])
-  ])
+  const boundPane = thread.tabPaneKey ? thread.paneKey : undefined
+  const key = settledThreadKey({ host, workspace, agent, chat, provider, pane, tabOnly, boundPane })
   return {
     key,
     host,
@@ -113,18 +167,12 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
     provider,
     cwd: entry?.providerSession?.cwd,
     pane,
-    tabOnly: tabOnly || undefined,
-    boundPane: thread.tabPaneKey ? thread.paneKey : undefined,
+    tabOnly,
+    boundPane,
     // A shell title can include the current command. The open tab supplies its label.
     title: thread.plainTerminal ? '' : thread.paneTitle,
     untitled: thread.untitledChat || undefined,
-    turn:
-      entry?.turnStartedAt ??
-      // A conversation command or background child work keeps the row working without a request turn.
-      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? entry.stateStartedAt
-        : undefined),
-    sentAt: entry?.personSentAt,
+    ...threadActivity(thread, entry),
     resumedAt: entry?.hasEarlierTurns ? entry.mainAgent?.stateStartedAt : undefined,
     protectedFromCompletion: Boolean(
       thread.currentAgentState ||
@@ -135,6 +183,18 @@ export function describe(thread: SidebarThread, reported: string | undefined): S
 
     at: thread.latestTimestamp || tab.createdAt
   }
+}
+
+/** A launched tab's row once it stands for the session it resumes. */
+export function resumedRow(row: SavedThread, paneKey: string, session: string): SavedThread {
+  const resumed = {
+    ...row,
+    provider: session,
+    pane: paneKey,
+    tabOnly: undefined,
+    boundPane: undefined
+  }
+  return { ...resumed, key: settledThreadKey(resumed) }
 }
 
 export function tabRecord(row: SavedThread, saved: SavedThread | undefined): SavedThread | null {
@@ -159,7 +219,7 @@ export type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
 
 /** The key the same thread has through the other route to a server that is reached two ways. */
 export function otherRouteKey(
-  { key, host }: SavedThread,
+  { key, host }: Pick<SavedThread, 'key' | 'host'>,
   directHosts: DirectHosts
 ): string | undefined {
   const other = directHosts.get(host) ?? [...directHosts].find(([, direct]) => direct === host)?.[0]
@@ -213,48 +273,59 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+export const WEEK = 7 * 24 * 60 * 60 * 1000
+
+function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
+  return row.done || row.archived || protectedFromCompletion || row.at <= 0
+    ? Infinity
+    : Math.max(row.at, row.reopenedAt ?? 0, row.resumedAt ?? 0, row.snoozedUntil ?? 0) + WEEK
+}
 
 export function completionDeadline(row: SavedThread) {
-  return row.done || row.archived || row.protectedFromCompletion || row.at <= 0
-    ? Infinity
-    : Math.max(row.at, row.reopenedAt ?? 0) + WEEK
+  return deadline(row, row.protectedFromCompletion)
 }
 
 /** What protects a thread ends with its pane, except a stop that is still unconfirmed. */
 export function closedDeadline(row: SavedThread) {
-  return completionDeadline(row.pendingClose ? row : { ...row, protectedFromCompletion: false })
+  return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
+}
+
+/** Done by a week without activity. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
 }
 
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, done: true, completionAt: now }
+  return settled(row, completionDeadline(row))
 }
 
-const laterSend = (row: SavedThread, other: SavedThread | undefined): number | undefined =>
-  Math.max(row.sentAt ?? 0, other?.sentAt ?? 0) || undefined
-
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
-  if (other.turn && other.turn > turnBoundary(row)) {
-    return { ...other, key: row.key }
-  }
-  if (row.turn && row.turn > turnBoundary(other)) {
-    return row
-  }
-  if (row.deleted || other.deleted) {
+  const newerTurn =
+    other.turn && other.turn > turnBoundary(row)
+      ? other
+      : row.turn && row.turn > turnBoundary(other)
+        ? row
+        : undefined
+  if (!newerTurn && (row.deleted || other.deleted)) {
     return row.deleted ? row : { ...other, key: row.key }
   }
-  const latest = other.at > row.at ? other : row
-  const choice = (other.completionAt ?? 0) > (row.completionAt ?? 0) ? other : row
+  const latest = newerTurn ?? (other.at > row.at ? other : row)
+  const choice = newerTurn ?? ((other.completionAt ?? 0) > (row.completionAt ?? 0) ? other : row)
+  // Done and Restore also cancel a snooze, even though they clear its revision.
+  const snooze = choiceRevision(other) > choiceRevision(row) ? other : row
+  const cancelled = choice.done || choice.archived || choice.deleted
   return {
     ...latest,
-    pendingClose: row.pendingClose ?? other.pendingClose,
+    ...snoozeAfterMessage(cancelled ? undefined : snooze, snooze === row ? other : row),
+    pendingClose: newerTurn ? newerTurn.pendingClose : (row.pendingClose ?? other.pendingClose),
     key: row.key,
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
-    sentAt: laterSend(row, other),
+    ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -273,7 +344,11 @@ export function launchForPane(
   }
   let choice: SavedThread | undefined
   for (const saved of candidates) {
-    if (saved.workspace !== row.workspace || saved.agent !== row.agent || saved.deleted) {
+    if (
+      (saved.workspace !== row.workspace && saved.host !== row.host) ||
+      saved.agent !== row.agent ||
+      saved.deleted
+    ) {
       continue
     }
     if (saved.pendingClose) {
@@ -324,15 +399,18 @@ export function transferTabChoice(
   if (
     at &&
     ownsTabChoice(record, saved) &&
-    (record.completionAt ?? 0) < at &&
-    (record.turn ?? 0) <= at &&
-    (record.sentAt ?? 0) <= at &&
-    (record.resumedAt ?? 0) <= at
+    choiceRevision(record) < choiceRevision(saved) &&
+    (record.resumedAt ?? 0) <= at &&
+    (saved.snoozeChangedAt !== undefined || Math.max(record.turn ?? 0, record.sentAt ?? 0) <= at)
   ) {
+    // A title-only launch has no submission clock until the first hook arrives.
+    const baseline = saved.tabOnly && saved.sentAt === undefined ? { ...saved, at } : saved
     next = {
       ...next,
+      ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -340,6 +418,40 @@ export function transferTabChoice(
   // Rollback still owns the tab key until the choice's write has settled.
   return saving ? { ...next, key: saved.key, boundPane: record.pane } : next
 }
+
+/** What a merge can change; the saved object is kept while they all match. */
+const MERGED_FIELDS = [
+  'at',
+  'workspace',
+  'tabOnly',
+  'boundPane',
+  'title',
+  'untitled',
+  'pane',
+  'provider',
+  'cwd',
+  'pendingClose',
+  'agent',
+  'done',
+  'completionAt',
+  'restedAt',
+  'turn',
+  'sentAt',
+  'promptId',
+  'promptAt',
+  'promptInteractionId',
+  'reopenedAt',
+  'resumedAt',
+  'snoozedUntil',
+  'snoozeChangedAt',
+  'snoozedOver',
+  'snoozedPromptIds',
+  'snoozedWorkers',
+  'snoozedFault',
+  'snoozeFromHost',
+  'wokeAt',
+  'protectedFromCompletion'
+] as const satisfies readonly (keyof SavedThread)[]
 
 export function mergeThread(
   row: SavedThread,
@@ -357,7 +469,6 @@ export function mergeThread(
   const newTurn = !!prior && !!row.turn && row.turn > turnBoundary(prior)
   const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
-  const sentAt = laterSend(row, prior)
   const provider = row.provider ?? (newTurn ? null : (old?.provider ?? null))
   const cwd = row.cwd ?? (newTurn ? undefined : prior?.cwd)
   const completionAt = newTurn ? undefined : prior?.completionAt
@@ -370,42 +481,25 @@ export function mergeThread(
   const title = (keepsTitle && prior?.title) || row.title
   const untitled = title === row.title ? row.untitled : prior?.untitled
   const reopenedAt = newTurn ? now : prior?.reopenedAt
-  if (
-    old &&
-    old.at === at &&
-    old.title === title &&
-    old.untitled === untitled &&
-    old.pane === row.pane &&
-    old.provider === provider &&
-    old.cwd === cwd &&
-    old.pendingClose === pendingClose &&
-    old.agent === row.agent &&
-    old.done === done &&
-    old.completionAt === completionAt &&
-    old.turn === turn &&
-    old.sentAt === sentAt &&
-    old.reopenedAt === reopenedAt &&
-    old.resumedAt === row.resumedAt &&
-    old.protectedFromCompletion === row.protectedFromCompletion
-  ) {
-    return settleInactive(old, now)
+  const next: SavedThread = {
+    ...row,
+    ...snoozeAfterMessage(prior, row),
+    pendingClose,
+    provider,
+    cwd,
+    title,
+    untitled,
+    at,
+    archived: undefined,
+    done,
+    completionAt,
+    restedAt: prior?.restedAt,
+    turn,
+    ...messageFields(row, prior),
+    reopenedAt
   }
   return settleInactive(
-    {
-      ...row,
-      pendingClose,
-      provider,
-      cwd,
-      title,
-      untitled,
-      at,
-      archived: undefined,
-      done,
-      completionAt,
-      turn,
-      sentAt,
-      reopenedAt
-    },
+    old && MERGED_FIELDS.every((field) => old[field] === next[field]) ? old : next,
     now
   )
 }
@@ -435,16 +529,7 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
         tabChoices.set(pane, [row])
       }
     }
-    if (row.tabOnly || (!row.provider && !row.boundPane)) {
-      continue
-    }
-    const key = JSON.stringify([
-      row.host,
-      row.workspace,
-      'terminal',
-      row.agent,
-      row.provider ?? row.pane
-    ])
+    const key = settledThreadKey(row)
     if (key === row.key) {
       continue
     }
@@ -454,7 +539,7 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
     }
     rows ??= new Map(original)
     const old = rows.get(key)
-    const reported = row.boundPane ? { ...row, boundPane: undefined } : row
+    const reported = !row.tabOnly && row.boundPane ? { ...row, boundPane: undefined } : row
     const next = old ? reconcileCompletion(old, reported) : { ...reported, key }
     rows.delete(row.key)
     removed.push(row.key)

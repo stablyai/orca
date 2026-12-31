@@ -1,8 +1,8 @@
 import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { parseWslPath, resolveWslGuestRealDirAsync } from '../../wsl/filesystem/unc-path-access'
-import { runCheckpointGit } from './git-checkpoint-env'
-import { resolveLocalGitTopLevel } from './git-checkpoint-repo-probe'
+import { runCheckpointGit } from './git/git-checkpoint-env'
+import { resolveLocalGitTopLevel } from './git/git-checkpoint-repo-probe'
 
 const WSL_TOP_LEVEL_PROBE_TIMEOUT_MS = 5_000
 export const ACTIVE_RESTORE_WAIT_TIMEOUT_MS = 30_000

@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
 import { KeyboardOff, X } from 'lucide-react-native'
+import { MotionView } from '../../components/motion/css-transition'
+import { useKeyboardFollow } from '../../components/motion/keyboard-follow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
@@ -69,6 +71,7 @@ export function MobileBrowserPageKeys({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const keepsKeyboard = useKeyboardPersistingTaps('always')
+  const follow = useKeyboardFollow(keyboardLift)
   const [held, setHeld] = useState<PageKey | null>(null)
   // The finger that long-pressed is still down; its release must not press the key now under it.
   const pressedSinceHoldRef = useRef(false)
@@ -100,10 +103,7 @@ export function MobileBrowserPageKeys({
   )
   return (
     // Rides the keyboard over the bar it covers, so the page's size never changes while typing.
-    <View
-      ref={keepsKeyboard}
-      style={[styles.row, { bottom: bottomInset, transform: [{ translateY: -keyboardLift }] }]}
-    >
+    <MotionView ref={keepsKeyboard} style={[styles.row, { bottom: bottomInset }, follow]}>
       {held ? (
         <>
           {hostModifiers(hostPlatform)
@@ -156,7 +156,7 @@ export function MobileBrowserPageKeys({
           />
         </>
       )}
-    </View>
+    </MotionView>
   )
 }
 

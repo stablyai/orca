@@ -7,7 +7,7 @@ import {
   COMPOSIO_PAGES,
   composioAppGuideUrl,
   composioLogoUrl
-} from '../../../../../../src/shared/composio/composio-apps'
+} from '#shared/composio/composio-apps'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'

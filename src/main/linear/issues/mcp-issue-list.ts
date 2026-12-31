@@ -2,7 +2,7 @@ import { LINEAR_ISSUE_API_PAGE_SIZE_MAX } from '#shared/linear/issue-read-limits
 import type {
   LinearMcpIssueListRequest,
   LinearMcpIssueListResult
-} from '../../../shared/linear/mcp-issue-list'
+} from '#shared/linear/mcp-issue-list'
 import {
   getClients,
   getStatus,

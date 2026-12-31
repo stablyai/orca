@@ -20,7 +20,7 @@ export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
-  include?: (call: { name: string }) => boolean
+  include?: (call: { name: string; execute?: boolean }) => boolean
   /** Calls it refuses close without a task. */
   detaches?: (call: { name: string }) => boolean
   liveInTurn?: boolean
@@ -87,6 +87,8 @@ export class AcpToolBackgroundHandoff {
         ? { state: 'running', turn: options.turn, liveInTurn: true }
         : {
             state: 'running',
+            name: body.name,
+            command: !!command,
             liveInTurn: false,
             holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
           }
@@ -96,7 +98,7 @@ export class AcpToolBackgroundHandoff {
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
   restate(
-    task: { taskId: string; parentToolUseId?: string },
+    task: { taskId: string; parentToolUseId?: string; kind?: string; label?: string },
     liveInTurn = false,
     at = Date.now()
   ): void {
@@ -111,6 +113,8 @@ export class AcpToolBackgroundHandoff {
           ? { state: 'running', liveInTurn: true }
           : {
               state: 'running',
+              name: task.label,
+              command: task.kind === 'command',
               liveInTurn: false,
               holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
             }
@@ -130,6 +134,27 @@ export class AcpToolBackgroundHandoff {
   /** Calls left unverifiable by a non-cancel turn failure hold idle eviction for a bounded window. */
   hasUnverified(now = Date.now()): boolean {
     return this.pruneExpiredUnverified(now)
+  }
+
+  usageLimitWork(now: number, hold: AcpDialect['canOutliveFailedTurn']) {
+    let command = false
+    for (const entry of this.active.values()) {
+      if (entry.holdUntil !== undefined && now >= entry.holdUntil) {
+        continue
+      }
+      if (
+        entry.liveInTurn ||
+        (entry.state === 'running' ? entry.command : entry.update.fallbackKind === 'command')
+      ) {
+        command = true
+        continue
+      }
+      const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
+      if (name && hold?.({ name })) {
+        return 'schedule-or-workflow'
+      }
+    }
+    return command ? 'command' : undefined
   }
 
   private settleTask(taskId: string, update: AcpBackgroundTaskUpdate, liveInTurn: boolean): void {
@@ -301,6 +326,7 @@ export class AcpToolBackgroundHandoff {
       }
       this.active.set(taskId, {
         state: 'running',
+        command: true,
         liveInTurn: false,
         holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       })

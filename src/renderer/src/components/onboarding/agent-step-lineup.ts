@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from '@/lib/agent-catalog/agent-catalog'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import { visibleWithOverflow } from '../../../../shared/list-overflow'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 // Fallback cap when none of the featured agents are installed; the rest fold behind "Show more".
 const FEATURED_AGENT_LIMIT = 6

@@ -2,9 +2,10 @@
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Bot } from '../../../../../shared/bot-types'
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
+import type { Bot } from '#shared/bot-types'
+import { migrationUnsupportedToAgentStatusEntry } from '#shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
   readBotHostIds,
   readBotHostListed,
@@ -24,13 +25,13 @@ import {
   isHistoricalActivityState
 } from '../events/activity-event-state'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
 const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
 
-export type ActivityInboxKind = 'ask' | 'outcome'
+type ActivityInboxKind = 'ask' | 'outcome'
 
 /**
  * Where a thread sits in the inbox: an ask waits on you; an outcome is a finished turn. Running, idle and stopped work
@@ -67,7 +68,7 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
 }
 
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */
-export function isChildWorkerEntry(
+function isChildWorkerEntry(
   entry: Pick<AgentStatusEntry, 'orchestration'> | null | undefined
 ): boolean {
   return entry?.orchestration !== undefined
@@ -91,7 +92,7 @@ function paneAttention(
   mutedAt: number,
   now: number
 ): ActivityInboxKind | 'failed' | null {
-  const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
+  const unread = entry.sessionBoundary !== true && mutedAt < agentAttentionTurnAt(entry)
   const mark = agentVerdictDisplayMark(entry)
   const live = freshActivityLiveAgentState(entry, now)
   // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.
@@ -246,7 +247,7 @@ export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>):
  * on the bot, as the host keeps it for you. From what the bot list holds; no item read.
  * An older host can't say what is new, so its items stay to-dos until they're answered.
  */
-export function botHasNewNeedingYou(bot: Bot): boolean {
+function botHasNewNeedingYou(bot: Bot): boolean {
   if (botNeedsYou(bot) === 0) {
     return false
   }

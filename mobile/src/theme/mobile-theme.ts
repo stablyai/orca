@@ -1,6 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -35,6 +35,8 @@ const darkColors = {
   answerCardInset: '#1f1f1f',
   answerCardRow: '#3c3c3c',
   answerCardTextSecondary: '#cdcdcd',
+  // An empty field's words on that card: textMuted falls under 4.5:1 there.
+  answerCardPlaceholder: '#acacac',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
@@ -167,6 +169,7 @@ const lightColors: MobilePalette = {
   answerCardInset: '#f5f5f5',
   answerCardRow: '#ececec',
   answerCardTextSecondary: '#404040',
+  answerCardPlaceholder: '#696969',
   answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',

@@ -1,11 +1,11 @@
-import { isCompletePRCheckOwner } from '../../../../shared/github/checks/complete-pr-check-owner'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import { translate } from '../../i18n/i18n'
 import type { Translate } from '../../i18n/use-translate'
-import { summarizeProviderChecks } from '../../../../shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 
-export type PRCheckCounts = {
+type PRCheckCounts = {
   passing: number
   failing: number
   cancelled: number
@@ -49,7 +49,7 @@ export function getOverallCheckCounts(
 }
 
 /** `tone` keys the caller's `CHECK_COLOR`/`CHECK_ICON` maps so styling stays with the surface. */
-export type PRCheckCountChip = {
+type PRCheckCountChip = {
   tone: 'success' | 'failure' | 'cancelled' | 'action_required' | 'pending' | 'neutral'
   label: string
 }

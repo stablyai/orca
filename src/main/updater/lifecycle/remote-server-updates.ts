@@ -13,8 +13,9 @@ import type { UpdateChecks } from '../checks/update-checks'
 import type { InstallHandoff } from '../install/install-handoff'
 import type { InstallRequests } from '../install/install-requests'
 import type { MacStagingWatch } from '../install/mac-staging-watch'
-import { hasAppImagePathEnvironment } from '../linux-package/appimage-runtime-identity'
+import { hasAppImagePathEnvironment } from '../../cli/appimage/appimage-runtime-identity'
 import type { UpdateFeed } from '../releases/update-feed'
+import { chatMoveInstallHeld } from './chat-move-install-hold'
 import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateDownloads } from './update-downloads'
 import type { UpdateStatusPublisher } from './update-status-publisher'
@@ -116,6 +117,9 @@ export class RemoteServerUpdates {
     this.assertIdle()
     if (status.current.state !== 'downloaded') {
       throw new Error('remote_update_not_downloaded')
+    }
+    if (chatMoveInstallHeld()) {
+      throw new Error('remote_update_busy')
     }
     const targetVersion = status.current.version
     const pendingVersion = status.pendingInstallVersion()

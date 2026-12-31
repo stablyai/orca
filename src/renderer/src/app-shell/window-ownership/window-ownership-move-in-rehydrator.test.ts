@@ -2,14 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+} from '#shared/execution-host/execution-host'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowOwnershipSnapshot
-} from '../../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { AppState } from '@/store/types'
 import { createWindowOwnershipMoveInRehydrator } from './window-ownership-move-in-rehydrator'
 

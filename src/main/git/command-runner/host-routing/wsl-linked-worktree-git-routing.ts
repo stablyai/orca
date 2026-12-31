@@ -9,12 +9,12 @@ type CachedRoute = { usesHostGit: boolean; expiresAt: number }
 type TransientRouteFailure = { count: number; retryAfter: number }
 
 // Bounds stale routing after delete/recreate while amortizing async parent walks on slow storage.
-export const WSL_LINKED_WORKTREE_ROUTE_TTL_MS = 30_000
-export const WSL_LINKED_WORKTREE_ROUTE_CACHE_PRUNE_THRESHOLD = 512
-export const WSL_LINKED_WORKTREE_ROUTE_PROBE_TIMEOUT_MS = 5_000
-export const WSL_LINKED_WORKTREE_ROUTE_MAX_PROBES_PER_CWD = 2
-export const WSL_LINKED_WORKTREE_ROUTE_MAX_PROBES_TOTAL = 32
-export const WSL_LINKED_WORKTREE_ROUTE_RETRY_BASE_MS = 1_000
+const WSL_LINKED_WORKTREE_ROUTE_TTL_MS = 30_000
+const WSL_LINKED_WORKTREE_ROUTE_CACHE_PRUNE_THRESHOLD = 512
+const WSL_LINKED_WORKTREE_ROUTE_PROBE_TIMEOUT_MS = 5_000
+const WSL_LINKED_WORKTREE_ROUTE_MAX_PROBES_PER_CWD = 2
+const WSL_LINKED_WORKTREE_ROUTE_MAX_PROBES_TOTAL = 32
+const WSL_LINKED_WORKTREE_ROUTE_RETRY_BASE_MS = 1_000
 const WSL_LINKED_WORKTREE_ROUTE_RETRY_MAX_MS = 30_000
 
 const routeByCwd = new Map<string, CachedRoute>()
@@ -49,7 +49,7 @@ function cachedRoute(cwd: string, now: number): boolean | undefined {
   return exact.usesHostGit
 }
 
-export type WslLinkedWorktreeRoutingOptions = {
+type WslLinkedWorktreeRoutingOptions = {
   platform?: NodeJS.Platform
   fileSystem?: WslLinkedWorktreeRoutingFileSystem
   now?: () => number

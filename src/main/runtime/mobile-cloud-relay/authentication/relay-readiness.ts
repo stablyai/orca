@@ -88,7 +88,7 @@ export function relayRetryFloorMs(error: unknown, priorAttempts: number): number
 }
 
 /** 'none' answers at once; 'expedite' also pulls a backed-off attempt forward. */
-export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
+type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
 
 // Deadline/fence releases only this waiter, never shared reconnect work.
 export class RelayReadinessWaiters {

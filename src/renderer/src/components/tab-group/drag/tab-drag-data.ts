@@ -1,5 +1,5 @@
-import type { TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TabSplitDirection } from '../../../store/slices/tabs/tabs-slice-contract'
 import type { TabLeadingIconSpec } from '../../tab-bar/strip/TabLeadingIcon'
 
@@ -24,7 +24,7 @@ export type TabDragItemData = {
   fixedFirst?: true
 }
 
-export type TabPaneDropData = {
+type TabPaneDropData = {
   kind: 'pane-body'
   worktreeId: string
   groupId: string

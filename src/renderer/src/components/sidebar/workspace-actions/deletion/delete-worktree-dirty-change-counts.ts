@@ -1,14 +1,11 @@
 import { catalogRemovalHostId } from '@/lib/workspace/ownership/worktree-operation-route'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type {
-  GitFileStatus,
-  GitStatusEntry
-} from '../../../../../../shared/git/status/git-status-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitFileStatus, GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
-import { buildStatusMap } from '../../../../../../shared/git/status/git-path-decoration'
+import { buildStatusMap } from '#shared/git/status/git-path-decoration'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
 import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 

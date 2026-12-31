@@ -319,7 +319,7 @@ export class PaneAgentsPart implements PaneAgents {
   /** The window decides, and its answer is kept so the next worktree.ps already shows it. */
   async applyAgentPaneActivity(change: AgentPaneActivityChange): Promise<void> {
     const { window, events } = this.deps
-    if (!window.notifier?.applyAgentPaneActivity) {
+    if (!window.notifier) {
       throw new Error('agent_activity_needs_desktop_window')
     }
     events.agentList.set(await window.notifier.applyAgentPaneActivity(change))

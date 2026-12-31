@@ -23,7 +23,7 @@ const BotMembersFullSchema = lazyZodSchema(() =>
   })
 )
 
-export type BotMembersFull = z.infer<typeof BotMembersFullSchema>
+type BotMembersFull = z.infer<typeof BotMembersFullSchema>
 
 /** The people a connector's workspace counts against its limit; null for a service without one. */
 function workspaceMembers(members: readonly BotMember[], member: BotMember): BotMember[] | null {

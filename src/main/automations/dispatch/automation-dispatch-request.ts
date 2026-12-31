@@ -5,13 +5,13 @@ import {
 } from './bot-automation-precheck-env'
 import { failedPrecheckResult, runAutomationPrecheck } from './precheck-runner'
 import { isDeepStrictEqual } from 'node:util'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import type {
   AutomationRun,
   AutomationPrecheckResult
-} from '../../../shared/automations/history/automation-run'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/automations/history/automation-run'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CancellableRunWriter } from '../run-history/run-writer'
 import type {
@@ -31,11 +31,12 @@ import { canDispatchTo, describeScheduledRefusal, describeWslRefusal } from './d
 import {
   automationRunFailure,
   type AutomationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   isOrcadFencedAutomation,
   ORCAD_FENCED_AUTOMATION
 } from '../ownership/orcad-fenced-automation'
+import { earlierRunWaitsInChat } from './earlier-run-waits'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
 
 type RunTarget = Extract<AutomationRunTargetResult, { ok: true }>
@@ -200,6 +201,13 @@ export async function requestAutomationDispatch(
       dispatcher: async (request) => {
         // Resolve lazy launch modules before the final synchronous admission check so a pause/edit/stop cannot slip in across the import.
         await dispatcher.prepare?.()
+        // The chat can hit a limit or a card while the precheck runs.
+        if (
+          run.trigger === 'scheduled' &&
+          (await earlierRunWaitsInChat(ctx.store, automation, launchTarget))
+        ) {
+          throw new AutomationDispatchRefusedError(automationRunFailure('earlierRunQueued'))
+        }
         if (readRun().status !== 'dispatching') {
           throw new AutomationDispatchCancelledError(
             'The run changed before its agent could launch.'

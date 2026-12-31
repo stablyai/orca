@@ -24,12 +24,12 @@ import {
   splitWindowsChippedInGroup
 } from '@/lib/workspace/ownership/tab-window-moves'
 import { getTerminalTabActivityFlags } from '../../tab-bar/terminal-tabs/terminal-tab-activity-status'
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import type {
   WindowOwnershipSnapshot,
   WorkspaceSplitWindow
-} from '../../../../../shared/window-ownership/window-claims'
-import { getWorktreeIdFromHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/window-ownership/window-claims'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { getEffectiveLayoutForWorktree } from '@/store/terminals/mounting/split-group-mount'
 
 type ChipStatus = 'permission' | 'working' | null

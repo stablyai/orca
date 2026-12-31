@@ -9,8 +9,8 @@ import {
   slackAppMessagesUrl,
   slackConfigTokenKind,
   slackTeamState
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { inAnySlackWorkspace, slackOrcaLimit } from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/connector-bot-slack-contract'
+import { inAnySlackWorkspace, slackOrcaLimit } from '#shared/bots/slack-orca-setup'
 import { TextField } from '../../components/composer-input/TextField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
@@ -186,6 +186,7 @@ export function MobileBotSlackSetup(props: {
         return (
           <MobileStateView
             loading
+            onRetry={null}
             title={
               step.kind === 'adding'
                 ? t('bots.slack.orca.adding', 'Adding {{name}} to Slack…', { name: props.botName })

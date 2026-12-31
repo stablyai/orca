@@ -1,4 +1,4 @@
-import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { join, resolve } from 'node:path'
 import { lstat, lstatBigInt, readdir } from '../../../filesystem/asar-transparent-fs'
 import { readCheckoutMarkerFile } from '../../../filesystem/checkout-marker-file'
@@ -9,7 +9,7 @@ import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
-} from '../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { readCheckoutMarkerState } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import {
   assertWorktreeDoesNotContainRegisteredWorktree,

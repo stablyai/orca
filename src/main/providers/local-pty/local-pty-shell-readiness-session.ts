@@ -1,6 +1,6 @@
 import type * as pty from 'node-pty'
-import type { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-startup-ingress'
-import { readPtySlavePath } from '../../../shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
+import type { PtyStartupIngress } from '#shared/terminal/pty/ingress/pty-startup-ingress'
+import { readPtySlavePath } from '#shared/terminal/pty/native-process/pty-slave-line-discipline-echo'
 import {
   createShellPromptReadinessProbe,
   type ShellPromptReadinessProbe
@@ -12,7 +12,7 @@ import {
 } from '../../pty/shell-startup/shell-startup-output-scanner'
 import { LaunchPromptCommandMarks } from '../../pty/shell-startup/launch-prompt-command-marks'
 import type { LocalPtyLaunchPlan } from './local-pty-launch-plan'
-import { ptyCleanupCallbacks } from './local-pty-provider-state'
+import { ensurePtyEnding } from './local-pty-provider-state'
 import {
   STARTUP_COMMAND_READY_MAX_WAIT_MS,
   type ShellReadySignal
@@ -104,7 +104,7 @@ export function createLocalPtyShellReadinessSession(args: {
   }
   let startupCommandCleanup: (() => void) | null = null
   if (spawn.command) {
-    ptyCleanupCallbacks.set(id, () => {
+    ensurePtyEnding(id).cleanup = () => {
       if (shellReadyTimeout) {
         clearTimeout(shellReadyTimeout)
         shellReadyTimeout = null
@@ -115,7 +115,7 @@ export function createLocalPtyShellReadinessSession(args: {
       resolveShellReady = null
       shellPromptReadinessProbe?.dispose()
       shellPromptReadinessProbe = null
-    })
+    }
   }
 
   return {

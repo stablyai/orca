@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { endedTurn } from './external-conversation-ended-turn'
 import { endRepliedTurn, type ChatTurnEnd } from './external-conversation-turn-ends'
 import {

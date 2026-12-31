@@ -246,7 +246,11 @@ export async function commitAntigravityAccountSelection(
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
-    await deps.withVaultWrite(() => deps.store.write({ ...vault, pendingAutomaticSelection: id }))
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      delete latest.pendingManualSelection
+      await deps.store.write({ ...latest, pendingAutomaticSelection: id })
+    })
     beforeWrite = () => {
       if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
         throw new AntigravitySelectionSuperseded(deps.accountSwitchingEnabled())
@@ -254,12 +258,23 @@ export async function commitAntigravityAccountSelection(
       commit()
       publishing = true
     }
+  } else if (previousNative !== id && previousSelected !== id) {
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      delete latest.verifiedLogin
+      delete latest.pendingAutomaticSelection
+      await deps.store.write({ ...latest, pendingManualSelection: id })
+    })
   }
   const sw = openSwitchTracker(deps.launchRestore, id)
   const rollback = async (error: unknown): Promise<never> => {
     if (guard && (!publishing || (!reported && isDefinitePrePublishFailure(error)))) {
-      const { verifiedLogin: _verifiedLogin, ...restored } = vault
-      await deps.withVaultWrite(() => deps.store.write(restored))
+      await deps.withVaultWrite(async () => {
+        const latest = await deps.store.read()
+        delete latest.verifiedLogin
+        delete latest.pendingAutomaticSelection
+        await deps.store.write(latest)
+      })
     } else if (guard && publishing && !reported) {
       wrote()
     }
@@ -279,6 +294,7 @@ export async function commitAntigravityAccountSelection(
       latestPrevious = next.selectedAccountId ?? null
       next.selectedAccountId = id
       delete next.pendingAutomaticSelection
+      delete next.pendingManualSelection
       deps.updateSnapshot(next, readback)
       const applied = deps.logins.applyVerified(next, readback)
       if (!applied.matched) {

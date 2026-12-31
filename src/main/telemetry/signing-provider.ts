@@ -1,14 +1,14 @@
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { appOpenedSettingProps } from './app-opened-setting-props'
 import {
   readLinuxAppOpenedProps,
   stripNonLinuxAppOpenedProps,
   type LinuxAppOpenedProps
 } from './linux-platform-props'
-import type { ActivityBarPosition } from '../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { ActivityBarPosition } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export type WindowsSigningProvider = 'signpath' | 'azure' | 'unsigned'
 

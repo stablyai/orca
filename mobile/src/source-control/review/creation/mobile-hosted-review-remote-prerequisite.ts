@@ -1,5 +1,5 @@
 import { translate } from '../../../i18n/mobile-i18n'
-import { resolveCreatePrIntentRemoteStep } from '../../../../../src/shared/source-control/decisions/source-control-create-review-intent'
+import { resolveCreatePrIntentRemoteStep } from '#shared/source-control/decisions/source-control-create-review-intent'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { MobileHostedReviewCreateIntentProgress } from './mobile-hosted-review-create-intent'
 import type { MobileHostedReviewPrefill as MobilePrPrefill } from './mobile-hosted-review-service'

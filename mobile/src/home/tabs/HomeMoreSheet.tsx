@@ -1,4 +1,4 @@
-import { Lock, Settings } from 'lucide-react-native'
+import { Lock, Megaphone, Settings } from 'lucide-react-native'
 import { memo, useCallback, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { Alert, Text, View } from 'react-native'
 import Animated, {
@@ -16,6 +16,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { ANNOUNCEMENTS } from '../../whats-new/announcements'
 import { HOME_TAB_ICONS } from './home-tab-icons'
 import {
   HOME_BAR_SLOTS,
@@ -43,7 +44,7 @@ function saveOrder(order: readonly HomeDestinationId[]) {
   })
 }
 
-type OpenItem = (id: HomeBarItemId | 'settings') => void
+type OpenItem = (id: HomeBarItemId | 'settings' | 'whatsNew') => void
 type SheetProps = {
   order: readonly HomeDestinationId[]
   active: HomeTabId
@@ -65,14 +66,25 @@ export function HomeMoreSheet({
   showArtifacts,
   onOpen,
   onClose,
-  onAfterClose
-}: SheetProps & { visible: boolean; onAfterClose: () => void }) {
+  onAfterClose,
+  onRailPreview
+}: SheetProps & {
+  visible: boolean
+  onAfterClose: () => void
+  /** Set while Home's tabs stand in the side strip, in view beside the sheet: they follow the drag there. */
+  onRailPreview: ((order: readonly HomeDestinationId[] | null) => void) | null
+}) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  // Keep badge updates and late availability replies from rebuilding gestures mid-drag.
-  const [frozen, setFrozen] = useState<Pick<SheetProps, 'badges' | 'showArtifacts'> | null>(null)
+  // Keep badge updates from rebuilding gestures mid-drag.
+  const [frozenBadges, setFrozenBadges] = useState<HomeTabBadges | null>(null)
+  // Settled as the sheet starts to rise: a later answer would move the rows, so it waits for the next time.
+  const [listsArtifacts, setListsArtifacts] = useState<boolean | null>(null)
+  if (visible && listsArtifacts === null) {
+    setListsArtifacts(showArtifacts)
+  }
   const previewRef = useRef<PreviewHandle>(null)
-  const preview = useCallback((next: readonly HomeDestinationId[] | null) => {
+  const previewBelow = useCallback((next: readonly HomeDestinationId[] | null) => {
     previewRef.current?.show(next)
   }, [])
   return (
@@ -80,22 +92,25 @@ export function HomeMoreSheet({
       visible={visible}
       onClose={onClose}
       onAfterClose={() => {
-        setFrozen(null)
+        setFrozenBadges(null)
+        setListsArtifacts(null)
         onAfterClose()
       }}
       contentScrollable={false}
       dragContentToDismiss={false}
       footer={
-        <PreviewTabBar
-          ref={previewRef}
-          order={order}
-          active={active}
-          bottomInset={bottomInset}
-          badges={badges}
-          moreOpen={visible}
-          onOpen={onOpen}
-          onClose={onClose}
-        />
+        onRailPreview ? undefined : (
+          <PreviewTabBar
+            ref={previewRef}
+            order={order}
+            active={active}
+            bottomInset={bottomInset}
+            badges={badges}
+            moreOpen={visible}
+            onOpen={onOpen}
+            onClose={onClose}
+          />
+        )
       }
     >
       <View style={styles.shrink}>
@@ -114,11 +129,11 @@ export function HomeMoreSheet({
         <DestinationList
           order={order}
           active={active}
-          badges={frozen?.badges ?? badges}
-          showArtifacts={frozen?.showArtifacts ?? showArtifacts}
-          onFreeze={setFrozen}
+          badges={frozenBadges ?? badges}
+          showArtifacts={listsArtifacts ?? showArtifacts}
+          onFreeze={setFrozenBadges}
           onOpen={onOpen}
-          onPreview={preview}
+          onPreview={onRailPreview ?? previewBelow}
         />
       </View>
     </BottomDrawer>
@@ -135,7 +150,7 @@ const DestinationList = memo(function DestinationList({
   onPreview,
   onFreeze
 }: Pick<SheetProps, 'order' | 'active' | 'badges' | 'showArtifacts' | 'onOpen'> & {
-  onFreeze: (snapshot: Pick<SheetProps, 'badges' | 'showArtifacts'> | null) => void
+  onFreeze: (badges: HomeTabBadges | null) => void
   onPreview: (order: readonly HomeDestinationId[] | null) => void
 }) {
   const styles = useThemedStyles(stylesSheet)
@@ -159,13 +174,13 @@ const DestinationList = memo(function DestinationList({
   }
   const onDragActiveChange = useCallback(
     (dragging: boolean) => {
-      onFreeze(dragging ? { badges, showArtifacts } : null)
+      onFreeze(dragging ? badges : null)
       setDragReorderScrollEnabled(scrollRef, !dragging)
       if (!dragging) {
         onPreview(null)
       }
     },
-    [scrollRef, onPreview, onFreeze, badges, showArtifacts]
+    [scrollRef, onPreview, onFreeze, badges]
   )
   const row = (id: HomeBarItemId, locked = false) => {
     const Icon = HOME_TAB_ICONS[id]
@@ -235,7 +250,14 @@ const DestinationList = memo(function DestinationList({
           }
         />
       </ListGroup>
-      <ListGroup>
+      <ListGroup separatorInset={LIST_LEADING_INSET}>
+        {ANNOUNCEMENTS.length > 0 ? (
+          <ListRow
+            title={t('whatsNew.title', 'What’s new')}
+            leading={<Megaphone size={22} color={colors.textPrimary} strokeWidth={1.5} />}
+            onPress={() => onOpen('whatsNew')}
+          />
+        ) : null}
         <ListRow
           title={t('home.more.settings', 'Settings')}
           leading={<Settings size={22} color={colors.textPrimary} strokeWidth={1.5} />}

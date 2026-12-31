@@ -17,7 +17,7 @@ import {
   normalizeWorkspace,
   type LinearWorkspaceFile
 } from './linear-workspace-record'
-import type { LinearWorkspace } from '../../../shared/linear/workspace-types'
+import type { LinearWorkspace } from '#shared/linear/workspace-types'
 import { createIntegrationStateFileCache } from '../../credentials/integration-state-file-cache'
 import { createIntegrationTokenFileCache } from '../../credentials/integration-token-file-cache'
 import { ensureOrcaUserDir } from '../../credentials/orca-user-directory'

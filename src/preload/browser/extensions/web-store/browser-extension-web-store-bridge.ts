@@ -12,8 +12,8 @@ import { adaptChromeWebStoreWordingForOrca } from './browser-extension-web-store
  */
 /** Exact origin only: a prefix match would hand install rights to look-alike hosts. */
 export const CHROME_WEB_STORE_ORIGIN = 'https://chromewebstore.google.com'
-export const PRELOAD_WEB_STORE_CHANNEL = 'browserExtension:webStore'
-export const PRELOAD_WEB_STORE_EVENT_CHANNEL = 'browserExtension:webStoreEvent'
+const PRELOAD_WEB_STORE_CHANNEL = 'browserExtension:webStore'
+const PRELOAD_WEB_STORE_EVENT_CHANNEL = 'browserExtension:webStoreEvent'
 
 /**
  * The store page's "Add to Chrome" bridge. Main re-checks the sender (exact origin, top frame,

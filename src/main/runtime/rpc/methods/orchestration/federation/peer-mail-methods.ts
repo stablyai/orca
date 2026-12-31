@@ -24,7 +24,7 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentId,
   isClientEnvironment
@@ -126,6 +126,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           NOTHING_DELIVERED
         )
       }
+      // The sending Orca forgets a request it learns never arrived, so a refusal says so.
+      const refused = (error: unknown): never => {
+        throw error instanceof OrchestrationError &&
+          error.data === undefined &&
+          !db.inbox.getMessageById(params.messageId)
+          ? new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
+          : error
+      }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
         const message = db.peerMail.getPeerMailMessage(params.messageId)
@@ -169,7 +177,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         peerFingerprint,
         senderSnapshot,
         teammate
-      )
+      ).catch(refused)
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }
       }
@@ -187,7 +195,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             stored,
             takenByWaiter
           )
-      )
+      ).catch(refused)
       if (landed) {
         return landed
       }

@@ -4,9 +4,10 @@ import {
   CONNECTOR_CLIENT_LIMITS,
   ConnectorDelivery,
   type ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { directCommandWord } from '#shared/connectors/direct-command-word'
 import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
 import {
   dispatchDelivery,
@@ -39,6 +40,9 @@ function isThreadDelivery(delivery: ConnectorDelivery): delivery is ThreadDelive
  *  as one turn. Anything else, and a send that is its own bare mention, goes on its own. */
 export type DeliveryUnit = { raw: unknown } | { batch: [RequestDelivery, ...SendDelivery[]] }
 
+const isDirectCommand = (delivery: RequestDelivery): boolean =>
+  delivery.asker?.place.kind === 'direct_message' && directCommandWord(delivery.asker.text) !== null
+
 const askerOf = (delivery: RequestDelivery) => delivery.asker?.userId ?? null
 
 /**
@@ -63,12 +67,13 @@ export function connectorDeliveryUnits(
     }
     const key = JSON.stringify([delivery.conversation.source, delivery.conversation.externalId])
     const batch = open.get(key)
-    // A resume or item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
+    // A command, a resume or an item-ask choice press runs alone: neither joins nor carries a chat turn's sends.
     const eligible =
       ((delivery.kind === 'start' && !isBotItemAskChoicePostId(delivery.choice)) ||
         (delivery.kind === 'send' &&
           !delivery.resume &&
           !isBotItemAskChoicePostId(delivery.choice))) &&
+      !isDirectCommand(delivery) &&
       !held(delivery)
     if (
       batch &&

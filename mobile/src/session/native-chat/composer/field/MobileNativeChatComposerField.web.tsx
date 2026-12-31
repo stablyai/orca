@@ -223,6 +223,15 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
       }
     })
     const { dom } = instance.view
+    // Android WebView puts the caret of a bare focus() at the start; ProseMirror's focus restores its own.
+    const focus = dom.focus.bind(dom)
+    dom.focus = (options) => {
+      const wasFocused = document.activeElement === dom
+      focus(options)
+      if (!wasFocused && document.activeElement === dom && !composition.resetting) {
+        instance.view.focus()
+      }
+    }
     // Capture-phase keydown runs ahead of ProseMirror, which skips Android Chrome Enter and composing keys.
     const onKeyDown = (event: KeyboardEvent) =>
       void (!event.defaultPrevented && keyDown(instance.view, event))
@@ -390,7 +399,7 @@ export function MobileNativeChatComposerField(props: MobileNativeChatComposerFie
             pointerEvents: 'none',
             maxHeight: resolvedMaxHeight,
             overflow: 'hidden',
-            visibility: value === '' ? 'visible' : 'hidden'
+            visibility: value === '' ? 'inherit' : 'hidden'
           }}
         >
           {placeholder}

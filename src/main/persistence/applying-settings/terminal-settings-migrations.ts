@@ -144,6 +144,11 @@ export function stripRetiredGlobalSettings(
     experimentalAccountSwitching: retiredAccountSwitchingExperiment,
     botsOnboardingCardHidden: _retiredBotsOnboardingCardHidden,
     experimentalTerminalAttention: _retiredTerminalAttentionExperiment,
+    terminalAttentionDeprecationNotice: _retiredTerminalAttentionDeprecationNotice,
+    experimentalActivity: _retiredExperimentalActivity,
+    experimentalActivityDefaultedOffForAllUsers: _retiredExperimentalActivityDefaultedOff,
+    agentsSidebarIntroShown: _retiredAgentsSidebarIntroShown,
+    agentsSidebarMigratedFromExperimental: _retiredAgentsSidebarMigratedFromExperimental,
     experimentalThreadsView,
     experimentalRustTerminalHost: _retiredRustTerminalHostExperiment,
     ...rest
@@ -166,6 +171,11 @@ export function stripRetiredGlobalSettings(
   void _retiredAntigravityUsageOptIn
   void _retiredBotsOnboardingCardHidden
   void _retiredTerminalAttentionExperiment
+  void _retiredTerminalAttentionDeprecationNotice
+  void _retiredExperimentalActivity
+  void _retiredExperimentalActivityDefaultedOff
+  void _retiredAgentsSidebarIntroShown
+  void _retiredAgentsSidebarMigratedFromExperimental
   void _retiredRustTerminalHostExperiment
   // The old section was visible only when the experiment was on and the section wasn't hidden.
   if (experimentalThreadsView === true) {

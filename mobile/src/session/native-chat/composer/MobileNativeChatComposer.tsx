@@ -173,6 +173,7 @@ export function MobileNativeChatComposer({
     roomMentions,
     mentionBots,
     onNeedFiles,
+    focused,
     fileReference,
     skillDiscovery,
     onNeedSkills,
@@ -198,8 +199,9 @@ export function MobileNativeChatComposer({
   const filesUploading = files.some((file) => file.path === null)
   const micLive = micActive || micStarting === true || micProcessing === true
   // An attachment alone is a valid send (desktop parity), so it rides even with no text.
+  // Saving an emptied edit deletes its message.
   const canSend =
-    (value.trim().length > 0 || attachmentCount > 0) &&
+    (editSession !== undefined || value.trim().length > 0 || attachmentCount > 0) &&
     !disabled &&
     !sendDisabled &&
     !sending &&
@@ -310,7 +312,13 @@ export function MobileNativeChatComposer({
         {orca.usageSheet}
         {goal.strip}
         {readOnly ? null : (
-          <MobileNativeChatEdgeTabs {...{ value, onChangeText, fieldRef, hidden, editSession }} />
+          <MobileNativeChatEdgeTabs
+            {...{ value, fieldRef, hidden, editSession }}
+            onChangeText={(text) => {
+              onChangeText(text)
+              menu.placeCaret(text.length)
+            }}
+          />
         )}
         <Animated.View style={[styles.bar, collapse.frame]} testID="native-chat-composer">
           <View
@@ -374,6 +382,7 @@ export function MobileNativeChatComposer({
                   onAttachFiles={structured?.onAttachFiles}
                   structured={structured !== null}
                   isAttaching={isAttaching}
+                  field={{ focused, ref: fieldRef }}
                   disabled={disabled || offline}
                   menu={menu}
                   plan={modes.plan}

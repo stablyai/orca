@@ -1,7 +1,7 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import { Plus, ListFilter } from 'lucide-react-native'
-import { scopeGitHubTaskSearch } from '../../../../src/shared/work-items/task-github-search'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { mobileTasksFilterCount } from './mobile-tasks-filter-selection'

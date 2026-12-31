@@ -37,6 +37,7 @@ export const mobileDiffReviewControlStylesSheet = themedStyleSheet((colors) => (
   },
   rangeField: {
     minHeight: 96,
+    paddingVertical: spacing.md,
     alignItems: 'flex-start'
   },
   drawerButtonRow: {

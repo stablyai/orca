@@ -1,6 +1,6 @@
-import { getRuntimePathBasename } from '../../../../../shared/file-access/cross-platform-path'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export function getSettingsCheckoutFolderName(setup: ProjectHostSetup): string {
   return getRuntimePathBasename(setup.path) || setup.displayName
@@ -43,7 +43,7 @@ export function getSettingsProjectNameSuffixes(
   )
 }
 
-export function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
+function getSettingsCheckoutHostGroupKey(setup: ProjectHostSetup): string {
   return JSON.stringify([
     setup.hostId,
     getSettingsCheckoutHostId(setup),

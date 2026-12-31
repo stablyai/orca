@@ -1,20 +1,20 @@
-import { completePluginAppThemeTokens } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import type { PluginThemeTokenColorRule } from '../../../../shared/plugins/artifacts/plugin-theme-artifact'
-import { pluginAppThemeCssFallback } from '../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
-import { MATCH_TERMINAL_APP_THEME } from '../../../../shared/plugins/appearance/plugin-theme-settings'
-import { resolveTerminalPalette } from '../../../../shared/terminal-themes/terminal-theme-selection'
-import type { TerminalPaletteSettings as TerminalAppThemeSettings } from '../../../../shared/terminal-themes/terminal-theme-selection'
+import { completePluginAppThemeTokens } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import type { PluginThemeTokenColorRule } from '#shared/plugins/artifacts/plugin-theme-artifact'
+import { pluginAppThemeCssFallback } from '#shared/plugins/artifacts/plugin-theme-css-fallbacks'
+import { MATCH_TERMINAL_APP_THEME } from '#shared/plugins/appearance/plugin-theme-settings'
+import { resolveTerminalPalette } from '#shared/terminal-themes/terminal-theme-selection'
+import type { TerminalPaletteSettings as TerminalAppThemeSettings } from '#shared/terminal-themes/terminal-theme-selection'
 import { hashThemeContent } from '../../lib/editor/appearance/plugin-monaco-theme'
-import { contrastRatio, mix, readableOn, rgbaToHex } from '../../../../shared/color/rgba-contrast'
-import type { Rgba } from '../../../../shared/color/rgba-contrast'
+import { contrastRatio, mix, readableOn, rgbaToHex } from '#shared/color/rgba-contrast'
+import type { Rgba } from '#shared/color/rgba-contrast'
 import { getSystemPrefersDark } from '../../lib/terminal/appearance/terminal-theme'
 import {
   isTerminalBackgroundLight,
   resolveOpaqueTerminalBackground
-} from '../../../../shared/terminal-themes/terminal-title-contrast'
-import { terminalPaletteRgba } from '../../../../shared/terminal-themes/terminal-palette-rgba'
+} from '#shared/terminal-themes/terminal-title-contrast'
+import { terminalPaletteRgba } from '#shared/terminal-themes/terminal-palette-rgba'
 import type { ITheme } from '@xterm/xterm'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AppThemePaint } from './document-theme'
 import type { ColorProbe } from './plugin-theme-tokens'
 
@@ -38,7 +38,7 @@ const baseCache = new WeakMap<object, Map<boolean, 'light' | 'dark' | null>>()
 
 /** Light or dark by the terminal background; null when it can't be read. Memoized per settings
  *  object, since every dark-mode hook asks on each store change. */
-export function terminalAppThemeBase(
+function terminalAppThemeBase(
   settings: TerminalAppThemeSettings,
   systemPrefersDark: boolean
 ): 'light' | 'dark' | null {

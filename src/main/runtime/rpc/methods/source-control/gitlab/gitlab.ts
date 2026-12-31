@@ -1,11 +1,8 @@
 import { defineMethod } from '../../../core'
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { normalizeGitLabIssueListArgs } from '../../../../../gitlab/requests/gitlab-preload-args'
-import { toGitLabJobLogExcerptResult } from '../../../../../../shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
+import { toGitLabJobLogExcerptResult } from '#shared/source-control/checks/gitlab/gitlab-job-log-excerpt'
 import {
-  AddIssueComment,
-  AddMRComment,
-  AddMRInlineComment,
   CreateIssue,
   EmptyParams,
   GitLabRateLimit,
@@ -23,8 +20,9 @@ import {
   WorkItemByPath,
   WorkItemDetails,
   WorkItemsList
-} from '../../../../../../shared/rpc-contract/source-control/gitlab-params'
+} from '#shared/rpc-contract/source-control/gitlab-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { GITLAB_COMMENT_METHODS } from './gitlab-comment-methods'
 
 export const GITLAB_METHODS = [
   defineMethod({
@@ -148,33 +146,7 @@ export const GITLAB_METHODS = [
     handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.updateIssue']> =>
       runtime.updateGitLabRepoIssue(params.repo, params.number, params.updates, params.projectRef)
   }),
-  defineMethod({
-    name: 'gitlab.addIssueComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddIssueComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addIssueComment']> =>
-      runtime.addGitLabRepoIssueComment(params.repo, params.number, params.body, params.projectRef)
-  }),
-  defineMethod({
-    name: 'gitlab.addMRComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddMRComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRComment']> =>
-      runtime.addGitLabRepoMRComment(params.repo, params.iid, params.body, params.projectRef)
-  }),
-  defineMethod({
-    name: 'gitlab.addMRInlineComment',
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
-    params: AddMRInlineComment,
-    handler: async (params, { runtime }): Promise<RpcResultByMethod['gitlab.addMRInlineComment']> =>
-      runtime.addGitLabRepoMRInlineComment(params.repo, params.iid, params.input, params.projectRef)
-  }),
+  ...GITLAB_COMMENT_METHODS,
   defineMethod({
     name: 'gitlab.resolveMRDiscussion',
     permission: 'workspace',

@@ -50,10 +50,7 @@ type LoadedHostStatusGates = Omit<HostStatusGates, 'statusPending'> & {
   client: RpcClient
 }
 
-export type HostProtocolWindow = Pick<
-  HostStatusReply,
-  'protocolVersion' | 'minCompatibleMobileVersion'
->
+type HostProtocolWindow = Pick<HostStatusReply, 'protocolVersion' | 'minCompatibleMobileVersion'>
 
 const EMPTY_HOST_CAPABILITIES: string[] = []
 // Keep sentinel identity stable for consumers; explicit undefined keys match salvaged reply fields and mean oldest host/no floor.
@@ -72,7 +69,7 @@ const UNREADABLE_STATUS_GATES: Omit<HostStatusGates, 'statusPending'> = {
 }
 
 /** What a readable status means to this client: the verdict is this build's own window check. */
-export function hostStatusGatesFromStatus(
+function hostStatusGatesFromStatus(
   status: HostStatusReply
 ): Omit<HostStatusGates, 'statusPending'> {
   return {

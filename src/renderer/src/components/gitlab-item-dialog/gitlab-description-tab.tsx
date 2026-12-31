@@ -7,7 +7,7 @@ import { TabsContent } from '@/components/ui/tabs'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GitLabMRApprovalState, GitLabWorkItem } from '../../../../shared/gitlab/gitlab-types'
+import type { GitLabMRApprovalState, GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   dedupeGitLabUsers,
   gitLabUserKey,
@@ -61,6 +61,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
     details,
     detailsSaving,
     editingDetails,
+    error,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -209,7 +210,7 @@ export function GitLabDescriptionTab({ item, state, detailsEditing, reviewAction
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : editingDetails ? (
+      ) : error && !details ? null : editingDetails ? (
         <div className="space-y-3">
           <div>
             <label

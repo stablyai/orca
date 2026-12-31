@@ -3,39 +3,40 @@ import type {
   WslBridgeHoldReason,
   WslBridgeStaysOnReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
-import type { WslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import type { WslHostsGateState } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import type {
   WslHostsMovedProjects,
   WslHostsPolicyState
-} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
-import type { Repo } from '../../shared/repository/repo-types'
-import type { ProjectExecutionRuntimeResolution } from '../../shared/execution-host/project-execution-runtime'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-policy'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
 import {
   isDrvfsLinuxPath,
   parseWslUncPath,
   wslHostMovableDistroOfPath
-} from '../../shared/file-access/wsl-paths'
+} from '#shared/file-access/wsl-paths'
 import {
   wslMoveHostDistro,
   type WslMoveProjectRef
 } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { toWslDistroUncPath } from '../../shared/wsl-move/wsl-mapped-drive-paths'
+import { toWslDistroUncPath } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import {
   wslMappedDriveLastKnownShare,
   wslMappedDriveLetterForCheck
 } from '../wsl/filesystem/wsl-mapped-drive-last-known-read'
-import type { WslMoveOrchestratorRecord } from '../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { countWslBridgeProjects } from './wsl-usage-bridge-projects'
 import type { WslUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
 import type { WslUsageMoveState } from './wsl-usage-move-state'
 import type { UnprovenLegacyAuthDistros } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import type { WslBridgeHoldDetails } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   bucketWslUsageCount,
   type WslUsageSnapshotProps
-} from '../../shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-wsl-usage-event-schemas'
 
 export type WslUsageProjectLocation = 'distro_fs' | 'windows_drive'
 
@@ -84,6 +85,7 @@ export type WslUsageSnapshotInput = {
   bridgeOfflineState?: WslBridgeOfflineState
   bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
+  bridgeHoldDetails?: WslBridgeHoldDetails
   servedByOrcaServe?: boolean
   ghFromDefaultDistro?: boolean
   glabFromDefaultDistro?: boolean
@@ -223,6 +225,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
       : {}),
+    ...(input.bridgeHoldDetails?.unverifiable?.length
+      ? { wsl_bridge_hold_unverifiable_reasons: input.bridgeHoldDetails.unverifiable }
+      : {}),
+    ...(input.bridgeHoldDetails?.conflictWith?.length
+      ? { wsl_bridge_hold_path_conflict_with: input.bridgeHoldDetails.conflictWith }
+      : {}),
     ...(input.servedByOrcaServe === undefined
       ? {}
       : { profile_served_by_orca_serve: input.servedByOrcaServe }),
@@ -244,6 +252,12 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     bridge_projects_windows_drive: bucketWslUsageCount(input.unmovableBridgeProjects.windowsDrive),
     bridge_projects_distro_worktrees: bucketWslUsageCount(
       input.unmovableBridgeProjects.distroWorktrees
+    ),
+    bridge_projects_distro_location_only: bucketWslUsageCount(
+      input.unmovableBridgeProjects.distroLocationOnly
+    ),
+    bridge_projects_distro_worktrees_drive_move: bucketWslUsageCount(
+      input.unmovableBridgeProjects.distroWorktreesDriveMove
     ),
     bridge_projects_missing_drive: bucketWslUsageCount(input.unmovableBridgeProjects.missingDrive),
     ...input.moveState,

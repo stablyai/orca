@@ -1,13 +1,13 @@
 // Which question the message box is answering, held by the chat. A card starts it; sending, closing its
 // strip or moving to another chat ends it.
 import { createContext } from 'react'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { agentSessionInteractionCommand } from '../../../../../../src/shared/agent-session/options/permissions/agent-session-interaction-mode'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { agentSessionInteractionCommand } from '#shared/agent-session/options/permissions/agent-session-interaction-mode'
 import {
   isLoneStructuredAgentSessionConversationCommand,
   isStructuredAgentSessionGoalCommand,
   prepareStructuredAgentSessionComposerCommand
-} from '../../../../../../src/shared/agent-session/view/structured-agent-session-composer'
+} from '#shared/agent-session/view/structured-agent-session-composer'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
 import type { MobileBotQuestionTarget } from './mobile-bot-question-send'
 

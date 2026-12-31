@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshReason,
   PRRefreshOutcome,
   PRSnapshotReply
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { preparePRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import { deliverablePRBranchOutcome } from '../../client/lookup/pr-branch-read-resources'
 import { deliverLocalPRRead } from './pr-refresh-local-delivery'

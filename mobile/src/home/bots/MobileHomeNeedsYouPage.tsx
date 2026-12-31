@@ -7,8 +7,10 @@ import { MobileBotFaceIcon } from '../../components/icons/MobileBotFaceIcon'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { CountBadge } from '../../components/feedback/CountBadge'
 import { MobileNoMatchState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { ListMoves } from '../../components/motion/ListMoves'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE } from '../../components/nav-bar/NavBarButton'
+import { useSecondTabTap } from '../../components/nav-bar/second-tab-tap'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useBackClaim } from '../../navigation/use-back-claim'
@@ -16,6 +18,7 @@ import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileHomeBotsBottomBar } from '../tabs/MobileHomeBotsBottomBar'
+import { useHeldListOrder, useOrderHold } from '../tabs/use-list-order-hold'
 import type { HomeBotFolder } from './home-bot-folders'
 import type { HomeBotPlaces } from './home-bot-pins'
 import type { HomeBotRow } from './home-bot-rows'
@@ -29,6 +32,8 @@ import {
   needsYouReturnFocusTarget
 } from './needs-you-preview'
 import type { HomeBotPinHandlers } from './use-home-bot-pins'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
 
 type NeedsYouTab = {
   active: boolean
@@ -149,6 +154,7 @@ export function useNeedsYouFullList(tab: NeedsYouTab, opts: NeedsYouOpts) {
         }
       : null
   )
+  useSecondTabTap(isOpen ? closeFullList : null)
   const page = isOpen ? <NeedsYouFullPage tab={tab} opts={opts} onClose={closeFullList} /> : null
   const wrap = (main: ReactNode) => (
     <OptionPager
@@ -197,6 +203,7 @@ function NeedsYouFullPage({
   const [query, setQuery] = useState('')
   const backRef = useRef<HostInstance>(null)
   const swipeRef = useRef(false)
+  const list = useRef<FlatList<HomeBotRow>>(null)
   const { active, bottomInset, onOpenBot } = tab
   const { listedRows, folders, asks, askCount, askingBotIds, pins, barHeight, onBarHeight } = opts
   const { places, onPin } = pins
@@ -215,6 +222,8 @@ function NeedsYouFullPage({
     () => filterNeedsYouRows(asking, asks, query, folders),
     [asking, asks, query, folders]
   )
+  const orderHold = useOrderHold(screenActive && filtered.length > 0)
+  const rows = useHeldListOrder(filtered, rowKey, orderHold.holding)
   const duplicateNames = useMemo(() => sameNameKeys(listedRows), [listedRows])
   const unpinnedAskCount = askCount - pinnedAsks
   const fullSearchable = active && asking.length > 0
@@ -224,7 +233,7 @@ function NeedsYouFullPage({
     }
   }, [fullSearchable, onBarHeight])
   const listStyle = [
-    { paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
+    { flexGrow: 1, paddingBottom: fullSearchable ? barHeight + spacing.sm : bottomInset },
     isWideLayout && {
       maxWidth: contentMaxWidth,
       width: '100%' as const,
@@ -314,25 +323,28 @@ function NeedsYouFullPage({
             action={{ label: t('bots.shared.backToBots', 'Back to bots'), onPress: onClose }}
             bottomInset={bottomInset}
           />
-        ) : filtered.length === 0 && query.trim() !== '' ? (
-          <MobileNoMatchState
-            onClear={clearQuery}
-            bottomInset={fullSearchable ? barHeight : bottomInset}
-          />
         ) : (
-          <FlatList<HomeBotRow>
-            data={filtered}
-            keyExtractor={rowKey}
-            renderItem={renderRow}
-            contentContainerStyle={listStyle}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode="on-drag"
-            initialNumToRender={12}
-            maxToRenderPerBatch={10}
-            windowSize={5}
-            removeClippedSubviews={false}
-          />
+          <>
+            <FlatList<HomeBotRow>
+              ref={list}
+              {...orderHold.scrollProps}
+              data={rows}
+              keyExtractor={rowKey}
+              renderItem={renderRow}
+              contentContainerStyle={listStyle}
+              keyboardShouldPersistTaps="handled"
+              {...dragDismissesKeyboard()}
+              // Inside the list, so it stays mounted and comes back to its place.
+              ListEmptyComponent={<MobileNoMatchState onClear={clearQuery} />}
+              initialNumToRender={12}
+              maxToRenderPerBatch={10}
+              windowSize={5}
+              removeClippedSubviews={false}
+            />
+            <ListMoves data={query.trim() === '' ? rows : undefined} />
+          </>
         )}
+        <SearchScroll query={query} list={list} />
         {fullSearchable ? (
           <MobileHomeBotsBottomBar
             query={query}

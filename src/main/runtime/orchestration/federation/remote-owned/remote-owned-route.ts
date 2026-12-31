@@ -5,10 +5,13 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
-import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
-import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
-import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { isOrchestrationMutation } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import {
+  assertListedRunExists,
+  emptyWorkerListPage
+} from '../../../rpc/methods/orchestration/worker/worker-list-method'
+import { ORCHESTRATION_FLEET_PAGE_MAX } from '#shared/orchestration/fleet/orchestration-fleet-projection'
+import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { isOrchestrationMutation } from '#shared/orchestration/orchestration-rpc-contract'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import {
@@ -171,6 +174,7 @@ async function routeServerCall(
     }
     const link = latest?.state === 'open' ? latest : undefined
     if (runId && !link) {
+      assertListedRunExists(db, runId)
       return {
         handled: true,
         result: emptyWorkerListPage(numberField(values, 'limit') ?? ORCHESTRATION_FLEET_PAGE_MAX)

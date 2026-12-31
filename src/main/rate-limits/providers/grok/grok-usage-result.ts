@@ -83,6 +83,13 @@ export function parseGrokResetDescription(isoString: string | null | undefined):
     : formatUsageLimitResetClock(resetsAt, Date.now(), undefined, { short: true })
 }
 
+/** Undefined when the login is unnamed, so two unnamed logins never count as the same one. */
+export function grokLoginIdentity(
+  session: Pick<GrokAuthSession, 'email' | 'userId'>
+): string | undefined {
+  return session.userId?.trim() || session.email?.trim() || undefined
+}
+
 export function billingUsageResult(
   windows: { weekly?: RateLimitWindow | null; monthly?: RateLimitWindow | null },
   subscriptionTier: string | undefined,
@@ -101,7 +108,8 @@ export function billingUsageResult(
     status: 'ok',
     usageMetadata: {
       source: 'oauth',
-      authProvenance: provenance
+      authProvenance: provenance,
+      loginIdentity: grokLoginIdentity(session)
     }
   }
 }
@@ -188,6 +196,6 @@ export function parseGrokCliUsageStdout(
     updatedAt: Date.now(),
     error: null,
     status: 'ok',
-    usageMetadata: { source: 'cli', authProvenance }
+    usageMetadata: { source: 'cli', authProvenance, loginIdentity: grokLoginIdentity(session) }
   }
 }

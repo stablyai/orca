@@ -189,4 +189,53 @@ describe('glab host trust', () => {
     answers[1]()
     expect(await authorized).toBeNull()
   })
+
+  it('isolates in-flight default-host lookups across contexts and clears them on settlement', async () => {
+    let nativeHost = 'native-first.example'
+    glabMock.mockImplementation(
+      async (
+        args: string[],
+        options?: { wslDistro?: string; allowDefaultWslFallback?: boolean }
+      ) => {
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const command = args.join(' ')
+        if (command === 'auth status') {
+          return { stdout: 'gitlab.corp\n', stderr: '' }
+        }
+        if (command === 'config get host') {
+          if (options?.wslDistro === 'Ubuntu') {
+            return { stdout: 'wsl.example\n', stderr: '' }
+          }
+          if (options?.allowDefaultWslFallback === undefined) {
+            return { stdout: 'ssh.example\n', stderr: '' }
+          }
+          return { stdout: `${nativeHost}\n`, stderr: '' }
+        }
+        return { stdout: 'corp-token\n', stderr: '' }
+      }
+    )
+
+    const [nativeFirst, nativeSecond, wslHit, wslMiss, sshHit] = await Promise.all([
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('native-first.example'),
+      resolveAuthorizedGlabHost('wsl.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('native-first.example', null, { wslDistro: 'Ubuntu' }),
+      resolveAuthorizedGlabHost('ssh.example', 'ssh-1')
+    ])
+    expect([nativeFirst, nativeSecond, wslHit, wslMiss, sshHit]).toEqual([
+      'native-first.example',
+      'native-first.example',
+      'wsl.example',
+      null,
+      'ssh.example'
+    ])
+    const configHostCalls = () =>
+      glabMock.mock.calls.filter(([args]) => args.join(' ') === 'config get host').length
+    expect(configHostCalls()).toBe(3)
+
+    // Once settled, a subsequent lookup reads the updated default host fresh.
+    nativeHost = 'native-updated.example'
+    expect(await resolveAuthorizedGlabHost('native-updated.example')).toBe('native-updated.example')
+    expect(configHostCalls()).toBe(4)
+  })
 })

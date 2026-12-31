@@ -92,7 +92,7 @@ async function withDisposableZcodeBackend<T>(
           return
         }
         if (method === 'session/readReplyLanguage') {
-          connection.respond(id, { language: 'en' })
+          connection.respond(id, { language: null })
           return
         }
         if (method === 'interaction/requestProviderRuntimeHeaders') {

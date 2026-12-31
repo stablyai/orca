@@ -38,6 +38,7 @@ export const automationStylesSheet = themedStyleSheet((colors) => ({
   },
   multiline: { minHeight: 120, textAlignVertical: 'top' },
   placeField: { marginTop: spacing.sm },
+  reply: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md },
   // Output reads as one group's text, set in the code face.
   output: {
     color: colors.textPrimary,

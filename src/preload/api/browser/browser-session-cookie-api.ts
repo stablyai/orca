@@ -1,15 +1,15 @@
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
-} from '../../../shared/browser/cookies/browser-cookie-refresh'
+} from '#shared/browser/cookies/browser-cookie-refresh'
 import type {
   GoogleCookieClearLocalTarget,
   GoogleCookieClearResult
-} from '../../../shared/browser/cookies/browser-google-cookie-clear'
+} from '#shared/browser/cookies/browser-google-cookie-clear'
 import type {
   BrowserClientHostCookieImportArgs,
   BrowserCookieImportResult
-} from '../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserSessionCookieApi = {
   sessionGetDefaultProfile: () => Promise<string | null>

@@ -3,14 +3,14 @@ import { dirname, join } from 'node:path'
 import { wslDistroForCommand, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { gitEnvWithoutYesNoPrompt } from '../../command-runner/git-environment/git-no-prompt-env'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   assertWorktreeUnlockedForRemoval,
   differentCheckoutAtPathError,
   isSubmoduleWorktreeRemovalRefusal,
   unconfirmedCheckoutAtPathError
-} from '../../../../shared/worktree/removal/removal'
-import { readGitCommandFailureText } from '../../../../shared/git/commands/git-command-failure-text'
+} from '#shared/worktree/removal/removal'
+import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
 import { enrichGitRemovalBusyError } from '../../../filesystem/host-tree-removal-failure'
 import {
   inspectFinderCleanupRoot,
@@ -61,7 +61,7 @@ import {
   readCheckoutMarkerState,
   readCheckoutRootState
 } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   needsWindowsWorktreeRegistrationRemoval,
   removeMissingWorktreeRegistration

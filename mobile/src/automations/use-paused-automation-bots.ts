@@ -1,12 +1,13 @@
 import { useEffect, useMemo } from 'react'
 import { AppState } from 'react-native'
-import { automationPausedBot } from '../../../src/shared/automations/automation-paused-bot'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import { automationPausedBot } from '#shared/automations/automation-paused-bot'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { startHostBotRefresh } from '../bots/core/host-bot-refresh'
 import { useListedHostBots } from '../bots/core/host-bot-store'
 import type { PhoneBot } from '../bots/core/host-bots-operations'
 import { botListSource, hostBotsKey, readHostBots } from '../bots/core/host-bots-read'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { POLL_OPTIONS } from './automation-read-tap'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
 /** Names the paused bot stopping each automation, by what this connection's host answered. */
@@ -33,7 +34,8 @@ export function useRowsWithPausedBots(
       // Its own signal keeps a read from joining one sent before the change; an older one never lands.
       refresh: () => {
         const id = ++latest
-        const read = readHostBots(client, key, { signal: closed.signal }, () => id === latest)
+        const options = { ...(executionHost && POLL_OPTIONS), signal: closed.signal }
+        const read = readHostBots(client, key, options, () => id === latest)
         return read.then(({ kind }) => void (answered ||= kind !== 'unreadable'))
       },
       listed: () => answered,

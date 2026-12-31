@@ -23,7 +23,7 @@ export const GIT_HISTORY_LANE_COLORS: readonly GitHistoryGraphColorId[] = [
 export const GIT_HISTORY_DEFAULT_LIMIT = 50
 export const GIT_HISTORY_MAX_LIMIT = 200
 
-export type GitHistoryRefCategory = 'branches' | 'remote branches' | 'tags' | 'commits'
+type GitHistoryRefCategory = 'branches' | 'remote branches' | 'tags' | 'commits'
 
 export type GitHistoryItemRef = {
   id: string
@@ -35,7 +35,7 @@ export type GitHistoryItemRef = {
   color?: GitHistoryGraphColorId
 }
 
-export type GitHistoryItemStatistics = {
+type GitHistoryItemStatistics = {
   files: number
   insertions: number
   deletions: number
@@ -82,7 +82,7 @@ export type GitHistoryBranchRange = {
 }
 
 /** A branchListOnly page's range: the base it cut at, without the counts it skipped. */
-export type GitHistoryBranchBase = Pick<GitHistoryBranchRange, 'baseRef'>
+type GitHistoryBranchBase = Pick<GitHistoryBranchRange, 'baseRef'>
 
 export type GitHistoryResult = {
   refs?: GitHistoryRefs
@@ -108,5 +108,7 @@ export type GitHistoryResult = {
 export type GitHistoryExecutor = (
   args: string[],
   cwd: string,
-  stdin?: string
+  stdin?: string,
+  /** A read that must stay offline and may be cancelled. */
+  optionalRead?: { signal: AbortSignal }
 ) => Promise<{ stdout: string; stderr?: string }>

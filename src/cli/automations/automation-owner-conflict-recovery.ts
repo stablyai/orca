@@ -5,7 +5,7 @@ import {
   isAutomationOwnerConflictCode
 } from '#shared/automations/ownership/automation-owner-conflict'
 
-export type AutomationOwnerConflictRecovery = { nextSteps: readonly string[] }
+type AutomationOwnerConflictRecovery = { nextSteps: readonly string[] }
 
 const RECOVERY: Record<string, readonly string[]> = {
   [AUTOMATION_OWNER_CONFLICT_CODES.ownerChanged]: [

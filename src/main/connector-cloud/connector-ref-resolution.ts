@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { ConnectorTransport } from './connector-machine'
 import { postConnectorAction } from './connector-actions'
-import { isConnectorWorkspaceRef, isRefOf } from '../../shared/connector-place-names'
+import { isConnectorWorkspaceRef, isRefOf } from '#shared/connector-place-names'
 
 /** place: a channel, repo or Linear team; subject: a thread, issue or pull request; project: a
  *  Linear project. */
@@ -20,6 +20,8 @@ export type ConnectorRefResolver = (
 
 /** The cloud answered and the bot reaches nothing by that name: saved anyway, it would never match. */
 export class ConnectorRefNotFoundError extends Error {}
+/** It answered with places of a like name only. */
+export class ConnectorRefInexactError extends Error {}
 
 // The owner/name a GitHub repo, issue or pull request's name or link starts with.
 const GITHUB_REPO =
@@ -98,7 +100,8 @@ export function connectorRefResolver(
       throw notFound(source, input)
     }
     const listed = found.map((match) => `${match.ref}  ${match.label}`)
-    throw new Error(
+    const Refusal = exact.length === 0 ? ConnectorRefInexactError : Error
+    throw new Refusal(
       [`"${input}" names no one place exactly; pass one of these refs:`, ...listed].join('\n')
     )
   }

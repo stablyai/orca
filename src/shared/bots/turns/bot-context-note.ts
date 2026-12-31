@@ -5,7 +5,7 @@ import type {
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
 
-export const BOT_CONTEXT_NOTE_PRESENTATION = 'bot-context'
+const BOT_CONTEXT_NOTE_PRESENTATION = 'bot-context'
 
 export type BotContextChange = 'soul' | 'memory'
 
@@ -16,7 +16,7 @@ export const BOT_CONTEXT_NOTE_COPY = {
   memory: 'Memory edited outside this chat'
 } as const
 
-export function botContextNoteText(note: BotContextNote): string {
+function botContextNoteText(note: BotContextNote): string {
   return note.changed.map((change) => BOT_CONTEXT_NOTE_COPY[change]).join(' · ')
 }
 
@@ -36,7 +36,7 @@ export function botContextNoteOf(body: AgentJournalItemBody): BotContextNote | n
   return 'botContext' in body ? readBotContextNote(body.botContext) : null
 }
 
-export function readBotContextNote(value: unknown): BotContextNote | null {
+function readBotContextNote(value: unknown): BotContextNote | null {
   if (typeof value !== 'object' || value === null) {
     return null
   }

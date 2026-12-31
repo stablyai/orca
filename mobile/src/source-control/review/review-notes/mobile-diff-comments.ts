@@ -6,7 +6,7 @@ import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/fil
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
 import { isRecord } from '../../../../../src/shared/validation/record'
 
-export type CreateMobileDiffCommentInput = {
+type CreateMobileDiffCommentInput = {
   worktreeId: string
   filePath: string
   oldPath?: string
@@ -70,7 +70,7 @@ function hostAcceptedNote(comment: DiffComment): DiffComment[] {
   return DiffCommentSchema.safeParse(comment).success ? [comment] : []
 }
 
-export function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
+function createMobileDiffComment(input: CreateMobileDiffCommentInput): DiffComment | null {
   const body = input.body.trim()
   if (!body) {
     return null

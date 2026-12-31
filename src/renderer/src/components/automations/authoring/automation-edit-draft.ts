@@ -1,13 +1,13 @@
-import { automationCanonicalLaunchSetup } from '../../../../../shared/automations/launch/automation-canonical-launch-setup'
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import { hasAutomationSchedule } from '../../../../../shared/automation-event-triggers'
+import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
+import type { Automation } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
 import { translate } from '@/i18n/i18n'
-import { getAutomationRunRepoId } from '../../../../../shared/automations/history/automation-run-identity'
+import { getAutomationRunRepoId } from '#shared/automations/history/automation-run-identity'
 import {
   isRunnableAutomationSchedule,
   isValidAutomationSchedule,
   tryParseAutomationRrule
-} from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
+} from '#shared/automations/scheduling/automation-schedule-parsing'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { AUTOMATION_DEFAULT_TIME, formatTimeInput } from './automation-draft-model'
 import { getAutomationSetupDecisionDraftValue } from './automation-setup-decision'

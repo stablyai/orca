@@ -1,8 +1,8 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
-import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
-import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
-import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { isCanonicalIpv4Loopback } from '#shared/network/loopback-address'
+import { isPrivateIpv6Address } from '#shared/network/private-ipv6-address'
+import { ESCAPE_SEQUENCE_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type {
   AdvertisedUrl,
   AdvertisedUrlChangeEvent,
@@ -19,6 +19,7 @@ const URL_CANDIDATE_LIMIT = 2048
 
 // Add cursor-move guards to runtime-style ANSI stripping so skipped cells cannot fuse URL fragments.
 const OSC_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+const UNTERMINATED_OSC_PATTERN = /\x1b\][^\x07\x1b]*$/
 // Cursor moves skip existing cells; insert a URL-invalid guard rather than splice fragments.
 const CURSOR_MOVE_PATTERN = /\x1b\[[0-?]*[ -/]*[CDGHf]/g
 const CURSOR_MOVE_URL_GUARD = '['
@@ -68,13 +69,28 @@ export class PtyBuffer {
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
+    let prefix = ''
+    // Finish the pending line before a large burst evicts its URL prefix.
+    if (this.raw && this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
+      const end = chunk.slice(0, PER_PTY_BUFFER_LIMIT).search(/[\r\n]/)
+      const line = this.raw + chunk.slice(0, end + 1)
+      // A line break inside an open terminal title does not finish the line.
+      if (end !== -1 && !UNTERMINATED_OSC_PATTERN.test(line)) {
+        prefix = line
+        this.raw = ''
+        chunk = chunk.slice(end + 1)
+      }
+    }
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
       const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
       if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
         this.raw = ''
-        return mayContainHttpUrl(suffix) ? stripTerminalControls(ownRetainedString(suffix)) : ''
+        const finalized = prefix + suffix
+        return mayContainHttpUrl(finalized)
+          ? stripTerminalControls(ownRetainedString(finalized))
+          : ''
       }
       this.raw = ownRetainedString(suffix)
     } else if (this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
@@ -82,15 +98,12 @@ export class PtyBuffer {
     } else {
       this.raw += chunk
     }
-    if (!chunkHasLineBreak) {
+    if (!chunkHasLineBreak && !prefix) {
       return ''
     }
-    const lastNewline = lastLineBreak(this.raw)
-    if (lastNewline === -1) {
-      return ''
-    }
-    const finalized = this.raw.slice(0, lastNewline + 1)
-    this.raw = this.raw.slice(lastNewline + 1)
+    const end = chunkHasLineBreak ? lastLineBreak(this.raw) + 1 : 0
+    const finalized = prefix + this.raw.slice(0, end)
+    this.raw = this.raw.slice(end)
     return mayContainHttpUrl(finalized) ? stripTerminalControls(finalized) : ''
   }
 }

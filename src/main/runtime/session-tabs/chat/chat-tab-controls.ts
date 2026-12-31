@@ -11,6 +11,7 @@ import { StructuredSessionStartup } from './structured-session-startup'
 import { VisibleChatTabs, type VisibleChatTabsHost } from './visible-chat-tabs'
 import { WindowlessChatTabs } from './windowless-chat-tabs'
 import { WorkspaceChatRecords } from './workspace-chat-records'
+import { workspaceTakesTabs } from '../../workspace-layout/tab-workspace-moves'
 
 /** Where the host's own list shows a workspace's chats, which may be under another name for its folder. */
 export type ChatTabDestinations = {
@@ -18,7 +19,7 @@ export type ChatTabDestinations = {
   resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 }
 
-export type ChatTabControls = {
+type ChatTabControls = {
   localChatTabs: LocalChatTabs
   personChatTabs: PersonChatTabs
   structuredSessionStartup: StructuredSessionStartup
@@ -75,9 +76,12 @@ export function createChatTabControls(
     workspaceChatRecords,
     visibleTabs: visibleChatTabs,
     localChatTabs,
+    locations: chatHost.structuredSessionLocations,
     getPublication: () => tabs.sessionTabsPublication,
     getStore: () => host.store,
     hydrateSavedTabs: () => hydrateSavedTabs(deps),
+    takesTabs: (workspaceId) => workspaceTakesTabs(deps, workspaceId),
+    applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
     changeSavedTabs: (...changes) => windowlessTabs.changeMany(...changes),
     restorePersonTabs: () => personChatTabs.restore()
   })
