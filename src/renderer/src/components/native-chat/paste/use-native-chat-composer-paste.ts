@@ -7,11 +7,13 @@ import { setNativeChatPasteFailure } from '../composer/controls/native-chat-comp
 import { NATIVE_CHAT_CONTEXT_PASTE_MAX_BYTES } from './native-chat-context-paste-limit'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
 import {
   clipboardEventCopiedFilePaths,
-  clipboardEventPastedText,
+  clipboardEventPasteContent,
   clipboardPasteHasImage,
   readClipboardPasteText,
+  selectClipboardImagePaste,
   type ClipboardEventLike
 } from './native-chat-clipboard-payload'
 import { clipboardEventImageFile } from '#shared/native-chat/input/composer/native-chat-clipboard-event'
@@ -108,9 +110,10 @@ export function useNativeChatComposerPaste({
       // Copied files attach themselves, never a picture or label pasted beside them.
       const copiedFilePaths = clipboardEventCopiedFilePaths(event)
       const copiesFiles = copiedFilePaths.length > 0
-      const imageFile = copiesFiles ? null : clipboardEventImageFile(event)
-      const text = copiesFiles ? '' : clipboardEventPastedText(event, imageFile !== null)
-      if (!copiesFiles && !imageFile && !text) {
+      const { images, text } = copiesFiles
+        ? { images: null, text: '' }
+        : clipboardEventPasteContent(event, isWebClientLocation())
+      if (!copiesFiles && !images && !text) {
         return
       }
       event.preventDefault()
@@ -173,24 +176,28 @@ export function useNativeChatComposerPaste({
           setNativeChatPasteFailure(setNotice, error)
         }
       }
-      if (!imageFile) {
+      if (!images) {
         return
       }
       const owner = resolveAttachmentOwner()
+      const paste = selectClipboardImagePaste(owner, images)
+      if (paste.kind === 'notice') {
+        setNotice(paste.notice)
+        return
+      }
+      if (paste.kind === 'files') {
+        attachCopiedFiles(holdBrowserAttachmentFiles(paste.files), { focus: false })
+        return
+      }
       // Rich-text copies often carry an image rendition; a refusal notice beside pasted text reads as a
       // failed paste. A chat that is not ready yet says so, since that image may be the one meant.
       if (
         text &&
-        owner.kind !== 'not-ready' &&
         (!ownerAcceptsClipboardImage(owner) || runtimeHostKnownToLackAttachments(owner))
       ) {
         return
       }
-      if (owner.kind === 'not-ready') {
-        setNotice(owner.notice ?? nativeChatWorktreeNotReadyNotice())
-        return
-      }
-      const caretAtPaste = caret
+      let restoreCaret = !text
       const stagedRemote =
         acceptsImages &&
         owner.kind === 'runtime-session' &&
@@ -198,21 +205,40 @@ export function useNativeChatComposerPaste({
         nativeChatDraftScopeSupportsStagedRemoteUploads(currentDraftScope(attachmentScopeKey))
       // Wait for server acceptance before minting a preview; the operation is visible from the start.
       const awaitServer = Boolean(text) && owner.kind === 'runtime-session' && !stagedRemote
-      const { id: pendingId, reveal } = startImageChip(owner, imageFile, {
-        deferPreview: awaitServer,
-        canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
-      })
-      void saveClipboardImage(
-        owner,
-        pendingId,
-        Boolean(text),
-        awaitServer ? reveal : undefined,
-        imageFile
-      ).then((settled) => {
-        if (settled && !text && canPaste()) {
-          setCaret(caretAtPaste)
-        }
-      })
+      const finishImage = (imageFile: File, pendingId: string, reveal: (() => void) | undefined) =>
+        saveClipboardImage(
+          owner,
+          pendingId,
+          Boolean(text),
+          awaitServer ? reveal : undefined,
+          imageFile
+        ).then((settled) => {
+          if (settled && restoreCaret && canPaste()) {
+            restoreCaret = false
+            setCaret(caret)
+          }
+        })
+      if (Array.isArray(paste.images)) {
+        const pending = paste.images.map((imageFile) => ({
+          imageFile,
+          chip: startImageChip(owner, imageFile, {
+            deferPreview: awaitServer,
+            canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
+          })
+        }))
+        // Serialize remote clipboard uploads so multi-image pastes stay below the host concurrency cap.
+        void (async () => {
+          for (const { imageFile, chip } of pending) {
+            await finishImage(imageFile, chip.id, chip.reveal)
+          }
+        })()
+      } else {
+        const { id: pendingId, reveal } = startImageChip(owner, paste.images, {
+          deferPreview: awaitServer,
+          canShow: () => ownerAcceptsClipboardImage(owner) && canPaste()
+        })
+        void finishImage(paste.images, pendingId, reveal)
+      }
     },
     [
       acceptsImages,
