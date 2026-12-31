@@ -165,19 +165,23 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   )
 
   const cardAction = useCallback(
-    (messageId: string, isCurrent: () => boolean) => ({
-      sessionId,
-      messageId,
-      cards: latestRef.current.allCards,
-      queuedMessages: latestRef.current.queuedMessages,
-      sending: latestRef.current.sending,
-      sendFingerprintCapable,
-      deleteFingerprintCapable,
-      composerScopeKey,
-      target,
-      isCurrent,
-      mutate: admit()?.mutate ?? null
-    }),
+    (messageId: string, isCurrent: () => boolean) => {
+      const action = admit()
+      return {
+        sessionId,
+        messageId,
+        queuedMessages: latestRef.current.queuedMessages,
+        sending: latestRef.current.sending,
+        cards: latestRef.current.allCards,
+        sendFingerprintCapable,
+        deleteFingerprintCapable,
+        composerScopeKey,
+        target,
+        isCurrent,
+        mutate: action?.mutate ?? null,
+        write: action?.write
+      }
+    },
     [admit, composerScopeKey, deleteFingerprintCapable, sendFingerprintCapable, sessionId, target]
   )
   const steer = useCallback(
