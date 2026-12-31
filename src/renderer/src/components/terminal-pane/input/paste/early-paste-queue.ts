@@ -338,7 +338,43 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
     shell.forget()
   }
 
-  const earlyPaste: EarlyPasteQueue = {
+  if (deps.fromLastMount?.length) {
+    held = deps.fromLastMount.map(({ data, paste }) => ({ data, paste }))
+    heldBeforeBind = true
+    shell.waiting = true
+    shell.armLimit()
+  }
+
+  return {
+    shell,
+    owner,
+    isOpen,
+    observed,
+    push,
+    holdTyped,
+    giveUp,
+    takeHeld,
+    dropHeld,
+    dropIfLost,
+    handOver,
+    reset,
+    async settleConnect<T>(connected: Promise<T>): Promise<T> {
+      dropIf(owner.isUnkept())
+      connecting = connected.catch(() => {})
+      return connected.finally(() => {
+        dropIf(owner.isUnkept())
+        dropIfLost()
+      })
+    }
+  }
+}
+
+function createEarlyPaste(
+  inner: PtyTransport,
+  deps: EarlyPasteDeps,
+  { shell, owner, isOpen, push, dropIfLost, reset }: ReturnType<typeof createInputQueue>
+): EarlyPasteQueue {
+  return {
     hold(text, { opens, forceMarkers }) {
       dropIfLost()
       const needsShell = /[\r\n]/.test(text) && !forceMarkers
@@ -369,36 +405,6 @@ function createInputQueue(inner: PtyTransport, deps: EarlyPasteDeps) {
       }
     },
     shellExited: reset
-  }
-
-  if (deps.fromLastMount?.length) {
-    held = deps.fromLastMount.map(({ data, paste }) => ({ data, paste }))
-    heldBeforeBind = true
-    shell.waiting = true
-    shell.armLimit()
-  }
-
-  return {
-    earlyPaste,
-    shell,
-    owner,
-    isOpen,
-    observed,
-    holdTyped,
-    giveUp,
-    takeHeld,
-    dropHeld,
-    dropIfLost,
-    handOver,
-    reset,
-    async settleConnect<T>(connected: Promise<T>): Promise<T> {
-      dropIf(owner.isUnkept())
-      connecting = connected.catch(() => {})
-      return connected.finally(() => {
-        dropIf(owner.isUnkept())
-        dropIfLost()
-      })
-    }
   }
 }
 
@@ -446,7 +452,7 @@ export function withEarlyPasteQueue(inner: PtyTransport, deps: EarlyPasteDeps): 
   const sendAccepted = createAcceptedSender(inner, queue)
   return {
     ...inner,
-    earlyPaste: queue.earlyPaste,
+    earlyPaste: createEarlyPaste(inner, deps, queue),
     async connect(options) {
       shell.forget()
       owner.ask(options.sessionId)
