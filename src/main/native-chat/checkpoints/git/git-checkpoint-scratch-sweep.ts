@@ -50,7 +50,7 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
       }
     })
   )
-  // One at a time: there can be hundreds, and a capture may be running.
+  // One subfolder at a time: a recursive rm queues every file at once and starves other file work.
   for (const entry of objectEntries) {
     if (!entry.startsWith(PRIVATE_OBJDIR_PREFIX)) {
       continue
@@ -62,6 +62,9 @@ export async function sweepStaleCheckpointScratch(gitCommonDir: string): Promise
       now - info.mtimeMs >= STALE_CHECKPOINT_SCRATCH_AGE_MS &&
       !privateObjdirsInUse.has(entry)
     ) {
+      for (const child of await readdir(entryPath).catch((): string[] => [])) {
+        await rm(path.join(entryPath, child), { recursive: true, force: true }).catch(() => {})
+      }
       await rm(entryPath, { recursive: true, force: true }).catch(() => {})
     }
   }
