@@ -136,8 +136,6 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   // A goal's later rounds run after session/prompt resolved.
   reactiveWakeups: true,
   sendsWholeMessages: true,
-  // A call gets its result before its turn ends, so an open one is no background task.
-  canOutliveTurn: () => false,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
