@@ -72,7 +72,7 @@ async function parseAntigravityUsageFile(
 
   await visitJsonlLinesFromOffset(input.info.path, 0, (line) => {
     const parsed = parseAntigravityUsageLine(line, input.conversationId, input.sessionCwd)
-    if (!parsed) {
+    if (!parsed || ownedEventKeys.has(parsed.eventKey)) {
       return
     }
     if (!input.claimEventKey(parsed.eventKey)) {
@@ -128,9 +128,6 @@ export async function scanAntigravityUsageFiles(
   }
 
   const currentPaths = new Set(logs.map((log) => log.path))
-  const lostOwnerPath = previousProcessedFiles.some(
-    (file) => !currentPaths.has(file.path) && file.ownedEventKeys.length > 0
-  )
   const eventOwnerByKey = new Map<string, string>()
   const claimFor =
     (path: string) =>
@@ -145,10 +142,8 @@ export async function scanAntigravityUsageFiles(
 
   const isStatUnchanged = (log: AntigravityTranscriptInfo, sessionCwd: string | null): boolean => {
     const previous = previousByPath.get(log.path)
-    const mustReclaimDeferred = lostOwnerPath && previous?.hasDeferredClaims !== false
     return (
       previous !== undefined &&
-      !mustReclaimDeferred &&
       previous.mtimeMs === log.mtimeMs &&
       previous.size === log.size &&
       previous.sessionCwd === sessionCwd
@@ -156,6 +151,7 @@ export async function scanAntigravityUsageFiles(
   }
 
   const processedByPath = new Map<string, AntigravityUsagePersistedFile>()
+  const unchangedWithDeferred: { log: AntigravityTranscriptInfo; sessionCwd: string | null }[] = []
   const toParse: { log: AntigravityTranscriptInfo; sessionCwd: string | null }[] = []
 
   for (const log of logs) {
@@ -168,13 +164,17 @@ export async function scanAntigravityUsageFiles(
           eventOwnerByKey.set(eventKey, log.path)
         }
       }
+      if (previous.hasDeferredClaims) {
+        unchangedWithDeferred.push({ log, sessionCwd })
+      }
     } else {
       toParse.push({ log, sessionCwd })
     }
   }
 
+  const changedPaths = new Set(toParse.map(({ log }) => log.path))
   let parsedCount = 0
-  for (const { log, sessionCwd } of toParse) {
+  const parseAndRecord = async (log: AntigravityTranscriptInfo, sessionCwd: string | null) => {
     try {
       processedByPath.set(
         log.path,
@@ -193,6 +193,22 @@ export async function scanAntigravityUsageFiles(
     parsedCount++
     if (parsedCount % YIELD_EVERY_FILES === 0) {
       await yieldToEventLoop()
+    }
+  }
+
+  for (const { log, sessionCwd } of toParse) {
+    await parseAndRecord(log, sessionCwd)
+  }
+
+  // Reclaim deferred events if a deleted or truncated/rewritten owner released any keys.
+  const hasReleasedKeys = previousProcessedFiles.some(
+    (file) =>
+      (!currentPaths.has(file.path) || changedPaths.has(file.path)) &&
+      file.ownedEventKeys.some((key) => !eventOwnerByKey.has(key))
+  )
+  if (hasReleasedKeys) {
+    for (const { log, sessionCwd } of unchangedWithDeferred) {
+      await parseAndRecord(log, sessionCwd)
     }
   }
 
