@@ -17,10 +17,11 @@ export function getMarkdownPreviewBlockRange(
   if (typeof startLine !== 'number' || typeof endLine !== 'number' || startLine < 1) {
     return null
   }
+  const canNestAnnotations = node?.tagName === 'blockquote' || node?.tagName === 'li'
   return {
     startLine,
     endLine: Math.max(startLine, endLine),
-    quoteChildren: node?.tagName === 'blockquote' ? node.children : undefined
+    nestedNodes: canNestAnnotations ? node.children : undefined
   }
 }
 
@@ -118,7 +119,7 @@ export function hasMarkdownPreviewNestedBlock(
   return Boolean(node?.children?.some((child) => child.tagName && blockTags.has(child.tagName)))
 }
 
-// A quote keeps its own controls, but only the innermost annotated block shows the card.
+// A quote or list item keeps its own controls, but only the innermost annotated block shows the card.
 export function hasNestedAnnotationAtLine(
   children: MarkdownPreviewPositionNode[],
   line: number

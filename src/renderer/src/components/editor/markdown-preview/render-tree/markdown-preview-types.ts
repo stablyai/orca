@@ -49,7 +49,7 @@ export type MarkdownPreviewSourceOpenFile = {
 }
 
 export type MarkdownPreviewBlockRange = {
-  quoteChildren?: MarkdownPreviewPositionNode[]
   startLine: number
   endLine: number
+  nestedNodes?: MarkdownPreviewPositionNode[]
 }

@@ -252,7 +252,7 @@ export function useMarkdownPreviewReviewActions({
         return (
           range.startLine <= line &&
           line <= range.endLine &&
-          !(range.quoteChildren && hasNestedAnnotationAtLine(range.quoteChildren, line))
+          !(range.nestedNodes && hasNestedAnnotationAtLine(range.nestedNodes, line))
         )
       }),
     [markdownComments, movedLines]
@@ -270,6 +270,8 @@ export function useMarkdownPreviewReviewActions({
       if (!comment) {
         return
       }
+      // An enclosing quote would otherwise select its own note instead.
+      event.stopPropagation()
       scrollRenderedMarkdownReviewNoteIntoView(comment)
     },
     [activeReviewCommentId, getMarkdownCommentsForRange, scrollRenderedMarkdownReviewNoteIntoView]
