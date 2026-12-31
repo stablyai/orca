@@ -101,6 +101,7 @@ describe('bot folder names', () => {
     ['Café bot', 'cafe-bot'],
     ['João', 'joao'],
     ['Revisão de PRs', 'revisao-de-prs'],
+    ['Søren Łukasz Weiß', 'soren-lukasz-weiss'],
     ['日本語', 'bot'],
     ['con', 'con-bot'],
     ['LPT1', 'lpt1-bot']
