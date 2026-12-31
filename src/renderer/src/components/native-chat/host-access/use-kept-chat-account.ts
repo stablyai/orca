@@ -22,7 +22,10 @@ import {
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { KEPT_CLAUDE_CREATE } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
+import {
+  KEPT_CLAUDE_CREATE,
+  resumeAccountErrors
+} from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import type { StructuredAgentSessionQueuedMessagesController } from '../queue/use-structured-agent-session-queued-messages'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
 
@@ -89,6 +92,7 @@ export function useKeptPaneAccount({
 }): ReturnType<typeof useKeptPane> {
   return useKeptPane({
     ...pane,
+    retrySignedOut: asked === resumeAccountErrors.signed_out,
     asked: `${asked}:${useClaudeAccountsKey(target, true)}`,
     ask: useAsk(target),
     use: (press) =>
