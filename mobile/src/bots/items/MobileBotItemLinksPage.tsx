@@ -150,7 +150,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   list: {
     flexGrow: 0,
     flexShrink: 1,
-    borderRadius: radii.surface,
+    borderRadius: radii.group,
     overflow: 'hidden',
     backgroundColor: colors.sheetGroup,
     marginBottom: spacing.lg
@@ -165,7 +165,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   separator: {
     height: StyleSheet.hairlineWidth,
     backgroundColor: colors.separator,
-    marginLeft: LIST_LEADING_INSET
+    marginLeft: LIST_LEADING_INSET,
+    marginRight: spacing.lg
   },
   count: { ...type.footnote, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
   countActive: { color: colors.textPrimary }

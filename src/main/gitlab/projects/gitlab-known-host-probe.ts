@@ -23,7 +23,7 @@ export type LocalGitExecOptions = {
   admissionTier?: GitAdmissionTier
 }
 
-const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
+export const GLAB_KNOWN_HOSTS_TIMEOUT_MS = 10_000
 const UNAUTHENTICATED_HOSTS_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_CACHE_MAX_ENTRIES = 128
 export const KNOWN_HOSTS_FAILURE_INITIAL_BACKOFF_MS = 15_000
@@ -38,6 +38,9 @@ const knownHostsFailureBackoff = new Map<
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
 export const defaultHostProbes: CoalescedProbes<string | null> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
+export const allHostsProbes: CoalescedProbes<void> = new Map()
+/** When `auth status --all` may run again per execution context; a finished run is never repeated. */
+export const allHostsRetryAt = new Map<string, number>()
 // Read from the same auth status output as the host inventory.
 const hostWebLocationsByExecutionContext = new BoundedMap<
   string,
@@ -79,6 +82,8 @@ export function _resetKnownHostsCache(): void {
   knownHostsInFlightByExecutionContext.clear()
   defaultHostProbes.clear()
   storedLoginProbes.clear()
+  allHostsProbes.clear()
+  allHostsRetryAt.clear()
   knownHostsFailureBackoff.clear()
   hostWebLocationsByExecutionContext.clear()
   unauthenticatedHostExpiries.clear()
@@ -207,9 +212,23 @@ export function getGlabHostsForSshHost(
 export function rememberGlabHostWebLocations(
   authStatusOutput: string,
   connectionId?: string | null,
-  localGitOptions: LocalGitExecOptions = {}
+  localGitOptions: LocalGitExecOptions = {},
+  options: { keepSshHostMatches?: boolean } = {}
 ): void {
   const parsed = parseGlabHostWebLocations(authStatusOutput)
+  if (options.keepSshHostMatches) {
+    const stored = getGlabHostWebLocations(connectionId, localGitOptions)
+    for (const [host, { sshHost }] of parsed) {
+      // Every login mapped to an SSH host must answer, so an added one could break a working match.
+      if (
+        sshHost &&
+        !stored?.has(host) &&
+        getGlabHostsForSshHost(sshHost, connectionId, localGitOptions).length > 0
+      ) {
+        parsed.delete(host)
+      }
+    }
+  }
   if (parsed.size === 0) {
     return
   }
@@ -347,7 +366,7 @@ async function probeGlabKnownHosts(
   }
 }
 
-function isCompletedGlabFailure(error: unknown): boolean {
+export function isCompletedGlabFailure(error: unknown): boolean {
   return (
     error instanceof Error &&
     'code' in error &&

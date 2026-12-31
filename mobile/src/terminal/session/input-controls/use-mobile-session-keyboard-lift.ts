@@ -25,17 +25,16 @@ export function useMobileSessionKeyboardLift(
 
 export type MobileSessionContentKeyboardLiftController = Pick<
   MobileSessionGroups,
-  'tabState' | 'terminalState' | 'panes' | 'presentation'
+  'tabState' | 'terminalState' | 'presentation'
 >
 
 // The content row also lifts the active terminal by what the keyboard hides, and the toast above the dock.
 // The phone dock's open keys hide the terminal's bottom the same way, so they count with the keyboard.
-export function useMobileSessionContentKeyboardLift({
-  tabState,
-  terminalState,
-  panes,
-  presentation
-}: Pick<MobileSessionGroups, 'tabState' | 'terminalState' | 'panes' | 'presentation'>) {
+export function useMobileSessionContentKeyboardLift(
+  { tabState, terminalState, presentation }: MobileSessionContentKeyboardLiftController,
+  /** Changes with the keyboard where the header makes room for it. */
+  terminalFrameHeight: number
+) {
   const { activeHandle } = tabState
   const { terminalKeyboardMetrics } = terminalState
   const keyboard = useMobileSessionKeyboardLift(
@@ -46,12 +45,7 @@ export function useMobileSessionContentKeyboardLift({
   const activeTerminalKeyboardLift = computeActiveTerminalKeyboardLift({
     keyboardLift,
     metrics: activeHandle ? terminalKeyboardMetrics.get(activeHandle) : undefined,
-    terminalFrameHeight:
-      (activeHandle
-        ? panes.getTerminalPaneViewport?.(activeHandle).terminalFrameRef.current?.height
-        : null) ??
-      panes.terminalFrameRef.current?.height ??
-      0
+    terminalFrameHeight
   })
   return { keyboard, keyboardLift, activeTerminalKeyboardLift }
 }

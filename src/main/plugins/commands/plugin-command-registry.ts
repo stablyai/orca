@@ -15,7 +15,7 @@ import {
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 
-export type PluginCommandKeybinding = {
+type PluginCommandKeybinding = {
   key: string
   when: 'global' | 'workspace'
 }

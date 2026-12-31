@@ -8,7 +8,7 @@ import {
 } from './config-toml-line-scan'
 
 // An account home's databases live with the shared history store; the line is Orca's, per home.
-export const CODEX_SHARED_SQLITE_HOME_MARKER = '# orca: Codex history shared across accounts'
+const CODEX_SHARED_SQLITE_HOME_MARKER = '# orca: Codex history shared across accounts'
 
 /** Remove Orca's line so it never reaches the user's own ~/.codex config. */
 export function stripCodexSharedSqliteHome(config: string): string {

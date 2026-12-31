@@ -38,3 +38,9 @@ export type DirtyMarkdownDraft = {
   title: string
   content: string
 }
+
+/** Notes with unsaved words that something would throw away; `proceed` does it once they are saved or given up. */
+export type UnsavedNotes = {
+  drafts: readonly DirtyMarkdownDraft[]
+  proceed: () => void
+}

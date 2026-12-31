@@ -170,6 +170,7 @@ function createWorkspaceChatRecords(
       findLocalWorktree: (worktreeId) =>
         catalog.worktreeCatalog.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID) ??
         catalog.worktreeCatalog.fromId(worktreeId),
+      folderOf: (workspaceId) => catalog.resolveRuntimeWorkspacePath(workspaceId).catch(() => null),
       targetOf: (worktree) => commands().runtimeFileTargets.forWorktree(worktree),
       migrateTabSelections: (worktreeIds) => tabs.migrateClientSessionTabSelections(worktreeIds)
     },
