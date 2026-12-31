@@ -1,11 +1,14 @@
 import { useMemo } from 'react'
 import {
+  AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
   agentSessionAttachmentAppends,
   base64DecodedByteLength
 } from '#shared/agent-session/agent-session-attachments'
+import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '#shared/clipboard/clipboard-image'
 import { readRasterImageDataUri } from '#shared/file-preview/image-data-uri'
 import { isKnownRasterImageMimeType } from '#shared/file-preview/raster-image-preview-limits'
 import { isSvgFilePath } from '#shared/file-preview/svg-document'
+import { encodeBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import type {
   BridgeImageOperation,
   BridgeImageRunParams
@@ -64,26 +67,46 @@ function isWebRaster(uri: string): boolean {
 // The shell stages one image at a time, so every action in this document waits for the one before it, even from a closed viewer.
 let previous: Promise<unknown> = Promise.resolve()
 
-// The page holds host and inline images as base64 data URIs and stages them; the shell downloads web images itself.
-function imageAction(verbs: NativeVerbs, uri: string): ImageAction | null {
-  const inline = isRasterDataUri(uri)
-  if (!inline && !isWebRaster(uri)) {
+// Stage the viewer's verified Blob a chunk at a time, without building a second full-size image.
+async function stageBlob(verbs: NativeVerbs, image: Blob): Promise<BridgeImageRunParams['source']> {
+  for (let offset = 0; offset < image.size; offset += AGENT_SESSION_ATTACHMENT_CHUNK_BYTES) {
+    const chunk = image.slice(offset, offset + AGENT_SESSION_ATTACHMENT_CHUNK_BYTES)
+    await verbs.stageImage(offset, encodeBase64Bytes(new Uint8Array(await chunk.arrayBuffer())))
+  }
+  return { kind: 'staged', mime: image.type, byteLength: image.size }
+}
+
+function imageAction(verbs: NativeVerbs, image: string | Blob): ImageAction | null {
+  const inline = typeof image === 'string' && isRasterDataUri(image)
+  if (
+    typeof image === 'string'
+      ? !inline && !isWebRaster(image)
+      : !isKnownRasterImageMimeType(image.type) ||
+        !image.size ||
+        image.size > CLIPBOARD_IMAGE_MAX_SOURCE_BYTES
+  ) {
     return null
   }
-  const act = async (operation: BridgeImageOperation) => {
-    const data = inline ? readRasterImageDataUri(uri) : null
-    if (inline && !data) {
+  const prepare = async (): Promise<BridgeImageRunParams['source']> => {
+    if (typeof image !== 'string') {
+      return stageBlob(verbs, image)
+    }
+    if (!inline) {
+      return { kind: 'url', url: image }
+    }
+    const data = readRasterImageDataUri(image)
+    if (!data) {
       throw new Error('the image has no bytes')
     }
+    return {
+      kind: 'staged',
+      mime: data.mimeType,
+      byteLength: await stageInChunks(verbs, data.base64)
+    }
+  }
+  const act = async (operation: BridgeImageOperation) => {
     try {
-      const source: BridgeImageRunParams['source'] = data
-        ? {
-            kind: 'staged',
-            mime: data.mimeType,
-            byteLength: await stageInChunks(verbs, data.base64)
-          }
-        : { kind: 'url', url: uri }
-      await verbs.runImageAction({ operation, source })
+      await verbs.runImageAction({ operation, source: await prepare() })
     } catch (error) {
       throw refusal(error)
     }
@@ -99,7 +122,7 @@ function imageAction(verbs: NativeVerbs, uri: string): ImageAction | null {
 export function useImageActions(): ImageActionsFor | null {
   const verbs = useNativeVerbs()
   return useMemo(
-    () => (verbs.canActOnImages ? (uri: string) => imageAction(verbs, uri) : null),
+    () => (verbs.canActOnImages ? (image: string | Blob) => imageAction(verbs, image) : null),
     [verbs]
   )
 }

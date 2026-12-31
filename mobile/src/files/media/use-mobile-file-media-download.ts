@@ -35,7 +35,7 @@ import { translate } from '../../i18n/mobile-i18n'
 const MOBILE_LARGE_IMAGE_MAX_BYTES = 25 * 1024 * 1024
 
 type MobileMediaDownloadState =
-  | { uri: string }
+  | { uri: string; image?: Blob }
   | { stream: MobileProgressiveMediaStream }
   | { error: string }
   // The host is too old to send media to a phone; retrying can't help.
@@ -212,12 +212,14 @@ export function useMobileFileMediaDownload({
           }
           const header: Uint8Array[] = []
           let headerBytes = 0
-          const completed: { stat: MobileMediaStat | null } = { stat: null }
+          const completed: { stat: MobileMediaStat | null; image?: Blob } = { stat: null }
           const uri = await downloadMobileFileMedia(
             activeClient,
             buildTarget(),
             () => {
-              owned.sink = createMobileMediaSink(mediaPath, mimeType)
+              owned.sink = createMobileMediaSink(mediaPath, mimeType, (image) => {
+                completed.image = image
+              })
               return owned.sink
             },
             controller.signal,
@@ -229,6 +231,7 @@ export function useMobileFileMediaDownload({
                   return null
                 }
                 owned.releaseCached = hit.release
+                completed.image = hit.image
                 return hit.uri
               },
               onCompletedStat: (stat) => {
@@ -256,7 +259,13 @@ export function useMobileFileMediaDownload({
             }
           )
           if (!controller.signal.aborted && !owned.releaseCached && completed.stat) {
-            const stored = rememberCachedMobileMediaUri(activeClient, mediaKey, completed.stat, uri)
+            const stored = rememberCachedMobileMediaUri(
+              activeClient,
+              mediaKey,
+              completed.stat,
+              uri,
+              completed.image
+            )
             if (stored) {
               owned.releaseCached = stored.release
               owned.sink = null
@@ -266,7 +275,7 @@ export function useMobileFileMediaDownload({
             releaseOwned()
             return
           }
-          setState({ uri })
+          setState({ uri, image: completed.image })
         } catch (error) {
           releaseOwned()
           if (!controller.signal.aborted && error instanceof MobileMediaHostOutdatedError) {
