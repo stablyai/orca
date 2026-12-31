@@ -257,7 +257,7 @@ export function SourceControlRecoveryNotice({
   )
 }
 
-export function SourceControlErrorCard({
+function SourceControlErrorCard({
   id,
   detailsTitle,
   summary,

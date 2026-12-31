@@ -19,16 +19,16 @@ import {
 } from './wsl-transcript-fs-route-quarantine'
 
 const MAX_CONCURRENT_WSL_TRANSCRIPT_FS_TASKS = 2
-export const WSL_TRANSCRIPT_FS_EXACT_TIMEOUT_MS = 30_000
+const WSL_TRANSCRIPT_FS_EXACT_TIMEOUT_MS = 30_000
 // One small listing, stat or chunk: a refresh waits this long for a distro that has stopped answering.
 export const WSL_TRANSCRIPT_FS_SCAN_TIMEOUT_MS = 10_000
 // Burst bounds keep polling fan-out from growing retained tasks or callers indefinitely.
-export const WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS = 64
+const WSL_TRANSCRIPT_FS_MAX_PENDING_EXACT_TASKS = 64
 // Session History queues every agent's folders at once; per distro, so one backlog cannot refuse another.
 const WSL_TRANSCRIPT_FS_MAX_PENDING_SCANS_PER_ROUTE = 256
 // Past this a task keeps only its own distro's lane, so a stuck distro does not hold up the others.
 const WSL_TRANSCRIPT_FS_SLOT_HOLD_MS = 5_000
-export const WSL_TRANSCRIPT_FS_MAX_WAITERS_PER_TASK = 64
+const WSL_TRANSCRIPT_FS_MAX_WAITERS_PER_TASK = 64
 
 export type { WslTranscriptFsTaskPriority } from './wsl-transcript-fs-scheduled-task'
 

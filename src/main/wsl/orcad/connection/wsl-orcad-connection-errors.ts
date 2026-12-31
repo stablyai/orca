@@ -1,9 +1,11 @@
 import type { WslRunningDistrosRead } from '../../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../../discovery/wsl-distro-holder-record'
 import type { WslOrcadLaunch } from '../wsl-orcad-launch-contract'
+import { noteQuotedError } from '../../../managed-server/activation/orcad-quoted-error'
 import { confirmsRunning } from '../liveness/wsl-orcad-liveness-evidence'
 import { offersSetAsideLeftovers, WslSetAsideRefusedError } from '../wsl-orcad-set-aside-leftovers'
 import { errorMessage } from '#shared/errors/error-message'
+import { wslHostStatusDetailText } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { WslOrcadUnrecordedInstanceError } from '../wsl-orcad-instance-adoption'
 import {
   wslConnectFailedStatus,
@@ -20,6 +22,7 @@ export class WslOrcadLaunchDeferredError extends Error {
   constructor(readonly launch: WslOrcadDeferredLaunch) {
     super(launch.reason, launch.launchBlocked ? { cause: launch.launchBlocked } : undefined)
     this.name = 'WslOrcadLaunchDeferredError'
+    noteQuotedError(this, launch.quotedError)
   }
 }
 
@@ -69,7 +72,7 @@ export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
 export class WslDistroStoppedMeanwhileError extends WslDistroConfirmedStoppedError {
   constructor(distro: string) {
     super(distro)
-    this.message = `${distro} stopped before Orca was done. Orca starts it again only when you ask it to.`
+    this.message = wslHostStatusDetailText('distroStoppedMeanwhile', { distro }).text
     this.name = 'WslDistroStoppedMeanwhileError'
   }
 }

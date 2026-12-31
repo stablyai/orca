@@ -1,4 +1,4 @@
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRelativePath } from '#shared/file-access/cross-platform-path'
 
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
@@ -13,16 +13,16 @@ import { isWslDeleteUnconfirmed } from '#shared/file-access/trash-delete-failure
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
-import { formatFileSize } from '../../../../../shared/text/format-bytes'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '#shared/remote-runtime/remote-runtime-memory-limits'
+import { formatFileSize } from '#shared/text/format-bytes'
 import {
   FILE_WRITE_OK,
   FileWriteRefusedError,
   parseFileWriteResult,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { writeRemoteFileIfUnchanged } from './runtime-file-write-disk-precondition'
 import { writeRemoteFileStaged } from './runtime-staged-file-save'
 
@@ -63,7 +63,7 @@ export async function writeRuntimeFile(
   beforeSend?: (provenRuntimeId?: string) => void,
   options?: {
     /**
-     * A staged save whose commit reply is lost reads the file back and counts as written when the
+     * A save whose reply is lost reads the file back and counts as written when the
      * host holds the sent text. Not for a restore whose reversal deletes the file: matching text
      * is no proof that it wrote it.
      */
@@ -81,6 +81,7 @@ export async function writeRuntimeFile(
           content,
           connectionId: context.connectionId,
           ...localAccess(context.connectionId, access),
+          ...(options?.recoverLostReply && { recoverLostReply: true }),
           ...(diskPrecondition ? { diskPrecondition } : {})
         })
       )

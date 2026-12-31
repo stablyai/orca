@@ -6,10 +6,10 @@ import type {
   ListWorkItemsBatchEntry,
   ListWorkItemsBatchResult,
   ListWorkItemsResult
-} from '../../../../shared/github/work-items/work-item-types'
-import type { IssueSourcePreference } from '../../../../shared/repository/repo-types'
-import { isGitHubWorkItemsQueryTooLarge } from '../../../../shared/github/work-items/work-items-query-bounds'
-import { parseTaskQuery } from '../../../../shared/work-items/task-query'
+} from '#shared/github/work-items/work-item-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import { isGitHubWorkItemsQueryTooLarge } from '#shared/github/work-items/work-items-query-bounds'
+import { parseTaskQuery } from '#shared/work-items/task-query'
 import { acquire, release } from '../../execution/github-operation-slots'
 
 import { resolveIssueGitHubApiRepositorySource } from '../../repositories/github-api-repository'

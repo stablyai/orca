@@ -32,7 +32,7 @@ export type ScopedExternalAutomationFailure = {
   message: string
 }
 
-export type ScopedExternalAutomationManagers = {
+type ScopedExternalAutomationManagers = {
   managers: readonly ScopedExternalAutomationManager[]
   /** Carries the owner, not just a key, so a failed host can be named to the user. */
   failures: readonly ScopedExternalAutomationFailure[]

@@ -4,12 +4,12 @@
  * session, and Orca always restores its tabs, so Orca saves them itself and puts them back.
  */
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import type { CdpCookie } from '../browser-cdp-cookie'
 import { cdpCookieScopeKey } from '../browser-cookie-clear-store'
 import { drainActiveNativeRestoreWrites } from './browser-session-cookie-unpartitioned-restore'
 import { runRestoreSnapshotTargets } from './browser-session-cookie-restore-run'
-import { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import {
   groupByScope,
   sameSavedCookies,

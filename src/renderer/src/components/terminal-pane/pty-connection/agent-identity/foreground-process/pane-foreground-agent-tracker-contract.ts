@@ -14,28 +14,28 @@ export type PaneForegroundAgentTrackerDeps = {
     options?: { expectedIncarnationId?: string }
   ) => Promise<string | null | RuntimeTerminalProcessInspection>
   /** Fresh, provider-owned evidence used only when input routing may change. */
-  confirmForegroundProcess?: (
+  confirmForegroundProcess: (
     ptyId: string,
     options?: { expectedIncarnationId?: string }
   ) => Promise<string | null | RuntimeTerminalProcessInspection>
   /** Remote authorities must provide fenced evidence; local panes retain the string path. */
-  isRemotePtyId?: (ptyId: string) => boolean
-  getExpectedIncarnationId?: () => string | null
+  isRemotePtyId: (ptyId: string) => boolean
+  getExpectedIncarnationId: () => string | null
   publish: (entry: PaneForegroundAgentEntry) => void
   /** The entry currently published for this pane, whoever wrote it. */
-  getPublishedEntry?: () => PaneForegroundAgentEntry | undefined
+  getPublishedEntry: () => PaneForegroundAgentEntry | undefined
   /** A local read recognized an agent; lets the pane's process monitor watch for its exit. */
-  onAgentProcessRead?: (process: RecognizedAgentProcess) => void
+  onAgentProcessRead: (process: RecognizedAgentProcess) => void
   /** Any fenced foreground process observation (shell, editor, pager, or agent). */
-  onForegroundProcessObserved?: (processName: string | null) => void
+  onForegroundProcessObserved: (processName: string | null) => void
   /** Launch/hook identity requires confirmation of 133;D even before any command-start read found the agent. */
-  hasKnownAgentIdentity?: () => boolean
+  hasKnownAgentIdentity: () => boolean
   /** True when a recognized agent needs fresh confirmation to authorize CSI-u input routing. */
-  needsRoutingConfirmationForAgent?: (agent: TerminalAgent) => boolean
+  needsRoutingConfirmationForAgent: (agent: TerminalAgent) => boolean
   /** Confirmed shell return lets callers clear an agent title the shell will not repaint. */
-  onConfirmedShellForeground?: (reason: 'visible-pty' | 'command-finished' | 'process-exit') => void
-  onCommandFinishedUnavailable?: () => void
-  onVisibleForegroundSettled?: (outcome: 'agent' | 'shell' | 'inconclusive') => void
+  onConfirmedShellForeground: (reason: 'visible-pty' | 'command-finished' | 'process-exit') => void
+  onCommandFinishedUnavailable: () => void
+  onVisibleForegroundSettled: (outcome: 'agent' | 'shell' | 'inconclusive') => void
 }
 
 export type PaneForegroundAgentTracker = {

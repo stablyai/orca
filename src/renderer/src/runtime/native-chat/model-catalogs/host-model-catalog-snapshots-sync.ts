@@ -156,7 +156,7 @@ function agentsWithChangedLists(state: AppState, previous: AppState): string[] {
 }
 
 /** Preload host-saved lists before chat pickers render, without starting CLIs: local after runtime/agent discovery, paired at connect/reconnect. Older hosts permit only saved-pick local agents or previously answered paired agents. Account/launch-setting changes invalidate and reload local lists. Returns unsubscribe. */
-export function installHostModelCatalogSnapshotsSync(): () => void {
+function installHostModelCatalogSnapshotsSync(): () => void {
   void preloadLocal()
   const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal())
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)

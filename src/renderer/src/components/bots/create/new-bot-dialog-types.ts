@@ -1,8 +1,8 @@
 import type * as React from 'react'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotAgentSetup } from '../../../../../shared/bots/settings/bot-agent-setup'
-import type { BotProposal } from '../../../../../shared/bots/create/bot-proposal'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import type { BotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
+import type { BotProposal } from '#shared/bots/create/bot-proposal'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { BotOfferDialogAcceptance } from '../requests/use-bot-offer-host-choice'
 import type { NewBotShareSource } from '../sharing/new-bot-from-share'
 

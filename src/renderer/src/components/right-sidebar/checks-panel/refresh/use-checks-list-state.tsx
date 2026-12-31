@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
-import type {
-  PRCheckDetail,
-  PRCheckRunDetails
-} from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
-import { sortChecksBySeverity } from '../../../../../../shared/source-control/checks/pr-check-severity-order'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import { sortChecksBySeverity } from '#shared/source-control/checks/pr-check-severity-order'
 import { getCheckCounts } from '@/components/github/pr-check-counts'
 import { createCheckRunDetailsRequestId } from '@/store/slices/editor/checks/check-run-details-tab'
 import { translate } from '@/i18n/i18n'

@@ -1,9 +1,9 @@
 import { resolveMrBaseErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitLabMrStartPoint } from '#shared/worktree/types'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
-import { getLinkedWorkItemWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getLinkedWorkItemWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { resolveGitLabMrStartPointForRepo } from '@/lib/source-control/review/gitlab-mr-start-point'
 import type {

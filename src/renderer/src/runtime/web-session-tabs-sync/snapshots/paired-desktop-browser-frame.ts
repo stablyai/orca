@@ -16,7 +16,7 @@ import {
 } from '../state'
 import { carryBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 
-export type ScopedSessionTabsFrame = {
+type ScopedSessionTabsFrame = {
   snapshot: RuntimeMobileSessionTabsResult
   options: WebSessionTabsSnapshotApplyOptions | undefined
   /** A paired desktop's frame for a workspace another server owns. */

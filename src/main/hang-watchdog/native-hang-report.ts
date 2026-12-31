@@ -39,7 +39,7 @@ export type NativeHangArtifact = {
   report: string
 }
 
-export function sanitizeNativeHangReport(text: string): string | null {
+function sanitizeNativeHangReport(text: string): string | null {
   if (
     !text.endsWith('\n') ||
     !/^OS Version:\s+.+\(.+\)/m.test(text) ||

@@ -24,7 +24,7 @@ const availabilityKeys = [
   'settings'
 ] as const
 
-export function selectWslHostUnavailableReason(
+function selectWslHostUnavailableReason(
   state: Pick<AppState, (typeof availabilityKeys)[number]>,
   worktreeId: string | null | undefined
 ): WslHostUnavailableReason | null {

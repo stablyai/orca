@@ -156,6 +156,9 @@ export function wslMoveOrchestratorEventProps(
     ...(cause && 'refused' in cause
       ? { ...wslMovePathConflictProps(cause.refused), ...wslMoveLeftOutReasonProps(cause.refused) }
       : {}),
+    ...(cause?.outcome === 'moved'
+      ? wslMoveLeftOutReasonProps(cause.refused, Boolean(cause.later?.length))
+      : {}),
     park_reason: record.state.kind === 'parked' ? parkReason(record.state.reason) : 'none',
     attempt_bucket: attemptBucket(record.attempts)
   }

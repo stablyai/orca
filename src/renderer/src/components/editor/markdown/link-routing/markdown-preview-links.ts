@@ -2,9 +2,9 @@ import {
   filesystemPathHrefToFileUri,
   fileUriToFilesystemPath,
   resolveHrefFromFilesystemPath
-} from '../../../../../../shared/file-links/file-uri-path'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { encodeLocalPathHashes } from '../../../../../../shared/file-links/file-link-location'
+} from '#shared/file-links/file-uri-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { encodeLocalPathHashes } from '#shared/file-links/file-link-location'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { OpenHttpLinkOptions } from '@/lib/browser/navigation/http-link-destinations'
 

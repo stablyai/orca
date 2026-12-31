@@ -1,8 +1,15 @@
+import type { BotDeepLink, BotDeepLinkOutcome } from '#shared/bot-deep-link'
+import { z } from 'zod'
+import type { CoreDiagnostics } from '../../observability'
+import { RelayHistoryRecordSchema } from '../../observability/relay-history'
+import type { AppearanceSetting } from '#shared/settings/appearance-menu'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import {
   BACKEND_DESKTOP_CORE_CHANNEL,
   BACKEND_RUNTIME_CONTROL_INVOKE_METHOD
 } from '#shared/backend/backend-control-lane'
 import {
+  BotLinkResultSchema,
   ApproveUncHostResultSchema,
   AuthorizeLocalPathResultSchema,
   BrowserStartupStateResultSchema,
@@ -28,16 +35,28 @@ import {
 import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type BackendDesktopCoreClient = {
+  openBotDeepLink(link: BotDeepLink, signal: AbortSignal): Promise<BotDeepLinkOutcome>
+  prestageBunAotRuntime(version: string): Promise<void>
+  trustFloatingDirectory(path: string): Promise<void>
+  toggleAppearance(key: AppearanceSetting): Promise<void>
+  verifyLocalEditorSave(
+    args: Extract<BackendDesktopCoreCall, { call: 'verifyLocalEditorSave' }>['args'],
+    signal: AbortSignal
+  ): Promise<boolean>
+  setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
   saveNativeUiState(updates: MainOwnedUiUpdates): Promise<void>
-  prepareRestart(): Promise<void>
+  prepareRestart(reason?: 'windows-administrator'): Promise<void>
   restoreTerminals(step: TerminalRestoreStep, signal: AbortSignal): Promise<void>
+  recordSystemSessionEnd(): Promise<void>
+  flushDiagnostics(cutoffMs: number, signal: AbortSignal): Promise<CoreDiagnostics>
   settleCloudSessions(): Promise<void>
   permitShellNetworkPaths(paths: readonly string[]): Promise<PermitShellNetworkPathsResult>
   getSshTarget(connectionId: string): Promise<GetSshTargetResult>
   approveUncHost(host: string, persist: boolean): Promise<ApproveUncHostResult>
   listLocalSshTargetIds(): Promise<ListLocalSshTargetIdsResult>
+  watchSavedBrowserTabs(watching: boolean): Promise<void>
   getBrowserStartupState(): Promise<BrowserStartupStateResult>
   canStopAllSessions(): Promise<boolean>
   confirmNoDaemonSessionsRemain(): Promise<boolean>
@@ -56,12 +75,46 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return call.call === 'restoreTerminals' && signal
+    return (call.call === 'restoreTerminals' ||
+      call.call === 'openBotDeepLink' ||
+      call.call === 'verifyLocalEditorSave') &&
+      signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
-      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params)
+      : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async verifyLocalEditorSave(args, signal) {
+      return (await invoke({ call: 'verifyLocalEditorSave', args }, signal)) === true
+    },
+    async openBotDeepLink(link, signal) {
+      return BotLinkResultSchema.parse(
+        await invoke({ call: 'openBotDeepLink', args: link }, signal)
+      )
+    },
+    async prestageBunAotRuntime(version) {
+      await invoke({ call: 'prestageBunAotRuntime', args: { version } })
+    },
+    async flushDiagnostics(cutoffMs, signal) {
+      const result = await invoke({ call: 'flushDiagnostics', cutoffMs }, signal)
+      return z
+        .object({
+          history: RelayHistoryRecordSchema.nullable(),
+          traces: z.array(z.string())
+        })
+        .parse(result)
+    },
+    async trustFloatingDirectory(path) {
+      if ((await invoke({ call: 'trustFloatingDirectory', args: { path } })) !== true) {
+        throw new Error('Backend did not confirm the floating workspace directory.')
+      }
+    },
+    async toggleAppearance(key) {
+      await invoke({ call: 'toggleAppearance', args: { key } })
+    },
+    async setPluginShortcuts(overrides, floating) {
+      await invoke({ call: 'setPluginShortcuts', args: { overrides, floating } })
+    },
     async authorizeLocalPath(path) {
       const raw = await invoke({ call: 'authorizeLocalPath', args: { path } })
       const parsed = AuthorizeLocalPathResultSchema.safeParse(raw)
@@ -99,15 +152,19 @@ export function createBackendDesktopCoreCalls(
         console.warn('[orchestration] backend lost during terminal restoration', step, error)
       }
     },
-
+    async recordSystemSessionEnd() {
+      if ((await invoke({ call: 'recordSystemSessionEnd' })) !== true) {
+        throw new Error('Backend did not confirm the system session end.')
+      }
+    },
     async settleCloudSessions() {
       if ((await invoke({ call: 'settleCloudSessions' })) !== true) {
         throw new Error('Backend did not confirm session saves.')
       }
     },
 
-    async prepareRestart() {
-      if ((await invoke({ call: 'prepareRestart' })) !== true) {
+    async prepareRestart(reason) {
+      if ((await invoke({ call: 'prepareRestart', reason })) !== true) {
         throw new Error('Backend did not confirm restart state preservation.')
       }
     },
@@ -148,6 +205,9 @@ export function createBackendDesktopCoreCalls(
       return parsed.data
     },
 
+    async watchSavedBrowserTabs(watching) {
+      await invoke({ call: 'watchSavedBrowserTabs', watching })
+    },
     async getBrowserStartupState() {
       const raw = await invoke({ call: 'getBrowserStartupState' })
       const parsed = BrowserStartupStateResultSchema.safeParse(raw)
