@@ -11,6 +11,11 @@ import type { CodexTurnOpenWaits } from './codex-structured-turn-open-wait'
 export type CodexTurnHost = {
   account?: AgentSessionAccountKind
   launchedCli?: Pick<NonNullable<CodexSession['launchedCli']>, 'runningVersion'>
+  /** The last SOUL.md and rules entries this thread was sent. */
+  sentStanding?: {
+    threadId: string
+    entries: Partial<Record<'orca_soul' | 'orca_rules', { value: string; kind: 'application' }>>
+  }
   skillReport?: Pick<CodexSkillReport, 'hasSkillPath'>
   connection: Pick<CodexAppServerConnection, 'request'>
   threadId: string

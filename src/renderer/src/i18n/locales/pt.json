@@ -465,6 +465,12 @@
     "antigravityChatToCli": "Bate-papo → CLI",
     "errors": {
       "runtimeHostsUnavailable": "Os hosts de runtime estão indisponíveis."
+    },
+    "oldFolder": {
+      "title": "Retomar na pasta original?",
+      "description": "Este chat foi executado em {{folder}}. O espaço de trabalho dele pode ter sido movido para uma unidade do Windows desde então. Nesse caso, um agente iniciado lá alterará arquivos que você não vê no seu espaço de trabalho.",
+      "handOff": "Para continuar no seu espaço de trabalho, use “{{action}}”.",
+      "confirm": "Retomar na pasta original"
     }
   },
   "checksPanel": {
@@ -514,6 +520,16 @@
         "insert": "Inserir",
         "codeBlock": "Bloco de código",
         "math": "Matemática"
+      },
+      "page": {
+        "titlePlaceholder": "Página sem título",
+        "starterTodo": "Lista de tarefas",
+        "starterTracker": "Acompanhamento de projeto",
+        "starterWeekly": "Atualização semanal",
+        "starterFeedback": "Acompanhamento de feedback",
+        "moreTemplates": "Mais modelos",
+        "templateReadError": "Não foi possível ler o modelo.",
+        "templatesDescription": "Escolha um modelo Markdown para inserir."
       }
     },
     "fileLoad": {
@@ -5021,19 +5037,6 @@
           "disk": "disco"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Manter o acesso à rede local nos terminais",
-        "description": "Evita que os terminais deste Mac percam sua rede local após uma atualização ou falha do Orca.",
-        "copy": "Sem esta opção, os terminais deste Mac podem perder sua rede local (“No route to host”) após uma atualização do Orca ou uma falha no serviço de terminais. Ativar ou desativar só tem efeito depois de reiniciar o serviço de terminais. Isso encerra as sessões em execução; sair do Orca não basta.",
-        "restartBanner": "Reinicie o serviço de terminais para aplicar a alteração. Isso encerra as sessões em execução.",
-        "restart": "Reiniciar terminais",
-        "kw": {
-          "localNetwork": "rede local",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Threads e espaços de trabalho compartilham uma única lista na barra lateral, e Novo abre uma página inicial em vez da caixa de diálogo de criação. Substitui a seção Threads. O histórico de threads fica neste computador.",
@@ -7998,9 +8001,6 @@
           "codexConfigSyncBlankSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está vazio. Isso é esperado enquanto uma pasta sincronizada termina de ser baixada.",
           "codexConfigSyncManagedHomeUnavailable": "O Orca não conseguiu ler os arquivos do Codex desta conta agora, então as configurações podem não estar sincronizando. Isso normalmente se resolve por conta própria — um antivírus ou ferramenta de backup os bloqueia brevemente.",
           "codexConfigSyncUnreadableSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} não pôde ser lido. Verifique as permissões desse arquivo.",
-          "codexLoginLinkPending": "Abra este link no navegador ou perfil que você quer usar para entrar no Codex.",
-          "codexLoginLinkCopy": "Copiar link",
-          "codexLoginLinkOpen": "Abrir",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -19600,8 +19600,8 @@
           "WorkbenchAnimatedVisual": {
             "633a91e358": "Pensando…",
             "932c4b3a97": ">",
-            "ca2cfbf188": "Dividir Terminal para Baixo",
-            "e370fa8c2b": "Dividir Terminal para a Direita",
+            "ca2cfbf188": "Dividir Painel para Baixo",
+            "e370fa8c2b": "Dividir Painel para a Direita",
             "b85eab49dd": "src/auth/session.ts",
             "99f5224f1e": "Editar",
             "0d93c298a7": "throw src/auth",
@@ -20827,8 +20827,8 @@
             "copyTerminalId": "Copiar ID do Terminal",
             "2cf85a6a55": "Copiar ID do Painel",
             "06c2b0f043": "Equalizar Tamanhos de Painel",
-            "98bccf4fa2": "Dividir Terminal para Baixo",
-            "20e565d865": "Dividir Terminal para a Direita",
+            "98bccf4fa2": "Dividir Painel para Baixo",
+            "20e565d865": "Dividir Painel para a Direita",
             "8a7ddb8b8a": "Fazer Fork da Sessão do Agente…",
             "0a82b0608c": "Adicionar Comando Rápido…",
             "9528a65ef8": "Nenhum comando rápido",
@@ -21442,6 +21442,14 @@
           "pairedDescription": "Ele não poderá se conectar até que você o pareie novamente.",
           "removed": "Celular removido",
           "notRemoved": "Não foi possível remover o celular"
+        },
+        "relayUnavailableReason": {
+          "network": "O Orca não conseguiu se conectar ao serviço do Relay. Verifique sua conexão de rede ou o DNS, ou use a LAN.",
+          "timeout": "O serviço do Relay não respondeu a tempo. Verifique sua conexão de rede ou use a LAN.",
+          "proxy": "O Orca não conseguiu aplicar suas configurações de proxy, por isso não se conectou ao Relay. Verifique as configurações de proxy ou use a LAN.",
+          "serverError": "O serviço do Relay retornou um erro (HTTP {{status}}). Tente novamente mais tarde ou use a LAN.",
+          "connectionClosed": "A conexão do Orca com o serviço do Relay foi encerrada. Tente novamente mais tarde ou use a LAN.",
+          "unknown": "O Orca Relay não está conectado no momento. Tente novamente mais tarde ou use a LAN."
         }
       },
       "PullRequestConfirmation": {
@@ -21695,8 +21703,8 @@
             "20baa43c05": "Nenhuma",
             "60f958ec75": "Fixar Aba",
             "417722e9c2": "Desafixar Aba",
-            "splitTerminalRight": "Dividir terminal à direita",
-            "splitTerminalDown": "Dividir terminal para baixo"
+            "splitTerminalRight": "Dividir painel à direita",
+            "splitTerminalDown": "Dividir painel para baixo"
           },
           "TabBarQuickCommandsButton": {
             "20bbd75896": "Nenhum comando",
@@ -25140,7 +25148,6 @@
         "codeLanguagePick": "Linguagem do bloco de código",
         "retryUpload": "Tentar upload novamente",
         "uploadFailed": "Falha no upload",
-        "uploadingLabel": "Enviando",
         "waitingForUpload": "Aguardando a conclusão do upload…",
         "pasteSaving": "Salvando texto colado…",
         "mentionUnavailable": "Não é possível enviar para este chat",
@@ -25820,6 +25827,7 @@
         "waitForBackgroundTasks": "Aguarde a conclusão das tarefas em segundo plano.",
         "messagesUnsettled": "Uma mensagem enviada anteriormente ainda não foi confirmada.",
         "settleEarlierMessage": "Aguarde o envio da sua mensagem anterior ou tente enviá-la novamente.",
+        "botPaused": "Este bot está pausado.",
         "queueTooLarge": "Há texto demais aguardando na fila.",
         "shrinkQueue": "Exclua uma mensagem da fila ou aguarde o envio de uma delas e tente novamente.",
         "messageTooLarge": "Ela ultrapassa o limite de 256 KB por mensagem.",
@@ -26757,7 +26765,8 @@
         "rewindStays": "As mensagens que já estão no Slack permanecem lá.",
         "switch": "Publicar este chat no Slack",
         "tooltipOff": "Suas mensagens ficam no Orca",
-        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack"
+        "tooltipOn": "Suas mensagens e as respostas de {{bot}} também são publicadas nesta thread do Slack",
+        "changeFailed": "Não foi possível alterar a opção de publicar no Slack. Tente novamente."
       },
       "typedBy": {
         "anotherComputer": "outro computador",
@@ -27437,6 +27446,18 @@
       "movedProjectChat": {
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
+      },
+      "move": {
+        "continuesOn": "Continua em {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Tentar novamente",
+        "continueInCopy": "Continuar em uma cópia",
+        "keepHere": "Manter aqui",
+        "notThere": "O chat não está em {{computer}}.",
+        "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
+        "movingTo": "Movendo para {{computer}}…",
+        "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "deleted": "Este chat foi excluído em {{computer}}."
       },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",
@@ -28346,7 +28367,7 @@
           "gitUnknown": "Não foi possível ler o status do Git",
           "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
-          "archiveScript": "Tem um script de arquivamento",
+          "archiveScript": "Pode ter um script de arquivamento",
           "removing": "Já está sendo removido",
           "folderWorkspaceSibling": "Outro repositório neste espaço de trabalho ainda está em uso",
           "waiting": "Aguardando",
@@ -28926,11 +28947,11 @@
       }
     },
     "toastFallbacks": {
-      "worktreeCreateFailed": "Não foi possível criar a árvore de trabalho.",
-      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma ramificação existente em Criar a partir de e tente novamente.",
-      "baseBranchLookupFailedTitle": "Não foi possível consultar a ramificação base",
-      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a ramificação base padrão deste repositório.",
-      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma ramificação base em Criar a partir de.",
+      "worktreeCreateFailed": "Não foi possível criar a worktree.",
+      "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma branch existente em Criar a partir de e tente novamente.",
+      "baseBranchLookupFailedTitle": "Não foi possível consultar a branch base",
+      "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a branch base padrão deste repositório.",
+      "baseBranchLookupFailedHelp": "Tente novamente ou selecione uma branch base em Criar a partir de.",
       "filesDropFailed": "Falha ao soltar os arquivos.",
       "filesUploadFailed": "Falha ao enviar os arquivos.",
       "filesResolveDroppedFailed": "Falha ao resolver os arquivos soltos.",
@@ -29188,6 +29209,13 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente",
+      "trying": "Tentando novamente…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",
@@ -30100,6 +30128,7 @@
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
     },
     "archiveTrust": {
+      "changedKept": "O script de arquivamento não foi executado: orca.yaml mudou depois da sua aprovação. O espaço de trabalho foi mantido. Exclua-o novamente para revisar o novo script.",
       "deletedApproveTitle": "Aprovar o script de arquivamento de {{repo}}?",
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
@@ -30239,7 +30268,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branch para esta árvore de trabalho",
+      "title": "Branch para esta worktree",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
       "new": "Nova branch",
@@ -30882,8 +30911,8 @@
       "terminalToggleNativeChat": "Alternar entre a interface de chat e o terminal",
       "terminalClosePane": "Fechar painel ativo",
       "terminalCopySessionId": "Copiar ID da Sessão",
-      "terminalSplitRight": "Dividir terminal para a direita",
-      "terminalSplitDown": "Dividir terminal para baixo",
+      "terminalSplitRight": "Dividir painel para a direita",
+      "terminalSplitDown": "Dividir painel para baixo",
       "terminalSwitchInputSource": "Alternar fonte de entrada / idioma (nativo)",
       "newAgentTab": "Nova aba do {{agent}}",
       "tabNewBrowserSplitRight": "Nova aba do navegador na divisão direita",
@@ -31999,6 +32028,7 @@
       "earlierRunQueued": "Uma execução agendada anterior ainda aguardava para iniciar, então o Orca pulou esta.",
       "mailSenderNotConfirmed": "Um novo e-mail correspondeu a esta regra, mas o Orca não conseguiu confirmar o remetente pelas verificações do Gmail, então ele foi pulado.",
       "chatMoveInProgress": "Este chat está sendo movido. Nenhuma mensagem foi enviada.",
+      "gitIndexLocked": "O arquivo index.lock do Git está bloqueando este espaço de trabalho, por isso o Orca pulou esta execução. Aguarde o Git terminar. Se nenhum comando do Git estiver em execução aqui, exclua o arquivo e tente novamente. Para encontrá-lo, execute isto no espaço de trabalho: git rev-parse --git-path index.lock",
       "sessionBusy": "Sessão ocupada",
       "precheckDidNotExit": "A pré-verificação não terminou em {{seconds}} s.",
       "newWorkspaceDidNotStart": "O novo espaço de trabalho e seu agente não iniciaram em {{seconds}} s.",
@@ -34649,12 +34679,14 @@
         "slackRefusedReason": "O Slack se recusou a configurar o app: {{reason}}",
         "unknownBot": "O Orca Cloud ainda não viu este bot. Tente de novo em um minuto.",
         "wrongWorkspace": "O app deste bot no Slack está em outro workspace. Remova-o do Slack primeiro.",
+        "workspaceLimit": "Este bot atingiu o limite de {{count}} workspaces do Slack, incluindo aqueles em que ainda não está instalado. Remova-o de um workspace por vez, tentando novamente após cada um.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "signedOut": "Entre no Orca Cloud para conectar o Slack.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente de novo.",
         "handOffExpired": "Esse repasse expirou ou já foi usado. Tente de novo.",
         "tripExpired": "O Slack não concluiu. Um login mais recente pode tê-lo substituído. Comece novamente.",
         "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "howToAsk": "Mencione <code>@{{name}}</code> em um canal ou envie uma mensagem direta.",
@@ -35568,12 +35600,6 @@
       "agentDisabledWithAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Agentes disponíveis neste host: {{agents}}.",
       "agentDisabledNoAlternatives": "O agente do bot \"{{agent}}\" está desativado em Configurações → Agentes neste host. Nenhum agente de bot executável está disponível neste host no momento."
     },
-    "lookAroundEvery": {
-      "every4h": "A cada 4 horas, das 8h às 20h",
-      "every2h": "A cada 2 horas, das 8h às 20h",
-      "twiceDaily": "Duas vezes ao dia, às 8h e às 13h",
-      "mornings": "Toda manhã às 8h"
-    },
     "google": {
       "bot": {
         "account": "Conta",
@@ -36042,6 +36068,7 @@
       "emptySubtitle": "Pergunte qualquer coisa a {{name}}. Ele lembra o que importa entre chats.",
       "nothingToReport": "Nada a relatar",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionUnreachable": "Inacessível",
       "mentionPlaceholder": "Pergunte qualquer coisa, @ ou /",
       "mentionLabel": "Bot mencionado: {{name}}",
@@ -38184,8 +38211,10 @@
     "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
     "deleteTitle": "Excluir a thread “{{title}}”?",
-    "deleteClosed": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
-    "deleteOpen": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
+    "deleteClosed": "Remove da lista em todos os seus dispositivos. As sessões salvas e os arquivos são mantidos.",
+    "deleteClosedHere": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpen": "Fecha o painel, interrompe qualquer agente em execução e remove a thread de todos os seus dispositivos. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpenHere": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
     "changed": "A thread mudou. Tente novamente.",
     "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",
@@ -38456,6 +38485,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Volte para o chat no computador original ou remova as menções a bots para enviar.",
     "searchingFor": "Buscando por “{{query}}”…",
     "chatWith": "Conversar com {{name}}",
     "messageContact": "Enviar mensagem para {{name}}",

@@ -290,6 +290,7 @@
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
       "unreachable": "Couldn't reach your computer. Try again.",
+      "stillLoading": "Orca on your computer is still loading. Try again in a moment.",
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
@@ -357,9 +358,7 @@
       "orca": "Orca",
       "updatingTo": "Updating to {{version}}…",
       "hide": "Hide",
-      "version": "Version",
       "updateOrca": "Update Orca",
-      "restarting": "Restarting Orca on {{host}}…",
       "notBack": "{{host}} hasn’t come back",
       "mayStillInstall": "It may still be installing.",
       "checkAgain": "Check again",
@@ -367,7 +366,6 @@
       "restartOrca": "Restart Orca",
       "downloading": "Downloading",
       "percent": "{{percent}}%",
-      "download": "Download",
       "failedGeneric": "The update stopped before it finished.",
       "failedManual": "This computer has to be updated by hand.",
       "failedPolicy": "This update is not allowed by your update policy.",
@@ -379,7 +377,6 @@
       "failedTimeout": "The computer stopped answering about the update.",
       "failedOffline": "Lost the connection to the computer.",
       "impactUnknown": "Couldn’t check what’s running there. Agents and terminals Orca runs itself will stop.",
-      "willRestart": "Will restart",
       "moreRestart": "{{number}} more",
       "chat": "Chat",
       "terminals_one": "{{count}} terminal",
@@ -415,7 +412,19 @@
         "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
         "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
         "releaseNotReady": "A newer release isn't available for this device yet. Check again later."
-      }
+      },
+      "waitingNote": "Orca restarts as soon as nothing is running there. Keep the app open.",
+      "restartingNote": "{{host}} is away for a moment.",
+      "hideNote": "You can hide this and keep working. Open terminals keep running.",
+      "restartWhenQuiet": "Restart when nothing is running",
+      "restartNow": "Restart now",
+      "downloaded": "Downloaded",
+      "downloadingVersion": "Downloading {{version}}",
+      "waitingStep": "Waiting until nothing is running",
+      "restartingStep": "Restarting Orca",
+      "restartStops": "Restarting now stops",
+      "waitingToRestart": "Waiting to restart",
+      "readyToRestart": "Restart"
     },
     "updateNotice": {
       "toast": "Needs a newer Orca on {{host}}",
@@ -682,7 +691,8 @@
     },
     "resume": {
       "hostConnectionChanged": "Host connection changed. Retry resume.",
-      "metadataFailed": "Unable to load workspace metadata."
+      "metadataFailed": "Unable to load workspace metadata.",
+      "oldFolder": "This thread ran in {{folder}}, and its workspace may have moved since. To resume it, use Orca on your computer."
     },
     "interrupted": {
       "failed": "Couldn't resume the interrupted chats.",
@@ -1114,7 +1124,9 @@
       "searchNeedsYou": "Search needs you"
     },
     "computers": {
-      "pairComputer": "Pair a computer"
+      "pairComputer": "Pair a computer",
+      "updateLabel": "{{state}}, Orca on {{computer}}",
+      "updateAllNote": "Each computer is away for a moment while it restarts. You’re asked first if that would stop a chat or terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} active",
@@ -1362,7 +1374,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
-      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
+      "archiveScriptChanged": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
     }
   },
   "webShell": {
@@ -1378,7 +1391,7 @@
       "tryAgain": "Try again",
       "connectToDownload": "Connect to this host to download the latest app",
       "openingWorkspace": "Opening workspace",
-      "checkingHost": "Checking host",
+      "checkingHost": "Checking computer",
       "downloadingLatestApp": "Downloading the latest app",
       "downloadProgressFromHost": "from {{host}} · {{progress}}",
       "sameBuildFailed": "Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.",
@@ -1629,7 +1642,7 @@
       "moveDown": "Move down"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Checking host compatibility"
+      "checkingCompatibility": "Checking computer"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Dismiss notice"
@@ -1683,7 +1696,6 @@
       "discardMessage": "Discard changes to \"{{filePath}}\"? This cannot be undone.",
       "discard": "Discard",
       "sendNotes": "Send Notes",
-      "terminalLabel": "{{title}} ({{id}})",
       "terminal": "Terminal",
       "newAgentSession": "New Agent Thread",
       "statusUnreadable": "Could not read this host's status. Retrying…",
@@ -3042,11 +3054,11 @@
       "sshOwnerChanged": "Couldn't verify the SSH connection. Reconnect the host and try again."
     },
     "filePreviewResponse": {
-      "fileChanged": "File changed on desktop. Reload preview before saving",
+      "fileChanged": "File changed on your computer. Reload preview before saving",
       "binaryUnavailable": "Binary preview unavailable",
       "fileTooLarge": "File too large for mobile preview",
       "reloadBeforeSaving": "Reload preview before saving",
-      "filesystemUnreachable": "Unable to reach the desktop filesystem",
+      "filesystemUnreachable": "Unable to reach your computer's files",
       "fileNotFound": "File not found",
       "loadFailed": "Unable to load preview",
       "unknownSize": "unknown size",
@@ -3056,7 +3068,8 @@
     },
     "unsavedEditsOffer": {
       "unsavedFrom": "Unsaved edits from {{time}}",
-      "changedSince": "Changed on desktop since your edits from {{time}}",
+      "changedSince": "Changed on your computer since your edits from {{time}}",
+      "closedSince": "No longer open on your computer. Your edits from {{time}} are only here.",
       "discard": "Discard",
       "restore": "Restore",
       "copyMyEdits": "Copy my edits"
@@ -3074,6 +3087,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal’s conversation was deleted with it.",
+      "unreadable": "Couldn’t read the {{agent}} account",
+      "tryAgain": "Try again"
+    },
     "browserTabActionSheet": {
       "hardReload": "Hard reload"
     },
@@ -3087,7 +3106,6 @@
     },
     "markdownReader": {
       "readOnly": "Read only",
-      "changedOnDesktop": "Changed on desktop",
       "previewTruncated": "Preview truncated.",
       "discard": "Discard",
       "copyLoaded": "Copy loaded",
@@ -3214,13 +3232,13 @@
       "cli": "CLI",
       "cliOnly": "CLI only",
       "chatOnly": "Chat only",
-      "saveChangesTo": "Save changes to {{name}}?",
-      "saveChangesToNotes": "Save changes to {{count}} notes?",
-      "editsOnPhone": "Your edits are only on this phone.",
+      "saveChanges": "Save changes?",
+      "editsToNoteOnPhone": "Your edits to {{name}} are only on this phone.",
+      "editsToNotesOnPhone": "Your edits to {{count}} notes are only on this phone.",
       "saveAll": "Save all",
       "dontSave": "Don’t save",
       "discardChanges": "Discard changes",
-      "discardMessage": "Replace the phone draft with the latest desktop file?",
+      "discardMessage": "Replace the phone draft with the latest file from your computer?",
       "discard": "Discard",
       "shortcut": "Shortcut",
       "removeShortcutMessage": "Remove this custom shortcut?",
@@ -3868,6 +3886,7 @@
       "clearAfterSending": "Your earlier message is still being sent. Run /clear once it has gone.",
       "compactAfterSending": "Your earlier message is still being sent. Run /compact once it has gone.",
       "pendingWork": "Wait for pending work and messages to finish before using this command.",
+      "botPaused": "This bot is paused.",
       "queueTooLarge": "Too much text is waiting in the queue.",
       "shrinkQueue": "Delete a queued message, or wait for one to go through, then try again.",
       "messageTooLarge": "It is over the 256 KB limit for one message.",
@@ -3965,13 +3984,13 @@
     },
     "presentation": {
       "loadingTabs": "Loading tabs",
-      "tapToRetry": "{{status}} — tap to retry"
+      "tapToRetry": "{{status}} · Retry"
     },
     "documentReaders": {
       "markdownFailed": "Couldn't load markdown",
       "diffFailed": "Couldn't load diff preview",
       "fileFailed": "Couldn't load file preview",
-      "outsideWorkspace": "This file is outside the workspace. Open it on desktop to view it."
+      "outsideWorkspace": "This file is outside the workspace. Open it on your computer to view it."
     },
     "linkActionSheet": {
       "openInOrca": "Open in Orca browser",
@@ -4058,6 +4077,7 @@
       "failed": "Couldn't continue in chat. {{detail}}",
       "failedAfterClose": "Couldn't continue in chat. {{detail}} The conversation is in Agent History.",
       "otherJob": "{{process}} is running in this terminal. Quit it, then continue in chat.",
+      "unsent": "You have a message here that you haven't sent. Send or clear it, then continue in chat.",
       "terminalChanged": "This terminal changed while Orca checked it. Try again.",
       "tryAgain": "Try again.",
       "unavailable": "{{agent}} chats aren't available on this computer.",
@@ -5577,6 +5597,29 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "install": {
+      "title": "Install {{agent}} to start chatting",
+      "continueTitle": "Install {{agent}} to continue",
+      "install": "Install {{agent}}",
+      "installShort": "Install",
+      "tryAgain": "Try again",
+      "failedTitle": "Couldn't install {{agent}}",
+      "installing": "Installing {{agent}}",
+      "checkCommand": "Check its Command in Settings › Agents",
+      "orCheckCommand": "Or check its Command in Settings › Agents",
+      "website": "Opens {{agent}}'s website.",
+      "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+      "terminalShort": "Installs in a terminal",
+      "downloading": "Downloading {{agent}}",
+      "unpacking": "Unpacking {{agent}}",
+      "checking": "Checking the download",
+      "progressOf": "{{done}} of {{total}} MB",
+      "failed": "Installation failed. Try again.",
+      "unavailable": "{{agent}} is not available on this host.",
+      "download": "One-time {{size}} MB download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadNoSize": "One-time download. It's shared by {{agent}} chats on the computer running this chat.",
+      "downloadShort": "{{size}} MB download"
     }
   },
   "sourceControl": {
@@ -6747,6 +6790,8 @@
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
+      "linearCredentialLocked": "Could not decrypt saved Linear credential. Approve Keychain access or reconnect Linear.",
+      "loadLinearIssuesFailed": "Unable to load Linear issues. Try again.",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
       "updateIssueSourceFailed": "Failed to update issue source",
@@ -8124,6 +8169,7 @@
       "nothingToReport": "Nothing to report",
       "mentionOwnChats": "Your other chats",
       "mentionPaused": "Paused",
+      "mentionNameOnHost": "{{name}} on {{host}}",
       "mentionChatsLoadFailed": "Couldn't load chats"
     },
     "access": {
@@ -8720,8 +8766,10 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot has reached the limit of {{count}} Slack workspaces, including any where it isn’t installed yet. Remove it from one workspace at a time, trying again after each.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "setup": {
@@ -9794,7 +9842,8 @@
       "scheduledElsewhere": "It is stored here but scheduled against a remote runtime.",
       "targetMissing": "Its SSH host is no longer registered.",
       "targetReplaced": "Its SSH host was removed and re-added, so it must be re-adopted.",
-      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
+      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner.",
+      "workspaceOnPairedServer": "Its workspace belongs to a paired server, so it cannot run here."
     },
     "runFailures": {
       "precheckExitLine": "Exit {{exitCode}} · {{line}}",
@@ -9838,6 +9887,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",
@@ -10229,7 +10279,6 @@
       "unread": "Unread",
       "hideWorkers": "Hide {{workers}}",
       "showWorkers": "Show {{workers}}",
-      "noComputerTitle": "No computer connected",
       "showMore": "Show {{shown}} more",
       "remaining": "{{left}} remaining",
       "showMoreWorkspaces_one": "Show {{count}} more workspace",
@@ -10343,8 +10392,8 @@
       "back": "Back in your list",
       "markedDone": "Marked as done",
       "deleteTitle": "Delete thread “{{title}}”?",
-      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
-      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteClosed": "This removes the thread from your list on all your devices. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list on all your devices. Saved sessions and workspace files are kept.",
       "delete": "Delete thread",
       "snoozeTime": "Time",
       "pickTime": "Pick a time",
@@ -10669,7 +10718,6 @@
       "caughtUp": "You’re all caught up",
       "pairComputer": "Pair a computer to see its activity here.",
       "loading": "Loading activity…",
-      "noComputerBody": "Activity shows up here once a computer connects.",
       "noUnread": "No unread activity",
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
@@ -10716,7 +10764,6 @@
     "emptyTitle": "No threads yet",
     "pairComputer": "Pair a computer to see its threads here.",
     "loading": "Loading threads…",
-    "noComputerBody": "Threads show up here once a computer connects.",
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
@@ -10729,7 +10776,6 @@
     "emptyTitle": "No workspaces",
     "pairComputer": "Pair a computer to see its workspaces here.",
     "loading": "Loading workspaces…",
-    "noComputerBody": "Workspaces show up here once a computer connects.",
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",
@@ -10861,6 +10907,15 @@
   },
   "whatsNew": {
     "title": "What’s new",
-    "page": "Page {{number}} of {{count}}"
+    "page": "Page {{number}} of {{count}}",
+    "threads": {
+      "listTitle": "Threads, now on your phone",
+      "listBody": "Every chat from every computer in one list. The ones that need you are on top.",
+      "doneTitle": "Swipe when you’re finished",
+      "doneBody": "Swipe a thread left to mark it done and close its tab. Try it on this one.",
+      "snoozeTitle": "Snooze it for later",
+      "snoozeBody": "It comes back at the time you pick, or sooner if it needs you.",
+      "open": "Open Threads"
+    }
   }
 }

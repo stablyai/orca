@@ -16,9 +16,10 @@ import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/work
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
+import { useRowDeletes } from '../../worktree/catalog/row-deletes'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
+import { MobileHomeTabEmpty, MobileHomeTabOffline } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useOrderHold, useStillWhileHeld } from '../tabs/use-list-order-hold'
 import { useWhileActive } from '../tabs/use-while-active'
@@ -55,16 +56,17 @@ export function MobileHomeWorkspaces(props: {
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
   const { edits, onRowPatched, pressRow } = props.rowPresses
+  const deletes = useRowDeletes()
   const hosts = data.sortedHosts
   const editedInfo = useMemo(
     () =>
       Object.fromEntries(
         Object.entries(data.keptWorkspaces).map(([id, info]) => [
           id,
-          edits[id] ? withRowEdits(info, edits[id]) : info
+          withRowEdits(info, edits[id], deletes.get(id))
         ])
       ),
-    [data.keptWorkspaces, edits]
+    [data.keptWorkspaces, edits, deletes]
   )
   const orderHold = useOrderHold(props.active, props.tabTitle.scrollProps.onScroll)
   const worktreeInfo = useStillWhileHeld(
@@ -235,13 +237,7 @@ export function MobileHomeWorkspaces(props: {
       return waiting ? (
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : (
-        <WorkspacesEmpty
-          title={t('agents.list.noComputerTitle', 'No computer connected')}
-          message={t(
-            'homeWorkspaces.noComputerBody',
-            'Workspaces show up here once a computer connects.'
-          )}
-        />
+        <MobileHomeTabOffline icon={FolderGit2} />
       )
     }
     return listed.activeFilterCount > 0 ? (
