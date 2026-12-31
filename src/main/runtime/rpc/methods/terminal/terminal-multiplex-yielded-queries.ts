@@ -139,6 +139,31 @@ export function markYieldedQueriesDiscardedInFrames(
   }
 }
 
+/** The part of a held frame that the snapshot does not show yet; one frame can join output from both sides of it. */
+export function cutFrameAtSnapshot(
+  stream: TerminalMultiplexStream,
+  frame: TerminalOutputFrameChunk,
+  snapshotSeq: number
+): TerminalOutputFrameChunk {
+  // Rewritten output (OutputSpan) has no character positions to cut at.
+  if (typeof frame.seq !== 'number' || frame.opcode !== undefined) {
+    return frame
+  }
+  let covered = snapshotSeq - (frame.seq - frame.displayLength)
+  if (covered <= 0) {
+    return frame
+  }
+  // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
+  const text = Buffer.from(frame.bytes).toString('utf8')
+  if (/^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(covered - 1, covered + 1))) {
+    // The snapshot cannot show half a character, so the viewer still needs the whole one.
+    covered -= 1
+  }
+  markYieldedQueriesDiscarded(stream, snapshotSeq)
+  const rest = text.slice(covered)
+  return { ...frame, bytes: encodeTerminalStreamText(rest), displayLength: rest.length }
+}
+
 function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
   return frame.replayedQuery !== undefined || frame.replayedEscapeTail === true
 }
