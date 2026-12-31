@@ -41,7 +41,6 @@ export class ProfileWriteQueue {
   private lastAdmission: Promise<void> | undefined
   private lastBarrier: Promise<unknown> | undefined
   private retryDelayMs = 0
-  lastSaveFailed = false
 
   constructor(private readonly pendingWork: PendingProfileWork) {}
 

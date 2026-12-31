@@ -173,7 +173,7 @@ export class PrimaryStateWriteOperations {
 
   /** After a failed save, only its backoff or a later timer may try again. */
   get maySaveAtOnce(): boolean {
-    return this.savesUserChangesAtOnce && !this.context.queue.lastSaveFailed
+    return this.savesUserChangesAtOnce && !this.context.runtime.changes.lastSaveFailed
   }
 
   /** The save a timer or a person's change asked for: skipped when nothing is unsaved, retried when it fails. */
