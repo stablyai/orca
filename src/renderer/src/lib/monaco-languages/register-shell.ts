@@ -77,8 +77,20 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/'/, 'variable', '@pop']
       ],
       parenDoubleQuote: [
-        [/[^"\\]+|\\.?/, 'variable'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenQuotedCurlyBrace'],
+        [/\$\((?:#.*)?/, 'variable', '@parameterBodyParen'],
+        [/[^"`\\$]+|\\.?|\$/, 'variable'],
         [/"/, 'variable', '@pop']
+      ],
+      // In double quotes, an apostrophe inside `${...}` is literal.
+      parenQuotedCurlyBrace: [
+        [/\}/, 'variable', '@pop'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenQuotedCurlyBrace'],
+        [/\$\(/, 'variable', '@parameterBodyParen'],
+        [/[^"`\\$}]+|\\.?|\$/, 'variable']
       ],
       parenCurlyBrace: [
         [/\}/, 'variable', '@pop'],

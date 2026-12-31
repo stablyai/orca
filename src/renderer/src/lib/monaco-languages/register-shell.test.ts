@@ -35,7 +35,10 @@ it('returns to code after quotes and parentheses in a command', async () => {
     'x=$(echo ${v%%[({]*})',
     'x=$(echo ${v:-"default" #})',
     "x=$(# don't\n)",
-    'x=$(ls (#i)*.txt)'
+    'x=$(ls (#i)*.txt)',
+    `x=$(printf %s "\${1//"'"/"'\\''"}")`,
+    'x=$(a $(b) "$(c "d #e")")',
+    'x=$(echo "`echo "(a"`")'
   ].filter((code) => {
     const endState = code
       .split('\n')
