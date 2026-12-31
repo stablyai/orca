@@ -272,11 +272,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'reviewer', login })
+      field.settleSuccess(seq)
     }
   }
 
@@ -293,11 +294,12 @@ export class PrActionsEngine {
         prRepo: cfg.prRepo
       })
       this.settle(identity, outcome, {
-        onSuccess: () => field.settleSuccess(seq),
+        onSuccess: () => {},
         onRevert: () => field.settleFailure(seq)
       })
     } finally {
       await this.finish(identity, { kind: 'reviewer', login })
+      field.settleSuccess(seq)
     }
   }
 
