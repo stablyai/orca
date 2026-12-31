@@ -116,7 +116,7 @@ export class HistoryManager {
       if (writer?.keptOutput && this.recoveryFreezes.get(sessionId) === activeFreeze) {
         await this.mutations.track(sessionId, writer.appendKept())
       }
-      this.lookAtFolder(activeFreeze)
+      activeFreeze.fingerprint = this.lookAtFolder(sessionId)
       return handle
     } catch (err) {
       if (this.recoveryFreezes.get(sessionId) === activeFreeze) {
@@ -126,24 +126,27 @@ export class HistoryManager {
     }
   }
 
-  /** Accepts the folder as it is after a wait; if it cannot be looked at, the earlier look counts. */
-  refreshRecoveryFreeze(freeze: HistoryRecoveryFreeze): void {
+  /** Looks at the folder again. The freeze goes by it only once the caller accepts what it then read. */
+  lookAgain(freeze: HistoryRecoveryFreeze): (() => void) | null {
     const activeFreeze = this.recoveryFreezes.get(freeze.sessionId)
     if (activeFreeze?.handle !== freeze) {
-      return
+      return null
     }
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        this.lookAtFolder(activeFreeze)
-        return
+        const fingerprint = this.lookAtFolder(freeze.sessionId)
+        return () => {
+          activeFreeze.fingerprint = fingerprint
+        }
       } catch {
         // Another writer renamed a file between the listing and the look at it.
       }
     }
+    return null
   }
 
-  private lookAtFolder(freeze: ActiveHistoryRecoveryFreeze): void {
-    freeze.fingerprint = fingerprintTerminalHistorySession(this.basePath, freeze.handle.sessionId)
+  private lookAtFolder(sessionId: string): string | null {
+    return fingerprintTerminalHistorySession(this.basePath, sessionId)
   }
 
   abandonRecoveryFreeze(freeze?: HistoryRecoveryFreeze): void {

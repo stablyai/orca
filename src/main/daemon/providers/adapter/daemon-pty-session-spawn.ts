@@ -73,10 +73,11 @@ type SessionSpawnParts = {
 
 /** Files can be locked, damaged or gone at a second look; what the first one read must then stay. */
 function isAtLeastAsComplete(second: ColdRestoreDetection, first: ColdRestoreDetection): boolean {
-  if (second.status !== 'restored' || first.status !== 'restored') {
-    return second.status === 'restored'
-  }
-  return !second.couldNotRead && (!second.hasUnreadableRecovery || second.isOnlyCutShort === true)
+  return (
+    second.status === 'restored' &&
+    !second.couldNotRead &&
+    (first.status !== 'restored' || !second.hasUnreadableRecovery || second.isOnlyCutShort === true)
+  )
 }
 
 /** Spawns or attaches a session, reading what history can restore before the daemon is asked. */
@@ -199,12 +200,12 @@ export class DaemonPtySessionSpawn {
       let detection = await detect()
       if ('couldNotRead' in detection) {
         await reader.waitForLockedFiles(recoverySessionId)
-        if (historyRecovery.freeze) {
-          // Otherwise a folder that changed during the wait would refuse every later save.
-          this.parts.historyManager?.refreshRecoveryFreeze(historyRecovery.freeze)
-        }
+        const { freeze } = historyRecovery
+        const acceptFolder = freeze ? this.parts.historyManager?.lookAgain(freeze) : () => {}
         const secondLook = await detect().catch(() => detection)
-        if (isAtLeastAsComplete(secondLook, detection)) {
+        // Folder and files of one look belong together, or another Orca's newer lines are set aside.
+        if (acceptFolder && isAtLeastAsComplete(secondLook, detection)) {
+          acceptFolder()
           detection = secondLook
         }
       }

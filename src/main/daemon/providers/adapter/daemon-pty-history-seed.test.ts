@@ -445,7 +445,7 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
   )
 
   it.skipIf(process.getuid?.() === 0)(
-    'keeps the checkpoint it read when another file is locked at the second look',
+    "keeps the checkpoint it read and another Orca's newer lines when the second look is refused",
     async () => {
       const { restart, print, printAndSleep, historyPath } = restartableHost()
       const pane = { sessionId: 'pane', cols: 80, rows: 24 }
@@ -467,11 +467,16 @@ describe.skipIf(process.platform === 'win32')('historySeed in-memory transfer', 
       const second = await restart()
       releaseLock.run = () => {
         chmodSync(join(files, 'output.log'), 0o600)
+        appendFileSync(
+          join(files, 'output.log'),
+          encodeLogBatch(1_000_001, [{ kind: 'output', data: 'OTHER-ORCA' }])
+        )
         chmodSync(join(files, 'meta.json'), 0)
       }
       expect((await second.spawn(pane)).coldRestore?.scrollback ?? '').toMatch(
         /FIRST-OUTPUT[^]*LAST-CHECKPOINTED/
       )
+      expect(readFileSync(join(files, 'output.log'), 'latin1')).toContain('OTHER-ORCA')
     }
   )
 })
