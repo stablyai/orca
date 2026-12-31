@@ -1,6 +1,7 @@
 import { CONNECTOR_SOURCES } from '../connectors/external-conversation-link'
 import { z } from 'zod'
 import { CLIPBOARD_IMAGE_MAX_SOURCE_BYTES } from '../clipboard/clipboard-image'
+import { APPEARANCE_MENU_KEYS } from '../settings/appearance-menu'
 import { CLIPBOARD_TEXT_READ_MAX_BYTES } from '../clipboard/clipboard-text'
 import { PATH_EXISTENCE_BATCH_MAX } from '../file-access/path-existence-batch'
 import type { PersistedUIState } from '../orca-profiles/persisted-ui-state-types'
@@ -101,6 +102,10 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
     z.object({
       call: z.literal('trustFloatingDirectory'),
       args: z.object({ path: z.string().min(1) })
+    }),
+    z.object({
+      call: z.literal('toggleAppearance'),
+      args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
     }),
     z.object({
       call: z.literal('authorizeLocalPath'),
