@@ -174,11 +174,12 @@ function rowWords(t: Translate, sent: SentWorkspace): { title: string; detail: s
   if (state.kind === 'ready') {
     // Several chats can be in one workspace, so each keeps what was sent.
     const chat = sent.thread && task
+    const where = chat ? state.name : undefined
     return {
       title: chat || state.name,
-      detail:
-        state.warning ||
-        joined(t('newWorkspace.sent.ready', 'Ready'), chat ? state.name : undefined, place)
+      detail: state.warning
+        ? joined(where, state.warning)
+        : joined(t('newWorkspace.sent.ready', 'Ready'), where, place)
     }
   }
   const failed = failedWords(t, sent, state.uncertain)

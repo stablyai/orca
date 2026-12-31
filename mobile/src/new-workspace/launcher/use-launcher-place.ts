@@ -24,6 +24,7 @@ export function useLauncherRows(args: {
   /** The server the project is on; undefined for the paired computer's own. */
   repoServer: ExecutionHostId | undefined
   desktopRows: readonly Worktree[] | undefined
+  desktopLoading: boolean
   repo: MobileWorkspaceRepo | null
 }) {
   const { enabled, desktopRows = NO_ROWS, repo, repoServer } = args
@@ -44,7 +45,8 @@ export function useLauncherRows(args: {
     [desktopRows, repoServer, servers.data?.worktrees]
   )
   const places = useMemo(() => (enabled ? launcherPlaces(rows, repo) : []), [enabled, repo, rows])
-  return { rows, places, projectKey, picked, setPicked, enabled, repoServer }
+  const loading = repoServer ? servers.isPending : args.desktopLoading
+  return { rows, loading, places, projectKey, picked, setPicked, enabled, repoServer }
 }
 
 export function useLauncherPlace(args: {
@@ -55,7 +57,7 @@ export function useLauncherPlace(args: {
   saved: string
   setSaved: (place: string) => void
 }) {
-  const { rows, places, projectKey, picked, setPicked, enabled, repoServer } = args.catalog
+  const { places, projectKey, picked, setPicked, enabled, repoServer } = args.catalog
   const { hasSource, lastVisit: visited, saved, setSaved } = args
   // Pin the exact visit once. Activity or removal must never redirect the task to a different row.
   useLayoutEffect(() => {
@@ -106,8 +108,8 @@ export function useLauncherPlace(args: {
     place,
     /** The picked workspace went away: the form says so instead of quietly making a new one. */
     missing,
-    /** Its computer hasn't listed any workspaces yet, so it may still be there. */
-    loading: missing && rows.length === 0,
+    /** Its computer hasn't listed them all yet, so it may still be there. */
+    loading: missing && args.catalog.loading,
     choose: (worktreeId: string | null) => {
       setPicked(worktreeId === null ? null : { projectKey, worktreeId })
       setSaved(worktreeId === null ? '' : `${projectKey}\n${worktreeId}`)

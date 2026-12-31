@@ -274,6 +274,7 @@ export function useLauncherTarget(
     hostCapabilities: props.hostCapabilities,
     repoServer,
     desktopRows: existingWorktrees,
+    desktopLoading: props.existingWorktreesLoading === true,
     repo: selectedRepo
   })
   const { composer, hasManualSource, selectedRepoIsGit } = useNewWorkspaceComposerState({
