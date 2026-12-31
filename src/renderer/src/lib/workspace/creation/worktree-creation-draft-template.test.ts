@@ -43,7 +43,7 @@ it.each([
     repos: [{ id: 'repo', path: '/repo', displayName: 'repo', badgeColor: '', addedAt: 0 }],
     trustedOrcaHooks: { repo: { all: { approvedAt: 1 } } },
     pendingWorktreeCreations: { 'creation-1': { ...entry, request } },
-    openModal: (_modal, data) => {
+    askHookQuestion: (data) => {
       asked.push(data?.scriptContent)
       if (typeof data?.onResolve === 'function') {
         data.onResolve(row.decision)

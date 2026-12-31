@@ -101,7 +101,7 @@ it('asks before running text that was only approved as a review prompt', async (
   const approval = { contentHash: hash, approvedAt: 1 }
   const asked: unknown[] = []
   const state = stateWith('git', { r1: { reviewCommand: approval } })
-  state.openModal = (_modal, data) => {
+  state.askHookQuestion = (data) => {
     asked.push(data?.scriptKind)
     if (typeof data?.onResolve === 'function') {
       data.onResolve('skip')
