@@ -12,14 +12,14 @@ import { parseForcedSearchQuery } from './tab-create-entry-forced-search'
 import type { OpenTabSearchResult } from './open-tab-search'
 import type { BrowserHistoryOmniboxRow } from './tab-create-entry-active-option'
 
-export const OMNIBOX_BROWSER_HISTORY_LIMIT = 3
+const OMNIBOX_BROWSER_HISTORY_LIMIT = 3
 // One-character matches swamp a 200-entry history corpus and displace useful omnibox results.
-export const OMNIBOX_BROWSER_HISTORY_MIN_QUERY_LENGTH = 2
+const OMNIBOX_BROWSER_HISTORY_MIN_QUERY_LENGTH = 2
 
 const NO_ROWS: readonly BrowserHistoryOmniboxRow[] = []
 
 // Do not reveal history on an empty omnibox: users may open it in front of other people.
-export function isOmniboxBrowserHistoryQueryEligible(query: string): boolean {
+function isOmniboxBrowserHistoryQueryEligible(query: string): boolean {
   const trimmed = query.trim()
   return (
     trimmed.length >= OMNIBOX_BROWSER_HISTORY_MIN_QUERY_LENGTH &&
@@ -49,7 +49,7 @@ function matchRows(
     : matches.map((match) => ({ entry: match.entry, id: `history:${match.entry.normalizedUrl}` }))
 }
 
-export function retainBrowserHistoryRowsForQuery({
+function retainBrowserHistoryRowsForQuery({
   query,
   rows,
   rowsQuery

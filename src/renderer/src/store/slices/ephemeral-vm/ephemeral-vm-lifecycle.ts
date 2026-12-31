@@ -1,8 +1,8 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type { EphemeralVmRuntimeRecord } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { EphemeralVmHostLifecycle } from '../../../../../shared/execution-host/execution-host-health'
-import type { EphemeralVmFailure } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import type { EphemeralVmHostLifecycle } from '#shared/execution-host/execution-host-health'
+import type { EphemeralVmFailure } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
 
 /** The lifecycle facts the UI reads; recipe results (pairing codes, keys) never enter the store. */
 export type EphemeralVmWorkspaceRuntime = Pick<
@@ -47,7 +47,7 @@ function recordFailure(record: EphemeralVmRuntimeRecord): EphemeralVmFailure | u
   return { error, ...(errorCode ? { errorCode } : {}), ...(errorParams ? { errorParams } : {}) }
 }
 
-export function projectEphemeralVmWorkspaceRuntimes(
+function projectEphemeralVmWorkspaceRuntimes(
   records: readonly EphemeralVmRuntimeRecord[]
 ): Record<string, EphemeralVmWorkspaceRuntime> {
   const byWorkspaceId: Record<string, EphemeralVmWorkspaceRuntime> = {}

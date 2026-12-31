@@ -1,6 +1,6 @@
 import { connect } from 'node:net'
 import { lstat } from 'node:fs/promises'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 import { daemonSocketConnectPath } from './daemon-socket-endpoint-path'
 
 const ENDPOINT_PROBE_TIMEOUT_MS = 500

@@ -1,7 +1,7 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-
-const SECOND_TAP_MS = 400
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { HoldTapsContext } from './tap-hold'
 
 /** True while covered and just after, so a double tap's second half can't close what was underneath. */
 export function useJustUncovered(covered: boolean): boolean {
@@ -19,6 +19,12 @@ export function useJustUncovered(covered: boolean): boolean {
   return covered || held
 }
 
+/** Call it as a question is answered: touches then rest for a moment, so a double tap can't press
+ *  what comes back in the sheet, or what lies under it once it has gone. */
+export function useHoldTaps(): () => void {
+  return useContext(HoldTapsContext)
+}
+
 /** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */
 export function RisenSheetRows({
   style,
@@ -33,7 +39,7 @@ export function RisenSheetRows({
     return () => clearTimeout(timer)
   }, [])
   return (
-    <View style={style} pointerEvents={risen ? 'auto' : 'none'}>
+    <View style={style} pointerEvents={risen ? undefined : 'none'}>
       {children}
     </View>
   )

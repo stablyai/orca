@@ -7,7 +7,7 @@ import { endianness } from 'node:os'
 
 export const HEADER_BYTES = 4
 /** Chrome refuses host → extension messages over 1 MB (kMaximumNativeMessageSize). */
-export const MAX_NATIVE_HOST_MESSAGE_BYTES = 1024 * 1024
+const MAX_NATIVE_HOST_MESSAGE_BYTES = 1024 * 1024
 
 const littleEndian = endianness() === 'LE'
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
@@ -24,7 +24,7 @@ export function encodeNativeHostMessage(json: string): Buffer {
   return frame
 }
 
-export type NativeHostMessageReader = {
+type NativeHostMessageReader = {
   /** Feeds one stdout chunk; returns false once the stream is unusable (the reader stops). */
   push: (chunk: Buffer) => boolean
 }

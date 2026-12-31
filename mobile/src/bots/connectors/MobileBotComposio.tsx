@@ -138,7 +138,7 @@ export function MobileBotComposioConnect(
   const header = (
     <SheetHeader
       title={app.name}
-      leading={{ label: t('bots.apps.close', 'Close'), onPress: props.onClose }}
+      leading={{ label: t('bots.apps.close', 'Close'), symbol: 'close', onPress: props.onClose }}
     />
   )
   if (own) {
@@ -260,7 +260,7 @@ export function MobileBotComposioFixKey(props: ComposioScope & { onClose: () => 
 }
 
 /** The host's Composio key: asked before an app's sign-in, or alone (Fix key) to replace a refused one. */
-export function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
+function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -303,9 +303,15 @@ export function MobileBotComposioKey(props: ComposioScope & { onClose: () => voi
             : t('bots.apps.composio.connectTitle', 'Connect Composio')
         }
         subtitle={t('bots.apps.composio.once', 'Once, for all your bots')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: props.onClose, disabled: busy }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: props.onClose,
+          disabled: busy
+        }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: save,
           disabled: !trimmed || !props.online,
           busy

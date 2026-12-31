@@ -230,7 +230,7 @@ async function waitForClaudeStartupSettings(
 
 /** Claude starts a refused Full access chat in its own fallback; the chat's is Approve for me. A
  *  failed switch leaves the send to run as Claude stands (the next send tries again). */
-export async function applyClaudeFullAccessFallback(
+async function applyClaudeFullAccessFallback(
   session: ClaudeSession,
   timeoutMs: number | undefined,
   signal: AbortSignal | undefined

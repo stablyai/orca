@@ -1,4 +1,4 @@
-import type { TerminalPaneSplitSource } from '../../../../../../shared/feature-education/feature-education-telemetry'
+import type { TerminalPaneSplitSource } from '#shared/feature-education/feature-education-telemetry'
 import { shouldEqualizeTerminalSplits } from '@/lib/terminal/layout/terminal-split-preference'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'

@@ -1,4 +1,4 @@
-import type { SleepingAgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
 type Records = Readonly<Record<string, SleepingAgentSessionRecord | undefined>>

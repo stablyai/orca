@@ -2,7 +2,7 @@ import type { TerminalModes } from '../protocol/terminal-modes'
 import {
   hasSavedNormalCursor,
   RESET_GRAPHIC_RENDITION
-} from '../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 
 // Restore kitty flags separately after screen switches, which swap their state.
 export function buildRehydrateSequences(modes: TerminalModes, normalBuffer: string): string {

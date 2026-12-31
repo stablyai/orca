@@ -3,9 +3,9 @@ import type {
   GitLabAssignableUser,
   GitLabProjectRef,
   GitLabWorkItemDetails
-} from '../../../../../src/shared/gitlab/gitlab-types'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
-import { salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+} from '#shared/gitlab/gitlab-types'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { salvagingArray } from '#shared/validation/zod-salvage'
 import { translate } from '../../../i18n/mobile-i18n'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'

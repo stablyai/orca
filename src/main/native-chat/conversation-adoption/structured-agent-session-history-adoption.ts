@@ -17,7 +17,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 
-export type StructuredAgentSessionAdoptionOwnership = {
+type StructuredAgentSessionAdoptionOwnership = {
   sessionId: string
   workspaceId: string
   /** Any chat may own the conversation; only agents with importers can adopt it. */
@@ -33,7 +33,7 @@ export type StructuredAgentSessionAdoption = {
   transcriptPath: string
 }
 
-export type CommittedStructuredAgentSessionAdoptionReplay = {
+type CommittedStructuredAgentSessionAdoptionReplay = {
   record: AgentSessionRecord
   providerHandle: AgentSessionProviderHandle | null
 }
