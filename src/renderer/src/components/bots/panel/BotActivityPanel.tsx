@@ -381,7 +381,13 @@ function BotActivityTab({
         <div className="flex flex-col">
           <BotPanelHeader
             bot={bot}
-            now={{ needsYou, working: Math.max(now.working, liveWorking.length) }}
+            now={{
+              needsYou,
+              // `now.working` already counts Home Chat, workers, runs and threads; add only live side chats.
+              working:
+                now.working +
+                liveWorking.filter((row) => row.kind === 'chat' && !row.isHomeChat).length
+            }}
             quiet={quiet}
             picture={picture}
             offline={offline}
