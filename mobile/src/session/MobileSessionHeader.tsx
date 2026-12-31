@@ -40,9 +40,7 @@ import { useTerminalRailGround } from '../terminal/session/accessory-keys/termin
 import { useThemedStyles } from '../theme/themed-styles'
 import { AppColorScheme } from '../theme/AppColorScheme'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useSessionHeaderActions } from './use-session-header-actions'
-import { SessionThreadsButton } from './threads/SessionThreadsButton'
 import { useHostSidebarReveal } from '../layout/host-sidebar-reveal'
 import { RouteBesideHostListContext } from '../navigation/route-shown'
 import { useNavRail, useNavRailRoomOverKeyboard } from '../layout/nav-rail'
@@ -167,7 +165,6 @@ export function MobileSessionHeader({
   const statusDot = answering ? { state: 'reconnecting' as const } : presentation.statusDot
   const { routeBot, botStatus } = controller.bot
   const { terminalResume } = controller.subscriptions
-  const { activeSessionTab } = controller.selection
   const { activeSessionTabId } = controller.tabState
   // A switched-back terminal shows its last screen at once; only a slow catch-up shows the refresh line.
   const catchingUp = useSyncExternalStore(terminalResume.subscribe, terminalResume.anyCatchingUp)
@@ -178,7 +175,6 @@ export function MobileSessionHeader({
   const inRail = useNavRail()
   // A terminal's keys fill the side strip, so all but Back stays in the bar.
   const terminalGround = useTerminalRailGround(controller)
-  const actionsInRail = inRail && terminalGround === null
   const overKeyboard = useNavRailRoomOverKeyboard() !== null
   const titleRef = useRef<HostInstance>(null)
   const revealSidebar = useHostSidebarReveal()
@@ -214,7 +210,7 @@ export function MobileSessionHeader({
     }
   }
   const { trailing, menu, openMenu } = useSessionHeaderActions(
-    { controller, tabs, sidebar, inRail: actionsInRail, titleRef },
+    { controller, tabs, sidebar, inRail: inRail && terminalGround === null, titleRef },
     press
   )
   const workspace = routeBot
@@ -332,13 +328,6 @@ export function MobileSessionHeader({
                 terminalGround !== null && { backgroundColor: terminalGround }
               ]}
             />
-            {actionsInRail ? (
-              <SessionThreadsButton
-                hostId={hostId}
-                openPaneKey={sessionTabPaneKey(activeSessionTab)}
-                onLeave={controller.markdownActions.requestLeaveSession}
-              />
-            ) : null}
             {showRefreshLine ? <NavBarRefreshLine /> : null}
           </SafeAreaView>
         </View>

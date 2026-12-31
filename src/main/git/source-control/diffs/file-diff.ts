@@ -432,7 +432,9 @@ async function loadDiff(
     if (error instanceof UnreadableGitBlobError) {
       throw error
     }
-    return notReusable(buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes))
+    return notReusable(
+      await buildBlobDiffResult(undefined, undefined, filePath, options.maxContentBytes)
+    )
   }
 
   const [leftBlob, rightBlob] = blobs
