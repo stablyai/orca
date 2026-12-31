@@ -28,7 +28,7 @@ export type BotItemLinkInput = {
   ref: string
   /** A pasted PR URL that earlier versions stored verbatim. Used only for matching. */
   legacyUrl?: string
-  /** Full paths of a file in the bot's folder, as earlier versions or a reassign stored it. Used only for matching. */
+  /** Other ways an item may name this file: its full paths, or as it was typed. Used only for matching. */
   legacyPaths?: readonly string[]
 }
 

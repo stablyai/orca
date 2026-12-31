@@ -1,6 +1,5 @@
 // What every `bots.items.*` write shares: the item a number names, its links as typed refs, and the
 // item it answers with.
-import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
@@ -18,7 +17,7 @@ import {
   terminalWorkerTargetOfRef
 } from '../../../../../../shared/bots/items/bot-item-terminal-ref'
 import { botNotFound } from '../../../../../bots/requests/bot-request-policy'
-import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
+import { botHomeSpellings } from '../../../../../bots/workspaces/bot-home'
 import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type {
@@ -205,13 +204,26 @@ export async function itemLinkInBotFolder(
   if (link.kind !== 'file' || !bot?.folder) {
     return link
   }
-  const home = botHomeFolder(bot)
-  // A shell reports its folder with symlinks resolved.
-  const homes = [home, await realpath(home).catch(() => home)]
+  const homes = await botHomeSpellings(bot)
   const path = homes.map((root) => relativePathInsideRoot(root, link.ref)).find(Boolean)
   return path
     ? { ...link, ref: path, legacyPaths: [link.ref, ...homes.map((root) => join(root, path))] }
     : link
+}
+
+/** What `item list --link` looks for. `fullPath` is the typed file as its caller's folder has it, so
+ *  the item matches however its link was stored. */
+export async function searchedItemLink(
+  ref: string,
+  fullPath: string | undefined,
+  bot: Pick<Bot, 'folder'> | undefined
+): Promise<BotItemLinkInput> {
+  const typed = parseItemLink(ref)
+  if (typed.kind !== 'file' || !fullPath) {
+    return itemLinkInBotFolder(typed, bot)
+  }
+  const link = await itemLinkInBotFolder({ kind: 'file', ref: fullPath }, bot)
+  return { ...link, legacyPaths: [...(link.legacyPaths ?? []), typed.ref] }
 }
 
 /** Like `parseItemLink`, but refuses terminal handles and agent session IDs. Explicit `file:` refs

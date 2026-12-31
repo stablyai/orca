@@ -112,14 +112,21 @@ function files(flags: Flags, cwd: string): { files?: string[] } {
   return paths.length > 0 ? { files: paths } : {}
 }
 
+/** A link's full path from the caller's folder; undefined when it names no file. */
+function linkFilePath(ref: string, cwd: string): string | undefined {
+  const typed = ref.trim()
+  return /^(?:dispatch|automation|pr|https?):/i.test(typed)
+    ? undefined
+    : resolveCallerFilePath(typed.replace(/^file:/, ''), cwd)
+}
+
 /** A file goes with its full path: the host would read a relative one from the folder of the item's bot,
  *  not from the caller's. `file:` keeps one whose name looks like a terminal handle from being refused. */
 async function linkRefArg(ref: string, cwd: string): Promise<string> {
-  const typed = ref.trim()
-  if (/^(?:dispatch|automation|pr|https?):/i.test(typed)) {
+  const path = linkFilePath(ref, cwd)
+  if (path === undefined) {
     return ref
   }
-  const path = resolveCallerFilePath(typed.replace(/^file:/, ''), cwd)
   try {
     await access(path)
     return `file:${path}`
@@ -237,7 +244,8 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       ...(flags.has('here') ? { here: true } : {}),
       ...(flags.has('everyone') ? { everyone: true } : {}),
       ...optional('chat', getOptionalStringFlag(flags, 'chat')),
-      ...optional('link', link && (await linkRefArg(link, cwd))),
+      ...optional('link', link),
+      ...optional('linkPath', link && linkFilePath(link, cwd)),
       ...(limit !== undefined ? { limit } : {}),
       ...optional('cursor', getOptionalStringFlag(flags, 'cursor'))
     })
