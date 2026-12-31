@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import type { BotGroupSearchHit } from '../../../src/shared/bots/groups/bot-group-room-marks'
+import type { BotGroupSearchHit } from '#shared/bots/groups/bot-group-room-marks'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileSearchField } from '../components/controls/MobileSearchField'
 import { ListGroup, ListRow } from '../components/list/ListGroup'

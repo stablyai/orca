@@ -1,6 +1,6 @@
 import { useCallback, type ReactNode } from 'react'
-import type { BotGroupPostLink } from '../../../src/shared/bots/groups/bot-group-post-link'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { BotGroupPostLink } from '#shared/bots/groups/bot-group-post-link'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { BotGroupPostOpenContext } from '../components/markdown/links/bot-group-post-links'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import { botGroupRouteHref } from './bot-group-room-host'

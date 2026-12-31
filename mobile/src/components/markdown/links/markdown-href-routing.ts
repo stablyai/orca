@@ -1,5 +1,5 @@
 import { botItemReferenceNumber } from '../../../../../src/shared/bots/items/bot-item-references'
-import { parseBotGroupPostLink } from '../../../../../src/shared/bots/groups/bot-group-post-link'
+import { parseBotGroupPostLink } from '#shared/bots/groups/bot-group-post-link'
 import {
   botWorkTopicOfLink,
   type BotWorkTopic

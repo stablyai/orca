@@ -10,7 +10,7 @@ import {
   BotGroupPostMarkSchema,
   BotGroupScheduledPostSchema,
   BotGroupSearchHitSchema
-} from '../../../src/shared/bots/groups/bot-group-room-marks'
+} from '#shared/bots/groups/bot-group-room-marks'
 import { BotGroupReplyPosition } from '../../../src/shared/bots/groups/bot-group-command-schemas'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
