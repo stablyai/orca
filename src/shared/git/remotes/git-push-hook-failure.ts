@@ -1,3 +1,4 @@
+import { redactProviderTokens } from '../../observability/redactor'
 import { sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 import {
   isPushHookFailure,
@@ -46,9 +47,5 @@ export function pushHookFailureSummary(message: string): string | null {
 }
 
 function outputTail(output: string): string {
-  if (output.length <= HOOK_OUTPUT_TAIL_MAX_CHARS) {
-    return output
-  }
-  const tail = sliceTailAtCodeUnitLimit(output, HOOK_OUTPUT_TAIL_MAX_CHARS)
-  return tail.slice(tail.indexOf('\n') + 1)
+  return sliceTailAtCodeUnitLimit(redactProviderTokens(output), HOOK_OUTPUT_TAIL_MAX_CHARS)
 }

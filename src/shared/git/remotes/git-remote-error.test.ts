@@ -105,6 +105,11 @@ describe('normalizeGitErrorMessage', () => {
     )
     expect(pushHookFailureSummary(stoppedByHook)).toBe('Pre-push hook failed.')
 
+    const longLine = `${'x'.repeat(17_000)} Authorization: Bearer abc123 expected true`
+    const stoppedAfterLongLine = normalizePush([longLine, summary])
+    expect(stoppedAfterLongLine).toContain('expected true')
+    expect(stoppedAfterLongLine).not.toContain('abc123')
+
     const refStatus = ' ! [rejected]        HEAD -> main (fetch first)'
     expect(normalizePush([...hookStderr, 'To /work/origin.git', refStatus, summary])).toBe(
       'Push rejected: remote has newer commits (non-fast-forward). Please pull or sync first.'
