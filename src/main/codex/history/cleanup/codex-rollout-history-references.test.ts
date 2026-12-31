@@ -218,6 +218,7 @@ describe('codex-rollout-history-references edge cases', () => {
     const unrelated = write(join(home, ...DATED, NAMED(2802)), paginatedRollout('/gone'))
     const fork = join(home, ...DATED, NAMED(2803))
     write(join(imported, 'archived_sessions', NAMED(2803)), forkRollout('/live', uuid(2801)))
+    utimesSync(join(imported, 'archived_sessions'), WRITTEN, WRITTEN)
     if (order.length > 0) {
       write(fork, forkRollout('/live', uuid(2801)))
     }
@@ -231,6 +232,28 @@ describe('codex-rollout-history-references edge cases', () => {
 
     expect([parent, unrelated, fork].map(exists)).toEqual([true, false, false])
     expect(result).toMatchObject({ deleted: targets.length - 1, failed: 0 })
+  })
+
+  it('keeps the parent when its fork appears in the import folder during the sweep', async () => {
+    root = mkdtempSync(join(tmpdir(), 'orca-codex-import-late-'))
+    vi.stubEnv('ORCA_USER_DATA_PATH', join(root, 'user-data'))
+    const [home, imported] = [join(root, 'codex'), join(root, 'import', 'archived_sessions')]
+    mkdirSync(join(home, 'thread-writer-locks'), { recursive: true })
+    mkdirSync(imported, { recursive: true })
+    utimesSync(imported, WRITTEN, WRITTEN)
+    const parent = write(join(home, ...DATED, NAMED(2811)), paginatedRollout('/gone'))
+
+    const result = await deleteCodexRolloutsPermanently(
+      [{ agent: 'codex', filePath: parent }],
+      async () => {
+        write(join(imported, NAMED(2812)), forkRollout('/live', uuid(2811)))
+        return true
+      },
+      async () => ({ homes: [home], protectedRoots: [dirname(imported)] })
+    )
+
+    expect(exists(parent)).toBe(true)
+    expect(result).toMatchObject({ deleted: 0, failed: 0 })
   })
 
   it.skipIf(process.platform === 'win32')(

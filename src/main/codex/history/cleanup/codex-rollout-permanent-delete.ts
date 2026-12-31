@@ -157,7 +157,14 @@ async function deleteRollout(
       return 'done'
     }
     const unlinkGuard = references?.refresh
-      ? createBackfillUnlinkGuard(references, homes, rolloutId, threadId, ctx.stillAllowed)
+      ? createBackfillUnlinkGuard(
+          references,
+          homes,
+          importedHomes(listed),
+          rolloutId,
+          threadId,
+          ctx.stillAllowed
+        )
       : undefined
     if (!unlinkGuard && !(await ctx.stillAllowed())) {
       ctx.kept.stillAllowedFalse += 1
