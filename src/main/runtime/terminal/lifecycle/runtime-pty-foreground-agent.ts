@@ -3,6 +3,7 @@ import { recognizeAgentProcess } from '#shared/agent-status/process/agent-proces
 import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
+import { FOREGROUND_AGENT_CACHE_TTL_MS } from '../../../daemon/pty-subprocess/pty-foreground-tracker-types'
 import type { RuntimePtyController } from './runtime-pty-controller-contract'
 import type {
   PtyForegroundAgentRefresh,
@@ -56,6 +57,7 @@ async function customCliReturnedToShell(
 }
 
 export class RuntimePtyForegroundAgent {
+  private readonly customCliFinishes = new WeakMap<RuntimePtyWorktreeRecord, number>()
   private readonly refreshes = new Map<string, PtyForegroundAgentRefresh>()
   private readonly reads = new Map<string, PtyForegroundProcessReadEntry>()
   private readonly delayedTitles = new Map<string, number>()
@@ -78,25 +80,38 @@ export class RuntimePtyForegroundAgent {
     if (!pty || !launch) {
       return
     }
+    const controller = this.deps.getController()
+    this.customCliFinishes.set(pty, sequence)
+    const current = () =>
+      this.customCliFinishes.get(pty) === sequence &&
+      this.deps.getPty(ptyId) === pty &&
+      pty.customCliLaunch === launch &&
+      this.deps.getController() === controller
     // SSH and WSL can report the relay rather than the command. Keep trusting their marks.
-    if (!pty.connectionId && !pty.isWsl) {
-      const pending = this.read(ptyId, sequence)
-      if (pending) {
-        const result = await withTimeoutResult(pending, TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS)
-        if (result.ok && result.value.controller !== this.deps.getController()) {
-          return
+    if (controller && !pty.connectionId && !pty.isWsl) {
+      const foreground = async () => {
+        const pending = this.read(ptyId, sequence)
+        if (!pending) {
+          return null
         }
-        if (
-          result.ok &&
-          result.value.process &&
-          !isShellProcess(result.value.process.replace(/^-/, ''))
-        ) {
-          launch.sawProgram = true
+        const result = await withTimeoutResult(pending, TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS)
+        return result.ok ? result.value.process?.replace(/^-/, '') : null
+      }
+      const name = await foreground()
+      if (!current()) {
+        return
+      }
+      if (name && !isShellProcess(name)) {
+        launch.sawProgram = true
+        // A quick exit can leave the old name cached through the finish mark itself.
+        await new Promise((resolve) => setTimeout(resolve, FOREGROUND_AGENT_CACHE_TTL_MS + 1))
+        const fresh = current() && (await foreground())
+        if (!fresh || !isShellProcess(fresh)) {
           return
         }
       }
     }
-    if (this.deps.getPty(ptyId) === pty && pty.customCliLaunch === launch) {
+    if (current()) {
       delete pty.customCliLaunch
       this.deps.touchSnapshot(ptyId)
     }

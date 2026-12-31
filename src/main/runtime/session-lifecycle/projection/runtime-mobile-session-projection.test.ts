@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { committingSpawn } from '../../terminal/layout/bind-first-pane.test-fixture'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
@@ -125,28 +125,44 @@ it('publishes the custom CLI on the live terminal only until its command finishe
   expect(shell).toMatchObject({ status: 'ready', terminal: terminal.handle })
 })
 
-it('keeps a custom CLI through nested shell marks until the outer command finishes', async () => {
-  const { runtime } = await setupTerminals(0)
-  const selector = `id:${WORKTREE_ID}`
-  let foreground = 'orbit-cli'
-  runtime.parts.ptyHost.setPtyController({
-    spawn: committingSpawn(runtime, async () => ({ id: 'nested' })),
-    write: () => true,
-    kill: () => true,
-    getForegroundProcess: async () => foreground
-  })
-  await runtime.parts.launches.createTerminal(selector, {
-    command: 'orbit-cli',
-    env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
-  })
-  const current = async () => (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs[0]
-  runtime.parts.ingestion.onPtyData('nested', '\x1b]133;C\x07nested\x1b]133;D;0\x07', 1)
-  await runtime.parts.agents.ptyForegroundAgent.refresh('nested')
-  expect(await current()).toMatchObject({ customCliAgentId: 'orbit' })
-  foreground = 'zsh'
-  runtime.parts.ingestion.onPtyData('nested', '\x1b]133;D;0\x07', 2)
-  await expect.poll(current).not.toHaveProperty('customCliAgentId')
-})
+it.each(['fresh', 'cached'])(
+  'keeps a custom CLI through nested marks with a %s foreground name at exit',
+  async (name) => {
+    const { runtime } = await setupTerminals(0)
+    const selector = `id:${WORKTREE_ID}`
+    let foreground = 'orbit-cli'
+    runtime.parts.ptyHost.setPtyController({
+      spawn: committingSpawn(runtime, async () => ({ id: 'nested' })),
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => foreground
+    })
+    await runtime.parts.launches.createTerminal(selector, {
+      command: 'orbit-cli',
+      env: { ORCA_CUSTOM_CLI_AGENT_ID: 'orbit' }
+    })
+    const current = async () => (await runtime.parts.tabs.listMobileSessionTabs(selector)).tabs[0]
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      runtime.parts.ingestion.onPtyData('nested', '\x1b]133;C\x07nested\x1b]133;D;0\x07', 1)
+      await vi.advanceTimersByTimeAsync(1_100)
+      expect(await current()).toMatchObject({ customCliAgentId: 'orbit' })
+      if (name === 'fresh') {
+        foreground = 'zsh'
+      }
+      runtime.parts.ingestion.onPtyData('nested', '\x1b]133;D;0\x07', 2)
+      await vi.advanceTimersByTimeAsync(0)
+      if (name === 'cached') {
+        expect(await current()).toMatchObject({ customCliAgentId: 'orbit' })
+        foreground = 'zsh'
+        await vi.advanceTimersByTimeAsync(1_100)
+      }
+      expect(await current()).not.toHaveProperty('customCliAgentId')
+    } finally {
+      vi.useRealTimers()
+    }
+  }
+)
 
 it('does not resurrect a custom CLI that finished before its spawn reply', async () => {
   const { runtime } = await setupTerminals(0)
