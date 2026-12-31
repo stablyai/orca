@@ -36,18 +36,15 @@ export function botSearchStatuses(input: {
 
 type Turn = AgentMainAgentVerdictSource & { stateStartedAt: number }
 
-/** Whether a bot's newest turn, in its Chat or a thread, failed and nothing runs there since. */
+/** Whether a bot's newest turn, in its Chat, a side chat or a thread, failed and nothing runs there since. */
 export function botLatestTurnFailed(
   chat: Turn | undefined,
-  threads: readonly Turn[],
+  others: readonly Turn[],
   chatStartedAt = 0
 ): boolean {
   // Those that ended before the Chat began belong to the old conversation, as in the row's line.
   // A done turn's `stateStartedAt` is when it ended; a reconnect restamps `updatedAt`.
-  const turns = [
-    ...(chat ? [chat] : []),
-    ...threads.filter((t) => t.stateStartedAt > chatStartedAt)
-  ]
+  const turns = [...(chat ? [chat] : []), ...others.filter((t) => t.stateStartedAt > chatStartedAt)]
   const [first, ...rest] = turns
   if (!first || turns.some((turn) => turn.state !== 'done')) {
     return false
