@@ -84,9 +84,10 @@ function tickedOptions(
   const labelsIn = (words: string): Set<string> =>
     botItemSplitMultiAnswer(replies, words.trimEnd().replace(/,$/, '')).labels
   const whole = labelsIn(typed)
-  const firstLine = labelsIn(typed.split('\n', 1)[0]!)
-  // A label may hold a line break, so the first line counts only when it lists more.
-  return firstLine.size > whole.size ? firstLine : whole
+  const firstLine = typed.split('\n', 1)[0]!.trimEnd()
+  // Only such a comma ends a first line of ticks: a label may hold a line break, and so may typed words.
+  const beforeMark = firstLine.endsWith(',') ? labelsIn(firstLine) : whole
+  return beforeMark.size > whole.size ? beforeMark : whole
 }
 
 /** The answer that closed a question, for its Slack card: which options, never typed words. Its
