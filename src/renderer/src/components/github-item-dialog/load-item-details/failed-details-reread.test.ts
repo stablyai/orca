@@ -9,11 +9,21 @@ import {
 import { startWorkItemDetailsFetch } from './work-item-details-fetch-settle'
 
 const KEY = 'pr-7'
-const details = {
-  item: { type: 'pr', number: 7, state: 'open' },
+const details: GitHubWorkItemDetails = {
+  item: {
+    id: 'pr-7',
+    type: 'pr',
+    number: 7,
+    title: '',
+    state: 'open',
+    url: '',
+    labels: [],
+    updatedAt: '2026-01-01T00:00:00Z',
+    author: null
+  },
   body: '',
   comments: []
-} as unknown as GitHubWorkItemDetails
+}
 
 const read = (load: () => Promise<GitHubWorkItemDetails | null>) =>
   startWorkItemDetailsFetch(KEY, load).settled
@@ -32,7 +42,14 @@ it('remembers a failed re-read until a read is accepted', async () => {
   await read(async () => null)
   expect(failedReads()).toBe(1)
 
-  settleWorkItemComment(KEY, { id: 1, author: 'a', body: '', createdAt: '', url: '' } as never)
+  settleWorkItemComment(KEY, {
+    id: 1,
+    author: 'a',
+    authorAvatarUrl: '',
+    body: '',
+    createdAt: '',
+    url: ''
+  })
   invalidateWorkItemDetailsCacheForKey(KEY)
   expect(failedReads()).toBe(1)
 
