@@ -41,9 +41,35 @@ export function formatCodexQuestionReplyText(text: string): string {
         .split(/\r\n|\n|\r/)
         .map((line) => `> ${line}`)
         .join('\n')
-      return `${quote}\n\n${answer}`
+      return `${quote}\n\n${closeOpenCodeFence(answer)}`
     })
     .join('\n\n')
+}
+
+function closeOpenCodeFence(text: string): string {
+  let open: { char: string; length: number } | null = null
+  for (const line of text.split(/\r\n|\n|\r/)) {
+    const match = /^ {0,3}(`{3,}|~{3,})(.*)$/.exec(line)
+    if (!match) {
+      continue
+    }
+    const marker = match[1]!
+    const char = marker[0]!
+    const length = marker.length
+    if (!open) {
+      if (char === '`' && match[2]!.includes('`')) {
+        continue
+      }
+      open = { char, length }
+    } else if (char === open.char && length >= open.length && match[2]!.trim() === '') {
+      open = null
+    }
+  }
+  if (!open) {
+    return text
+  }
+  const fence = open.char.repeat(open.length)
+  return `${text}${text.endsWith('\n') ? '' : '\n'}${fence}`
 }
 
 export function formatCodexQuestionReplyBlocks(blocks: NativeChatBlock[]): NativeChatBlock[] {

@@ -18,6 +18,18 @@ ${JSON.stringify([{ question: 'First line\rSecond line', answer: 'Answer' }])}
   expect(formatCodexQuestionReplyText(reply)).toBe('> First line\n> Second line\n\nAnswer')
 })
 
+it('closes an answer\'s unclosed code fence before the next question', () => {
+  const reply = `<send_user_message_question_reply>
+${JSON.stringify([
+  { question: 'First?', answer: '```ts\nconst value = 1' },
+  { question: 'Second?', answer: 'Second answer' }
+])}
+</send_user_message_question_reply>`
+  expect(formatCodexQuestionReplyText(reply)).toBe(
+    '> First?\n\n```ts\nconst value = 1\n```\n\n> Second?\n\nSecond answer'
+  )
+})
+
 it.each([
   ['plain text', 'just a normal message'],
   ['incomplete wrapper', `<send_user_message_question_reply>\n[{"question":"Q"}]`],
