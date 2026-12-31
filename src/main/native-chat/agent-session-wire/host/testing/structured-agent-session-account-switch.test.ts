@@ -607,3 +607,38 @@ it.each([
     )
   }
 )
+
+it('refreshes the limited login when a command reports before the next personal send', async () => {
+  const chat = await idleClaudeChat()
+  const fence = chat.child()!.fence
+  await chat.hitUsageLimit()
+  await chat.journal().appendLifecycleBatch({
+    settlementId: 'report',
+    fence,
+    mutations: [
+      {
+        kind: 'item',
+        itemId: 'report',
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        body: {
+          kind: 'turn',
+          turnId: 'report',
+          userItemId: 'report',
+          originCallIds: ['command'],
+          state: 'completed',
+          outcome: 'success',
+          startedAt: NOW + 2,
+          completedAt: NOW + 3
+        }
+      },
+      {
+        kind: 'item',
+        itemId: 'result',
+        turnScope: { kind: 'turn', turnItemId: 'report' },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done' }] }
+      }
+    ]
+  })
+  await chat.sendOnCurrentFence()
+  expect(chat.child()!.fence).toBeGreaterThan(fence)
+})

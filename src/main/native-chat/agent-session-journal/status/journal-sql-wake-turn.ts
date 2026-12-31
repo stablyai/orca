@@ -40,17 +40,17 @@ export function isJournalSqlSkippedWakeTurn(
 export function journalSqlReportCheck(
   scope: JournalSqlScope,
   floor = 0,
-  switching?: ReadonlySet<string>,
+  excludedPrompts?: ReadonlySet<string>,
   budget?: JournalCutRowBudget
 ) {
   let skip: boolean | undefined
-  return () => (skip ??= hasLimitSinceRequest(scope, floor, switching, budget))
+  return () => (skip ??= hasLimitSinceRequest(scope, floor, excludedPrompts, budget))
 }
 
 function hasLimitSinceRequest(
   scope: JournalSqlScope,
   floor: number,
-  switching?: ReadonlySet<string>,
+  excludedPrompts?: ReadonlySet<string>,
   budget?: JournalCutRowBudget
 ) {
   const { db, prefix } = scope
@@ -84,7 +84,7 @@ function hasLimitSinceRequest(
     )) {
     consumeJournalCutRow(budget)
     const id = String(row.item_id)
-    if (switching?.has(id)) {
+    if (excludedPrompts?.has(id)) {
       continue
     }
     const send = journalDomainInputForItem(scope, id)

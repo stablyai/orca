@@ -123,7 +123,14 @@ export function readJournalDomainLifecycle(
   )
   const newestTurnItem = newestJournalDomainTurnOrClear(db, prefix)
   const newestTurn = readAgentJournalTurn(newestTurnItem?.body)
-  const skipReports = journalSqlReportCheck(new JournalSqlScope(db, ...prefix))
+  // The send awaiting handover cannot have answered the limit.
+  const nextId =
+    nextClientMessageId === undefined ? undefined : agentJournalSubmissionKey(nextClientMessageId)
+  const skipReports = journalSqlReportCheck(
+    new JournalSqlScope(db, ...prefix),
+    0,
+    nextId === undefined ? undefined : new Set([nextId])
+  )
   const skipForLimit = (item: AgentJournalRenderItem) =>
     isJournalSqlSkippedWakeTurn({ db, prefix }, item, skipReports) ||
     isStructuredAgentSessionCommandTurn(
@@ -148,12 +155,12 @@ export function readJournalDomainLifecycle(
         LIMIT 1`)
       .get(...prefix, limitedTurnItem.itemId, launchFence, fence)
   const next =
-    nextClientMessageId === undefined
+    nextId === undefined
       ? undefined
       : db
           .prepare(`SELECT payload_json
     FROM journal_items WHERE session_id=? AND epoch=? AND item_id=? AND hidden=0`)
-          .get(...prefix, agentJournalSubmissionKey(nextClientMessageId))
+          .get(...prefix, nextId)
   const nextItem: AgentJournalRenderItem | null = next
     ? readJournalStoredItem(db, prefix, next.payload_json)
     : null
