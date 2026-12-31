@@ -270,6 +270,7 @@ export async function initializeAcpStructuredSession(
     allowAutoFallback: input.allowAutoFallback,
     launchVersion: launch.version,
     agentVersion: initialized.agentInfo?.version,
+    signal: input.signal,
     assertStarting
   })
   const { link, resumeCursor } = await cursorSync.completeAcpHandshakeLink(input, started, takeover)

@@ -36,8 +36,27 @@ export class AcpAgentError extends AcpRpcError {
   }
 }
 
+/** Explicit structured busy refusal (`data.reason === 'session_busy'`) from an ACP agent. */
+export function isAcpSessionBusyError(error: unknown): boolean {
+  return (
+    error instanceof AcpAgentError &&
+    !(error instanceof AcpAuthRequiredError) &&
+    error.code !== -32700 &&
+    error.code !== -32600 &&
+    error.code !== -32601 &&
+    error.code !== -32602 &&
+    typeof error.data === 'object' &&
+    error.data !== null &&
+    'reason' in error.data &&
+    error.data.reason === 'session_busy'
+  )
+}
+
 /** Only an agent-declared temporary answer permits retrying a saved conversation. */
 export function temporaryAcpProviderAnswer(error: unknown): boolean {
+  if (isAcpSessionBusyError(error)) {
+    return true
+  }
   if (!(error instanceof AcpAgentError) || error.code !== -32603) {
     return false
   }

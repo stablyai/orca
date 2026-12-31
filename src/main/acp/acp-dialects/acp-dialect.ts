@@ -21,7 +21,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
@@ -486,6 +486,8 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
+  promptBusy: isAcpSessionBusyError,
+  modeChangeBusy: isAcpSessionBusyError,
   notification: (method, params) => genericAcpSubagentNotification(method, params),
   toolSubagents: genericToolSubagents
 }

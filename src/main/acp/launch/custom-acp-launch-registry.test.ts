@@ -73,6 +73,7 @@ describe('custom-acp-launch-registry', () => {
       ])
       expect(spec?.env).toEqual({ MISTRAL_API_KEY: 'test' })
       expect(spec?.keepsEverySession).toBe(true)
+      expect(spec?.absoluteMcpCommands).toBe(true)
       expect(acpAgentName('custom-vibe')).toBe('Mistral Vibe')
       expect(customAcpAgentConfigFor('custom-vibe')?.name).toBe('Mistral Vibe')
 

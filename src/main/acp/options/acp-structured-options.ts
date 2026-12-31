@@ -1,4 +1,9 @@
-import { acpEffortOption, acpSelectByCategory, acpWithCurrentMode } from './acp-select-choices'
+import {
+  acpEffortOption,
+  acpPermissionSelect,
+  acpSelectByCategory,
+  acpWithCurrentMode
+} from './acp-select-choices'
 import * as menu from './acp-model-menu'
 import { AcpSessionModelListing } from './acp-session-model-listing'
 export type { AcpOptionWrite } from './acp-model-menu'
@@ -361,7 +366,7 @@ export class AcpStructuredOptions {
     if (!values) {
       return this.applied.get('permissionMode') ?? null
     }
-    const current = this.select(this.permissionCategory())?.currentValue
+    const current = this.permissionSelect(values)?.currentValue
     return current
       ? (Object.entries(values).find(([, value]) => value === current)?.[0] ?? null)
       : null
@@ -372,12 +377,21 @@ export class AcpStructuredOptions {
 
   private permissionCategory = (): string => this.dialect.permissionConfig?.category ?? 'mode'
 
-  permissionConfigId = (): string =>
-    this.select(this.permissionCategory())?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+  private permissionSelect = (
+    values?: Readonly<Partial<Record<string, string>>>
+  ): SelectOption | null =>
+    acpPermissionSelect(
+      this.configOptions,
+      this.permissionCategory(),
+      this.dialect.permissionConfig?.defaultId,
+      values
+    )
 
-  hasPermissionConfigOption = (): boolean =>
-    this.select(this.permissionCategory()) !== null ||
-    this.idSelect(this.dialect.permissionConfig?.defaultId) !== null
+  permissionConfigId = (values?: Readonly<Partial<Record<string, string>>>): string =>
+    this.permissionSelect(values)?.id ?? this.dialect.permissionConfig?.defaultId ?? 'mode'
+
+  hasPermissionConfigOption = (values?: Readonly<Partial<Record<string, string>>>): boolean =>
+    this.permissionSelect(values) !== null
 
   concreteModelId = (): string | undefined => {
     const { model, effort } = this.currentValues()

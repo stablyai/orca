@@ -62,6 +62,8 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
       listsOnDemand: true
     },
     keepsEverySession: true,
+    // ACP specifies stdio MCP commands as absolute paths; strict servers reject bare names.
+    absoluteMcpCommands: true,
     instructions: deliverCustomAcpInstructions,
     instructionsInWorkspace: true,
     transcriptImport: null,

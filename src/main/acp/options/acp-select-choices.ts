@@ -104,6 +104,55 @@ export function acpSelectByCategory(
   return option?.type === 'select' ? option : null
 }
 
+/** Resolves the permission selector by category, explicit ID, or unique match on configured values
+ *  when an agent omits `category: "mode"` on its permission config option. */
+export function acpPermissionSelect(
+  options: readonly SessionConfigOption[],
+  category: string,
+  defaultId: string | undefined,
+  values?: Readonly<Partial<Record<string, string>>>
+): SelectOption | null {
+  const byCategory = acpSelectByCategory(options, category)
+  if (byCategory) {
+    return byCategory
+  }
+  if (defaultId) {
+    const byId = options.find((entry) => entry.id === defaultId)
+    if (byId?.type === 'select') {
+      return byId
+    }
+  }
+  if (!values) {
+    return null
+  }
+  const entries = Object.entries(values).filter(
+    (entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].length > 0
+  )
+  if (entries.length === 0) {
+    return null
+  }
+  const candidates = options.filter(
+    (entry): entry is SelectOption =>
+      entry.type === 'select' &&
+      entry.category !== 'model' &&
+      entry.category !== 'thought_level' &&
+      entry.id !== 'model'
+  )
+  const uniqueMatch = (required: readonly string[]): SelectOption | null => {
+    if (required.length === 0) {
+      return null
+    }
+    const matched = candidates.filter((option) => {
+      const offered = new Set(acpSelectChoices(option).map((choice) => choice.value))
+      return required.every((value) => offered.has(value))
+    })
+    return matched.length === 1 ? matched[0]! : null
+  }
+  const allValues = entries.map(([, value]) => value)
+  const nonAutoValues = entries.filter(([mode]) => mode !== 'auto').map(([, value]) => value)
+  return uniqueMatch(allValues) ?? uniqueMatch(nonAutoValues)
+}
+
 /** An agent may list an on/off thinking switch beside its effort levels; effort is the longer menu. */
 export function acpEffortOption(options: readonly SessionConfigOption[]): SelectOption | null {
   let effort: SelectOption | null = null
