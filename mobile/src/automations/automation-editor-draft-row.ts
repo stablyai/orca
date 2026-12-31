@@ -91,7 +91,10 @@ function slotFor(key: string): Slot {
       onRestore: null,
       onReplace: null,
       row: durableDraftRow(key, {
-        backend: () => pageDraftRowBackend(key),
+        backend: () => {
+          void readTextStarts(key)
+          return pageDraftRowBackend(key)
+        },
         snapshot: () => created.edits,
         saved: (unchanged) => unchanged || saveTextStarts(key),
         restore: (saved) => {
@@ -134,7 +137,6 @@ export function watchAutomationEditorDraft(
   slot.closed = false
   slot.onRestore = onRestore
   slot.onReplace = onReplace
-  void readTextStarts(key)
   void slot.row.load()
   return () => {
     if (slot.onRestore === onRestore) {

@@ -1,5 +1,9 @@
 // Which saved text a typed name or prompt started from, so a form can say when that one has changed since.
 import { useState } from 'react'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../device-store/device-store-value-codec'
 import { draftTextHash, splitDraftRowKey } from '../drafts/durable-draft-rows'
 import { readPageDeviceStore } from '../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { BotAutomationDraft } from './bot-automation-edit-draft'
@@ -60,8 +64,11 @@ export async function readTextStarts(key: string): Promise<void> {
   const read = await readPageDeviceStore(hostId)
     ?.read('cache', [storeKey])
     .catch(() => null)
-  const saved = (read?.status === 'ok' && read.values[0]?.split(' ')) || []
-  marks.set(key, [...(marks.get(key) ?? []), ...saved])
+  const raw = read?.status === 'ok' && read.values[0]
+  const saved = raw && decodeDeviceStoreValue(raw)
+  if (typeof saved === 'string') {
+    marks.set(key, [...(marks.get(key) ?? []), ...saved.split(' ')])
+  }
 }
 
 /** The start of each kept text, undefined where that is not known. */
@@ -94,7 +101,8 @@ export function markTextStarts(key: string, kept: Partial<AutomationText>, start
 /** For once the draft row has landed, so its marks never go first. */
 export function saveTextStarts(key: string): void {
   const { hostId, storeKey } = splitDraftRowKey(key)
+  const text = marks.get(key)?.join(' ')
   void readPageDeviceStore(hostId)
-    ?.write('cache', [{ key: storeKey, value: marks.get(key)?.join(' ') || null }])
+    ?.write('cache', [{ key: storeKey, value: text ? encodeDeviceStoreValue(text) : null }])
     .catch(() => undefined)
 }
