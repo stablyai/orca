@@ -1,5 +1,5 @@
-import { agentImagePasteWrites } from '../../../../src/shared/native-chat/input/composer/agent-image-paste'
-import { errorMessage } from '../../../../src/shared/errors/error-message'
+import { agentImagePasteWrites } from '#shared/native-chat/input/composer/agent-image-paste'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   buildMobileTerminalImagePastePayload,
   saveMobileClipboardImageAsTempFile

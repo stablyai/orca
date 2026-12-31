@@ -18,7 +18,7 @@ export function isWithheldOpeningMessage(clientMessageId: string): boolean {
 
 /** The opening message to withdraw, synchronously; undefined when it is kept. A caller whose
  *  check throws has refused. */
-export function refusedOpeningMessage(
+function refusedOpeningMessage(
   options: Pick<StructuredAgentSessionCreateOptions, 'firstMessage' | 'beforeDelivery'>
 ): string | undefined {
   const first = options.firstMessage
@@ -38,7 +38,7 @@ export function refusedOpeningMessage(
   return first.clientMessageId
 }
 
-export async function withdrawOpeningMessage(
+async function withdrawOpeningMessage(
   journal: Pick<AgentSessionJournal, 'resolveDispatch' | 'reads'>,
   clientMessageId: string,
   fence: number,

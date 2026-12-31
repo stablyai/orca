@@ -1,13 +1,10 @@
 import {
   projectContentField,
   projectContentFieldLabel
-} from '../../../../src/shared/github/projects/project-content-field'
+} from '#shared/github/projects/project-content-field'
 import type { Translate } from '../../i18n/mobile-i18n'
-import type { GitHubProjectTable as SharedGitHubProjectTable } from '../../../../src/shared/github/projects/project-types'
-import {
-  isIterationCurrent,
-  type ProjectGroup
-} from '../../../../src/shared/github/projects/project-group-sort'
+import type { GitHubProjectTable as SharedGitHubProjectTable } from '#shared/github/projects/project-types'
+import { isIterationCurrent, type ProjectGroup } from '#shared/github/projects/project-group-sort'
 
 import type { ProjectSortOverride } from '../task-list/mobile-tasks-options'
 import type {

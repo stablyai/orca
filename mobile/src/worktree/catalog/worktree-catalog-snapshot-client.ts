@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { catalogRuntimeId } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { catalogRuntimeId } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 import { worktreeCatalogRead } from './worktree-catalog-operations'

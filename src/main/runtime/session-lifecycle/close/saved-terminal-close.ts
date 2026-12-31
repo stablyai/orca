@@ -10,7 +10,7 @@ import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface
 import type { SessionTabClosingDeps } from './session-tab-closing-contract'
 
 /** Whether the tab a close was asked for is still the one there, and still saved. */
-export type AcknowledgedTabRetirement = ReturnType<typeof captureAcknowledgedTerminalTabRetirement>
+type AcknowledgedTabRetirement = ReturnType<typeof captureAcknowledgedTerminalTabRetirement>
 
 /** Removes closed tabs and panes from the saved session that holds them, durably, before anyone publishes or kills. */
 export class SavedTerminalClose {

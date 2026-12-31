@@ -1,3 +1,4 @@
+import { holdPairedTeammateView } from '../../rpc/subscriptions/paired-teammate-view-holds'
 import {
   activePaneIsCoveredByNativeChat,
   paneIsCoveredByNativeChat
@@ -84,10 +85,12 @@ export function hasRegisteredRuntimeTerminalTab(tabId: string, worktreeId?: stri
 
 export function registerRuntimeTerminalTab(tab: RegisteredTerminalTab): () => void {
   const key = registeredTerminalTabKey(tab.worktreeId, tab.tabId)
+  const releaseView = holdPairedTeammateView(tab.worktreeId)
   registeredTabs.set(key, tab)
   tabRegisteredAt.set(key, Date.now())
   notifyMountedTerminalTabsChanged(tab)
   return () => {
+    releaseView?.()
     // React can mount a replacement before the old effect cleans up.
     if (registeredTabs.get(key) !== tab) {
       return

@@ -45,7 +45,7 @@ import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/Li
 import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
-import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
+import { classifyCheckOutcome } from '#shared/source-control/checks/provider-check-summary'
 import { rowDetail, taskStatusLabel } from './mobile-tasks-item-mapping'
 import { taskItemResultKey } from './github-task-identity'
 import { useTaskDetail } from './use-open-task-item'
