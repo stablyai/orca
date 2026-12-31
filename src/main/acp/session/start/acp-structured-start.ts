@@ -35,7 +35,7 @@ import { launchAccountTarget, sharedLaunchAccountKey } from './acp-restart-accou
 /** What made Orca refuse the start. An exiting agent's input closes before its exit is seen, which is no
  *  refusal by Orca. */
 function startRefusalReader(
-  connection: AcpStructuredConnection | undefined,
+  connection: AcpStructuredConnection | null,
   startTimeUnreadable: boolean
 ): () => Error | undefined {
   const lostToExit =
