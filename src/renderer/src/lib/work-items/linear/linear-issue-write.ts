@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { RowLessSource as RuntimeLinearSettings } from '@/runtime/hosts/selection/default-creation-host'
 import { getLinearSourceScope } from '@/store/slices/linear/linear-slice-scope'
 import {

@@ -5,6 +5,7 @@ import {
   isProjectRemoteIdentityPending
 } from '../project/host-setup/project-host-setup-projection'
 import { isGitRepoKind } from '../repository/repo-kind'
+import { isRepoHidden } from '../project/catalog/hidden-projects'
 import type { Repo } from '../repository/repo-types'
 
 /** The repo fields task-source selection reads; desktop and phone both pass their repo rows. */
@@ -19,6 +20,7 @@ export type TaskRepo = Pick<Repo, 'id'> &
       | 'connectionId'
       | 'executionHostId'
       | 'addedAt'
+      | 'hiddenAt'
     >
   >
 
@@ -113,7 +115,7 @@ export function getTaskRepoProjectKey(repo: TaskRepo): string {
   return getProjectIdentityKey(repo)
 }
 
-function compareTaskProjectPickerCandidate(
+export function compareTaskProjectPickerCandidate(
   a: TaskRepo,
   b: TaskRepo,
   preferredSelection: ReadonlySet<string>
@@ -132,6 +134,9 @@ function compareDefaultTaskRepoCandidate(a: TaskRepo, b: TaskRepo): number {
   const bLocal = getRepoExecutionHostId(b) === LOCAL_EXECUTION_HOST_ID
   if (aLocal !== bLocal) {
     return aLocal ? -1 : 1
+  }
+  if (isRepoHidden(a) !== isRepoHidden(b)) {
+    return isRepoHidden(a) ? 1 : -1
   }
   return (a.addedAt ?? 0) - (b.addedAt ?? 0) || a.id.localeCompare(b.id)
 }

@@ -3,9 +3,9 @@ import { ChevronRight, Folder } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import type { RemovalUnsavedFile } from './other-window-unsaved-files'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { useDeleteWorktreeDirtyChanges } from './use-delete-worktree-dirty-changes'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
 import { isFolderWorkspaceDelete } from './delete-worktree-dialog-copy'
@@ -22,7 +22,7 @@ export function DeleteWorktreeLineageReview({
   parent,
   descendants,
   directChildIdentities,
-  repoMap,
+  repos,
   dirtyChanges,
   atRiskLocalFilesByIdentity,
   unsavedFiles,
@@ -31,7 +31,7 @@ export function DeleteWorktreeLineageReview({
   parent: Worktree
   descendants: readonly Worktree[]
   directChildIdentities: ReadonlySet<string>
-  repoMap: ReadonlyMap<string, Repo>
+  repos: readonly Repo[]
   dirtyChanges: ReturnType<typeof useDeleteWorktreeDirtyChanges>
   atRiskLocalFilesByIdentity: ReadonlyMap<string, DeleteWorktreeLocalFilesState>
   unsavedFiles: readonly RemovalUnsavedFile[]
@@ -46,7 +46,7 @@ export function DeleteWorktreeLineageReview({
     const changeKey = worktree.hostId ? identity : worktree.id
     const isParent = worktree === parent
     const kept = !isParent && (keepChildren || worktree.isMainWorktree)
-    const isFolder = isFolderWorkspaceDelete(repoMap, worktree)
+    const isFolder = isFolderWorkspaceDelete(repos, worktree)
     return {
       worktree,
       identity,

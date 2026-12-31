@@ -8,7 +8,6 @@ import { createStoreParts, type StoreParts } from './store-parts'
 import { StoreRuntimeState, type RunDurableMutationFn } from './store-runtime-state'
 
 export type { StoreOptions } from './profile-loading/store-profile-load'
-export type { PreparedProfileStateExport } from './profile-writing/profile-storage'
 
 type Preferences = StoreParts['preferences']
 type Projects = StoreParts['projects']

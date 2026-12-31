@@ -1,6 +1,9 @@
 import { performance } from 'node:perf_hooks'
 import type pg from 'pg'
-import { type CellInventoryHoldCounts, CellInventoryHoldSamples } from './cell-inventory-hold-samples.js'
+import {
+  type CellInventoryHoldCounts,
+  CellInventoryHoldSamples
+} from './cell-inventory-hold-samples.js'
 import type {
   RelayDatabase,
   RelayLockOptions,
@@ -53,7 +56,9 @@ export class PostgresDatabase implements RelayDatabase {
     options: { retiresSlowConnections?: boolean } = {}
   ) {
     this.pressure = new PostgresPoolPressure(pool)
-    this.slowConnections = options.retiresSlowConnections ? new SlowConnectionRetirement() : undefined
+    this.slowConnections = options.retiresSlowConnections
+      ? new SlowConnectionRetirement()
+      : undefined
   }
 
   async query(sql: string, params: unknown[] = []): Promise<SqlRow[]> {
@@ -120,10 +125,7 @@ export class PostgresDatabase implements RelayDatabase {
       // would be discarded at the autocommit boundary before the lock is taken.
       return await this.query(lockedStatement(sql, options), params)
     } catch (error) {
-      if (
-        options.failIfUnavailable &&
-        String((error as { code?: unknown }).code) === '55P03'
-      ) {
+      if (options.failIfUnavailable && String((error as { code?: unknown }).code) === '55P03') {
         if (options.measureHoldMs) {
           this.holds.recordUnavailable()
         }

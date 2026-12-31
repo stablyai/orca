@@ -1,11 +1,11 @@
 import { useEffect, useMemo } from 'react'
-import { filterAvailableTaskProviders } from '../../../../../shared/work-items/task-providers'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { filterAvailableTaskProviders } from '#shared/work-items/task-providers'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getMrStateFilters, getSmartWorkspaceNameModes } from './smart-workspace-localized-options'
 import {
   SEARCH_DEBOUNCE_MS,
   type NormalizedWorkItemSourceSearchProps
-} from '../name-field/smart-workspace-name-field-model'
+} from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { canUseGitLabSmartSource } from './smart-workspace-provider-availability'
 import type { useJiraSourceConnection } from './use-jira-source-connection'
 import type { useWorkItemSourceState } from './use-work-item-source-state'
@@ -21,7 +21,7 @@ type FieldState = ReturnType<typeof useWorkItemSourceState>
  */
 const lastKnownGlabByContext = new Map<string, boolean>()
 
-export function resolveLocalGitlabAvailable(args: {
+function resolveLocalGitlabAvailable(args: {
   preflightStatusCurrent: boolean
   glabInstalled: boolean | undefined
   contextKey: string

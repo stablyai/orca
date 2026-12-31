@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
-import { useSyncExternalStore } from 'react'
+import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
+import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
+import { useState, useSyncExternalStore } from 'react'
 import { Text, View, type LayoutRectangle } from 'react-native'
 import {
   AlertCircle,
@@ -10,13 +12,15 @@ import {
   Send,
   SquareTerminal
 } from 'lucide-react-native'
-import { isTuiAgent } from '../../../../../../src/shared/agent-launch/catalog/tui-agent-config'
-import { queuedMessageCardSendNowAction } from '../../../../../../src/shared/agent-session/view/queued-message-send-now-action'
-import { queuedMessageCardOffersSend } from '../../../../../../src/shared/agent-session/view/structured-agent-session-queued-cards'
-import { resolveBotItemOwnerName } from '../../../../../../src/shared/bots/items/bot-item-owner'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { queuedMessageCardSendNowAction } from '#shared/agent-session/view/queued-message-send-now-action'
+import { queuedMessageCardOffersSend } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { resolveBotItemOwnerName } from '#shared/bots/items/bot-item-owner'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import type { MobileQueuedMessageCard } from './mobile-structured-queued-message-cards'
 import type { MobileQueuedMessageInlineEditor } from './mobile-queued-message-edit-draft'
+import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
+import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { MobileQueuedMessageComposer } from './MobileQueuedMessageComposer'
 import { MobileQueuedCardText } from './MobileQueuedCardText'
 import type { MobileQueuedHeadLight } from './mobile-queued-head-light'
@@ -33,16 +37,96 @@ import {
 import {
   agentMessagePrimarySender,
   agentMessageSenderIsSelfNamed
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { useMobileAgentMessageView } from '../../transcript/agent-messages/mobile-agent-message-context'
+import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
+import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
-import type { MobileQueuedCardControl } from './mobile-queued-card-actions'
+import type { MobileQueuedCardActions, MobileQueuedCardControl } from './mobile-queued-card-actions'
 import { useThemedStyles } from '../../../../theme/themed-styles'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeNever = () => () => undefined
+/** Never a message id, so Edit and Delete stay available while the request is out. */
+const COMMAND_STOP_KEY = '\u0000command-stop'
+
+/** True for the first answer only, so a press on a closing sheet does nothing. */
+function firstAnswer(): () => boolean {
+  let open = true
+  return () => {
+    const first = open
+    open = false
+    return first
+  }
+}
+
+/** The card's button and its ⋯ row, and the one sheet both open; only a confirmed request takes the lock. */
+export function useQueuedCommandStopSheet(
+  cards: readonly MobileQueuedMessageCard[] | undefined,
+  { busyIds, run }: MobileQueuedCardActions,
+  t: Translate
+) {
+  const [question, setQuestion] = useState<{
+    consent: object
+    agent: string
+    open: boolean
+    answer: () => boolean
+  } | null>(null)
+  const offer = question?.open ? cards?.find((card) => card.stopCommands)?.stopCommands : undefined
+  // A changed or lost offer closes its question for good: a later offer is a new consent.
+  const visible = question?.open === true && question.consent === offer?.consent
+  if (question?.open && !visible) {
+    setQuestion({ ...question, open: false })
+  }
+  const close = () => {
+    question?.answer()
+    setQuestion(question && { ...question, open: false })
+  }
+  const action = (card: MobileQueuedMessageCard | undefined): ActionSheetAction | undefined => {
+    if (!card?.stopCommands || !card.switchesTo) {
+      return undefined
+    }
+    const { consent } = card.stopCommands
+    const agent = mobileTuiAgentLabel(card.switchesTo)
+    return {
+      id: 'stopCommands',
+      label: t(
+        'chat.queuedMessages.stopCommands',
+        'Stop all commands to switch harness to {{agent}}',
+        { agent }
+      ),
+      icon: CircleStop,
+      disabled: busyIds.has(COMMAND_STOP_KEY),
+      closeBeforePress: true,
+      onPress: () => setQuestion({ consent, agent, open: true, answer: firstAnswer() })
+    }
+  }
+  // Kept after closing, so the sheet can slide away.
+  const sheet = question ? (
+    <ConfirmModal
+      visible={visible}
+      title={t(
+        'chat.queuedMessages.stopCommandsTitle',
+        'Stop all {{from}} background commands so this chat can switch harness to {{agent}}?',
+        { from: mobileTuiAgentLabel('codex'), agent: question.agent }
+      )}
+      message={t(
+        'chat.queuedMessages.stopCommandsWarning',
+        "This includes every command running when Codex handles the request, even ones started after you confirm. Dev servers may stop and won't restart on their own. Your message stays queued."
+      )}
+      confirmLabel={t('chat.queuedMessages.stopCommandsConfirm', 'Stop all commands')}
+      onConfirm={() => {
+        if (visible && offer && question.answer()) {
+          run(COMMAND_STOP_KEY, offer.request)
+        }
+      }}
+      onCancel={close}
+    />
+  ) : null
+  return { action, sheet }
+}
 
 type QueuedMessageCardRowProps = {
   dragHandle?: ReactNode
@@ -53,6 +137,8 @@ type QueuedMessageCardRowProps = {
   /** Set on the card the composer's Steer queued preview would send. */
   headLight?: MobileQueuedHeadLight
   steerHeld: boolean
+  /** A usage limit would likely refuse it: Send now stays in the ⋯ menu alone. */
+  sendInMenuOnly?: boolean
   /** Steer only into a running turn; an idle agent's card reads Send. */
   agentWorking: boolean
   /** Sending into the running turn cancels it first: the send control warns before interrupting. */
@@ -64,6 +150,8 @@ type QueuedMessageCardRowProps = {
   onToggleExpanded: () => void
   onSend: () => void
   onMore: () => void
+  /** Set on the switch that only this chat's background commands hold. */
+  stopCommands?: ActionSheetAction
   onEditorLayout: (row: LayoutRectangle) => void
   /** The compact row's height, so the list can scroll to a row that needs attention. */
   onRowHeight?: (height: number) => void
@@ -99,6 +187,7 @@ function QueuedMessageCardContents({
   busyControl,
   headLight,
   steerHeld,
+  sendInMenuOnly = false,
   agentWorking,
   steerInterrupts = false,
   divided,
@@ -106,6 +195,7 @@ function QueuedMessageCardContents({
   onToggleExpanded,
   onSend,
   onMore,
+  stopCommands,
   onRowHeight,
   dragHandle
 }: Omit<QueuedMessageCardRowProps, 'editor' | 'onEditorLayout'>): React.JSX.Element {
@@ -123,8 +213,11 @@ function QueuedMessageCardContents({
   )
   const interrupts = sendNow === 'interrupt'
   const count = card.images?.length ?? 0
+  const type = chatMetaType(useNativeChatFontScale())
+  const metaText = [styles.metaText, type]
+  const caption = [styles.caption, type]
   const lit = useSyncExternalStore(
-    headLight?.subscribe ?? subscribeNever,
+    headLight?.subscribe ?? subscribeToNothing,
     () => headLight?.get() === true
   )
   return (
@@ -138,32 +231,30 @@ function QueuedMessageCardContents({
         <View style={styles.textColumn}>
           <View style={styles.metaLine}>
             {card.needsAttention ? (
-              <AlertCircle size={12} color={colors.statusRed} strokeWidth={2} />
+              <AlertCircle size={type.fontSize} color={colors.statusRed} strokeWidth={2} />
             ) : null}
-            {card.from ? <QueuedSenderMark from={card.from} /> : null}
+            {card.from ? <QueuedSenderMark from={card.from} size={type.fontSize} /> : null}
             {card.from ? (
               <View style={styles.metaSenders}>
                 <MobileAgentMessageSenders queued bare from={card.from} />
               </View>
             ) : card.itemOwner && resolveBotItemOwnerName(card.itemOwner) ? (
               <>
-                <Text style={styles.metaText} numberOfLines={1}>
+                <Text style={metaText} numberOfLines={1}>
                   {t('bots.items.chat.forBot', 'For {{name}}', {
                     name: resolveBotItemOwnerName(card.itemOwner)
                   })}
                 </Text>
-                {typist ? (
-                  <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-                ) : null}
+                {typist ? <MobileQueuedTypedByLine typist={typist} textStyle={metaText} /> : null}
               </>
             ) : typist ? (
-              <MobileQueuedTypedByLine typist={typist} textStyle={styles.metaText} />
-            ) : card.automationRun ? (
-              <Text style={styles.metaText} numberOfLines={1}>
-                {t('session.queuedMessageCardRow.automation', 'Automation')}
+              <MobileQueuedTypedByLine typist={typist} textStyle={metaText} />
+            ) : card.sender ? (
+              <Text style={metaText} numberOfLines={1}>
+                {card.sender}
               </Text>
-            ) : (
-              <Text style={styles.metaText} numberOfLines={1}>
+            ) : card.orca ? null : (
+              <Text style={metaText} numberOfLines={1}>
                 {t('session.queuedMessageCardRow.you', 'You')}
               </Text>
             )}
@@ -177,8 +268,8 @@ function QueuedMessageCardContents({
                     : t('session.queuedMessageCardRow.images_other', '{{count}} images', { count })
                 }
               >
-                <ImageIcon size={12} color={colors.textSecondary} strokeWidth={2} />
-                <Text style={styles.metaText}>{count}</Text>
+                <ImageIcon size={type.fontSize} color={colors.textSecondary} strokeWidth={2} />
+                <Text style={metaText}>{count}</Text>
               </View>
             ) : null}
           </View>
@@ -191,23 +282,20 @@ function QueuedMessageCardContents({
           {card.caption && !returned ? (
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
-                <MobileAgentIcon agentId={card.switchesTo} size={12} />
-                <Text
-                  style={styles.caption}
-                  numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
-                >
+                <MobileAgentIcon agentId={card.switchesTo} size={type.fontSize} />
+                <Text style={caption} numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}>
                   {card.caption}
                 </Text>
               </View>
             ) : (
-              <Text style={styles.caption} numberOfLines={2}>
+              <Text style={caption} numberOfLines={2}>
                 {card.caption}
               </Text>
             )
           ) : null}
         </View>
         <View style={styles.iconColumns}>
-          {!queuedMessageCardOffersSend(card, agentWorking) ? null : (
+          {sendInMenuOnly || !queuedMessageCardOffersSend(card, agentWorking) ? null : (
             <MobilePendingButton
               label={
                 interrupts
@@ -238,18 +326,18 @@ function QueuedMessageCardContents({
                 interrupts ? (
                   <CircleStop
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 ) : (
                   <Send
                     size={QUEUE_ICON_SIZE}
-                    color={lit ? colors.bgBase : colors.textPrimary}
+                    color={lit ? colors.onAccent : colors.textPrimary}
                     strokeWidth={2}
                   />
                 )
               }
-              spinnerColor={lit ? colors.bgBase : colors.textPrimary}
+              spinnerColor={lit ? colors.onAccent : colors.textPrimary}
               pending={busyControl === 'send'}
               disabled={busy || steerHeld}
               onPress={onSend}
@@ -269,9 +357,20 @@ function QueuedMessageCardContents({
           />
         </View>
       </View>
+      {stopCommands ? (
+        <MobilePendingButton
+          label={stopCommands.label}
+          numberOfLines={0}
+          style={[styles.headerAction, styles.card]}
+          labelStyle={[styles.actionLabel, type]}
+          spinnerColor={colors.textPrimary}
+          disabled={stopCommands.disabled}
+          onPress={stopCommands.onPress}
+        />
+      ) : null}
       {returned && card.caption ? (
         <View style={styles.expandedBody}>
-          <Text style={[styles.caption, styles.captionReturned]}>{card.caption}</Text>
+          <Text style={[caption, styles.captionReturned]}>{card.caption}</Text>
         </View>
       ) : null}
     </View>
@@ -279,15 +378,21 @@ function QueuedMessageCardContents({
 }
 
 /** The sender's agent mark, as the transcript draws it, before the name. */
-function QueuedSenderMark({ from }: { from: AgentMessageSource }): React.JSX.Element {
+function QueuedSenderMark({
+  from,
+  size
+}: {
+  from: AgentMessageSource
+  size: number
+}): React.JSX.Element {
   const colors = useMobileColors()
   const sender = agentMessagePrimarySender(from)
   const { agentType } = useMobileAgentMessageView(sender)
   return agentType ? (
-    <MobileAgentIcon agentId={agentType} size={12} />
+    <MobileAgentIcon agentId={agentType} size={size} />
   ) : agentMessageSenderIsSelfNamed(sender) ? (
-    <SquareTerminal size={12} color={colors.textMuted} strokeWidth={2} />
+    <SquareTerminal size={size} color={colors.textMuted} strokeWidth={2} />
   ) : (
-    <Bot size={12} color={colors.textMuted} strokeWidth={2} />
+    <Bot size={size} color={colors.textMuted} strokeWidth={2} />
   )
 }

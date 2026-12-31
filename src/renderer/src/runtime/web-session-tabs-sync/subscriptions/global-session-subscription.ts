@@ -26,7 +26,7 @@ import {
   registerSessionMirrorAttentionWaker,
   SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS
 } from './session-mirror-attention-wake'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type Ref<T> = { current: T }
 

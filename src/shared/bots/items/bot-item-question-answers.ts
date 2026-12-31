@@ -11,6 +11,7 @@ import {
   botItemQuestionLeads,
   botItemQuestionLine,
   botItemQuestionShape,
+  botItemReplyLines,
   type BotItemDecision,
   type BotItemQuestionShape
 } from './bot-item-ask'
@@ -76,7 +77,7 @@ function recordedLines(data: Record<string, unknown>, count: number): number[] |
 /** Every line answers a question the item's asks asked ("Question → answer"): such a comment never
  *  answers a line by order (answers held for an earlier ask, sent after the agent asked again). */
 function answersAskedQuestions(text: string, asked: ReadonlySet<string>): boolean {
-  const lines = text.split('\n').filter((line) => line.trim())
+  const lines = botItemReplyLines(text).filter((line) => line.trim())
   return (
     lines.length > 0 &&
     lines.every((line) => [...asked].some((question) => line.trim().startsWith(`${question} →`)))
@@ -166,7 +167,7 @@ function readQuestion(
 }
 
 // Hosts keep the waiting ask this pairs: a change to what it pairs bumps WAITING_ASK_RULES
-// (src/main/bots/bot-item-waiting-ask-keep.ts), and one to what events can't change it updates waitingAskChange there.
+// (src/main/bots/items/bot-item-waiting-ask-keep.ts), and one to what events can't change it updates waitingAskChange there.
 export function botItemQuestionPairing(
   item: Pick<BotItem, 'status'>,
   events: readonly BotItemEvent[],

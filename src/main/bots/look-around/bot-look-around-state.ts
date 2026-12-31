@@ -1,7 +1,7 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
 import type { BotTidyUpState } from '../soul-memory/bot-memory-tidy-up'
 import { randomUUID } from 'node:crypto'
-import { containsSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
+import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
 import {
   SUGGESTION_LIMITS,
   suggestionSource,
@@ -9,19 +9,19 @@ import {
   suggestionTitleKey,
   linkCarriesCredential,
   type Suggestion
-} from '../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 /** A dismissed title is refused this long. */
-export const DISMISSED_FOR_MS = 30 * DAY_MS
+const DISMISSED_FOR_MS = 30 * DAY_MS
 /** An open suggestion this old is dropped even when looks keep failing. */
 export const OPEN_FOR_MS = 3 * DAY_MS
 /** A started suggestion is refused this long, so the owner isn't asked to start it again. */
-export const STARTED_RECALL_MS = 14 * DAY_MS
+const STARTED_RECALL_MS = 14 * DAY_MS
 const MAX_SUGGESTIONS = 200
 const MAX_RUNS = 50
 
-export type SuggestionStatus = 'open' | 'started' | 'dismissed' | 'replaced'
+type SuggestionStatus = 'open' | 'started' | 'dismissed' | 'replaced'
 
 export type StoredSuggestion = Suggestion & {
   /** The look that made it, or last suggested it again. */
@@ -31,13 +31,10 @@ export type StoredSuggestion = Suggestion & {
 }
 
 export {
-  ASLEEP_RETRY_AFTER_MS,
   backgroundRunSessionIds,
   lastRunStartedAt,
   slotTaken,
-  withBackgroundRun,
   withoutBackgroundRun,
-  type BackgroundRuns,
   type LookAroundRun
 } from '../automations/bot-background-run-history'
 import {
@@ -60,7 +57,7 @@ export type BotLookState = BackgroundRuns & {
 }
 
 /** `key` is the suggestion's key (see `suggestionKey`); absent in a record from before links keyed it. */
-export type Dismissal = { title: string; key?: string; link?: string; at: number }
+type Dismissal = { title: string; key?: string; link?: string; at: number }
 
 function dismissalKey(dismissal: Dismissal): string {
   return dismissal.key ?? suggestionKey(dismissal)
@@ -245,7 +242,7 @@ export function suggest(
   return { state: { ...state, suggestions }, outcome: { ok: true, suggestion } }
 }
 
-export type ResolveOutcome =
+type ResolveOutcome =
   | { ok: true; suggestion: StoredSuggestion }
   | {
       ok: false

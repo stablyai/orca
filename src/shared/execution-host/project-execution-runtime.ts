@@ -6,13 +6,13 @@ import {
 } from './project-runtime-preference'
 import type { LegacyWindowsRuntimeMigrationContext } from './project-runtime-legacy-migration'
 
-export type ProjectExecutionRuntimeReason =
+type ProjectExecutionRuntimeReason =
   | 'project-override'
   | 'global-default'
   | 'migration-fallback'
   | 'non-windows'
 
-export type ResolvedProjectExecutionRuntime =
+type ResolvedProjectExecutionRuntime =
   | {
       kind: 'local-host'
       hostPlatform: string
@@ -54,7 +54,7 @@ export type ProjectExecutionRuntimeResolution =
   | { status: 'resolved'; runtime: ResolvedProjectExecutionRuntime }
   | { status: 'repair-required'; repair: ProjectExecutionRuntimeRepair }
 
-export type ResolveProjectExecutionRuntimeArgs = {
+type ResolveProjectExecutionRuntimeArgs = {
   appPlatform: string
   projectId: string
   projectRuntimePreference?: unknown

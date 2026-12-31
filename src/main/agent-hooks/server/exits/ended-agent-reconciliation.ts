@@ -10,11 +10,13 @@ import type { PaneKeyAliases } from '../panes/pane-key-aliases'
 import type { PaneStatusTeardown } from '../panes/pane-status-teardown'
 import type { TerminalPaneHost } from '../panes/terminal-pane-host'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import type { HeldClaudeStops } from '../program-status/held-claude-stops'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import { retainedProviderSessionRow } from '../rows/retained-provider-session-row'
 import type { StatusRowCommits } from '../rows/status-row-commits'
 import type { AgentEndings } from './agent-endings'
 import { endedPresenceOf } from './agent-exit-evidence'
+import type { AgentExits } from './agent-exits'
 
 export type EndedProcessReconciliation = {
   endedPresence?: AgentProcessPresence
@@ -36,9 +38,11 @@ export class EndedAgentReconciliation {
       aliases: Pick<PaneKeyAliases, 'resolve'>
       agents: Pick<PaneAgents, 'identityOf' | 'preservesStoppingAgent'>
       endings: Pick<AgentEndings, 'recordExit'>
+      exits: Pick<AgentExits, 'markProven'>
       teardown: Pick<PaneStatusTeardown, 'clear'>
       tmuxStatus: Pick<TmuxPaneStatus, 'selectedStatus'>
-      terminals: Pick<TerminalPaneHost, 'lifecycle'>
+      terminals: Pick<TerminalPaneHost, 'lifecycle' | 'keepsRow'>
+      heldStops: Pick<HeldClaudeStops, 'land'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
     }
@@ -80,6 +84,8 @@ export class EndedAgentReconciliation {
         now.ended ||
         (ended?.process && isSameAgentProcess(now.process, ended.process))
       ) {
+        // Before its terminal is restored nobody hears this; the restart report reads the proof.
+        this.parts.exits.markProven(resolved)
         this.parts.terminals.lifecycle?.agentExited?.(resolved)
       }
     }
@@ -96,11 +102,15 @@ export class EndedAgentReconciliation {
     let cleared = 0
     for (const paneKey of paneKeys) {
       const resolvedPaneKey = this.parts.aliases.resolve(paneKey)
-      if (this.parts.agents.preservesStoppingAgent(resolvedPaneKey)) {
+      this.parts.heldStops.land(resolvedPaneKey)
+      const previous = this.parts.rows.get(resolvedPaneKey)
+      if (
+        this.parts.agents.preservesStoppingAgent(resolvedPaneKey) &&
+        (!previous?.paneSleep || this.parts.terminals.keepsRow(previous))
+      ) {
         untouched.push(resolvedPaneKey)
         continue
       }
-      const previous = this.parts.rows.get(resolvedPaneKey)
       let identity =
         options?.known?.paneKey === resolvedPaneKey ? options.known.identity : undefined
       const identityOf = () =>

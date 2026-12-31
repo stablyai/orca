@@ -10,7 +10,7 @@ import {
   isImmutableBotSnapshot,
   markImmutableBotSnapshot,
   orderBotsBySavedOrder
-} from '../../../../shared/bots/bot-lookup-index'
+} from '../../../../shared/bots/core/bot-lookup-index'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
 import { revokeAgentSessionPublicationFences } from '../../../runtime/agent-session/agent-session-publication-fence'
@@ -23,6 +23,7 @@ type BotRuntime = Pick<StoreRuntimeState, 'state'>
 const BOT_SAVE_DOMAINS = [
   'bots',
   'botsNewerAgents',
+  'botsOverLimits',
   'botsUnreadable',
   'botOrder',
   'botShares',
@@ -32,13 +33,16 @@ const BOT_SAVE_DOMAINS = [
 type CachedBots = {
   bots: readonly Bot[] | undefined
   botsNewerAgents: readonly Bot[] | undefined
+  botsOverLimits: readonly Bot[] | undefined
   botOrder: readonly string[] | undefined
   botShares: BotShareStore | undefined
   botsLength: number
   newerLength: number
+  overLimitsLength: number
   orderLength: number
   botsSnapshot: readonly Bot[]
   newerSnapshot: readonly Bot[]
+  overLimitsSnapshot: readonly Bot[]
   orderSnapshot: readonly string[]
   ordered: Bot[]
 }
@@ -113,28 +117,31 @@ export class BotPersistence {
 
   getBots(): Bot[] {
     const { state } = this.runtime
-    const { bots, botsNewerAgents, botOrder, botShares } = state
+    const { bots, botsNewerAgents, botsOverLimits, botOrder, botShares } = state
     const { cached } = this
     if (
       cached &&
       cached.bots === bots &&
       cached.botShares === botShares &&
       cached.botsNewerAgents === botsNewerAgents &&
+      cached.botsOverLimits === botsOverLimits &&
       cached.botOrder === botOrder &&
       sameSnapshot(bots, cached.botsSnapshot, cached.botsLength) &&
       sameSnapshot(botsNewerAgents, cached.newerSnapshot, cached.newerLength) &&
+      sameSnapshot(botsOverLimits, cached.overLimitsSnapshot, cached.overLimitsLength) &&
       sameSnapshot(botOrder, cached.orderSnapshot, cached.orderLength)
     ) {
       return cached.ordered
     }
     const botsLength = bots?.length ?? 0
     const newerLength = botsNewerAgents?.length ?? 0
+    const overLimitsLength = botsOverLimits?.length ?? 0
     const orderLength = botOrder?.length ?? 0
     let ordered: Bot[]
-    if (newerLength === 0 && !botOrder) {
+    if (newerLength === 0 && overLimitsLength === 0 && !botOrder) {
       ordered = bots ? (isImmutableBotSnapshot(bots) ? bots : [...bots]) : []
     } else {
-      const all = [...(bots ?? []), ...(botsNewerAgents ?? [])]
+      const all = [...(bots ?? []), ...(botsNewerAgents ?? []), ...(botsOverLimits ?? [])]
       ordered = botOrder ? orderBotsBySavedOrder(all, botOrder) : all
     }
     // Records are saved without shares; each agent's come from the share store.
@@ -145,13 +152,16 @@ export class BotPersistence {
     this.cached = {
       bots,
       botsNewerAgents,
+      botsOverLimits,
       botOrder,
       botShares,
       botsLength,
       newerLength,
+      overLimitsLength,
       orderLength,
       botsSnapshot: snapshotOf(bots),
       newerSnapshot: snapshotOf(botsNewerAgents),
+      overLimitsSnapshot: snapshotOf(botsOverLimits),
       orderSnapshot: snapshotOf(botOrder),
       ordered
     }
@@ -172,43 +182,42 @@ export class BotPersistence {
     const ordered = markImmutableBotSnapshot(
       records.map((bot) => withStoredBotShares(bot, botShares))
     )
-    const { readable, newer } = splitBotsByOlderBuildSupport(records)
-    markImmutableBotSnapshot(readable)
-    state.bots = readable
-    if (newer.length > 0) {
-      const botOrder = markImmutableBotSnapshot(bots.map((bot) => bot.id))
-      markImmutableBotSnapshot(newer)
-      state.botsNewerAgents = newer
-      state.botOrder = botOrder
-      this.cached = {
-        bots: readable,
-        botsNewerAgents: newer,
-        botOrder,
-        botShares,
-        botsLength: readable.length,
-        newerLength: newer.length,
-        orderLength: botOrder.length,
-        botsSnapshot: readable,
-        newerSnapshot: newer,
-        orderSnapshot: botOrder,
-        ordered
-      }
+    const { readable, newer, overLimits } = splitBotsByOlderBuildSupport(records)
+    const keptApart = newer.length + overLimits.length > 0
+    const botsNewerAgents = newer.length > 0 ? markImmutableBotSnapshot(newer) : undefined
+    const botsOverLimits = overLimits.length > 0 ? markImmutableBotSnapshot(overLimits) : undefined
+    const botOrder = keptApart ? markImmutableBotSnapshot(bots.map((bot) => bot.id)) : undefined
+    state.bots = markImmutableBotSnapshot(readable)
+    if (botsNewerAgents) {
+      state.botsNewerAgents = botsNewerAgents
     } else {
       delete state.botsNewerAgents
+    }
+    if (botsOverLimits) {
+      state.botsOverLimits = botsOverLimits
+    } else {
+      delete state.botsOverLimits
+    }
+    if (botOrder) {
+      state.botOrder = botOrder
+    } else {
       delete state.botOrder
-      this.cached = {
-        bots: readable,
-        botsNewerAgents: undefined,
-        botOrder: undefined,
-        botShares,
-        botsLength: readable.length,
-        newerLength: 0,
-        orderLength: 0,
-        botsSnapshot: readable,
-        newerSnapshot: [],
-        orderSnapshot: [],
-        ordered
-      }
+    }
+    this.cached = {
+      bots: readable,
+      botsNewerAgents,
+      botsOverLimits,
+      botOrder,
+      botShares,
+      botsLength: readable.length,
+      newerLength: newer.length,
+      overLimitsLength: overLimits.length,
+      orderLength: botOrder?.length ?? 0,
+      botsSnapshot: readable,
+      newerSnapshot: newer,
+      overLimitsSnapshot: overLimits,
+      orderSnapshot: botOrder ?? [],
+      ordered
     }
   }
 

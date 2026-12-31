@@ -2,12 +2,12 @@ import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   BranchAutoRenameDismissResult,
   BranchAutoRenameRetryAvailability,
   BranchAutoRenameRetryResult
-} from '../../../../shared/worktree/branch-auto-rename-attempt'
+} from '#shared/worktree/branch-auto-rename-attempt'
 import {
   firstWorkDismissDeps,
   firstWorkRenameDeps,

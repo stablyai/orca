@@ -2,12 +2,12 @@
 
 ## Build and Run
 
-- `ORCA_BACKGROUND_LAUNCH=1 pnpm run test:e2e` builds with `--mode e2e`, which exposes
-  `window.__store`.
-- For iteration, build with `pnpm exec electron-vite build --mode e2e`, then run
-  `ORCA_BACKGROUND_LAUNCH=1 SKIP_BUILD=1 pnpm run test:e2e …` only while that build is current.
-  A plain build omits `window.__store`; if tests time out waiting for it, rebuild in E2E
-  mode before changing the harness.
+- Run `ORCA_BACKGROUND_LAUNCH=1 pnpm run test:e2e <spec>` directly. Setup prepares the
+  CLI and builds with `--mode e2e` to expose `window.__store`. Local builds can reuse
+  unchanged Electron targets, including across worktrees.
+- For spec-only reruns, add `SKIP_BUILD=1` while the outputs are current. After app edits
+  or a timeout waiting for `window.__store`, rerun without `SKIP_BUILD` before changing
+  the harness.
 
 ## Choose the Test Boundary
 

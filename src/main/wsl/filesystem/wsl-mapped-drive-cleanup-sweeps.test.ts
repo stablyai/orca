@@ -1,5 +1,6 @@
 import { win32 } from 'node:path'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { withCatalogReads } from '../../runtime/construction/test-context/catalog-reads-fixture'
 import type * as NodeFsPromises from 'node:fs/promises'
 import type * as NodePath from 'node:path'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
@@ -63,7 +64,7 @@ const driveReads = (): unknown[] =>
 
 /** A project in the drive, and a local one whose old worktree base is in the drive. */
 function sweptStore(options: { linkedFolder?: boolean } = {}) {
-  return {
+  return withCatalogReads({
     getRepos: () => [
       { id: 'repo-1', path: 'L:\\src\\app', displayName: 'app', kind: 'git' },
       {
@@ -80,7 +81,7 @@ function sweptStore(options: { linkedFolder?: boolean } = {}) {
     ],
     getAllWorktreeMeta: () => ({ 'repo-1::L:\\src\\wt': {} }),
     getSettings: () => ({ workspaceDir: 'C:\\ws', nestWorkspaces: true })
-  }
+  })
 }
 
 // Why: the sweep's first cold import alone can outlast a test's timeout.

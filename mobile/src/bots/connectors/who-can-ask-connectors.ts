@@ -10,22 +10,19 @@ import {
   linearMembersOf,
   slackMembersOf,
   type BotMember
-} from '../../../../src/shared/bot-types'
-import { BOT_CONNECTOR_NAMES } from '../../../../src/shared/bots/create/bot-templates'
-import type { BotPeopleFound } from '../../../../src/shared/bots/access/bot-people-found'
+} from '#shared/bot-types'
+import { BOT_CONNECTOR_NAMES } from '#shared/bots/create/bot-templates'
+import type { BotPeopleFound } from '#shared/bots/access/bot-people-found'
 import { chatAppConnectors, searchError, type ChatAppReads } from './who-can-ask-chat-apps'
-import type { BotAccessConnector } from '../../../../src/shared/bots/access/bot-access-reach'
+import type { BotAccessConnector } from '#shared/bots/access/bot-access-reach'
 import {
   gitHubLinkedAccounts,
   type ConnectorGitHubState
-} from '../../../../src/shared/connector-bot-github-contract'
-import type { ConnectorLinearState } from '../../../../src/shared/connector-bot-linear-contract'
-import {
-  slackTeamState,
-  type BotSlackResult
-} from '../../../../src/shared/connector-bot-slack-contract'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../src/shared/connectors/external-conversation-link'
-import { CONNECTOR_CLIENT_LIMITS } from '../../../../src/shared/connectors/connector-cloud-contract'
+} from '#shared/connector-bot-github-contract'
+import type { ConnectorLinearState } from '#shared/connector-bot-linear-contract'
+import { slackTeamState, type BotSlackResult } from '#shared/connector-bot-slack-contract'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { CONNECTOR_CLIENT_LIMITS } from '#shared/connectors/connector-cloud-contract'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { hostReadClient } from '../../query/host-read-client'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
@@ -34,6 +31,7 @@ import {
   linearMembersRead,
   slackMembersRead
 } from './bot-connector-people-operations'
+import { teamsConnectors, type TeamsReads } from './who-can-ask-teams'
 import { slackCall } from './bot-slack-operations'
 import { slackErrorMessage } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
@@ -70,6 +68,8 @@ export type WhoCanAskConnector = {
   emptyHint?: { title: string; detail: string }
   /** The bot's computer is too old to find people here: no Add, and one line says so. */
   needsUpdate?: true
+  /** Switched off for the account: a pick made before is given up. */
+  off?: true
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
 }
@@ -85,7 +85,8 @@ export function whoCanAskConnectors({
   slack,
   linear: linearRead,
   github: githubRead,
-  chatApps
+  chatApps,
+  teams
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -95,6 +96,7 @@ export function whoCanAskConnectors({
   linear: LinkRead<ConnectorLinearState>
   github: LinkRead<ConnectorGitHubState>
   chatApps: ChatAppReads
+  teams: TeamsReads
 }): WhoCanAskConnector[] {
   const slackApps = botSlackApps(bot)
   const linearLinks = botLinearWorkspaces(bot)
@@ -118,6 +120,7 @@ export function whoCanAskConnectors({
   const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
     slack: [],
     linear: [],
+    teams: teamsConnectors({ client, bot, hostName, t, titled, separator, ...teams }),
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
     github: []
   }
@@ -165,7 +168,7 @@ export function whoCanAskConnectors({
           { workspace: place }
         )
       }),
-      ownerIds: installed?.installerUserId ? [installed.installerUserId] : []
+      ownerIds: installed?.owner ? [installed.owner.userId] : []
     })
   }
   // People added in Slack stay listed after its app is removed, so they can be removed too.

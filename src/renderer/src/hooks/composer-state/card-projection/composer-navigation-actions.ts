@@ -1,8 +1,8 @@
 import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { taskSourceRelayedWslHost } from '#shared/work-items/task-source-relayed-wsl-host'
 
 function getSourceEnvironmentId(source: TaskSourceContext | null): string | null {
   const host = parseExecutionHostId(source?.hostId)
@@ -32,12 +32,6 @@ export function useComposerNavigationActions(
   const { smartNameJiraSourceContext } = groups.sourceContextState
   const { sourceIntentBlocksCreate } = groups.workspaceIdentityState
   const { creating } = groups.asyncComposerState
-
-  const handleOpenAgentSettings = useCallback((): void => {
-    openSettingsTarget({ pane: 'agents', repoId: null })
-    openSettingsPage()
-    closeModal()
-  }, [closeModal, openSettingsPage, openSettingsTarget])
 
   const handleOpenJiraSettings = useCallback((): void => {
     const sourceEnvironmentId = getSourceEnvironmentId(smartNameJiraSourceContext)
@@ -69,7 +63,6 @@ export function useComposerNavigationActions(
   const jiraSourceIsRelayedWslHost = taskSourceRelayedWslHost(smartNameJiraSourceContext) !== null
 
   return {
-    handleOpenAgentSettings,
     handleOpenJiraSettings: jiraSourceIsRelayedWslHost ? undefined : handleOpenJiraSettings,
     folderCreateDisabled
   }

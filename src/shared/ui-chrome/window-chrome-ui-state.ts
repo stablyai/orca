@@ -7,7 +7,6 @@ import { parseWindowChromeUIState } from './window-chrome-ui-state-parse'
 export {
   MAX_LEFT_SIDEBAR_WIDTH,
   MAX_RIGHT_SIDEBAR_WIDTH,
-  MIN_SIDEBAR_WIDTH,
   clampSidebarWidth,
   parseRightSidebarExplorerView,
   parseRightSidebarTab,
@@ -15,7 +14,7 @@ export {
 } from './window-chrome-ui-state-parse'
 
 /** Window-frame chrome keys inherited from the source window when popping out. */
-export const WINDOW_CHROME_LAYOUT_KEYS = [
+const WINDOW_CHROME_LAYOUT_KEYS = [
   'rightSidebarOpen',
   'rightSidebarWidth',
   'rightSidebarTab',
@@ -32,7 +31,7 @@ export const WINDOW_CHROME_LAYOUT_KEYS = [
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 /** Per-window sidebar sort, group, hide filter, and fold keys (seeded from main when a window opens). */
-export const WINDOW_SIDEBAR_VIEW_KEYS = [
+const WINDOW_SIDEBAR_VIEW_KEYS = [
   'groupBy',
   'sortBy',
   'projectOrderBy',
@@ -51,25 +50,25 @@ export const WINDOW_SIDEBAR_VIEW_KEYS = [
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
 /** PersistedUIState keys owned per window rather than shared across open windows. */
-export const PER_WINDOW_UI_KEYS = [
+const PER_WINDOW_UI_KEYS = [
   ...WINDOW_CHROME_LAYOUT_KEYS,
   ...WINDOW_SIDEBAR_VIEW_KEYS
 ] as const satisfies readonly (keyof PersistedUIState)[]
 
-export type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
-export type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
+type WindowChromeLayoutKey = (typeof WINDOW_CHROME_LAYOUT_KEYS)[number]
+type PerWindowUIKey = (typeof PER_WINDOW_UI_KEYS)[number]
 
 /** Per-window chrome and sidebar-view overrides persisted with a secondary window's restore record. */
 export type WindowChromeUIState = Partial<Pick<PersistedUIState, PerWindowUIKey>>
 
 const PER_WINDOW_UI_KEY_SET: ReadonlySet<string> = new Set(PER_WINDOW_UI_KEYS)
 
-export function isPerWindowUIKey(key: string): key is PerWindowUIKey {
+function isPerWindowUIKey(key: string): key is PerWindowUIKey {
   return PER_WINDOW_UI_KEY_SET.has(key)
 }
 
 /** Extract sanitized per-window chrome fields from a full or partial PersistedUIState (sparse). */
-export function pickWindowChromeUIState(ui: Partial<PersistedUIState>): WindowChromeUIState {
+function pickWindowChromeUIState(ui: Partial<PersistedUIState>): WindowChromeUIState {
   return parseWindowChromeUIState(ui) ?? {}
 }
 

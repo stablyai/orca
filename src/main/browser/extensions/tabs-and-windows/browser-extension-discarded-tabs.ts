@@ -11,6 +11,7 @@ import type {
   BrowserPage,
   BrowserWorkspace
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import { FIRST_DISCARDED_BROWSER_TAB_ID } from '#shared/browser/extensions/browser-extension-channels'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { emitBrowserExtensionEvent } from '../api-runtime/browser-extension-api-host'
 import {
@@ -18,12 +19,7 @@ import {
   getBrowserExtensionSessionForProfile
 } from '../profile-sessions/browser-extension-session-loader'
 import { getBrowserExtensionMainWindow } from './browser-extension-window-model'
-import {
-  forgetBrowserPageGuestsGone,
-  noteBrowserPageGuestEvicted,
-  noteBrowserPageGuestGone,
-  unloadedPageIds
-} from './browser-extension-unloaded-pages'
+import { noteBrowserPageGuestGone, unloadedPageIds } from './browser-extension-unloaded-pages'
 
 /**
  * Orca mounts a browser page's <webview> only when the page is first shown, so a restored page
@@ -46,9 +42,6 @@ export type DiscardedBrowserTab = {
   title: string
   session: Electron.Session
 }
-
-/** Far past webContents ids (they count up from 1), still a 32-bit int like Chrome's tab ids. */
-export const FIRST_DISCARDED_BROWSER_TAB_ID = 1_000_000_000
 
 type PartitionResolver = (profileId: string | null | undefined) => string | null
 
@@ -238,4 +231,4 @@ export function takeDiscardedBrowserTabId(
   return assigned
 }
 
-export { forgetBrowserPageGuestsGone, noteBrowserPageGuestEvicted, noteBrowserPageGuestGone }
+export { noteBrowserPageGuestGone }

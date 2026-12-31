@@ -3,16 +3,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import { botHomeActsFor, botShareAskerOf } from '../../../shared/bots/bot-home-of'
-import type { BotShare } from '../../../shared/bots/bot-team-shares'
+import type { Bot } from '#shared/bot-types'
+import { botHomeActsFor, botShareAskerOf } from '#shared/bots/chats/bot-home-of'
+import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { postSlackMirrorMessage } from '../../external-conversations/slack-mirror-cloud'
 import { journalCloseLabel } from '../soul-memory/bot-memory-journal'
 import { askedByLine } from '../access/bot-owner-writes'
 import { botTurnAskerLine, botTurnAudienceOf } from '../turns/bot-turn-audience'
-import { makeTestBot } from '../bot.test-fixture'
+import { makeTestBot } from '../core/bot.test-fixture'
 import { typedByOf } from '../../runtime/rpc/callers/rpc-caller-typed-by'
-import { ownerActor } from '../../runtime/rpc/methods/bots-items-owner-person'
+import { ownerActor } from '../../runtime/rpc/methods/bots/items/owner-person'
 import { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { botShareAsker } from './bot-share-chats'
 import { botShareListedBots, removeBotShare, type BotShareDevices } from './bot-share-access'
@@ -192,9 +192,11 @@ describe('teammate access from the share list', () => {
     ).not.toContain('carol@example.com')
 
     const actor = ownerActor(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.parts.bots.records only.
       {
-        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        runtime: {
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
+        },
         caller: { kind: 'paired-device', deviceId: 'dev-carol' },
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
@@ -207,12 +209,22 @@ describe('teammate access from the share list', () => {
     process.env.ORCA_TEST_TEAM_SHARING = '1'
     try {
       const server = new OrcaRuntimeRpcServer({
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.parts.bots.records.list().
         runtime: {
-          bots: { list: () => [shared] },
-          configureNotificationDismissalStore: () => {},
-          onBotsWritten: () => () => {},
-          republishClientHostedBrowserRows: () => {}
+          parts: {
+            bots: {
+              onBotsWritten: () => () => {},
+              records: {
+                list: () => [shared],
+                shareRoles: { onAccessChanged: () => () => {}, endSignIns: () => {} }
+              }
+            },
+            events: { mobileNotifications: { configureDismissalStore: () => {} } },
+            host: { setHasPairedRemoteClients: () => {} },
+            browser: { republishClientHostedBrowserRows: () => {} },
+            sidebar: {},
+            window: {}
+          }
         } as never,
         userDataPath: dir
       })
@@ -226,7 +238,12 @@ describe('teammate access from the share list', () => {
       const typedBy = typedByOf({
         caller: { kind: 'paired-device', deviceId: device.deviceId },
         runtime: {
-          pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+          parts: {
+            host: {
+              pairedDeviceAccount: (deviceId, claim) => server.pairedDeviceTypist(deviceId, claim)
+            },
+            bots: {}
+          }
         }
       })
       const posted: unknown[] = []

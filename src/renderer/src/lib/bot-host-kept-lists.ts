@@ -1,21 +1,21 @@
 // Each paired server's last full bot read, kept across restarts so a server that is away still lists its bots, dimmed.
 // Publishing only marks a server dirty; one trailing flush writes the servers whose kept record really changed.
 import * as z from 'zod'
-import type { Bot } from '../../../shared/bot-types'
-import type { BotGroup } from '../../../shared/bots/bot-group'
-import type { BotListWaits } from '../../../shared/bots/automations/bot-list-waits'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotListWaits } from '#shared/bots/automations/bot-list-waits'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import {
   sharedFolderWorkspaceId,
   shareIdOfSharedHostId
-} from '../../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/workspace/identity/shared-folder-workspace-id'
 import type { BotHostConnectorStatus } from './bot-catalog-snapshot'
 
 // One key per server, so a write carries one server and two windows never overwrite each other's servers.
 const KEY_PREFIX = 'orca.bots.pairedHostList.v2:'
 const RUNTIME_PREFIX = 'runtime:'
-export const KEPT_BOT_LIST_FLUSH_MS = 1_500
+const KEPT_BOT_LIST_FLUSH_MS = 1_500
 
 /** What a dimmed row needs of its home; activity stamps stay out, so a bot's turn never counts as a change. */
 export type KeptBotHome = Pick<
@@ -48,7 +48,7 @@ export type KeptBotHostList = Omit<z.infer<typeof keptListSchema>, 'bots' | 'gro
 }
 
 /** The parts of a server's newest read; homes are read at flush time. */
-export type KeptBotHostRead = Partial<Omit<KeptBotHostList, 'pairing' | 'homes'>>
+type KeptBotHostRead = Partial<Omit<KeptBotHostList, 'pairing' | 'homes'>>
 
 const EMPTY: KeptBotHostList = {
   bots: [],
@@ -83,7 +83,7 @@ type HomesReader = (hostId: ExecutionHostId, list: KeptBotHostList) => readonly 
 
 const kept = new Map<ExecutionHostId, KeptHost>()
 /** A host's pairing, or undefined when nothing here pairs it now. */
-export type KeptBotHostPairing = (hostId: ExecutionHostId) => string | undefined
+type KeptBotHostPairing = (hostId: ExecutionHostId) => string | undefined
 
 // Each paired server's pairing, from the catalog's last pass; stamped on what is kept for it.
 let pairingOf: KeptBotHostPairing = () => undefined
@@ -151,7 +151,7 @@ function keptHost(hostId: ExecutionHostId): KeptHost | null {
 }
 
 /** Writes each dirty server whose record changed since it was last saved; an unchanged one costs no write. */
-export function flushKeptBotHostLists(): void {
+function flushKeptBotHostLists(): void {
   if (flushTimer) {
     clearTimeout(flushTimer)
     flushTimer = null

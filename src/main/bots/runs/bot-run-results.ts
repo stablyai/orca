@@ -29,7 +29,7 @@ import {
 } from '../automations/bot-could-not-finish'
 import { chatTookRunResult } from './bot-automation-sessions'
 import { botSessionAgent } from '../turns/bot-preamble'
-import { requireStructuredHost, runtimeBotChats } from '../bot-chat-session'
+import { requireStructuredHost, runtimeBotChats } from '../chats/bot-chat-session'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { runtimeBotRunNotStarted, showBotRunNotStarted } from './bot-run-not-started'
 import { isQuietBotResult, quietBotResultText } from '../../../shared/bot-quiet-result'
@@ -37,13 +37,15 @@ import { structuredAgentSessionRefusalLine } from '../../../shared/agent-session
 import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
 import * as resultNote from './bot-run-result-note'
 import { BOT_RUN_RESULT_COPY as COPY } from './bot-run-result-note'
-import type { BotHomeOf } from '../../../shared/bots/bot-home-of'
+import type { BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import { automationHome } from '../access/bot-conversation-acts-for'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { resultPlaceValue } from '../../automations/bot-automation-place-refs'
+import { postToLocalResultPlace, resultPlaceApp } from './bot-result-place'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { botTurnFailureFields } from '../turns/bot-turn-failure-fields'
 import { automationRunProviderDetail } from '../../../shared/automations/history/automation-run-failure-copy'
-import { watchBotTurnEnds, type BotTurnEnd } from '../bot-run-turn-watch'
+import { watchBotTurnEnds, type BotTurnEnd } from './bot-run-turn-watch'
 import {
   postToOwner,
   type PostToOwnerInput,
@@ -89,6 +91,12 @@ export type BotRunDeliveryDependencies = BotOwnerNoticeDeps &
     turnForOf(sessionId: string): Promise<ConnectorTurnFor>
     /** Posts directly to the bot's paired desktop owner DM through the shared reply outbox. */
     postToOwner?(input: PostToOwnerInput): Promise<PostToOwnerResult>
+    /** Posts to a group in a chat app on this computer; null when the place is not in one. */
+    postToLocalPlace?(
+      bot: Bot,
+      place: Extract<AutomationBotTarget['resultsTo'], { channel: string }>,
+      post: { postId: string; text: string; sessionId: string }
+    ): Promise<{ error?: string } | null>
     /** Live provider of the run's session; absent falls back to `bot.agent`. */
     sessionProvider?: (sessionId: string) => string | undefined
   }
@@ -240,12 +248,23 @@ export async function deliverBotRunResult(
   if (typeof resultsTo !== 'object') {
     return failNotDelivered(COPY.postFailed)
   }
+  const local =
+    'channel' in resultsTo
+      ? await deps.postToLocalPlace?.(bot, resultsTo, {
+          postId,
+          text: message,
+          sessionId: result.sessionId
+        })
+      : null
+  if (local) {
+    return local.error ? failNotDelivered(local.error) : completed
+  }
   // The ref where the host saved one; the id or key where it saved only that.
   const place = resultPlaceValue(resultsTo)
   // Said where the result shows, not only in run history afterwards.
   if (deps.cloudSignedOut()) {
     const error = COPY.signedOut(
-      'channel' in resultsTo ? 'Slack' : 'Linear',
+      'channel' in resultsTo ? CONNECTOR_SOURCE_NAMES[resultPlaceApp(resultsTo)] : 'Linear',
       deps.signInServer?.(),
       bot.name
     )
@@ -296,9 +315,11 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             chatTookRunResult(chats.sendToChat(bot.id, home, text, from, { messageId }), messageId),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
-          postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
-          cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
-          signInServer: () => orcaSignInServer(runtime),
+          postAsBot: (bot, body) =>
+            runtime.parts.bots.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
+          cloudSignedOut: () =>
+            orcaCloudNeedsSignIn(runtime.parts.bots.getConnectorCloud()?.status()),
+          signInServer: () => orcaSignInServer(runtime.parts.host),
           noteToRun: async (sessionId, noteId, text) =>
             writeStructuredAgentSessionOrcaNote(
               await requireStructuredHost(runtime),
@@ -308,6 +329,20 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             ),
           replyInThread: resultNote.runtimeReplyInThread(runtime),
           postToOwner: (input) => postToOwner(runtime, input),
+          postToLocalPlace: (bot, place, post) =>
+            // As it is linked now: it may have been disconnected while it ran.
+            postToLocalResultPlace(
+              runtime,
+              runtime.parts.bots.records.list().find(({ id }) => id === bot.id) ?? bot,
+              place,
+              post,
+              async () => {
+                const cloud = runtime.parts.bots.getConnectorCloud()
+                return orcaCloudNeedsSignIn(cloud?.status())
+                  ? undefined
+                  : ((await cloud?.withConnection(async () => cloud.cloudFeatures())) ?? null)
+              }
+            ),
           // The host delivers the run's own result: no request to verify.
           turnForOf: (sessionId) => botTurnFor(runtime, sessionId, 'host'),
           sessionProvider: (id) =>

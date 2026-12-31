@@ -8,10 +8,10 @@ import type fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
-import type { GoogleSetupRun } from '../../shared/google/google-setup-run'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { countIo, expectIoAtScale } from '../../shared/testing/operation-count.test-support'
+import type { Bot } from '#shared/bot-types'
+import type { GoogleSetupRun } from '#shared/google/google-setup-run'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { newBotRecord } from '../bots/create/bot-new-record'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 
@@ -38,8 +38,8 @@ afterEach(() => {
 })
 
 function fakeRuntime(list: () => Bot[]): OrcaRuntimeService {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installGoogleSetupHostWatch only reads runtime.bots.list().
-  return { bots: { list } } as unknown as OrcaRuntimeService
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: installGoogleSetupHostWatch only reads runtime.parts.bots.records.list().
+  return { parts: { bots: { records: { list } } } } as unknown as OrcaRuntimeService
 }
 
 function makeTempEnv() {
@@ -104,7 +104,7 @@ async function freshModules() {
   vi.resetModules()
   const { initDataPath } = await import('../persistence/loading-store/user-data-path')
   initDataPath()
-  const { markImmutableBotSnapshot } = await import('../../shared/bots/bot-lookup-index')
+  const { markImmutableBotSnapshot } = await import('#shared/bots/core/bot-lookup-index')
   const { googleSetupRuns } = await import('./google-setup-runs')
   const { installGoogleSetupHostWatch } = await import('./google-setup-host-watch')
   const { stripWithheldActionEffectsPage } =

@@ -26,6 +26,7 @@ import { useCalmConnectionState } from '../transport/connection/calm-connection-
 import {
   isConnectionOutage,
   verdictDisplayLabel,
+  verdictLabelBesideName,
   type ConnectionVerdict
 } from '../transport/connection/connection-health'
 import { useHostOfflineBanner } from '../components/host-connection/HostOfflineBanner'
@@ -35,6 +36,7 @@ import { HostSharedLinksSheet } from './host-shared-links-sheet'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
 import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../src/shared/mcp-servers/mcp-servers'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
+import { useComputerMenuReadAhead } from './use-computer-menu-read-ahead'
 
 function isErrorVerdict(v: ConnectionVerdict): boolean {
   return isConnectionOutage(v) || v.kind === 'auth-failed'
@@ -42,7 +44,7 @@ function isErrorVerdict(v: ConnectionVerdict): boolean {
 
 /** The computer's one status line: under the page title, and under the bar title once scrolled.
  *  Offline, it says since when, and the page title's copy offers the one Reconnect. */
-export function HostConnectionStatus({
+function HostConnectionStatus({
   controller,
   withReconnect = false
 }: {
@@ -53,9 +55,10 @@ export function HostConnectionStatus({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const uiLocale = useMobileUiLocale()
-  const { client, catalog, connectionVerdict, connState, hostDisplay, lastConnectedAt } = controller
+  const { client, catalog, connectionVerdict, connState, hostDisplay, hostId, lastConnectedAt } =
+    controller
   // Why: a drop healed in a few seconds must not flash the host dot amber.
-  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt)
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const calmed = presentedConnState !== connState && !isErrorVerdict(connectionVerdict)
   const outage = isConnectionOutage(connectionVerdict)
   // When the shown rows were last live: the drop this document saw, else when they were read.
@@ -65,9 +68,9 @@ export function HostConnectionStatus({
       connState,
       lastConnectedAt,
       outage,
-      forceReconnect: null,
       hasData: true,
-      asOf: catalog.readAt
+      asOf: catalog.readAt,
+      live: true
     })?.asOf ?? null
   // A relay's own reason (sign in, computer off) says more than a time.
   const offlineSince =
@@ -84,7 +87,7 @@ export function HostConnectionStatus({
       : connectionVerdict.kind === 'auth-failed'
         ? t('hostScreen.hostScreenHeader.notConnected', 'Not connected')
         : isErrorVerdict(connectionVerdict)
-          ? verdictDisplayLabel(connectionVerdict, t)
+          ? verdictLabelBesideName(connectionVerdict, t)
           : presentedConnState === 'connected'
             ? (hostDisplay.machineLine ??
               hostDisplay.descriptorLine ??
@@ -94,7 +97,7 @@ export function HostConnectionStatus({
   const shownRows = controller.feed
     ? controller.sectionsResult.sections.length
     : controller.displayWorktrees.length
-  const reconnect = withReconnect && outage && shownRows > 0 ? controller.reconnect : null
+  const reconnects = withReconnect && outage && shownRows > 0
   return (
     <>
       {calmed ? (
@@ -103,17 +106,20 @@ export function HostConnectionStatus({
         <StatusDot state={connState} verdict={connectionVerdict} />
       )}
       <NavBarSubtitleText>{statusText}</NavBarSubtitleText>
-      {reconnect ? (
+      {reconnects ? (
         <Pressable
           style={({ pressed }) => [styles.reconnect, pressed && pressedStyle]}
           onPress={() => {
             triggerSelection()
-            reconnect()
+            controller.redial()
           }}
+          disabled={controller.redialing}
           accessibilityRole="button"
         >
-          <Text style={styles.reconnectText}>
-            {t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
+          <Text style={[styles.reconnectText, controller.redialing && styles.redialing]}>
+            {controller.redialing
+              ? t('connection.connectionHealth.connecting', 'Connecting…')
+              : t('hostScreen.hostScreenHeader.reconnect', 'Reconnect')}
           </Text>
         </Pressable>
       ) : null}
@@ -129,6 +135,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const t = useMobileTranslation()
   const {
     actions,
+    client,
     connState,
     embedded,
     floatingWorkspaceEnabled,
@@ -145,6 +152,7 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
     setMenuOpen(false)
     setSharedLinksOpen(false)
   }
+  useComputerMenuReadAhead(hostId, client, menuOpen)
   // The computer's own bot links, once it lists bots; a server's live under that server's account.
   const listsBots = controller.bots.some(
     (entry) => entry.kind === 'listed' && entry.hostId === LOCAL_EXECUTION_HOST_ID
@@ -155,12 +163,12 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
   const mcpServers = useRouteCapability(MCP_SERVERS_RUNTIME_CAPABILITY)
   const hostPath = `/h/${encodeURIComponent(hostId)}`
 
+  // The first four open offline too: each shows what it kept, or its own way back.
   const navigationGroup: ActionSheetAction[] = [
     {
       id: 'tasks',
       label: t('hostScreen.hostScreenHeader.tasks', 'Tasks'),
       icon: List,
-      disabled: disconnected,
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/tasks`)
     },
@@ -168,7 +176,6 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       id: 'automations',
       label: t('hostScreen.hostScreenHeader.automations', 'Automations'),
       icon: CalendarClock,
-      disabled: disconnected,
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/automations`)
     },
@@ -176,7 +183,6 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
       id: 'accounts',
       label: t('hostScreen.hostScreenHeader.accounts', 'Accounts'),
       icon: UserCircle,
-      disabled: disconnected,
       closeBeforePress: true,
       onPress: () => actions.navigateFromHostList(`${hostPath}/accounts`)
     },
@@ -186,7 +192,6 @@ export function HostScreenHeader({ controller }: { controller: HostScreenControl
             id: 'mcp-servers',
             label: t('hostScreen.hostScreenHeader.mcpServers', 'MCP servers'),
             icon: Server,
-            disabled: disconnected,
             closeBeforePress: true,
             onPress: () => actions.navigateFromHostList(`${hostPath}/mcp`)
           }
@@ -286,5 +291,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   reconnectText: {
     ...type.buttonCompact,
     color: colors.accentBlue
-  }
+  },
+  redialing: { color: colors.textMuted }
 }))

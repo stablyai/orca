@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   closeTestStores,
   createStore,

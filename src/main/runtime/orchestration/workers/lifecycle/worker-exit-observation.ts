@@ -8,18 +8,19 @@ import {
   type WorkerGone
 } from '../turn-stops/worker-presence-report'
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
-import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import {
   deriveWorkerOutputReferenceFromSavedState,
   releaseCommitFieldsForCapturedArchive
 } from '../archives/worker-output-archive'
-import { isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
+import { isEndedByStop, isStopTurnUnproven } from '../../db/worker-dispatch/worker-stop-turn-proof'
+import { archiveFinishedCodexWorker } from '../../../rpc/methods/orchestration/worker/codex-worker-thread'
 import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
 /** The coordinator asked for a stop: the worker going away is what it asked for. */
-export function isWorkerStopRequested(state: WorkerState): boolean {
+function isWorkerStopRequested(state: WorkerState): boolean {
   return state === 'stopping' || state === 'stop_unknown'
 }
 
@@ -41,36 +42,40 @@ export type TerminalWorkerExit = {
   gone: Omit<WorkerGone, 'from'>
 }
 
+type TerminalWorkerExitDeps = WorkerTurnStopReportDeps & {
+  /** Closes what the worker opened, once its exit settled the coordinator's stop. */
+  closeStoppedWorkerTerminals?: (dispatchId: string) => void
+}
+
 /** A terminal worker ended or was lost: its Dispatch fails and it owes the coordinator a report.
  *  Returns whether the surface had an active Dispatch. */
 export function observeTerminalWorkerExit(
   db: OrchestrationDb,
   runtimeId: string,
   exit: TerminalWorkerExit,
-  deps: WorkerTurnStopReportDeps
+  deps: TerminalWorkerExitDeps
 ): boolean {
   // Pane identity survives handle reminting.
   const dispatch = db.dispatchLookup.getActiveDispatchForTerminal(exit.handle, exit.paneKey)
-  if (!dispatch) {
-    if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
-      releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps.notify)
-    }
-    return false
+  if (dispatch) {
+    observeWorkerEnd(
+      db,
+      runtimeId,
+      dispatch,
+      { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
+      deps
+    )
   }
-  observeWorkerEnd(
-    db,
-    runtimeId,
-    dispatch,
-    { ...exit, fence: exit.processIncarnation ?? exit.handle, from: exit.handle },
-    deps
-  )
-  return true
+  if (exit.processExited && exit.processDeathCertified === true && exit.processIncarnation) {
+    releaseExitedStoppedOrAbandonedWorkerTerminal(db, exit.processIncarnation, deps)
+  }
+  return dispatch !== undefined
 }
 
 function releaseExitedStoppedOrAbandonedWorkerTerminal(
   db: OrchestrationDb,
   processIncarnation: string,
-  notify: WorkerTurnStopReportDeps['notify']
+  deps: TerminalWorkerExitDeps
 ): void {
   const resource =
     db.workerTerminals.getWorkerTerminalResourceByProcessIncarnation(processIncarnation)
@@ -100,11 +105,18 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
       )
   })
   if (settled?.disposition === 'released') {
-    notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    archiveFinishedCodexWorker(db, resource)
+    deps.notify(`dispatch:${resource.owner_dispatch_id}`, 'status')
+    if (isEndedByStop(owner)) {
+      deps.closeStoppedWorkerTerminals?.(resource.owner_dispatch_id)
+    }
   }
 }
 
-export type WorkerEnd = Pick<TerminalWorkerExit, 'error' | 'options' | 'processExited' | 'gone'> & {
+type WorkerEnd = Pick<
+  TerminalWorkerExit,
+  'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
+> & {
   /** The process or provider that ended. */
   fence: string
   from: string
@@ -123,17 +135,26 @@ export function observeWorkerEnd(
   const state = db.workerDispatches.getWorkerDispatch(dispatch.id)
   const stopInFlight = state?.state === 'stopping' && state.runtime_epoch === runtimeId
   // An unproven turn keeps its stop's outcome whenever the exit arrives, even one that leaves the pane open.
-  if (stopInFlight || (state && isStopTurnUnproven(state))) {
+  const claimsAnyExit = stopInFlight || (state !== undefined && isStopTurnUnproven(state))
+  const stopRequested = isWorkerStopRequested(state?.state)
+  // An earlier stop is proven only by its own process's certified death, which any other end may not be.
+  const stopProven =
+    stopRequested && end.processDeathCertified && end.fence === dispatch.process_incarnation
+  if (claimsAnyExit || stopProven) {
     if (end.processExited || !stopInFlight) {
-      db.workerStops.settleWorkerStop(dispatch.id, end)
+      // The certified exit releases an earlier stop's terminal itself, keeping the worker's output.
+      const processExited = claimsAnyExit && end.processExited
+      const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatch.id)
+      db.workerStops.settleWorkerStop(dispatch.id, { error: end.error, processExited })
+      archiveFinishedCodexWorker(db, resource)
       bounceUnreadWorkerMail(db, dispatch.id, 'worker was stopped', deps.notify, 'stopped')
     }
     deps.usageLimitStall?.release(dispatch.id)
     return
   }
   const bounceKind = end.gone.closedBy ? 'closed' : 'ended'
-  // A stop asked for earlier (unconfirmed, or by a runtime before a restart) settles the Dispatch as failed, but sends no mail.
-  if (isWorkerStopRequested(state?.state)) {
+  // Any other end of an earlier stop settles the Dispatch as failed, but sends no mail.
+  if (stopRequested) {
     db.dispatchCompletion.failDispatch(dispatch.id, end.error, end.options)
     bounceUnreadWorkerMail(db, dispatch.id, end.error, deps.notify, bounceKind)
     deps.usageLimitStall?.release(dispatch.id)

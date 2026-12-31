@@ -13,10 +13,10 @@ export type OpenCodeSessionBinding = {
 }
 
 /** Upper bound; sessions are cheap rows but the map must not grow forever. */
-export const OPENCODE_SESSION_BINDINGS_MAX = 1000
+const OPENCODE_SESSION_BINDINGS_MAX = 1000
 
 /** Per-pane launch-token cache; keyed differently from bindings but shares the same bound. */
-export const OPENCODE_PANE_LAUNCH_TOKENS_MAX = 1000
+const OPENCODE_PANE_LAUNCH_TOKENS_MAX = 1000
 
 /** Per-listener session→pane map; the binder writes, ingest reads. */
 function bindings(state: HookListenerState): Map<string, OpenCodeSessionBinding> {
@@ -162,7 +162,7 @@ export function trackOpenCodePaneLaunchToken(
 }
 
 /** Live token for a pane, if any tokened post has arrived since startup. */
-export function lookupOpenCodePaneLaunchToken(
+function lookupOpenCodePaneLaunchToken(
   state: HookListenerState,
   paneKey: string
 ): string | undefined {
@@ -179,7 +179,7 @@ export function isOpenCodeSharedServerPost(source: AgentHookSource, body: unknow
 }
 
 /** Envelope fields the rewrite may substitute, as stamped by the poster. */
-export type OpenCodeStampedEnvelope = {
+type OpenCodeStampedEnvelope = {
   paneKey: string
   tabId?: string
   worktreeId?: string

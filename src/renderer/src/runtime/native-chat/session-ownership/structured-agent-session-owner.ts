@@ -8,15 +8,16 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+} from '#shared/execution-host/execution-host'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { AppState } from '@/store/types'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { isTwinWorkspace, namedHostForOwnerRef } from '@/lib/workspace/ownership/resolve-owner'
 import { recordedWorkspaceOwner } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '../local-sessions/local-structured-session-owner'
 import { runtimeRpcTargetForAuthorityKey } from '../../rpc/targets/runtime-client-target'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /**
  * The one mapping from a chat's owning host to the runtime that serves it. Null for an owner no
@@ -68,6 +69,21 @@ export function structuredAgentSessionOwnerForTab(
   tab: Pick<Tab, 'worktreeId' | 'executionHostId'>
 ): ExecutionHostId | null {
   return tab.executionHostId ?? resolveStructuredAgentSessionOwner(state, tab.worktreeId)
+}
+
+/** A workspace can mirror the same session id from different hosts. */
+export function findChatTabOnHost(
+  state: AppState,
+  worktreeId: string,
+  sessionId: string,
+  host: ExecutionHostId
+): Tab | undefined {
+  return state.unifiedTabsByWorktree[worktreeId]?.find(
+    (tab) =>
+      tab.contentType === 'agent-session' &&
+      tab.entityId === sessionId &&
+      structuredAgentSessionOwnerForTab(state, tab) === host
+  )
 }
 
 /** Automatic transfer cannot treat a selected twin or the routing default as ownership evidence. */

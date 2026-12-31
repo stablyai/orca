@@ -1,3 +1,4 @@
+import { rmSync } from 'node:fs'
 import { mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -92,6 +93,47 @@ it('never checkpoints away a pending reclaim, so a quit mid-scan loses no usage'
   await writeFile(history.other, turn('other', 2, 50) + turn('other', 3, 25))
   await history.scan('wt', true)
   expect(await history.scan('wt')).toEqual([['wt', 175]])
+})
+
+it('hands shared turns to the fork when their owner is deleted between its stat and its read', async () => {
+  const owner = join(directory, 'a-owner.jsonl')
+  const fork = join(directory, 'b-fork.jsonl')
+  await writeFile(owner, turn('original', 1, 100))
+  await writeFile(fork, turn('fork', 1, 100))
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([owner, fork])
+  const first = await scanClaudeUsageFiles([])
+  await writeFile(owner, turn('original', 1, 100) + turn('original', 2, 50))
+  const second = await scanClaudeUsageFiles([], first.processedFiles, () =>
+    rmSync(owner, { force: true })
+  )
+  expect(second.processedFiles.map((file) => file.path)).toEqual([fork])
+  expect(second.dailyAggregates.map((day) => day.inputTokens)).toEqual([100])
+})
+
+it('counts usage with non-string IDs, cwd and model while still merging duplicates by UUID or message ID', async () => {
+  const file = join(directory, 'demo.jsonl')
+  const row = (id: unknown, input: number, fields: { requestId?: unknown; uuid?: unknown } = {}) =>
+    `${JSON.stringify({
+      type: 'assistant',
+      sessionId: 'demo',
+      timestamp: '2026-10-09T12:00:00.000Z',
+      cwd: 42,
+      message: { id, model: 42, usage: { input_tokens: input } },
+      ...fields
+    })}\n`
+  await writeFile(
+    file,
+    row(42, 20, { uuid: 'fallback' }) +
+      row(null, 10, { uuid: 'fallback' }) +
+      row('42', 30, { requestId: 42 }) +
+      row('42', 40) +
+      row(null, 50, { uuid: 42 }) +
+      row(null, 60, { uuid: '42' })
+  )
+  vi.mocked(listClaudeTranscriptFiles).mockResolvedValue([file])
+
+  const result = await scanClaudeUsageFiles([], [], undefined, [])
+  expect(result.sessions).toMatchObject([{ turnCount: 4, totalInputTokens: 170 }])
 })
 
 it('propagates higher output tokens from a deferred duplicate copy to the owning file without double-counting', async () => {

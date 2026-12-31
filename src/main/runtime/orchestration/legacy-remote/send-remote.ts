@@ -5,7 +5,7 @@ import type { OrcaRuntimeService } from '../../orca-runtime'
 import { OrchestrationError } from '../orchestration-error'
 import { waitForFederatedLifecycleSettlement } from './federation-lifecycle-settlement'
 import { bindCoordinatorMutationPayload } from '../workers/reports/dispatch-message-binding'
-import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_PROTOCOL_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import type { z } from 'zod'
 import { parseRemoteWorkerPayload } from '../../rpc/methods/orchestration/messaging/message-payload'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
@@ -111,8 +111,8 @@ export async function sendRemoteMessage(args: {
       messageId: relay.message_id,
       sequence: relay.sequence,
       dispatchId: relay.dispatch_id,
-      destination: 'run_home',
-      accepted: true
+      destination: 'run_home' as const,
+      accepted: true as const
     },
     ...(lifecycle ? { lifecycle } : {}),
     ...(lifecycle && lifecycle.action !== 'rejected' ? { next: WORKER_DONE_RECORDED_NEXT } : {})

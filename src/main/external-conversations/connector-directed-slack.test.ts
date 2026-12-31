@@ -15,12 +15,12 @@ import { postConnectorReply, type ConnectorReplyBody } from '../connector-cloud/
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { CONNECTOR_METHODS } from '../runtime/rpc/methods/connectors/connector'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { actAsBot } from '../runtime/rpc/methods/connector-act'
+import { actAsBot } from '../runtime/rpc/methods/connectors/connector-act'
 import { setStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { connectorReplyTurnStamps } from '../../shared/agent-session/journal/journal-connector-reply-turn'
-import { structuredAgentSessionTurnReply } from '../../shared/agent-session/requests/structured-agent-session-turn-reply'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { connectorReplyTurnStamps } from '#shared/agent-session/journal/journal-connector-reply-turn'
+import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/structured-agent-session-turn-reply'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { updateJournalConnectorAcknowledgement } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
 import { deliverToChat } from './external-conversation-chat-send'
 import type { ConversationChat } from './external-conversation-chat'
@@ -36,6 +36,7 @@ import {
   submissionOf,
   target
 } from './connector-reply-matrix.test-fixture'
+import { noClientBrowserPages } from '../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 
 installReplyMatrix()
 
@@ -147,23 +148,30 @@ function installBotRuntime(
     }
   } as unknown as NonNullable<Parameters<typeof setStructuredAgentSessionHost>[0]>)
   return {
-    getRuntimeId: () => 'test-runtime',
-    bots: {
-      enabled: () => true,
-      list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
-    },
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
-    servesWithoutWindow: () => false,
-    getConnectorCloud: () => cloud,
-    getExternalConversationSeam: () => ({
-      replyTarget: () => ({
-        key: { source: 'slack', externalId: CHANNEL },
-        turnId: NOW,
-        worktreeId: folderWorkspaceKey('workspace'),
-        bot: { kind: 'bot' as const, botId: 'bot' },
-        place: 'Slack'
-      })
-    })
+    parts: {
+      bots: {
+        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        getConnectorCloud: () => cloud,
+        getExternalConversationSeam: () => ({
+          replyTarget: () => ({
+            key: { source: 'slack', externalId: CHANNEL },
+            turnId: NOW,
+            worktreeId: folderWorkspaceKey('workspace'),
+            bot: { kind: 'bot' as const, botId: 'bot' },
+            place: 'Slack'
+          })
+        }),
+        records: {
+          enabled: () => true,
+          list: () => [{ id: 'bot', name: 'Review', folderWorkspaceId: 'workspace' }]
+        }
+      },
+      host: {
+        getRuntimeId: () => 'test-runtime',
+        servesWithoutWindow: () => false
+      },
+      browser: noClientBrowserPages
+    }
   }
 }
 

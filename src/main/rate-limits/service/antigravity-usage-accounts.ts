@@ -1,13 +1,14 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
-import { AntigravityDisplayNameTracker } from '../../../shared/agent-usage/rate-limits/antigravity-account-usage-name'
+} from '#shared/agent-accounts/local-account-runtime'
+import { isUnattributedAntigravityReading } from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+import { AntigravityDisplayNameTracker } from '#shared/agent-usage/rate-limits/antigravity-account-usage-name'
 import type {
   AntigravityAccountUsage,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { antigravityTargetMatchesFetchTarget } from '../../antigravity/native-account-usage-reading'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { antigravityTargetMatchesFetchTarget } from '../../antigravity/accounts/native-account-usage-reading'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { ActiveReadings } from './active-readings'
 import type { AntigravityFetchLane } from './antigravity-fetch-lane'
@@ -72,6 +73,8 @@ export class AntigravityUsageAccounts {
       : providerDisabledUsageSnapshot('antigravity')
     if (readings.current.antigravity !== nextAntigravity) {
       readings.set('antigravity', nextAntigravity)
+    } else {
+      this.deps.push()
     }
     void this.sync().catch(() => {})
   }
@@ -105,6 +108,10 @@ export class AntigravityUsageAccounts {
       return
     }
     this.list = next
+    const { readings } = this.deps
+    if (next.length && isUnattributedAntigravityReading(readings.current.antigravity)) {
+      readings.set('antigravity', null)
+    }
     this.deps.history.recordAntigravity(next)
     if (push) {
       this.deps.push()
@@ -143,7 +150,6 @@ export class AntigravityUsageAccounts {
       }
       if (
         options?.refreshIfActiveChanged &&
-        previousActiveId &&
         snapshot.login?.accountId &&
         snapshot.login.accountId !== previousActiveId
       ) {

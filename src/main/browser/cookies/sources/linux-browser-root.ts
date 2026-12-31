@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { resolveXdgAppConfigDirectory } from '#shared/agent-launch/environment/xdg-app-config-directory'
 
 /** Picks the most recently used Linux Chromium install across native, Flatpak, and Snap roots. */
 export async function resolveLinuxBrowserRoot(def: {
@@ -8,7 +9,7 @@ export async function resolveLinuxBrowserRoot(def: {
   linuxSnapRoots?: readonly string[]
 }): Promise<string> {
   const home = process.env.HOME ?? ''
-  const nativeRoot = join(process.env.XDG_CONFIG_HOME ?? join(home, '.config'), def.linuxRoot)
+  const nativeRoot = resolveXdgAppConfigDirectory(process.env, home, def.linuxRoot)
   const sandboxedRoots = [
     ...(def.linuxFlatpakId
       ? [join(home, '.var', 'app', def.linuxFlatpakId, 'config', def.linuxRoot)]

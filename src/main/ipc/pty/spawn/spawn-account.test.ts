@@ -2,19 +2,20 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import {
   flushTerminalPaneAccounts,
   peekTerminalPaneAccount,
   recordTerminalPaneAccount,
   resetTerminalPaneAccountRegistryForTests,
   warmTerminalPaneAccounts
-} from '../../../runtime/terminal/identity/terminal-pane-account-registry'
+} from '../../../pty/pane/terminal-pane-account-registry'
 import {
   PANE_KEY,
   PTY_ID
 } from '../../../runtime/terminal/recovery/terminal-usage-limit.test-fixture'
-import { publishSpawnAccount } from './spawn-account'
+import { noCodexResumeLaunch } from '../../../pty/host-env/codex-resume'
+import { publishSpawnAccount, savedCodexRestoreAccount } from './spawn-account'
 
 let dir: string
 vi.mock('../../../codex/configuration/homes/codex-home-paths', () => ({
@@ -102,4 +103,59 @@ it('excludes dropped and foreign resume IDs and suppressed commands', () => {
   expect(peekTerminalPaneAccount(PTY_ID)?.sessionId).toBeUndefined()
   publishSpawnAccount({ ...spawn('codex', true), launchCommand: undefined }, PANE_KEY, false, route)
   expect(peekTerminalPaneAccount(PTY_ID)).toBeNull()
+})
+
+it('reports only the account comparison for committed saved local Codex sessions', () => {
+  const path = join(
+    dir,
+    'codex-accounts',
+    'codex-b',
+    'home',
+    'archived_sessions',
+    'rollout-sess-1.jsonl'
+  )
+  for (const [name, expected] of [
+    ['record wins over path', 'same'],
+    ['saved path', 'changed'],
+    ['switching on', 'automatic'],
+    ['Codex switching off', 'changed'],
+    ['system destination', 'changed'],
+    ['no saved account', undefined],
+    ['different agent', undefined],
+    ['fresh', undefined],
+    ['reattach', undefined],
+    ['dropped', undefined],
+    ['WSL', undefined],
+    ['SSH', undefined],
+    ['unknown destination', undefined]
+  ] as const) {
+    const state = spawn(name === 'different agent' ? 'claude' : 'codex', name !== 'fresh')
+    const restoredFromAccountId = savedCodexRestoreAccount(
+      name === 'record wins over path' ? 'codex-a' : undefined,
+      name === 'no saved account'
+        ? join(dir, '.codex', 'archived_sessions', 'rollout-sess-1.jsonl')
+        : path
+    )
+    const outcome = publishSpawnAccount(
+      {
+        ...state,
+        args: { ...state.args, connectionId: name === 'SSH' ? 'remote' : undefined },
+        result: { ...state.result, isReattach: name === 'reattach' },
+        codexResumeLaunch: { ...noCodexResumeLaunch(state.launchCommand), restoredFromAccountId }
+      },
+      PANE_KEY,
+      name === 'dropped',
+      name === 'unknown destination'
+        ? null
+        : {
+            selectionKey: name === 'WSL' ? 'wsl:ubuntu' : 'host',
+            accountId: name === 'system destination' ? null : route.accountId
+          },
+      undefined,
+      name === 'Codex switching off'
+        ? { automaticAccountSwitching: true, automaticAccountSwitchingByProvider: { codex: false } }
+        : { automaticAccountSwitching: name === 'switching on' }
+    )
+    expect(outcome, name).toBe(expected)
+  }
 })

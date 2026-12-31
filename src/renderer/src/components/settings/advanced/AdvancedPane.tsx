@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Info, Loader2, RotateCw } from 'lucide-react'
-import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-profiles/account-deletion'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import { isOrcaAccountSelfDeleteAvailable } from '#shared/orca-profiles/account-deletion'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useOrcaProfileAuthStatusRefresh } from '@/components/orca-profiles/use-orca-profile-auth-status-refresh'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -21,7 +21,7 @@ import { DeleteAccountSection } from './account-deletion/DeleteAccountSection'
 
 type AdvancedPaneProps = {
   settings: GlobalSettings
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 // Leaving the page unmounts it; the restart notice must survive that.

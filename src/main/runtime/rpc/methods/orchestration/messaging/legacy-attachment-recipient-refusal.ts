@@ -67,6 +67,7 @@ export function refusedRecipient(
   return {
     ok: false,
     code: refusal.code,
+    ...('chatMove' in refusal && { chatMove: refusal.chatMove }),
     message: refusal.message,
     warning: { code: 'recipient_unreachable', recipient, message: refusal.message }
   }
@@ -110,7 +111,7 @@ export function refuseLegacyAttachedRecipient(
   const refusal = legacyAttachmentRefusal(
     db,
     to,
-    runtime.getLiveTerminalPaneKey(to),
+    runtime.parts.records.getLiveTerminalPaneKey(to),
     byRetainedHandle
   )
   if (refusal) {

@@ -1,5 +1,5 @@
 import type { StateCreator } from 'zustand'
-import { chatPaneAddressTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneAddressTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AppState } from '../../types'
 import type { WorkspaceAttentionSlice } from './workspace-attention-contract'
@@ -26,7 +26,7 @@ import {
 import {
   composeWorktreeHostIdentity,
   type HostScopedWorktreeKey
-} from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { getAgentPaneExecutionHost } from '../agent-status/pane-authority/agent-pane-execution-host'
 import { isExecutionHostForWorktree } from '@/lib/workspace/ownership/qualified-worktree-execution-owner'
@@ -38,12 +38,12 @@ import {
   terminalBellBotSpawnedNews
 } from '@/attention/bot-spawned-agent'
 import { resolveTerminalNotificationOwner } from '@/attention/notification-subject-owner'
-import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/work/bot-spawned-agent-mute'
+import { isBotSpawnedNewsMuted } from '#shared/bots/work/bot-spawned-agent-mute'
 import { canonicalOrchestrationForRow } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
 import { getTerminalTabOwnerWorktreeId } from '../../terminals/ownership/terminal-tab-owner-index'
 import { omitRecordKeys } from '../worktrees/teardown/record-key-omission'
-import { hasUnreadAgentSessionTab } from '@/components/terminal-pane/notifications/unread-agent-session-membership'
+import { hasUnreadAgentSessionTab } from '@/store/slices/workspace-attention/unread-agent-session-membership'
 
 const emptyTerminalTabs: AppState['tabsByWorktree'] = {}
 

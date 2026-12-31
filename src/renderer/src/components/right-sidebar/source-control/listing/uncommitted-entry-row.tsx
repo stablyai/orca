@@ -1,13 +1,13 @@
 import React from 'react'
 import { ChevronDown, MessageSquare, Minus, Plus, Trash, Undo2 } from 'lucide-react'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
-import { basename, dirname, joinGitFilePath } from '@/lib/path'
+import { getGitPathDisplay, joinGitFilePath } from '@/lib/path'
 import { cn } from '@/lib/class-names'
 import { writeWorkspaceFileDragPaths } from '@/lib/files/drop/workspace-file-drag'
 import { writeWorkspaceFileDragSourceForWorkspace } from '@/lib/files/drop/workspace-file-drag-source'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { ActionButton } from './action-button'
 import { ConflictBadge } from './conflict-badge'
 import {
@@ -24,8 +24,8 @@ import {
   canUnstageStatusEntry,
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../../../shared/source-control/listing/source-control-entry-actions'
-import { isSubmoduleWorktreeOnlyChange } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { isSubmoduleWorktreeOnlyChange } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import { toPermanentSourceControlRowOpenEvent, type SourceControlRowOpenEvent } from './split-open'
 import {
   getSourceControlRowHighlightClass,
@@ -36,7 +36,7 @@ import {
   getSubmoduleWorktreeOnlyTooltip
 } from './row-layout'
 import { STATUS_COLORS } from '../../../../lib/source-control/paths/git-path-decoration'
-import { STATUS_LABELS } from '../../../../../../shared/git/status/git-status-labels'
+import { STATUS_LABELS } from '#shared/git/status/git-status-labels'
 
 export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   entryKey,
@@ -49,7 +49,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect,
   onContextMenu,
   onRevealInExplorer,
-  connectionId,
   onOpen,
   onStage,
   onResolveConflict,
@@ -70,7 +69,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
   onSelect?: (e: React.MouseEvent, key: string, entry: GitStatusEntry) => void
   onContextMenu?: (key: string) => void
   onRevealInExplorer: (worktreeId: string, absolutePath: string) => void
-  connectionId?: string | null
   onOpen: (entry: GitStatusEntry, event?: SourceControlRowOpenEvent) => void
   onStage: (filePath: string) => Promise<void>
   onResolveConflict: (entry: GitStatusEntry, resolution: ConflictResolution) => Promise<void>
@@ -85,9 +83,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
 }): React.JSX.Element {
   const t = useTranslate()
   useUiLanguageRevision()
-  const fileName = basename(entry.path)
-  const parentDir = dirname(entry.path)
-  const dirPath = parentDir === '.' ? '' : parentDir
+  const { fileName, dirPath } = getGitPathDisplay(entry.path)
   const isUnresolvedConflict = entry.conflictStatus === 'unresolved'
   const isSubmoduleWorktreeOnly = isSubmoduleWorktreeOnlyChange(entry)
   const conflictLabel = entry.conflictKind
@@ -106,7 +102,6 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
       absolutePath={joinGitFilePath(worktreePath, entry.path)}
       relativePath={entry.path}
       hasWorkingTreeFile={entry.status !== 'deleted' && !workingFileAbsent}
-      connectionId={connectionId}
       onView={() => onOpen(entry)}
       conflictResolutions={conflictResolutions}
       onResolveConflict={(resolution) => void onResolveConflict(entry, resolution)}
@@ -275,6 +270,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Plus}
               title={t('auto.components.right.sidebar.SourceControl.8cde1a2fb0', 'Stage')}
+              rowAction="stage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onStage(entry.path)
@@ -285,6 +281,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Minus}
               title={t('auto.components.right.sidebar.SourceControl.df5040e3c3', 'Unstage')}
+              rowAction="unstage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onUnstage(entry.path, entry.status === 'renamed' ? entry.oldPath : undefined)

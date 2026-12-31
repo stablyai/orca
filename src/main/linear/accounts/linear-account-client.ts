@@ -1,4 +1,4 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import { createLinearClient, loadLinearSdk, type LinearClient } from '../requests/linear-sdk'
 import { LEGACY_WORKSPACE_ID } from './linear-credential-paths'
 import { clearLegacyViewerOnDisk, forgetLegacyViewer } from './linear-legacy-viewer-store'
@@ -28,7 +28,7 @@ import type {
   LinearViewer,
   LinearWorkspace,
   LinearWorkspaceSelection
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 
 export type LinearClientForWorkspace = {
   workspace: LinearWorkspace
@@ -36,14 +36,7 @@ export type LinearClientForWorkspace = {
   credential: LinearCredential
 }
 
-export const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
-
-// User-initiated Linear actions may decrypt credentials and trigger keychain prompts.
-export async function getClient(workspaceId?: string | null): Promise<LinearClient | null> {
-  const resolved = await resolveWorkspaceId(workspaceId)
-  const credential = resolved ? await loadCredential(resolved) : null
-  return credential ? createLinearClient(credential) : null
-}
+const LINEAR_PUBLIC_FILE_URL_EXPIRY_SECONDS = 60 * 60
 
 export async function getClients(
   workspaceId?: LinearWorkspaceSelection | null,

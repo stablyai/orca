@@ -66,7 +66,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ja: '詳細設定'
   },
   'auto.hooks.useSettingsNavigationMetadata.225071c560': {
-    ko: '실험적',
+    ko: '실험 기능',
     zh: '实验性',
     ja: '実験的機能'
   },
@@ -170,12 +170,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     zh: '打开 Linear 任务',
     ja: 'Linear タスクを開く'
   },
-  // Onboarding pill beside Orca Mobile: "New" marks a new feature, not a create action.
-  'auto.components.sidebar.SidebarNav.c86d83b5c3': {
-    ko: '신규',
-    zh: '新功能',
-    ja: '新機能'
-  },
   // The worktree cards notice badge marks a new feature too.
   // Automation status: "Active" means enabled, not the generic "current" (当前).
   'auto.components.automations.listGroups.active': { zh: '已启用' },
@@ -257,11 +251,6 @@ const BASE_LOCALE_KEY_OVERRIDES = {
     ko: '감지됨',
     zh: '已检测',
     ja: '検出済み'
-  },
-  'auto.components.settings.AgentsPane.e8da2af684': {
-    ko: '설치 가능',
-    zh: '可安装',
-    ja: 'インストール可能'
   },
   'auto.components.settings.AppearancePane.7d26ccabe8': {
     ko: '다크',
@@ -440,7 +429,7 @@ const BASE_LOCALE_KEY_OVERRIDES = {
   },
   'auto.lib.fix.checks.agent.launch.9f00d7df0c': {
     ko: '체크 수정 프롬프트가 비어 있습니다. 소스 제어 AI 설정을 업데이트하세요.',
-    zh: '检查提示为空。请更新源代码管理 AI 设置',
+    zh: '检查提示为空。请更新源代码控制 AI 设置',
     ja: 'チェック プロンプトが空です。ソース管理 AI 設定を更新してください。'
   },
   'auto.components.TaskPage.2af3ab5c58': {

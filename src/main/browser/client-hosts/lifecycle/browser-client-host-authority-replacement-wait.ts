@@ -1,4 +1,4 @@
-export const DEFAULT_AUTHORITY_REPLACEMENT_GRACE_MS = 45_000
+const DEFAULT_AUTHORITY_REPLACEMENT_GRACE_MS = 45_000
 
 /** Allow restart to reclaim live guests, but expire the hold if no successor arrives. */
 export class BrowserClientHostAuthorityReplacementWait {

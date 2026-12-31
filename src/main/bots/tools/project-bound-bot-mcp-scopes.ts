@@ -1,5 +1,5 @@
-import type { BotChangeScope } from '#shared/bots/bot-change-scope'
-import type { BotController } from '../bot-controller'
+import type { BotChangeScope } from '#shared/bots/core/bot-change-scope'
+import type { BotController } from '../core/bot-controller'
 import {
   diffProjectBoundBotMcpScopes,
   snapshotProjectBoundBotMcpScopes,
@@ -8,7 +8,7 @@ import {
 
 type ScopeStore = Parameters<typeof snapshotProjectBoundBotMcpScopes>[1]
 
-export type ProjectBoundBotMcpScopesHost = {
+type ProjectBoundBotMcpScopesHost = {
   readonly bots: Pick<BotController, 'enabled' | 'list'>
   getStore(): ScopeStore
   notifyMcpServersChanged(): void
