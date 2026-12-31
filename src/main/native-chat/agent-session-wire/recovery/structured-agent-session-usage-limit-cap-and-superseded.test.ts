@@ -99,7 +99,7 @@ it.each([
           }
         }
       } as unknown as Parameters<typeof usageLimitContinueHostCalls>[0]
-      const calls = usageLimitContinueHostCalls(host, () => 1000, host.deps)
+      const calls = usageLimitContinueHostCalls(host, { deps: host.deps, now: () => 1000 })
       const done = calls.resumeStoppedGoal!(
         'session',
         'continue',
