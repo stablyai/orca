@@ -85,6 +85,12 @@ it('still reads display math after prose', () => {
   expect(openAndSave("The ``set'' is\n$$\nx = 1\ny = 2\n$$\nand the ``ring'' is not.").saved).toBe(
     "The ``set'' is\n\n$$\nx = 1\ny = 2\n$$\n\nand the ``ring'' is not."
   )
+  expect(
+    openAndSave('Let A`` be $$\nx = 1\n$$\nand B`` the rest.\n\n## H\n\n$$\nz\n$$\n\nEnd.').saved
+  ).toBe('Let A`` be \n\n$$\nx = 1\n$$\n\nand B`` the rest.\n\n## H\n\n$$\nz\n$$\n\nEnd.')
+  expect(openAndSave('The value $x$$$\ny\n$$\n\n## H\n\n$$\nz\n$$').saved).toBe(
+    'The value $x$\n\n$$\ny\n$$\n\n## H\n\n$$\nz\n$$'
+  )
 })
 
 it.each([

@@ -7,6 +7,14 @@ import { typesetMathOnceMounted } from './rich-markdown-inline-math'
 const QUOTE_IN_BRACES = /\{[^{}]*`/
 const INDENT = /^ {1,3}(?=\$\$)/
 
+function findLineStart(source: string, position: number): number | undefined {
+  let lineStart = position
+  while (position - lineStart < 3 && source[lineStart - 1] === ' ') {
+    lineStart--
+  }
+  return source[lineStart - 1] === '\n' ? lineStart : undefined
+}
+
 /** Marked cuts the paragraph here and saves the cut as a line break, so skip a `$$` that opens no formula. */
 function findBlockMathStart(source: string, isInlineCode = (_position: number) => false): number {
   let position = source.indexOf('$$')
@@ -16,21 +24,27 @@ function findBlockMathStart(source: string, isInlineCode = (_position: number) =
       return -1
     }
     if (close > position + 2 && source[close + 1] === '$') {
-      let lineStart = position
-      while (position - lineStart < 3 && source[lineStart - 1] === ' ') {
-        lineStart--
-      }
-      if (source[lineStart - 1] === '\n') {
+      const lineStart = findLineStart(source, position)
+      if (lineStart !== undefined) {
         return lineStart
       }
+      const openerInCode = isInlineCode(position)
+      const closerInCode = isInlineCode(close)
       if (
-        !isInlineCode(position) &&
-        (!isInlineCode(close) || QUOTE_IN_BRACES.test(source.slice(position + 2, close)))
+        closerInCode &&
+        (findLineStart(source, close) !== undefined ||
+          (openerInCode && /^[ \t]*\n/.test(source.slice(position + 2, close))))
+      ) {
+        return position
+      }
+      if (
+        !openerInCode &&
+        (!closerInCode || QUOTE_IN_BRACES.test(source.slice(position + 2, close)))
       ) {
         return position
       }
     }
-    position = source.indexOf('$$', position + 2)
+    position = source.indexOf('$$', close === position + 2 ? position + 1 : position + 2)
   }
   return -1
 }
