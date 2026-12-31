@@ -88,7 +88,7 @@ describe('TelegramRouter', () => {
     return { router, stateStore, recentContext, nowRef }
   }
 
-  it('routes Stop but ignores prompt answers while the paired bot is paused', async () => {
+  it('routes a press while the paired bot is paused, with the bot as it is now', async () => {
     const bots = [makeBot('bot-scout', 'Scout')]
     const { router } = createRouter(bots)
     const from = { id: 500001, is_bot: false, first_name: 'Maya' }
@@ -97,7 +97,7 @@ describe('TelegramRouter', () => {
       callback_query: { id: 'answer', from, data: 'p:turn:0' }
     })
     bots[0] = { ...bots[0], paused: true }
-    expect(await answer).toEqual({ kind: 'ignore' })
+    expect(await answer).toMatchObject({ kind: 'callback', bot: { paused: true } })
     expect(
       await router.routeUpdate(SCOUT_CRED, {
         update_id: 2,

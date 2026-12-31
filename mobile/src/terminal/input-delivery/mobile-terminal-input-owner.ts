@@ -17,6 +17,8 @@ export type TerminalInputEnqueueOptions = {
   gestureDeadline?: number
   openCodeScroll?: boolean
   isCurrent?: () => boolean
+  /** The question these bytes answer: the computer drops them once the terminal asks something else. */
+  requireInteractivePrompt?: string
 }
 export type Params = RpcSendParams<'terminal.send'>
 export type Caller = {

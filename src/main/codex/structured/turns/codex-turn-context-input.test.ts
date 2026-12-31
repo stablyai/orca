@@ -115,6 +115,7 @@ async function sent(
 const codex = (runningVersion: string | null): CodexTurnHost => ({
   threadId: 'thread',
   modelProvider: 'openai',
+  modelProviderDefaultEndpoint: true,
   options: new Map(),
   dispatchEchoes: createCodexDispatchEchoes(),
   connection: { request: async () => ({}) },
@@ -145,6 +146,12 @@ it('sends the whole message on older CLIs, custom providers and other agents', a
   expect(await sent(codex(null), body)).toEqual(whole)
   expect(await sent({ ...codex('0.180.0'), modelProvider: 'custom' }, body)).toEqual(whole)
   expect(await sent({ ...codex('0.180.0'), modelProvider: undefined }, body)).toEqual(whole)
+  expect(await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: false }, body)).toEqual(
+    whole
+  )
+  expect(
+    await sent({ ...codex('0.180.0'), modelProviderDefaultEndpoint: undefined }, body)
+  ).toEqual(whole)
   expect(await sent(codex('0.175.0'), body, 'claude')).toEqual(whole)
 })
 

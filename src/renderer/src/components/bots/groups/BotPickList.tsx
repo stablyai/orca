@@ -153,7 +153,7 @@ export function BotPickRow({
       type="button"
       {...button}
       className={cn(
-        'flex w-full shrink-0 items-center border border-transparent px-2 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50',
+        'flex w-full shrink-0 items-center border border-transparent px-2 text-left transition-[background-color,border-color,box-shadow] duration-150 focus-visible:border-ring focus-visible:outline-hidden focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed',
         flush ? 'h-10' : 'h-11',
         // High contrast drops fills, so there a line marks the picked rows alone.
         on
@@ -173,10 +173,7 @@ export function BotPickRow({
         {on && indicator === 'badge' ? (
           <span
             ref={check}
-            className={cn(
-              'absolute -right-1.5 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full text-primary-foreground',
-              button.disabled ? 'bg-muted-foreground/70' : 'bg-primary'
-            )}
+            className="absolute -right-1.5 -bottom-1.5 flex size-3.5 items-center justify-center rounded-full bg-primary text-primary-foreground"
             style={{ boxShadow: '0 0 0 2px var(--dialog-surface)' }}
           >
             <Check className="size-2.5" strokeWidth={3} />
