@@ -64,6 +64,18 @@ describe('reconcileMissingWorkerTerminal', () => {
       expect(retry.dispatch.failure_count).toBe(2)
     }
   )
+
+  it('names the reason Orca saved for the stop it proves, and forgets it', () => {
+    const { dispatchId } = readyWorkerOnLastAttempt()
+    db.workerStops.beginWorkerStop(dispatchId, 'epoch_before_restart')
+    db.workerStops.namePendingWorkerStop(dispatchId, 'usage_kill_switch:max_tokens')
+
+    db.terminalRecovery.reconcileMissingWorkerTerminal(dispatchId, 'The worker terminal is gone.')
+
+    const worker = db.workerDispatches.getWorkerDispatch(dispatchId)
+    expect(worker).toMatchObject({ state: 'stopped', last_error: 'usage_kill_switch:max_tokens' })
+    expect(JSON.parse(worker!.start_options)).toEqual({ agent: 'codex' })
+  })
 })
 
 describe('observeTerminalWorkerExit', () => {
