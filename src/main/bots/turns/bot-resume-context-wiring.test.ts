@@ -67,6 +67,7 @@ const sentText = (message: AgentJournalMessageItem): string =>
 /** Wire real botSessionInstructions + createBotTurnContext + StructuredAgentSessionHost together. */
 async function setupWiredBotChat(options?: {
   soul?: string
+  memory?: string
   retainedPrompt?: 'launched' | 'kept'
   /** False: the agent starts and Orca never hears that it did. */
   answers?: () => boolean
@@ -206,7 +207,7 @@ async function setupWiredBotChat(options?: {
       homeDir = join(root, 'pip-home')
       mkdirSync(homeDir, { recursive: true })
       writeFileSync(join(homeDir, 'SOUL.md'), soul)
-      writeFileSync(join(homeDir, 'MEMORY.md'), MEMORY_V1)
+      writeFileSync(join(homeDir, 'MEMORY.md'), options?.memory ?? MEMORY_V1)
     },
     hostDeps: {
       turnContext: wiredTurnContext
@@ -500,6 +501,30 @@ it('after an Orca restart, tells a compacted chat only what changed since the pr
   await chat.sendAndComplete(textMsg('Relaunched'))
   expect(await next()).toContain('Use the MEMORY.md in the system prompt')
 })
+
+// The list of changes is empty then, and the bot would deploy to the port of the other section.
+it.each(['live', 'restarted'] as const)(
+  'gives a compacted %s chat its whole memory when only the place of its lines changed',
+  async (which) => {
+    const [first, second] = ['- the port is 4100', '- the port is 4200']
+    const memory = (production: string, staging: string) =>
+      `${MEMORY_LONG}\n## Production\n${production}\n\n## Staging\n${staging}\n`
+    const chat = await setupWiredBotChat({
+      retainedPrompt: 'launched',
+      memory: memory(first, second)
+    })
+    await chat.sendAndComplete(textMsg('Start'))
+    if (which === 'restarted') {
+      await chat.restartOrca()
+      await chat.sendAndComplete(textMsg('After restart'))
+    }
+    await waitForContextReceipt()
+    const swapped = memory(second, first)
+    await chat.writeMemory(swapped)
+    await chat.emitCompaction()
+    expect(await chat.sendAndComplete(textMsg('After compaction'))).toContain(swapped.trim())
+  }
+)
 
 // Nothing proves which files an agent that ran on was started with, whatever the record says.
 it.each(['crash', 'clear', 'switch', 'rewind', 'older Orca'] as const)(
