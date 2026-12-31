@@ -10901,6 +10901,15 @@
   },
   "whatsNew": {
     "title": "What’s new",
-    "page": "Page {{number}} of {{count}}"
+    "page": "Page {{number}} of {{count}}",
+    "threads": {
+      "listTitle": "Threads, now on your phone",
+      "listBody": "Every chat from every computer in one list. The ones that need you are on top.",
+      "doneTitle": "Swipe when you’re finished",
+      "doneBody": "Swipe a thread left to mark it done and close its tab. Try it on this one.",
+      "snoozeTitle": "Snooze it for later",
+      "snoozeBody": "It comes back at the time you pick, or sooner if it needs you.",
+      "open": "Open Threads"
+    }
   }
 }

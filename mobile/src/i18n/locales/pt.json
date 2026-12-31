@@ -11119,6 +11119,15 @@
   },
   "whatsNew": {
     "title": "Novidades",
-    "page": "Página {{number}} de {{count}}"
+    "page": "Página {{number}} de {{count}}",
+    "threads": {
+      "listTitle": "Threads, agora no seu celular",
+      "listBody": "Todos os chats de todos os computadores em uma lista. Os que precisam de você ficam no topo.",
+      "doneTitle": "Deslize quando terminar",
+      "doneBody": "Deslize uma thread para a esquerda para marcá-la como concluída e fechar a aba dela. Experimente com esta.",
+      "snoozeTitle": "Adie para depois",
+      "snoozeBody": "Ela volta na hora que você escolher, ou antes se precisar de você.",
+      "open": "Abrir Threads"
+    }
   }
 }

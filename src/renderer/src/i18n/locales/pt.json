@@ -8001,9 +8001,6 @@
           "codexConfigSyncBlankSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está vazio. Isso é esperado enquanto uma pasta sincronizada termina de ser baixada.",
           "codexConfigSyncManagedHomeUnavailable": "O Orca não conseguiu ler os arquivos do Codex desta conta agora, então as configurações podem não estar sincronizando. Isso normalmente se resolve por conta própria — um antivírus ou ferramenta de backup os bloqueia brevemente.",
           "codexConfigSyncUnreadableSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} não pôde ser lido. Verifique as permissões desse arquivo.",
-          "codexLoginLinkPending": "Abra este link no navegador ou perfil que você quer usar para entrar no Codex.",
-          "codexLoginLinkCopy": "Copiar link",
-          "codexLoginLinkOpen": "Abrir",
           "7c5d8a4e1b": "A chave de API do MiniMax não foi salva.",
           "4d2c7b9e83": "Chave de API do MiniMax salva.",
           "f8a4b9d210": "Endpoint do MiniMax",
@@ -28396,7 +28393,7 @@
           "gitUnknown": "Não foi possível ler o status do Git",
           "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
-          "archiveScript": "Tem um script de arquivamento",
+          "archiveScript": "Pode ter um script de arquivamento",
           "removing": "Já está sendo removido",
           "folderWorkspaceSibling": "Outro repositório neste espaço de trabalho ainda está em uso",
           "waiting": "Aguardando",
@@ -29238,6 +29235,13 @@
     "failed": "Não foi possível abrir o arquivo."
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente",
+      "trying": "Tentando novamente…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "O Orca não pode reiniciar o Codex com segurança com a conta selecionada. Tente usar “Reiniciar” novamente ou abra um novo painel do Codex.",
       "title": "Conta do Codex alterada",

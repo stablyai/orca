@@ -71,7 +71,7 @@ export class CodexAccountService {
   private readonly renameListeners = new Set<() => void>()
   private pendingLoginUrl: string | null = null
   private readonly pendingLoginUrlListeners = new Set<(url: string | null) => void>()
-  private openWslLoginUrl: ((url: string) => void) | null = null
+  private openLoginUrl: ((url: string) => void) | null = null
   private readonly signIn = createSignInTracker(
     'codex',
     () => this.store.getSettings().codexManagedAccounts
@@ -195,9 +195,9 @@ export class CodexAccountService {
     }
   }
 
-  /** The desktop supplies a WSL link opener; orcad leaves it unset. */
-  setWslLoginUrlOpener(opener: ((url: string) => void) | null): void {
-    this.openWslLoginUrl = opener
+  /** The desktop supplies a link opener; orcad leaves it unset. */
+  setLoginUrlOpener(opener: ((url: string) => void) | null): void {
+    this.openLoginUrl = opener
   }
 
   private setPendingLoginUrl(url: string | null): void {
@@ -341,7 +341,7 @@ export class CodexAccountService {
         },
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
         copyLink,
-        openWslAuthUrl: copyLink ? null : this.openWslLoginUrl,
+        openAuthUrl: copyLink ? null : this.openLoginUrl,
         ...(deviceChannel
           ? {
               deviceAuth: {
