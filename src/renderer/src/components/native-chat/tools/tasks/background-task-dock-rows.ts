@@ -30,7 +30,7 @@ import type { SummaryIdentity } from './dock/worker-dock-summary'
 type TaskGroup = ReturnType<typeof structuredSessionBackgroundTaskGroups>[number]
 
 /** A provider row's dock state, one projection for its row and the chip's count alike. */
-export function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
+function providerRowState(row: AgentChildRowModel): WorkerDockRowView['state'] {
   switch (row.displayState) {
     case 'failed':
       return 'failed'
@@ -52,7 +52,7 @@ export function providerRowState(row: AgentChildRowModel): WorkerDockRowView['st
 
 /** A workflow row's dock state reads its run: a stopped run is not a failure, while a run that
  *  ended with failed agents keeps them in sight. */
-export function workflowRowState(
+function workflowRowState(
   row: AgentChildRowModel,
   run: WorkflowRunView
 ): WorkerDockRowView['state'] {
@@ -127,7 +127,7 @@ function workerChildren(row: AgentChildRowModel): AgentChildRowModel[] {
   return [row, ...row.owned.flatMap(workerChildren)]
 }
 
-export type ProviderHeldStop = {
+type ProviderHeldStop = {
   row: AgentChildRowModel
   view: AgentChildWorkView
   run: WorkflowRunView

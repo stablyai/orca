@@ -93,9 +93,9 @@ export async function runTargetedCancel(
       (!(await atRest(ctx)) || !commandsCurrent(params.childWork?.()) || !complete())
     ) {
       await noteBackgroundStopFailed(ctx, params.clientOperationId, 'all')
-      return { ok: true, value: { ...named, cancelled: false, stillRunning: true } }
+      return { ok: true, value: { ...named, cancelled: false } }
     }
-    const outcome = await stopCapturedBackgroundTasks(ctx, {
+    const cancelled = await stopCapturedBackgroundTasks(ctx, {
       operationId: params.clientOperationId,
       commandsOnly: params.commandsOnly,
       work: {
@@ -110,7 +110,7 @@ export async function runTargetedCancel(
       },
       backgroundStop: params.taskId ? 'task' : 'all'
     })
-    return { ok: true, value: { ...named, ...outcome } }
+    return { ok: true, value: { ...named, cancelled } }
   }
   return cancelPendingPrompt(ctx, params)
 }
@@ -162,7 +162,7 @@ async function stopCapturedBackgroundTasks(
     work: Parameters<typeof stopStructuredAgentSessionBackgroundWork>[1]
     backgroundStop: 'task' | 'all'
   }
-): Promise<{ cancelled: boolean; stillRunning?: true }> {
+): Promise<boolean> {
   let result: { cancelled: boolean; stillRunning?: true }
   try {
     result = await stopStructuredAgentSessionBackgroundWork(ctx, stop.work, () => atRest(ctx))
@@ -174,13 +174,13 @@ async function stopCapturedBackgroundTasks(
       error,
       AGENT_JOURNAL_THREAD_SCOPE
     )
-    return { cancelled: false, stillRunning: true }
+    return false
   }
   if (result.stillRunning || (stop.commandsOnly && !result.cancelled)) {
     await noteBackgroundStopFailed(ctx, stop.operationId, stop.backgroundStop)
-    return { cancelled: false, stillRunning: true }
+    return false
   }
-  return { cancelled: result.cancelled }
+  return result.cancelled
 }
 
 async function noteBackgroundStopFailed(

@@ -29,31 +29,27 @@ function makeMember(overrides: Partial<BotGroupMemberWorkerData>): BotGroupMembe
   return {
     sessionId: 'bot-group-member-1',
     botName: 'Linden',
-    party: 'orca_session_id:bot-group-member-1',
     available: true,
     hasWorkerDockOpen: false,
     incomplete: false,
-    offersStopAll: false,
     workerRows: new Map(),
     workerIdentities: [],
     providerRows: [],
     providerCountIdentities: [],
     elsewhere: [],
-    readLosses: () => 0,
     ...overrides
   }
 }
 
 describe('mergeBotGroupWorkerMembers', () => {
   // Guards multi-bot group worker aggregation (#82749): rows from distinct member sessions must
-  // retain per-bot ownership for Stop/Clear routing and deduplicate shared elsewhere chats.
+  // keep the bot they belong to, and deduplicate shared elsewhere chats.
   it('merges running workers across members with bot attribution and deduplicates elsewhere entries', () => {
     const lindenRow = makeWorkerRow('w-linden', 'ctx_linden', 'Run backend suite')
     const kestrelRow = makeWorkerRow('w-kestrel', 'ctx_kestrel', 'Audit CSS tokens')
     const linden = makeMember({
       sessionId: 'bot-group-member-linden',
       botName: 'Linden',
-      party: 'orca_session_id:bot-group-member-linden',
       hasWorkerDockOpen: true,
       workerRows: new Map([[lindenRow.id, lindenRow]]),
       workerIdentities: [
@@ -72,7 +68,6 @@ describe('mergeBotGroupWorkerMembers', () => {
     const kestrel = makeMember({
       sessionId: 'bot-group-member-kestrel',
       botName: 'Kestrel',
-      party: 'orca_session_id:bot-group-member-kestrel',
       hasWorkerDockOpen: true,
       workerRows: new Map([[kestrelRow.id, kestrelRow]]),
       workerIdentities: [
@@ -103,12 +98,8 @@ describe('mergeBotGroupWorkerMembers', () => {
     expect(merged.identities.map((row) => row.id)).toEqual(['w-kestrel', 'w-linden'])
     expect(merged.rows.get('w-linden')?.ownerLabel).toBe('Linden')
     expect(merged.rows.get('w-kestrel')?.ownerLabel).toBe('Kestrel')
-    expect(merged.ownerByRowId.get('w-linden')?.party).toBe(
-      'orca_session_id:bot-group-member-linden'
-    )
-    expect(merged.ownerByRowId.get('w-kestrel')?.party).toBe(
-      'orca_session_id:bot-group-member-kestrel'
-    )
+    expect(merged.ownerByRowId.get('w-linden')?.sessionId).toBe('bot-group-member-linden')
+    expect(merged.ownerByRowId.get('w-kestrel')?.sessionId).toBe('bot-group-member-kestrel')
     expect(merged.elsewhere).toEqual([
       {
         source: 'chat-shared',

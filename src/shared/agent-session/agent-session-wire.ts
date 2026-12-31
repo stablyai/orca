@@ -416,8 +416,6 @@ export type AgentSessionCancelResult = {
   /** The turn the client named, echoed so a late reply can be matched; absent when it named none. */
   turnId?: string
   cancelled: boolean
-  /** True when a background-task Stop was not confirmed or left matching work running. */
-  stillRunning?: true
 }
 
 export type AgentSessionPromptResult = {

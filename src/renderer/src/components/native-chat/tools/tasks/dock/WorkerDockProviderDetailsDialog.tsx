@@ -34,10 +34,8 @@ export function WorkerDockProviderDetailsDialog({
   openerPane,
   sessionId,
   target,
-  children,
   onClose
 }: {
-  children?: React.ReactNode
   row: WorkerDockRowView
   childViews?: readonly AgentChildWorkView[]
   opener: HTMLElement
@@ -57,11 +55,7 @@ export function WorkerDockProviderDetailsDialog({
   const [launchDescription, setLaunchDescription] = useState<string | null>(null)
   const [historyDone, setHistoryDone] = useState(() => Boolean(held.settlement || !held.providerId))
   const command = useWorkerDockCommandDetail(held, sessionId, target)
-  const hasTranscript = Boolean(children)
   useEffect(() => {
-    if (hasTranscript) {
-      return
-    }
     let cancelled = false
     void (async () => {
       const providerId = held.providerId
@@ -120,7 +114,7 @@ export function WorkerDockProviderDetailsDialog({
     return () => {
       cancelled = true
     }
-  }, [held, sessionId, target, hasTranscript])
+  }, [held, sessionId, target])
   const isCommand = held.kind === 'command'
   return (
     <Dialog
@@ -158,25 +152,24 @@ export function WorkerDockProviderDetailsDialog({
             command={command}
           />
         ) : null}
-        {children ??
-          (isCommand ? null : block ? (
-            <NativeChatBackgroundTaskRun block={block} showsCommand countsTime={false} />
-          ) : (
-            <p className="text-sm text-muted-foreground">
-              {row.reason ??
-                (row.kind === 'agent'
-                  ? t(
-                      'components.native-chat.workerDock.subagentResultUnavailable',
-                      'Subagent result unavailable'
-                    )
-                  : row.kind !== 'worker'
-                    ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
-                    : t(
-                        'components.native-chat.workerDock.resultUnavailable',
-                        'Worker result unavailable'
-                      ))}
-            </p>
-          ))}
+        {isCommand ? null : block ? (
+          <NativeChatBackgroundTaskRun block={block} showsCommand countsTime={false} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {row.reason ??
+              (row.kind === 'agent'
+                ? t(
+                    'components.native-chat.workerDock.subagentResultUnavailable',
+                    'Subagent result unavailable'
+                  )
+                : row.kind !== 'worker'
+                  ? t('components.native-chat.workerDock.commandOutputPending', 'No output yet.')
+                  : t(
+                      'components.native-chat.workerDock.resultUnavailable',
+                      'Worker result unavailable'
+                    ))}
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   )

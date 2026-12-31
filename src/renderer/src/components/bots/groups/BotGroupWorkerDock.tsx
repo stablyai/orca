@@ -1,12 +1,11 @@
 import { Suspense, startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { workflowAgentViewId } from '#shared/native-chat/transcript/subagents/native-chat-workflow-agent-view'
 import { botTarget } from '@/lib/bot-hosts'
-import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '#shared/bot-types'
 import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { WorkerDockElsewhereEntry } from '#shared/orchestration/dock/worker-dock'
 import { structuredReadOwnerKey } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import { NativeChatDockTranscript } from '../../native-chat/pane/dock/NativeChatDock'
 import { NativeChatWorkerDockFrame } from '../../native-chat/tools/tasks/dock/NativeChatWorkerDockFrame'
 import {
   NativeChatWorkerChipHost,
@@ -15,50 +14,28 @@ import {
 } from '../../native-chat/tools/tasks/dock/worker-chip-slot'
 import { WorkerDockRoster } from '../../native-chat/tools/tasks/dock/WorkerDockRoster'
 import type { WorkerDockRowView } from '../../native-chat/tools/tasks/dock/WorkerDockRow'
-import { WorkerDockFeedLossesContext } from '../../native-chat/tools/tasks/dock/worker-dock-stop-check'
 import {
   openWorkerDockElsewhere,
   useWorkerDockExpandedDetail
 } from '../../native-chat/tools/tasks/dock/worker-dock-open'
-import {
-  useWorkerDockFailureFocusHandoff,
-  WorkerDockFailureStrip
-} from '../../native-chat/tools/tasks/dock/WorkerDockFailureStrip'
 import { workerDockOpenerPane } from '../../native-chat/tools/tasks/dock/worker-dock-focus-return'
 import type { BotGroupSession } from './BotGroupSessionReader'
-import type { useBotGroupFileContexts } from './BotGroupTranscriptOwner'
 import { BotGroupMemberWorkerReader } from './BotGroupMemberWorkerReader'
 import {
   mergeBotGroupWorkerMembers,
   type BotGroupMemberWorkerData
 } from './bot-group-worker-dock-merge'
-import { useBotGroupWorkerActions } from './use-bot-group-worker-actions'
-import type { BotGroupRoomLinks } from './use-bot-group-room-links'
-
-type BotGroupFileContexts = ReturnType<typeof useBotGroupFileContexts>
 
 type GroupProviderDetails = {
   row: WorkerDockRowView
   sessionId: string
-  agentId?: string
   opener: HTMLElement
   owner: string
   pane: Element | null
 }
 
-function resolveProviderDetailAgentId(
-  row: WorkerDockRowView,
-  workflowAgent: string | undefined
-): string | undefined {
-  if (workflowAgent !== undefined) {
-    return workflowAgentViewId(workflowAgent)
-  }
-  return row.kind === 'agent' && !row.settlement ? row.providerId : undefined
-}
-
-const GroupAgentTranscript = lazyWithRetry(() => import('./BotGroupAgentTranscript'), {
-  reloadKey: 'group-agent-transcript'
-})
+const NO_PENDING: ReadonlySet<string> = new Set()
+const noAction = (): void => {}
 
 const WorkerDockProviderDetailsDialog = lazyWithRetry(
   () =>
@@ -127,21 +104,15 @@ function useGroupMemberWorkerSnapshots(): {
 
 /** Floating active-tasks pill and expandable worker drawer for a shared bot group chat, aggregating
  *  running workers and background tasks across all local member sessions in the room. */
-export function BotGroupWorkerDock({
+function BotGroupWorkerDock({
   group,
   bots,
   sessions,
-  tabId,
-  fileContexts,
-  roomLinks,
   isVisible
 }: {
   group: Pick<BotGroup, 'id' | 'hostId' | 'members'>
   bots: readonly Bot[]
   sessions: ReadonlyMap<string, BotGroupSession>
-  tabId: string
-  fileContexts: BotGroupFileContexts
-  roomLinks: BotGroupRoomLinks
   isVisible: boolean
 }): React.JSX.Element {
   const target = useMemo(() => botTarget(group), [group])
@@ -161,15 +132,6 @@ export function BotGroupWorkerDock({
     [group.members, bySession]
   )
   const merged = useMemo(() => mergeBotGroupWorkerMembers(memberSnapshots), [memberSnapshots])
-  const actions = useBotGroupWorkerActions(target, memberSnapshots, merged.ownerByRowId)
-  const failureFocus = useWorkerDockFailureFocusHandoff()
-  const attemptOpen = Boolean(actions.failure) || actions.pending.size > 0 || actions.stoppingAll
-  useEffect(() => {
-    if (!attemptOpen) {
-      failureFocus.release()
-    }
-  }, [attemptOpen, failureFocus])
-
   const expandedDetail = useWorkerDockExpandedDetail({
     expanded,
     target,
@@ -198,14 +160,6 @@ export function BotGroupWorkerDock({
         ? [...(detailChildren ?? []), ...detailFinishedRuns]
         : detailChildren,
     [detailChildren, detailFinishedRuns]
-  )
-  const detailBotId = shownDetails
-    ? group.members.find((member) => member.sessionId === shownDetails.sessionId)?.botId
-    : undefined
-  const detailFiles =
-    (detailBotId ? fileContexts.get(detailBotId) : undefined) ?? fileContexts.get(group.id) ?? null
-  const readLosses = useLatestHandler(() =>
-    memberSnapshots.reduce((sum, member) => sum + member.readLosses(), 0)
   )
   const loadWindow = useCallback(
     async (anchor: string) => {
@@ -242,88 +196,57 @@ export function BotGroupWorkerDock({
       {merged.hasWork ? (
         <WorkerChipPortal>
           <NativeChatWorkerDockFrame overlay>
-            <WorkerDockFeedLossesContext.Provider value={readLosses}>
-              <WorkerDockRoster
-                rows={merged.rows}
-                identities={merged.identities}
-                countIdentities={merged.countIdentities}
-                visible={isVisible}
-                incomplete={merged.incomplete}
-                unavailable={merged.unavailable}
-                stopAll={
-                  merged.offersStopAll
-                    ? { pending: actions.stoppingAll, onStop: actions.onStopAll }
-                    : undefined
+            <WorkerDockRoster
+              rows={merged.rows}
+              identities={merged.identities}
+              countIdentities={merged.countIdentities}
+              visible={isVisible}
+              incomplete={merged.incomplete}
+              unavailable={merged.unavailable}
+              expanded={expanded}
+              onExpandedChange={(value) => {
+                if (!value) {
+                  expandedDetail.clear()
                 }
-                expanded={expanded}
-                onExpandedChange={(value) => {
-                  if (!value) {
-                    expandedDetail.clear()
-                  }
-                  setExpandedState({ roomKey, expanded: value })
-                }}
-                expandedDetail={expandedDetail.active}
-                pending={actions.pending}
-                onOpen={(row, opener, workflowAgent) => {
-                  if (row.kind === 'worker') {
-                    expandedDetail.openOrToggle(row, opener)
-                    return
-                  }
-                  const owner = merged.ownerByRowId.get(row.id)
-                  if (owner) {
-                    setProviderDetails({
-                      row,
-                      agentId: resolveProviderDetailAgentId(row, workflowAgent),
-                      sessionId: owner.sessionId,
-                      opener,
-                      owner: detailsOwner,
-                      pane: workerDockOpenerPane(opener)
-                    })
-                  }
-                }}
-                onAction={actions.onAction}
-                onClearAll={actions.onClearAll}
-                loadWindow={loadWindow}
-                elsewhere={merged.elsewhere}
-                onOpenElsewhere={openElsewhere}
-              />
-              {shownDetails ? (
-                <Suspense fallback={null}>
-                  <WorkerDockProviderDetailsDialog
-                    row={shownDetails.row}
-                    childViews={detailChildViews}
-                    opener={shownDetails.opener}
-                    openerPane={shownDetails.pane}
-                    sessionId={shownDetails.sessionId}
-                    target={target}
-                    onClose={() => setProviderDetails(null)}
-                  >
-                    {shownDetails.agentId && detailSession ? (
-                      <GroupAgentTranscript
-                        key={`${shownDetails.sessionId}:${shownDetails.agentId}`}
-                        sessionId={shownDetails.sessionId}
-                        controller={detailSession}
-                        agentId={shownDetails.agentId}
-                        botId={detailBotId}
-                        tabId={tabId}
-                        files={detailFiles}
-                        roomLinks={roomLinks}
-                        target={target}
-                        onClose={() => setProviderDetails(null)}
-                      />
-                    ) : null}
-                  </WorkerDockProviderDetailsDialog>
-                </Suspense>
-              ) : null}
-              {actions.failure ? (
-                <WorkerDockFailureStrip
-                  key={`${actions.failure.message}\0${actions.failure.retry ? 'retry' : 'final'}`}
-                  failure={actions.failure}
-                  onDismiss={actions.dismissFailure}
-                  focusHandoff={failureFocus}
+                setExpandedState({ roomKey, expanded: value })
+              }}
+              expandedDetail={expandedDetail.active}
+              pending={NO_PENDING}
+              onOpen={(row, opener) => {
+                if (row.kind === 'worker') {
+                  expandedDetail.openOrToggle(row, opener)
+                  return
+                }
+                const owner = merged.ownerByRowId.get(row.id)
+                if (owner) {
+                  setProviderDetails({
+                    row,
+                    sessionId: owner.sessionId,
+                    opener,
+                    owner: detailsOwner,
+                    pane: workerDockOpenerPane(opener)
+                  })
+                }
+              }}
+              onAction={noAction}
+              onClearAll={noAction}
+              loadWindow={loadWindow}
+              elsewhere={merged.elsewhere}
+              onOpenElsewhere={openElsewhere}
+            />
+            {shownDetails ? (
+              <Suspense fallback={null}>
+                <WorkerDockProviderDetailsDialog
+                  row={shownDetails.row}
+                  childViews={detailChildViews}
+                  opener={shownDetails.opener}
+                  openerPane={shownDetails.pane}
+                  sessionId={shownDetails.sessionId}
+                  target={target}
+                  onClose={() => setProviderDetails(null)}
                 />
-              ) : null}
-            </WorkerDockFeedLossesContext.Provider>
+              </Suspense>
+            ) : null}
           </NativeChatWorkerDockFrame>
         </WorkerChipPortal>
       ) : null}
@@ -331,44 +254,37 @@ export function BotGroupWorkerDock({
   )
 }
 
-/** Hosts the group worker chip and places its floating slot at the transcript's end. */
-export function BotGroupWorkerChipHost({
+/** The group's transcript area, with the worker chip floating at its end. */
+export function BotGroupWorkerTranscript({
   group,
   bots,
   sessions,
-  tabId,
-  fileContexts,
-  roomLinks,
   isVisible,
   children
 }: {
   group: Pick<BotGroup, 'id' | 'hostId' | 'members'> | undefined
   bots: readonly Bot[]
   sessions: ReadonlyMap<string, BotGroupSession>
-  tabId: string
-  fileContexts: BotGroupFileContexts
-  roomLinks: BotGroupRoomLinks
   isVisible: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <NativeChatWorkerChipHost
-      chip={
-        group && isVisible ? (
-          <BotGroupWorkerDock
-            group={group}
-            bots={bots}
-            sessions={sessions}
-            tabId={tabId}
-            fileContexts={fileContexts}
-            roomLinks={roomLinks}
-            isVisible={isVisible}
-          />
-        ) : null
-      }
-    >
-      {children}
-      <NativeChatWorkerChipSlot />
-    </NativeChatWorkerChipHost>
+    <NativeChatDockTranscript>
+      <NativeChatWorkerChipHost
+        chip={
+          group && isVisible ? (
+            <BotGroupWorkerDock
+              group={group}
+              bots={bots}
+              sessions={sessions}
+              isVisible={isVisible}
+            />
+          ) : null
+        }
+      >
+        {children}
+        <NativeChatWorkerChipSlot />
+      </NativeChatWorkerChipHost>
+    </NativeChatDockTranscript>
   )
 }

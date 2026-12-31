@@ -275,10 +275,7 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
     views = [command, LISTED_TASK]
   })
   const changed = hostTestOperationId()
-  expect(await stop(fence, changed)).toMatchObject({
-    ok: true,
-    value: { cancelled: false, stillRunning: true }
-  })
+  expect(await stop(fence, changed)).toMatchObject({ ok: true, value: { cancelled: false } })
   views = [command]
   await stop(fence, changed)
   const history = await current.host.history({ sessionId: SESSION, direction: 'tail' })
@@ -295,10 +292,7 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
     sessions.set(SESSION, { ...session, child: { ...child!, fence: fence + 1 } })
   })
   try {
-    expect(await stop(fence)).toMatchObject({
-      ok: true,
-      value: { cancelled: false, stillRunning: true }
-    })
+    expect(await stop(fence)).toMatchObject({ ok: true, value: { cancelled: false } })
   } finally {
     sessions.set(SESSION, session)
     receipt.mockRestore()
@@ -308,49 +302,4 @@ it('fences a commands-only Stop and never escalates unlisted work to agent evict
   expect(await stop(fence, op)).toMatchObject({ ok: true, value: { cancelled: true } })
   await stop(fence, op)
   expect(stopped).toEqual([id])
-})
-
-it('flags stillRunning on failed background-task stops without flagging already-finished tasks', async () => {
-  let views: AgentChildWorkView[] = [LISTED_TASK]
-  const current = await createQueuedMessageTestRig({
-    agent: 'claude',
-    hostDeps: {
-      statusSink: {
-        publish: () => {},
-        forget: () => {},
-        readChildWork: () => views,
-        readChildWorkHandles: () => new Set(views.map((row) => row.providerId ?? row.id))
-      }
-    },
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      backgroundTaskStops: () => ({ supportsTaskStop: true, supportsStopAll: true }),
-      stopBackgroundTasks: async () => ({ cancelled: false, stillRunning: true })
-    })
-  })
-  rig = current
-  await current.settleAccepted(await current.workingSend(), 'running')
-  current.host.publishChildWorkEvidence(SESSION, [liveBackgroundAgent('task-1')])
-
-  const cancelTask = (taskId: string) => {
-    const fields = {
-      turnId: 'background-tasks',
-      scope: 'background-tasks',
-      taskId
-    } as const
-    return current.host.mutations.cancel(QUEUED_RIG_CALLER, {
-      ...fields,
-      envelope: current.envelope(fields, 'agentSession.cancel', hostTestOperationId())
-    })
-  }
-
-  expect(await cancelTask('task-1')).toMatchObject({
-    ok: true,
-    value: { cancelled: false, stillRunning: true }
-  })
-
-  views = []
-  const alreadyEnded = await cancelTask('task-1')
-  expect(alreadyEnded).toMatchObject({ ok: true, value: { cancelled: false } })
-  expect(alreadyEnded.ok && alreadyEnded.value.stillRunning).toBeUndefined()
 })
