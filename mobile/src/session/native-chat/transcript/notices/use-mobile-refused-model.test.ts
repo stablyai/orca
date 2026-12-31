@@ -52,7 +52,11 @@ const reason = (itemId: string, agent: 'claude' | 'codex') =>
   row(itemId, { kind: 'status', ...agentSessionFailureWords(tooOld(agent), { surface: 'row' }) })
 
 let view: View | undefined
-function read(items: AgentJournalRenderItem[], submissions: AgentJournalSubmission[] = []): View {
+function read(
+  items: AgentJournalRenderItem[],
+  submissions: AgentJournalSubmission[] = [],
+  { backgroundWork = false, isWorking = false } = {}
+): View {
   const journal = { items, submissions }
   function Harness() {
     view = useMobileRefusedModel({
@@ -60,7 +64,8 @@ function read(items: AgentJournalRenderItem[], submissions: AgentJournalSubmissi
       settledTurns: null,
       sessionId: 'chat',
       modelCli: null,
-      backgroundWork: false
+      backgroundWork,
+      isWorking
     })
     return null
   }
@@ -71,6 +76,16 @@ function read(items: AgentJournalRenderItem[], submissions: AgentJournalSubmissi
 }
 
 const UNSENT = agentJournalSubmissionKey('unsent')
+const unsent = (agent: 'claude' | 'codex'): AgentJournalSubmission => ({
+  clientMessageId: 'unsent',
+  fence: 1,
+  payloadFingerprint: 'f',
+  providerItemId: null,
+  submittedAt: 1,
+  resolvedAt: 1,
+  dispatchState: 'rejected',
+  ...agentSessionFailureWords(tooOld(agent), { surface: 'rejection' })
+})
 const REASON = agentJournalItemKey(structuredAgentSessionStartFailureRowIdentity('start'))
 
 // Hiding the only row that says why would lose the refusal beside a turn that still says it failed.
@@ -84,21 +99,7 @@ it.each([
     host.capable = capable
     expect([...read([reason('refused', agent), person('next')]).hiddenRows]).toEqual(passed)
 
-    const waiting = read(
-      [person(UNSENT), reason(REASON, agent)],
-      [
-        {
-          clientMessageId: 'unsent',
-          fence: 1,
-          payloadFingerprint: 'f',
-          providerItemId: null,
-          submittedAt: 1,
-          resolvedAt: 1,
-          dispatchState: 'rejected',
-          ...agentSessionFailureWords(tooOld(agent), { surface: 'rejection' })
-        }
-      ]
-    )
+    const waiting = read([person(UNSENT), reason(REASON, agent)], [unsent(agent)])
     expect([...waiting.hiddenRows]).toEqual(waitingHidden)
     expect(waiting.refused?.rowId).toBe(waitingRow)
   }
@@ -133,4 +134,14 @@ it('holds the wait for Claude until the chat says it was asked to continue', () 
   expect(read([...items, note]).refused).toBeNull()
   // A person's own message is waited on at once.
   expect(read([person('first'), refusedTurn, person('mine')]).refused).toBeNull()
+})
+
+// Else "Send again" stands right above "Waiting for Claude…", as if the message already went.
+it('offers Send again only once the agent stops working', () => {
+  host.capable = true
+  const sendAgain = (work: { backgroundWork?: boolean; isWorking?: boolean }) =>
+    read([person(UNSENT)], [unsent('claude')], work).refused?.sendAgain
+  expect(sendAgain({ backgroundWork: true })).toBeNull()
+  expect(sendAgain({ isWorking: true })).toBeNull()
+  expect(sendAgain({})).toMatchObject({ onPress: expect.any(Function) })
 })

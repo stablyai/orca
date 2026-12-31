@@ -65,13 +65,15 @@ export function useMobileRefusedModel({
   settledTurns,
   sessionId,
   modelCli,
-  backgroundWork
+  backgroundWork,
+  isWorking
 }: {
   journal: NativeChatTurnJournal | null
   settledTurns: NativeChatSettledTurns | null
   sessionId: string | null
   modelCli: Parameters<typeof useOwnModelCli>[2]
   backgroundWork: boolean
+  isWorking: boolean
 }): {
   refused: MobileRefusedModel | null
   hiddenRows: ReadonlySet<string>
@@ -165,6 +167,8 @@ export function useMobileRefusedModel({
       })
   }, [client, chatId, messageId, rowId])
 
+  // Beside a working agent, Send again would read as if the message already went.
+  const sendsAgain = messageId !== undefined && !backgroundWork && !isWorking
   const settling = landing || unread
   const run = state?.run ?? null
   const view = useMemo(
@@ -178,7 +182,7 @@ export function useMobileRefusedModel({
         run: settling ? { phase: 'running' } : run,
         start: offered || landing ? { disabled: !confirmed || landing, onPress: start } : null,
         sendAgain:
-          chatId && messageId && !backgroundWork
+          chatId && sendsAgain
             ? { disabled: !own.online || resending === rowId, onPress: sendAgain }
             : null,
         goingOn,
@@ -198,7 +202,7 @@ export function useMobileRefusedModel({
       onSeen,
       confirmed,
       start,
-      backgroundWork,
+      sendsAgain,
       own.online,
       resending,
       rowId,

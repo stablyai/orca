@@ -139,7 +139,8 @@ export function MobileNativeChatOverlayContent({
     settledTurns: controller.nativeChatSettledTurns,
     sessionId,
     modelCli,
-    backgroundWork
+    backgroundWork,
+    isWorking: controller.nativeChatTurnActive
   })
   const folded = useMobileNativeChatProjection(
     fullContent.messages,
