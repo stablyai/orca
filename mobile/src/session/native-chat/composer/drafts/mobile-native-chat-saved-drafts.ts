@@ -21,6 +21,8 @@ export type MobileNativeChatInFlightSend = {
   kind: 'terminal' | 'structured'
   text: string
   skills: readonly AgentJournalSkillRef[]
+  /** The skill picked to lead the text, which may share a mode command's name. */
+  skillOrigin?: string
   images: readonly MobileNativeChatSavedImage[]
   files: readonly MobileNativeChatSavedFile[]
   sessionId: string | null
@@ -149,6 +151,7 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
     kind: send.kind,
     text: send.text,
     skills: parseList(send.skills, parseSkill),
+    ...(typeof send.skillOrigin === 'string' ? { skillOrigin: send.skillOrigin } : {}),
     images: parseList(send.images, parseImage),
     files: parseList(send.files, parseFile),
     sessionId: typeof send.sessionId === 'string' ? send.sessionId : null,

@@ -136,6 +136,7 @@ export function useMobileNativeChatMessageSend(args: {
       const inFlightId = owner.owned
         ? beginMobileNativeChatInFlightSend(origin, 'terminal', draftText, {
             command: classification !== 'chat',
+            skillOrigin,
             intent
           })
         : null

@@ -14,6 +14,8 @@ import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-se
 import { returnMobileNativeChatDraftAttachments } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
+  readMobileNativeChatSkillOrigin,
+  readMobileNativeChatMessageText,
   restoreMobileNativeChatPickedSkills
 } from '../drafts/mobile-native-chat-draft-store'
 import {
@@ -92,6 +94,9 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             const skills = queued
               ? [...queued.skills]
               : readMobileNativeChatPickedSkills(origin.draftKey)
+            const skillOrigin = queued
+              ? queued.skillOrigin
+              : readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
             if (!queued) {
               clearDraftForSend(origin, text)
             }
@@ -100,6 +105,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             const inFlightId = beginMobileNativeChatInFlightSend(origin, 'structured', text, {
               clientMessageId,
               command: intent?.goal === true || isSlashCommandDraft(text),
+              skillOrigin,
               intent
             })
             const returnedText = () =>
@@ -112,6 +118,7 @@ export function useMobileStructuredNativeChatSendBridge(args: {
             const created: { clientMessageId?: string } = {}
             const outcome = await sendStructured(text, images, deadline, attachments, skills, {
               ...intent,
+              skillOrigin,
               clientMessageId,
               onCreated: (id) => {
                 created.clientMessageId = id
@@ -122,8 +129,14 @@ export function useMobileStructuredNativeChatSendBridge(args: {
               if (queued) {
                 return
               }
-              restoreRejectedDraft(origin, returnedText())
-              restoreMobileNativeChatPickedSkills(origin.draftDestination, skills)
+              const back = returnedText()
+              const before = readMobileNativeChatMessageText(origin.draftDestination.scope)
+              restoreRejectedDraft(origin, back)
+              restoreMobileNativeChatPickedSkills(origin.draftDestination, skills, {
+                skillOrigin,
+                text: back,
+                before
+              })
             }
             if (outcome === 'unknown' && created.clientMessageId) {
               // A journal echo can settle the send while the confirmation read is out.

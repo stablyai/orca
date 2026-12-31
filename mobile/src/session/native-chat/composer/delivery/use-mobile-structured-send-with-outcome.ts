@@ -222,10 +222,7 @@ export function useMobileStructuredSendWithOutcome(args: {
           ? parseAgentSessionInteractionCommand(agent ?? '', messageText)
           : null
       const pickedModeSkill =
-        parsedInteraction !== null &&
-        pickedSkills?.some(
-          (skill) => `/${skill.name}`.toLowerCase() === parsedInteraction.token
-        ) === true
+        parsedInteraction !== null && intent?.skillOrigin?.toLowerCase() === parsedInteraction.token
       const interactionModePrefix =
         parsedInteraction?.prompt &&
         !pickedModeSkill &&

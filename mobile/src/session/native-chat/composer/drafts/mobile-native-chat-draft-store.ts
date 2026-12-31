@@ -81,11 +81,30 @@ export function recordMobileNativeChatSkillPick(
 // A rejected send's restored text gets back the files it named, even if newer edits dropped them.
 export function restoreMobileNativeChatPickedSkills(
   target: string | MobileNativeChatDraftDestination,
-  skills: readonly AgentJournalSkillRef[]
+  skills: readonly AgentJournalSkillRef[],
+  /** The skill that led the send: its text must not come back as a mode command of the same name. */
+  led?: { skillOrigin: string | null | undefined; text: string; before: string }
 ): void {
   const destination = typeof target === 'string' ? mobileNativeChatDraftDestination(target) : target
   const draftKey = destination.scope
-  if (!destination.active || !readMobileNativeChatDraft(draftKey, null) || skills.length === 0) {
+  const draft = destination.active ? readMobileNativeChatDraft(draftKey, null) : undefined
+  if (!draft) {
+    return
+  }
+  const skillOrigin = led?.skillOrigin
+  // Newer words kept in the box, even the same ones, may be a mode command.
+  const leads =
+    skillOrigin &&
+    !draft.skillOrigin &&
+    draft.text.trimEnd() === led.text.trimEnd() &&
+    led.before.trimEnd() !== led.text.trimEnd()
+  if (leads) {
+    writeMobileNativeChatDraft(draftKey, { ...draft, skillOrigin }, null)
+  }
+  if (skills.length === 0) {
+    if (leads) {
+      saveMobileNativeChatDraft(draftKey, 'deferred')
+    }
     return
   }
   const own = readMobileNativeChatDraftSkills(draftKey, null)
@@ -154,7 +173,11 @@ export function setMobileNativeChatDraftText(
     text: next,
     prefill: kind === 'launch' ? next : prefill,
     editGeneration: (current?.editGeneration ?? 0) + 1,
-    skillOrigin: kind === 'edit' && !isNativeChatPickedSkillDraft(origin, next) ? undefined : origin
+    // Words put into an empty box are new, even when they start like the skill just sent.
+    skillOrigin:
+      kind === 'edit' && (text === '' || !isNativeChatPickedSkillDraft(origin, next))
+        ? undefined
+        : origin
   }
   writeMobileNativeChatDraft(draftKey, written, owner)
   if (next !== text) {
@@ -193,6 +216,11 @@ export function editMobileNativeChatDraft(
 
 export function readMobileNativeChatDraftText(draftKey: string): string {
   return readMobileNativeChatDraft(draftKey)?.text ?? ''
+}
+
+/** The chat's own message, whatever question the box is answering. */
+export function readMobileNativeChatMessageText(draftKey: string): string {
+  return readMobileNativeChatDraft(draftKey, null)?.text ?? ''
 }
 
 export function readMobileNativeChatDraftEditGeneration(draftKey: string): number {
@@ -249,10 +277,15 @@ export function returnMobileNativeChatInFlightSend(id: string): boolean {
     restoredFiles(files),
     text
   )
+  const before = readMobileNativeChatMessageText(destination.scope)
   setMobileNativeChatDraftText(destination, (current) =>
     appendReturnedDraftText(current, returnedText, { preserveConversationCommands: command })
   )
-  restoreMobileNativeChatPickedSkills(destination, skills)
+  restoreMobileNativeChatPickedSkills(destination, skills, {
+    skillOrigin: send.skillOrigin,
+    text: returnedText,
+    before
+  })
   settleMobileNativeChatInFlightSend(id)
   return true
 }
