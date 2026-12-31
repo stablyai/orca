@@ -817,6 +817,9 @@
         "ReleaseChannelSection": {
           "devChannelPlatforms": "macOS, Windows, and Linux"
         },
+        "RepositoryHooksSection": {
+          "623e0c9f31": "`orca.yaml` could not be parsed"
+        },
         "RepositoryRemoveProjectSection": {
           "checkoutCount_one": "{{count}} checkout",
           "checkoutCount_other": "{{count}} checkouts",
