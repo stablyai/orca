@@ -16,7 +16,6 @@ import {
 } from '../soul-memory/bot-turn-memory-update'
 import { type BotTurnSkills, skillsAfterCompaction } from '../skills/bot-turn-linked-skills'
 import type { BotTurnCarried } from './bot-turn-carried'
-import type { BotNeedsYouSaid } from '../items/bot-idle-items-note'
 import type { BotTurnMemorySnapshot } from '../soul-memory/bot-turn-memory-receipt'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import { readBotHomeFiles, type BotHomeFiles } from './bot-preamble'
@@ -82,9 +81,8 @@ export type BotTurnGiven = BotTurnSkills & {
   idleItems: string | null
   /** Persisted person-turn count for the unanswered-question reminder; null: none yet. */
   personTurns: string | null
-  /** The Needs you lines this agent process was given since its last compaction; null: unknown, so the
-   *  next turn sends the list whole. */
-  needsYou: BotNeedsYouSaid | null
+  /** The key of the Needs you list in the agent's context; null: not known to be there. */
+  needsYou: string | null
   /** True once a turn carrying first-run rules was actually taken in this conversation. */
   firstRunRulesGiven: boolean
   /** The record's version when `memory` was set, or when a turn started that could not read the file: a

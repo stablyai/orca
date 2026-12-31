@@ -223,7 +223,7 @@ export function createBotTurnContext(
         carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
         noteBotPromptUpdates(entry, home.carried)
         if (unanswered?.needsYou) {
-          // Another send or a compaction since: which lines the chat has now is unknown.
+          // Another send or a compaction since: whether the chat has this list is unknown.
           const sure = isCurrent() && given.get(sessionId)?.needsYou === recorded.needsYou
           update(sessionId, { needsYou: sure ? unanswered.needsYou : null })
         }

@@ -55,7 +55,7 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'chat' | 'question' | 'othersLastEventId'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
@@ -63,7 +63,11 @@ type BotItemInChat = { number: number; key: string; chatId: string }
 export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
 
 /** A Needs you item, with its row as that chat's note lists it. */
-export type BotNeedsYouItem = Omit<BotItemInChat, 'key'> & { line: string }
+export type BotNeedsYouItem = BotItemInChat & {
+  line: string
+  /** The item's own chat asked this, and its owner hasn't touched it since: the chat knows of it. */
+  chatAsked: boolean
+}
 
 /** In progress with no live worker and no wait linked: nothing will move it on. */
 const nothingRuns = (item: ItemRead): boolean =>
@@ -245,8 +249,10 @@ export function botActiveWorkSection(
       ? [
           {
             number: item.number,
+            key: item.lastEventId,
             chatId: item.chat.id,
-            line: needsYouLine(item, agent)
+            line: needsYouLine(item, agent),
+            chatAsked: askedByItsChat(item)
           }
         ]
       : []
@@ -289,6 +295,17 @@ export function botActiveWorkSection(
     more
   ])
   return { text, key, idle, idleLookItems, needsYou }
+}
+
+/** False for a question from anywhere else, one the owner acted on last, or one back from a snooze. */
+function askedByItsChat(item: ItemRead): boolean {
+  const asker = item.question?.asked?.actor
+  return (
+    asker?.kind === 'bot' &&
+    asker.chatId === item.chat?.id &&
+    item.lastEventId === item.othersLastEventId &&
+    !item.snoozedUntil
+  )
 }
 
 /** `#12 "title" asks: "…"`: its question line (`--ask`), else its comment's first line. */

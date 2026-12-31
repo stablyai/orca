@@ -66,3 +66,11 @@ it('tells it again when the agent dies before acknowledging the send', async () 
   expect(await chat.send()).toContain(NEW_SOUL.trim())
   expect(await chat.send()).toBe(WORDS)
 })
+
+it('tells it again when nobody can say whether an admitted send reached the agent', async () => {
+  await start()
+  chat.write('SOUL.md', NEW_SOUL)
+  expect(await chat.send('unknown')).toContain(NEW_SOUL.trim())
+  expect(await chat.send()).toContain(NEW_SOUL.trim())
+  expect(await chat.send()).toBe(WORDS)
+})

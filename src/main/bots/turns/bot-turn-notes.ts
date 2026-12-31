@@ -178,7 +178,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),
         ...(unanswered?.turns ? { turns: unanswered.turns } : {}),
-        ...(needsYou ? { needsYou: needsYou.said } : {}),
+        ...(needsYou ? { needsYou: needsYou.key } : {}),
         given: () => {
           unanswered?.given()
           idle?.given()

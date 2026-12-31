@@ -65,8 +65,9 @@ export async function settleStructuredAgentSessionLateDispatch(
             ...(input.answeredInTurn ? { answeredInTurn: input.answeredInTurn } : {}),
             fence
           }
+  // An unknown one may never have reached the agent; telling it again is harmless.
   const takeBackContext =
-    settlement.state === 'rejected' && settlement.unrun
+    settlement.state === 'unknown' || (settlement.state === 'rejected' && settlement.unrun)
       ? structuredAgentSessionUnrunContext(context, input.sessionId)
       : undefined
   try {
@@ -81,7 +82,7 @@ export async function settleStructuredAgentSessionLateDispatch(
         if (takeBackContext) {
           const send = await session.journal.reads.submission(input.clientMessageId)
           // A send withdrawn inside admission hasn't been handed over and still holds the lane.
-          if (send?.dispatchState !== 'rejected' || send.handedOverAt === undefined) {
+          if (send?.dispatchState !== settlement.state || send.handedOverAt === undefined) {
             return
           }
           await takeBackContext([input.clientMessageId])
