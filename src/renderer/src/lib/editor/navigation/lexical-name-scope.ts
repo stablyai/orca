@@ -215,44 +215,58 @@ function* matchingNames(sourceText: string, name: string, { rootNode }: Tree): G
   }
 }
 
-// A write can replace the CommonJS loader without declaring a new binding.
-export function replacesRequire(sourceText: string, callee: Node): boolean {
-  if (sourceText.indexOf('require') === sourceText.lastIndexOf('require')) {
-    return false
-  }
-  for (const node of matchingNames(sourceText, 'require', callee.tree)) {
+/** Index local declarations once, so unrelated parameters do not turn each CommonJS write into a full scan. */
+export function unboundJsNames(sourceText: string, name: string, tree: Tree): Node[] {
+  const scopes = new Map<number, Node>()
+  const uses: Node[] = []
+  for (const node of matchingNames(sourceText, name, tree)) {
     if (node.type !== 'identifier' && node.type !== 'shorthand_property_identifier_pattern') {
       continue
     }
+    const binder = findBinder(node)
+    const scope = binder && findBindingScope(binder)
+    if (!scope) {
+      uses.push(node)
+    } else if (!scopes.has(scope.id)) {
+      scopes.set(scope.id, node)
+    }
+  }
+  return uses.filter((use) => {
+    for (let scope = use.parent; scope; scope = scope.parent) {
+      const declaration = scopes.get(scope.id)
+      if (declaration && !isInBodyAfter(scope, declaration, use)) {
+        return false
+      }
+    }
+    return true
+  })
+}
+
+export function isCommonJsRequire(sourceText: string, callee: Node): boolean {
+  const names = unboundJsNames(sourceText, 'require', callee.tree)
+  if (!names.some((node) => node.id === callee.id)) {
+    return false
+  }
+  const topLevel = findScope(callee)?.type === 'program'
+  return !names.some((node) => {
     let target = node
     while (target.parent && /^(?:\w+_pattern|parenthesized_expression)$/.test(target.parent.type)) {
+      const field = PATTERN_DEFAULT_FIELDS[target.parent.type]
+      if (field && target.parent.childForFieldName(field)?.id === target.id) {
+        return false
+      }
       target = target.parent
     }
     const parent = target.parent
-    if (
+    return (
       parent &&
       /^(?:assignment_expression|augmented_assignment_expression|for_in_statement)$/.test(
         parent.type
       ) &&
-      parent.childForFieldName('left')?.id === target.id
-    ) {
-      if (
-        parent.startIndex > callee.startIndex &&
-        findScope(callee)?.type === 'program' &&
-        findScope(parent)?.type === 'program'
-      ) {
-        continue
-      }
-      if (
-        !findNameBindings(sourceText, 'require', node).some(
-          (binding) => binding.node.id !== node.id
-        )
-      ) {
-        return true
-      }
-    }
-  }
-  return false
+      parent.childForFieldName('left')?.id === target.id &&
+      !(topLevel && parent.startIndex > callee.startIndex && findScope(parent)?.type === 'program')
+    )
+  })
 }
 
 /** The whole target that holds a name, as in `del (a, b)`. */
