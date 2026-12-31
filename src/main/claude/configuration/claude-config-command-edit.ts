@@ -55,7 +55,7 @@ function replaceUnlessChanged(target: string, stamp: string, text: string): bool
 /**
  * Edits Claude's config where Claude's own commands could: an old lock is dead, and neither a lock
  * it can't take nor a read-only file or folder stops it. A missing or unreadable config stays as it
- * is. Throws, with the file untouched, when it can't be written or other programs keep saving it.
+ * is. Throws when it can't be written or other programs keep saving it.
  */
 export function editClaudeConfigAsClaude(configFile: string, edit: ConfigEdit): Promise<void> {
   return runSerializedForClaudeConfig(configFile, async () => {

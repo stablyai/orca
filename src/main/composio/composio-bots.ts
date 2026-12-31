@@ -112,16 +112,32 @@ export class ComposioBots extends ComposioKeyAccess {
   /** Takes the Composio tool off every bot, then forgets the key; sign-ins stay at Composio. A bot
    *  whose tool stays keeps the key, since its tool still carries it. */
   async removeKey(): Promise<void> {
-    const failed = await this.eachBotWithTool((botId) => this.removeFromBot(botId))
+    const copyLeft: string[] = []
+    const failed = await this.eachBotWithTool(async (botId) => {
+      const { folder } = await this.deps.cliOf(botId)
+      await this.removeFromBot(botId).catch(async (error: unknown) => {
+        // An old copy left in Claude's config doesn't put the tool on the bot.
+        if (composioServerOf(await readBotToolServers(folder))) {
+          throw error
+        }
+        copyLeft.push(botId)
+      })
+    })
+    const names = (botIds: string[]) =>
+      botIds.map((botId) => this.deps.nameOf?.(botId) ?? botId).join(', ')
     if (failed.length > 0) {
-      const names = failed.map((botId) => this.deps.nameOf?.(botId) ?? botId).join(', ')
       throw new Error(
-        `Orca couldn’t take the Composio tool off ${names}, so the key is kept. Try again.`
+        `Orca couldn’t take the Composio tool off ${names(failed)}, so the key is kept. Try again.`
       )
     }
     await this.deps.keys.clear()
     this.health.reset()
     this.deps.onChange()
+    if (copyLeft.length > 0) {
+      throw new Error(
+        `The key is removed, but an old copy of the Composio tool for ${names(copyLeft)} stays in Claude Code’s config file, because Orca couldn’t change that file. You can delete it there.`
+      )
+    }
   }
 
   /** Runs `work` for each bot with a Composio tool; the bots it failed for. */
