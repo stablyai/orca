@@ -401,6 +401,12 @@ export class HeadlessEmulator {
     return emulatorRows.readHeadlessTerminalRows(this.terminal, undefined, options)
   }
 
+  readPlaceholderPrefix(fromBottom: 0 | 1, expected: string): string | null {
+    return this.hasWriteGap
+      ? null
+      : emulatorRows.readHeadlessPlaceholderPrefix(this.terminal, fromBottom, expected)
+  }
+
   getVisibleRowBesidePane(row: number, pane: TerminalPaneColumns, text: string): string {
     return emulatorRows.readHeadlessTerminalRowBesidePane(this.terminal, row, pane, text)
   }
