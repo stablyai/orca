@@ -114,13 +114,9 @@ it('starts a merged PR at its own commits, off a branch that reused its name', a
     headSha: prHead,
     compareBaseRef: 'refs/remotes/origin/trunk'
   })
-  // A number-only request takes the state and head from the host's own lookup.
+  // The host's lookup by number may have found another repository's PR.
   hostLookup.headSha = prHead
-  expect(await start({ headRefName: '' })).toEqual({
-    baseBranch: prHead,
-    headSha: prHead,
-    compareBaseRef: 'refs/remotes/origin/trunk'
-  })
+  expect(await start({ headRefName: '' })).toEqual(onBranch(unrelated))
   expect(await start({ state })).toEqual(onBranch(unrelated))
   expect(await start({ headSha: prHead })).toEqual(onBranch(unrelated))
   expect(await start({ state: 'open', headSha: prHead })).toEqual(onBranch(unrelated))

@@ -82,7 +82,6 @@ export async function resolveGitHubPrStartPoint(
       let headRefName = args.headRefName?.trim() ?? ''
       let baseRefName = args.baseRefName?.trim() ?? ''
       let isCrossRepository = args.isCrossRepository === true
-      let { state, headSha: prHeadSha } = args
       let pushTarget: GitPushTarget | undefined
       let maintainerCanModify: boolean | undefined
 
@@ -122,8 +121,6 @@ export async function resolveGitHubPrStartPoint(
         }
         headRefName = (item.branchName ?? '').trim()
         baseRefName = (item.baseRefName ?? '').trim()
-        state = item.state
-        prHeadSha = item.headSha
         if (!headRefName) {
           return reviewStartPointFailure('github.prHeadBranchMissing', { number: args.prNumber })
         }
@@ -273,6 +270,8 @@ export async function resolveGitHubPrStartPoint(
         return reviewStartPointFailure('github.headShaEmpty', { number: args.prNumber })
       }
 
+      // Only the client knows which PR was picked: a number alone may name another repository's PR.
+      const { state, headSha: prHeadSha } = args
       // A closed PR's branch was more likely rebased than its name reused.
       if (state === 'merged' && prHeadSha && prHeadSha !== headSha) {
         const prHead = await fetchHeadMissingFromBranch(args, remote, prHeadSha, headSha)
