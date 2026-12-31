@@ -16,9 +16,10 @@ const askUserQuestionSchema = lazyZodSchema(() =>
   })
 )
 
-const toolMetaSchema = lazyZodSchema(() =>
+// Only `read` was captured on the wire; other calls keep their titles, which the command wording relies on.
+const readToolMetaSchema = lazyZodSchema(() =>
   z.looseObject({
-    _meta: z.looseObject({ 'cognition.ai/inferenceToolName': z.string().min(1) })
+    _meta: z.looseObject({ 'cognition.ai/inferenceToolName': z.literal('read') })
   })
 )
 
@@ -41,9 +42,9 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
   probesModelEfforts: 'on-demand',
   // Devin's ask_user_question rides standard ACP elicitation; without the form cap it asks in text.
   clientCapabilities: { elicitation: { form: {} } },
-  // Titles describe the action (`Read file`, `Ran python`); metadata names the tool.
+  // Devin titles a read `Read file`; its metadata names the tool.
   toolName: (update) =>
-    toolMetaSchema.safeParse(update).data?._meta['cognition.ai/inferenceToolName'],
+    readToolMetaSchema.safeParse(update).data?._meta['cognition.ai/inferenceToolName'],
   request: (method, params) =>
     method === ACP_FORM_ELICITATION_METHOD && !isAcpUrlElicitation(params)
       ? askUserQuestionPresentation(params)
