@@ -1,6 +1,6 @@
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { basename } from '@/lib/path'
-import type { FsChangedPayload } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangedPayload } from '#shared/file-watch/filesystem-change-event'
 
 export function hasRenameCorrelatedCreate(
   payload: FsChangedPayload,

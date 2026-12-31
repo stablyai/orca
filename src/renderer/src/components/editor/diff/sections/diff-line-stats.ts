@@ -43,7 +43,7 @@ export function getDiffSectionLineStats(
 }
 
 /** Counts added/removed lines like Git, except that CRLF and LF line endings are equal. */
-export function computeLineStats(
+function computeLineStats(
   original: string,
   modified: string,
   status: string
@@ -91,6 +91,20 @@ function countUnchangedLines(original: string[], modified: string[]): number {
   let end = 0
   while (end < shorter - start && original.at(-1 - end) === modified.at(-1 - end)) {
     end += 1
+  }
+
+  // A single moved line shifts every line it crosses by one, even past the pair limit.
+  const last = shorter - end - 1
+  if (original.length === modified.length && start < last) {
+    let movedDown = original[start] === modified[last]
+    let movedUp = original[last] === modified[start]
+    for (let i = start; i < last && (movedDown || movedUp); i += 1) {
+      movedDown &&= original[i + 1] === modified[i]
+      movedUp &&= original[i] === modified[i + 1]
+    }
+    if (movedDown || movedUp) {
+      return shorter - 1
+    }
   }
 
   const positions = new Map<string, number[]>()

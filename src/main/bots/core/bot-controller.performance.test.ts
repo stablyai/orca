@@ -20,6 +20,7 @@ it.each([1, 100])('reads only changed descriptions among %i bots', async (count)
     },
     botsRoot: () => 'bots',
     slackIconsRoot: () => 'slack-icons',
+    shareRolesFile: () => 'bot-share-roles.json',
     notifyBotsWritten: vi.fn(),
     createFolderWorkspace: vi.fn(),
     deleteFolderWorkspace: vi.fn(),

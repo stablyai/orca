@@ -51,7 +51,7 @@ export type AcpCompaction = AcpCompactionFailures & {
   usageReported?: true
 }
 
-export type AcpCompactionFrame = {
+type AcpCompactionFrame = {
   failureDetail?: string
   failure?: AcpTurnFailureReport
   end?: Omit<AcpTurnEnding, 'at' | 'notSignedIn'>
@@ -117,7 +117,7 @@ export function consumeEarlierCompactionChunk(
 }
 
 /** Returns true when the update belongs to the compaction. */
-export function readAcpCompactionUpdate(
+function readAcpCompactionUpdate(
   compaction: AcpCompaction,
   update: SessionUpdate,
   dialect: Pick<AcpDialect, 'compactionUpdate'>

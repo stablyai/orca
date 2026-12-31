@@ -85,6 +85,11 @@ export function teammateMethodClass(methodName: string): TeammateMethodClass {
   return REACH_OF.get(methodName)?.class ?? 'refused'
 }
 
+/** Whether a team Member reaches it; a method that doesn't say so is refused. */
+export function memberMayCall(methodName: string): boolean {
+  return REACH_OF.get(methodName)?.member === true
+}
+
 /** Every agent method a teammate reaches is held to the shared agent: any agent, webhook or chat it
  *  names must be that agent's, and no agent's token is taken. */
 export const TEAMMATE_SHARED_AGENT_ONLY: ReadonlySet<string> = new Set(

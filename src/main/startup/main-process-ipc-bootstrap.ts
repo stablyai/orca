@@ -1,7 +1,9 @@
-import { ipcMain } from 'electron'
+import type { TerminalRestoreStep } from '#shared/backend/backend-desktop-core-contract'
+import { ipcMain, type WebContents } from 'electron'
+import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
-import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { parseOpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -17,6 +19,30 @@ import {
 } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { subscribeAgentSessionUploadRemoval } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 
+async function restoreTerminals(sender: WebContents, step: TerminalRestoreStep): Promise<void> {
+  const lifetime = state.backend?.role === 'runtime' ? abortWhenRendererGone(sender) : null
+  try {
+    if (step === 'prepare') {
+      await Promise.all([
+        state.firstWindowStartupServicesReady,
+        state.managedWslCliStartupBarrierReady
+      ])
+    }
+    if (state.core.runtime) {
+      const { restoreTerminalsForWindow } =
+        await import('./pty-startup/legacy-worker-renderer-recovery')
+      return await restoreTerminalsForWindow(state.core.runtime, step, state)
+    }
+    if (lifetime) {
+      const { createBackendDesktopCoreCalls } =
+        await import('../ipc/runtime-client/backend-core-calls')
+      await createBackendDesktopCoreCalls(state.backend).restoreTerminals(step, lifetime.signal)
+    }
+  } finally {
+    lifetime?.dispose()
+  }
+}
+
 export function registerMainProcessIpcHandlers(): void {
   registerDesktopCoreOwnerIpcHandlers()
   ipcMain.handle('app:awaitFirstWindowStartupServices', async () => {
@@ -29,13 +55,9 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('app:awaitGitEnvironmentStartupBarrier', async () => {
     await Promise.all([state.shellPathReady, state.managedWslCliStartupBarrierReady])
   })
-  ipcMain.handle('app:prepareTerminalStartupRestoration', async () => {
-    await Promise.all([
-      state.firstWindowStartupServicesReady,
-      state.managedWslCliStartupBarrierReady
-    ])
-    await state.core.runtime?.parts.chats.prepareStructuredAgentSessionStartupRestoration()
-  })
+  ipcMain.handle('app:prepareTerminalStartupRestoration', (event) =>
+    restoreTerminals(event.sender, 'prepare')
+  )
   // Only hosts holding a saved/new structured chat have local rows for the renderer to mirror.
   ipcMain.handle('app:holdsStructuredAgentSessions', () => structuredAgentSessionsHeld())
   onStructuredAgentSessionsHeldChanged((held) => {
@@ -45,40 +67,11 @@ export function registerMainProcessIpcHandlers(): void {
   subscribeAgentSessionUploadRemoval((uploadDir) => {
     sendToAllFullWindows('app:agentSessionUploadRemoved', uploadDir)
   })
-  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (_event, options) => {
-    if (!state.core.runtime) {
-      return
-    }
-    const { recoverLegacyWorkerTerminalsForRendererStartup } =
-      await import('./pty-startup/legacy-worker-renderer-recovery')
-    return recoverLegacyWorkerTerminalsForRendererStartup({
-      firstWindowStartupServicesReady: state.firstWindowStartupServicesReady,
-      managedWslCliStartupBarrierReady: state.managedWslCliStartupBarrierReady,
-      localPtyProviderStartupReady: state.localPtyProviderStartupReady,
-      reconcile: async () => {
-        try {
-          await state.core.runtime?.parts.recovery.refreshRestoredOrchestrationAuthority()
-          return await state.core.runtime?.parts.recovery.reconcileLegacyWorkerTerminals({
-            materializeRenderer: true
-          })
-        } finally {
-          // Main adopts unshown terminals after worker recovery attempts, even failures; the window no longer does.
-
-          const { placeUnshownLiveTerminalsBestEffort } =
-            await import('../runtime/terminal/adoption/unshown-live-terminal-placement')
-          await placeUnshownLiveTerminalsBestEffort(state.core.runtime?.parts.queries)
-        }
-      },
-      onDeferredRecoveryError: (error) => {
-        console.warn('[orchestration] legacy worker provider-ready recovery failed', error)
-      }
-    }).finally(() => {
-      // Only the pass after terminal reconnect leaves every restored worker terminal resolvable.
-      if (options?.afterReconnect === true) {
-        state.core.runtime?.startupWorkerAuthority.finish()
-        void state.core.runtime?.parts.recovery.reportWorkerStopsAcrossRestartOnce()
-      }
-    })
+  ipcMain.handle('app:recoverLegacyWorkerTerminalsForRendererStartup', async (event, options) => {
+    return restoreTerminals(
+      event.sender,
+      options?.afterReconnect === true ? 'afterReconnect' : 'beforeReconnect'
+    )
   })
   // Legacy Settings pull now rides the unified pendingOpenMainView queue.
   ipcMain.handle('ui:consumePendingOpenSettings', () => false)
@@ -102,7 +95,7 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null
@@ -115,6 +108,10 @@ export function registerMainProcessIpcHandlers(): void {
     const accessRequest = state.deepLinks.consumeAccessRequest()
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
+    }
+    const accountLink = state.deepLinks.consumeAccountLink()
+    if (accountLink) {
+      return { kind: 'account-link', ...accountLink }
     }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {
@@ -140,8 +137,8 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)
   )
-  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event) =>
-    quitAfterRendererStoppedAllSessions(event.sender.id)
+  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event, backendIncarnation?: string) =>
+    quitAfterRendererStoppedAllSessions(event.sender.id, backendIncarnation)
   )
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
   // Pull delivers cold-start Open With and proves the listener is ready for later pushes.

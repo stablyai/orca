@@ -1,5 +1,5 @@
 import { sha256 } from '@noble/hashes/sha256'
-import { encodeBase64Url } from '../../../src/shared/text/base64-url'
+import { encodeBase64Url } from '#shared/text/base64-url'
 import { randomBytes } from '../transport/encryption/e2ee'
 import type { SignInProblem, SignInRequest, SignInResult } from './phone-account'
 import type { SignInAttempt } from './phone-account-store'

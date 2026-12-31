@@ -9,18 +9,27 @@ export async function restoreOrcadTerminalAuthority(
   runtime: OrcaRuntimeService,
   timed: ReturnType<typeof createOrcadStartupTiming>['time'],
   readiness: OrcadFeatureReadiness,
-  localProvider: typeof getLocalPtyProvider
+  localProvider: typeof getLocalPtyProvider,
+  windowRestoresTerminals = false
 ): Promise<void> {
-  await timed('orchestration', () => runtime.parts.recovery.refreshRestoredOrchestrationAuthority())
-  readiness.open('orchestration')
-  // Terminal inventory stays on the critical path: no latch, every client needs it at connect.
-  await timed('reconcile-terminals', () => runtime.parts.recovery.reconcileLegacyWorkerTerminals())
-  // Off the critical path: it waits for chat continuations and reports what they left.
-  void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
+  if (windowRestoresTerminals) {
+    runtime.parts.orchestration.startupWorkerAuthority.begin()
+    readiness.open('orchestration')
+  } else {
+    await timed('orchestration', () =>
+      runtime.parts.recovery.refreshRestoredOrchestrationAuthority()
+    )
+    readiness.open('orchestration')
+    // Terminal inventory stays on the critical path: no latch, every client needs it at connect.
+    await timed('reconcile-terminals', () =>
+      runtime.parts.recovery.reconcileLegacyWorkerTerminals()
+    )
+    // Off the critical path: it waits for chat continuations and reports what they left.
+    void runtime.parts.recovery.reportWorkerStopsAcrossRestartOnce()
 
-  await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
-
+    await placeUnshownLiveTerminalsBestEffort(runtime.parts.queries)
+  }
   readiness.open('unshownPlacement')
-  runtime.agentTransitions.seedRestoredRows()
+  runtime.parts.agents.agentTransitions.seedRestoredRows()
   void runtime.parts.sidebar.sidebarFacts?.reconcileSortStampTiers(localProvider())
 }

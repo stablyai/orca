@@ -1,3 +1,4 @@
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   createTomlLineScanState,
   getTomlTableHeader,
@@ -38,11 +39,9 @@ export function upsertPromotedSettingsInContent(
   return result
 }
 
-export function upsertTopLevelSettingsInContent(
-  content: string,
-  updates: Map<string, string>
-): string {
-  const lines = content.split('\n')
+function upsertTopLevelSettingsInContent(content: string, updates: Map<string, string>): string {
+  const { bom, text } = splitByteOrderMark(content)
+  const lines = text.split('\n')
   let state = createTomlLineScanState()
   let preambleEnd = lines.length
   let inPreamble = true
@@ -78,7 +77,7 @@ export function upsertTopLevelSettingsInContent(
   }
 
   // Preserve CRLF on inserted lines to avoid mixed endings in Windows configs.
-  const usesCrlf = content.includes('\r\n')
+  const usesCrlf = text.includes('\r\n')
   const insertions: string[] = []
   for (const [key, raw] of updates) {
     // A root scalar cannot coexist with a table of the same name.
@@ -103,7 +102,7 @@ export function upsertTopLevelSettingsInContent(
     }
     lines.splice(insertAt, 0, ...insertions)
   }
-  return joinPreservingTrailingNewline(lines, usesCrlf)
+  return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
 type TablePlacementScan = {
@@ -123,9 +122,10 @@ export function upsertTableSettingsInContent(
   table: string,
   updates: Map<string, string>
 ): string {
-  const lines = content.split('\n')
+  const { bom, text } = splitByteOrderMark(content)
+  const lines = text.split('\n')
   const scan = scanTablePlacement(lines, table, updates)
-  const usesCrlf = content.includes('\r\n')
+  const usesCrlf = text.includes('\r\n')
   const bareBodyInserts: string[] = []
   const dottedPreambleInserts: string[] = []
   const newTableKeys: string[] = []
@@ -173,7 +173,7 @@ export function upsertTableSettingsInContent(
       ...dottedPreambleInserts.map((line) => withCrLine(line, usesCrlf))
     )
   }
-  return joinPreservingTrailingNewline(lines, usesCrlf)
+  return `${bom}${joinPreservingTrailingNewline(lines, usesCrlf)}`
 }
 
 function scanTablePlacement(

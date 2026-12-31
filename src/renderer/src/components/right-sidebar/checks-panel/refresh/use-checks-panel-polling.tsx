@@ -1,15 +1,15 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { appStoreActions } from '@/store/actions'
 import { useChecksDetailTimer } from './use-checks-detail-timer'
 import {
   ChecksDetailPollingPolicy,
   nextChecksPollBackoffMs
-} from '../../../../../../shared/github/checks/checks-detail-polling-policy'
+} from '#shared/github/checks/checks-detail-polling-policy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   gitLabPipelineJobsToPRChecks,
   gitLabPipelineToPRCheck
-} from '../../../../../../shared/source-control/checks/gitlab/gitlab-pipeline-checks'
+} from '#shared/source-control/checks/gitlab/gitlab-pipeline-checks'
 import {
   checksPanelAsyncResultKey,
   checksPanelHostedReviewAsyncResultKey
@@ -20,10 +20,10 @@ import {
 } from '../review-data/gitlab-review-client'
 import { checksPanelLoadErrorMessage } from '../review-data/checks-panel-forge-owner'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
-import { isWslDistroNotRunningRefusal } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { translate } from '@/i18n/i18n'
 import { runWithFinally } from '@/lib/run-with-finally'
-import type { GitLabProjectRef } from '../../../../../../shared/gitlab/gitlab-types'
+import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export type ChecksPanelPollingGroups = Pick<
@@ -58,11 +58,19 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
     pr?.prRepo?.host,
     activeGitLabReview ? hostedReviewCacheKey : prCacheKey
   ])
-  const gitLabDetailsLoadingGenerationRef = useRef(0)
+  const latestGitLabReadRef = useRef<{ key: string } | null>(null)
   const sameFlushGitLabReadRef = useRef<{
     key: string
     read: ReturnType<typeof fetchGitLabMRDetailsForChecks>
   } | null>(null)
+  const { stateRequestKey } = groups.activeRead
+  useEffect(() => {
+    // Leaving a review invalidates its read even if the next review never starts one.
+    if (latestGitLabReadRef.current?.key !== stateRequestKey) {
+      latestGitLabReadRef.current = null
+      sameFlushGitLabReadRef.current = null
+    }
+  }, [stateRequestKey])
   const fetchChecks = useCallback(
     async ({
       force = false,
@@ -216,12 +224,15 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
       if (commitAsCurrent) {
         asyncResultKeyRef.current = requestKey
       }
-      const loadingGeneration = gitLabDetailsLoadingGenerationRef.current + 1
-      gitLabDetailsLoadingGenerationRef.current = loadingGeneration
+      const request = { key: requestKey }
+      latestGitLabReadRef.current = request
+      const ownsRead = (): boolean =>
+        latestGitLabReadRef.current === request && isCurrentAsyncResult(requestKey)
+      const canPublish = (): boolean => ownsRead() && isRequestCurrent?.() !== false
       setChecksLoading(true)
       setCommentsLoading(true)
       const reportGitLabError = (err: unknown): void => {
-        if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+        if (!canPublish()) {
           return
         }
         if (!isWslDistroNotRunningRefusal(err)) {
@@ -257,7 +268,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
               })
             }
             const details = await read
-            if (isRequestCurrent?.() === false || !isCurrentAsyncResult(requestKey)) {
+            if (!canPublish()) {
               return
             }
             if (details === null) {
@@ -286,10 +297,7 @@ export function useChecksPanelPolling(groups: ChecksPanelPollingGroups) {
           }
         },
         () => {
-          if (
-            gitLabDetailsLoadingGenerationRef.current === loadingGeneration &&
-            isCurrentAsyncResult(requestKey)
-          ) {
+          if (ownsRead()) {
             setChecksLoading(false)
             setCommentsLoading(false)
           }

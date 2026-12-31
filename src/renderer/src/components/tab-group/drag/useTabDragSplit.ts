@@ -25,6 +25,7 @@ import { useTabDragHoverPreview, type HoveredTabDropTarget } from './tab-drag-ho
 import { commitTabDragDrop } from './tab-drag-drop-commit'
 import { resolveTabDragCollisions } from './tab-drag-collision'
 import { useHeldTabDragEnd } from './use-held-tab-drag-end'
+import { beginTabSpot } from './tab-spot-tracker'
 import { useTabWindowDrag } from './use-tab-window-drag'
 import { appStoreActions } from '@/store/actions'
 
@@ -35,7 +36,7 @@ export function getTabPaneBodyDroppableId(groupId: string): UniqueIdentifier {
   return `tab-group-pane-body:${groupId}`
 }
 
-export function getTabDragActivationDistance(enabled: boolean): number {
+function getTabDragActivationDistance(enabled: boolean): number {
   return enabled ? TAB_DRAG_ACTIVATION_DISTANCE_PX : Number.MAX_SAFE_INTEGER
 }
 
@@ -72,7 +73,7 @@ export function useTabDragSplit({
   )
   const clearDragStateRef = useRef<() => void>(() => {})
   const { setTabPreviewNode, isTabOutsideRef, followTab, dropTab, endTabFollow } =
-    useTabWindowDrag()
+    useTabWindowDrag(clearDragStateRef)
   const tabInsertion = useHoveredTabInsertion(isTabDragData, getDragPointer)
   const {
     acquireWebviewDragPassthrough,
@@ -189,6 +190,7 @@ export function useTabDragSplit({
         return
       }
 
+      beginTabSpot()
       setActiveDrag(dragData)
       tabDragActiveRef.current = true
       installMissedEndFallback()

@@ -1,11 +1,11 @@
 import type { RefObject } from 'react'
 import type { HostInstance } from 'react-native'
-import type { NativeChatSendFollowUp } from '../../../../../../src/shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import type { SessionOptionDescriptor } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import type { NativeChatSendFollowUp } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type {
   NativeChatSteerChordHold,
   NativeChatSteerChordPreviewResult
-} from '../../../../../../src/shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+} from '#shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 import type { MobileNativeChatStructuredComposer } from '../commands/mobile-native-chat-structured-composer'
 import type { MobileNativeChatSteerHead } from '../menus/use-mobile-native-chat-composer-tray'
 

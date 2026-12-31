@@ -9,12 +9,12 @@ import { InvalidArgumentError, type RpcContext } from '../../../core'
 /** The bot named, or the one whose chat ran the command; a paired client's session names none. */
 export function targetBot(params: BotToolsTargetParams, context: RpcContext): Bot {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
   const bot = params.botId
-    ? runtime.bots.list().find((entry) => entry.id === params.botId)
+    ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
     : caller
-      ? botOfSession(runtime.bots, caller)
+      ? botOfSession(runtime.parts.bots.records, caller)
       : null
   if (!bot) {
     throw new InvalidArgumentError(
@@ -27,7 +27,7 @@ export function targetBot(params: BotToolsTargetParams, context: RpcContext): Bo
 /** A look-around run only reads, so it changes no tools. */
 export function refuseFromLook(params: BotToolsTargetParams, context: RpcContext): void {
   const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-  if (caller && context.runtime.lookAround.botOfLook(caller)) {
+  if (caller && context.runtime.parts.bots.lookAround.botOfLook(caller)) {
     throw new InvalidArgumentError('Looking around can only read.')
   }
 }
@@ -45,7 +45,7 @@ export async function notifyAfterToolWrite<T>(
   } finally {
     // Not only on success: a saved write can still throw while its old credentials are cleaned up.
     if (botToolsEpoch(folder) !== before) {
-      context.runtime.notifyBotsChanged({ botIds: [bot.id], kinds: ['settings'] })
+      context.runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['settings'] })
     }
   }
 }

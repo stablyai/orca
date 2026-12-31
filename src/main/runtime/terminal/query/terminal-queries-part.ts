@@ -1,4 +1,7 @@
-import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type {
+  TerminalCodexAccount,
+  TerminalProcessInspection
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type {
   RuntimeTerminalListResult,
   RuntimeTerminalRead,
@@ -16,7 +19,11 @@ import type { RuntimeClientScrollback } from '../output/runtime-client-scrollbac
 import type { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import type { TerminalNames } from '../title/terminal-names'
-import { inspectTerminalProcess, type TerminalInspectionOptions } from './inspect-terminal-process'
+import {
+  inspectTerminalProcess,
+  readTerminalCodexAccount,
+  type TerminalInspectionOptions
+} from './inspect-terminal-process'
 import { resolveTerminalPane } from './resolve-terminal-pane'
 import { showTerminal } from './show-terminal'
 import { DEFAULT_TERMINAL_LIST_LIMIT } from './terminal-list-limit'
@@ -77,6 +84,13 @@ export class TerminalQueriesPart implements TerminalQueries {
     options?: TerminalInspectionOptions
   ): Promise<TerminalProcessInspection> {
     return inspectTerminalProcess(this.deps, handle, options)
+  }
+
+  readTerminalCodexAccount(
+    handle: string,
+    inspectedProcess: string | null
+  ): Promise<TerminalCodexAccount | null> {
+    return readTerminalCodexAccount(this.deps, handle, inspectedProcess)
   }
 
   resolveTerminalPane(paneKey: string, expectedWorktreeId?: string): RuntimeTerminalResolvePane {

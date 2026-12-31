@@ -256,7 +256,8 @@ export class RuntimeGitGenerationCommands {
   async discoverRuntimeCommitMessageModels(
     worktreeSelector: string,
     agentId: string,
-    settingsOverride?: Pick<RuntimeCommitMessageSettingsOverride, 'agentCmdOverrides'>
+    settingsOverride?: Pick<RuntimeCommitMessageSettingsOverride, 'agentCmdOverrides'>,
+    forTextGeneration = false
   ): Promise<DiscoverCommitMessageModelsResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const typedAgentId = agentId as TuiAgent
@@ -276,7 +277,8 @@ export class RuntimeGitGenerationCommands {
       const fromCatalog = await discoverClaudeModelsFromHostCatalog(
         () => this.host.getStructuredAgentModelCatalog?.() ?? Promise.resolve(undefined),
         target.worktree.path,
-        runtimeSettings
+        runtimeSettings,
+        forTextGeneration
       )
       if (fromCatalog) {
         return fromCatalog

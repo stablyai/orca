@@ -40,12 +40,13 @@ const install = join(work, 'install')
 const projectRoot = join(work, 'project')
 const serverProfile = join(work, 'server-profile')
 const clientProfile = join(work, 'client-profile')
+const home = join(work, 'home')
 // Linux names the CLI orca-ide, like the desktop package.
 const orca = join(install, 'bin', 'orca-ide')
 
 try {
   verifyChecksum()
-  for (const dir of [install, projectRoot, serverProfile, clientProfile]) {
+  for (const dir of [install, projectRoot, serverProfile, clientProfile, home]) {
     mkdirSync(dir, { recursive: true })
   }
   execFileSync('tar', ['-xzf', archive, '-C', install, '--strip-components=1'], {
@@ -195,7 +196,15 @@ function run(command, profile, { timeout = 30_000 } = {}) {
   const log = join(work, `${basename(profile)}.stderr.log`)
   const fd = openSync(log, 'a')
   try {
-    const env = { ...process.env, ORCA_USER_DATA_PATH: profile, ORCA_BACKGROUND_LAUNCH: '1' }
+    const env = {
+      ...process.env,
+      ORCA_USER_DATA_PATH: profile,
+      ORCA_BACKGROUND_LAUNCH: '1',
+      // Inline: containers mount this folder alone, so the shared test isolation is out of reach.
+      HOME: home,
+      XDG_RUNTIME_DIR: home,
+      DBUS_SESSION_BUS_ADDRESS: `unix:path=${home}/no-session-bus`
+    }
     delete env.ORCA_TERMINAL_HOST_BIN
     delete env.ORCA_USE_RUST_PTY_HOST
     if (browser) {

@@ -10,7 +10,7 @@ import type { PtyPane } from '../../terminal/surface/pty-pane-query'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
-export type MobileSessionSurfaceMembershipHost = {
+type MobileSessionSurfaceMembershipHost = {
   getSnapshot(worktreeId: string): RuntimeMobileSessionTabsSnapshot | undefined
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   hasTopologyRevision(repoId: string): boolean

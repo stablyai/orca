@@ -16,6 +16,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useTranslate } from '@/i18n/use-translate'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { DiffSectionItem } from '@/components/editor/diff/sections/DiffSectionItem'
 import { CombinedDiffFileTree } from '../../editor/combined-diff/browse-files/combined-diff-file-tree'
 import { useCombinedDiffSectionIndexMap } from '../../editor/combined-diff/resolve-changes/use-combined-diff-section-index-map'
@@ -34,8 +35,8 @@ import {
   getPRFilesViewKey,
   type PRFilesCombinedDiffViewerProps
 } from '@/components/github/pr-file-diff-mapping'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { prFilesDiffScrollTopCache, prFilesDiffViewStateCache } from '../cache/files-diff-view'
 import { PRFilesDiffToolbar, useUserFileTreeToggle } from './toolbar'
 import { usePRViewedFold } from './viewed-toggle'
@@ -110,7 +111,7 @@ export function PRFilesCombinedDiffViewer({
     [prNumber, prRepo, repoId, repoPath, sourceContext]
   )
   const [sections, setSections] = useState<DiffSection[]>([])
-  const [sideBySide, setSideBySide] = useState(false)
+  const sideBySide = useAppStoreKey('settings', (s) => s?.diffDefaultView === 'side-by-side')
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
   const treeToggle = useUserFileTreeToggle(fileTreeCollapsed, setFileTreeCollapsed)
   const [sectionHeights, setSectionHeights] = usePRFileSectionHeights(entrySignature)
@@ -151,7 +152,6 @@ export function PRFilesCombinedDiffViewer({
       loadingIndicesRef.current.clear()
       setSections(restoredSections)
       setSectionHeights(cached.sectionHeights)
-      setSideBySide(cached.sideBySide)
       setFileTreeCollapsed(cached.fileTreeCollapsed)
       setActiveTreeSectionKey(cached.activeTreeSectionKey)
       pendingRestoreScrollTopRef.current =
@@ -256,7 +256,6 @@ export function PRFilesCombinedDiffViewer({
     viewStateKey,
     entrySignature,
     sectionHeights,
-    sideBySide,
     fileTreeCollapsed,
     activeTreeSectionKey: visibleActiveTreeSectionKey,
     loadedIndicesRef,
@@ -344,7 +343,6 @@ export function PRFilesCombinedDiffViewer({
         onFileTreeCollapsedChange={treeToggle.toggle}
         treeToggleUserInitiatedRef={treeToggle.userInitiatedRef}
         onToggleAllCollapsed={() => setAllSectionsCollapsed(!allSectionsCollapsed)}
-        onSideBySideChange={setSideBySide}
       />
       <div className="flex min-h-0 flex-1">
         {/* Why: below ~670px the tree would leave the diff too narrow to read; the toolbar hides its toggle too. */}

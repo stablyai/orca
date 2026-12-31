@@ -8,7 +8,7 @@ import { createNonSecureContextUuid } from '../identifiers/non-secure-context-uu
 export const NESTED_REPO_TELEMETRY_MAX_REPO_COUNT = 500
 
 export const NESTED_REPO_TELEMETRY_SURFACES = ['onboarding', 'sidebar'] as const
-export type NestedRepoTelemetrySurface = (typeof NESTED_REPO_TELEMETRY_SURFACES)[number]
+type NestedRepoTelemetrySurface = (typeof NESTED_REPO_TELEMETRY_SURFACES)[number]
 
 export const NESTED_REPO_TELEMETRY_RUNTIME_KINDS = ['local', 'runtime', 'ssh'] as const
 export type NestedRepoTelemetryRuntimeKind = (typeof NESTED_REPO_TELEMETRY_RUNTIME_KINDS)[number]
@@ -19,7 +19,7 @@ export const NESTED_REPO_SCAN_RESULTS = [
   'no_nested_repos',
   'scan_failed'
 ] as const
-export type NestedRepoScanTelemetryResult = (typeof NESTED_REPO_SCAN_RESULTS)[number]
+type NestedRepoScanTelemetryResult = (typeof NESTED_REPO_SCAN_RESULTS)[number]
 
 export const NESTED_REPO_IMPORT_ACTIONS = [
   'import_project',
@@ -28,13 +28,13 @@ export const NESTED_REPO_IMPORT_ACTIONS = [
   'open_as_folder',
   'back'
 ] as const
-export type NestedRepoImportTelemetryAction = (typeof NESTED_REPO_IMPORT_ACTIONS)[number]
+type NestedRepoImportTelemetryAction = (typeof NESTED_REPO_IMPORT_ACTIONS)[number]
 
 export const NESTED_REPO_IMPORT_OUTCOMES = ['success', 'partial_failure', 'failed'] as const
-export type NestedRepoImportTelemetryOutcome = (typeof NESTED_REPO_IMPORT_OUTCOMES)[number]
+type NestedRepoImportTelemetryOutcome = (typeof NESTED_REPO_IMPORT_OUTCOMES)[number]
 
 export const NESTED_REPO_COUNT_BUCKETS = ['0', '1', '2-3', '4-7', '8-15', '16+'] as const
-export type NestedRepoCountBucket = (typeof NESTED_REPO_COUNT_BUCKETS)[number]
+type NestedRepoCountBucket = (typeof NESTED_REPO_COUNT_BUCKETS)[number]
 
 type NestedRepoTelemetryBase = {
   attempt_id: string
@@ -42,7 +42,7 @@ type NestedRepoTelemetryBase = {
   runtime_kind: NestedRepoTelemetryRuntimeKind
 }
 
-export type NestedRepoScanTelemetry = NestedRepoTelemetryBase & {
+type NestedRepoScanTelemetry = NestedRepoTelemetryBase & {
   result: NestedRepoScanTelemetryResult
   selected_path_kind?: NestedRepoScanResult['selectedPathKind']
   found_count: number
@@ -51,7 +51,7 @@ export type NestedRepoScanTelemetry = NestedRepoTelemetryBase & {
   timed_out: boolean
 }
 
-export type NestedRepoImportActionTelemetry = NestedRepoTelemetryBase & {
+type NestedRepoImportActionTelemetry = NestedRepoTelemetryBase & {
   action: NestedRepoImportTelemetryAction
   found_count: number
   found_count_bucket: NestedRepoCountBucket
@@ -60,7 +60,7 @@ export type NestedRepoImportActionTelemetry = NestedRepoTelemetryBase & {
   all_selected: boolean
 }
 
-export type NestedRepoImportResultTelemetry = NestedRepoTelemetryBase & {
+type NestedRepoImportResultTelemetry = NestedRepoTelemetryBase & {
   mode: ProjectGroupImportMode
   outcome: NestedRepoImportTelemetryOutcome
   found_count: number
@@ -76,7 +76,7 @@ export type NestedRepoImportResultTelemetry = NestedRepoTelemetryBase & {
   all_selected: boolean
 }
 
-export function capNestedRepoTelemetryCount(count: number): number {
+function capNestedRepoTelemetryCount(count: number): number {
   if (!Number.isFinite(count)) {
     return 0
   }

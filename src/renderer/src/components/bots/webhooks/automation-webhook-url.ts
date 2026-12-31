@@ -1,6 +1,6 @@
 import { botTarget } from '@/lib/bot-hosts'
-import { automationHookId } from '../../../../../shared/automation-event-triggers'
-import type { Bot } from '../../../../../shared/bot-types'
+import { automationHookId } from '#shared/automation-event-triggers'
+import type { Bot } from '#shared/bot-types'
 import { copyWebhookUrl } from './use-webhook-key'
 
 /** Copy URL for an automation a webhook starts, read from its bot's host; null for any other

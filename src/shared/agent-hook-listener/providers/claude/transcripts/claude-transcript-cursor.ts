@@ -24,7 +24,7 @@ export type ClaudeTranscriptCursor = {
   decoding?: { text: string; checkpoint: ClaudeTranscriptInput; lf: boolean }
   record?: { value: Record<string, unknown>; application: ClaudeTranscriptApplication }
 }
-export type ClaudeTranscriptConsumer = {
+type ClaudeTranscriptConsumer = {
   current: () => boolean
   reset: () => void
   consume: (

@@ -1,6 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ResumeCandidate, ResumeFailure } from '../tree/native-chat-resume-on-restart-grouping'
 import { resumeFailureRetryable } from '../failures/native-chat-resume-failure-guidance'
@@ -12,12 +12,8 @@ export type HostOfferRead = {
 
 /** The host's answer as this side understands it. `failed` is optional on the wire: an older host
  *  never sends it, and its absence means nothing to show, not an invalid answer. */
-export type HostOfferPayload = { sessions?: unknown; failed?: unknown }
-
-export function failedFrom(payload: HostOfferPayload): ResumeFailure[] {
-  // SAFETY: the host is the single writer of this shape; a malformed row is a host bug, not input.
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see above.
-  return Array.isArray(payload.failed) ? (payload.failed as ResumeFailure[]) : []
+export function failedFrom(payload: { failed?: ResumeFailure[] }): ResumeFailure[] {
+  return Array.isArray(payload.failed) ? payload.failed : []
 }
 export type NativeChatRestartOffer = Readonly<{
   candidates: readonly ResumeCandidate[]
@@ -72,10 +68,7 @@ export function restartAnswerFor(
 /** Missing methods settle quietly; transport failures leave discovery unsettled. */
 export async function readRestartHostOffer(target: RuntimeClientTarget): Promise<HostOfferRead> {
   try {
-    const offered = await callStructuredAgentSession<HostOfferPayload>(
-      target,
-      'agentSession.restartResumable'
-    )
+    const offered = await callStructuredAgentSession(target, 'agentSession.restartResumable')
     if (!Array.isArray(offered.sessions)) {
       throw new Error('agent_session_restart_offer_invalid')
     }
@@ -84,7 +77,7 @@ export async function readRestartHostOffer(target: RuntimeClientTarget): Promise
     return {
       candidates: [],
       failed: [],
-      available: error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
+      available: isMethodMissing(error, HOSTS_BEFORE.v1_4_206)
     }
   }
 }
@@ -95,19 +88,13 @@ export async function readRestartHostLaunchTaken(
   target: RuntimeClientTarget
 ): Promise<readonly ResumeCandidate[] | 'unsupported'> {
   try {
-    const answer = await callStructuredAgentSession<{ sessions?: unknown }>(
-      target,
-      'agentSession.restartLaunchSettled',
-      { until: 'taken' }
-    )
-    // SAFETY: the host is the single writer of these rows, as for restartResumable.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: see above.
-    return Array.isArray(answer.sessions) ? (answer.sessions as ResumeCandidate[]) : []
+    const answer = await callStructuredAgentSession(target, 'agentSession.restartLaunchSettled', {
+      until: 'taken'
+    })
+    return Array.isArray(answer.sessions) ? answer.sessions : []
   } catch (error) {
     // Any other failure still comes from a host that continues on its own; continuing here too would repeat it.
-    return error instanceof RuntimeRpcCallError && error.code === 'method_not_found'
-      ? 'unsupported'
-      : []
+    return isMethodMissing(error, HOSTS_BEFORE.v1_4_268) ? 'unsupported' : []
   }
 }
 
@@ -115,7 +102,7 @@ export async function dismissRestartHostOffer(
   target: RuntimeClientTarget,
   sessionIds?: readonly string[]
 ): Promise<NativeChatRestartOffer | null> {
-  const result = await callStructuredAgentSession<HostOfferPayload>(
+  const result = await callStructuredAgentSession(
     target,
     'agentSession.restartResumableDismiss',
     sessionIds ? { sessionIds: [...sessionIds] } : {}

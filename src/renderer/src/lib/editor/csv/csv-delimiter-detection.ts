@@ -1,4 +1,4 @@
-export const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
+const CSV_DELIMITER_SNIFF_SCAN_CODE_UNITS = 64 * 1024
 export const CSV_SNIFF_RECORDS = 8
 
 const LINE_FEED_CODE_UNIT = 10
@@ -118,9 +118,15 @@ function delimiterAppearsOnlyInHeader(
       sampleCsvDelimiterCounts(text, ',', truncated, { semicolonOpensField: true })
     ) ||
     (!hasConsistentCsvColumns(sampled) &&
-      appearsOnlyInHeader(
+      (appearsOnlyInHeader(
         sampleCsvDelimiterCounts(text, ',', truncated, { ignoreDecimalCommas: true })
-      ))
+      ) ||
+        appearsOnlyInHeader(
+          sampleCsvDelimiterCounts(text, ',', truncated, {
+            ignoreDecimalCommas: true,
+            semicolonOpensField: true
+          })
+        )))
   )
 }
 

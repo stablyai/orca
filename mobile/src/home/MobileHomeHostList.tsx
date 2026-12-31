@@ -1,9 +1,11 @@
 import { ChevronRight, Plus, Trash2 } from 'lucide-react-native'
 import { memo, useCallback, useLayoutEffect, useState, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import { RowBoundary } from '../components/feedback/RowBoundary'
 import { DisclosureChevron } from '../components/list/DisclosureChevron'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { Presence } from '../components/motion/AutoHeight'
+import { ListMoves } from '../components/motion/ListMoves'
 import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -11,8 +13,18 @@ import { homeListStylesSheet } from './home-list-styles'
 import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import { SignedOutLine } from '../account/screens/SignedOutLine'
-import { isAccountComputer, type HomeComputer } from '../account/computers/account-computers'
+import { phoneAccount } from '../account/phone-account'
+import {
+  OrcaUnreachableLine,
+  SignedOutLine,
+  UpdateNeededLine
+} from '../account/screens/SignedOutLine'
+import {
+  canRemove,
+  isOneHeldBack,
+  needsUpdate,
+  type HomeComputer
+} from '../account/computers/account-computers'
 import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import {
@@ -79,22 +91,29 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   // One row needs no fold, and a list with nothing else would hide every computer.
   const folds = away.length > 1 && active.length > 0
   const shown = folds ? active : props.hosts
+  // Orca must confirm a new computer. An opened one takes only a pass that is still good, also from Orca.
+  const waitsForOrca =
+    account.problem === 'unreachable' &&
+    (isOneHeldBack(props.hosts, account) ||
+      (props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
+        (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now))
   const row = (host: HomeComputer, folded = false) => (
-    <MobileHomeHostRow
-      key={host.id}
-      item={host}
-      autoConnectHostIds={props.autoConnectHostIds}
-      hostAttempts={props.hostAttempts}
-      hostLastConnected={props.hostLastConnected}
-      hostConnections={props.hostConnections}
-      hostStates={props.hostStates}
-      needsYou={props.needsYouByHost[host.id] ?? 0}
-      worktreeInfo={props.worktreeInfo}
-      seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
-      onOpen={props.onOpen}
-      onOpenActions={props.onOpenActions}
-      onRemove={isAccountComputer(host, account) ? undefined : props.onRemove}
-    />
+    <RowBoundary key={host.id} of={[host]}>
+      <MobileHomeHostRow
+        item={host}
+        autoConnectHostIds={props.autoConnectHostIds}
+        hostAttempts={props.hostAttempts}
+        hostLastConnected={props.hostLastConnected}
+        hostConnections={props.hostConnections}
+        hostStates={props.hostStates}
+        needsYou={props.needsYouByHost[host.id] ?? 0}
+        worktreeInfo={props.worktreeInfo}
+        seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
+        onOpen={props.onOpen}
+        onOpenActions={props.onOpenActions}
+        onRemove={canRemove(host, account) ? props.onRemove : undefined}
+      />
+    </RowBoundary>
   )
   return (
     <>
@@ -137,7 +156,10 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         </View>
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
       </Pressable>
+      {waitsForOrca ? <OrcaUnreachableLine /> : null}
+      {!waitsForOrca && needsUpdate(props.hosts, account) ? <UpdateNeededLine /> : null}
       <SignedOutLine />
+      <ListMoves inline data={props.hosts} />
     </>
   )
 }
@@ -213,6 +235,7 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
   // Old pairings pile up here, so clearing one out is a swipe.
   return (
     <SwipeRowActions
+      inMenu
       trailing={[
         {
           label: t('common.remove', 'Remove'),

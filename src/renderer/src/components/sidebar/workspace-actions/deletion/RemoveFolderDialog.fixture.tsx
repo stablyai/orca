@@ -1,11 +1,12 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AppState } from '@/store/types'
 import { deleteNativeChatComposerDraftsWhere } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { updateNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
 import RemoveFolderDialog from './RemoveFolderDialog'
 
 const repo: Repo = {
@@ -135,6 +136,27 @@ export const oneWorkspace = dialogFixture(['fix-login'])
 export const severalWorkspaces = dialogFixture(['fix-login', 'docs-refresh', 'perf-sweep'])
 
 export const alsoOnWslHost = dialogFixture([], { alsoOnWslHost: 'Ubuntu' })
+
+/** An offline WSL project whose distro was unregistered. */
+export const distroNotInstalled = defineFixture({
+  width: 640,
+  setup: () =>
+    useWslBridgeDistroRegistry.setState({
+      checked: true,
+      registry: { registered: new Set(['debian']), wsl1: new Set() }
+    }),
+  store: {
+    wslBridgeOffline: true,
+    activeModal: 'confirm-remove-folder',
+    modalData: { repoId: repo.id, displayName: repo.displayName, hostId: 'local' },
+    repos: [{ ...repo, path: '\\\\wsl.localhost\\Ubuntu\\home\\me\\orca' }]
+  },
+  render: () => (
+    <div className="h-[300px] bg-background">
+      <RemoveFolderDialog />
+    </div>
+  )
+})
 
 const projectTexts = textsOf(mainWorktree.id)
 const goneWorktree = linkedWorktree('old-login')

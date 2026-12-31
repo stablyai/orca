@@ -1,4 +1,4 @@
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 import {
   isPathCleared,
@@ -15,8 +15,11 @@ import {
   type MobileNativeChatSavedImage
 } from './mobile-native-chat-saved-drafts'
 
-const draftContentKey = ({ sessionId: _sessionId, ...rest }: MobileNativeChatSavedDraft): string =>
-  JSON.stringify(rest)
+const draftContentKey = ({
+  sessionId: _sessionId,
+  closedAt: _closedAt,
+  ...rest
+}: MobileNativeChatSavedDraft): string => JSON.stringify(rest)
 
 function retainStillPresent<T>(
   previous: readonly T[],
@@ -215,10 +218,32 @@ type ModifiedEntry = {
   fromPersisted: boolean
 }
 
+// Preserve already-saved in-flight or queued sends even when stale composer text yields to a live sibling draft.
+function deliveryOnlyFallback(
+  fallback: MobileNativeChatSavedDraft
+): MobileNativeChatSavedDraft | null {
+  if (fallback.inFlight.length === 0 && (fallback.queued?.length ?? 0) === 0) {
+    return null
+  }
+  return {
+    ...(fallback.sessionId !== undefined ? { sessionId: fallback.sessionId } : {}),
+    text: '',
+    skills: [],
+    images: [],
+    files: [],
+    inFlight: fallback.inFlight,
+    queued: fallback.queued,
+    ...(fallback.targetSelection ? { targetSelection: fallback.targetSelection } : {})
+  }
+}
+
 type CategorizedDrafts = {
   untouched: [string, MobileNativeChatSavedDraft][]
   untouchedLegacy: [string, MobileNativeChatSavedDraft][]
+  persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
+  liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][]
   modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][]
+  modifiedLegacyWithLiveSends: [string, MobileNativeChatSavedDraft][]
   modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][]
   shrunkModified: ModifiedEntry[]
   expandedModified: ModifiedEntry[]
@@ -233,7 +258,10 @@ function categorizeDraftsForFit(
 ): CategorizedDrafts {
   const untouched: [string, MobileNativeChatSavedDraft][] = []
   const untouchedLegacy: [string, MobileNativeChatSavedDraft][] = []
+  const persistedDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
+  const liveDeliveryFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const modifiedPersistedFallbacks: [string, MobileNativeChatSavedDraft][] = []
+  const modifiedLegacyWithLiveSends: [string, MobileNativeChatSavedDraft][] = []
   const modifiedLegacyFallbacks: [string, MobileNativeChatSavedDraft][] = []
   const shrunkModified: ModifiedEntry[] = []
   const expandedModified: ModifiedEntry[] = []
@@ -258,12 +286,27 @@ function categorizeDraftsForFit(
       const prior = previous ?? legacy!
       const fallback = fallbackSavedDraft(prior, draft, clearedText?.has(tabId) ?? false)
       const fallbackSize = fallback ? draftContentKey(fallback).length : 0
+      const liveDelivery = deliveryOnlyFallback(draft)
       if (fallback !== null) {
         if (previous !== undefined) {
           modifiedPersistedFallbacks.push([tabId, fallback])
+          const delivery = deliveryOnlyFallback(fallback)
+          if (delivery !== null) {
+            persistedDeliveryFallbacks.push([tabId, delivery])
+          }
         } else {
+          if (liveDelivery !== null) {
+            modifiedLegacyWithLiveSends.push([
+              tabId,
+              { ...fallback, inFlight: draft.inFlight, queued: draft.queued }
+            ])
+          }
           modifiedLegacyFallbacks.push([tabId, fallback])
         }
+      }
+      // Avoid a delivery-only stub when an unmigrated legacy tab still has legacy composer text to preserve.
+      if (liveDelivery !== null && (previous !== undefined || fallback === null)) {
+        liveDeliveryFallbacks.push([tabId, liveDelivery])
       }
       const entry = {
         tabId,
@@ -279,15 +322,34 @@ function categorizeDraftsForFit(
       }
     } else {
       added.push({ tabId, draft, size: serialized.length })
+      const liveDelivery = deliveryOnlyFallback(draft)
+      if (liveDelivery !== null) {
+        liveDeliveryFallbacks.push([tabId, liveDelivery])
+      }
     }
   }
+  liveDeliveryFallbacks.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
+  modifiedPersistedFallbacks.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
+  modifiedLegacyWithLiveSends.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
+  modifiedLegacyFallbacks.sort(
+    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
+  )
   shrunkModified.sort((a, b) => a.size - b.size)
   expandedModified.sort((a, b) => a.size - b.size)
   added.sort((a, b) => a.size - b.size)
   return {
     untouched,
     untouchedLegacy,
+    persistedDeliveryFallbacks,
+    liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
+    modifiedLegacyWithLiveSends,
     modifiedLegacyFallbacks,
     shrunkModified,
     expandedModified,
@@ -295,10 +357,44 @@ function categorizeDraftsForFit(
   }
 }
 
-export type FitSavedDraftsContext = {
+type FitSavedDraftsContext = {
   persisted?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   unmigratedLegacy?: ReadonlyMap<string, MobileNativeChatSavedDraft>
   clearedText?: ReadonlySet<string>
+}
+
+type FitSavedDraftsResult<Encoded> = {
+  encoded: Encoded
+  kept: Map<string, MobileNativeChatSavedDraft>
+  omittedText: Set<string>
+  unsavedTabs: Set<string>
+}
+
+export function hasUnsavedComposerContent(draft: MobileNativeChatSavedDraft): boolean {
+  return (
+    draft.text !== '' ||
+    draft.images.length > 0 ||
+    draft.files.length > 0 ||
+    draft.inFlight.length > 0 ||
+    (draft.queued?.length ?? 0) > 0
+  )
+}
+
+export function unsavedDraftTabs(
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  persisted: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): Set<string> {
+  const unsaved = new Set<string>()
+  for (const [tabId, draft] of drafts) {
+    const keptDraft = persisted.get(tabId)
+    if (
+      hasUnsavedComposerContent(draft) &&
+      (keptDraft === undefined || draftContentKey(keptDraft) !== draftContentKey(draft))
+    ) {
+      unsaved.add(tabId)
+    }
+  }
+  return unsaved
 }
 
 // Drafts that would push the value past its cap stay in memory, so a refused write never leaves sent text stored.
@@ -306,34 +402,42 @@ export function fitSavedDrafts<Encoded>(
   value: unknown,
   encode: (value: unknown) => Encoded,
   fits: (encoded: Encoded) => boolean,
-  omittedText: Set<string>,
   context: FitSavedDraftsContext = {}
-): { encoded: Encoded; kept: Map<string, MobileNativeChatSavedDraft> } {
+): FitSavedDraftsResult<Encoded> {
   const { persisted, unmigratedLegacy, clearedText } = context
-  omittedText.clear()
-  const drafts = parseSavedDrafts(value)
-  const whole = encode(savedDraftsValue(drafts))
-  if (drafts.size === 0 || fits(whole)) {
-    return { encoded: whole, kept: drafts }
+  const omittedText = new Set<string>()
+  const all = parseSavedDrafts(value)
+  const whole = encode(savedDraftsValue(all))
+  if (all.size === 0 || fits(whole)) {
+    return { encoded: whole, kept: all, omittedText, unsavedTabs: new Set<string>() }
   }
+  const drafts = new Map([...all].filter(([, draft]) => draft.closedAt === undefined))
   const {
     untouched,
     untouchedLegacy,
+    persistedDeliveryFallbacks,
+    liveDeliveryFallbacks,
     modifiedPersistedFallbacks,
+    modifiedLegacyWithLiveSends,
     modifiedLegacyFallbacks,
     shrunkModified,
     expandedModified,
     added
   } = categorizeDraftsForFit(drafts, persisted, unmigratedLegacy, clearedText)
   const kept = new Map<string, MobileNativeChatSavedDraft>()
+  const keptLive = new Set<string>()
+  const keptLiveDelivery = new Set<string>()
   let fitted = encode(null)
 
-  const tryKeep = (tabId: string, draft: MobileNativeChatSavedDraft): boolean => {
+  const tryKeep = (tabId: string, draft: MobileNativeChatSavedDraft, live = false): boolean => {
     const previous = kept.get(tabId)
     kept.set(tabId, draft)
     const candidate = encode(savedDraftsValue(kept))
     if (fits(candidate)) {
       fitted = candidate
+      if (live) {
+        keptLive.add(tabId)
+      }
       return true
     }
     if (previous !== undefined) {
@@ -344,77 +448,79 @@ export function fitSavedDrafts<Encoded>(
     return false
   }
 
-  const upgradeModified = (list: ModifiedEntry[], mode: 'kept' | 'unkept' | 'all'): boolean => {
-    let changed = false
-    for (const { tabId, draft, serialized } of list) {
-      const currentKept = kept.get(tabId)
-      if (
-        (mode === 'kept' && currentKept === undefined) ||
-        (mode === 'unkept' && currentKept !== undefined)
-      ) {
-        continue
-      }
-      if (
-        currentKept !== undefined &&
-        currentKept.sessionId === draft.sessionId &&
-        draftContentKey(currentKept) === serialized
-      ) {
-        continue
-      }
-      if (tryKeep(tabId, draft)) {
-        changed = true
+  const fitLive = (list: readonly { tabId: string; draft: MobileNativeChatSavedDraft }[]): void => {
+    for (const { tabId, draft } of list) {
+      if (!keptLive.has(tabId)) {
+        tryKeep(tabId, draft, true)
       }
     }
-    return changed
   }
 
-  const retrySkipped = (list: [string, MobileNativeChatSavedDraft][]): void => {
+  const fitFallbacks = (
+    list: readonly [string, MobileNativeChatSavedDraft][],
+    allowUpgrade = false,
+    markLiveDelivery = false
+  ): void => {
     for (const [tabId, draft] of list) {
-      if (!kept.has(tabId)) {
-        tryKeep(tabId, draft)
+      const currentKept = kept.get(tabId)
+      const candidate =
+        !markLiveDelivery && keptLiveDelivery.has(tabId) && currentKept !== undefined
+          ? { ...draft, inFlight: currentKept.inFlight, queued: currentKept.queued }
+          : draft
+      if (
+        !keptLive.has(tabId) &&
+        (allowUpgrade || !kept.has(tabId)) &&
+        tryKeep(tabId, candidate) &&
+        markLiveDelivery
+      ) {
+        keptLiveDelivery.add(tabId)
       }
     }
   }
 
+  // Protect untouched confirmed drafts, shrunk persisted edits, and already-saved queued/in-flight sends first.
   for (const [tabId, draft] of untouched) {
-    tryKeep(tabId, draft)
+    tryKeep(tabId, draft, true)
   }
-  const skippedPersistedFallbacks: [string, MobileNativeChatSavedDraft][] = []
-  for (const [tabId, fallback] of modifiedPersistedFallbacks) {
-    if (!tryKeep(tabId, fallback)) {
-      skippedPersistedFallbacks.push([tabId, fallback])
-    }
-  }
-  const shrunkPersisted = shrunkModified.filter((entry) => entry.fromPersisted)
-  // Free space from shrunk persisted drafts before fitting unmigrated legacy drafts.
-  while (upgradeModified(shrunkPersisted, 'kept')) {
-    retrySkipped(skippedPersistedFallbacks)
-  }
-  upgradeModified(shrunkPersisted, 'unkept')
-  const skippedLegacy: [string, MobileNativeChatSavedDraft][] = []
+  fitLive(shrunkModified.filter((entry) => entry.fromPersisted))
+  fitFallbacks(persistedDeliveryFallbacks)
   for (const [tabId, draft] of untouchedLegacy) {
-    if (!tryKeep(tabId, draft)) {
-      skippedLegacy.push([tabId, draft])
+    tryKeep(tabId, draft, true)
+  }
+  fitLive(shrunkModified)
+  // Fit live edits (previously saved first) and new drafts before falling back to stale composer text.
+  fitLive(expandedModified)
+  fitLive(added)
+  fitFallbacks(liveDeliveryFallbacks, true, true)
+  fitFallbacks(modifiedPersistedFallbacks, true)
+  fitFallbacks(modifiedLegacyWithLiveSends, false)
+  fitFallbacks(modifiedLegacyFallbacks, false)
+  // What waits for a closed chat never takes the room of an open one; the last closed comes first.
+  const closed = [...all].filter(([, draft]) => draft.closedAt !== undefined)
+  closed.sort(([, a], [, b]) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
+  // What was to be sent stays before the text of any of them.
+  for (const [tabId, draft] of closed) {
+    const sends = deliveryOnlyFallback(draft)
+    if (sends) {
+      tryKeep(tabId, { ...sends, closedAt: draft.closedAt })
     }
   }
-  for (const [tabId, fallback] of modifiedLegacyFallbacks) {
-    if (!tryKeep(tabId, fallback)) {
-      skippedLegacy.push([tabId, fallback])
+  for (const [tabId, draft] of closed) {
+    const saved = persisted?.get(tabId)
+    const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
+    if (!tryKeep(tabId, draft) && before) {
+      const { closedAt, inFlight, queued } = draft
+      const keptWithSends = tryKeep(tabId, { ...before, closedAt, inFlight, queued })
+      // With nothing to send, that was all of it.
+      if (!keptWithSends && !kept.has(tabId) && deliveryOnlyFallback(draft)) {
+        tryKeep(tabId, { ...before, closedAt })
+      }
     }
-  }
-  while (upgradeModified(shrunkModified, 'kept')) {
-    retrySkipped(skippedPersistedFallbacks)
-    retrySkipped(skippedLegacy)
-  }
-  upgradeModified(shrunkModified, 'unkept')
-  upgradeModified(expandedModified, 'all')
-  for (const { tabId, draft } of added) {
-    tryKeep(tabId, draft)
   }
   for (const [tabId, draft] of drafts) {
     if (draft.text && kept.get(tabId)?.text !== draft.text) {
       omittedText.add(tabId)
     }
   }
-  return { encoded: fitted, kept }
+  return { encoded: fitted, kept, omittedText, unsavedTabs: unsavedDraftTabs(drafts, kept) }
 }

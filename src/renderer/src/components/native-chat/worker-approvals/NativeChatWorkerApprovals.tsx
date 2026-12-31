@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import { CircleHelp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SecuritySurface } from '@/components/ui/security-surface'
 import { cn } from '@/lib/class-names'
 import {
   Dialog,
@@ -19,9 +18,9 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { openOrchestrationCrewAgent } from '@/lib/agent-session/open/open-agent-message-sender'
 import { NativeChatApprovalCard } from '../prompts/NativeChatApprovalCard'
-import { APPROVAL_DOCK_FRAME } from '../prompts/native-chat-approval-card-frame'
+import { APPROVAL_DOCK_DARK_FRAME } from '../prompts/native-chat-approval-card-frame'
 import { NativeChatApprovalRecord } from '../prompts/NativeChatApprovalRecord'
-import { workerApprovalTimeLeft } from '../../../../../shared/orchestration/approvals/worker-approval-time-left'
+import { workerApprovalTimeLeft } from '#shared/orchestration/approvals/worker-approval-time-left'
 import {
   isWorkerApprovalDecision,
   workerApprovalCard,
@@ -31,14 +30,14 @@ import {
   useNativeChatWorkerApprovalReceipts,
   type NativeChatWorkerApproval
 } from './native-chat-worker-approval-feed'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatTimedRow } from '../conversation/slots/native-chat-timed-rows'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { WorkerApprovalAnswerDecision } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { WorkerApprovalAnswerDecision } from '#shared/orchestration/approvals/worker-approval-payload'
+import { errorMessage } from '#shared/errors/error-message'
 
 // The person's own Deny: the worker gets this, word for word where its agent takes a message.
 const OWNER_DENY_REASON = 'Denied by the owner.'
@@ -233,119 +232,116 @@ export function NativeChatWorkerApprovalStack({
     )
   }
   return (
-    <SecuritySurface>
-      <div
-        ref={root}
-        className={cn(
-          'scrollbar-sleek min-h-0 max-h-[max(44px,min(40cqh,calc(100cqh-180px)))] overflow-y-auto overscroll-contain',
-          APPROVAL_DOCK_FRAME
-        )}
-        data-native-chat-worker-approvals=""
-      >
-        <span key={announcement?.id} className="sr-only" role="status" aria-live="polite">
-          {announcement?.text}
-        </span>
-        {shown ? (
-          <div data-native-chat-worker-approval={shown.approval.approvalId}>
-            <div className="flex min-h-8 items-center gap-2 px-4 pt-1 text-xs text-(--needs-you-text)">
-              <CircleHelp className="size-4" />
-              <span>
-                {t(
-                  'components.native-chat.workerDock.waitingOnYouName',
-                  '{{name}} · Waiting on you',
-                  { name: shown.worker.label }
-                )}
-              </span>
-            </div>
-            {card(shown)}
-          </div>
-        ) : null}
-        {queued.length ? (
-          <>
-            <p className="flex h-6 items-center px-4 text-2xs text-muted-foreground">
-              {shown
-                ? t(
-                    'components.native-chat.workerDock.moreQuestions',
-                    '{{count}} more waiting on you',
-                    { count: queued.length }
-                  )
-                : t('components.native-chat.workerDock.questions', '{{count}} waiting on you', {
-                    count: queued.length
-                  })}
-            </p>
-            <div
-              role="region"
-              aria-label={t(
-                'components.native-chat.workerDock.queuedQuestions',
-                'Queued worker questions'
+    <div
+      ref={root}
+      className={cn(
+        'scrollbar-sleek min-h-0 max-h-[max(44px,min(40cqh,calc(100cqh-180px)))] overflow-y-auto overscroll-contain',
+        APPROVAL_DOCK_DARK_FRAME
+      )}
+      data-native-chat-worker-approvals=""
+    >
+      <span key={announcement?.id} className="sr-only" role="status" aria-live="polite">
+        {announcement?.text}
+      </span>
+      {shown ? (
+        <div data-native-chat-worker-approval={shown.approval.approvalId}>
+          <div className="flex min-h-8 items-center gap-2 px-4 pt-1 text-xs text-chat-warning">
+            <CircleHelp className="size-4" />
+            <span>
+              {t(
+                'components.native-chat.workerDock.waitingOnYouName',
+                '{{name}} · Waiting on you',
+                { name: shown.worker.label }
               )}
-              className="min-h-0"
-            >
-              {queued.map((entry) => (
-                <div
-                  key={entry.approval.approvalId}
-                  data-native-chat-worker-question-summary={entry.approval.approvalId}
-                  className="flex h-11 min-w-0 shrink-0 scroll-mt-11 items-center gap-2 px-4 text-xs"
-                >
-                  <CircleHelp
-                    aria-hidden="true"
-                    className="size-4 shrink-0 text-(--needs-you-text)"
-                  />
-                  <span className="min-w-0 flex-1 truncate">
-                    {entry.worker.label} · {entry.approval.summary.title}
-                  </span>
-                  <Button
-                    variant="ghost-inset"
-                    size="sm"
-                    className="h-11 min-w-11 shrink-0"
-                    aria-label={t(
-                      'components.native-chat.workerDock.showQuestion',
-                      'Show {{name}} question',
-                      { name: entry.worker.label }
-                    )}
-                    onClick={() => {
-                      setSelected(entry.approval.approvalId)
-                      setFolded((current) => {
-                        const next = new Set(current)
-                        next.delete(entry.approval.approvalId)
-                        return next
-                      })
-                    }}
-                  >
-                    {t('components.native-chat.workerDock.show', 'Show')}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </>
-        ) : null}
-        {compact && selectedEntry ? (
-          <Dialog
-            open
-            onOpenChange={(value) => {
-              if (!value) {
-                setSelected(null)
-              }
-            }}
+            </span>
+          </div>
+          {card(shown)}
+        </div>
+      ) : null}
+      {queued.length ? (
+        <>
+          <p className="flex h-6 items-center px-4 text-2xs text-muted-foreground">
+            {shown
+              ? t(
+                  'components.native-chat.workerDock.moreQuestions',
+                  '{{count}} more waiting on you',
+                  { count: queued.length }
+                )
+              : t('components.native-chat.workerDock.questions', '{{count}} waiting on you', {
+                  count: queued.length
+                })}
+          </p>
+          <div
+            role="region"
+            aria-label={t(
+              'components.native-chat.workerDock.queuedQuestions',
+              'Queued worker questions'
+            )}
+            className="min-h-0"
           >
-            <DialogContent surface="security" scrollable>
-              <DialogHeader className="sr-only">
-                <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
-                <DialogDescription>{selectedEntry.worker.label}</DialogDescription>
-              </DialogHeader>
-              {card(selectedEntry)}
-            </DialogContent>
-          </Dialog>
-        ) : null}
-        {approvals
-          .filter((entry) => entry.approval.state !== 'open')
-          .map((entry) => (
-            <div key={entry.approval.approvalId} className="px-4 py-1.5">
-              <NativeChatWorkerApprovalReceipt entry={entry} target={target} />
-            </div>
-          ))}
-      </div>
-    </SecuritySurface>
+            {queued.map((entry) => (
+              <div
+                key={entry.approval.approvalId}
+                data-native-chat-worker-question-summary={entry.approval.approvalId}
+                className="flex h-11 min-w-0 shrink-0 scroll-mt-11 items-center gap-2 px-4 text-xs"
+              >
+                <CircleHelp aria-hidden="true" className="size-4 shrink-0 text-chat-warning" />
+                <span className="min-w-0 flex-1 truncate">
+                  {entry.worker.label} · {entry.approval.summary.title}
+                </span>
+                <Button
+                  variant="ghost-inset"
+                  size="sm"
+                  className="h-11 min-w-11 shrink-0"
+                  aria-label={t(
+                    'components.native-chat.workerDock.showQuestion',
+                    'Show {{name}} question',
+                    { name: entry.worker.label }
+                  )}
+                  onClick={() => {
+                    setSelected(entry.approval.approvalId)
+                    setFolded((current) => {
+                      const next = new Set(current)
+                      next.delete(entry.approval.approvalId)
+                      return next
+                    })
+                  }}
+                >
+                  {t('components.native-chat.workerDock.show', 'Show')}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {compact && selectedEntry ? (
+        <Dialog
+          open
+          onOpenChange={(value) => {
+            if (!value) {
+              setSelected(null)
+            }
+          }}
+        >
+          <DialogContent surface="security" scrollable>
+            <DialogHeader className="sr-only">
+              <DialogTitle>{selectedEntry.approval.summary.title}</DialogTitle>
+              <DialogDescription>{selectedEntry.worker.label}</DialogDescription>
+            </DialogHeader>
+            {card(selectedEntry)}
+          </DialogContent>
+        </Dialog>
+      ) : null}
+      {approvals
+        .filter((entry) => entry.approval.state !== 'open')
+        .map((entry) => (
+          <NativeChatWorkerApprovalReceipt
+            key={entry.approval.approvalId}
+            entry={entry}
+            target={target}
+          />
+        ))}
+    </div>
   )
 }
 

@@ -4,7 +4,7 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 
 /** The card's accessible name: on a multi-step card, which step it is before the question. */
@@ -80,14 +80,14 @@ export function NativeChatQuestionCardHeader({
       data-native-chat-dock-pinned
       className={cn('@container shrink-0', HEADER_FOCUS_CLASSES)}
     >
-      <div className="flex min-h-6 items-center gap-2 pt-2.5 pr-3 pl-4 text-xs">
-        <span className="flex min-w-3.5 items-center gap-1.5 font-semibold text-(--needs-you-text)">
+      <div className="native-chat-question-card-label flex min-h-6 items-center gap-2 pt-4 pr-3.5 pl-5 text-xs">
+        <span className="flex min-w-4 items-center gap-1.5 font-medium text-muted-foreground">
           <AgentQuestionIcon
-            className="size-3.5 shrink-0 text-(--needs-you-text)"
-            strokeWidth={2.25}
+            className="size-4 shrink-0 text-(--needs-you-text)"
+            strokeWidth={1.75}
           />
           <span className="truncate @max-[15rem]:sr-only">
-            {t('components.native-chat.question.needsAnswer', 'Needs your answer')}
+            {t('bots.hover.asksQuestion', 'Waiting for your answer')}
           </span>
         </span>
         {total > 1 ? (
@@ -109,7 +109,7 @@ export function NativeChatQuestionCardHeader({
       </div>
       <div
         data-native-chat-dock-floor-lines={2}
-        className="native-chat-question-card-question min-h-[1lh] min-w-0 px-4 pt-1.5 pb-3 text-sm text-foreground"
+        className="native-chat-question-card-question min-h-[1lh] min-w-0 px-5 pt-3 pb-3 text-sm text-foreground"
       >
         <div data-native-chat-dock-content data-testid="native-chat-question-card-title">
           {question}

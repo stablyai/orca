@@ -75,6 +75,8 @@ function read(
   switch (operation.kind) {
     case 'find-rows':
       return readJournalFindRows(scope, operation)
+    case 'continuation-transcript':
+      throw new Error('continuation-transcript must be dispatched via stageContinuationTranscript')
     case 'find-texts':
       throw new Error('find-texts must be dispatched via readJournalSqlFindTexts')
     case 'mail-observation':
@@ -195,7 +197,10 @@ function read(
     case 'observer':
       return {
         kind: 'observer',
-        observation: readJournalSqlObserver(new JournalSqlStatusContext(scope), operation.input)
+        observation: readJournalSqlObserver(
+          new JournalSqlStatusContext(scope, 'status'),
+          operation.input
+        )
       }
     case 'status-indicators': {
       const state = new JournalSqlStatusContext(scope)
@@ -205,7 +210,7 @@ function read(
       }
     }
     case 'status-state': {
-      const state = new JournalSqlStatusContext(scope)
+      const state = new JournalSqlStatusContext(scope, 'status')
       return {
         kind: 'status-state',
         status: readJournalSqlStatusState(state, operation.currentFence)
@@ -275,6 +280,7 @@ function read(
     case 'item':
     case 'item-detail':
     case 'item-launch-account':
+    case 'handoff-carrier':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

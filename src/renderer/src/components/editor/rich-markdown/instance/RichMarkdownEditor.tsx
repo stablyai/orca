@@ -171,6 +171,7 @@ export default function RichMarkdownEditor({
     content,
     filePath,
     scrollCacheKey,
+    viewStateId,
     worktreeId,
     worktreeRoot,
     externalSshTargetId,
@@ -340,6 +341,7 @@ export default function RichMarkdownEditor({
 
   return (
     <RichMarkdownEditorSurface
+      scrollCacheKey={scrollCacheKey}
       commentOwner={commentOwner}
       editor={editor}
       editorFontZoomLevel={editorFontZoomLevel}

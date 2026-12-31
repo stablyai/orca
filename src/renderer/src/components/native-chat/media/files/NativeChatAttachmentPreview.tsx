@@ -1,5 +1,6 @@
 import { Suspense, useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { ImagePreviewEscapeContext } from '@/components/ui/image-preview-escape-context'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -290,16 +291,18 @@ function FilePreviewDialog({
         }}
         className="flex h-[88vh] max-h-[calc(100vh-2rem)] min-h-0 w-[calc(100vw-2rem)] max-w-6xl flex-col overflow-hidden sm:max-w-6xl"
       >
-        <NativeChatAttachmentPreviewHeader
-          filePath={path}
-          title={name}
-          save={{
-            onSave: save,
-            disabled: saving || (viewable && !loaded),
-            saving
-          }}
-          menu={menu}
-        />
+        <ImagePreviewEscapeContext value={saving ? null : onClose}>
+          <NativeChatAttachmentPreviewHeader
+            filePath={path}
+            title={name}
+            save={{
+              onSave: save,
+              disabled: saving || (viewable && !loaded),
+              saving
+            }}
+            menu={menu}
+          />
+        </ImagePreviewEscapeContext>
         {saveError ? (
           <div
             role="alert"
