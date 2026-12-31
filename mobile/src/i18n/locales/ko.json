@@ -309,6 +309,7 @@
       "keyRow": "키 행",
       "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
       "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "leaveAppNeedsNewerOrca": "이 설정을 변경하려면 더 최신 버전이 필요합니다.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -1947,13 +1948,15 @@
       "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
       "exists": "같은 이름의 항목이 이미 있습니다.",
       "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
-      "diskFull": "컴퓨터의 디스크가 가득 찼습니다."
+      "diskFull": "컴퓨터의 디스크가 가득 찼습니다.",
+      "needsUpdate": "이 기능을 사용하려면 컴퓨터에서 Orca를 업데이트하세요."
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결",
-      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다.",
+      "mayHaveGoneThrough": "연결이 끊어졌습니다. 이미 처리되었을 수 있으니 다시 시도하기 전에 확인하세요."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
@@ -3789,6 +3792,7 @@
     "sent": {
       "ready": "준비됨",
       "unconfirmed": "워크스페이스를 확인하지 못했습니다",
+      "unconfirmedStart": "시작되었는지 확인하지 못했습니다",
       "title": "새 워크스페이스",
       "creatingSeveral_one": "워크스페이스 {{count}}개 만드는 중…",
       "creatingSeveral_other": "워크스페이스 {{count}}개 만드는 중…",
@@ -6241,6 +6245,7 @@
       "orderBy": "정렬 순서",
       "title": "필터 및 표시",
       "done": "완료",
+      "reset": "재설정",
       "repositories": "저장소",
       "sort": "정렬",
       "project": "프로젝트",
@@ -6342,7 +6347,7 @@
     "filterPickers": {
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
-      "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
+      "statesFailed": "상태를 불러오지 못했습니다.",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
@@ -6353,15 +6358,9 @@
       "browseProjects": "프로젝트 찾아보기",
       "chooseProject": "GitHub 프로젝트를 선택하세요.",
       "currentIteration": "현재",
-      "emptyField": "비어 있음",
-      "issueSubtitle": "이슈 · {{repository}}{{number}}",
-      "itemSubtitle": "프로젝트 항목 · {{repository}}{{number}}",
       "items": "항목",
-      "moreFields_one": "필드 +{{count}}개",
-      "moreFields_other": "필드 +{{count}}개",
       "noField": "{{field}} 없음",
       "noItems": "프로젝트 항목이 없습니다.",
-      "pullRequestSubtitle": "PR · {{repository}}{{number}}",
       "linkedPullRequestsOverflow": "+{{count}}개 더",
       "loading": "프로젝트 로드 중…",
       "noMatches": "일치하는 프로젝트 항목이 없습니다."
@@ -6501,42 +6500,17 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "projectComments": {
-      "comments_one": "댓글 {{count}}개",
-      "comments_other": "댓글 {{count}}개",
-      "discussion": "토론",
-      "noComments": "댓글이 없습니다.",
-      "resolvedCommentBy": "{{author}}의 해결된 댓글",
-      "resolvedThreadBy": "{{author}}의 해결된 스레드",
-      "show": "표시"
-    },
     "projectDetailDrawer": {
       "addRepositoryFromDesktop": "{{repository}}이(가) Orca에 추가되지 않았습니다. 데스크톱 앱에서 이 저장소를 추가한 후 모바일의 작업 화면을 새로고침하세요.",
-      "closeItem": "항목 닫기",
-      "copyGitHubLink": "GitHub 링크 복사",
       "copyRepository": "저장소 복사",
-      "createWorkspace": "워크스페이스 생성",
       "draftIssue": "초안 이슈",
       "issue": "이슈",
-      "mergePullRequest": "PR 병합",
-      "mergeRepositoryRequirement": "병합하려면 이 저장소가 Orca에 추가되어 있어야 합니다.",
       "openInGitHub": "GitHub에서 열기",
-      "projectItem": "프로젝트 항목",
-      "projectSubtitle": "GitHub 프로젝트 · {{repository}}{{itemNumber}}",
       "pullRequest": "PR",
-      "reopenItem": "항목 다시 열기",
       "repositoryNotInOrca": "Orca에 없는 저장소",
-      "status": "상태",
-      "type": "유형",
-      "workspaceCreationRequirement": "워크스페이스는 GitHub 이슈와 PR에서만 생성할 수 있습니다.",
       "notInOrca": "Orca에 없음",
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
-    },
-    "projectMetadataEditors": {
-      "description": "설명",
-      "noDescription": "설명이 없습니다.",
-      "title": "제목"
     },
     "providerPickers": {
       "allRepositories": "모든 저장소",
@@ -6721,13 +6695,9 @@
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
       "addRepoBeforeCreateWorkspace": "워크스페이스를 만들기 전에 프로젝트 항목의 저장소를 Orca에 추가하세요.",
       "expectedProjectUrlOrOwnerNumber": "프로젝트 URL 또는 owner/number 형식이어야 합니다.",
-      "itemNotEditableOnMobile": "이 프로젝트 항목은 모바일에서 편집할 수 없습니다.",
       "loadProjectViewFailed": "프로젝트 보기를 불러오지 못했습니다",
-      "mergePullRequestFailed": "PR을 병합하지 못했습니다",
       "noSupportedViews": "이 프로젝트에는 지원되는 보기가 없습니다.",
       "selectProjectFailed": "프로젝트를 선택하지 못했습니다",
-      "updateGitHubItemFailed": "GitHub 항목을 업데이트하지 못했습니다",
-      "updateItemFailed": "항목을 업데이트하지 못했습니다",
       "updateStatusFailed": "상태를 업데이트하지 못했습니다"
     },
     "workspaceCreationErrors": {
@@ -10385,7 +10355,6 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
-      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",
