@@ -1,3 +1,4 @@
+import { journalTurnAnsweredMessages } from '#shared/agent-session/journal/journal-turn-answered-messages'
 import { findLinkForSession } from './external-conversation-links'
 import { SlackMirror } from './slack-mirror'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
@@ -103,7 +104,7 @@ export function createReportContinuationRig() {
           turnItemId: items.at(-1)?.itemId ?? 'turn',
           opener,
           stamps: [],
-          messages: opener ? [opener] : []
+          messages: opener ? journalTurnAnsweredMessages({ items, submissions }, opener, id) : []
         }
       }
     })
@@ -190,6 +191,7 @@ export function createReportContinuationRig() {
         },
         replyFill: () => liveFill,
         slackNotice: recovery.slackNotice,
+        flushSlackHolds: recovery.flushSlackHolds,
         slackMirror: () => mirror,
         actsForOf: () => 'owner',
         promptsAudience: () => true
@@ -213,6 +215,7 @@ export function createReportContinuationRig() {
     messageId: string,
     body: AgentJournalMessageItem,
     options?: {
+      origin?: AgentJournalSubmission['origin']
       continuesTurnItemId?: string
       answeredInTurn?: { turnItemId: string; via: 'start' | 'steer' }
       dispatchState?: AgentJournalSubmission['dispatchState']
@@ -226,6 +229,7 @@ export function createReportContinuationRig() {
       ...submissions,
       {
         ...submission,
+        origin: options?.origin ?? 'client',
         continuesTurnItemId: options?.continuesTurnItemId,
         ...(options?.rejection
           ? {

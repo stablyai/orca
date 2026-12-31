@@ -1,3 +1,4 @@
+import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
 import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
 import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
@@ -299,45 +300,23 @@ export class ChatTurns {
       const told = this.told.delete(paneKey)
       const adopted = this.prompts.adopted.delete(paneKey)
       const persistedAdopted = linked.link.adoptedTurn
-      const deferClear =
-        persistedAdopted &&
-        !heard &&
-        !mirrored &&
-        linked.link.source === 'slack' &&
-        news.outcome === 'failure'
-      if (persistedAdopted && !deferClear) {
+      if (persistedAdopted) {
         this.deps.keepAdoptedTurn(linked, undefined)
       }
       const end: ChatTurnEnd = {
         ended,
         slackNotice: this.deps.slackNotice,
-        localAudience: () => {
-          if (linked.link.source !== 'slack') {
-            return true
-          }
-          const current = this.deps.linkedFor(paneKey)?.link
+        sameThread: (mirror) => {
+          const now = this.deps.linkedFor(paneKey)?.link
           return (
-            current?.externalId === linked.link.externalId &&
-            current.sessionId === news.sessionId &&
-            current.source === linked.link.source &&
-            current.account === linked.link.account &&
-            !current.muted &&
-            !current.mirrorBlocked &&
-            current.bot?.botId === linked.link.bot?.botId
+            now?.sessionId === news.sessionId &&
+            now.source === 'slack' &&
+            now.externalId === linked.link.externalId &&
+            now.account === linked.link.account &&
+            now.bot?.botId === linked.link.bot?.botId &&
+            (!mirror || slackMirrorMayPost({ ...now, mirrorBlocked: undefined }))
           )
         },
-        clearAdoption: deferClear
-          ? () => {
-              const current = this.deps.linkedFor(paneKey)
-              if (
-                current?.link.adoptedTurn?.itemId === persistedAdopted.itemId &&
-                current.link.sessionId === news.sessionId &&
-                current.link.externalId === linked.link.externalId
-              ) {
-                this.deps.keepAdoptedTurn(current, undefined)
-              }
-            }
-          : undefined,
         news,
         agent: liveLinkAgent(this.deps.agentOf, linked.link),
         emit: this.deps.emit,

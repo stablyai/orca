@@ -1,5 +1,7 @@
-import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
-import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  AgentJournalRenderItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { connectorReplyWords } from '#shared/agent-session/journal/journal-connector-reply-turn'
 import type { ConnectorWorkLink } from '#shared/connector-work-link-contract'
 import { connectorPostAttempts } from './connector-post-attempts'
@@ -9,7 +11,7 @@ import type { LinkedConversation } from './external-conversation-links'
 import { conversationHeardTurn } from './external-conversation-restart-cuts'
 import {
   endAdoptedTurn,
-  endMirroredTurn,
+  endSlackSwitch,
   endRepliedTurn,
   legacyTurnWords,
   readTurnWithoutShown,
@@ -116,17 +118,11 @@ export function resolveOriginTurnEnd(input: {
 // Runs posted into an existing thread have a separate result sender.
 function answersSlackEvent(
   store: ChatTurnsDeps['store'],
-  linked: LinkedConversation,
-  turn: EndedChatTurn
+  link: LinkedConversation['link'],
+  run: AgentJournalMessageItem['automationRun']
 ) {
-  const { link } = linked
-  if (link.source !== 'slack' || link.bot?.kind !== 'bot' || turn.turnAnsweredOthers) {
-    return false
-  }
-  const body = (turn.continuedMessages?.at(-1) ?? turn.opener)?.body
-  const run =
-    body?.kind === 'message' && body.origin === 'automation-run' ? body.automationRun : undefined
   if (
+    link.bot?.kind !== 'bot' ||
     run?.trigger !== 'event' ||
     run.event?.source !== 'slack' ||
     run.automation.bot?.botId !== link.bot.botId
@@ -189,21 +185,8 @@ export async function settleReadTurnEnd(input: {
   } else if (linked.link.source === 'telegram' && turn.stamps && turn.opener !== undefined) {
     end.ended.answers = stampedRequests(turn.stamps, linked.link)
   }
-  const eventRun =
-    ((origin === 'delivery' && end.news.outcome === 'failure') || !!turn.continuedMessages) &&
-    answersSlackEvent(deps.store, linked, turn)
-  const originEnd = resolveOriginTurnEnd({
-    turn,
-    linked,
-    origin: eventRun ? 'delivery' : origin,
-    paneKey,
-    ended: end.ended
-  })
-  const reportLink =
-    originEnd.reported || eventRun
-      ? () =>
-          eventRun && end.localAudience?.() === false ? undefined : deps.linkedFor(paneKey)?.link
-      : undefined
+  const originEnd = resolveOriginTurnEnd({ turn, linked, origin, paneKey, ended: end.ended })
+  const reportLink = originEnd.reported ? () => deps.linkedFor(paneKey)?.link : undefined
   const replied = await endRepliedTurn(
     end,
     turn,
@@ -215,47 +198,42 @@ export async function settleReadTurnEnd(input: {
   if (replied === 'told') {
     return
   }
-  const words =
-    eventRun && turn.continuedMessages
-      ? connectorReplyWords(turn.turnBotProse ?? '', { bot: true })
-      : originEnd.words(replied)
-  if (!heard && originEnd.endFields.origin === 'local') {
-    const link = turn.continuedMessages ? deps.linkedFor(paneKey)?.link : undefined
-    if (
-      turn.continuedMessages &&
-      !turn.turnAnsweredOthers &&
-      link?.source === 'slack' &&
-      link.externalId === linked.link.externalId &&
-      slackMirrorMayPost(link)
-    ) {
-      const posts = turn.continuedMessages
-        .map((item) => item.itemId)
-        .filter((id) => link.mirrorPosts?.[id])
-      const prior = posts.length && deps.mirrorTurn?.(end.news.sessionId, posts)
-      if (prior) {
-        return endMirroredTurn(end, prior, link, shownAsyncIds, turn)
+  const { link } = linked
+  if (link.source === 'slack' && !turn.turnAnsweredOthers && !originEnd.reported && end.current()) {
+    const prior = heard ? undefined : turn.continuedMessages
+    const limited =
+      origin === 'delivery' &&
+      end.news.outcome === 'failure' &&
+      turn.failure?.kind === 'usageLimitReached'
+    const body = (prior?.[0] ?? turn.opener)?.body
+    if (body?.kind === 'message' && body.origin === 'automation-run') {
+      if (
+        (limited || prior?.length === 1) &&
+        answersSlackEvent(deps.store, link, body.automationRun)
+      ) {
+        return endSlackSwitch(end, turn)
+      }
+    } else if (prior) {
+      const posts = prior.map((item) => item.itemId).filter((id) => link.mirrorPosts?.[id])
+      const mirror = posts.length && deps.mirrorTurn?.(end.news.sessionId, posts)
+      if (mirror) {
+        return endSlackSwitch(end, turn, mirror)
       }
     }
-    if (
-      persistedAdopted &&
-      (turn.opener?.itemId === persistedAdopted.itemId ||
-        turn.continuedMessages?.some((item) => item.itemId === persistedAdopted.itemId))
-    ) {
+  }
+  const words = originEnd.words(replied)
+  if (!heard && originEnd.endFields.origin === 'local') {
+    if (persistedAdopted && turn.opener?.itemId === persistedAdopted.itemId) {
       end.ended.turnId = persistedAdopted.at
       const adopted = endAdoptedTurn(end, deps.promptsAudience, turn)
       end.leave.settle()
       return adopted
     }
-    end.clearAdoption?.()
     return end.leave.settle()
   }
   const [workLinks] = await Promise.all([links(), end.workersChecked()])
   // Check both captured destination and live link synchronously right before emitting.
-  if (
-    !end.current() ||
-    (eventRun && end.localAudience?.() === false) ||
-    !originEnd.matches(deps.linkedFor(paneKey) ?? undefined)
-  ) {
+  if (!end.current() || !originEnd.matches(deps.linkedFor(paneKey) ?? undefined)) {
     return end.current() ? end.leave.settle() : undefined
   }
   // Owner words steered in and posted to the thread go before the answer.
