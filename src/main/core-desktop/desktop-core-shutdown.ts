@@ -8,7 +8,7 @@ import { cleanUpGrokHooksOnWindows } from '../startup/quit/grok-hook-cleanup'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
-import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
+import { runRegisteredSshShutdown } from '../ssh/application/ssh-application-context'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
@@ -191,7 +191,7 @@ export function beginDesktopCoreShutdown(
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {
     // Mark SSH leases detached synchronously immediately before final flush; no await may separate mutation from save.
-    const sshShutdown = beginSshShutdown()
+    const sshShutdown = runRegisteredSshShutdown()
     killAllPty()
     const watcherShutdown = shutdownWatchersOnce()
     const storeFlush = (async () => {

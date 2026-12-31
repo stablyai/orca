@@ -2,6 +2,7 @@ import {
   connectRegisteredSshTarget,
   getSshTargetRegistryStore
 } from '../ssh/targets/ssh-target-registry'
+import { ensureSshStarted } from '../ssh/application/ssh-application-context'
 import {
   disconnectRegisteredSshTarget,
   removeRegisteredSshTarget
@@ -33,6 +34,7 @@ export async function connectRuntimeOwnedSshTarget(args: {
   runtimeId: string
   connection: Extract<EphemeralVmRecipeConnection, { type: 'ssh' }>
 }): Promise<RuntimeOwnedSshConnectionResult> {
+  await ensureSshStarted()
   const store = getSshTargetRegistryStore()
   if (!store) {
     throw new Error('SSH handlers are not registered.')
