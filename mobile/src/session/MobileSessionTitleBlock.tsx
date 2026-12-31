@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react'
-import { Pressable, Text, View, type HostInstance } from 'react-native'
+import { Pressable, Text, View, useWindowDimensions, type HostInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import type { MobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -10,7 +10,6 @@ import type { ConnectionVerdict } from '../transport/connection/connection-healt
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { pressedStyle, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { useSystemTextScale } from '../theme/use-system-text-scale'
 import { MobileForkMarkedName } from './fork/MobileForkMarkedName'
 import { MobileSessionTabMark } from './tabs/MobileSessionTabMark'
 import {
@@ -66,16 +65,17 @@ export function MobileSessionTitleBlock({
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const { width, fontScale } = useWindowDimensions()
+  const line = [width, fontScale, subtitle].join()
+  const [reasonFirstLine, setReasonFirstLine] = useState('')
   // The line ends in "· Retry", which stays when larger text cuts the reason, unless that leaves too little of it.
-  const [reasonFirst, setReasonFirst] = useState(false)
-  const retryAt = showConnectionRetry && !reasonFirst ? subtitle.lastIndexOf(' · ') : -1
+  const retryAt = showConnectionRetry && reasonFirstLine !== line ? subtitle.lastIndexOf(' · ') : -1
   const reason = useRef<HostInstance>(null)
-  const shortestReason = 3 * type.navSubtitle.fontSize * useSystemTextScale()
   useLayoutEffect(() => {
     const room = retryAt < 0 ? 0 : (reason.current?.getBoundingClientRect().width ?? 0)
     // Zero on a covered page; one in view keeps its minWidth.
-    if (room > 0 && room < shortestReason) {
-      setReasonFirst(true)
+    if (room > 0 && room < 3 * type.navSubtitle.fontSize * fontScale) {
+      setReasonFirstLine(line)
     }
   })
   const subtitleRow = (
