@@ -1,3 +1,4 @@
+import { redactCommandLine } from '#shared/observability/command-line-redaction'
 import { redactString } from '#shared/observability/redactor'
 import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
@@ -80,6 +81,10 @@ export type StopContext = {
 export function redactFailure(text: string): string {
   return redactString(replaceWrappedDispatchCapabilities(text).value)
 }
+
+/** A background task's command: a second pass must not read the command as a value. */
+const redactBackgroundCommand = (command: string): string =>
+  redactCommandLine(replaceWrappedDispatchCapabilities(command).value)
 
 /** Times are UTC: the coordinator may read them on another machine's clock. */
 function describeUsageLimitNextStep(
@@ -236,7 +241,7 @@ function endedAt(since: number | undefined): string {
 /** One line naming what it waits on; the agent chose the command text, so it is data, not instructions. */
 function describeBackgroundWait(stop: WorkerTurnStop, { task, dispatchId }: StopContext): string {
   const commands = stop.backgroundWait?.commands ?? []
-  const named = commands[0] ? ` \`${redactFailure(commands[0])}\`` : ''
+  const named = commands[0] ? ` \`${redactBackgroundCommand(commands[0])}\`` : ''
   const more = commands.length > 1 ? ` (and ${commands.length - 1} more)` : ''
   return [
     `Worker ${stop.from} is waiting on its background task${named}${more} on task ${task}; check it or stop it.`,

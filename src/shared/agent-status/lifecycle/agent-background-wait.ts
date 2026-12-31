@@ -6,7 +6,7 @@ import {
   AGENT_STATUS_TOOL_INPUT_MAX_LENGTH,
   normalizeOptionalField
 } from '../contracts/agent-status-field-normalization'
-import { redactString } from '../../observability/redactor'
+import { redactCommandLine } from '../../observability/command-line-redaction'
 import { agentMainAgentVerdict } from './agent-main-agent-verdict'
 
 /** The lead agent ended its turn while background tasks it started still run: when, and what they run. */
@@ -55,7 +55,7 @@ export function childWorkBackgroundCommands(
     child.membership === 'live' && isLiveChildWork(child) && !isAgentChildWork(child)
       ? [
           normalizeOptionalField(
-            redactString(child.operation?.input ?? child.description ?? child.name ?? ''),
+            redactCommandLine(child.operation?.input ?? child.description ?? child.name ?? ''),
             AGENT_STATUS_TOOL_INPUT_MAX_LENGTH
           ) ?? 'background task'
         ]

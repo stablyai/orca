@@ -38,6 +38,38 @@ describe('background command redaction', () => {
         expect(shown).not.toContain(FINE_GRAINED_TOKEN.slice(11))
       }
       expect(read('npm run dev')).toBe('npm run dev')
+      expect(read('API_KEY=sekret123 PORT=3001 npm run dev')).toBe(
+        'API_KEY=[redacted:env-value] PORT=[redacted:env-value] npm run dev'
+      )
+      expect(read('PORT=3001 npm run dev --host=0.0.0.0 > dev.log 2>&1 &')).toBe(
+        'PORT=[redacted:env-value] npm run dev --host=0.0.0.0 > dev.log 2>&1 &'
+      )
+      // The wait mail redacts the stored command again and must still name it.
+      const stored = 'PORT=[redacted:env-value] deploy --token=[redacted:labeled-kv]'
+      expect(read('PORT=3001 deploy --token=sekret123')).toBe(stored)
+      expect(read(stored)).toBe(stored)
+      // A value a shell reads past the first space, a token that crosses it, or a command that is
+      // not plain words and could carry another value, stays whole.
+      for (const whole of [
+        'KEY=${KEY:-correct horse} deploy',
+        'KEY="$(cat "key file")" deploy',
+        'KEY=`cat key` deploy',
+        'KEY=correct\\ horse deploy',
+        "KEY=$'it\\'s horse' deploy",
+        'KEY=correct;horse deploy',
+        'KEY= horse',
+        'KEY="a\\" horse" deploy',
+        "KEY='correct horse deploy",
+        'KEY=1 key=horse deploy',
+        'KEY=1 deploy && KEY2=horse run',
+        'KEY=1 env "KEY2"=horse run',
+        'KEY=1 read pw <<< horse',
+        'KEY=1 echo ${KEY2:=horse}',
+        'KEY=1 deploy -p=horse',
+        'AUTH=Bearer sekret123 deploy'
+      ]) {
+        expect(read(whole)).toBe(`${whole.slice(0, whole.indexOf('='))}=[redacted:env-value]`)
+      }
     }
   })
 })

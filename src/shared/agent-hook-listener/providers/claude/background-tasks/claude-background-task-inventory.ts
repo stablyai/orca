@@ -1,7 +1,7 @@
 import { classifyClaudeBackgroundTaskKind } from './claude-background-task-kind'
 import { isAgentChildWorkKind } from '../../../../agent-status/child-work/agent-status-child-work-liveness'
 import { runsOrcaOrchestrationWait } from '../../../../cli/orca-cli-invocations'
-import { redactString } from '../../../../observability/redactor'
+import { redactCommandLine } from '../../../../observability/command-line-redaction'
 
 const CLAUDE_TERMINAL_BACKGROUND_TASK_STATUSES = new Set([
   'idle',
@@ -127,7 +127,7 @@ export function readClaudeBackgroundAgentTasks(hookPayload: Record<string, unkno
         // Why: these reach worker status, the CLI and the orchestration DB, so credentials never leave here.
         ...(runsOrcaOrchestrationWait(obj.command)
           ? {}
-          : { command: command ? redactString(command.trim()) : 'background task' })
+          : { command: command ? redactCommandLine(command.trim()) : 'background task' })
       })
     }
     if (!isAgentTask) {
