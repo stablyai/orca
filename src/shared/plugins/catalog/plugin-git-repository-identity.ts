@@ -50,13 +50,15 @@ function normalizedHostedPort(parts: ParsedPluginGitUrl): string {
   return parts.protocol === 'ssh' && parts.port === '22' ? '' : parts.port
 }
 
-function isGithubSsh443(parts: ParsedPluginGitUrl): boolean {
-  return (
-    parts.protocol === 'ssh' &&
+/** GitHub serves SSH on ssh.github.com:443 too; returns the github.com spelling, any other URL unchanged. */
+export function githubUrlFromSshOver443(url: string): string {
+  const parts = parsePluginGitUrl(url)
+  return parts?.protocol === 'ssh' &&
     parts.username === 'git' &&
     parts.host === 'ssh.github.com' &&
     parts.port === '443'
-  )
+    ? `ssh://git@github.com${parts.rawPath}`
+    : url
 }
 
 /** Same repository regardless of URL spelling on known hosted forges; self-hosted servers preserve authority and path form. */
@@ -77,15 +79,6 @@ export function isSameGitRepository(left: string, right: string): boolean {
       aParts.port === bParts.port &&
       aParts.rawPath.replace(/\/+$/, '') === bParts.rawPath.replace(/\/+$/, '')
     )
-  }
-  if (isCanonicalHostedGitAuth(aParts) && isCanonicalHostedGitAuth(bParts)) {
-    const aHost = isGithubSsh443(aParts) ? 'github.com' : a.host
-    const bHost = isGithubSsh443(bParts) ? 'github.com' : b.host
-    if (aHost === 'github.com' && bHost === 'github.com') {
-      const aPort = isGithubSsh443(aParts) ? '' : normalizedHostedPort(aParts)
-      const bPort = isGithubSsh443(bParts) ? '' : normalizedHostedPort(bParts)
-      return aPort === bPort && a.path.toLowerCase() === b.path.toLowerCase()
-    }
   }
   if (a.host !== b.host) {
     return false

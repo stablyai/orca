@@ -10,6 +10,7 @@ import {
 import { COMMUNITY_MARKETPLACE_GIT_SOURCE } from '#shared/plugins/catalog/plugin-install-link'
 import { PluginMarketplaceService } from './plugin-marketplace-service'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
+import { PluginMarketplaceTeamPolicy } from './plugin-marketplace-team-policy'
 
 it('protects managed catalogs from both governing teams and blocks excluded sources', async () => {
   const pluginsDataDir = await mkdtemp(join(tmpdir(), 'orca-plugin-policy-'))
@@ -83,6 +84,14 @@ it('protects managed catalogs from both governing teams and blocks excluded sour
       community.url,
       member.url
     ])
+
+    await store.addSource({ ...internal, url: 'git@github.com:acme/catalog.git' })
+    expect(
+      await new PluginMarketplaceTeamPolicy().findRepeated(store, {
+        ...internal,
+        url: 'ssh://git@ssh.github.com:443/acme/catalog.git'
+      })
+    ).toBeUndefined()
   } finally {
     await rm(pluginsDataDir, { recursive: true, force: true })
   }
