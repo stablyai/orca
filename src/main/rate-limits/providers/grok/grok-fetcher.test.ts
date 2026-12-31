@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { applyStalePolicy } from '../../service/service-result-policy'
 import type * as GrokCliUsageModule from './grok-cli-usage'
 import type * as GrokAuthModule from './grok-auth'
 import { fetchGrokRateLimits } from './grok-fetcher'
@@ -158,4 +159,96 @@ it('returns unavailable when the reread finds Grok auth missing', async () => {
     error: 'Not signed in to Grok — run grok login'
   })
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+const cursor = grokSession(null, 'cursor', freshSessionAtMs)
+const mixed = {
+  status: 'ok' as const,
+  session: grokSession(null, 'B', expiredSessionAtMs),
+  freshCursorSession: cursor
+}
+
+function grokCli(stderr: string, stdout = '', code = 1): GrokCliUsageModule.GrokCliCommandOptions {
+  return {
+    resolveCommand: async () => 'grok',
+    resolveEnvironment: async () => ({}),
+    resolveCwd: () => process.cwd(),
+    runCommand: async ({ args }) => ({
+      signal: null,
+      timedOut: false,
+      ...(args?.[0] === '--help'
+        ? { code: 0, stdout: 'Commands:\n  usage\n  models\n', stderr: '' }
+        : { code, stdout, stderr })
+    })
+  }
+}
+
+const refusal = "Error: `grok usage` can't show your plan's usage here yet."
+
+it('recovers a mixed Grok plan refusal using only the rotated xAI login (#83090)', async () => {
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce({
+    status: 'ok',
+    session: { ...grokSession(null, 'B', freshSessionAtMs), accessToken: 'rotated' }
+  })
+  fetchMock.mockImplementationOnce(async (_url, { headers }) =>
+    headers.Authorization === 'Bearer rotated'
+      ? Response.json({ creditUsagePercent: 22 })
+      : new Response(null, { status: 401 })
+  )
+  const reading = await fetchGrokRateLimits({ authReadResult: mixed, ...grokCli(refusal) })
+  expect(reading).toMatchObject({
+    status: 'ok',
+    weekly: { usedPercent: 22 },
+    usageMetadata: { loginIdentity: 'B' }
+  })
+})
+
+it('keeps only unreset usage of the confirmed login after a mixed Grok plan refusal', async () => {
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce(mixed)
+  const failure = await fetchGrokRateLimits({
+    authReadResult: mixed,
+    ...grokCli('', 'can’t show your \x1b[31mplan’s\x1b[0m usage here yet')
+  })
+  const previous = {
+    ...failure,
+    status: 'ok' as const,
+    weekly: {
+      usedPercent: 64,
+      windowMinutes: 10080,
+      resetsAt: Date.now() + 60_000,
+      resetDescription: null
+    },
+    usageMetadata: { loginIdentity: 'B' }
+  }
+  expect(
+    applyStalePolicy(failure, { ...previous, usageMetadata: { loginIdentity: 'A' } }).weekly
+  ).toBeNull()
+  expect(applyStalePolicy(failure, { ...previous, usageMetadata: {} }).weekly).toBeNull()
+  expect(applyStalePolicy(failure, previous).weekly?.usedPercent).toBe(64)
+  expect(
+    applyStalePolicy(failure, { ...previous, weekly: { ...previous.weekly, resetsAt: 1 } }).weekly
+  ).toBeNull()
+  expect(failure.usageMetadata?.failureKind).toBe('delegated-refresh-required')
+
+  rereadMocks.readGrokAuthSessionAsync.mockResolvedValueOnce({
+    status: 'ok',
+    session: grokSession(null, null, freshSessionAtMs)
+  })
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 503 }))
+  const anonymous = await fetchGrokRateLimits({ authReadResult: mixed, ...grokCli(refusal) })
+  expect(applyStalePolicy(anonymous, previous).weekly).toBeNull()
+})
+
+it('treats a Cursor-only Grok plan refusal as unavailable for that login', async () => {
+  const authReadResult = { status: 'ok' as const, session: cursor, cursorIssued: true as const }
+  const refused = await fetchGrokRateLimits({ authReadResult, ...grokCli(refusal) })
+  expect(refused).toMatchObject({
+    status: 'unavailable',
+    usageMetadata: { unsupportedUsage: true }
+  })
+  const next = await fetchGrokRateLimits({
+    authReadResult,
+    ...grokCli('', '{"status":"ok","usedPercent":32}', 0)
+  })
+  expect(next.weekly?.usedPercent).toBe(32)
 })

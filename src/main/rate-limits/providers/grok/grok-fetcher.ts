@@ -239,7 +239,8 @@ export async function fetchGrokRateLimits(
     return result('error', readResult.error)
   }
   let session = readResult.session
-  let loginSession = session
+  let loginIdentity = grokLoginIdentity(session)
+  let planRefused = false
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -249,6 +250,7 @@ export async function fetchGrokRateLimits(
     if (cliUsage.kind === 'error') {
       return result('error', cliUsage.message, { source: 'cli' })
     }
+    planRefused = cliUsage.reason === 'plan'
     if (readResult.cursorIssued) {
       return result('unavailable', 'Grok usage is not available yet for Grok Build 2.0 sign-ins', {
         unsupportedUsage: true
@@ -271,10 +273,13 @@ export async function fetchGrokRateLimits(
         return result('unavailable', 'Not signed in to Grok — run grok login')
       }
       if (refreshed.status === 'ok') {
-        loginSession = refreshed.session
+        loginIdentity =
+          planRefused && refreshed.cursorIssued ? undefined : grokLoginIdentity(refreshed.session)
         if (!refreshed.cursorIssued) {
           session = refreshed.session
         }
+      } else if (planRefused) {
+        loginIdentity = undefined
       }
     }
   }
@@ -286,13 +291,25 @@ export async function fetchGrokRateLimits(
       {
         failureKind: 'delegated-refresh-required',
         source: 'oauth',
-        loginIdentity: grokLoginIdentity(loginSession)
+        loginIdentity,
+        ...(planRefused && { grokPlanRefused: true })
       }
     )
   }
 
+  const billing = await fetchGrokBilling(session, options.signal)
+  if (planRefused && billing.status === 'error') {
+    billing.usageMetadata = { ...billing.usageMetadata, grokPlanRefused: true, loginIdentity }
+  }
+  return billing
+}
+
+async function fetchGrokBilling(
+  session: GrokAuthSession,
+  signal?: AbortSignal
+): Promise<ProviderRateLimits> {
   try {
-    const outcome = await fetchBillingData(BILLING_CREDITS_URL, session, options.signal)
+    const outcome = await fetchBillingData(BILLING_CREDITS_URL, session, signal)
     if (outcome.kind === 'result') {
       return outcome.result
     }
@@ -315,7 +332,7 @@ export async function fetchGrokRateLimits(
       return billingUsageResult({ monthly: creditsMonthly }, creditsTier, session)
     }
     // A percent-free credits view may still have monthly quota in the default view.
-    const fallback = await fetchMonthlyUsageFallback(session, options.signal)
+    const fallback = await fetchMonthlyUsageFallback(session, signal)
     if (fallback.kind === 'result') {
       return fallback.result
     }
