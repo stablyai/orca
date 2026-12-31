@@ -189,8 +189,8 @@ export function useMobileTasksRuntimeHydration(
       setTrustedOrcaHooks(hydration.ui?.trustedOrcaHooks ?? {})
       taskResumeRef.current = hydration.ui?.taskResumeState ?? {}
       applyView(hydration)
-      // The connect whose answer was lost did go through.
-      if (hydration.linearConnected) {
+      // The connect whose answer was lost did go through; a login still refused or unreadable proves nothing.
+      if (hydration.linearConnected && !hydration.linearNeedsReconnect) {
         closeLinearSetup()
       }
       setTaskStateHydrated(true)
