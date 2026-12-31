@@ -1,5 +1,10 @@
 import { expect, it } from 'vitest'
-import { csvInspectionRows, keepCsvRows, undoneCsvRowChange } from './csv-inspection'
+import {
+  csvInspectionRows,
+  keepCsvRows,
+  keepCsvSortOrder,
+  undoneCsvRowChange
+} from './csv-inspection'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -61,4 +66,19 @@ it('keeps edited and added rows under a filter through undo while other rows com
   const undoneAdd = keepCsvRows(undoneDelete, 6, undoneCsvRowChange(added))
   expect(shown(undoneDelete, withAdded)).toEqual([1, 2, 4, 5])
   expect(shown(undoneAdd, file)).toEqual([1, 2, 4])
+})
+
+it('keeps an edited row in its place under a sort while other rows come and go', () => {
+  const rows = [['priority'], ['1'], ['1'], ['2'], ['3']]
+  const edited = keepCsvSortOrder({ column: 0, direction: 'ascending' }, rows, {
+    kind: 'edit',
+    rows: [1]
+  })
+  const file = rows.with(1, ['5'])
+  expect(csvInspectionRows(file, '', edited)).toEqual([1, 2, 3, 4])
+
+  const deleted = keepCsvSortOrder(edited, file, { kind: 'delete', rows: [2] })
+  expect(csvInspectionRows(file.toSpliced(2, 1), '', deleted)).toEqual([1, 2, 3])
+  const added = keepCsvSortOrder(edited, file, { kind: 'insert', rows: [1] })
+  expect(csvInspectionRows(file.toSpliced(1, 0, ['4']), '', added)).toEqual([2, 3, 4, 5, 1])
 })

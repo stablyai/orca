@@ -16,6 +16,7 @@ import {
   csvRowChange,
   csvSourceRow,
   keepCsvRows,
+  keepCsvSortOrder,
   type CsvInspectionSort,
   type CsvKeptRows,
   type CsvRowChange
@@ -142,9 +143,13 @@ export default function CsvViewer({
     [document, filter, keptRows, effectiveSort, languageRevision, intlLocale]
   )
   const keepChangedRows = (change: CsvRowChange | undefined): void => {
-    if (filter && document && change) {
+    if (!document || !change) {
+      return
+    }
+    if (filter) {
       setKeptRows((kept) => keepCsvRows(kept, document.rows.length, change))
     }
+    setSort((current) => current && keepCsvSortOrder(current, document.rows, change))
   }
   const editor = useCsvTableEditor({
     document,
