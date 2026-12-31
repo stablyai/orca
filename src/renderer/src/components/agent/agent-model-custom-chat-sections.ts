@@ -12,6 +12,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AgentPickerModel } from '#shared/agent-launch/picker/agent-launch-picker'
 import { splitAgentPickerGroupModels } from '#shared/agent-launch/picker/agent-launch-picker-groups'
 import { AGENT_PICKER_SEARCH_LIMIT } from '#shared/agent-launch/picker/agent-launch-picker-search'
+import { customChatFoldedWordsMatch } from './custom-chat-picker'
 
 /** Custom ACP chat choices have no launch-profile entries, so they are split from other choices. */
 export function splitCustomChatChoices(choices: readonly AgentPickerChoice[]): {
@@ -58,7 +59,6 @@ export function customChatSections({
   t: Translate
 }): Section[] {
   const query = search.trim().toLowerCase()
-  const words = query ? query.split(/\s+/) : []
   const sections: Section[] = []
   let listed = 0
   for (const choice of customChoices) {
@@ -94,13 +94,13 @@ export function customChatSections({
     const offersDefault =
       agentMatch && (defaultPicked || !chat.models.some((model) => model.isDefault))
     const modelText = (model: AgentPickerModel): string =>
-      `${model.label} ${model.id} ${choice.label} ${chat.agent} ${model.description ?? ''}`.toLowerCase()
+      `${model.label} ${model.id} ${choice.label} ${chat.agent} ${model.description ?? ''}`
     const open = expanded.has(choice.id)
     const { top, more } = query
       ? {
           top: (agentMatch
             ? chat.models
-            : chat.models.filter((model) => words.every((word) => modelText(model).includes(word)))
+            : chat.models.filter((model) => customChatFoldedWordsMatch(modelText(model), search))
           ).slice(0, Math.max(0, AGENT_PICKER_SEARCH_LIMIT - listed - (offersDefault ? 1 : 0))),
           more: []
         }

@@ -3496,6 +3496,11 @@
     },
     "bottomBar": {
       "new": "Neu"
+    },
+    "beside": {
+      "opensFullScreen": "Das öffnet sich im Vollbild",
+      "nothingOpen": "Nichts geöffnet",
+      "pickFromList": "Wähle etwas aus der Liste, um es hier zu öffnen."
     }
   },
   "hooks": {
