@@ -1,5 +1,11 @@
 import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { trackArithmetic } from './terminal-quick-command-arithmetic'
+import {
+  ENDS_WITH_ESCAPE_RE,
+  findHereDocumentEnd,
+  type HereDocument,
+  readHereDocumentStart
+} from './terminal-quick-command-here-document'
 
 // Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
 const QUOTED_TEXT_OR_COMMENT_LINE_RE =
@@ -14,7 +20,6 @@ const WINDOWS_BLOCK_COMMENT_START_RE = /<#(?<=(?:^|(?<!`)(?:``)*[ \t;|&({)},="']
 const WINDOWS_QUOTED_ARGUMENT_START_RE = /["'](?<=(?:^|(?<!`)(?:``)*[ \t;&|(){},])["'])/y
 // PowerShell passes everything after a separate `--%` on as text.
 const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
-const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const ENDS_WITH_WINDOWS_CONTINUATION_RE = /(?<!`)(?:``)*[ \t]`$/
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
@@ -52,11 +57,6 @@ const BEFORE_ARRAY_RE =
   /(?:^|[;&|(){])\s*(?:(?:then|do|else)\s+)?(?:(?:declare|typeset|local|readonly)\s(?:[^;&|()]*\s)?)?[A-Za-z_]\w*\+?=(?=\()/g
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
-
-// `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
-const HERE_DOCUMENT_START_RE =
-  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
-const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
@@ -200,34 +200,6 @@ function readOpenParenthesis(
     return 'array'
   }
   return inside === '(' && line[index - 1] === '(' ? '((' : '('
-}
-
-type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
-
-function readHereDocumentStart(line: string, index: number): HereDocument[] {
-  HERE_DOCUMENT_START_RE.lastIndex = index
-  const start = HERE_DOCUMENT_START_RE.exec(line)
-  if (!start) {
-    return []
-  }
-  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
-  return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
-}
-
-/** The line below `after` that ends the here-document; undefined when none does. */
-function findHereDocumentEnd(
-  lines: string[],
-  after: number,
-  { endWord, isQuoted, stripsTabs }: HereDocument
-): number | undefined {
-  const end = lines.findIndex(
-    (text, at) =>
-      at > after &&
-      (stripsTabs ? text.replace(/^\t+/, '') : text) === endWord &&
-      // Unquoted text goes on after a `\` at the end of a line.
-      (isQuoted || at === after + 1 || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
-  )
-  return end === -1 ? undefined : end
 }
 
 /**

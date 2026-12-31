@@ -14,8 +14,8 @@ export type PullDownMenuPlacement = {
   left: number
   width: number
   maxHeight: number
-  /** It stands over its button, which has to go while it does. */
-  covers: boolean
+  /** The button it stands over, which has to go while it does. */
+  covers: AnchorBox | null
 } & ({ top: number } | { bottom: number })
 
 /** Right-aligned to the button (or left-aligned, or centred under a title), then kept inside the window's safe area. */
@@ -49,7 +49,7 @@ export function placePullDownMenu(args: {
         ? anchor.x
         : anchor.x + anchor.width - width
   const left = Math.max(minLeft, Math.min(preferredLeft, maxRight - width))
-  const covers = anchor.width <= COVERED_ANCHOR && keyboard === 0
+  const covers = anchor.width <= COVERED_ANCHOR && keyboard === 0 ? anchor : null
   // Long menus scroll instead of running off a short (landscape) screen.
   if (anchor.y + anchor.height / 2 > (window.height - keyboard) / 2) {
     const bottom = covers

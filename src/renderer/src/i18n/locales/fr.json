@@ -3172,6 +3172,10 @@
     },
     "projects": {
       "showCheckouts": "Afficher les checkouts pour {{name}}",
+      "thisComputer": "Cet ordinateur",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} de plus",
+      "checkoutsOnMachines": "{{count}} checkouts : {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choisissez un projet pour modifier ses dépôts, secrets, hooks et réglages par défaut des espaces de travail."
     },
@@ -25847,6 +25851,14 @@
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
+      },
+      "terminalInstall": {
+        "installing": "Installation de {{agent}}",
+        "terminal": "S’installe dans un terminal.",
+        "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
+        "website": "Ouvre le site web de {{agent}}.",
+        "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
+        "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents"
       }
     },
     "tab": {

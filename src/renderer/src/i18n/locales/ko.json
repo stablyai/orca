@@ -2318,6 +2318,10 @@
     },
     "projects": {
       "showCheckouts": "{{name}}의 체크아웃 표시",
+      "thisComputer": "이 컴퓨터",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "외 {{count}}대",
+      "checkoutsOnMachines": "체크아웃 {{count}}개: {{machines}}",
       "scripts": "스크립트",
       "overviewDescription": "저장소, 시크릿, 훅, 워크스페이스 기본값을 수정할 프로젝트를 선택하세요."
     },
@@ -24784,6 +24788,14 @@
           "budgetLimited": "예산에 도달함",
           "complete": "달성됨"
         }
+      },
+      "terminalInstall": {
+        "installing": "{{agent}} 설치 중",
+        "terminal": "터미널에서 설치됩니다.",
+        "pairedTerminal": "이 채팅을 실행하는 컴퓨터의 터미널에서 설치됩니다.",
+        "website": "{{agent}} 웹사이트를 엽니다.",
+        "orCheckCommand": "또는 설정 › 에이전트에서 명령을 확인하세요",
+        "checkCommand": "설정 › 에이전트에서 명령을 확인하세요"
       }
     },
     "tab": {

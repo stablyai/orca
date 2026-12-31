@@ -109,8 +109,14 @@ async function showPrompt(ctx, body) {
       }
     }
   })
-  // The card eases open, and takes no tap until it has.
+  // The card eases open, and takes no tap until it has, which a slow machine reaches late.
   await ctx.page.waitForTimeout(450)
+  await ctx.page.waitForFunction(() => {
+    const control = document.querySelector(
+      '[data-testid="group-approval-dock"] :is(button, [role="button"], [role="radio"])'
+    )
+    return control === null || getComputedStyle(control).pointerEvents !== 'none'
+  })
 }
 
 /** As a phone's text zoom does: every text in the room grows, the boxes do not. */
