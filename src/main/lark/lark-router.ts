@@ -278,7 +278,13 @@ export class LarkRouter {
       return
     }
     if (decision.kind !== 'admit') {
-      if (decision.kind === 'ignore' && !decision.muted && isGroup && !mentionedBot && !thread) {
+      if (
+        decision.kind === 'ignore' &&
+        !decision.muted &&
+        isGroup &&
+        !mentionedBot &&
+        !(requireTopicMention && thread)
+      ) {
         await this.passOnUnasked(app, bot, event, text, attachments.length > 0)
       }
       return

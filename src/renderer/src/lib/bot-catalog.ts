@@ -1,6 +1,8 @@
 // Every listed host's bots, read from its runtime; the catalog-change bridge refreshes the host that changed.
 import { useContext, useMemo, useSyncExternalStore } from 'react'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot, BotLarkApp } from '../../../shared/bot-types'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import { createListenerSet } from '#shared/collections/listener-set'
 import type { BotMemoryHistoryView } from '../../../shared/bots/soul-memory/bot-memory-history'
 import type { BotListWait } from '../../../shared/bots/automations/bot-list-waits'
 import {
@@ -312,6 +314,65 @@ export function readBotsEnabled(): boolean {
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]
 
+type PendingTopicMentionSave = {
+  confirmed: boolean
+  inFlight: number
+}
+
+const topicMentionSaveListeners = createListenerSet()
+// Track host-confirmed requireMentionInGroupTopics across concurrent or remounted saves so
+// offline failures always restore the last value confirmed by the host.
+const pendingTopicMentionSaves = new Map<string, PendingTopicMentionSave>()
+
+const larkTopicMentionSaveKey = (bot: BotRef, appId: string): string =>
+  `${botHostKey(bot.hostId, bot.id)} ${appId}`
+
+function withLarkAppTopicMention(
+  apps: readonly BotLarkApp[],
+  appId: string,
+  requireMentionInGroupTopics: boolean
+): BotLarkApp[] {
+  return apps.map((app) => {
+    if (app.appId !== appId) {
+      return app
+    }
+    const { requireMentionInGroupTopics: _discard, ...base } = app
+    return requireMentionInGroupTopics ? { ...base, requireMentionInGroupTopics: true } : base
+  })
+}
+
+function publishTopicMentionValue(
+  hostId: ExecutionHostId,
+  botId: string,
+  appId: string,
+  requireMentionInGroupTopics: boolean
+): void {
+  publish(
+    readHostBots(hostId).map((entry) =>
+      entry.id === botId && entry.larkApps
+        ? {
+            ...entry,
+            larkApps: withLarkAppTopicMention(entry.larkApps, appId, requireMentionInGroupTopics)
+          }
+        : entry
+    ),
+    undefined,
+    hostId
+  )
+}
+
+/** Whether a `larkTopicMention` save is currently in flight for `bot`/`appId`. */
+export function isLarkTopicMentionSaving(bot: BotRef, appId: string): boolean {
+  return pendingTopicMentionSaves.has(larkTopicMentionSaveKey(bot, appId))
+}
+
+/** Shared pending state for a `larkTopicMention` save across mounted/remounted toggle instances. */
+export function useLarkTopicMentionSaving(bot: BotRef, appId: string): boolean {
+  const key = larkTopicMentionSaveKey(bot, appId)
+  const read = (): boolean => pendingTopicMentionSaves.has(key)
+  return useSyncExternalStore(topicMentionSaveListeners.subscribe, read, read)
+}
+
 /** Makes the bot on `hostId`; it answers stamped with the host that lists it, so calls about it go there. */
 export async function createBot(
   hostId: ExecutionHostId,
@@ -344,6 +405,40 @@ export async function createBot(
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
+  const topicMention = updates.larkTopicMention
+  const topicMentionKey = topicMention ? larkTopicMentionSaveKey(target, topicMention.appId) : null
+  let topicMentionState: PendingTopicMentionSave | undefined
+  if (topicMention && topicMentionKey) {
+    const existing = pendingTopicMentionSaves.get(topicMentionKey)
+    if (existing) {
+      topicMentionState = existing
+      topicMentionState.inFlight += 1
+    } else {
+      const confirmed =
+        before?.larkApps?.find((saved) => saved.appId === topicMention.appId)
+          ?.requireMentionInGroupTopics === true
+      topicMentionState = { confirmed, inFlight: 1 }
+      pendingTopicMentionSaves.set(topicMentionKey, topicMentionState)
+      topicMentionSaveListeners.notify()
+    }
+  }
+  let settledTopicMention = false
+  const finishTopicMention = (confirmed?: boolean): boolean | undefined => {
+    if (!topicMentionKey || !topicMentionState || settledTopicMention) {
+      return undefined
+    }
+    settledTopicMention = true
+    if (confirmed !== undefined) {
+      topicMentionState.confirmed = confirmed
+    }
+    topicMentionState.inFlight -= 1
+    if (topicMentionState.inFlight > 0) {
+      return undefined
+    }
+    pendingTopicMentionSaves.delete(topicMentionKey)
+    topicMentionSaveListeners.notify()
+    return topicMentionState.confirmed
+  }
   publish(
     readHostBots(hostId).map((entry) =>
       entry.id === target.id ? applyBotUpdates(entry, updates) : entry
@@ -358,32 +453,32 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
       botId: target.id,
       updates
     })
+    const confirmedTopicMention = finishTopicMention(
+      topicMention
+        ? bot.larkApps?.find((app) => app.appId === topicMention.appId)
+            ?.requireMentionInGroupTopics === true
+        : undefined
+    )
+    if (topicMention && confirmedTopicMention !== undefined) {
+      publishTopicMentionValue(hostId, target.id, topicMention.appId, confirmedTopicMention)
+    }
     return stampBotHost(hostId, bot)
   } catch (error) {
+    const restoredTopicMention = finishTopicMention()
     // The list isn't read again while its computer is away, so the refused answer would stay shown.
     const refused = {
       ...(updates.codeWork !== undefined && { codeWork: before?.codeWork }),
       ...(updates.questions !== undefined && { questions: before?.questions }),
       ...(updates.paused !== undefined && before && { paused: before.paused })
     }
-    const failedTopicMention = updates.larkTopicMention
     publish(
       readHostBots(hostId).map((entry) => {
         if (entry.id !== target.id) {
           return entry
         }
         const restoredApps =
-          failedTopicMention && entry.larkApps
-            ? entry.larkApps.map((app) => {
-                if (app.appId !== failedTopicMention.appId) {
-                  return app
-                }
-                const prev = before?.larkApps?.find(
-                  (saved) => saved.appId === failedTopicMention.appId
-                )?.requireMentionInGroupTopics
-                const { requireMentionInGroupTopics: _discard, ...base } = app
-                return prev ? { ...base, requireMentionInGroupTopics: true } : base
-              })
+          topicMention && restoredTopicMention !== undefined && entry.larkApps
+            ? withLarkAppTopicMention(entry.larkApps, topicMention.appId, restoredTopicMention)
             : undefined
         return { ...entry, ...refused, ...(restoredApps ? { larkApps: restoredApps } : {}) }
       }),
@@ -392,6 +487,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     )
     throw error
   } finally {
+    finishTopicMention()
     markBotWorkSaves(target, updates, false)
     await endUpdate()
   }

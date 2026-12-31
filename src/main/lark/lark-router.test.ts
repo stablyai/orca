@@ -642,12 +642,26 @@ describe('LarkRouter', () => {
     await sendTopic(APP_A, 'om_default_off', 'follow up while switch is off')
     await sendTopic(APP_A, 'om_default_off_stop', 'stop')
     await sendTopic(APP_A, 'om_default_off_quote_stop', '停止', { parentId: 'om_bot_reply' })
+    // Late topic root from an unlisted sender still reaches onUnaskedMessage while switch is OFF.
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_late_root_off',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_followed',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'late topic root while off' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
     expect(routed.map((m) => m.event.messageId)).toEqual([
       'om_default_off',
       'om_default_off_stop',
       'om_default_off_quote_stop'
     ])
     expect(stops).toEqual([])
+    expect(unasked).toEqual(['om_late_root_off'])
 
     // Turn ON requireMentionInGroupTopics for APP_A only (APP_B remains default OFF).
     const bot = router['deps'].getBot('bot-scout')!
@@ -659,6 +673,30 @@ describe('LarkRouter', () => {
     // Unmentioned messages (including plain/quoted stop/停止, plain-text same-name, @other, @all,
     // wrong-openId same-name, sticker, paused) are silently ignored without calling model or stop.
     await sendTopic(APP_A, 'om_unmentioned', 'plain follow-up')
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_late_root_on',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_followed',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'late topic root while on' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
+    await router.handleMessage({
+      appId: APP_A,
+      messageId: 'om_untracked_topic_root_on',
+      chatId: 'oc_grp_topic',
+      chatType: 'group',
+      threadId: 'omt_brand_new_untracked',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'brand-new topic root while on' }),
+      senderOpenId: 'ou_stranger',
+      senderType: 'user',
+      mentions: []
+    })
     await sendTopic(APP_A, 'om_topic_stop', 'stop')
     await sendTopic(APP_A, 'om_topic_stop_zh', '停止')
     await sendTopic(APP_A, 'om_topic_quote_stop_zh', '停止', { parentId: 'om_bot_reply' })
@@ -691,7 +729,7 @@ describe('LarkRouter', () => {
     expect(stops).toEqual([])
     expect(notices).toEqual([])
     expect(notes).toEqual([])
-    expect(unasked).toEqual([])
+    expect(unasked).toEqual(['om_late_root_off', 'om_untracked_topic_root_on'])
 
     // Sibling app APP_B (switch OFF) still admits unmentioned follow-ups in the same topic.
     await sendTopic(APP_B, 'om_app_b_unmentioned', 'Pip keeps default behavior')

@@ -1,8 +1,8 @@
-import React, { useState } from 'react'
+import React from 'react'
 import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
 import { useTranslate } from '@/i18n/use-translate'
-import { updateBot } from '@/lib/bot-catalog'
+import { isLarkTopicMentionSaving, updateBot, useLarkTopicMentionSaving } from '@/lib/bot-catalog'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import type { Bot, BotLarkApp } from '#shared/bot-types'
@@ -24,7 +24,7 @@ export function LarkTopicMentionSetting({
   const t = useTranslate()
   const paged = useBotConnectorPaged()
   const hostSupports = useBotHostHas(bot.hostId, BOTS_LARK_TOPIC_MENTION_RUNTIME_CAPABILITY)
-  const [saving, setSaving] = useState(false)
+  const saving = useLarkTopicMentionSaving(bot, app.appId)
   if (bot.shareViewer || !hostSupports) {
     return null
   }
@@ -37,7 +37,9 @@ export function LarkTopicMentionSetting({
   )
 
   const handleToggle = async (next: boolean): Promise<void> => {
-    setSaving(true)
+    if (saving || isLarkTopicMentionSaving(bot, app.appId)) {
+      return
+    }
     try {
       await updateBot(bot, {
         larkTopicMention: { appId: app.appId, requireMentionInGroupTopics: next }
@@ -45,7 +47,6 @@ export function LarkTopicMentionSetting({
     } catch (error: unknown) {
       toast.error(botErrorMessage(error))
     }
-    setSaving(false)
   }
 
   return (
