@@ -10,7 +10,7 @@ import type { ComposerGroups } from '../composer-groups'
 export type RepoOnHost = { repoId: string; hostId: ExecutionHostId | null }
 
 /** A project group, or one checkout; null for what is not known yet. */
-export type ComposerTarget = RepoOnHost & { groupId: string | null; setupId: string | null }
+type ComposerTarget = RepoOnHost & { groupId: string | null; setupId: string | null }
 
 /** Hosts can share a repo id, so what belongs to a repo is only valid together with its host. */
 export function isSameRepoOnHost(a: RepoOnHost, b: RepoOnHost): boolean {

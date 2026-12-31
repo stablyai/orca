@@ -1,9 +1,9 @@
-import { AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { AgentSessionConversationOutline } from '../../../../../shared/agent-session/view/messages/agent-session-conversation-outline'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentSessionConversationOutline } from '#shared/agent-session/view/messages/agent-session-conversation-outline'
 import { structuredAgentSessionHostSupports } from '../host-capabilities/structured-agent-session-host-support'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Null when the host predates the outline, without calling it. A failed read
  *  rejects, so the caller can retry it; the rail maps loaded messages meanwhile. */

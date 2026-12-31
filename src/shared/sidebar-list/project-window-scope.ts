@@ -98,7 +98,7 @@ export function isWorkspaceInProjectWindow(
 }
 
 /** Resolve a worktree row's canonical workspace identity using its resolved execution host. */
-export function worktreeOwnershipIdentity(
+function worktreeOwnershipIdentity(
   worktree: Worktree,
   repoOf: RepoOfWorktree,
   defaultHostId: ExecutionHostId

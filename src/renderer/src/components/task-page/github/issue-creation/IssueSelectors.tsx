@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button'
 import { LoaderCircle, Check } from 'lucide-react'
 import { GitHubLabelChip, GitHubLabelColorDot } from '@/components/github/github-label-chip'
 import { cn } from '@/lib/class-names'
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
 import { GitHubAssigneeAvatar } from '../listing/Avatars'
 export function GitHubIssueLabelSelector({
   labels,

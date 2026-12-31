@@ -3,7 +3,7 @@
 import { useAppStore } from '@/store/index'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 import { isRuntimeHostContactRevoked } from '#shared/remote-runtime/host-status/runtime-host-status'
-import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { relayedWslHostsSnapshot } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import {
   forgetRelayedWslMachines,

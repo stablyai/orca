@@ -35,6 +35,7 @@ import {
   AgentLaunchReplay,
   type AgentLaunchParams
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
+import { refuseCommandLaunchInMissingFolder } from './agent-launch-missing-folder'
 import { refuseAgentLaunchInStoppedDistro } from './agent-launch-stopped-distro'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
@@ -118,14 +119,15 @@ async function resolveCallerIntent(
   return listedEfforts ? { ...resolved, intent: { ...resolved.intent, listedEfforts } } : resolved
 }
 
-function refuseInStoppedDistro(
+async function refuseUnreachableFolder(
   params: AgentLaunchParams,
   context: HostLaunchContext
 ): Promise<void> {
-  return refuseAgentLaunchInStoppedDistro(params, context, async () => {
+  await refuseAgentLaunchInStoppedDistro(params, context, async () => {
     const { decidedMode } = await resolveCallerIntent(params, context, null)
     return decidedMode.mode === 'terminal'
   })
+  await refuseCommandLaunchInMissingFolder(params, context)
 }
 
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
@@ -135,7 +137,7 @@ function runLegacyAgentLaunch(
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
   const execute = async () => {
-    await refuseInStoppedDistro(params, context)
+    await refuseUnreachableFolder(params, context)
     return runAgentLaunch(await resolveCallerIntent(params, context, null), context, {
       early: null,
       presentation: params.presentation
@@ -159,8 +161,8 @@ async function executeReplaySafeAgentLaunch(
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
-  // Before the tab and the record, so the same operation can run once the distro does.
-  await refuseInStoppedDistro(params, context)
+  // Before the tab and the record, so the same operation can run once the folder is there.
+  await refuseUnreachableFolder(params, context)
   // The tab is the host's first act: admission has a cold cost the user should not watch.
   const early = await publishEarlyTab(params, context)
   let admission: Awaited<ReturnType<typeof admitAgentLaunchOperation>>

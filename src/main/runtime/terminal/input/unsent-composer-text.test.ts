@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { ClaudeAccountSelectionChange } from '../../../../shared/agent-accounts/managed-account-types'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { ClaudeAccountSelectionChange } from '#shared/agent-accounts/managed-account-types'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
 const capture = (name: string): string =>

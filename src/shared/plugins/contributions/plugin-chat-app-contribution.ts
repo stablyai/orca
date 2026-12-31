@@ -5,7 +5,7 @@ import { pluginIdSchema } from '../manifest/plugin-manifest-fields'
 import { PLUGIN_CHAT_APPS_SINCE, pluginFieldDoc } from '../manifest/plugin-schema-field-docs'
 import { isReservedPluginName } from '../installation/plugin-id-format'
 
-/** Compiled in by dark-build-switches.cjs; no environment turns it on later. Absent (off) in the CLI. */
+/** Compiled in by dark-build-switches.cjs; no environment turns it on later. In the CLI, build-cli.mjs does it. */
 declare const ORCA_CHAT_APP_PLUGINS: 'off' | 'main' | undefined
 
 /** Our own trial builds only. While off, `chatApps` is a key Orca does not know, as before it existed. */
@@ -63,6 +63,15 @@ const fieldSchema = lazyZodSchema(() =>
 
 export type PluginChatAppField = z.infer<typeof fieldSchema>
 
+export const pluginChatAppFieldsSchema = lazyZodSchema(() =>
+  z
+    .array(fieldSchema)
+    .max(FIELD_LIMIT)
+    .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, {
+      message: 'must not repeat a key'
+    })
+)
+
 export const pluginChatAppContributionSchema = lazyZodSchema(() =>
   z
     .strictObject({
@@ -77,12 +86,7 @@ export const pluginChatAppContributionSchema = lazyZodSchema(() =>
       chatApi: chatApiSchema.meta(
         pluginFieldDoc('Version of the `orca/chat` types the plugin is written for.', SINCE)
       ),
-      fields: z
-        .array(fieldSchema)
-        .max(FIELD_LIMIT)
-        .refine((fields) => new Set(fields.map((field) => field.key)).size === fields.length, {
-          message: 'must not repeat a key'
-        })
+      fields: pluginChatAppFieldsSchema
         .optional()
         .meta(pluginFieldDoc(`What a person types in to connect. At most ${FIELD_LIMIT}.`, SINCE))
     })

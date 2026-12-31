@@ -1,6 +1,6 @@
 import { parsePluginGitUrl, type ParsedPluginGitUrl } from '../installation/plugin-git-url'
 
-export type GitRepositoryIdentity = {
+type GitRepositoryIdentity = {
   host: string
   owner: string
   repository: string
@@ -48,6 +48,17 @@ function isCanonicalHostedGitAuth(parts: ParsedPluginGitUrl): boolean {
 
 function normalizedHostedPort(parts: ParsedPluginGitUrl): string {
   return parts.protocol === 'ssh' && parts.port === '22' ? '' : parts.port
+}
+
+/** GitHub serves SSH on ssh.github.com:443 too; returns the github.com spelling, any other URL unchanged. */
+export function githubUrlFromSshOver443(url: string): string {
+  const parts = parsePluginGitUrl(url)
+  return parts?.protocol === 'ssh' &&
+    parts.username === 'git' &&
+    parts.host === 'ssh.github.com' &&
+    parts.port === '443'
+    ? `ssh://git@github.com${parts.rawPath}`
+    : url
 }
 
 /** Same repository regardless of URL spelling on known hosted forges; self-hosted servers preserve authority and path form. */

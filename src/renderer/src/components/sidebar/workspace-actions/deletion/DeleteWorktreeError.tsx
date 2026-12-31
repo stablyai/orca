@@ -10,7 +10,7 @@ import {
   isUncheckedWorktreeRemovalRefusal,
   PARTIAL_WORKTREE_REMOVAL_WARNING,
   type WorktreeForceDeleteReason
-} from '../../../../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { getUncheckedRemovalRefusalCopy } from './delete-worktree-toast'
 
 function getForceDeleteSummary(

@@ -54,6 +54,7 @@ export function sameWslMoveOrchestratorRecord(
     a !== undefined &&
     a.attempts === b.attempts &&
     a.oneMoreTryUsed === b.oneMoreTryUsed &&
+    a.lostMove === b.lostMove &&
     a.appVersion === b.appVersion &&
     JSON.stringify(a.failing) === JSON.stringify(b.failing) &&
     a.userAsked === b.userAsked &&

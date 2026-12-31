@@ -2,7 +2,7 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
@@ -225,6 +225,7 @@ export function commitAgySwitchSelection(args: {
               if (
                 !personal ||
                 !stillEligible(deps.now()) ||
+                trigger.spentHost?.() === false ||
                 !(releaseWrite = reserveAntigravityAutomaticLoginWrite())
               ) {
                 throw new AntigravitySelectionSuperseded()
