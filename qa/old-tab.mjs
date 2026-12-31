@@ -84,3 +84,5 @@ export async function run(name) {
   app(); asPrerelease(); q.hold(D); const s = spawn('pwsh', ['-NoProfile', '-File', join(q.here, 'wsl-starts.ps1'), watch, String(process.pid)], { stdio: 'ignore', windowsHide: true }); for (let i = 0; i < 40 && !existsSync(watch); i++) await sleep(500); const id = Date.now().toString(36).slice(-4)
   try { await cases[name]('ot' + id, 'o' + id) } catch (e) { log(`THREW ${e.stack}`); verdict(`${name} ran to its end`, null, e.message); await q.shot('threw').catch(() => '') } finally { log(`every wsl.exe not from the script\n${wins().join('\n')}`); s.kill(); await q.killApp().catch(() => '') } process.exit(0)
 }
+const recorder = async () => { const s = spawn('pwsh', ['-NoProfile', '-File', join(q.here, 'wsl-starts.ps1'), watch, String(process.pid)], { stdio: 'ignore', windowsHide: true }); for (let i = 0; i < 40 && !existsSync(watch); i++) await sleep(500); return s }
+export { fileTab, KEEP, own, procs, real, recorder, screen, shells, starters, stripText, tabs, who, wins }

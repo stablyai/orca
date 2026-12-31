@@ -1,5 +1,5 @@
 // the published Windows installers of v1.4.323 and v1.4.324 on a runner without a checkout of Orca. Synthetic data, no telemetry
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import * as q from './lib.mjs'
@@ -55,3 +55,5 @@ export function pair(from, sha1, to, sha2) { FROM = from; TO = to; for (const [v
 /** `from` as published, then the app that this run packaged, on the same profile */
 export function thenOwn(from, sha) { FROM = from; TO = 'main'; get(from); const h = q.ps(`(Get-FileHash '${file(from)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h) }
 export const ownRuns = () => have === 'main'
+/** `from` as published and installed; `over()` runs the installer that this run built over it, as the updater does */
+export function thenInstaller(from, sha, own) { FROM = from; TO = '1.4.329'; get(from); const h = q.ps(`(Get-FileHash '${file(from)}').Hash`).trim().toLowerCase(); if (h !== sha) throw new Error('SETUP: other file ' + h); if (!existsSync(own)) throw new Error('SETUP: no installer of its own'); copyFileSync(own, file(TO)); install(from, false); return () => { install(TO, true); return now } }

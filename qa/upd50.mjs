@@ -1,0 +1,56 @@
+// #87284: the update that people inside the share go through. Released v1.4.328 is installed and used, then the installer of the build under test (1.4.329) runs over it, on the same profile
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import * as q from './lib.mjs'
+import { thenInstaller } from './packaged.mjs'
+import { noUsage } from './no-usage.mjs'
+import { openIt, text as editorText } from './drafts.mjs'
+import { add, begin, settled, start as pressMove, U, L, verdict } from './mv.mjs'
+import { works } from './move-hold.mjs'
+import { presence } from './released.mjs'
+import { edit, stored } from './missing-workspace-texts.mjs'
+import { automation, where } from './split-move.mjs'
+import * as S from './share50.mjs'
+import * as T from './old-tab.mjs'
+const { log, js, sleep, step } = q, D = 'qarun', N = ['aa', 'bb'], J = (x, n = 1800) => (typeof x === 'string' ? x : JSON.stringify(x) ?? 'undefined').slice(0, n), up = () => q.running().split(',').includes(D), VIS = 'filter(e=>e.getClientRects().length)'
+const SHA328 = '00d3ccb67bc08b0945dc13c035ceaf2070c73e346dcdddff1a3d86acaa1e60bf', inD = (c) => q.wsl('-d', D, '-u', 'root', '--', 'bash', '-c', c)
+const word = (w) => `UNSAVED${w}`, mark = (w, n) => `KEEPTEXT-${w}-${n}`
+/** the first terminal of the open workspace in front; by its tab, else by the store */
+async function term() { const c = await js(`const s=g(),id=s.activeWorktreeId,t=(s.tabsByWorktree[id]||[])[0];if(!t)return 'NO TERMINAL TAB';const e=[...document.querySelectorAll('[role=tab],[data-tab-id]')].${VIS}.find(e=>e.getBoundingClientRect().height<60&&!/a\\.txt/.test(e.innerText)&&(e.dataset.tabId===t.id||/u@|bash|Terminal| · /.test(e.innerText)));if(e){const r=e.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}s.setActiveTab?.(t.id);return 'by the store'`); if (Array.isArray(c)) await q.click(`return ${J(c)}`); await sleep(3500); return c }
+const enter = async () => { const W = await q.win(); for (const type of ['keyDown', 'keyUp']) await W.send('Input.dispatchKeyEvent', { type, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}), key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 }); W.close() }
+const drafts = (w) => js(`const s=g(),h=v=>String(v).includes(A.w);return {drafts:Object.entries(s.editorDrafts||{}).filter(([,v])=>h(v)).map(([k])=>decodeURIComponent(k).slice(-60)),waiting:Object.values(s.strandedEditorDrafts||{}).flat().filter(d=>h(d.dirtyDraftContent)).length}`, { w: word(w) })
+/** the saved terminal text, by project, and the unsaved edit, as the window shows them; `asleep`: ask nothing inside the distro */
+async function kept(t, tag, w, P) {
+  for (const n of N) { const o = await openIt(P(w, n)); const c = await term(), s = await T.screen(); await q.shot(`${t}-${n}`.replace(/\W+/g, '-')); verdict(`${t}: ${n} still shows its terminal text`, s.includes(mark(w, n)), { open: typeof o === 'string' ? o : o.path, tab: c, tabs: await T.tabs() }); if (!s.includes(mark(w, n))) log(`WINDOW ${s}`) }
+  await openIt(P(w, 'aa')); const c = await T.fileTab(), v = J(await editorText()), d = await drafts(w), disk = stored(tag, word(w)); await q.shot(`${t}-edit`.replace(/\W+/g, '-')); verdict(`${t}: the unsaved edit is in the editor`, v.includes(word(w)), { tab: c, text: v.slice(0, 200), ...d, disk }); if (!v.includes(word(w))) { log(`REPORT ${t}: the edit is ${d.drafts?.length || d.waiting || disk.length ? 'kept, but not shown' : 'GONE'}`); log(`WINDOW ${await T.screen()}`) }
+}
+async function autos(t, w, side) { const x = await where(N, w, true), h = Array.isArray(x?.hereAutos) ? x.hereAutos : [], g = Array.isArray(x?.hostAutos) ? x.hostAutos : [], n = (l) => l.filter((a) => /^auto-aa 300$/.test(a)).length; verdict(`${t}: the automation once, ${side === 'here' ? 'in Orca' : 'on the host'}`, side === 'here' ? n(h) === 1 && !n(g) : n(g) === 1 && !n(h), { here: x?.hereAutos, host: x?.hostAutos }); return x }
+const listed = async (t, w, want) => { const l = await js(`return g().repos.map(r=>[r.path,r.executionHostId||'local'])`); verdict(`${t}: both projects once, ${want === 'here' ? 'where they were' : 'on the WSL host'}`, l.length === 2 && N.every((n) => l.filter(([p, h]) => want === 'here' ? p === U(w, n) && h === 'local' : p === L(w, n) && h !== 'local').length === 1), l); return l }
+const service = (t) => log(`SERVICE ${t}\n${T.procs()}`)
+/** v1.4.328 in use: two projects, a terminal with text in each, one unsaved edit, one automation; then a normal quit and the update over it */
+async function before(tag, w, over) {
+  await begin(tag, w, N); const [packaged, version, vars] = await q.mainJs(`const {app}=require('electron');return [app.isPackaged,app.getVersion(),Object.keys(process.env).filter(k=>/^ORCA_/.test(k))]`); log(`FACTS old version ${J([packaged, version, vars])}`); if (!packaged || version !== '1.4.328') throw new Error('SETUP: not the released v1.4.328'); log('user there ' + J(await presence(true))); await globalThis.PK.welcome(); await js(`await g().updateSettings({experimentalWslHosts:true});await zz(1500);return 1`)
+  for (const n of N) { await add(U(w, n)); inD(`echo new > /home/u/${w}/${n}/b.txt; chown u: /home/u/${w}/${n}/b.txt`) } await automation(w, 'aa', 300); await works('v1.4.328', w, 'aa'); const id = {}
+  for (const n of N) { await openIt(U(w, n)); log('terminal ' + J(await term())); id[n] = await T.who(`old-${n}`); await q.type(`echo ${mark(w, n)}`); await enter(); await sleep(2500) }
+  const o = await openIt(U(w, 'aa')); log('edit ' + J(await edit(U(w, 'aa') + '\\a.txt', o.id, 'a.txt', word(w)))); for (let i = 0; i < 30 && !stored(tag, word(w)).length; i++) await sleep(2000); await sleep(8000)
+  await kept('v1.4.328', tag, w, U); await autos('v1.4.328', w, 'here'); await listed('v1.4.328', w, 'here'); const shells = T.own(); log(`shells ${J(shells)}\n${T.shells()}`); service('v1.4.328 running'); if (!id.aa || !id.bb || shells.length < 2) throw new Error('SETUP: no two terminals')
+  await S.quit('v1.4.328', tag); service('v1.4.328 closed'); S.setId(tag, S.ID[3]); verdict('v1.4.328 leaves no failed move and no hold', !S.profileText(tag, S.HOLDS) && !/backoff|failing|parked/.test(S.profileText(tag, S.MOVES) ?? ''), [S.profileText(tag, S.MOVES), S.profileText(tag, S.HOLDS)])
+  log('Orca processes at the update: ' + q.ps(`(Get-Process Orca -ErrorAction SilentlyContinue | % { $_.Id }) -join ','`)); const v = over(); verdict('the installer replaced v1.4.328 by 1.4.329', /^1\.4\.329/.test(v), v); service('after the installer'); return { id, shells } }
+const cases = {
+  /** the distro runs on: kept terminals, then Move from the strip */
+  async move(tag, w, over) {
+    const { id, shells } = await before(tag, w, over), t = 'after the update', now = T.own(); verdict('the terminals live through the installer', J(now) === J(shells), { before: shells, now }); const w0 = T.wins().length
+    const x = await S.launch(t, tag, 3, 'offline'); await listed(t, w, 'here'); verdict(`${t}: both projects are marked offline`, x.offline >= 2, x.offline); await kept(t, tag, w, U); await autos(t, w, 'here')
+    for (const n of N) { await openIt(U(w, n)); log('terminal ' + J(await term())); const s = await T.stripText(); verdict(`${t}: ${n} has the strip with the line about running terminals`, s.some((l) => T.KEEP.test(l)), s); const a = await T.who(`offline-${n}`); verdict(`${t}: the terminal of ${n} is the same shell and takes commands`, a === id[n], { before: id[n], now: a }) } verdict(`${t}: no new shell`, J(T.own()) === J(shells), { before: shells, now: T.own() }); log(`REPORT wsl.exe after the update\n${T.wins().slice(w0).join('\n')}`)
+    await openIt(U(w, 'aa')); const go = () => q.click(q.rect(`[...((${S.STRIP})?.querySelectorAll('button')??[])].find(b=>/^Move/.test(b.innerText.trim())&&!b.disabled)`)).catch(String), on = async (n) => (await where(N, w))?.[n]?.host > 0
+    for (const n of N) { if (await on(n)) { log(`${n} went with the first Move`); continue } await openIt(U(w, n)); await sleep(3000); log(`Move in the strip of ${n}: ` + await go()); await sleep(4000); log('REPORT dialog ' + J(await settled(150000), 2500)); await q.shot(`dialog-${n}`); log('MOVE ' + J(await pressMove(), 1800)); await q.leaveSettings().catch(() => ''); for (let i = 0; i < 80 && !(await on(n)); i++) await sleep(3000) } await sleep(12000); await q.shot('after-the-move')
+    for (const r of ['after the move', 'after the move and a restart']) { if (/restart/.test(r)) { await S.quit('the move', tag); await S.launch(r, tag, 3, 'offline') } await listed(r, w, 'host'); await kept(r, tag, w, L); await autos(r, w, 'host'); for (const n of N) { await openIt(L(w, n)); log('terminal ' + J(await term())); const a = await T.who(`${r.replace(/\W+/g, '-')}-${n}`); verdict(`${r}: the terminal of ${n} takes commands`, a.includes(`/home/u/${w}/${n}`), a) } } log(`shells at the end\n${T.shells()}`) },
+  /** the distro was stopped before the first start: it stays stopped; then one restart with bridge-online */
+  async back(tag, w, over) {
+    await before(tag, w, over); for (let i = 0; i < 5 && (i === 0 || up()); i++) { log('stop ' + J(await q.stopDistro(D))); await sleep(3000) } await sleep(30000); if (up()) throw new Error('SETUP: the distro does not stay stopped'); S.serve('bridge-online', 2026123001); const w0 = T.wins().length, t = 'after the update, distro stopped'; let woke = null; const see = async (n, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (woke === null && up()) { woke = n; log(`THE DISTRO RUNS: ${n}`); await q.shot('woke') } await sleep(700) } }
+    globalThis.NOHOLD = true; const x = await S.launch(t, tag, 3, 'offline'); globalThis.NOHOLD = false; await see('start', 60000); await listed(t, w, 'here'); verdict(`${t}: both projects are marked offline`, x.offline >= 2, x.offline); await kept(t, tag, w, U); await see('projects opened', 30000); const a = await js(`const r=await window.api.runtime.call({method:'automation.list',params:{}});return r.ok?r.result.automations.map(a=>a.name):r`); verdict(`${t}: the automation once`, J(a) === '["auto-aa"]', a); await see('automations read', 20000)
+    const n = T.real(T.wins().slice(w0)); verdict(`${t}: the distro is not woken`, woke === null, { woke }); verdict(`${t}: no wsl.exe that could start it`, !n.length, n); await S.saved('bridge-online', tag, 2026123001); await S.quit(t, tag); q.hold(D)
+    const r = 'one restart later, bridge-online'; await S.launch(r, tag, 3, 'online'); await listed(r, w, 'here'); await kept(r, tag, w, U); await autos(r, w, 'here'); for (const k of N) await works(r, w, k) },
+}
+export async function run(name) {
+  let s; try { noUsage(); q.hold(D); await S.standIn(); s = await T.recorder(); const own = join(process.env.GITHUB_WORKSPACE, 'dist', 'win-unpacked', 'orca-windows-setup.exe'); log(`##### ${name}, installer of its own there: ${existsSync(own)}`); const over = thenInstaller('1.4.328', SHA328, own), id = Date.now().toString(36).slice(-4); await cases[name]('u' + id, 'u' + id, over) } catch (e) { log(`CASE ${name} THREW ${e.stack}`); verdict(`case ${name} ran to its end`, null, e.message); await q.shot('threw').catch(() => '') } finally { log(`every wsl.exe not from the script\n${T.wins().join('\n')}`); s?.kill(); await q.killApp().catch(() => '') } process.exit(0) }

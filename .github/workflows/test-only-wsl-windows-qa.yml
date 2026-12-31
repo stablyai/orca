@@ -566,6 +566,13 @@ jobs:
             mv out/orcad-template "$RUNNER_TEMP/tpl"; rm -rf dist; set -e; pack; cp -r "$RUNNER_TEMP/tpl" dist/win-unpacked/resources/orcad-template
           fi
           ls dist/win-unpacked dist/win-unpacked/resources | head -60
+      - name: Make the installer of it, unsigned
+        if: contains(github.event.head_commit.message, '[offinst]')
+        shell: bash
+        run: |
+          set -e
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win nsis --x64 --prepackaged dist/win-unpacked --publish never
+          ls -l dist; rm -rf dist/win-unpacked; mkdir dist/win-unpacked; mv dist/orca-windows-setup.exe dist/win-unpacked/; sha256sum dist/win-unpacked/orca-windows-setup.exe
       - uses: actions/upload-artifact@v7
         with:
           name: offpack

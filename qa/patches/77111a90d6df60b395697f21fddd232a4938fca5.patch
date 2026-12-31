@@ -1,0 +1,28 @@
+diff --git a/package.json b/package.json
+index 9bcd5e0b06f..de352bfa813 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "orca",
+-  "version": "1.4.214",
++  "version": "1.4.329",
+   "description": "Next-gen IDE for parallel agentic development",
+   "homepage": "https://github.com/stablyai/orca",
+   "author": "stablyai",
+diff --git a/src/shared/wsl-move/wsl-move-rollout-stage.ts b/src/shared/wsl-move/wsl-move-rollout-stage.ts
+index a135b0ba311..4e9b246d531 100644
+--- a/src/shared/wsl-move/wsl-move-rollout-stage.ts
++++ b/src/shared/wsl-move/wsl-move-rollout-stage.ts
+@@ -15,9 +15,9 @@ export const WSL_MOVE_STAGE2_DEFAULT_ROLLOUT_PERCENT = 100
+ /**
+  * The bridge's end state (local `\\wsl.localhost` projects offline), staged the same way and by the
+  * same bucket, so it only ever reaches installs Stage 2 already moves for. Its kill switch is a
+- * patch release setting 0. Raise it only once a failed host setup brings the projects back online.
++ * patch release setting 0. A failed host setup or move brings the projects back online.
+  */
+-export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 0
++export const WSL_BRIDGE_OFFLINE_DEFAULT_ROLLOUT_PERCENT = 50
+ 
+ /**
+  * A finished move's retained local rows leave once their host holds the project and the
