@@ -32,6 +32,7 @@ export function useAnnotationNoteEdit({
   }
 
   const handleStartEdit = (annotation: BrowserPageAnnotation): void => {
+    storeEdit()
     setEditedFrom(annotation)
     setEditComment(annotation.comment)
     setEditIntent(annotation.intent)
@@ -89,7 +90,12 @@ export function useAnnotationNoteEdit({
   const editFormRef = useRef<HTMLDivElement>(null)
   // The form stays open: closing it would move the pressed control away before the mouse is released.
   const storeWhenMovingOn = useEffectEvent((event: Event) => {
-    if (event.target instanceof Node && !editFormRef.current?.contains(event.target)) {
+    // Delivery only removes the payload it sent, so replacing that one would bring the note back.
+    if (
+      event.target instanceof Node &&
+      !editFormRef.current?.contains(event.target) &&
+      !isNoteInFlight(editedAnnotation?.payload)
+    ) {
       storeEdit()
     }
   })
