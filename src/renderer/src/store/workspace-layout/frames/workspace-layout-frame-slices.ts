@@ -231,7 +231,9 @@ function buildLayoutFrameSlicesTitledBy(
     ...migrateHydratedEditorTabsAndGroups(tabs, editor.editorFileIdMigrationsByWorktree)
   }
   // This build's own records: each tab a paired server's frame draws knows it came from there.
-  for (const tab of Object.values(editorTabs.unifiedTabsByWorktree).flat()) {
+  for (const tab of Object.keys(layouts).flatMap(
+    (k) => editorTabs.unifiedTabsByWorktree[k] ?? []
+  )) {
     if (parseExecutionHostId(tab.executionHostId)?.kind === 'runtime') {
       tab.serverEntityId = tab.entityId
     }
