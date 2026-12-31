@@ -20,6 +20,7 @@ import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
 import { usePageFontScale } from '../page-geometry/page-font-scale'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
+import { notePageTap } from '../routing/note-page-tap'
 import { useShellPageBack } from '../routing/use-shell-page-back'
 import type { AppPageGeneration } from './app-page-generation'
 import { createComputerBridges } from './computer-bridges'
@@ -188,6 +189,7 @@ export function AppPageScreen({
       onNavigate: (href, replace) => {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bridge has parsed it as a rooted path.
         const target = href as Href
+        notePageTap()
         void (replace ? router.replace(target) : router.push(target))
       },
       onNavigateBack: () => {
