@@ -231,6 +231,7 @@ export function MobileHomeScreen() {
     !data.activePending &&
       !data.needsYou.loading &&
       data.bots.firstListed &&
+      data.bots.unavailable.length === 0 &&
       !data.answers.refused &&
       data.needsYou.asks.length + data.needsYou.unfetchedAsks === 0
   )
