@@ -1,5 +1,10 @@
 import { BrowserWindow, WebContentsView } from 'electron'
 import type { BrowserDevToolsDockBounds } from '#shared/browser/devtools/browser-devtools-dock'
+import { unrefTimer } from '#shared/timers/unref-timer'
+
+// Close forgotten hidden docked DevTools after 15 min so their WebContentsView (~100-200 MB) frees,
+// the underlying guest returns to Memory Saver, and global Network.disable cleanup unblocks.
+const HIDDEN_DEVTOOLS_IDLE_CLOSE_MS = 15 * 60_000
 
 type DevToolsOpenOperation = {
   isCurrent: () => boolean
@@ -16,6 +21,7 @@ type DockedDevTools = {
   dispose: () => void
   /** Bumped by every bounds update, so a slow snapshot can't hide a view shown after it. */
   boundsGeneration: number
+  hiddenIdleTimer?: ReturnType<typeof setTimeout>
 }
 
 /** DevTools for a page guest, shown in a native view the renderer positions inside the pane.
@@ -175,6 +181,8 @@ export class BrowserGuestDevToolsDock {
     }
     const generation = ++dock.boundsGeneration
     if (bounds) {
+      clearTimeout(dock.hiddenIdleTimer)
+      dock.hiddenIdleTimer = undefined
       const zoom = dock.window.webContents.getZoomFactor()
       dock.view.setBounds({
         x: Math.round(bounds.x * zoom),
@@ -189,8 +197,17 @@ export class BrowserGuestDevToolsDock {
     // A host destroyed mid-capture rejects; hide anyway, without a snapshot.
     const image =
       snapshot && host && dock.view.getVisible() ? await host.capturePage().catch(() => null) : null
-    if (dock.boundsGeneration === generation) {
+    if (dock.boundsGeneration === generation && this.docks.get(guestId) === dock) {
       dock.view.setVisible(false)
+      if (!dock.hiddenIdleTimer) {
+        dock.hiddenIdleTimer = setTimeout(() => {
+          dock.hiddenIdleTimer = undefined
+          if (this.docks.get(guestId) === dock && !dock.view.getVisible()) {
+            void this.close(guestId)
+          }
+        }, HIDDEN_DEVTOOLS_IDLE_CLOSE_MS)
+        unrefTimer(dock.hiddenIdleTimer)
+      }
     }
     // JPEG: it only shows under a backdrop or a drag, and encodes far faster than PNG.
     return image && !image.isEmpty()
@@ -209,6 +226,8 @@ export class BrowserGuestDevToolsDock {
     if (!dock) {
       return this.releases.get(guestId) ?? Promise.resolve()
     }
+    clearTimeout(dock.hiddenIdleTimer)
+    dock.hiddenIdleTimer = undefined
     this.docks.delete(guestId)
     dock.dispose()
     const released = waitForRelease(dock.guest, dock.view)
