@@ -63,7 +63,7 @@ const guardedNativeDialer: BrowserNetworkTunnelDialer = {
   openTransport: openConnectedSocket
 }
 
-export function connectNativeBrowserNetworkTarget(
+function connectNativeBrowserNetworkTarget(
   target: BrowserNetworkTunnelOpen,
   env: Record<string, string | undefined> = process.env
 ): BrowserNetworkTunnelSocket {

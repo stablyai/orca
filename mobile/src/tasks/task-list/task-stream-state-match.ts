@@ -1,9 +1,9 @@
 import {
   githubWorkItemTargetKey,
   resolveGitHubWorkItemTarget
-} from '../../../../src/shared/github/work-items/work-item-target'
-import { parseTaskQuery } from '../../../../src/shared/work-items/task-query'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+} from '#shared/github/work-items/work-item-target'
+import { parseTaskQuery } from '#shared/work-items/task-query'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { sameGitHubTask } from '../item-detail/github-task-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitLabView } from '../mobile-tasks-view-state-types'

@@ -34,6 +34,7 @@ export type UsageLimitAccountHold = {
 
 const GRACE_MS = 15_000
 const READING_WAIT_MS = 120_000
+const REFUSAL_RECHECK_MS = 60_000
 const UNKNOWN_RESET_ASK_MS = 10 * 60_000
 const SESSION_WINDOW_MS = 5 * 60 * 60 * 1000
 // A reading can still lag a little under 100% right after a limit; a plan upgrade drops far below.
@@ -109,6 +110,29 @@ const deadlineOnlyStopRecovered = (
   reading.updatedAt >= redeemedAt &&
   (reading.session?.usedPercent ?? 100) <= RECOVERED_MAX_USED_PERCENT &&
   (reading.weekly?.usedPercent ?? 100) < 100
+
+// A headless host may still have the reading that prompted a refused early continue.
+function staleRefusalAt(
+  cut: UsageLimitHoldCut,
+  reading: ProviderRateLimits | null | undefined,
+  demand: demandEval.AccountQuotaDemand | undefined,
+  now: number
+) {
+  const earlier = cut.refused?.[0]
+  return !cut.window &&
+    !cut.codexModelLimit &&
+    !cut.resetFromSwitch &&
+    cut.turnEndedAt !== undefined &&
+    now < cut.resetsAt &&
+    earlier &&
+    reading &&
+    reading.usageMetadata?.source !== 'live-session' &&
+    reading.updatedAt > earlier.turnEndedAt &&
+    reading.updatedAt <= cut.turnEndedAt &&
+    demandEval.demandReadingShowsRoom(reading, demand, now)
+    ? cut.turnEndedAt
+    : undefined
+}
 
 export function accountHoldVerdict({
   cut,
@@ -268,6 +292,10 @@ export function accountHoldVerdict({
       now < waitFrom + READING_WAIT_MS,
     awaitingRoom: awaitingRoom && room === undefined,
     releasedByRoom,
+    staleRefusalAt:
+      namedRoom && !movedCut && !relaunched
+        ? staleRefusalAt(cut, currentReading, demand, now)
+        : undefined,
     ...(roomReleases && sameAccountRoom && !relaunched && !cut.resetFromSwitch && now < cut.resetsAt
       ? { early: namedRoom ? 'named' : 'unnamed' }
       : {})
@@ -279,14 +307,14 @@ export function accountHoldReadiness({
   record,
   scope,
   now,
-  notBefore,
+  sweep,
   movedFree
 }: {
   hold: UsageLimitAccountVerdict
   record: UsageLimitAccountHold | undefined
   scope: UsageLimitAccountScope | undefined
   now: number
-  notBefore: number
+  sweep?: { retryAt: number }
   movedFree: boolean
 }) {
   if (hold.awaitingRoom || hold.unknownReset) {
@@ -296,7 +324,19 @@ export function accountHoldReadiness({
     return 'reading_unknown_reset'
   }
   const waitUntil = hold.resetsAt + (hold.releasedByRoom || movedFree ? 0 : GRACE_MS)
-  if (now < waitUntil || now < notBefore) {
+  if (now < waitUntil || now < (sweep?.retryAt ?? 0)) {
+    const refusedAt = hold.staleRefusalAt
+    if (
+      sweep &&
+      now >= sweep.retryAt &&
+      refusedAt !== undefined &&
+      now >= refusedAt + REFUSAL_RECHECK_MS &&
+      record &&
+      record.refreshedFor !== refusedAt &&
+      scope?.account?.refresh(REFUSAL_RECHECK_MS)
+    ) {
+      record.refreshedFor = refusedAt
+    }
     return now < waitUntil ? 'reading_spent' : 'send_refused'
   }
   if (movedFree) {

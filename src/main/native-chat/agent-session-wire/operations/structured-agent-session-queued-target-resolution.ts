@@ -32,7 +32,7 @@ import {
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 
-export class QueuedSwitchFailure extends Error {
+class QueuedSwitchFailure extends Error {
   constructor(readonly causeCode?: AgentSessionAgentSwitchFailureCause) {
     super(causeCode ?? 'failed')
   }

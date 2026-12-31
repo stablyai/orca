@@ -5,8 +5,8 @@ import {
   getPreparedQuickOpenFiles,
   QUICK_OPEN_REMOTE_QUERY_MAX_CODE_UNITS,
   rankQuickOpenFiles
-} from '../../../../../../src/shared/quick-open/quick-open-path-search'
-import { withFolderPaths } from '../../../../../../src/shared/quick-open/quick-open-folder-paths'
+} from '#shared/quick-open/quick-open-path-search'
+import { withFolderPaths } from '#shared/quick-open/quick-open-folder-paths'
 
 const FILE_SEARCH_DEBOUNCE_MS = 120
 const FILE_SEARCH_RESULT_LIMIT = 16
