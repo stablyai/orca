@@ -80,6 +80,9 @@ export const runSchema = z.looseObject({
   status: z.string(),
   trigger: z.string(),
   scheduledFor: z.number(),
+  // Repeats fold into one run; absent when it happened once.
+  occurrenceCount: z.number().optional().catch(undefined),
+  lastOccurrenceAt: z.number().optional().catch(undefined),
   createdAt: z.number(),
   startedAt: z.number().nullable(),
   dispatchedAt: z.number().nullable(),

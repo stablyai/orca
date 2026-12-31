@@ -8,6 +8,8 @@ import {
 } from '../structured/journal/claude-structured-item-translation'
 import { claudeSourceBlockId } from '../structured/journal/claude-streamed-block-identity'
 
+export type ClaudeReusedMessageIds = { has: (messageId: string) => boolean }
+
 /**
  * Marks each message id the rows show on more than one message. The Messages API issues an id
  * once, but some gateways answer every message with the same one, and a source block keyed by it
@@ -39,7 +41,7 @@ export function createClaudeReusedMessageIdObserver() {
 export function claudeTranscriptAssistantIdentities(
   envelope: ClaudeMessageEnvelope,
   row: Record<string, unknown>,
-  reusedIds?: { has: (messageId: string) => boolean }
+  reusedIds?: ClaudeReusedMessageIds
 ): { source: AgentJournalItemIdentity | null; frame: AgentJournalItemIdentity } {
   const source =
     envelope.messageId &&
