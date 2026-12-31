@@ -1954,7 +1954,8 @@
       "waitingFor": "{{host}} の接続待ち",
       "waiting": "コンピュータの接続待ち",
       "reconnect": "再接続",
-      "nothingChanged": "コンピュータに接続できません。何も変更されていません。"
+      "nothingChanged": "コンピュータに接続できません。何も変更されていません。",
+      "mayHaveGoneThrough": "接続が切れました。処理は完了している可能性があります。再試行する前に確認してください。"
     },
     "noMatch": {
       "title": "一致なし",

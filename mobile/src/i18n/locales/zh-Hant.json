@@ -1905,7 +1905,8 @@
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的電腦",
       "reconnect": "重新連線",
-      "nothingChanged": "無法連線至你的電腦。沒有任何變更。"
+      "nothingChanged": "無法連線至你的電腦。沒有任何變更。",
+      "mayHaveGoneThrough": "連線已中斷。操作可能已經完成，請先確認再重試。"
     },
     "noMatch": {
       "title": "沒有符合項目",
