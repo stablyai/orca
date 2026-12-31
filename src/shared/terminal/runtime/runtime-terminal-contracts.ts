@@ -236,6 +236,9 @@ export type RuntimeTerminalRead = {
   nextCursor: string | null
   latestCursor?: string
   returnedLineCount?: number
+  /** After a cursor read up to the end: the start of a line that has not ended yet, such as a question
+   *  that waits for an answer. `tail` gets the line once it is complete. */
+  unfinishedLine?: string
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted.
    *  Of a draft too tall to show whole, the visible part with empty lines for the hidden rows, and only

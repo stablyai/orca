@@ -155,6 +155,9 @@ export function formatTerminalRead(
     `status: ${terminal.status}`,
     ...(terminal.source ? [`source: ${terminal.source}`] : []),
     ...(terminal.draft ? [`draft: ${JSON.stringify(terminal.draft)}`] : []),
+    ...(terminal.unfinishedLine
+      ? [`unfinished line: ${JSON.stringify(terminal.unfinishedLine)}`]
+      : []),
     ...(terminal.nextCursor !== null ? [`cursor: ${terminal.nextCursor}`] : []),
     ...oldestCursor,
     ...latestCursor,
