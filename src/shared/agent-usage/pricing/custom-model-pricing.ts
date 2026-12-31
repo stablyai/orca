@@ -1,3 +1,5 @@
+import { isPlainRecord } from '../../validation/plain-record'
+
 export const USAGE_ANALYTICS_PROVIDERS = ['claude', 'codex', 'opencode', 'muse'] as const
 export type UsageAnalyticsProvider = (typeof USAGE_ANALYTICS_PROVIDERS)[number]
 
@@ -45,10 +47,6 @@ const UNIDENTIFIED_MODEL_KEYS: ReadonlySet<string> = new Set(['unknown', 'unknow
 
 export function isUnidentifiedPricingModel(modelId: string): boolean {
   return UNIDENTIFIED_MODEL_KEYS.has(modelId.trim().toLowerCase())
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 function normalizeIdentifier(value: unknown): string | null {
@@ -102,7 +100,7 @@ export function customModelPricingEntryKey(
 }
 
 export function normalizeCustomModelPricingEntry(value: unknown): CustomModelPricingEntry | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const modelId = normalizeIdentifier(value.modelId)
