@@ -5,7 +5,7 @@
 
 import { formatMetaKey } from '#shared/keybindings/formatting'
 
-export type BrowserExtensionCommand = {
+type BrowserExtensionCommand = {
   name: string
   description: string
   /** Chrome's form, e.g. "Ctrl+Shift+Y"; on macOS "⇧⌘Y". Empty when none is assigned. */
@@ -13,7 +13,7 @@ export type BrowserExtensionCommand = {
   binding: ParsedShortcut | null
 }
 
-export type ParsedShortcut = {
+type ParsedShortcut = {
   key: string
   control: boolean
   meta: boolean
@@ -48,7 +48,7 @@ function asRecord(value: unknown): Record<string, unknown> | null {
  * "Ctrl+Shift+Y" → modifiers + key. On macOS Chrome reads Ctrl as Command, MacCtrl as Control,
  * and Option as Alt.
  */
-export function parseExtensionShortcut(
+function parseExtensionShortcut(
   shortcut: string,
   platform: NodeJS.Platform
 ): ParsedShortcut | null {

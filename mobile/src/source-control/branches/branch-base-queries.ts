@@ -1,6 +1,6 @@
 import type { FetchQueryOptions, QueryClient } from '@tanstack/react-query'
-import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { markHostQueriesStale, type HostQuerySignal } from '../../query/host-event-router'
 import { defineHostQuery, hostQueryOptions } from '../../query/host-query'
 import { hostQueryKey, type HostQueryKey, type HostQueryTarget } from '../../query/host-query-key'

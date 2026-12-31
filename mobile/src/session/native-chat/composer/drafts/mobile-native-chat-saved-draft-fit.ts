@@ -1,4 +1,4 @@
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 import {
   isPathCleared,

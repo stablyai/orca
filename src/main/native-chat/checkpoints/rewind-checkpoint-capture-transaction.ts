@@ -144,7 +144,7 @@ export async function runRewindCheckpointCaptureAttempt(input: {
 }
 
 /** Capture one pre-turn git checkpoint ref and persist its metadata under the caller's signal budget. */
-export async function executeRewindCheckpointCapture(input: {
+async function executeRewindCheckpointCapture(input: {
   storage: RewindCheckpointStorage
   logger: StructuredAgentSessionLogger
   timeouts: CheckpointTimeoutTracker

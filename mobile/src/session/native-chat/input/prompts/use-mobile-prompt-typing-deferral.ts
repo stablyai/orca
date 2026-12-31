@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type { MobileChatPermission } from './mobile-native-chat-permission'
 import { mobileChatQuestionKey, type MobileChatQuestion } from './mobile-native-chat-question'
 

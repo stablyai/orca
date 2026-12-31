@@ -9,10 +9,10 @@ import type {
   TerminalDocumentTerminal,
   TerminalOscLinkService
 } from '../document-terminal-shape'
-import type { TerminalOscLinkRange } from '../../../../../src/shared/terminal/links/terminal-osc-link-ranges'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
-import { classifyTerminalOscLinkTarget } from '../../../../../src/shared/terminal/links/terminal-osc-link-target'
+import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
 
 type TerminalOscLinkTarget =
   | { kind: 'url'; url: string }

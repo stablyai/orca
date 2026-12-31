@@ -8,12 +8,12 @@ import {
 } from './mouse-input-encoding'
 import { oscLinkAtViewportPoint } from './osc-link-tap'
 import { viewportToCell } from '../viewport/viewport-cell'
-import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
+import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
 import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
 import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
-} from '../../../../../src/shared/terminal/links/terminal-link-buffer-hit-testing'
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 
 // Release DOM focus inside this terminal document before native focuses the live TextInput.
 export function blurActiveElementInDocument(scope: TerminalDocumentScope) {

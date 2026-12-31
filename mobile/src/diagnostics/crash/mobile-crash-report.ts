@@ -2,7 +2,7 @@ import {
   formatCrashReportTextWithHeader,
   type CrashReportDetailValue,
   type CrashReportStatus
-} from '../../../../src/shared/crash-reporting/crash-reporting'
+} from '#shared/crash-reporting/crash-reporting'
 
 /** Where it ran: the app's own JS, a page a desktop served, or native code. */
 type MobileCrashSource = 'mobile-app' | 'mobile-page' | 'mobile-native'
