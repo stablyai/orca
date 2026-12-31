@@ -9,7 +9,21 @@ import type { OrchestrationDb } from '../../../../../orchestration/db/orchestrat
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import { readWorkerDock } from '../../../../../orchestration/dock/worker-dock-read'
 import { readWorkerHandoffs } from '../../../../../orchestration/db/bot-requests/worker-handoff-reports'
+import { orchestrationReader } from '../../../../../orchestration/db/reader-worker/orchestration-reader-client'
+import {
+  closeRemoteRunLink,
+  openRemoteRunLink,
+  remoteServerPin
+} from '../../../../../orchestration/db/remote-owned/remote-run-links'
+import { markRemotePlacementNeverSent } from '../../../../../orchestration/db/remote-owned/remote-placement-hold'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement,
+  settleRemoteAttemptHere
+} from '../../../../../orchestration/db/remote-owned/remote-placements'
+import { importRemoteOwnedItem } from '../../../../../orchestration/db/remote-owned/remote-owned-import'
 import { chatHandles } from '../../messaging/bot-status-waiting-ask'
+import { settleBotRequestTurn } from '../../messaging/bot-request-outcome'
 import { sessionMailTaker } from '../../../../../orchestration/db/messages/mail-taker'
 import { workerReportObservation } from '../../../../../orchestration/workers/reports/worker-report-observation'
 import { handoffOfWorkerStart } from './worker-handoff-link'
@@ -33,7 +47,7 @@ beforeEach(() => {
   cleared = false
   const records = () =>
     [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
-      const { record } = botChat(id, id)
+      const { record } = botChat(id, id === CEDAR_CLEARED ? CEDAR : id)
       return id === CEDAR && cleared
         ? {
             ...record,
@@ -292,35 +306,374 @@ it('keeps a finished handoff’s own running worker and none started later', asy
   expect(pill(MAPLE)).toEqual([])
 })
 
+const acceptReport = (dispatchId: string, outcome: 'succeeded' | 'failed' = 'succeeded') => {
+  const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+  const report = db.messages.insertMessage({
+    type: 'worker_done',
+    from: `dispatch:${dispatchId}`,
+    to: `run:${dispatch.run_id}`,
+    runId: dispatch.run_id,
+    senderDispatchId: dispatchId,
+    subject: 'Tidy done'
+  })
+  db.workerReports.settleWorkerReport({
+    taskId: dispatch.task_id,
+    dispatchId,
+    outcome,
+    result: report.subject,
+    observation: workerReportObservation(report)
+  })
+  return report.id
+}
+
 it('keeps a handoff open until the chat consumes both workers’ reports', async () => {
   const handoff = handOver(MAPLE)
   const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(CEDAR))
   take(handoff)
   turn(CEDAR, handoff)
-  const workers = [await start(), await start()]
-  const [first, last] = workers.map((dispatchId) => {
-    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
-    const report = db.messages.insertMessage({
-      type: 'worker_done',
-      from: `dispatch:${dispatchId}`,
-      to: `run:${dispatch.run_id}`,
-      runId: dispatch.run_id,
-      senderDispatchId: dispatchId,
-      subject: 'Tidy done'
-    })
-    db.workerReports.settleWorkerReport({
-      taskId: dispatch.task_id,
-      dispatchId,
-      outcome: 'succeeded',
-      result: report.subject,
-      observation: workerReportObservation(report)
-    })
-    return report.id
-  })
+  const [first, last] = [await start(), await start()].map((id) => acceptReport(id))
   const reported = (id: string) =>
     readWorkerHandoffs(db, { botId: CEDAR, handles: chatHandles(CEDAR), reports: [id] })?.ids ?? []
   take(first)
   expect(reported(first)).toEqual([])
   take(last)
   expect(reported(last)).toEqual([handoff])
+})
+
+const REMOTE_SERVER = {
+  environmentId: 'env_server',
+  name: 'Server',
+  peerFingerprint: 'fp_server',
+  homePeerFingerprint: 'fp_home',
+  pairingRevision: 1
+}
+
+function multiTurnBotSession(session = CEDAR) {
+  let seq = 0
+  let importSeq = 0
+  const history: AgentJournalRenderItem[] = []
+  const byTurn = new Map<string, AgentJournalRenderItem>()
+  let latestTurn = { turnId: '', state: 'completed' as const }
+  const cedar = botChat('Cedar', CEDAR)
+  const cedarCleared = botChat('Cedar', CEDAR_CLEARED)
+  const records = () => [
+    botChat('Maple', MAPLE).record,
+    cleared
+      ? {
+          ...cedar.record,
+          conversationCommand: {
+            command: 'clear' as const,
+            phase: 'committed' as const,
+            replacementSessionId: CEDAR_CLEARED
+          }
+        }
+      : cedar.record,
+    botChat('Birch', BIRCH).record,
+    { ...cedarCleared.record, location: cedar.record.location }
+  ]
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
+    { ...cedar.bot, id: CEDAR, chatSessionId: session }
+  ])
+  vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection, read, args) => {
+    if (read !== 'workerHandoffs' || !('reports' in args) || !('botId' in args)) {
+      throw new Error(`Unexpected read: ${read}`)
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runs the real workerHandoffs query in-memory.
+    return readWorkerHandoffs(connection, args) as never
+  })
+  const reads = {
+    input: async () => ({
+      results: [
+        { kind: 'newest-turn', turn: latestTurn },
+        { kind: 'pending-submissions', submissions: [] },
+        { kind: 'waiting-person', answer: undefined }
+      ]
+    }),
+    newestTurn: async () => ({ turnId: 'running', state: 'running' }),
+    turnAttribution: async (id: string) => {
+      if (id === 'running') {
+        const [opener = null, ...later] = turns[session] ?? []
+        return { opener, messages: opener ? [opener, ...later] : [] }
+      }
+      const opener = byTurn.get(id)
+      return opener ? { opener, messages: [opener] } : { messages: [] }
+    },
+    operationWindow: async () => ({
+      snapshot: { items: history, submissions: [] },
+      complete: true
+    }),
+    acceptedSendOfRow: async () => undefined
+  }
+  const host = {
+    deps: {
+      store: {
+        listRecords: () => [],
+        getRecord: () => undefined,
+        listConversations: records,
+        getConversation: (id: string) => records().find((r) => r.sessionId === id) ?? null
+      }
+    },
+    conversation: async () => ({
+      journal: { readInOrder: (read: (input: typeof reads) => Promise<void>) => read(reads) }
+    }),
+    journalReads: async () => reads
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies only the host reads used by settlement.
+  setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+  const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(session))
+  const recordTurn = (turnId: string, mailIds: string[] | null) => {
+    const userItemId = `u_${turnId}`
+    const opener = {
+      ...message(userItemId, mailIds ?? []),
+      sequence: (seq += 1)
+    }
+    byTurn.set(turnId, opener)
+    history.push(
+      opener,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal completed turn record read by endedChatTurnRow.
+      {
+        itemId: turnId,
+        revision: 1,
+        sequence: (seq += 1),
+        observedAt: 1,
+        body: { kind: 'turn', turnId, userItemId, state: 'completed', outcome: 'success' }
+      } as AgentJournalRenderItem
+    )
+    latestTurn = { turnId, state: 'completed' }
+  }
+  const openLink = (coordinatorOrcaSessionId: typeof CEDAR) =>
+    openRemoteRunLink(
+      db,
+      db.runs.createRun({
+        objective: 'Remote garden',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId
+      }).id,
+      REMOTE_SERVER
+    )
+  const askerRun = `run:${
+    db.runs.createRun({
+      objective: 'Maple asker',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: MAPLE
+    }).id
+  }`
+  return {
+    openHandoffs: (turnId: string, count = 1) => {
+      const ids = Array.from({ length: count }, () => {
+        const id = `msg_handoff_${(handoffs += 1)}`
+        db.botRequests.admitBotRequest({
+          rootKey: id,
+          fromBotId: MAPLE,
+          toBotId: CEDAR,
+          purpose: 'handoff',
+          depth: 1,
+          record: JSON.stringify({
+            fromBotId: MAPLE,
+            fromBotName: 'Maple',
+            toBotId: CEDAR,
+            toBotName: 'Cedar',
+            purpose: 'handoff',
+            depth: 1,
+            askers: [],
+            request: null,
+            conversation: null
+          }),
+          message: {
+            id,
+            from: askerRun,
+            to: `orca_session_id:${session}`,
+            subject: 'Tidy the seed list',
+            type: 'handoff'
+          }
+        })
+        return id
+      })
+      ids.forEach(take)
+      recordTurn(turnId, ids)
+      return ids
+    },
+    completeLocalWorker: async (
+      handoffId: string,
+      outcome: 'succeeded' | 'failed' = 'succeeded'
+    ) => {
+      turn(session, handoffId)
+      const reportId = acceptReport(await start({ session }), outcome)
+      take(reportId)
+      return reportId
+    },
+    openLink,
+    placeRemote: (
+      link: ReturnType<typeof openLink>,
+      tag: string,
+      creator: typeof CEDAR,
+      started = true
+    ) => {
+      const taskId = `task_${tag}`
+      const requestKey = `req_${tag}`
+      const dispatchId = `ctx_${tag}`
+      const reserved = reserveRemotePlacement(db, {
+        link,
+        taskId,
+        requestKey,
+        create: { spec: tag },
+        creator: { kind: 'session', orcaSessionId: creator }
+      })
+      if (started) {
+        recordRemoteStart(db, {
+          conversationId: link.conversation_id,
+          taskId,
+          requestKey,
+          dispatchId
+        })
+      }
+      return { taskId, requestKey, dispatchId, sendAttempt: reserved.sendAttempt }
+    },
+    finishRemote: (link: ReturnType<typeof openLink>, taskId: string, dispatchId: string) => {
+      const pin = remoteServerPin(REMOTE_SERVER)
+      const mailId = `msg_remote_${dispatchId}`
+      importRemoteOwnedItem(db, pin, {
+        conversationId: link.conversation_id,
+        sequence: (importSeq += 1),
+        messageId: `state_${dispatchId}`,
+        kind: 'worker_state',
+        payload: JSON.stringify({
+          v: 1,
+          id: `state_${dispatchId}`,
+          homeRunId: link.run_id,
+          peerRunId: 'run_peer',
+          dispatch: {
+            id: dispatchId,
+            taskId,
+            status: 'completed',
+            workerState: 'succeeded',
+            lastFailure: null,
+            agent: null
+          },
+          task: { status: 'completed', result: 'done' },
+          correctedUnobservedPrompt: false,
+          removed: null
+        })
+      })
+      importRemoteOwnedItem(db, pin, {
+        conversationId: link.conversation_id,
+        sequence: (importSeq += 1),
+        messageId: mailId,
+        kind: 'worker_mail',
+        payload: JSON.stringify({
+          v: 1,
+          id: mailId,
+          homeRunId: link.run_id,
+          peerRunId: 'run_peer',
+          dispatchId,
+          taskId,
+          message: {
+            from: `dispatch:${dispatchId}`,
+            type: 'worker_done',
+            subject: 'Remote done',
+            body: 'done',
+            payload: null,
+            priority: 'normal',
+            threadId: null
+          }
+        })
+      })
+      take(mailId)
+      return mailId
+    },
+    runTurn: async (turnId: string, mailIds: string[] | null) => {
+      recordTurn(turnId, mailIds)
+      await settleBotRequestTurn(runtime, session, turnId, { outcome: 'success' })
+    }
+  }
+}
+
+it.each(['ordinary', 'displaced'] as const)(
+  'holds handoffs across local worker reports during remote work and settles on the remote worker_done turn (%s)',
+  async (flow) => {
+    const chat = multiTurnBotSession()
+    const [openId, answeredId] = chat.openHandoffs('t1', 2)
+    db.botRequestOutcomes.recordBotAnswer(answeredId!)
+    const reservedReport = await chat.completeLocalWorker(openId!)
+    const dispatchedReport = await chat.completeLocalWorker(openId!)
+    const link = chat.openLink(flow === 'displaced' ? CEDAR : BIRCH)
+    const remote = chat.placeRemote(
+      link,
+      '0123456789ab',
+      flow === 'displaced' ? BIRCH : CEDAR,
+      false
+    )
+    if (flow === 'displaced') {
+      await chat.runTurn('t_person', null)
+    }
+    const expectStillOpen = () => {
+      expect(db.botRequestOutcomes.getBotRequestOutcome(openId!)).toBeNull()
+      expect(db.botRequestOutcomes.getBotRequestOutcomeEnd(answeredId!)?.endedAt).toBeNull()
+    }
+    await chat.runTurn('t_local_reserved', [reservedReport])
+    expectStillOpen()
+    recordRemoteStart(db, {
+      conversationId: link.conversation_id,
+      taskId: remote.taskId,
+      requestKey: remote.requestKey,
+      dispatchId: remote.dispatchId
+    })
+    await chat.runTurn('t_local_dispatched', [dispatchedReport])
+    expectStillOpen()
+    const remoteReport = chat.finishRemote(link, remote.taskId, remote.dispatchId)
+    await chat.runTurn('t_remote_done', [remoteReport])
+    expect(db.botRequestOutcomes.getBotRequestOutcome(openId!)).toBe('unanswered')
+    expect(db.botRequestOutcomes.getBotRequestOutcomeEnd(answeredId!)?.endedAt).toEqual(
+      expect.any(String)
+    )
+  }
+)
+
+it('holds a cleared chat’s worker-report turn for its root’s remote work and releases non-reporting work', async () => {
+  cleared = true
+  const chat = multiTurnBotSession(CEDAR_CLEARED)
+  for (const [i, release] of (
+    ['never-sent', 'abandoned', 'closed-link', 'stale-run'] as const
+  ).entries()) {
+    const [handoff] = chat.openHandoffs(`open_${i}`)
+    const holdReport = await chat.completeLocalWorker(handoff!)
+    const releaseReport = await chat.completeLocalWorker(handoff!)
+    const link = chat.openLink(release === 'closed-link' ? BIRCH : CEDAR)
+    const remote = chat.placeRemote(
+      link,
+      `rel_${i}`,
+      release === 'stale-run' ? BIRCH : CEDAR,
+      release !== 'never-sent'
+    )
+    await chat.runTurn(`hold_${i}`, [holdReport])
+    expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBeNull()
+    if (release === 'never-sent') {
+      markRemotePlacementNeverSent(db, remote.taskId, remote.requestKey, remote.sendAttempt)
+    } else if (release === 'abandoned') {
+      settleRemoteAttemptHere(db, remote.dispatchId, 'abandoned')
+    } else if (release === 'closed-link') {
+      closeRemoteRunLink(db, link.conversation_id, 're-paired')
+    } else {
+      db.db
+        .prepare('UPDATE runs SET consumer_generation = consumer_generation + 1 WHERE id = ?')
+        .run(link.run_id)
+    }
+    await chat.runTurn(`release_${i}`, [releaseReport])
+    expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBe('unanswered')
+  }
+})
+
+it('keeps a failed local worker’s handoff open on a displaced turn that also takes a remote worker_done', async () => {
+  const chat = multiTurnBotSession()
+  const [failedHandoff, remoteHandoff] = chat.openHandoffs('t_mixed_open', 2)
+  const failedLocalReport = await chat.completeLocalWorker(failedHandoff!, 'failed')
+  const link = chat.openLink(CEDAR)
+  const remote = chat.placeRemote(link, 'mixed_remote', CEDAR)
+  await chat.runTurn('t_mixed_person', null)
+  const remoteReport = chat.finishRemote(link, remote.taskId, remote.dispatchId)
+  await chat.runTurn('t_mixed_reports', [failedLocalReport, remoteReport])
+  expect(db.botRequestOutcomes.getBotRequestOutcome(failedHandoff!)).toBeNull()
+  expect(db.botRequestOutcomes.getBotRequestOutcome(remoteHandoff!)).toBe('unanswered')
 })

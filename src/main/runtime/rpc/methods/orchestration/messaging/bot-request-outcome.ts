@@ -295,7 +295,7 @@ async function settleBotRequests(
       }
     }
     // The worker snapshot already checked this handoff, including Runs from a replaced Home.
-    if (!recovery && botChatWorking(db, sessionId, inheritsRuns)) {
+    if ((!recovery || recovery.checkOwn) && botChatWorking(db, sessionId, inheritsRuns)) {
       return
     }
     const handles = why === 'ended' ? chatHandles(sessionId) : []
@@ -309,7 +309,7 @@ async function settleBotRequests(
             }
             // A parent yields while a linked child request is still open; child settlement wakes it.
             return (
-              recovery !== undefined ||
+              (recovery !== undefined && !recovery.checkOwn) ||
               !db.botRequestOutcomes.hasOpenChildBotRequest({
                 fromBotId: bot.id,
                 fromHandles: handles,

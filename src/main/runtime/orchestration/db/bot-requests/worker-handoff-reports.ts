@@ -72,11 +72,72 @@ function remoteWorkPending(db: OrchestrationDbConnection, sessions: string): boo
   )
 }
 
+// A remote worker's report has no local dispatch_contexts row or handoff link, so once it lands
+// and no other work remains, recover open chat handoffs the same way an idle turn does.
+function hasRemoteReport(
+  db: OrchestrationDbConnection,
+  sessions: string,
+  reportsJson: string
+): boolean {
+  return (
+    db.db
+      .prepare(
+        `WITH chat AS (SELECT value FROM json_each(?1))
+       SELECT 1 FROM json_each(?2) taken
+       CROSS JOIN messages m ON m.id = taken.value
+       CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
+       CROSS JOIN remote_dispatches rd ON rd.dispatch_id = p.dispatch_id
+       CROSS JOIN runs r ON r.id = rd.run_id
+       WHERE m.type = 'worker_done' AND m.read = 1 AND m.run_id = r.id AND m.to_handle = 'run:' || r.id
+         AND (rd.creator_orca_session_id IN chat
+           OR (r.legacy = 0 AND r.coordinator_orca_session_id_generation = r.consumer_generation
+             AND r.coordinator_orca_session_id IN chat))
+       LIMIT 1`
+      )
+      .get(sessions, reportsJson) !== undefined
+  )
+}
+
+// Local worker_done reports in this turn whose attempt did not settle cleanly: keep their
+// linked handoffs open instead of letting a sibling remote report settle them via idle recovery.
+function unsettledLocalReportHandoffs(
+  db: OrchestrationDbConnection,
+  reportsJson: string
+): Set<string> {
+  const rows = db.db
+    .prepare(
+      `SELECT DISTINCT d.handoff_message_id AS id FROM json_each(?1) taken
+       CROSS JOIN messages m ON m.id = taken.value
+       CROSS JOIN message_dispatch_provenance p ON p.message_id = m.id
+       CROSS JOIN dispatch_contexts d ON d.id = p.dispatch_id
+       LEFT JOIN tasks t ON t.id = d.task_id
+       LEFT JOIN attempt_observation_facts f
+         ON f.id = 'worker_report:' || m.id AND f.dispatch_id = d.id AND f.task_id = d.task_id
+         AND f.facet = 'worker_report' AND json_valid(f.payload)
+       WHERE m.type = 'worker_done' AND m.read = 1 AND d.handoff_message_id IS NOT NULL
+         AND (
+           f.payload IS NOT NULL
+           AND json_extract(f.payload, '$.status') = 'accepted'
+           AND json_extract(f.payload, '$.outcome') = 'succeeded'
+           AND d.status = 'completed' AND t.status = 'completed'
+           AND NOT EXISTS (SELECT 1 FROM dispatch_contexts newer
+                            WHERE newer.task_id = d.task_id AND newer.rowid > d.rowid)
+         ) IS NOT TRUE`
+    )
+    .all(reportsJson)
+  return new Set(rows.flatMap(({ id }) => (typeof id === 'string' ? [id] : [])))
+}
+
 /** Another request or a person's turn can displace the handoff a worker was started on.
  *  With worker mail, only an accepted report of the current attempt can recover the link. */
 export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
-  { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
+  {
+    botId,
+    handles,
+    reports,
+    checkRemote
+  }: { botId: string; handles: string[]; reports: string[]; checkRemote?: boolean }
 ): { ids: string[]; answered?: string[]; old?: string[]; otherReports: string[] } | null {
   if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
     return null
@@ -85,7 +146,15 @@ export function readWorkerHandoffs(
   const sessions = JSON.stringify(
     handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
   )
-  const superseded = reports.length === 0 ? readChatHandoffs(db, chat, botId, sessions) : undefined
+  if (checkRemote && remoteWorkPending(db, sessions)) {
+    return null
+  }
+  const empty = checkRemote ? { ids: [], otherReports: [] } : null
+  const reportsJson = JSON.stringify(reports)
+  const superseded =
+    reports.length === 0 || hasRemoteReport(db, sessions, reportsJson)
+      ? readChatHandoffs(db, chat, botId, sessions)
+      : undefined
   const reported =
     superseded ??
     db.db
@@ -117,9 +186,9 @@ export function readWorkerHandoffs(
              AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
              AND origin.coordinator_orca_session_id IN chat)))`
       )
-      .all(sessions, JSON.stringify(reports), botId, chat)
-  if (reported.length === 0 || (superseded && remoteWorkPending(db, sessions))) {
-    return null
+      .all(sessions, reportsJson, botId, chat)
+  if (reported.length === 0 || (!checkRemote && remoteWorkPending(db, sessions))) {
+    return empty
   }
 
   // Look for sibling workers, including inherited Runs, and any replies still on the way.
@@ -165,19 +234,22 @@ export function readWorkerHandoffs(
     )
     .all(chat, botId, sessions, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
   if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
-    return null
+    return empty
   }
   // With no report tying the turn to one worker, wait for the whole chat to be idle.
   if (superseded && pending.some((row) => row.type === 'active')) {
-    return null
+    return empty
   }
-  const waiting = new Set<string>()
+  const waiting =
+    superseded && reports.length > 0
+      ? unsettledLocalReportHandoffs(db, reportsJson)
+      : new Set<string>()
   const otherReports: string[] = []
   let latestChild = 0
   for (const row of pending) {
     if (typeof row.child === 'number') {
       if (typeof row.parent_id !== 'string') {
-        return null
+        return empty
       }
       latestChild = Math.max(latestChild, row.child)
       waiting.add(row.parent_id)
@@ -187,7 +259,7 @@ export function readWorkerHandoffs(
       (row.dispatch_id || row.type === 'worker_done' || row.type === 'escalation')
     ) {
       if (typeof row.handoff_message_id !== 'string') {
-        return null
+        return empty
       }
       waiting.add(row.handoff_message_id)
     } else if (row.type !== 'status' || (row.dispatch_id && !row.handoff_message_id)) {
