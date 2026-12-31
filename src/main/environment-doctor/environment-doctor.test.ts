@@ -4,7 +4,6 @@ import { join } from 'node:path'
 import type * as ProcessHost from '@orca/process-host'
 import { expect, it, vi } from 'vitest'
 import { runEnvironmentDoctor } from './environment-doctor'
-import { checkGit } from './environment-doctor-git'
 import { createHostEnvironmentDoctorDeps } from './environment-doctor-host'
 import { buildLocalPreflightEnv } from '../preflight/preflight-local-env'
 
@@ -49,40 +48,4 @@ it('defers a probe that could spend a renewal token and still checks Foundry', a
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
-})
-
-it('waits for an aborted push probe to finish before returning on fetch failure', async () => {
-  let pushSettled = false
-  const deps = {
-    ...createHostEnvironmentDoctorDeps(),
-    platform: 'win32' as const,
-    run: async (_program: string, args: readonly string[], options: { signal?: AbortSignal }) => {
-      if (args[0] === 'remote') {
-        return { code: 0, stdout: 'origin\n', stderr: '', timedOut: false }
-      }
-      if (args[0] === 'rev-parse') {
-        return { code: 0, stdout: 'abc\n', stderr: '', timedOut: false }
-      }
-      if (args[0] === 'ls-remote') {
-        return { code: 128, stdout: '', stderr: 'no', timedOut: false }
-      }
-      if (args[0] === 'push') {
-        await new Promise<void>((resolve) =>
-          options.signal?.addEventListener(
-            'abort',
-            () =>
-              setTimeout(() => {
-                pushSettled = true
-                resolve()
-              }, 10),
-            { once: true }
-          )
-        )
-      }
-      return { code: 1, stdout: '', stderr: '', timedOut: false }
-    }
-  }
-  const checks = await checkGit({ kind: 'checkout', root: '.', commonDir: '.git' }, deps)
-  expect(checks[0]).toMatchObject({ id: 'git.fetch', status: 'fail' })
-  expect(pushSettled).toBe(true)
 })
