@@ -11,14 +11,11 @@ import {
   type HostInstance,
   type LayoutChangeEvent
 } from 'react-native'
-import {
-  botItemCommentImages,
-  type BotItemCommentImage
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemCommentFiles } from '../../../../src/shared/bots/items/bot-item-comment-files'
-import { isNativeChatPastedImagePath } from '../../../../src/shared/native-chat/attachments/native-chat-image-label'
-import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { chatTextAttachmentName } from '../../../../src/shared/native-chat/attachments/native-chat-text-attachment-references'
+import { botItemCommentImages, type BotItemCommentImage } from '#shared/bots/items/bot-items'
+import { botItemCommentFiles } from '#shared/bots/items/bot-item-comment-files'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+import { chatTextAttachmentName } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { MobileImageViewer } from '../../files/media/presentation/MobileImageViewer'
 import { MobileImageViewerActions } from '../../session/native-chat/visual/MobileImageViewerActions'
 import type { MobileNativeChatImageSource } from '../../session/native-chat/visual/mobile-native-chat-image-preview'

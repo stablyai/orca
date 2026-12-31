@@ -1,5 +1,5 @@
 import { Clock, Hourglass, Play, Webhook, Zap, type LucideIcon } from 'lucide-react-native'
-import type { AutomationRowMark } from '../../../../../src/shared/automations/automation-chat-row'
+import type { AutomationRowMark } from '#shared/automations/automation-chat-row'
 import {
   MobileConnectorSourceIcon,
   MobileGoogleMark
