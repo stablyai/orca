@@ -109,6 +109,7 @@ export async function deliverPeerMailToBot(
           item: params.item
         },
         homeOnceClosed: params.homeOnceClosed,
+        takesFinalText: params.takesFinalText,
         attachments: params.attachments,
         from: params.senderLabel,
         to: params.to,

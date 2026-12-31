@@ -12,6 +12,7 @@ import {
   BOT_REQUEST_DROP_REASONS,
   type BotRequestNoticeWhy
 } from '../../../../../bots/requests/bot-request-view'
+import { readFinalTextAnswer, sendFinalTextAnswer } from './bot-final-text-answer'
 import { ensureSenderRecords, tellSender, tellSenderHeld } from './bot-request-sender-notice'
 
 type FailureWords = {
@@ -71,6 +72,32 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
     : { why: 'failed', awaitsPerson }
 }
 
+/** The final text of each question whose room takes it; one that can't be read gets the notice. */
+async function finalTexts(
+  runtime: OrcaRuntimeService,
+  taker: string,
+  messageIds: readonly string[]
+): Promise<Map<string, string>> {
+  const texts = new Map<string, string>()
+  if (!taker.startsWith('session:')) {
+    return texts
+  }
+  const live = liveLineageSession(taker.slice('session:'.length))
+  for (const id of messageIds) {
+    const question = runtime.parts.orchestration.getOrchestrationDb().inbox.getMessageById(id)
+    const text = question
+      ? await readFinalTextAnswer(runtime, live, question).catch((error: unknown) => {
+          console.warn('[bots] could not read the final text for a room question', error)
+          return null
+        })
+      : null
+    if (text) {
+      texts.set(id, text)
+    }
+  }
+  return texts
+}
+
 export async function botQuestionNotices(
   runtime: OrcaRuntimeService,
   taker: string,
@@ -83,6 +110,7 @@ export async function botQuestionNotices(
     messageIds.map((id) => db.inbox.getMessageById(id))
   )
   const words = await noticeWords(taker, readChat)
+  const answers = await finalTexts(runtime, taker, messageIds)
   const outcome = taker.startsWith('dropped:') ? 'dropped' : 'unanswered'
   return ({ messageId }) => {
     const message = db.inbox.getMessageById(messageId)
@@ -93,6 +121,10 @@ export async function botQuestionNotices(
     const held = words.awaitsPerson ? tellSenderHeld(runtime, db, message) : null
     if (held) {
       return held === 'unverified' ? 'unverified' : 'held'
+    }
+    const answer = answers.get(messageId)
+    if (answer && sendFinalTextAnswer(runtime, db, message, answer)) {
+      return 'told'
     }
     return tellSender(runtime, db, message, outcome, words.why, words.reason)
       ? 'told'

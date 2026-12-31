@@ -30,6 +30,8 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   group?: BotGroupPeerScope
   /** The uid of the item `send --item` named: an ask about it stops waiting once it is closed or gone. */
   item?: string
+  /** Asked by a room on a paired computer, which shows the final text when no reply comes. */
+  takesFinalText?: true
   fromBotId: string | null
   fromBotName: string | null
   /** Sent by an agent on a computer paired with this one, either side of the pairing ('' when

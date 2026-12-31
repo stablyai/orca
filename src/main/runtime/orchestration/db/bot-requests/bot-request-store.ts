@@ -121,16 +121,14 @@ export class BotRequestStore {
   botRequestBlocked(input: AdmissionKey): Exclude<BotRequestAdmission, { kind: 'sent' }> | null {
     // Status holds no place: information sent twice is sent twice.
     if (input.sendKey && input.purpose !== 'status') {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema above pins message_id as TEXT; the adapter exposes unknown.
-      const earlier = this.db
-        .prepare(
-          `SELECT r.message_id FROM bot_requests r
+      const earlier = this.firstMessageId(
+        `SELECT r.message_id FROM bot_requests r
          LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
-         WHERE r.send_key = ? AND o.message_id IS NULL`
-        )
-        .get(input.sendKey) as { message_id: string } | undefined
+         WHERE r.send_key = ? AND o.message_id IS NULL`,
+        input.sendKey
+      )
       if (earlier) {
-        return { kind: 'duplicate', messageId: earlier.message_id }
+        return { kind: 'duplicate', messageId: earlier }
       }
     }
     return null
@@ -216,8 +214,39 @@ export class BotRequestStore {
       .get(messageId) as BotRequestRow | undefined
   }
 
+  /** True once a worker was started `--for` this question or its taker sent it on, settled or not. */
+  workedOnElsewhere(messageId: string): boolean {
+    // Without the index hint, table statistics can turn this into a scan of every stored record.
+    return (
+      this.firstMessageId(
+        `SELECT for_message_id AS message_id FROM dispatch_contexts WHERE for_message_id = ?
+         UNION ALL
+         SELECT q.message_id FROM bot_requests q
+         CROSS JOIN bot_requests f INDEXED BY idx_bot_requests_pair
+           ON f.from_bot_id = q.to_bot_id AND f.rowid > q.rowid
+         WHERE q.message_id = ?
+           AND f.purpose <> 'status'
+           AND json_valid(f.record)
+           AND json_extract(f.record, '$.answersRequest') = q.message_id
+         LIMIT 1`,
+        messageId,
+        messageId
+      ) !== undefined
+    )
+  }
+
+  private firstMessageId(sql: string, ...params: string[]): string | undefined {
+    const id = this.db.prepare(sql).get(...params)?.message_id
+    return typeof id === 'string' ? id : undefined
+  }
+
   /** Prunes settled/dropped bot requests and outcomes involving a deleted bot; unsettled ones stay. */
   pruneSettledBotRequests(botId: string): number {
+    // `workedOnElsewhere` still reads one sent on for a question that awaits its answer.
+    const notForOpenQuestion = `AND NOT EXISTS (
+              SELECT 1 FROM bot_requests q
+              WHERE q.awaiting = 1 AND q.message_id =
+                CASE WHEN json_valid(r.record) THEN json_extract(r.record, '$.answersRequest') END)`
     return this.withinAdmission(() => {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
       const rows = this.db
@@ -228,13 +257,15 @@ export class BotRequestStore {
           WHERE r.to_bot_id = ?
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+            ${notForOpenQuestion}
          UNION
          SELECT r.message_id
            FROM bot_requests r
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
           WHERE r.from_bot_id = ?
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
-            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+            ${notForOpenQuestion}`
         )
         .all(botId, botId) as { message_id: string }[]
       if (rows.length === 0) {

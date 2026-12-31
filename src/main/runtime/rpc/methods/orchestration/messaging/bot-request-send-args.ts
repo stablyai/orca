@@ -34,4 +34,6 @@ export type SendBotRequestArgs = ActingMail & {
   chatPicked?: boolean
   /** Fall back to Home Chat at admission if the addressed chat is confirmed closed. */
   homeOnceClosed?: true
+  /** The asking room shows the bot's final text when the question ends with no reply. */
+  takesFinalText?: true
 }
