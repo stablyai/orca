@@ -42,7 +42,10 @@ export class SessionLaunchNote {
     const note = this.current
     // Before first input the startup group is still available. A null pin deliberately rules it out.
     const pgid = this.pinnedPgid === undefined ? this.startupPgid : this.pinnedPgid
-    if (!note || note.handoverPgid !== undefined || !pgid) {
+    if (note?.handoverPgid !== undefined) {
+      return note.handoverPgid === this.agentPgid ? { ...note, launchPgidProven: true } : note
+    }
+    if (!note || !pgid) {
       return note
     }
     return {

@@ -237,6 +237,7 @@ async function afterMainAttach(
   }
   await checked(1)
   const openPane = async () => {
+    using _panePlatform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
     reattachPane()
     await checked(2)
   }
