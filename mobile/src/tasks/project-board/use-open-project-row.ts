@@ -1,5 +1,4 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { DetailPayload, GitHubDetailPayload } from '../mobile-tasks-provider-detail-types'
 import type { ProjectRepoNotInOrcaPrompt } from '../mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../mobile-tasks-view-state-types'
 import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-route-and-item-state'
@@ -7,9 +6,7 @@ import type { RouteAndItemStateModel } from '../screen-state/use-mobile-tasks-ro
 /** The open board row: its details, where its errors show, and the "Not in Orca" prompt it can lead to. */
 export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) {
   const [projectRowItem, setProjectRowItem] = useState<GitHubProjectRow | null>(null)
-  const [projectRowDetail, setProjectRowDetail] = useState<DetailPayload | null>(null)
-  const [, setProjectRowDetailLoading] = useState(false)
-  const [projectRowDetailError, setProjectRowDetailError] = useState('')
+  const [, setProjectRowDetailError] = useState('')
   const [projectRepoNotInOrca, setProjectRepoNotInOrca] =
     useState<ProjectRepoNotInOrcaPrompt | null>(null)
   const openProjectRowId = useRef<string | null>(null)
@@ -40,20 +37,9 @@ export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) 
     },
     [isProjectRowOpen, setError]
   )
-  const patchOpenProjectRowDetail = useCallback(
-    (row: GitHubProjectRow, patch: (detail: GitHubDetailPayload) => GitHubDetailPayload) => {
-      if (isProjectRowOpen(row)) {
-        setProjectRowDetail((current) =>
-          current?.provider === 'github' ? patch(current) : current
-        )
-      }
-    },
-    [isProjectRowOpen]
-  )
   const closeProjectRow = useCallback(() => setProjectRowItem(null), [])
   const clearProjectRowDetail = useCallback(() => {
     setProjectRepoNotInOrca(null)
-    setProjectRowDetail(null)
   }, [])
   return {
     projectRowItem,
@@ -61,11 +47,6 @@ export function useOpenProjectRow(setError: RouteAndItemStateModel['setError']) 
     closeProjectRow,
     isProjectRowOpen,
     reportProjectRowError,
-    patchOpenProjectRowDetail,
-    projectRowDetail,
-    setProjectRowDetail,
-    setProjectRowDetailLoading,
-    projectRowDetailError,
     setProjectRowDetailError,
     clearProjectRowDetail,
     projectRepoNotInOrca,
