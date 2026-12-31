@@ -28699,6 +28699,13 @@
     "remove": "Remove"
   },
   "terminal": {
+    "accountRefusal": {
+      "removed": "{{agent}} account removed",
+      "removedDetail": "This terminal's conversation was deleted with it.",
+      "unreadable": "Couldn't read the {{agent}} account",
+      "tryAgain": "Try again",
+      "trying": "Trying again…"
+    },
     "codexRestart": {
       "sharedWindowsHistory": "Orca can’t safely restart Codex on the selected account. Try Restart again, or open a new Codex pane.",
       "title": "Codex account switched",

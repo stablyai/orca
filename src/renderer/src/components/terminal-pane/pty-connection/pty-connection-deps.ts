@@ -60,6 +60,7 @@ export type PtyConnectionDeps = {
     (paneId: number, message: string, options?: TerminalPaneErrorOptions) => void
   >
   onPtyErrorClearedRef?: React.RefObject<(paneId: number, message?: string) => void>
+  onPaneStartedRef?: React.RefObject<(paneId: number) => void>
   onPaneProcessDied?: (processExit: PaneProcessExit) => void
   /** Retires the pane's notice; with `ptyId`, only one about that PTY. */
   clearPaneProcessExit?: (paneId: number, ptyId?: string) => void
