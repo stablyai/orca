@@ -104,8 +104,9 @@ export const ACCOUNT_CONNECTORS = BOT_CONNECTORS.filter((connector) => connector
 /** Whether an account connector can be added now on the host: Linear, GitHub and Discord also wait for its cloud. */
 export function useBotConnectorAvailable(
   hostId: ExecutionHostId = LOCAL_EXECUTION_HOST_ID,
-  /** For a teammate: only the owner sets one up over credentials this computer can't read. */
-  teammate = false
+  /** For a teammate: only the owner sets one up over credentials this computer can't read, and on a
+   *  team's bot no other than the owner connects Telegram or Lark. */
+  viewer?: Bot['shareViewer']
 ): (connector: BotConnector) => boolean {
   const linear = useBotLinear(hostId)
   const github = useBotGitHub(hostId)
@@ -113,6 +114,9 @@ export function useBotConnectorAvailable(
   const telegram = useBotTelegram(hostId)
   const lark = useBotLark(hostId)
   const teams = useTeamsOffer(hostId)
+  const teammate = viewer !== undefined
+  const localOn = (view: { status: string; error?: string }): boolean =>
+    teammate ? !viewer.onTeam && view.status === 'ready' : localConnectorAvailable(view)
   const cloudOn = {
     // These sign in as the owner.
     linear: !teammate && cloudHasIt(linear.status),
@@ -124,8 +128,8 @@ export function useBotConnectorAvailable(
       (discord.status !== 'ready' || discord.discord.allowed),
     // Only once the cloud lists it for this account: no guess while it can't be read.
     teams: teams.status === 'on' && teams.setUp,
-    telegram: teammate ? telegram.status === 'ready' : localConnectorAvailable(telegram),
-    lark: teammate ? lark.status === 'ready' : localConnectorAvailable(lark)
+    telegram: localOn(telegram),
+    lark: localOn(lark)
   }
   return (connector) =>
     connector.available &&
@@ -200,7 +204,7 @@ export function useBotConnectorState(bot: Bot): {
         }
       ]
     : BOT_CONNECTORS
-  const accountAvailable = useBotConnectorAvailable(bot.hostId, Boolean(bot.shareViewer))
+  const accountAvailable = useBotConnectorAvailable(bot.hostId, bot.shareViewer)
   const webhooks = useWebhooksConnector(bot)
   // Slack, Linear and GitHub set up on the bot's host; an older one can't from here.
   const setUpHere = useBotHostHas(bot.hostId, BOTS_CONNECTORS_RUNTIME_CAPABILITY)

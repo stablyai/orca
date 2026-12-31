@@ -40,6 +40,7 @@ import { isAutomationWrite } from '#shared/bots/sharing/member-refused-commands'
 import { savesWhatMembersMayNot, type SavedAutomationFields } from './teammate-automations'
 import { namesHome } from './bot-share-folder'
 import { actingShareScopeOf } from './teammate-view-caller'
+import { onlyOwnerConnects } from './bot-share-scoped-view'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import { withTeammateLists } from './teammate-workspace-lists'
 import { withWireWorkspaces } from './teammate-wire-workspaces'
@@ -182,6 +183,10 @@ async function writesHostTabsInOwnHome(
   )
 }
 
+/** Every step that ends with an account connected, or that hands out a code to become its owner. */
+const CONNECTS_CHAT_APP =
+  /^bots\.(telegram\.(startPairing|pollPairing|clearWebhookAndConnect|connectToken|claimState)|lark\.(startQr|pollQr|connectManual|completePairing)|plugin\.(connect|signIn|claimState))$/
+
 /** Rule 1, for every teammate, before their tier's own rules: an account-wide agent method is refused,
  *  and a shared-agent-only one that names another agent. */
 export function teammateAgentRefusal(
@@ -190,6 +195,12 @@ export function teammateAgentRefusal(
   methodName: string,
   params: unknown
 ): BotShareRefusal | null {
+  if (
+    CONNECTS_CHAT_APP.test(methodName) &&
+    onlyOwnerConnects(context.runtime.parts.bots.records.shareRoles, scope)
+  ) {
+    return 'owner_connects'
+  }
   return TEAMMATE_ACCOUNT_WIDE.has(methodName) ||
     namesAnotherAgent(context, scope, methodName, params)
     ? 'method_not_found'

@@ -93,6 +93,11 @@ async function rig() {
 
 type Rig = Awaited<ReturnType<typeof rigByHand>>
 
+const loseShare = (r: Rig) =>
+  r.runtime.parts.bots.records.update(TEAMMATE.botId, ({ shares = [] }) => ({
+    shares: shares.filter((one) => one.kind !== 'account' || one.accountId !== TEAMMATE.accountId)
+  }))
+
 /** Mate's own computer, connected to the host over a real socket with its share key. */
 async function matesComputer(r: Rig, { worksInWorkspaces = true } = {}) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'team-member-role-'))
@@ -394,9 +399,8 @@ describe('a team Member', () => {
     expect(call).toHaveBeenCalledTimes(2)
   })
 
-  it('saves no Lark app once made one while its key is being checked', async () => {
-    const r = await rig()
-    await saveTeam(r, team('admin'))
+  it('saves no Lark app for somebody who loses the bot while its key is being checked', async () => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
     const saveApp = vi.fn()
     Reflect.set(r.runtime.parts.bots, 'larkHost', {
@@ -416,16 +420,15 @@ describe('a team Member', () => {
       })
       .catch(() => null)
     await vi.waitFor(() => expect(probe).toHaveBeenCalled())
-    await saveTeam(r, team('member'))
+    await loseShare(r)
     checked.resolve({ status: 'connected', groupMsgStatus: 'unknown' })
     await connecting
     await new Promise((settled) => setImmediate(settled))
     expect(saveApp).not.toHaveBeenCalled()
   })
 
-  it('saves no login of a plugin’s chat app once made one while signing in or connecting', async () => {
-    const r = await rig()
-    await saveTeam(r, team('admin'))
+  it('saves no login of a plugin’s chat app for somebody who loses the bot while connecting', async () => {
+    const r = await rigByHand()
     const mate = await matesComputer(r)
     const { botId } = TEAMMATE
     const login = { botId, pluginKey: 'acme.my-app', app: 'my-app', login: { token: 't' } }
@@ -453,11 +456,54 @@ describe('a team Member', () => {
     await mate.call('bots.plugin.connect', login)
     expect([signals[0]?.aborted, stop.mock.calls]).toEqual([false, []])
 
-    await saveTeam(r, team('member'))
+    await loseShare(r)
     expect(signals[0]?.aborted).toBe(true)
     expect(stop.mock.calls).toEqual([[{ botId, signIn: 's-1', by: TEAMMATE.accountId }]])
     gone.resolve({ status: 'refused', reason: 'gone' })
     await connecting
+  })
+
+  it.each([
+    ['nobody but the owner', true],
+    ['whoever has it by hand, on no team,', false]
+  ])('lets %s connect Telegram, Lark or a plugin’s app', async (_who, onTeam) => {
+    const r = onTeam ? await rig() : await rigByHand()
+    const { botId } = TEAMMATE
+    const calls: [string, object][] = [
+      ['bots.telegram.startPairing', { botId }],
+      ['bots.telegram.pollPairing', { pairingId: 'p-1' }],
+      ['bots.telegram.clearWebhookAndConnect', { pairingId: 'p-1' }],
+      ['bots.telegram.connectToken', { botId, token: '7001:token' }],
+      ['bots.telegram.claimState', { telegramBotId: '7001' }],
+      ['bots.lark.startQr', { botId, region: 'lark' }],
+      ['bots.lark.pollQr', { sessionId: 's-1' }],
+      [
+        'bots.lark.connectManual',
+        { botId, region: 'lark', appId: 'cli_a1b2c3d4e5f60001', appSecret: 'secret' }
+      ],
+      ['bots.lark.completePairing', { appId: 'cli_a1b2c3d4e5f60001' }],
+      ['bots.plugin.connect', { botId, pluginKey: 'acme.my-app', app: 'my-app', login: {} }],
+      ['bots.plugin.signIn', { botId, signIn: 's-1' }],
+      ['bots.plugin.claimState', { botId, accountId: 'a-1' }]
+    ]
+    const refused = async (mate: Awaited<ReturnType<typeof matesComputer>>) => {
+      const answers = await Promise.all(calls.map(([method, params]) => mate.call(method, params)))
+      return calls.flatMap(([method], at) => {
+        const answer = answers[at]!
+        return !answer.ok && answer.error.message.includes('Only the bot’s owner') ? [method] : []
+      })
+    }
+    await (onTeam && saveTeam(r, team('admin')))
+    const mate = await matesComputer(r)
+    expect(await refused(mate)).toEqual(onTeam ? calls.map(([method]) => method) : [])
+    const { shareViewer } = Reflect.get(await mate.call('bots.list'), 'result').bots[0]
+    expect([shareViewer.role, shareViewer.onTeam]).toEqual(
+      onTeam ? ['admin', true] : [undefined, undefined]
+    )
+    // Disconnecting stays an Admin's.
+    expect(await mate.call('bots.telegram.disconnect', { botId })).not.toMatchObject({
+      error: { code: 'forbidden' }
+    })
   })
 
   it('reads no image a chat names by a path on the computer', async () => {

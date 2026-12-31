@@ -106,16 +106,24 @@ export function hostOwnerName(): string | null {
   return account?.state === 'signed-in' ? botAccountDisplayName(account) : null
 }
 
+/** Whoever connects one of the chat apps this computer signs in to itself is its owner there, so on a
+ *  team's bot nobody else does. */
+export const onlyOwnerConnects = (
+  shareRoles: Pick<BotShareRoles, 'teamOf'>,
+  scope: BotShareCallerScope
+): boolean => actingShareScopeOf(scope) !== null && shareRoles.teamOf(scope.botId) !== undefined
+
 /** The viewer's own role, theirs on a view of someone else's workspace too, and whom a Member asks. */
 function botShareViewerRole(
-  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames'>,
+  shareRoles: Pick<BotShareRoles, 'roleOf' | 'adminNames' | 'teamOf'>,
   scope: BotShareCallerScope,
   ownerName: string | null
-): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> {
+): Pick<NonNullable<Bot['shareViewer']>, 'role' | 'onTeam' | 'admins'> {
   const viewer = actingShareScopeOf(scope)
   const role = viewer ? shareRoles.roleOf(viewer) : undefined
   return {
     ...(role ? { role } : {}),
+    ...(shareRoles.teamOf(scope.botId) ? { onTeam: true } : {}),
     ...(role === 'member' ? { admins: shareRoles.adminNames(scope.botId, ownerName) } : {})
   }
 }
@@ -131,6 +139,8 @@ export function botShareScopedView(
   const { runtime } = context
   const sharedBot = (): Bot | undefined =>
     runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
+  const connectsHere = () =>
+    scope.member !== true && !onlyOwnerConnects(runtime.parts.bots.records.shareRoles, scope)
   return {
     'bots.list': (bots) => {
       const ownerName = hostOwnerName()
@@ -164,8 +174,8 @@ export function botShareScopedView(
     'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
-    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
-    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, scope.member !== true),
+    'bots.lark.state': (state) => botShareLarkState(state, scope.botId, connectsHere()),
+    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, connectsHere()),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
