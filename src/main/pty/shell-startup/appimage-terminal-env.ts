@@ -28,29 +28,95 @@ function normalizeAppDir(value: string | undefined): string | null {
 }
 
 function isInsideAppDir(entry: string, appDir: string): boolean {
-  const normalized = entry.replace(/\/+$/, '')
-  return normalized === appDir || normalized.startsWith(`${appDir}/`)
+  return (
+    entry.startsWith(appDir) &&
+    (entry.length === appDir.length || entry.charCodeAt(appDir.length) === 47)
+  )
 }
 
 function removeAppDirPathEntries(value: string | undefined, appDir: string): string | undefined {
   if (value === undefined) {
     return undefined
   }
-  const cleaned = value
-    .split(delimiter)
-    .filter((entry) => !isInsideAppDir(entry, appDir))
-    .join(delimiter)
-  return cleaned.length > 0 ? cleaned : undefined
+  if (!value.includes(appDir)) {
+    return value.length > 0 ? value : undefined
+  }
+  const parts = value.split(delimiter)
+  let kept = ''
+  let hasKept = false
+  for (let i = 0; i < parts.length; i++) {
+    const entry = parts[i]!
+    if (!isInsideAppDir(entry, appDir)) {
+      kept = hasKept ? `${kept}${delimiter}${entry}` : entry
+      hasKept = true
+    }
+  }
+  return kept.length > 0 ? kept : undefined
+}
+
+// Keep in sync with APPIMAGE_RUNTIME_ENV_KEYS / APPDIR_PATH_LIST_ENV_KEYS above.
+function isAppImageRuntimeEnvKey(key: string): boolean {
+  return (
+    key === 'APPIMAGE' ||
+    key === 'APPDIR' ||
+    key === 'ARGV0' ||
+    key === 'OWD' ||
+    key === 'APPIMAGE_LIBRARY_PATH'
+  )
+}
+
+function isAppDirPathListEnvKey(key: string): boolean {
+  return (
+    key === 'PATH' ||
+    key === 'LD_LIBRARY_PATH' ||
+    key === 'XDG_DATA_DIRS' ||
+    key === 'GSETTINGS_SCHEMA_DIR'
+  )
+}
+
+function ownEnvValue(env: NodeJS.ProcessEnv, key: string): string | undefined {
+  return Object.hasOwn(env, key) ? env[key] : undefined
 }
 
 export function envWithoutAppImageRuntime(env: NodeJS.ProcessEnv): Record<string, string> {
   const copy: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env)) {
-    if (value !== undefined) {
-      copy[key] = value
+  const isLinux = process.platform === 'linux'
+  const rawAppDir = isLinux ? ownEnvValue(env, 'APPDIR') : undefined
+  const stripAppImage =
+    isLinux && Boolean(ownEnvValue(env, 'APPIMAGE') || rawAppDir || ownEnvValue(env, 'ARGV0'))
+  const appDir = stripAppImage ? normalizeAppDir(rawAppDir) : null
+  const appDirPrefix = appDir !== null ? `${appDir}/` : ''
+  for (const key in env) {
+    if (!Object.hasOwn(env, key)) {
+      continue
     }
+    const value = env[key]
+    if (value === undefined) {
+      continue
+    }
+    if (isLinux && key === 'CHROME_DESKTOP' && value === ORCA_CHROME_DESKTOP) {
+      continue
+    }
+    if (stripAppImage) {
+      if (isAppImageRuntimeEnvKey(key)) {
+        continue
+      }
+      if (appDir !== null && isAppDirPathListEnvKey(key)) {
+        const stripped =
+          key === 'XDG_DATA_DIRS' &&
+          value.startsWith(appDirPrefix) &&
+          value.endsWith(APPRUN_XDG_DATA_DIRS_SUFFIX)
+            ? value.slice(0, -APPRUN_XDG_DATA_DIRS_SUFFIX.length)
+            : value
+        const cleaned = removeAppDirPathEntries(stripped, appDir)
+        if (cleaned !== undefined) {
+          copy[key] = cleaned
+        }
+        continue
+      }
+    }
+    copy[key] = value
   }
-  removeAppImageRuntimeEnv(copy)
   return copy
 }
 

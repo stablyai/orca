@@ -245,28 +245,41 @@ export function updateLatestLocation(
   }
 }
 
+// Unary + guarantees a primitive number to Bun AOT across Date.parse callers.
 export function sessionSortTime(session: AiVaultSession): number {
-  return Date.parse(session.updatedAt ?? session.modifiedAt)
+  return +Date.parse(session.updatedAt ?? session.modifiedAt)
 }
 
 // Concurrent parses finish in different orders. Break activity ties before applying a session limit.
 export function sortSessionsByRecency(sessions: Iterable<AiVaultSession>): AiVaultSession[] {
-  return Array.from(sessions, (session) => ({
-    session,
-    activity: sessionSortTime(session),
-    modified: Date.parse(session.modifiedAt)
-  }))
-    .sort((left, right) => {
-      const activity = right.activity - left.activity
-      if (activity !== 0) {
-        return activity
-      }
-      return (
-        right.modified - left.modified ||
-        (left.session.id < right.session.id ? -1 : left.session.id > right.session.id ? 1 : 0)
-      )
-    })
-    .map(({ session }) => session)
+  const entries: { session: AiVaultSession; activity: number; modified: number }[] = []
+  for (const session of sessions) {
+    const modified = +Date.parse(session.modifiedAt)
+    const updatedAt = session.updatedAt
+    const activity =
+      updatedAt !== null && updatedAt !== undefined && updatedAt !== session.modifiedAt
+        ? +Date.parse(updatedAt)
+        : modified
+    entries.push({ session, activity, modified })
+  }
+  if (entries.length <= 1) {
+    return entries.length === 1 ? [entries[0]!.session] : []
+  }
+  entries.sort((left, right) => {
+    const activity = right.activity - left.activity
+    if (activity !== 0) {
+      return activity
+    }
+    return (
+      right.modified - left.modified ||
+      (left.session.id < right.session.id ? -1 : left.session.id > right.session.id ? 1 : 0)
+    )
+  })
+  const sorted: AiVaultSession[] = []
+  for (let i = 0; i < entries.length; i++) {
+    sorted.push(entries[i]!.session)
+  }
+  return sorted
 }
 
 export function sessionIdFromFileName(filePath: string): string {

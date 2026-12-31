@@ -255,6 +255,13 @@ async function main(): Promise<void> {
     })
   }
 
+  const onMacosTccSpawnStrategy =
+    process.platform === 'darwin'
+      ? (strategy: 'wrapped' | 'direct'): void => {
+          daemonLog.log('macos-tcc-pty-spawn', { strategy })
+        }
+      : undefined
+
   daemon = await startDaemon({
     socketPath,
     tokenPath,
@@ -300,16 +307,7 @@ async function main(): Promise<void> {
           onAuthenticatedClientPair: () => deathWatch.notifyClientActivity()
         }
       : {}),
-    spawnSubprocess: (opts) =>
-      createPtySubprocess({
-        ...opts,
-        ...(process.platform === 'darwin'
-          ? {
-              onMacosTccSpawnStrategy: (strategy) =>
-                daemonLog.log('macos-tcc-pty-spawn', { strategy })
-            }
-          : {})
-      }),
+    spawnSubprocess: (opts) => createPtySubprocess(opts, onMacosTccSpawnStrategy),
     onIdleShutdown: () => {
       deathWatch?.stop()
       shuttingDown = true

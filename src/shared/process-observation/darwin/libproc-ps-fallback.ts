@@ -11,10 +11,12 @@ import {
  * down (stalled pool, rejecting addon), forced subprocess captures, and argv recovery for other users' processes.
  * Without one, each poller forks its own ps per poll per stream, the rate #31783 removed. */
 
+type Complete<T> = { [K in keyof Required<T>]: T[K] }
+
 type Flight = {
   /** Creation order; a flight serves only requests registered at or before it, so its ps started after them. */
   sequence: number
-  readonly submitted: boolean
+  isSubmitted: () => boolean
   wait: (deadline: number) => Promise<Settled<BudgetedPsResult> | typeof DEADLINE_PASSED>
 }
 
@@ -48,10 +50,50 @@ export function registerPsFallbackRequest(): number {
 
 // ps output follows its locale, zone and (without -ww) width, so only identically shaped invocations share a run.
 function flightKey(spec: Spec): string {
-  const shape = ['LC_ALL', 'LC_CTYPE', 'LC_TIME', 'LANG', 'TZ', 'COLUMNS'].map(
-    (name) => spec.env[name] ?? null
-  )
-  return JSON.stringify([spec.args, shape, spec.maxOutputBytes ?? null])
+  const { env } = spec
+  return JSON.stringify([
+    spec.args,
+    [
+      env.LC_ALL ?? null,
+      env.LC_CTYPE ?? null,
+      env.LC_TIME ?? null,
+      env.LANG ?? null,
+      env.TZ ?? null,
+      env.COLUMNS ?? null
+    ],
+    spec.maxOutputBytes ?? null
+  ])
+}
+
+function withSpawnedAtMs(result: ProcessResult, spawnedAtMs: number): Complete<BudgetedPsResult> {
+  return {
+    code: result.code,
+    signal: result.signal,
+    stdout: result.stdout,
+    stdoutBytes: result.stdoutBytes,
+    stderr: result.stderr,
+    stderrBytes: result.stderrBytes,
+    timedOut: result.timedOut,
+    outputTruncated: result.outputTruncated,
+    stdoutTruncated: result.stdoutTruncated,
+    stderrTruncated: result.stderrTruncated,
+    spawnedAtMs
+  }
+}
+
+function withoutSpawnedAtMs(result: BudgetedPsResult): Complete<ProcessResult> {
+  return {
+    code: result.code,
+    signal: result.signal,
+    stdout: result.stdout,
+    stdoutBytes: result.stdoutBytes,
+    stderr: result.stderr,
+    stderrBytes: result.stderrBytes,
+    timedOut: result.timedOut,
+    outputTruncated: result.outputTruncated,
+    stdoutTruncated: result.stdoutTruncated,
+    stderrTruncated: result.stderrTruncated
+  }
 }
 
 type PsForkBudget = {
@@ -99,19 +141,29 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
           }
         }
         const spawnedAtMs = monotonicNow()
-        runProcess({
-          program: '/bin/ps',
-          args: [...spec.args],
-          env: spec.env,
-          timeoutMs,
-          onChildTerminated: releaseSlot,
-          ...(spec.maxOutputBytes === undefined ? {} : { maxOutputBytes: spec.maxOutputBytes })
-        }).then(
+        const processSpec =
+          spec.maxOutputBytes === undefined
+            ? {
+                program: '/bin/ps',
+                args: [...spec.args],
+                env: spec.env,
+                timeoutMs,
+                onChildTerminated: releaseSlot
+              }
+            : {
+                program: '/bin/ps',
+                args: [...spec.args],
+                env: spec.env,
+                timeoutMs,
+                onChildTerminated: releaseSlot,
+                maxOutputBytes: spec.maxOutputBytes
+              }
+        runProcess(processSpec).then(
           (result) => {
             if (!result.timedOut) {
               releaseSlot()
             }
-            resolve({ ...result, spawnedAtMs })
+            resolve(withSpawnedAtMs(result, spawnedAtMs))
           },
           (error) => {
             releaseSlot()
@@ -129,9 +181,7 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
     }
     flights.set(key, {
       sequence: nextSequence++,
-      get submitted() {
-        return submission.submitted
-      },
+      isSubmitted: () => submission.submitted,
       wait: createSettleNotifier(pending)
     })
   }
@@ -172,7 +222,7 @@ function createPsForkBudget(burst: number, refillMs: number): PsForkBudget {
     const ahead = (): number => (background ? queued() : queues[0].size)
     for (;;) {
       const flight = flights.get(key)
-      if (flight && (!flight.submitted || flight.sequence >= registeredSequence)) {
+      if (flight && (!flight.isSubmitted() || flight.sequence >= registeredSequence)) {
         const settled = await flight.wait(deadline)
         if (settled === DEADLINE_PASSED) {
           return TIMED_OUT
@@ -250,8 +300,13 @@ export function runPsFallback(
   background = false
 ): Promise<ProcessResult> {
   return fallbackBudget
-    .run({ args, ...options }, registeredSequence, deadline, background)
-    .then(({ spawnedAtMs: _spawnedAtMs, ...result }) => result)
+    .run(
+      { args, env: options.env, maxOutputBytes: options.maxOutputBytes },
+      registeredSequence,
+      deadline,
+      background
+    )
+    .then(withoutSpawnedAtMs)
 }
 
 /** `ps -o pid=,command= -p …` for argv the in-process reader could not read, under its own smaller budget. */
@@ -262,7 +317,7 @@ export function runArgvRecoveryPs(
   background: boolean
 ): Promise<BudgetedPsResult> {
   return argvRecoveryBudget.run(
-    { args, ...options },
+    { args, env: options.env, maxOutputBytes: options.maxOutputBytes },
     registerPsFallbackRequest(),
     deadline,
     background

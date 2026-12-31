@@ -77,6 +77,8 @@ function estimateLocationsCostUsd(
   return costUsd
 }
 
+type Complete<T> = { [K in keyof Required<T>]: T[K] }
+
 export async function resolveAutomationRunUsage(
   input: AutomationUsageInput,
   access: ClaudeUsageStateAccess,
@@ -130,8 +132,13 @@ export async function resolveAutomationRunUsage(
     return unavailable('scan_failed', scanState.lastScanError)
   }
 
-  const matchInput = {
-    ...input,
+  const matchInput: Complete<AutomationUsageInput> & {
+    providerSessionId: string | null
+    startedAt: number
+    completedAt: number
+  } = {
+    worktreeId: input.worktreeId,
+    terminalSessionId: input.terminalSessionId,
     providerSessionId,
     startedAt: input.startedAt,
     completedAt: input.completedAt

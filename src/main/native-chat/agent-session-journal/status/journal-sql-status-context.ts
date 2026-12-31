@@ -34,6 +34,20 @@ import {
   journalDomainSubmission
 } from './journal-domain-status-inputs'
 
+function cachedSelectionKey(selection: JournalStatusItemSelection): string | null {
+  if (
+    selection.kind === 'clear' ||
+    selection.kind === 'prompt' ||
+    selection.kind === 'assistant-exists'
+  ) {
+    return selection.kind
+  }
+  if (selection.kind === 'boundary') {
+    return selection.raw ? 'raw' : 'boundary'
+  }
+  return null
+}
+
 /** Decoded current rows and winning seeds live only for this caller's ready SQL snapshot. */
 export class JournalSqlStatusContext {
   private readonly selected = new Map<string, JournalStatusItem[]>()
@@ -162,15 +176,15 @@ export class JournalSqlStatusContext {
       })
     }
     for (const [key, items] of selections) {
-      this.selected.set(
-        JSON.stringify(key === 'raw' ? { kind: 'boundary', raw: true } : { kind: key }),
-        items
-      )
+      this.selected.set(key, items)
     }
-    const sources = rows.flatMap((row) => {
-      const current = this.items.get(String(row.item_id))
-      return current && !current.hidden ? [current.displayed] : []
-    })
+    const sources: AgentJournalRenderItem[] = []
+    for (let i = 0; i < rows.length; i++) {
+      const current = this.items.get(String(rows[i]!.item_id))
+      if (current && !current.hidden) {
+        sources.push(current.displayed)
+      }
+    }
     hydrateJournalSqlWorkDependencies(
       this.scope,
       sources,
@@ -249,14 +263,19 @@ export class JournalSqlStatusContext {
   steerInput = (itemId: string) => journalDomainLatestSteer(this.scope, itemId)
 
   select = (selection: JournalStatusItemSelection): Iterable<JournalStatusItem> => {
-    const prepared = this.selected.get(JSON.stringify(selection))
-    if (prepared) {
-      return prepared
-    }
-    if (!['clear', 'boundary', 'prompt', 'assistant-exists'].includes(selection.kind)) {
+    if (selection.kind === 'pending-prompts') {
+      if (selection.floor === undefined) {
+        const prepared = this.selected.get('pending-prompts')
+        if (prepared) {
+          return prepared
+        }
+      }
       return sqlJournalStatusItems(this.scope, this.item, selection)
     }
-    const key = JSON.stringify(selection)
+    const key = cachedSelectionKey(selection)
+    if (key === null) {
+      return sqlJournalStatusItems(this.scope, this.item, selection)
+    }
     let items = this.selected.get(key)
     if (!items) {
       items = [...sqlJournalStatusItems(this.scope, this.item, selection)]

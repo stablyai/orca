@@ -47,6 +47,21 @@ function filesystemPath(value: unknown): unknown {
   }
 }
 
+function isWinDriveRelativePath(path: string): boolean {
+  if (path.length < 2 || path.charCodeAt(1) !== 58) {
+    return false
+  }
+  const drive = path.charCodeAt(0)
+  if (!((drive >= 65 && drive <= 90) || (drive >= 97 && drive <= 122))) {
+    return false
+  }
+  if (path.length === 2) {
+    return true
+  }
+  const sep = path.charCodeAt(2)
+  return sep !== 47 && sep !== 92
+}
+
 function readPath(path: string, cwd: unknown): string | null {
   if (typeof cwd !== 'string') {
     return null
@@ -59,7 +74,7 @@ function readPath(path: string, cwd: unknown): string | null {
     const paths = isWindowsAbsolutePathLike(base) ? win32 : posix
     if (
       paths === win32 &&
-      /^[A-Za-z]:(?![\\/])/.test(path) &&
+      isWinDriveRelativePath(path) &&
       path.slice(0, 2).toLowerCase() !== base.slice(0, 2).toLowerCase()
     ) {
       return null
@@ -71,28 +86,32 @@ function readPath(path: string, cwd: unknown): string | null {
 }
 
 function commandActions(value: unknown, cwd: unknown): Record<string, unknown>[] {
-  return (Array.isArray(value) ? value : []).flatMap((raw) => {
-    const action = readRecord(raw)
+  if (!Array.isArray(value) || value.length === 0) {
+    return []
+  }
+  const actions: Record<string, unknown>[] = []
+  for (let i = 0; i < value.length; i++) {
+    const action = readRecord(value[i])
     const command = typeof action.cmd === 'string' ? redactCodexCommand(action.cmd) : ''
     if (action.type === 'read') {
       const path = typeof action.path === 'string' ? readPath(action.path, cwd) : null
-      return path === null ? [] : [{ type: 'read', command, name: action.name, path }]
+      if (path !== null) {
+        actions.push({ type: 'read', command, name: action.name, path })
+      }
+    } else if (action.type === 'search') {
+      actions.push({
+        type: 'search',
+        command,
+        query: typeof action.query === 'string' ? redactCodexCommand(action.query) : null,
+        path: action.path
+      })
+    } else if (action.type === 'list_files') {
+      actions.push({ type: 'listFiles', command, path: action.path })
+    } else {
+      actions.push({ type: 'unknown', command })
     }
-    if (action.type === 'search') {
-      return [
-        {
-          type: 'search',
-          command,
-          query: typeof action.query === 'string' ? redactCodexCommand(action.query) : null,
-          path: action.path
-        }
-      ]
-    }
-    if (action.type === 'list_files') {
-      return [{ type: 'listFiles', command, path: action.path }]
-    }
-    return [{ type: 'unknown', command }]
-  })
+  }
+  return actions
 }
 
 /** Rust serializes Duration as secs and nanos. */
@@ -111,6 +130,83 @@ function durationMs(value: unknown): number | undefined {
   return undefined
 }
 
+function copyRolloutItem(
+  raw: Record<string, unknown>,
+  type: string,
+  id: string,
+  omitParsedCmd: boolean
+): CodexThreadItem {
+  if (!omitParsedCmd || !Object.hasOwn(raw, 'parsed_cmd')) {
+    return { ...raw, type, id }
+  }
+  const { parsed_cmd: _omitted, ...rest } = raw
+  return Object.assign(rest, { type, id })
+}
+
+function projectCommandParts(rawCommand: readonly unknown[]): string[] {
+  const parts: string[] = []
+  for (let i = 0; i < rawCommand.length; i++) {
+    const part = rawCommand[i]
+    if (typeof part === 'string') {
+      parts.push(part)
+    }
+  }
+  return parts
+}
+
+function projectFileChanges(rawValue: unknown): Record<string, unknown>[] {
+  const rawChanges = readRecord(rawValue)
+  const paths = Object.keys(rawChanges)
+  if (paths.length > 1) {
+    paths.sort()
+  }
+  const changes: Record<string, unknown>[] = []
+  for (let i = 0; i < paths.length; i++) {
+    const path = paths[i]!
+    const change = readRecord(rawChanges[path])
+    const diff = change.unified_diff ?? change.content ?? ''
+    // Same kind shape as App Server's PatchChangeKind, whose fields stay snake_case.
+    const kind =
+      change.move_path == null
+        ? { type: change.type }
+        : { type: change.type, move_path: change.move_path }
+    changes.push({
+      path,
+      kind,
+      diff: change.move_path ? `${String(diff)}\n\nMoved to: ${String(change.move_path)}` : diff
+    })
+  }
+  return changes
+}
+
+function projectUserMessageContent(rawContent: readonly unknown[]): unknown[] {
+  const content: unknown[] = []
+  for (let i = 0; i < rawContent.length; i++) {
+    const value = rawContent[i]
+    const part = readRecord(value)
+    const partType = typeof part.type === 'string' ? part.type : String(part.type)
+    if (partType === 'image' || partType === 'Image' || partType === 'input_image') {
+      content.push({ ...part, type: 'image', url: part.image_url ?? part.url })
+    } else if (partType === 'local_image' || partType === 'LocalImage') {
+      content.push({ ...part, type: 'localImage' })
+    } else {
+      content.push(value)
+    }
+  }
+  return content
+}
+
+function projectAgentMessageText(rawContent: readonly unknown[]): string {
+  let text = ''
+  for (let i = 0; i < rawContent.length; i++) {
+    const chunk = readString(readRecord(rawContent[i]), 'text')
+    if (chunk) {
+      text += chunk
+    }
+  }
+  return text
+}
+
 export function codexRolloutItem(value: unknown): CodexThreadItem | null {
   const raw = readRecord(value)
   const id = readString(raw, 'id') ?? ''
@@ -118,8 +214,9 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
   if (!tag) {
     return null
   }
+  const mappedType = ITEM_TYPES.get(tag)
   const type =
-    ITEM_TYPES.get(tag) ??
+    mappedType ??
     (tag === 'command_execution'
       ? 'commandExecution'
       : tag === 'file_change'
@@ -127,17 +224,18 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
         : tag === 'Extension'
           ? (EXTENSIONS.get(String(raw.kind)) ?? 'extension')
           : tag[0]!.toLowerCase() + tag.slice(1))
-  const item: CodexThreadItem = { ...raw, type, id }
+  const rawCommand = raw.command
+  const isCommandExecution = type === 'commandExecution' && Array.isArray(rawCommand)
+  const item = copyRolloutItem(raw, type, id, isCommandExecution)
   if (raw.status === 'in_progress') {
     item.status = 'inProgress'
   }
-  if (!ITEM_TYPES.has(tag) && /^[A-Z]/.test(tag)) {
+  const firstTagCode = tag.charCodeAt(0)
+  if (mappedType === undefined && firstTagCode >= 65 && firstTagCode <= 90) {
     item.persistedType = tag
   }
-  if (type === 'commandExecution' && Array.isArray(raw.command)) {
-    item.command = codexCommandPresentation(
-      raw.command.filter((part): part is string => typeof part === 'string')
-    )
+  if (isCommandExecution) {
+    item.command = codexCommandPresentation(projectCommandParts(rawCommand))
     item.cwd = filesystemPath(raw.cwd)
     item.commandActions = commandActions(raw.parsed_cmd, raw.cwd)
     item.processId = raw.process_id
@@ -145,41 +243,18 @@ export function codexRolloutItem(value: unknown): CodexThreadItem | null {
     item.exitCode = raw.exit_code
     item.durationMs = durationMs(raw.duration)
     item.aggregatedOutput = raw.aggregated_output || undefined
-    delete item.parsed_cmd
   } else if (type === 'dynamicToolCall') {
     // App Server drops the core error, which only a call cancelled before its result carries.
     const error = readString(raw, 'error')
     item.contentItems = error === null ? raw.content_items : [{ type: 'inputText', text: error }]
     item.durationMs = durationMs(raw.duration)
   } else if (type === 'fileChange' && !Array.isArray(raw.changes)) {
-    item.changes = Object.entries(readRecord(raw.changes))
-      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-      .map(([path, value]) => {
-        const change = readRecord(value)
-        const diff = change.unified_diff ?? change.content ?? ''
-        return {
-          path,
-          // Same kind shape as App Server's PatchChangeKind, whose fields stay snake_case.
-          kind: {
-            type: change.type,
-            ...(change.move_path == null ? {} : { move_path: change.move_path })
-          },
-          diff: change.move_path ? `${String(diff)}\n\nMoved to: ${String(change.move_path)}` : diff
-        }
-      })
+    item.changes = projectFileChanges(raw.changes)
     item.status = item.status ?? 'inProgress'
   } else if (type === 'userMessage' && Array.isArray(raw.content)) {
-    item.content = raw.content.map((value) => {
-      const part = readRecord(value)
-      if (['image', 'Image', 'input_image'].includes(String(part.type))) {
-        return { ...part, type: 'image', url: part.image_url ?? part.url }
-      }
-      return ['local_image', 'LocalImage'].includes(String(part.type))
-        ? { ...part, type: 'localImage' }
-        : value
-    })
+    item.content = projectUserMessageContent(raw.content)
   } else if (type === 'agentMessage' && Array.isArray(raw.content) && raw.text === undefined) {
-    item.text = raw.content.map((part) => readString(readRecord(part), 'text') ?? '').join('')
+    item.text = projectAgentMessageText(raw.content)
   } else if (type === 'reasoning') {
     item.summary = raw.summary_text ?? raw.summary
     item.content = raw.raw_content ?? raw.content

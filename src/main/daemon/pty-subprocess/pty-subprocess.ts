@@ -69,7 +69,10 @@ export async function checkPtySpawnHealth(): Promise<void> {
 }
 
 /** Plan first so validation uses the host or WSL cwd that spawn will actually use. */
-export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<SubprocessHandle> {
+export async function createPtySubprocess(
+  opts: PtySubprocessOptions,
+  onMacosTccSpawnStrategy?: (strategy: 'wrapped' | 'direct') => void
+): Promise<SubprocessHandle> {
   const work = new TerminalCreationWork()
   try {
     const size = normalizePtySize(opts.cols, opts.rows)
@@ -102,7 +105,7 @@ export async function createPtySubprocess(opts: PtySubprocessOptions): Promise<S
         // User-configured shell args can carry a command (`pwsh -Command ...`); never respawn those.
         primaryArgsRespawnSafe:
           !launch.startupCommandDeliveredInShellArgs && !opts.terminalShellArgs?.length,
-        onMacosTccSpawnStrategy: opts.onMacosTccSpawnStrategy,
+        onMacosTccSpawnStrategy: onMacosTccSpawnStrategy ?? opts.onMacosTccSpawnStrategy,
         ...(opts.cancelSignal ? { signal: opts.cancelSignal } : {})
       })
     } catch (error) {

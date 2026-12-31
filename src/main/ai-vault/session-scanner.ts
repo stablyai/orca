@@ -60,6 +60,75 @@ export async function scanAiVaultSessions(
   return (await withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores(options, false))).result
 }
 
+type Complete<T> = { [K in keyof Required<T>]: T[K] }
+
+export function copyAiVaultScanOptions(
+  options: AiVaultScanOptions,
+  signal: AbortSignal | undefined,
+  onSessionFound: ((session: AiVaultSession) => void) | undefined
+): Complete<AiVaultScanOptions> {
+  return {
+    claudeProjectsDir: options.claudeProjectsDir,
+    claudeProfileProjectsDirs: options.claudeProfileProjectsDirs,
+    codebuddyProjectsDir: options.codebuddyProjectsDir,
+    qoderProjectsDir: options.qoderProjectsDir,
+    codexSessionsDir: options.codexSessionsDir,
+    additionalCodexSessionsDirs: options.additionalCodexSessionsDirs,
+    defaultCodexHomeDir: options.defaultCodexHomeDir,
+    wslHomeDirs: options.wslHomeDirs,
+    wslOpenCodeReaders: options.wslOpenCodeReaders,
+    geminiSessionsDir: options.geminiSessionsDir,
+    antigravityBrainDir: options.antigravityBrainDir,
+    antigravityAppHome: options.antigravityAppHome,
+    antigravityChatBrainDir: options.antigravityChatBrainDir,
+    antigravitySessionSlotsDirs: options.antigravitySessionSlotsDirs,
+    includeAntigravityIdeSessions: options.includeAntigravityIdeSessions,
+    includeArchived: options.includeArchived,
+    includeArchivedCodex: options.includeArchivedCodex,
+    copilotSessionsDir: options.copilotSessionsDir,
+    cursorProjectsDir: options.cursorProjectsDir,
+    cursorWorkspaceStorageDir: options.cursorWorkspaceStorageDir,
+    cursorAcpSessions: options.cursorAcpSessions,
+    opencodeStorageDir: options.opencodeStorageDir,
+    opencodeDbPaths: options.opencodeDbPaths,
+    opencodeAccountDataDirs: options.opencodeAccountDataDirs,
+    zcodeDbPath: options.zcodeDbPath,
+    grokSessionsDir: options.grokSessionsDir,
+    devinTranscriptsDir: options.devinTranscriptsDir,
+    devinAccountCliDirs: options.devinAccountCliDirs,
+    hermesHome: options.hermesHome,
+    rovoSessionsDir: options.rovoSessionsDir,
+    openclawStateDir: options.openclawStateDir,
+    openclawLegacyStateDir: options.openclawLegacyStateDir,
+    piSessionsDir: options.piSessionsDir,
+    ompSessionsDir: options.ompSessionsDir,
+    primeAgentSessionsDir: options.primeAgentSessionsDir,
+    droidSessionsDir: options.droidSessionsDir,
+    droidProjectsDir: options.droidProjectsDir,
+    clineSessionsDir: options.clineSessionsDir,
+    kimiSessionsDir: options.kimiSessionsDir,
+    museSessionsDir: options.museSessionsDir,
+    museAccountSessionsDirs: options.museAccountSessionsDirs,
+    jcodeSessionsDir: options.jcodeSessionsDir,
+    kiroSessionsDir: options.kiroSessionsDir,
+    kiroV3SessionsDir: options.kiroV3SessionsDir,
+    dshSessionsDir: options.dshSessionsDir,
+    orcaJournalDbPath: options.orcaJournalDbPath,
+    folderWorkspacePathsById: options.folderWorkspacePathsById,
+    taskFolderRootsByWorkspaceId: options.taskFolderRootsByWorkspaceId,
+    limit: options.limit,
+    unlimited: options.unlimited,
+    limitPerAgent: options.limitPerAgent,
+    scopePaths: options.scopePaths,
+    scopeOnly: options.scopeOnly,
+    platform: options.platform,
+    executionHostId: options.executionHostId,
+    statCache: options.statCache,
+    onSessionFound,
+    signal
+  }
+}
+
 /** Scanner child form: an Unlimited list is kept as a small sorted index and read back in pages. */
 export async function scanAiVaultSessionsPaged(
   options: AiVaultScanOptions
@@ -70,8 +139,10 @@ export async function scanAiVaultSessionsPaged(
   }
   // Rows reload from the database; with a write lost, only the whole list is trustworthy. A derived
   // signal keeps cancellation but leaves the finished progress tally alone instead of counting twice.
-  const signal = options.signal ? AbortSignal.any([options.signal]) : undefined
-  return withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores({ ...options, signal }, false))
+  const nextOptions = options.signal
+    ? copyAiVaultScanOptions(options, AbortSignal.any([options.signal]), options.onSessionFound)
+    : options
+  return withOpenCodeSqliteScanScope(() => scanAiVaultSessionStores(nextOptions, false))
 }
 
 async function scanAiVaultSessionStores(
