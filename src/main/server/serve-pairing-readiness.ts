@@ -1,3 +1,4 @@
+import { LINUX_CLI_COMMAND_NAME } from '../cli/packaged-assets/bundled-cli-launcher-path'
 import type { OrcaRuntimeRpcServer } from '../runtime/rpc/server/runtime-rpc'
 import { resolveAdvertisedPairingEndpoint } from '../runtime/rpc/server/pairing/network/pairing-endpoint'
 import { getDefaultPairingAddress } from '../runtime/rpc/server/pairing/network/pairing-network-interfaces'
@@ -35,6 +36,7 @@ export async function buildServePairingReadiness(
   const advertised = boundEndpoint
     ? resolveAdvertisedPairingEndpoint(boundEndpoint, pairingAddress)
     : null
+  const cliName = process.platform === 'linux' ? LINUX_CLI_COMMAND_NAME : 'orca'
   // A worker pairs only with its coordinator, so it never mints an offer (it would land in logs). A
   // joined worker restarting is one before its tunnel is up: decide that before anything is minted.
   if (await joinsAsWorker(userDataPath)) {
@@ -50,7 +52,7 @@ export async function buildServePairingReadiness(
     ? ({
         available: false,
         reason: 'disabled_by_operator',
-        guidance: 'Restart without --no-pairing to create a client pairing offer.'
+        guidance: `To pair later without restarting, run \`${cliName} pair\`.`
       } as const)
     : isWorkerRole()
       ? ({

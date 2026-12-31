@@ -2,6 +2,7 @@ import type { AccountRpcResults } from './accounts/account-rpc-results'
 import type { AgentHookRpcResults } from './accounts/agent-hook-rpc-results'
 import type { OrcaAccountRpcResults } from './accounts/orca-account-rpc-results'
 import type { NotificationRpcResults } from './notifications/notifications-params'
+import type { ThreadRpcResults } from './threads/threads-params'
 import type { AgentActivityRpcResults } from './agent-activity/agent-activity-rpc-results'
 import type { AgentRpcResults } from './agent-launch/agent-rpc-results'
 import type { AgentTeamsRpcResults } from './agent-launch/agent-teams-rpc-results'
@@ -99,6 +100,7 @@ export type RpcResultByMethod = AccountRpcResults &
   ManagedServerRpcResults &
   McpServerRpcResults &
   NotificationRpcResults &
+  ThreadRpcResults &
   OrcaAccountRpcResults &
   OrchestrationRpcResults &
   PairedServerAskRpcResults &

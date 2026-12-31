@@ -124,7 +124,7 @@ export async function preparePtyIpcSpawnPreflight(ctx: PtyIpcSpawnState): Promis
   ctx.spawnTiming.mark('preflight')
   // A launch pinned to its own account must not take the host's selected one.
   const claudePinned = claudeLaunchAccountPin(args.env) !== null
-  const namesClaudeFolder = customCliNamesClaudeFolder(args.env)
+  const namesClaudeFolder = customCliNamesClaudeFolder(args.env, ctx.codexSelectionTarget)
   if (!namesClaudeFolder) {
     args.env = withClaudeProfileTerminalEnv(args.env, ctx.codexSelectionTarget)
   }

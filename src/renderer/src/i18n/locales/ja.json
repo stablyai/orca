@@ -23375,6 +23375,8 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
+        "reportedFor": "{{model}} について最後に報告された使用量",
+        "unknownModel": "最後に報告された使用量（モデル不明）",
         "onDemand": "必要時に読み込み・使用量に含まず",
         "categories": {
           "systemPrompt": "システムプロンプト",

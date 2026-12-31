@@ -7,6 +7,7 @@ import ReactDOM from 'react-dom/client'
 import WebConnect from './pairing/WebConnect'
 import { RecoverableRenderErrorBoundary } from '../components/error-boundaries/RecoverableRenderErrorBoundary'
 import {
+  readPairingLinkProblem,
   clearPairingInputFromAddressBar,
   decideWebPairingStartup,
   readPairingInputFromLocation
@@ -74,6 +75,7 @@ function WebRoot({ keylessPairingRevision }: WebRootProps): React.JSX.Element {
     }
     return {
       initialPairingInput: hasPairingInput ? initialPairingInput : null,
+      pairingLinkProblem: hasPairingInput ? null : readPairingLinkProblem(window.location),
       confirmReplacingSavedServer: decision.kind === 'confirm-replace-saved-server',
       canKeepSavedServer: canUseSavedServer
     }

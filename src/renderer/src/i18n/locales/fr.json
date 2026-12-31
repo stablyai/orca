@@ -24430,6 +24430,8 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
+        "reportedFor": "Dernières données d’utilisation signalées pour {{model}}",
+        "unknownModel": "Dernières données d’utilisation signalées (modèle inconnu)",
         "onDemand": "À la demande, non comptés",
         "categories": {
           "systemPrompt": "Prompt système",

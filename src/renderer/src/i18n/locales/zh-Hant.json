@@ -24732,6 +24732,8 @@
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",
         "estimated": "根據上一次回應的估算值。",
+        "reportedFor": "上次回報的 {{model}} 用量",
+        "unknownModel": "上次回報的用量（模型不明）",
         "onDemand": "按需載入，不計入用量",
         "categories": {
           "systemPrompt": "系統提示詞",

@@ -104,6 +104,7 @@ export type RuntimeApi = {
     ) => () => void
     onPeerMailReturned?: (callback: () => void) => () => void
     onMcpServersChanged?: (callback: () => void) => () => void
+    onThreadsChanged?: (callback: () => void) => () => void
   }
   runtimeEnvironments: {
     readonly previewOnly?: true
