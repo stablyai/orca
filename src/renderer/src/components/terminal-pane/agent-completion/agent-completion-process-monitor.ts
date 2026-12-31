@@ -4,17 +4,18 @@ import {
 } from './process-inspection/agent-process-inspection-queue'
 import {
   recognizeAgentProcess,
+  recognizeCustomCliAgentProcess,
   type RecognizedAgentProcess
-} from '../../../../../shared/agent-status/process/agent-process-recognition'
-import { isShellProcess } from '../../../../../shared/agent-status/process/shell-process-detection'
+} from '#shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import {
   clientOnlyUnverifiableInspection,
   isClientOnlyUnverifiableInspection,
   type TerminalProcessInspection
-} from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { ProcessMonitorOptions } from './agent-completion-process-types'
 import { createAgentCompletionPollScheduler } from './agent-completion-poll-scheduler'
-import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '../../../../../shared/terminal/replay/pty-model-restore-marker'
+import { HIDDEN_OUTPUT_ACTIVITY_NOTICE_INTERVAL_MS } from '#shared/terminal/replay/pty-model-restore-marker'
 import {
   handleAgentCompletionInspectionResult,
   type RemoteInspectionState
@@ -161,7 +162,8 @@ export function createAgentCompletionProcessMonitor({
             !isClientOnlyUnverifiableInspection(result) &&
             result.childProcessEvidence !== 'unverifiable' &&
             !result.hasChildProcesses &&
-            !recognizeAgentProcess(result.foregroundProcess)
+            !recognizeAgentProcess(result.foregroundProcess) &&
+            !recognizeCustomCliAgentProcess(result.foregroundProcess)
           ) {
             const processSessionAtConfirmation = state.processSession
             const foregroundProcess = await options.confirmForegroundProcess(ptyId)

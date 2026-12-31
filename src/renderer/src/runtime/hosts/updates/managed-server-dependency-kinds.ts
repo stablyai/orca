@@ -1,4 +1,4 @@
-import type { OrcadMigrationDependencyKind } from '../../../../../shared/orcad-migration/orcad-migration-preflight'
+import type { OrcadMigrationDependencyKind } from '#shared/orcad-migration/orcad-migration-preflight'
 import { translate } from '@/i18n/i18n'
 
 export function dependencyKindLabel(kind: OrcadMigrationDependencyKind): string {

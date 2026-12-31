@@ -1,7 +1,7 @@
 import { AlertTriangle, Folder, GitBranch, Server, Trash2 } from 'lucide-react'
 import { useState, useEffect, useEffectEvent } from 'react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { cn } from '@/lib/class-names'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
@@ -15,7 +15,7 @@ import {
   getWorkspaceSpaceBranchLabel,
   getWorkspaceSpaceScanDateTimeLabel
 } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { isWorkspaceSpaceRowReadyToDelete } from '../manager/workspace-space-presentation'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceDecisionDetails } from '../decisions/workspace-space-decision-details'

@@ -1,5 +1,5 @@
 import type { LocalGitExecOptions } from '../repositories/github-repository-identity'
-import type { GitHubRepositoryIdentity as OwnerRepo } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as OwnerRepo } from '#shared/github/repositories/repository-identity'
 import {
   hasHostedReviewLocalGitOptions,
   getHostedReviewLocalGitOptions,
@@ -7,7 +7,7 @@ import {
 } from '../../source-control/hosted-review-git-options'
 
 import type { GitHubRepoExecOptions } from '../repositories/github-api-repository'
-import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 export type GhExecOptions = GitHubRepoExecOptions & { signal?: AbortSignal }
 
 export type HostedReviewLocalGitOptions = ReturnType<typeof getHostedReviewLocalGitOptions>

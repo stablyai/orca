@@ -1,8 +1,8 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
-import { makePaneKey, isTerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { makePaneKey, isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import {
   routesFreshSpawnsToLocalProvider,
   beginPtySpawnForWorktree
@@ -82,6 +82,9 @@ export async function buildRuntimePtySpawnOptions(
     claudeAuth: ctx.claudeAuth
   })
   ctx.spawnOptions = launch.spawnOptions
+  if (ctx.dataAccountAttachOnly) {
+    ctx.spawnOptions.attachOnly = true
+  }
   ctx.applyTeamRules = launch.applyTeamRules
   ctx.env = launch.env
   if (launch.env) {
@@ -182,6 +185,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.rejectedRegistrationCandidate = null
   ctx.pendingRegistrationPtyId = null
   ctx.provedSnapshotSeq = undefined
+  ctx.earlyOutput = undefined
   ctx.preparedProvisionalExecutionContext = false
 
   return null

@@ -1,8 +1,8 @@
-import type { WorkspaceVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 
 /** Keep only valid persisted tab types, returning the input map directly when nothing is dropped. */
 export function filterPersistedActiveTabTypes(

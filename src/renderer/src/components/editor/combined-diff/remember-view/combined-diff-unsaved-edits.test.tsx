@@ -13,7 +13,10 @@ import { useCombinedDiffSectionRetry } from '../load-sections/use-combined-diff-
 import { useCombinedDiffStaleBaselineRefresh } from '../load-sections/use-combined-diff-stale-baseline-refresh'
 import { useCombinedDiffSectionRowKeys } from '../resolve-changes/use-combined-diff-section-row-keys'
 import { useCombinedDiffEntrySet } from '../resolve-changes/use-combined-diff-entry-set'
-import { clearCombinedDiffViewMemory } from './combined-diff-view-cache'
+import {
+  clearCombinedDiffViewMemory,
+  type CombinedDiffViewSuccession
+} from './combined-diff-view-cache'
 import { readCombinedDiffViewSeed } from './combined-diff-view-seed'
 import { useCombinedDiffViewPersist } from './use-combined-diff-view-persist'
 import { useCombinedDiffViewRestore } from './use-combined-diff-view-restore'
@@ -61,12 +64,19 @@ function publishStatus(entries: GitStatusEntry[]): void {
 }
 
 async function openReview(file = reviewFile) {
+  const succession: CombinedDiffViewSuccession = {
+    contentKey: 'uncommitted',
+    scopeId: file.id,
+    isScopeOpen: () => false
+  }
   const view = renderHook(() => {
     const [sections, setSections] = useState<DiffSection[]>([])
     const [sectionHeights, setSectionHeights] = useState<Record<number, number>>({})
     const [generation, setGeneration] = useState(0)
     const gitStatusEntries = useAppStore((state) => state.gitStatusByWorktree[file.worktreeId])
-    const [viewSeed] = useState(() => readCombinedDiffViewSeed(file.id, file.worktreeId))
+    const [viewSeed] = useState(() =>
+      readCombinedDiffViewSeed(file.id, file.worktreeId, succession)
+    )
     const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
     const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
     const registry = useCombinedDiffSectionLoadRegistry(sections)
@@ -86,11 +96,12 @@ async function openReview(file = reviewFile) {
       setGeneration,
       setSectionHeights,
       setSections,
+      succession,
       viewSeed,
       onViewSeedConsumed: markViewSeedConsumed,
       viewStateKey: file.id
     })
-    useCombinedDiffSectionLoader({
+    const { loadSection } = useCombinedDiffSectionLoader({
       entrySet,
       file,
       isVisible: true,
@@ -121,7 +132,7 @@ async function openReview(file = reviewFile) {
       sections,
       viewStateKey: file.id
     })
-    return { sections, setSections, requestSectionReload }
+    return { sections, setSections, loadSection, requestSectionReload }
   })
   await waitFor(() =>
     expect(view.result.current.sections).toMatchObject([
@@ -287,4 +298,31 @@ it('keeps unsaved edits when another file changes on disk before the tab is left
     draft,
     { path: other.path, modifiedContent: 'on disk\n', dirty: false }
   ])
+})
+
+it('keeps the review of a file committed after its tab was reopened and before it was read', async () => {
+  const closed = await openReview()
+  const setOtherCollapsed = ({ result }: typeof closed, collapsed: boolean): void =>
+    act(() =>
+      result.current.setSections((sections) =>
+        sections.map((section) =>
+          section.path === other.path ? { ...section, collapsed } : section
+        )
+      )
+    )
+  setOtherCollapsed(closed, true)
+  closed.unmount()
+
+  const reopened = await openReview({ ...reviewFile, id: 'all-changes-reopened' })
+  vi.stubGlobal('api', {
+    git: { diff: async () => ({ ...savedDiff, originalContent: 'on disk\n' }) }
+  })
+  await act(async () => publishStatus([edited]))
+  setOtherCollapsed(reopened, false)
+  await act(async () => reopened.result.current.loadSection(1))
+
+  expect(reopened.result.current.sections[1]).toMatchObject({
+    originalContent: 'base\n',
+    modifiedContent: 'on disk\n'
+  })
 })

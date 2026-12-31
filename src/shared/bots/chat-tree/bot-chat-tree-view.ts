@@ -20,7 +20,7 @@ export type BotChatSearchHit = {
   olderRuns?: BotChatOlderRuns
 }
 
-export type BotChatOlderRuns = {
+type BotChatOlderRuns = {
   chats: BotChatTreeChat[]
   unread: boolean
 }
@@ -77,7 +77,7 @@ export const BOT_CHAT_TREE_FIRST_SHOWN: BotChatTreeShown = {
   finished: CHAT_TREE_CAPS.finishedShown
 }
 
-export type BotChatTreeSlice = {
+type BotChatTreeSlice = {
   running: BotChatTreeWorker[]
   finished: BotChatTreeWorker[]
   /** Running workers past the shown ones. */

@@ -61,7 +61,16 @@ export class ChatTabPublisher {
               (tab.id === tabId || (!isReopenedChatTabId(tab.id) && !isReopenedChatTabId(tabId)))
           )
         ) {
-          throw new Error('Chat tab publication was superseded')
+          // A refused save can fall back to a live tab. A newer reopen still wins.
+          if (
+            !input.placement?.bestEffort ||
+            savedOrder?.tabs.some(
+              (tab) => tab.type === 'agent-session' && tab.sessionId === input.sessionId
+            )
+          ) {
+            throw new Error('Chat tab publication was superseded')
+          }
+          savedOrder = undefined
         }
       }
     }

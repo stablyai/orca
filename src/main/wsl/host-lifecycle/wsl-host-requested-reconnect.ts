@@ -7,15 +7,15 @@ import {
 } from '../../runtime/environments/connectivity/runtime-environment-manual-disconnect'
 import { orcadLaunchBlockedCause } from '../../managed-server/activation/orcad-launch-blocked'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
-import { WslOrcadNotInstalledError } from '../orcad/wsl-orcad-connection-errors'
+import { WslOrcadNotInstalledError } from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { isWslHostIdleStopped } from './wsl-host-idle-stop'
 
 /** Attempts a crashing server gets before only a stable run or the user on this computer adds more. */
-export const REQUESTED_RECONNECT_ATTEMPTS = 3
-export const REQUESTED_RECONNECT_STABLE_MS = 60_000
+const REQUESTED_RECONNECT_ATTEMPTS = 3
+const REQUESTED_RECONNECT_STABLE_MS = 60_000
 /** An attempt that started nothing is not counted, so this alone spaces the next one. */
-export const REQUESTED_RECONNECT_REFUSED_PAUSE_MS = 30_000
+const REQUESTED_RECONNECT_REFUSED_PAUSE_MS = 30_000
 /** Inside a relayed call's budget; a slower connect goes on and serves the next call. */
 const CALLER_WAIT_MS = 20_000
 

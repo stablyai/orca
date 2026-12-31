@@ -9,7 +9,7 @@ import {
 import type { BlockMarkdownCache } from '../serialization/block-markdown-cache'
 
 // Own all mutable editor state per factory call; module let would leak generation, caret and inset between overlapping mounts.
-export type RichMarkdownEditorState = {
+type RichMarkdownEditorState = {
   /** The editable surface, read once when the document starts. */
   editor: HTMLElement | null
   /** `editor-content`: the markdown the document last rendered or serialized. */

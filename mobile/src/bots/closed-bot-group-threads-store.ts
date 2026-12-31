@@ -1,7 +1,7 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { closedBotGroupThreadsStorageKey } from '../mobile-web-shell/page-storage/page-storage-keys'
 import {
   CLOSED_BOT_GROUP_THREADS_REFRESH_MS,
@@ -18,7 +18,7 @@ import {
   type PendingClosedThreadChange
 } from './closed-bot-group-threads-codec'
 
-export type ClosedThreadsSnapshot = {
+type ClosedThreadsSnapshot = {
   loaded: boolean
   memoryOnly: boolean
   record: ClosedBotGroupThreadsRecord

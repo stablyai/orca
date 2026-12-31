@@ -7,7 +7,8 @@ import { isInNativeChatPaneOf } from '@/lib/text-input/focus/use-native-chat-pro
 /** Keep question shortcuts scoped to its pane, including when a replaced row drops focus. */
 export function useNativeChatQuestionKeys(
   cardRef: RefObject<HTMLElement | null>,
-  enabled: boolean,
+  /** `card`: only keys pressed inside the card, while the message box below keeps the others. */
+  scope: 'pane' | 'card' | 'none',
   optionCount: number,
   onPick: (optionIndex: number, via: 'digit') => void,
   onStep: (delta: 1 | -1) => boolean
@@ -26,7 +27,7 @@ export function useNativeChatQuestionKeys(
       !isInNativeChatPaneOf(card, target) ||
       // A card under an open subagent sheet is out of reach; its digits must not answer it.
       card?.closest('[inert]') ||
-      (!isNumberKey && !card?.contains(target))
+      ((!isNumberKey || scope === 'card') && !card?.contains(target))
     ) {
       return
     }
@@ -86,10 +87,10 @@ export function useNativeChatQuestionKeys(
     }
   })
   useEffect(() => {
-    if (!enabled) {
+    if (scope === 'none') {
       return
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [enabled])
+  }, [scope])
 }

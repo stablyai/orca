@@ -32,7 +32,7 @@ const MAX_CANDIDATES_PER_SWEEP = 200
 const MAX_FILES_INSPECTED_PER_SWEEP = 1000
 const YIELD_EVERY = 32
 
-export type AgentHomeSessionFileCleanupDeps = {
+type AgentHomeSessionFileCleanupDeps = {
   stateDirectory: string
   listRecords: () => readonly ChatFileCleanupRecord[] | null
   isTokenLive: (token: string) => boolean

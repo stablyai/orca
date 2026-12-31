@@ -1,5 +1,4 @@
 import type { StoreParts } from '../../persistence/loading-store/store-parts'
-import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import type {
   CodexResetCreditAttemptLedger,
   DurableCodexResetCreditAttempt
@@ -23,7 +22,7 @@ export type CodexResetCreditAttempt = {
 export function resetScopeKey(scope: CodexResetCreditExpectedScope): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision,
     scope.offerRevision
@@ -35,7 +34,7 @@ export function resetAccountScopeKey(
 ): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision
   ])
@@ -105,33 +104,12 @@ export class CodexResetCreditLedger {
     return attempt
   }
 
-  getPendingForAccount(
-    target: RateLimitRuntimeTarget,
-    account: CodexManagedAccount
-  ): { idempotencyKey: string; expectedScope: CodexResetCreditExpectedScope } | null {
-    const accountScopeKey = resetAccountScopeKey({
-      target,
-      accountId: account.id,
-      accountRevision: account.updatedAt
-    })
-    const idempotencyKey = this.unresolvedKeyByAccountScope.get(accountScopeKey)
-    if (!idempotencyKey) {
-      return null
-    }
-    const attempt = this.attemptsByKey.get(idempotencyKey)
-    if (attempt?.state !== 'providerPending') {
-      throw new Error('Codex reset-credit attempt state is inconsistent.')
-    }
-    // Resolve unknown provider outcomes with the original key to avoid another spend.
-    return { idempotencyKey, expectedScope: attempt.expectedScope }
-  }
-
   hasPendingForTarget(target: RateLimitRuntimeTarget): boolean {
     return [...this.attemptsByKey.values()].some(
       (attempt) =>
         attempt.state === 'providerPending' &&
         attempt.expectedScope.target.runtime === target.runtime &&
-        attempt.expectedScope.target.wslDistro === target.wslDistro
+        attempt.expectedScope.target.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
     )
   }
 

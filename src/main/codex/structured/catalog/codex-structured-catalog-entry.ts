@@ -4,7 +4,7 @@ import type { CodexSession } from '../session-lifecycle/codex-structured-session
 import type { CodexSessionCatalogAccess } from './codex-session-catalog-access'
 import type { CodexModelCatalogListing } from './codex-structured-model-catalog'
 
-export function listingFromEntry(entry: AgentModelCatalogEntry): CodexModelCatalogListing {
+function listingFromEntry(entry: AgentModelCatalogEntry): CodexModelCatalogListing {
   return {
     models: entry.models.map((model) => ({ ...model })),
     complete: entry.discovered?.complete === true,

@@ -9,15 +9,12 @@ import {
   updateMobileNativeChatDraftInputs,
   useMobileNativeChatDraftInputs
 } from '../../composer/drafts/mobile-native-chat-draft-inputs'
-import { prepareQueuedMessageEditText } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit-command'
-import type { AgentMessageSource } from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
-import {
-  resolveBotItemOwnerName,
-  type BotItemOwner
-} from '../../../../../../src/shared/bots/items/bot-item-owner'
+import { prepareQueuedMessageEditText } from '#shared/native-chat/input/queued-messages/queued-message-edit-command'
+import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
+import { resolveBotItemOwnerName, type BotItemOwner } from '#shared/bots/items/bot-item-owner'
 import { MobileAgentMessageSenders } from '../../transcript/agent-messages/MobileAgentMessageSenders'
 import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'

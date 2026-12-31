@@ -1,7 +1,7 @@
 import { Laptop, Loader2, X } from 'lucide-react'
 import { TabHoverCard } from '../strip/TabHoverCard'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ClientHostedBrowserRow } from '../../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { getTabRootStateClasses, INACTIVE_TAB_CLOSE_BUTTON_CLASSES } from '../strip/drop-indicator'
 import {
   describeClientHostedBrowserRowHost,

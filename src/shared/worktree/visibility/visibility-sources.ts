@@ -2,13 +2,14 @@ import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
 } from '../../file-access/cross-platform-path'
-import type {
-  BuiltInWorktreeVisibilitySourceId,
-  CustomWorktreeVisibilitySource,
-  ExternalWorktreeVisibility,
-  Repo,
-  WorktreeVisibilitySourcePreferences,
-  WorktreeVisibilityDefaults
+import {
+  EXTERNAL_WORKTREE_VISIBILITIES,
+  type BuiltInWorktreeVisibilitySourceId,
+  type CustomWorktreeVisibilitySource,
+  type ExternalWorktreeVisibility,
+  type Repo,
+  type WorktreeVisibilitySourcePreferences,
+  type WorktreeVisibilityDefaults
 } from '../../repository/repo-types'
 import {
   BUILT_IN_WORKTREE_VISIBILITY_SOURCES,
@@ -82,8 +83,8 @@ export function normalizeCustomWorktreeVisibilitySources(
   return normalized
 }
 
-function normalizeVisibility(value: unknown): ExternalWorktreeVisibility | undefined {
-  return value === 'hide' || value === 'show' ? value : undefined
+export function normalizeVisibility(value: unknown): ExternalWorktreeVisibility | undefined {
+  return EXTERNAL_WORKTREE_VISIBILITIES.find((visibility) => visibility === value)
 }
 
 export function normalizeWorktreeVisibilitySourcePreferences(

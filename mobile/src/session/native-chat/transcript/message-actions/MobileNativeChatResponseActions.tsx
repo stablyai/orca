@@ -1,7 +1,7 @@
 import { useContext } from 'react'
 import { Pressable } from 'react-native'
 import { Ellipsis } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   chatActionButton,
   chatActionEnd,

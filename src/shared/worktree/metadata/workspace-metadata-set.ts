@@ -9,10 +9,13 @@ import { isPlainRecord } from '../../validation/plain-record'
 export type WorkspaceMetadataCursor = { epoch: string; seq: number }
 
 /** The workspace-metadata fields a producer publishes today; the row widens without changing the envelope. */
-export type WorkspaceMetadataSetRow = Pick<
+type WorkspaceMetadataSetRow = Pick<
   WorktreeMeta,
   'linkedItems' | 'linkedWorkItem' | 'linkedIssue' | 'linkedTaskSourceContext'
-> & { automaticName?: { instanceId: string; displayName: string } }
+> & {
+  /** `replaces` is the saved name it took over from; absent from older hosts. */
+  automaticName?: { instanceId: string; displayName: string; replaces?: string }
+}
 
 /**
  * One addressed `set` record in a producer host's `workspaceMetadata` domain: full current values for one
@@ -78,7 +81,13 @@ export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet |
       name.instanceId &&
       typeof name.displayName === 'string' &&
       name.displayName.trim()
-        ? { automaticName: { instanceId: name.instanceId, displayName: name.displayName } }
+        ? {
+            automaticName: {
+              instanceId: name.instanceId,
+              displayName: name.displayName,
+              ...(typeof name.replaces === 'string' ? { replaces: name.replaces } : {})
+            }
+          }
         : {}),
       linkedItems: normalizeWorkspaceAttachments(row.linkedItems),
       linkedWorkItem: normalizeWorkspaceLinkedItem(row.linkedWorkItem),

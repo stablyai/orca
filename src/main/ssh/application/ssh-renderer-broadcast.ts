@@ -13,6 +13,7 @@ import {
   getWorktreeIdsForConnection
 } from '../../ports/ssh-advertised-url-enrichment'
 import { isRuntimeOwnedSshTarget } from '../targets/ssh-target-runtime-ownership'
+import { knownSshHostPlatform } from '../remote-host/ssh-host-platform-memo'
 import { getSshProviderAuthority } from '../connection/authority/ssh-provider-authority'
 import {
   clearSshHostServerStatus,
@@ -46,6 +47,7 @@ export function broadcastSshState(targetId: string, state: SshConnectionState): 
 }
 
 function withSshRemotePlatform(targetId: string, state: SshConnectionState): SshConnectionState {
+  const remotePlatform = knownSshHostPlatform(targetId)?.os
   const authority = getSshProviderAuthority(targetId)
   const managedServer = state.managedServer ?? getSshHostServerStatus(targetId)
   const fence = getSshTargetRegistryStore()?.getTarget(targetId)?.orcadFence
@@ -54,6 +56,7 @@ function withSshRemotePlatform(targetId: string, state: SshConnectionState): Ssh
     targetId,
     providerEpoch: authority.providerEpoch,
     connectionGeneration: authority.connectionGeneration,
+    ...(remotePlatform ? { remotePlatform } : {}),
     ...(managedServer ? { managedServer: withUnshownMovedEdits(managedServer) } : {}),
     ...(fence && (fence.sourceChangedAt || isOrcadDeltaMoveRunning(targetId))
       ? { unmovedProjectsServerId: fence.environmentId }

@@ -1,6 +1,6 @@
 import type { CodexSettingsConflict } from './config-settings-baseline'
 
-export type CodexSettingsConflictResolution =
+type CodexSettingsConflictResolution =
   | { action: 'aligned' }
   | { action: 'preserve'; conflict: CodexSettingsConflict }
   | { action: 'promote-runtime'; raw: string }

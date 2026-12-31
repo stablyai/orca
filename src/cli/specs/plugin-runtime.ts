@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { EXIT_CODES_NOTE } from './plugin'
 import { PLUGIN_DEV_HOOK_COMMAND_SPEC, PLUGIN_DEV_REQUEST_COMMAND_SPEC } from './plugin-dev-request'
 
@@ -78,7 +78,7 @@ export const PLUGIN_RUNTIME_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['plugin', 'restart'],
-    summary: "Stop a plugin's worker so its next command or event starts it fresh",
+    summary: "Stop a plugin's worker so it starts fresh",
     rootHelp: { section: 'Plugins', order: 2, summary: "Restart a plugin's worker" },
     usage: 'orca plugin restart <plugin-key> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'plugin'],
