@@ -906,7 +906,14 @@
       },
       "runtimeWhere": "选择 Orca 在哪里查找并启动智能体",
       "readyCount": "已就绪",
-      "otherBuiltInClis": "未检测到的其他内置 CLI"
+      "otherBuiltInClis": "未检测到的其他内置 CLI",
+      "codexGlobalInstructionsOverride": {
+        "title": "要求使用最新的全局 Codex AGENTS.override.md",
+        "description": "在启动前校验受管 Codex 主目录是否与全局 AGENTS.override.md 一致。若文件缺失、过期或与账户自有文件冲突，则停止启动且不覆盖账户文件。",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "全局指令",
+        "searchStale": "过期"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",

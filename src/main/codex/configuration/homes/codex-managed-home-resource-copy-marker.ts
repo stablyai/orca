@@ -4,13 +4,13 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { parseWslUncPath, toLinuxPath } from '#shared/file-access/wsl-paths'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
-import { CODEX_GLOBAL_INSTRUCTIONS_ENTRY } from './codex-home-path-resolution'
+import { isCodexGlobalInstructionsEntry } from './codex-home-path-resolution'
 
 /** `isLink`: a link whose source can change, recorded so sync can tell it from the user's own. */
 export type CopiedResourceMarker = { sourcePath: string; contentHash?: unknown; isLink?: boolean }
 
 // Mark fallback copies so sync can refresh/remove them without touching user-created resources.
-function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
+export function getResourceCopyMarkerPath(managedHomePath: string, entryName: string): string {
   return join(managedHomePath, '.orca-resource-copies', `${entryName}.json`)
 }
 
@@ -31,8 +31,12 @@ export function markCopiedResource(
   writeFileAtomically(markerPath, `${JSON.stringify(marker, null, 2)}\n`, { mode: 0o600 })
 }
 
-function hashContents(contents: Buffer): string {
+export function hashCopiedResourceContents(contents: Buffer): string {
   return createHash('sha256').update(contents).digest('hex')
+}
+
+function hashContents(contents: Buffer): string {
+  return hashCopiedResourceContents(contents)
 }
 
 /** Markers from before hashes were recorded cannot rule an edit out. */
@@ -40,7 +44,7 @@ export function mayHoldUserEdits(marker: CopiedResourceMarker, contents: Buffer)
   return marker.contentHash !== hashContents(contents)
 }
 
-function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
+export function parseCopiedResourceMarker(text: string): CopiedResourceMarker | null {
   try {
     const parsed: unknown = JSON.parse(text)
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -106,8 +110,9 @@ export function readFallbackCopyMarker(
   try {
     const target = lstatSync(targetPath)
     // Orca only copies a file here. Another kind is the user's, and reading a FIFO can block launch.
-    const isCopy =
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? target.isFile() : !target.isSymbolicLink()
+    const isCopy = isCodexGlobalInstructionsEntry(entryName)
+      ? target.isFile()
+      : !target.isSymbolicLink()
     return isCopy ? marker : null
   } catch {
     return null

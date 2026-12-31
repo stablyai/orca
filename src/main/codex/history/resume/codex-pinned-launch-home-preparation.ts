@@ -4,6 +4,10 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
+import {
+  isCodexGlobalInstructionsOverrideRequired,
+  syncAndVerifyCodexGlobalInstructionsOverrideForLaunch
+} from '../../configuration/homes/codex-global-instructions-override'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { syncSystemConfigIntoManagedCodexHome } from '../../configuration/settings/codex-config-mirror'
 import type { CodexSettingsPromotionHomes } from '../../configuration/settings/config-settings-promotion'
@@ -54,6 +58,11 @@ export async function prepareCodexPinnedLaunchHome(
   }
   const isSystemHome =
     normalizeRuntimePathForComparison(home) === normalizeRuntimePathForComparison(systemHomePath)
+  await syncAndVerifyCodexGlobalInstructionsOverrideForLaunch({
+    managedHomePath: isSystemHome ? null : home,
+    systemHomePath,
+    requireCurrent: isCodexGlobalInstructionsOverrideRequired(deps.getSettings())
+  })
   const isHooksEnabled = () => isAgentStatusHooksEnabledForAgent(deps.getSettings(), 'codex')
   const settings = deps.getSettings()
   const enabled = isAgentStatusHooksEnabledForAgent(settings, 'codex')

@@ -41,6 +41,12 @@ const DECLARED_SETTINGS = {
     byDefault: true,
     settingsFile: { leftOut: 'permission' },
     clients: 'change-on-host'
+  },
+  /** Opt-in: require managed Codex homes to match the current global AGENTS.override.md before launch. */
+  codexRequireGlobalInstructionsOverride: {
+    byDefault: false,
+    settingsFile: { leftOut: 'permission' },
+    clients: 'change-on-host'
   }
 } as const satisfies Record<string, OnOffSetting & NewProfilesOnlyStaysHere>
 

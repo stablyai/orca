@@ -906,7 +906,14 @@
       },
       "runtimeWhere": "Orca が Agent を探して起動する場所を選択します。",
       "otherBuiltInClis": "検出されなかったその他の組み込み CLI",
-      "readyCount": "準備完了"
+      "readyCount": "準備完了",
+      "codexGlobalInstructionsOverride": {
+        "title": "最新のグローバル Codex AGENTS.override.md を必須にする",
+        "description": "起動前に管理対象の Codex ホームがグローバルの AGENTS.override.md と一致することを検証します。ファイルが不足・古い・競合している場合は、アカウント側のファイルを上書きせず起動を停止します。",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "グローバル指示",
+        "searchStale": "古い"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "シンボリックリンク",

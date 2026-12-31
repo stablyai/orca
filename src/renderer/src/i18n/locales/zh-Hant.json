@@ -2223,7 +2223,14 @@
       },
       "runtimeWhere": "選擇 Orca 要在哪裡尋找並啟動代理程式。",
       "readyCount": "個已就緒",
-      "otherBuiltInClis": "其他未偵測到的內建 CLI"
+      "otherBuiltInClis": "其他未偵測到的內建 CLI",
+      "codexGlobalInstructionsOverride": {
+        "title": "要求使用最新的全域 Codex AGENTS.override.md",
+        "description": "在啟動前驗證受管 Codex 主目錄是否與全域 AGENTS.override.md 一致。若檔案缺失、過時或與帳戶自有檔案衝突，則停止啟動且不覆寫帳戶檔案。",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "全域指示",
+        "searchStale": "過時"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",

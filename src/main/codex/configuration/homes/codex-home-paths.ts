@@ -33,12 +33,15 @@ import {
   MANAGED_HOME_MARKER
 } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import {
+  CODEX_GLOBAL_INSTRUCTIONS_ENTRIES,
   CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
+  CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY,
   CODEX_SKILLS_ENTRY,
   CODEX_SYSTEM_RESOURCE_ENTRIES,
   CODEX_SYSTEM_SKILLS_DIR,
   getSystemCodexHomePath,
   getUserCodexHomeOverride,
+  isCodexGlobalInstructionsEntry,
   isOrcaCodexHome,
   resolveOrcaManagedCodexHomePath
 } from './codex-home-path-resolution'
@@ -57,28 +60,33 @@ export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
-  const instructionsHome = resolveGlobalInstructionsHome(systemHomePath)
-  if (instructionsHome) {
-    linkSystemCodexResource(instructionsHome, targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-      recordLink: instructionsHome !== systemHomePath,
-      mirrored: readCopiedResourceMarker(targetHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY) ?? {
-        sourcePath: join(systemHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY)
-      }
-    })
+  for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
+    const instructionsHome = resolveGlobalInstructionsHome(systemHomePath, entryName)
+    if (instructionsHome) {
+      linkSystemCodexResource(instructionsHome, targetHome, entryName, {
+        recordLink: instructionsHome !== systemHomePath,
+        mirrored: readCopiedResourceMarker(targetHome, entryName) ?? {
+          sourcePath: join(systemHomePath, entryName)
+        }
+      })
+    }
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
 
-/** Where the user keeps AGENTS.md; null when that cannot be read or told apart from an Orca home. */
-function resolveGlobalInstructionsHome(systemHomePath: string): string | null {
+/** Where the user keeps global instructions; null when that cannot be read or told apart from an Orca home. */
+function resolveGlobalInstructionsHome(
+  systemHomePath: string,
+  entryName: string = CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+): string | null {
   const userHome = getUserCodexHomeOverride()
   if (!userHome) {
     return systemHomePath
   }
   const resolveLinks = (path: string) => observe(() => realpathSync.native(path))
   const realHome = resolveLinks(userHome)
-  const realFile = resolveLinks(join(userHome, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
-  const realSystemFile = resolveLinks(join(systemHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY))
+  const realFile = resolveLinks(join(userHome, entryName))
+  const realSystemFile = resolveLinks(join(systemHomePath, entryName))
   if (realFile.kind !== 'present' || realHome.kind !== 'present') {
     return realFile.kind === 'absent' ? systemHomePath : null
   }
@@ -111,9 +119,11 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
 }): void {
   mkdirSync(managedHomePath, { recursive: true })
   // WSL cannot resolve host-side UNC symlink targets; copy instructions into its runtime home.
-  linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-    preferCopy: true
-  })
+  for (const entryName of CODEX_GLOBAL_INSTRUCTIONS_ENTRIES) {
+    linkSystemCodexResource(systemHomePath, managedHomePath, entryName, {
+      preferCopy: true
+    })
+  }
 }
 
 function linkSystemCodexResource(
@@ -135,7 +145,7 @@ function linkSystemCodexResource(
   }
   const isUsable =
     sourceObservation.kind === 'present' &&
-    (entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY || sourceObservation.value.isFile())
+    (!isCodexGlobalInstructionsEntry(entryName) || sourceObservation.value.isFile())
   const isSameSource = isSameCopySource(mirrored.sourcePath, sourcePath)
   // An unreadable new source must not cost the account the instructions it already has.
   if (isUsable && !isSameSource && observeAgentStateFile(sourcePath).kind !== 'present') {
@@ -214,7 +224,7 @@ function linkSystemCodexResource(
       return
     } catch (error) {
       const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
-      if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+      if (exists && !isCodexGlobalInstructionsEntry(entryName)) {
         // Another launch is setting this folder up; clearing it could reach the one it is linking to.
         return
       }
@@ -249,7 +259,7 @@ function copySystemCodexResourceAsOwnedFallback(
   entryName: string,
   symlinkError?: unknown
 ): void {
-  const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  const isInstructions = isCodexGlobalInstructionsEntry(entryName)
   // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
   // The fixed name lets the next copy clear what a crash left.
   const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
@@ -309,7 +319,8 @@ function discardResourceCopy(
   ownedCopy: CopiedResourceMarker | null,
   replacementPath: string | null
 ): boolean {
-  if (ownedCopy && basename(targetPath) === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+  const entryName = basename(targetPath)
+  if (ownedCopy && isCodexGlobalInstructionsEntry(entryName)) {
     const contents = observe(() => ({
       copy: readFileSync(targetPath),
       replacement: replacementPath && readFileSync(replacementPath)
@@ -323,6 +334,10 @@ function discardResourceCopy(
       return false
     }
     if (mayHoldUserEdits(ownedCopy, copy)) {
+      // Never overwrite, rename, or delete a locally-modified account AGENTS.override.md.
+      if (entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY) {
+        return false
+      }
       const backupPath = `${targetPath}.orca-backup`
       renameSync(targetPath, backupPath)
       console.warn('[codex-home] Backed up edited Codex instructions:', backupPath)

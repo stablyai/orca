@@ -136,11 +136,12 @@ export function createOrcadAccountServices(args: {
           }
           return prepareCodexHome(undefined, launchEnv, context, targetAccount)
         }
-        const { assertHome, reusePreparedLaunch } = context
+        const { assertHome, reusePreparedLaunch, launchesCodex } = context
         return (
           (await clientCodexHomes.selectLaunchHome(undefined, launchEnv, {
             assertHome,
-            reusePreparedLaunch
+            reusePreparedLaunch,
+            launchesCodex
           })) ?? prepareCodexHome(undefined, launchEnv, context)
         )
       },

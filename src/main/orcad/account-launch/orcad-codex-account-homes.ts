@@ -10,6 +10,10 @@ import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
 } from '../../codex/structured/launch/codex-auth-epoch'
+import {
+  isCodexGlobalInstructionsOverrideRequired,
+  syncAndVerifyCodexGlobalInstructionsOverrideForLaunch
+} from '../../codex/configuration/homes/codex-global-instructions-override'
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -43,6 +47,12 @@ export function orcadCodexAccountHomes(
       ) {
         throw launchAccountFencedError()
       }
+    }
+    if (context?.launchesCodex !== false) {
+      await syncAndVerifyCodexGlobalInstructionsOverrideForLaunch({
+        managedHomePath: home,
+        requireCurrent: isCodexGlobalInstructionsOverrideRequired(getSettings())
+      })
     }
     if (context?.reusePreparedLaunch) {
       return home

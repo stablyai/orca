@@ -1698,7 +1698,14 @@
       },
       "runtimeWhere": "Choisissez où Orca recherche et démarre les agents.",
       "readyCount": "prêts",
-      "otherBuiltInClis": "Autres CLI intégrés non détectés"
+      "otherBuiltInClis": "Autres CLI intégrés non détectés",
+      "codexGlobalInstructionsOverride": {
+        "title": "Exiger le fichier global AGENTS.override.md actuel de Codex",
+        "description": "Vérifie avant le lancement que les répertoires Codex gérés correspondent à votre AGENTS.override.md global. Arrête le lancement si le fichier est manquant, obsolète ou en conflit, sans écraser les fichiers de compte.",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "instructions globales",
+        "searchStale": "obsolète"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",

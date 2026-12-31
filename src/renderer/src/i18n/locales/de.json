@@ -2224,7 +2224,14 @@
       },
       "runtimeWhere": "Wähle, wo Orca nach Agenten sucht und sie startet.",
       "readyCount": "bereit",
-      "otherBuiltInClis": "Weitere integrierte CLIs nicht erkannt"
+      "otherBuiltInClis": "Weitere integrierte CLIs nicht erkannt",
+      "codexGlobalInstructionsOverride": {
+        "title": "Aktuelle globale Codex-AGENTS.override.md verlangen",
+        "description": "Prüft vor dem Start, ob verwaltete Codex-Verzeichnisse deiner globalen AGENTS.override.md entsprechen. Stoppt Starts bei fehlenden, veralteten oder abweichenden Dateien, ohne Kontodateien zu überschreiben.",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "globale Anweisungen",
+        "searchStale": "veraltet"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "Symbolischer Link",

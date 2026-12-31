@@ -112,6 +112,7 @@ export type RuntimeConstructionDependencies = {
     onVerified?: (check: (path: string | null) => Promise<void>) => void
     assertHome?: (home: string | null) => void | Promise<void>
     reusePreparedLaunch?: boolean
+    launchesCodex?: boolean
     launchEnv: NodeJS.ProcessEnv
     pollWindowsSandboxMarker?: boolean
   }) => string | null | Promise<string | null>

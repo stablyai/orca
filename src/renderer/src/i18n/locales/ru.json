@@ -2342,7 +2342,14 @@
       },
       "runtimeWhere": "Выберите, где Orca ищет и запускает агентов.",
       "readyCount": "готово",
-      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены"
+      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены",
+      "codexGlobalInstructionsOverride": {
+        "title": "Требовать актуальный глобальный Codex AGENTS.override.md",
+        "description": "Перед запуском проверяет, что управляемые каталоги Codex совпадают с вашим глобальным AGENTS.override.md. Останавливает запуск при отсутствии, устаревании или конфликте, не перезаписывая файлы аккаунта.",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "глобальные инструкции",
+        "searchStale": "устаревший"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "символическая ссылка",

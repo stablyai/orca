@@ -6,6 +6,8 @@ export type CodexHomeLaunchOptions = {
   assertHome?: (home: string | null) => void | Promise<void>
   reusePreparedLaunch?: boolean
   unavailableManagedHomePath?: string
+  /** False for non-Codex terminals/chats that only prime CODEX_HOME without launching Codex. */
+  launchesCodex?: boolean
   /** Hands the launch the config mirror it owes, as data, so it can run on the Codex trust worker. */
   deferConfigSync?: (homes: CodexSettingsPromotionHomes) => void
   /** Background work in a distro: throws once it stopped, before a step would start it again. */

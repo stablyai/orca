@@ -2210,7 +2210,14 @@
       },
       "runtimeWhere": "Choose where Orca looks for agents and starts them.",
       "readyCount": "ready",
-      "otherBuiltInClis": "Other built-in CLIs not detected"
+      "otherBuiltInClis": "Other built-in CLIs not detected",
+      "codexGlobalInstructionsOverride": {
+        "title": "Require current Codex AGENTS.override.md",
+        "description": "Verify managed Codex homes match your global AGENTS.override.md before launch. Stops launches on missing, stale, or conflicting files without overwriting account files.",
+        "searchAgentsOverride": "AGENTS.override.md",
+        "searchGlobalInstructions": "global instructions",
+        "searchStale": "stale"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "symlink",

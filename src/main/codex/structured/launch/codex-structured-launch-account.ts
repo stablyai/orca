@@ -22,7 +22,10 @@ import type {
   CodexAppServerConnection,
   CodexLaunchAccountBinding
 } from '../../app-server/codex-app-server-connection-types'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY,
+  getSystemCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import { codexReplayAuthEpochForHome, codexAuthIdentityCurrent } from './codex-auth-epoch'
 import {
   bindReplayAccountIdentity,
@@ -175,7 +178,9 @@ export async function codexReplayAccount(launch: ReplayLaunch): Promise<AgentSes
     ...new Set([
       join(path, 'auth.json'),
       ...[path, system].flatMap((home) =>
-        ['config.toml', 'hooks.json'].map((leaf) => join(home, leaf))
+        ['config.toml', 'hooks.json', CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY].map((leaf) =>
+          join(home, leaf)
+        )
       )
     ])
   ]
