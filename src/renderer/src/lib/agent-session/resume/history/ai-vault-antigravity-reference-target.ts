@@ -1,5 +1,5 @@
-import { isAntigravityReferenceSession } from '../../../../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
-import { canResumeAiVaultSessionOnTarget } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-target'
+import { isAntigravityReferenceSession } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { canResumeAiVaultSessionOnTarget } from '#shared/ai-vault/resume/ai-vault-resume-target'
 import {
   getAiVaultResumeWorkspaceExecutionHostId,
   getAiVaultResumeWorkspaceTargetStatus

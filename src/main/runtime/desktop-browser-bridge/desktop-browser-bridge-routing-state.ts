@@ -1,4 +1,5 @@
-import type { DesktopBrowserBridgeUnroutedReason } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { DesktopBrowserBridgeUnroutedReason } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import type { RuntimeKey } from '../construction/runtime-key'
 import { getActiveRpcDesktopBridgeRequester } from '../rpc/callers/active-call'
 import {
   desktopBrowserBridgePeerMatchesDevice,
@@ -12,6 +13,7 @@ import {
   selectDesktopBrowserBridgeAttachment,
   type DesktopBrowserBridgePageOwner
 } from './desktop-browser-bridge-pin-selection'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type DesktopBrowserBridgeRoutingTarget = {
   attachmentId?: string
@@ -32,12 +34,8 @@ export function desktopBrowserBridgePageTarget(
     : undefined
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object' && !Array.isArray(value))
-}
-
 function tabIdsOf(record: unknown): string[] {
-  if (!isRecord(record)) {
+  if (!isPlainRecord(record)) {
     return []
   }
   return [record.browserPageId, record.unifiedTabId].filter(
@@ -217,7 +215,7 @@ export class DesktopBrowserBridgeRoutingState {
     }
     const requestedPage = typeof params.page === 'string' && params.page ? params.page : undefined
     if (method === 'browser.tabClose') {
-      if (!isRecord(result) || result.closed !== false) {
+      if (!isPlainRecord(result) || result.closed !== false) {
         for (const id of [requestedPage, ...tabIdsOf(result)]) {
           if (id) {
             this.pageOwners.delete(id)
@@ -248,7 +246,7 @@ export class DesktopBrowserBridgeRoutingState {
     if (targetPage) {
       recordOwner(targetPage)
     }
-    if (!isRecord(result)) {
+    if (!isPlainRecord(result)) {
       return
     }
     const records: unknown[] = [
@@ -275,17 +273,17 @@ export class DesktopBrowserBridgeRoutingState {
   }
 }
 
-const routingStates = new WeakMap<object, DesktopBrowserBridgeRoutingState>()
+const routingStates = new WeakMap<RuntimeKey, DesktopBrowserBridgeRoutingState>()
 
-export function peekDesktopBrowserBridgeRoutingState(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRoutingState | undefined {
+export function peekDesktopBrowserBridgeRoutingState(
+  runtime: RuntimeKey
+): DesktopBrowserBridgeRoutingState | undefined {
   return routingStates.get(runtime)
 }
 
-export function getDesktopBrowserBridgeRoutingState(runtime: {
-  getRuntimeId(): string
-}): DesktopBrowserBridgeRoutingState {
+export function getDesktopBrowserBridgeRoutingState(
+  runtime: RuntimeKey
+): DesktopBrowserBridgeRoutingState {
   let state = routingStates.get(runtime)
   if (!state) {
     state = new DesktopBrowserBridgeRoutingState()
@@ -295,7 +293,7 @@ export function getDesktopBrowserBridgeRoutingState(runtime: {
 }
 
 export function forgetDesktopBrowserBridgeDevice(
-  runtime: { getRuntimeId(): string },
+  runtime: RuntimeKey,
   pairedDeviceId: string
 ): void {
   if (isDesktopBrowserBridgeHostEnabled() && pairedDeviceId) {

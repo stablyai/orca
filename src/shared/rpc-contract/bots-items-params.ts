@@ -4,9 +4,9 @@ import {
   BOT_ITEM_COMMENT_FILE_MAX_COUNT,
   BOT_ITEM_LIMITS,
   BOT_ITEM_STATUSES
-} from '../bots/bot-items'
-import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/bot-item-activity-marks'
-import { BotItemAskSchema } from '../bots/bot-item-ask'
+} from '../bots/items/bot-items'
+import { BOT_ITEM_ACTIVITY_MARKS_PER_CALL } from '../bots/items/bot-item-activity-marks'
+import { BotItemAskSchema } from '../bots/items/bot-item-ask'
 import { AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT } from '../agent-session/agent-session-attachments'
 import {
   MAX_SKILL_REFS,
@@ -32,8 +32,6 @@ const Files = lazyZodSchema(() =>
     .max(AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT + BOT_ITEM_COMMENT_FILE_MAX_COUNT)
     .optional()
 )
-/** A group's rooms and threads hold one session per member, and keep each one a member left. */
-const BOT_ITEM_LIST_CHATS_MAX = 5_000
 
 export const BotItemsAdd = lazyZodSchema(() =>
   z.object({
@@ -166,7 +164,7 @@ export const BotItemsOwnerList = lazyZodSchema(() =>
     /** Only this chat's items, counts included. */
     chatId: OptionalString,
     /** Only these chats' items, counts included; a host before it ignores it, so one chat goes as `chatId`. */
-    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIST_CHATS_MAX).optional(),
+    chatIds: z.array(z.string().min(1)).max(BOT_ITEM_LIMITS.listChatsMax).optional(),
     /** Only one person's items, counts included: a teammate's account, or null for the owner's own. */
     person: z.string().min(1).nullable().optional(),
     /** Without `person`: everyone's, not the caller's default (a teammate's own), as `item list --everyone`. */
@@ -194,7 +192,9 @@ export const BotItemsOwnerShow = lazyZodSchema(() =>
     botId: OptionalString,
     after: OptionalString,
     newest: z.boolean().optional(),
-    before: OptionalString
+    before: OptionalString,
+    /** Return only the requested events page without item detail or linked-work joins; older hosts ignore it. */
+    eventsOnly: OptionalBoolean
   })
 )
 
@@ -305,6 +305,14 @@ export const BotItemsOwnerMark = lazyZodSchema(() =>
   })
 )
 
+export const BotItemChatOpenTarget = lazyZodSchema(() =>
+  z.object({ item: Item, answerForBot: z.string().min(1).optional() })
+)
+export type BotItemChatOpenTargetResult = {
+  sessionId?: string
+  /** The live session the owner's answer goes to; absent while the host can't tell, and from older hosts. */
+  answerSessionId?: string
+}
+
 export type BotItemsAddParams = z.infer<typeof BotItemsAdd>
-export type BotItemsListParams = z.infer<typeof BotItemsList>
 export type BotItemsOwnerListParams = z.infer<typeof BotItemsOwnerList>

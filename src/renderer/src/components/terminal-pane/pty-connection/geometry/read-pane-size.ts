@@ -1,10 +1,10 @@
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 // Why: 'unknown' (no valid fit proposal) must not count as a match that settles the drift probe.
-export type TerminalGridFitDrift = 'drifted' | 'matched' | 'unknown'
+type TerminalGridFitDrift = 'drifted' | 'matched' | 'unknown'
 
 export function readPaneSize(
-  session: ConnectPanePtySession
+  session: Pick<ConnectPanePtySession, 'pane'>
 ): { width: number; height: number } | null {
   if (typeof session.pane.container.getBoundingClientRect !== 'function') {
     return null
@@ -13,7 +13,17 @@ export function readPaneSize(
   return { width: rect.width, height: rect.height }
 }
 
-export function initializePaneGeometry(session: ConnectPanePtySession): void {
+export type ReadPaneSize = {
+  lastObservedPaneSize: { width: number; height: number } | null
+  pendingPaneGeometryChanged: boolean
+  readProposedTerminalGrid: () => { cols: number; rows: number } | null
+  measureTerminalGridFitDrift: () => TerminalGridFitDrift
+}
+
+type ReadPaneSizeSession = ReadPaneSize &
+  Pick<ConnectPanePtySession, 'pendingGeometryReportRaf' | 'lastObservedDesktopGrid' | 'pane'>
+
+export function initializePaneGeometry(session: ReadPaneSizeSession): void {
   session.pendingGeometryReportRaf = null
   session.lastObservedDesktopGrid = null
   session.lastObservedPaneSize = readPaneSize(session)

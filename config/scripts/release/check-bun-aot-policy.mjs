@@ -15,8 +15,26 @@ import {
 // Apps up to 1.4.319 read the unversioned files; later ones read v2.
 export const BUN_AOT_POLICY_CHANNELS = ['next', 'stable', 'v2/next', 'v2/stable']
 
-// macOS helpers with a switch of their own, read by apps after 1.4.320.
+// Helpers with a switch of their own, read by apps after 1.4.320.
 export const BUN_AOT_STAGED_HELPER_CHANNELS = ['staged-helpers/next', 'staged-helpers/stable']
+
+// Every app that reads these names has the slow daemon.
+const SLOW_DAEMON_HELPERS = ['macos-daemon', 'terminal-daemon']
+
+// 1.4.323 reads v2 and has a slower daemon; 1.4.324 reads v3 and restarts a crashed daemon on Bun, so its
+// terminals can be lost again and again.
+const RETIRED_DAEMON_HELPER = /-daemon-v[23]$/
+
+// 1.4.325 reads it on every Mac and lacks a ready Node copy to fall back to, so it is for opted-in people only.
+const OPTED_IN_ONLY_HELPER = 'macos-daemon-v4'
+
+function namedHelpers(raw) {
+  try {
+    return Object.keys(JSON.parse(raw)?.helpers ?? {})
+  } catch {
+    return []
+  }
+}
 
 function platformsEqual(left, right) {
   for (const platform of BUN_AOT_ROLLOUT_PLATFORMS) {
@@ -50,6 +68,13 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   }
   const isStagedHelpers = channel.startsWith('staged-helpers/')
   const parse = isStagedHelpers ? parseBunAotStagedHelperPolicy : parseBunAotRolloutPolicy
+  for (const helper of isStagedHelpers ? namedHelpers(candidateRaw) : []) {
+    if (RETIRED_DAEMON_HELPER.test(helper)) {
+      throw new Error(
+        `${relPath} must not mention ${helper}: it is retired for good, because the release that reads it lacks later daemon fixes. Use the newest *-daemon-v* name.`
+      )
+    }
+  }
   const candidateParsed = parse(candidateRaw)
   if (!candidateParsed.ok) {
     throw new Error(`${relPath} is invalid: ${candidateParsed.error}`)
@@ -57,6 +82,19 @@ export function validateBunAotPolicyChange({ channel, baseRaw, candidateRaw }) {
   // Apps skip unknown names here, so a typo would silently leave a helper where it was.
   if (isStagedHelpers && !isDeepStrictEqual(candidateParsed.policy, JSON.parse(candidateRaw))) {
     throw new Error(`${relPath} has a helper or field that apps would ignore`)
+  }
+  for (const helper of isStagedHelpers ? SLOW_DAEMON_HELPERS : []) {
+    const entry = candidateParsed.policy.helpers[helper]
+    if (entry && entry.killSwitch !== true) {
+      throw new Error(
+        `${relPath} must keep ${helper} killed: the apps that read it have the slow Bun daemon. Give a fixed build a new helper name.`
+      )
+    }
+  }
+  if (isStagedHelpers && candidateParsed.policy.helpers[OPTED_IN_ONLY_HELPER]?.rolloutPercent > 0) {
+    throw new Error(
+      `${relPath} must keep ${OPTED_IN_ONLY_HELPER} at 0. Ramp macos-daemon-v5 (Apple silicon) or macos-daemon-v5-x64 (Intel).`
+    )
   }
   if (!isStagedHelpers && !channel.startsWith('v2/')) {
     if (candidateParsed.policy.platforms?.['darwin-pre-14.6'] !== undefined) {

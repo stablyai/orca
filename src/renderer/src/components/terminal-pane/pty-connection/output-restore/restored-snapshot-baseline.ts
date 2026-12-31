@@ -1,0 +1,163 @@
+import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
+
+export type RestoredSnapshotReconciliation =
+  | { action: 'write'; data: string; meta: PtyDataMeta | undefined }
+  | { action: 'drop-duplicate' }
+  | { action: 'force-fresh-restore' }
+
+type Baseline = {
+  ptyId: string
+  seq: number
+  expectedStartSeq: number
+  // Main had already sent everything up to here; only pieces still on their way end at or before it.
+  sentThroughSeq: number | null
+  nothingPending: boolean
+}
+
+/**
+ * The last snapshot painted into this pane, so live chunks main still delivers from its ACK backlog
+ * are neither repeated nor, when a pending-cap trim lost some, silently skipped.
+ */
+export class RestoredSnapshotBaseline {
+  private baseline: Baseline | null = null
+  private lastArrival: { ptyId: string; seq: number } | null = null
+  private wentBackSinceAsk = false
+  private arrivedBeforeAsk = true
+
+  /** Call before requesting a snapshot: a stream that restarts before the answer outdates its numbering. */
+  noteAsked(ptyId: string): void {
+    this.wentBackSinceAsk = false
+    this.arrivedBeforeAsk = this.lastArrival?.ptyId === ptyId
+  }
+
+  set(
+    ptyId: string,
+    snapshot: { seq?: number; pendingDeliveryStartSeq?: number },
+    paintsContent: boolean
+  ): void {
+    this.baseline = null
+    if (typeof snapshot.seq !== 'number' || this.wentBackSinceAsk) {
+      return
+    }
+    // Only painted cell content can back a seq baseline that permanently suppresses redelivery; blank images cannot (STA-5179).
+    if (snapshot.seq > 0 && !paintsContent) {
+      return
+    }
+    const sentThroughSeq =
+      typeof snapshot.pendingDeliveryStartSeq === 'number'
+        ? Math.min(snapshot.pendingDeliveryStartSeq, snapshot.seq)
+        : null
+    this.baseline = {
+      ptyId,
+      seq: snapshot.seq,
+      expectedStartSeq: snapshot.seq,
+      sentThroughSeq,
+      nothingPending: sentThroughSeq === snapshot.seq
+    }
+  }
+
+  clear(): void {
+    this.baseline = null
+  }
+
+  belongsTo(ptyId: string): boolean {
+    return this.baseline?.ptyId === ptyId
+  }
+
+  covers(ptyId: string, seq: number): boolean {
+    const { baseline } = this
+    return (
+      baseline !== null &&
+      !baseline.nothingPending &&
+      baseline.ptyId === ptyId &&
+      seq <= baseline.seq
+    )
+  }
+
+  /** Output up to `seq` reached xterm another way, so the next live chunk is not misread as following a gap. */
+  advanceTo(seq: number): void {
+    if (this.baseline) {
+      this.baseline.expectedStartSeq = Math.max(this.baseline.expectedStartSeq, seq)
+    }
+  }
+
+  /** Same slicing as getChunkDataAfterSnapshot, for live chunks that arrive after the restore. */
+  reconcile(
+    ptyId: string | null,
+    data: string,
+    meta: PtyDataMeta | undefined,
+    answerCoveredQueries: (snapshotSeq: number) => void
+  ): RestoredSnapshotReconciliation {
+    const { baseline } = this
+    const arrivedThroughSeq = this.noteArrival(ptyId, meta)
+    if (baseline === null) {
+      return { action: 'write', data, meta }
+    }
+    if (ptyId !== baseline.ptyId) {
+      this.clear()
+      return { action: 'write', data, meta }
+    }
+    if (typeof meta?.seq !== 'number') {
+      // Why: seq-less chunks (no runtime metering) can't be reconciled; pass them through.
+      return { action: 'write', data, meta }
+    }
+    const rawLength = meta.rawLength ?? data.length
+    const startSeq = meta.seq - rawLength
+    const { sentThroughSeq, nothingPending } = baseline
+    if (nothingPending && startSeq >= baseline.seq) {
+      // The snapshot's numbering may be foreign to the live stream, so its end proves no gap.
+      this.clear()
+      return { action: 'write', data, meta }
+    }
+    if (sentThroughSeq !== null && (nothingPending || meta.seq <= sentThroughSeq)) {
+      // The snapshot answer can overtake output sent before it; delivery is in order, so only a new stream goes back.
+      // Without output from before the request, a restart since then can't be ruled out.
+      if (!this.arrivedBeforeAsk || arrivedThroughSeq === null || startSeq < arrivedThroughSeq) {
+        this.clear()
+        return { action: 'write', data, meta }
+      }
+      if (startSeq !== arrivedThroughSeq) {
+        // Neither provably late nor provably new: a newer snapshot shows it, and decides about what follows.
+        this.clear()
+        return { action: 'force-fresh-restore' }
+      }
+    }
+    const { expectedStartSeq } = baseline
+    this.advanceTo(meta.seq)
+    if (startSeq > expectedStartSeq) {
+      // Why: the chunk starts past the continuity point — bytes between were dropped (pending-cap trim); only a fresh snapshot heals the gap.
+      return { action: 'force-fresh-restore' }
+    }
+    if (meta.seq <= baseline.seq) {
+      answerCoveredQueries(baseline.seq)
+      return { action: 'drop-duplicate' }
+    }
+    if (startSeq >= baseline.seq) {
+      return { action: 'write', data, meta }
+    }
+    if (rawLength !== data.length) {
+      // Why: renderer-only OSC stripping makes raw seq offsets unmappable onto cleaned text; refetch instead of risking duplicate output.
+      return { action: 'force-fresh-restore' }
+    }
+    const sliced = data.slice(baseline.seq - startSeq)
+    answerCoveredQueries(baseline.seq)
+    return {
+      action: 'write',
+      data: sliced,
+      // Why: keep seq metadata consistent with the sliced payload so a later queue drain slices against accurate offsets.
+      meta: { ...meta, rawLength: sliced.length }
+    }
+  }
+
+  /** Returns how far this PTY's output had arrived before this chunk; null when unknown. */
+  private noteArrival(ptyId: string | null, meta: PtyDataMeta | undefined): number | null {
+    const previous = this.lastArrival?.ptyId === ptyId ? this.lastArrival.seq : null
+    if (ptyId !== null && typeof meta?.seq === 'number') {
+      if (previous !== null && meta.seq - (meta.rawLength ?? 0) < previous) {
+        this.wentBackSinceAsk = true
+      }
+      this.lastArrival = { ptyId, seq: meta.seq }
+    }
+    return previous
+  }
+}

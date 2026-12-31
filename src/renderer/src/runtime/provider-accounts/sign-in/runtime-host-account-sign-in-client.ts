@@ -1,26 +1,32 @@
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type {
   HostAccountSignInProvider,
   HostAccountSignInStatus
-} from '../../../../../shared/agent-accounts/host-account-sign-in-types'
+} from '#shared/agent-accounts/host-account-sign-in-types'
 import {
   HostAccountSignInRun,
   type HostAccountSignInTransport
-} from '../../../../../shared/agent-accounts/host-account-sign-in-run'
+} from '#shared/agent-accounts/host-account-sign-in-run'
 import { hostAccountSignInFailureText } from './host-account-sign-in-failure-text'
 import { isLostHostAnswer } from './host-sign-in-lost-answers'
 import {
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
+import { CODEX_LOGIN_CANCELLED_MESSAGE } from '#shared/agent-accounts/codex/codex-auth-errors'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { runtimeEnvironmentCapabilityProof } from '../../rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { captureRuntimeEnvironmentRequestRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
+import { createListenerSet } from '#shared/collections/listener-set'
+
+type HostSignInMethod = Extract<TypedReplyMethod, `accounts.hostSignIn${string}`>
 
 type EnvironmentTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
 
@@ -45,16 +51,10 @@ type Attempt = {
 }
 
 const attempts = new Map<string, Attempt>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 const keyOf = (owner: EnvironmentTarget, provider: HostAccountSignInProvider): string =>
   `${owner.environmentId}\u0000${provider}`
-
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
 
 function transportFor(
   owner: EnvironmentTarget,
@@ -62,13 +62,13 @@ function transportFor(
   pairingRevision: number | undefined,
   pinnedRuntimeId: string | undefined
 ): HostAccountSignInTransport {
-  const call = (
-    method: string,
-    params: unknown,
+  const call = <Method extends HostSignInMethod>(
+    method: Method,
+    params: RpcSendParams<Method>,
     timeoutMs = CALL_TIMEOUT_MS,
     expectedEnvironmentRuntimeId?: string
-  ): Promise<HostAccountSignInStatus> =>
-    callRuntimeRpc<HostAccountSignInStatus>(owner, method, params, {
+  ): Promise<RpcResultByMethod[Method]> =>
+    callRuntimeRpc<RpcResultByMethod[Method]>(owner, method, params, {
       timeoutMs,
       expectedEnvironmentPairingRevision: pairingRevision,
       expectedEnvironmentRuntimeId
@@ -112,7 +112,7 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
       pairingRevision,
       attempt.accountId ? proof.runtimeId : undefined
     ),
-    notify
+    listeners.notify
   )
   attempt.run = run
   return run.run()
@@ -161,14 +161,14 @@ function runHostAccountSignIn(
     })
     .finally(() => {
       attempts.delete(key)
-      notify()
+      listeners.notify()
     })
   attempt.done = done
   return done
 }
 
 /** The one server this client is signing `provider` in on, wherever Settings now points. */
-export function runningHostAccountSignInOwner(
+function runningHostAccountSignInOwner(
   provider: HostAccountSignInProvider
 ): EnvironmentTarget | null {
   for (const attempt of attempts.values()) {
@@ -187,10 +187,7 @@ export function hasHostAccountSignIn(
   return owner.kind === 'environment' && attempts.has(keyOf(owner, provider))
 }
 
-export function subscribeHostAccountSignIns(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeHostAccountSignIns = listeners.subscribe
 
 export function readHostAccountSignIn(
   owner: RuntimeClientTarget,
@@ -250,7 +247,7 @@ export async function cancelHostAccountSignIn(
     return false
   }
   attempt.cancelRequested = true
-  notify()
+  listeners.notify()
   await attempt.run?.cancel()
   return true
 }

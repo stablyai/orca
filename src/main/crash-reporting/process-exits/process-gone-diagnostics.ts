@@ -1,11 +1,8 @@
 import { app } from 'electron'
-import { sanitizeCrashReportDetails } from '../../../shared/crash-reporting/crash-report-redaction'
-import type { CrashReportDetailValue } from '../../../shared/crash-reporting/crash-reporting'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
+import type { CrashReportDetailValue } from '#shared/crash-reporting/crash-reporting'
 import { getSystemMemoryDetails, memoryKBFieldMB } from '../memory/system-memory-details'
-import {
-  getStartupRtPrioOutcome,
-  readZeroRtTimeLimit
-} from '../../startup/linux-runtime/linux-rttime-limit'
+import { getStartupRtPrioOutcome, readZeroRtTimeLimit } from '../../system/linux-rttime-limit'
 import {
   PRE_GONE_SYSTEM_MEMORY_SAMPLE_INTERVAL_MS,
   preGoneSystemMemoryDetails,
@@ -171,7 +168,7 @@ function getLiveProcessGoneMetrics(): LiveProcessGoneMetrics {
 
 // Retain whole-app history: gone-time process metrics may contain only survivors.
 
-export const PROCESS_METRICS_PRE_GONE_SAMPLE_INTERVAL_MS = 60_000
+const PROCESS_METRICS_PRE_GONE_SAMPLE_INTERVAL_MS = 60_000
 
 type PreGoneSampledProcess = {
   pid: number
@@ -199,7 +196,7 @@ function sampledProcessIdentities(metrics: ProcessMetricLike[]): PreGoneSampledP
   return processes
 }
 
-export function samplePreGoneProcessMetrics(nowMs: number = Date.now()): void {
+function samplePreGoneProcessMetrics(nowMs: number = Date.now()): void {
   try {
     const metrics = app.getAppMetrics()
     const details = collectProcessGoneMetricDetails(metrics)

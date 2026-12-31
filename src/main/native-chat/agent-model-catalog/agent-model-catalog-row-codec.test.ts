@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { agentModelCatalogEntry } from './agent-model-catalog-entry'
 import { AgentModelCatalogInternPool } from './agent-model-catalog-intern'
 import {
-  catalogRow,
   decodeCatalogRowJson,
+  encodeCatalogRow,
   encodeCatalogRowJson,
   needsCatalogRowCompression,
   parseCatalogEntry
@@ -31,46 +32,30 @@ describe('agent-model-catalog-row-codec', () => {
     expect(await decodeCatalogRowJson(raw)).toBe(raw)
   })
 
-  it('keeps the marker of a model whose levels are separate model ids', () => {
-    const efforts = [{ value: 'low', label: 'Low' }]
-    const entry = parseCatalogEntry(
-      {
-        agent: 'antigravity',
-        fingerprint: 'fp-4',
-        discovered: {
-          origin: 'probe',
-          at: 1,
-          models: [
-            { id: 'gateway/custom', label: 'Custom', efforts, levelVariants: true },
-            { id: 'gemini-4-neon', label: 'Neon', efforts }
-          ]
-        }
-      },
-      new AgentModelCatalogInternPool()
-    )
-    expect(entry?.models.map((model) => model.levelVariants)).toEqual([true, undefined])
-    expect(JSON.parse(catalogRow(entry!).json).discovered.models[0].levelVariants).toBe(true)
-  })
-
-  it('leaves small rows uncompressed', async () => {
-    const small = JSON.stringify({ agent: 'devin', fingerprint: 'fp-2', discovered: null })
-    expect(needsCatalogRowCompression(small)).toBe(false)
-    expect(await encodeCatalogRowJson(small)).toBe(small)
-  })
-
-  it('compresses multi-MiB rows and reads them back', async () => {
-    const raw = catalogJsonOfSize(5 * 1024 * 1024)
-    const encoded = await encodeCatalogRowJson(raw)
-    expect(encoded.startsWith('z1:')).toBe(true)
-    expect(await decodeCatalogRowJson(encoded)).toBe(raw)
-  })
-
   it('keeps rows above the decode limit readable without queueing a rewrite on load', async () => {
     const raw = catalogJsonOfSize(65 * 1024 * 1024)
     const encoded = await encodeCatalogRowJson(raw)
     expect(encoded).toBe(raw)
     expect(await decodeCatalogRowJson(encoded)).toBe(raw)
     expect(needsCatalogRowCompression(encoded)).toBe(false)
+  })
+
+  // The parser rebuilds a row field by field; losing these drops the level under Ultracode after a restart.
+  it('keeps the chat efforts and the levels Ultracode runs at', async () => {
+    const model = {
+      id: 'claude-opus-5-6',
+      label: 'Opus 5.6',
+      isDefault: true,
+      efforts: [{ value: 'xhigh', label: 'Extra high' }],
+      chatEfforts: [{ value: 'ultracode', label: 'Ultracode' }],
+      ultracodeAtAnyLevel: true as const
+    }
+    const discovered = { models: [model], origin: 'probe' as const, at: 1, complete: true }
+    const entry = agentModelCatalogEntry('claude', 'fp-4', discovered, null, null)!
+    const { json } = await encodeCatalogRow(entry)
+    const saved: unknown = JSON.parse(await decodeCatalogRowJson(json))
+
+    expect(parseCatalogEntry(saved, new AgentModelCatalogInternPool())?.models).toEqual([model])
   })
 })
 

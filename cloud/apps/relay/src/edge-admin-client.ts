@@ -40,13 +40,15 @@ export type EdgeAssignBody = {
   locationHint?: EdgeLocationHint
 }
 
-export type EdgeAssignResult = {
-  outcome: 'applied' | 'unchanged' | 'stale' | 'conflict'
-  assignmentEpoch: number
-}
+export type EdgeAssignResult =
+  | { outcome: 'applied' | 'unchanged' | 'stale' | 'conflict'; assignmentEpoch: number }
+  // Another account holds the host on the edge. Final: no epoch makes this push land.
+  | { outcome: 'owner_conflict' }
 
 export type EdgeExportResult =
   | { outcome: 'busy' }
+  // Another account holds the host on the edge.
+  | { outcome: 'mismatch' }
   | {
       outcome: 'exported'
       assignment: { userId: string; cellId: string; assignmentEpoch: number } | null
@@ -61,13 +63,16 @@ export type EdgeAdminCallOptions = { timeoutMs?: number }
 
 export type EdgeAdmin = {
   assign(body: EdgeAssignBody, options?: EdgeAdminCallOptions): Promise<EdgeAssignResult>
-  exportHost(relayHostId: string): Promise<EdgeExportResult>
+  exportHost(identity: { userId: string; relayHostId: string }): Promise<EdgeExportResult>
   drain(relayHostId: string): Promise<EdgeDrainResult>
 }
 
 // The edge did not give a usable answer (network, timeout, 5xx, auth); the caller retries later.
 export class EdgeAdminUnavailableError extends Error {
-  constructor(reason: string) {
+  constructor(
+    reason: string,
+    readonly status?: number
+  ) {
     super(`relay_edge_admin_unavailable:${reason}`)
   }
 }
@@ -115,10 +120,11 @@ export function createEdgeAdmin(options: {
     } catch {
       throw new EdgeAdminUnavailableError('network')
     }
-    // 409 carries a decision (stale, conflict, busy); anything else that is not 200 is unusable.
+    // 409 carries a decision (stale, conflict, owner_conflict, busy, mismatch); anything else that
+    // is not 200 is unusable.
     if (response.status !== 200 && response.status !== 409) {
       await response.body?.cancel()
-      throw new EdgeAdminUnavailableError(`status_${response.status}`)
+      throw new EdgeAdminUnavailableError(`status_${response.status}`, response.status)
     }
     try {
       return { status: response.status, json: await response.json() }
@@ -129,7 +135,10 @@ export function createEdgeAdmin(options: {
   return {
     async assign(body, callOptions) {
       const { json } = await call('assign', body, callOptions?.timeoutMs)
-      const result = json as Partial<EdgeAssignResult>
+      const result = json as Partial<{ outcome: string; assignmentEpoch: number }>
+      if (result.outcome === 'owner_conflict') {
+        return { outcome: 'owner_conflict' }
+      }
       if (
         !['applied', 'unchanged', 'stale', 'conflict'].includes(String(result.outcome)) ||
         !Number.isSafeInteger(result.assignmentEpoch)
@@ -138,11 +147,29 @@ export function createEdgeAdmin(options: {
       }
       return result as EdgeAssignResult
     },
-    async exportHost(relayHostId) {
-      const timeoutMs = Math.min(options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS, EDGE_ADMIN_LOCKED_TIMEOUT_MS)
-      const { json } = await call('export', { relayHostId }, timeoutMs)
+    async exportHost({ userId, relayHostId }) {
+      const timeoutMs = Math.min(
+        options.timeoutMs ?? EDGE_ADMIN_TIMEOUT_MS,
+        EDGE_ADMIN_LOCKED_TIMEOUT_MS
+      )
+      let json: unknown
+      try {
+        json = (await call('export', { userId, relayHostId }, timeoutMs)).json
+      } catch (error) {
+        // An edge deployed before `userId` refuses the body. That is no outage: wait for its deploy
+        // rather than counting towards leaving without the host's devices.
+        if (error instanceof EdgeAdminUnavailableError && error.status === 400) {
+          return { outcome: 'busy' }
+        }
+        throw error
+      }
       const result = json as Partial<{ outcome: string; devices: unknown; assignment: unknown }>
-      if (result.outcome === 'busy') { return { outcome: 'busy' } }
+      if (result.outcome === 'busy') {
+        return { outcome: 'busy' }
+      }
+      if (result.outcome === 'mismatch') {
+        return { outcome: 'mismatch' }
+      }
       if (result.outcome !== 'exported' || !Array.isArray(result.devices)) {
         throw new EdgeAdminUnavailableError('export_answer')
       }
@@ -151,8 +178,14 @@ export function createEdgeAdmin(options: {
     async drain(relayHostId) {
       const { status, json } = await call('drain', { relayHostId })
       const result = json as Partial<{ outcome: string; controls: unknown }>
-      if (status === 200 && result.outcome === 'idle') { return { outcome: 'idle' } }
-      if (status !== 200 || result.outcome !== 'drained' || !Number.isSafeInteger(result.controls)) {
+      if (status === 200 && result.outcome === 'idle') {
+        return { outcome: 'idle' }
+      }
+      if (
+        status !== 200 ||
+        result.outcome !== 'drained' ||
+        !Number.isSafeInteger(result.controls)
+      ) {
         throw new EdgeAdminUnavailableError('drain_answer')
       }
       return { outcome: 'drained', controls: result.controls as number }

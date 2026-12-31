@@ -1,14 +1,24 @@
+import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { removeCompanionCheckout } from './companion-checkout-removal'
 import {
   assertCompanionMembersCleanForRemoval,
   cleanupCompanionMembersForWorktree
 } from './project-worktree-companion-cleanup'
-import { materializePlainFolderTaskFolder } from './plain-folder-task-folder'
-import { assertMemberIdentity } from './reviewed-member-action'
+import {
+  materializePlainFolderTaskFolder,
+  resolvePlainFolderMemberRelativePath
+} from './plain-folder-task-folder'
+import {
+  maybeMaterializePlainFolderTaskFolder,
+  resolvePlainFolderTaskRootPath
+} from './plain-folder-task-folder-plan'
 
 const tempDirs: string[] = []
 
@@ -174,6 +184,35 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
         anchorCheckoutPath: ''
       })
     ).rejects.toThrow(/uncommitted changes/i)
+    // A phone never lists this file, so its delete, forced or not, can't take it.
+    await expect(
+      assertCompanionMembersCleanForRemoval({
+        members: materialized.members,
+        anchorCheckoutPath: '',
+        force: true,
+        checkForcedChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes: api/i)
+    const apiMember = materialized.members.find((member) => member.checkoutPath === apiCheckout)
+    assert(apiMember)
+    // The last delete checks again, for a file written after the check above.
+    await expect(
+      cleanupCompanionMembersForWorktree({
+        taskFolderRoot: taskRoot,
+        members: [apiMember],
+        anchorCheckoutPath: '',
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/uncommitted changes/i)
+    // Git's own check covers a file written after ours.
+    await expect(
+      removeCompanionCheckout(apiMember, 'feat/billing', {
+        force: true,
+        keepCompanionChanges: true
+      })
+    ).rejects.toThrow(/modified or untracked files/i)
+    expect(await fs.readFile(path.join(apiCheckout, 'dirty.txt'), 'utf8')).toBe('uncommitted\n')
 
     await fs.rm(path.join(apiCheckout, 'dirty.txt'))
 
@@ -206,6 +245,148 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(await fs.readFile(configPath, 'utf8')).toBe('{}')
     const parentCompose = await fs.readFile(composePath, 'utf8')
     expect(parentCompose).toBe('version: "3.9"\n')
+  })
+
+  it("removes a member with a clean submodule in a phone's delete that is not forced", async () => {
+    const { taskRoot, member } = await materializeApiCompanion()
+    const lib = await createTempDir('orca-plain-lib-')
+    initGitRepo(lib)
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'protocol.file.allow=always', ...args], {
+        cwd: member.checkoutPath,
+        stdio: 'ignore'
+      })
+    git('submodule', 'add', lib, 'lib')
+    git('commit', '-m', 'add lib')
+    const members = { members: [member], anchorCheckoutPath: '' }
+
+    await assertCompanionMembersCleanForRemoval({ ...members, checkForcedChanges: true })
+    await cleanupCompanionMembersForWorktree({
+      ...members,
+      taskFolderRoot: taskRoot,
+      keepCompanionChanges: true
+    })
+    await expect(fs.lstat(member.checkoutPath)).rejects.toThrow()
+  })
+
+  it('shares a suffix when an unprefixed branch already exists in the second Git member', async () => {
+    const parent = await createTempDir('orca-plain-branches-')
+    const workspaceDir = await createTempDir('orca-plain-workspaces-')
+    const companions = ['api', 'web'].map((id) => ({
+      memberId: id,
+      displayName: id,
+      segment: id,
+      kind: 'git' as const,
+      sourcePath: path.join(parent, id)
+    }))
+    for (const { sourcePath } of companions) {
+      await fs.mkdir(sourcePath)
+      initGitRepo(sourcePath)
+    }
+    execFileSync('git', ['branch', 'billing'], { cwd: path.join(parent, 'web') })
+    const plan = await resolvePlainFolderTaskRootPath({
+      repo: {
+        id: 'parent',
+        path: parent,
+        displayName: 'parent',
+        badgeColor: '#000000',
+        addedAt: 0,
+        kind: 'folder'
+      },
+      companions,
+      settings: { workspaceDir, nestWorkspaces: false, branchPrefix: 'none' },
+      requestedName: 'billing',
+      fallbackId: 'abc123'
+    })
+    expect(Object.fromEntries(plan.memberBranchNames)).toEqual({
+      api: 'billing-2',
+      web: 'billing-2'
+    })
+    expect(await fs.readdir(workspaceDir)).toEqual(['billing-2'])
+  })
+
+  it("suffixes every member past one member's remote-only branch, in each repo's prefix case", async () => {
+    const parentRoot = await createTempDir('orca-plain-parent-prefix-')
+    const workspaceDir = await createTempDir('orca-plain-task-prefix-')
+    const apiPath = path.join(parentRoot, 'api')
+    const webPath = path.join(parentRoot, 'web')
+    for (const repoPath of [apiPath, webPath]) {
+      await fs.mkdir(repoPath)
+      initGitRepo(repoPath)
+    }
+    execFileSync('git', ['config', 'core.ignorecase', 'true'], { cwd: webPath })
+    execFileSync('git', ['branch', 'neil/old'], { cwd: webPath })
+    execFileSync('git', ['remote', 'add', 'origin', webPath], { cwd: webPath })
+    execFileSync('git', ['update-ref', 'refs/remotes/origin/neil/ui-tweaks', 'HEAD'], {
+      cwd: webPath
+    })
+    const repo: Repo = {
+      id: 'parent',
+      path: parentRoot,
+      displayName: 'parent',
+      badgeColor: '#000000',
+      addedAt: 0,
+      kind: 'folder'
+    }
+    const project: Project = {
+      id: 'proj',
+      displayName: 'proj',
+      badgeColor: '#000000',
+      sourceRepoIds: [repo.id],
+      members: [apiPath, webPath].map((sourcePath) => ({
+        id: path.basename(sourcePath),
+        displayName: path.basename(sourcePath),
+        kind: 'git',
+        sourcePath,
+        sourceHostId: 'local'
+      })),
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const setup: ProjectHostSetup = {
+      id: 'setup',
+      projectId: project.id,
+      hostId: 'local',
+      repoId: repo.id,
+      path: parentRoot,
+      displayName: 'parent',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 0,
+      updatedAt: 0
+    }
+    const materialized = await maybeMaterializePlainFolderTaskFolder({
+      store: {
+        getProjects: () => [project],
+        getProjectHostSetups: () => [setup],
+        getRepos: () => [repo],
+        getRepo: () => repo
+      },
+      repo,
+      settings: {
+        workspaceDir,
+        nestWorkspaces: false,
+        branchPrefix: 'custom',
+        branchPrefixCustom: 'Neil'
+      },
+      requestedName: 'ui-tweaks',
+      fallbackId: 'abc123'
+    })
+    const listBranches = (cwd: string): string[] =>
+      execFileSync('git', ['for-each-ref', '--format=%(refname:short)', 'refs/heads'], {
+        cwd,
+        encoding: 'utf8'
+      })
+        .trim()
+        .split(/\r?\n/)
+
+    expect(materialized?.members.map((member) => member.branch)).toEqual([
+      'Neil/ui-tweaks-2',
+      'neil/ui-tweaks-2'
+    ])
+    expect(await fs.readdir(workspaceDir)).toEqual(['ui-tweaks-2'])
+    expect(listBranches(apiPath)).toEqual(['Neil/ui-tweaks-2', 'main'])
+    expect(listBranches(webPath)).toEqual(['main', 'neil/old', 'neil/ui-tweaks-2'])
   })
 
   it('preserves user files in .orca after the last checkout is removed', async () => {
@@ -287,21 +468,6 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     expect(remainingHead).toBe(expectedHead)
   })
 
-  it('accepts a dev:ino marker stamp whose device number changed after a reboot', async () => {
-    const { taskRoot, member, markerStat } = await materializeApiCompanion()
-    expect(member.gitMarkerInode).toBe(`${markerStat.dev}:${markerStat.ino}`)
-    const rebooted = { ...member, gitMarkerInode: `${markerStat.dev + 1}:${markerStat.ino}` }
-
-    await expect(assertMemberIdentity(rebooted)).resolves.toBeUndefined()
-    await cleanupCompanionMembersForWorktree({
-      taskFolderRoot: taskRoot,
-      members: [rebooted],
-      anchorCheckoutPath: ''
-    })
-
-    await expect(fs.lstat(member.checkoutPath)).rejects.toThrow()
-  })
-
   it.each([
     {
       name: 'a different inode',
@@ -328,5 +494,34 @@ describe('plain-folder multi-repo TaskFolder lifecycle', () => {
     )
 
     expect((await fs.lstat(member.checkoutPath)).isDirectory()).toBe(true)
+  })
+
+  it('keeps nested relative paths starting with .. while rejecting parent traversal', () => {
+    const anchor = path.join(os.tmpdir(), 'orca-anchor')
+    const nested = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-nested',
+        displayName: 'api',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..packages', 'api'),
+        segment: 'api'
+      },
+      new Set()
+    )
+    const outside = resolvePlainFolderMemberRelativePath(
+      anchor,
+      {
+        memberId: 'm-outside',
+        displayName: 'escape',
+        kind: 'git',
+        sourcePath: path.join(anchor, '..', 'escape', 'api'),
+        segment: 'escape'
+      },
+      new Set()
+    )
+
+    expect(nested).toBe('..packages/api')
+    expect(outside).toBe('escape')
   })
 })

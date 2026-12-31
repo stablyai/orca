@@ -1,10 +1,10 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   TERMINAL_HOST_CAP_CODE,
   terminalUsageNotice
-} from '../../../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
-import type { HostTerminalUsage } from '../../../../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-
-type SpawnUsageReader = { getSpawnHostTerminalUsage(handle: string): HostTerminalUsage | undefined }
+} from '#shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import type { TerminalRecordsPart } from '../../../../../terminal/records/terminal-records-part'
 
 /** The agent terminal this start opened; a reused one's spawn belongs to an earlier start. */
 function createdAgentTerminal(effects: unknown): string | undefined {
@@ -25,7 +25,10 @@ function createdAgentTerminal(effects: unknown): string | undefined {
 
 /** Near the cap, the receipt says how many terminals the worker's host uses, as that start's own
  *  spawn reported them, so its agent can tell the user. A refusal at the cap already says so. */
-export function withTerminalUsage(runtime: SpawnUsageReader, receipt: unknown): unknown {
+export function withTerminalUsage<T>(
+  records: Pick<TerminalRecordsPart, 'getSpawnHostTerminalUsage'>,
+  receipt: T
+): T | (T & { terminals: string }) {
   if (!receipt || typeof receipt !== 'object') {
     return receipt
   }
@@ -34,7 +37,9 @@ export function withTerminalUsage(runtime: SpawnUsageReader, receipt: unknown): 
   }
   const handle = createdAgentTerminal('effects' in receipt ? receipt.effects : undefined)
   const terminals = terminalUsageNotice(
-    handle ? runtime.getSpawnHostTerminalUsage(handle) : undefined
+    handle ? records.getSpawnHostTerminalUsage(handle) : undefined
   )
-  return terminals ? { ...receipt, terminals } : receipt
+  return terminals
+    ? ({ ...receipt, terminals } satisfies AddedReplyField<WorkerStartReceipt, 'terminals'>)
+    : receipt
 }

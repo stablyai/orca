@@ -1,9 +1,7 @@
-import { getDefaultRepoHookSettings } from '../../../../shared/workspace-setup/repo-hook-settings-defaults'
-import { resolveHookCommandSourcePolicy } from '../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import type { SetupScriptImportCandidate } from '../../../../shared/workspace-setup/setup-script-imports'
-import type { RepoHookSettings } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { HookCheckResult } from '@/runtime/repo-hooks/runtime-hooks-client'
+import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
+import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
+import type { SetupScriptImportCandidate } from '#shared/workspace-setup/setup-script-imports'
+import type { Repo } from '#shared/repository/repo-types'
 import { isRuntimeScopeForbiddenError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { hasEffectiveSetupCommand } from './setup-script-status'
 import { translate } from '@/i18n/i18n'
@@ -188,34 +186,6 @@ export function sanitizeSetupScriptPromptDismissals(value: unknown): readonly st
   return next
 }
 
-export function buildImportedHookSettings(
-  repo: Repo,
-  candidate: SetupScriptImportCandidate,
-  hasSharedHooks: boolean
-): RepoHookSettings {
-  const defaults = getDefaultRepoHookSettings()
-  const current = repo.hookSettings
-  return {
-    ...defaults,
-    ...current,
-    setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    // Why: leave local-only implicit so clearing the imported script falls back to orca.yaml.
-    commandSourcePolicy:
-      current?.commandSourcePolicy === 'local-only'
-        ? 'local-only'
-        : hasSharedHooks
-          ? 'run-both'
-          : undefined,
-    scripts: {
-      ...defaults.scripts,
-      ...current?.scripts,
-      setup: candidate.setup,
-      devcontainerCommands: candidate.devcontainerCommands,
-      archive: candidate.archive ?? current?.scripts?.archive ?? defaults.scripts.archive
-    }
-  }
-}
-
 export type DetectedSetupPreviewContent = {
   setup: string
   archive: string | null
@@ -223,7 +193,7 @@ export type DetectedSetupPreviewContent = {
   skippedFields: readonly string[]
 }
 
-// Mirrors what buildImportedHookSettings saves; only package-manager guesses are editable before saving.
+// Mirrors what the import saves; only package-manager guesses are editable before saving.
 export function getDetectedSetupPreviewContent(
   candidate: SetupScriptImportCandidate,
   packageManagerSetupDraft: string

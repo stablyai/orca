@@ -1,10 +1,11 @@
 import { getRuntimeGitRepoDiscoveryHostKey } from '@/runtime/source-control/git/runtime-git-client-context'
-import { resolveSourceControlAiForOperation } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import { resolveSourceControlAiForOperation } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import { useCallback } from 'react'
 import { operationGitContext } from '../listing/operation-target'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { generateRuntimeCommitMessage } from '@/runtime/source-control/git/runtime-git-generation-client'
 import { useAppStore } from '@/store'
-import { isCustomAgentId } from '../../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+import { isCustomAgentId } from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import type { CreatePrIntentRunToken } from './create-pr-intent-flow'
 import { hasConfiguredCommitMessageGenerationDefaults } from '../ai/text-generation-defaults'
 import type { SourceControlWorktreeContext } from '../listing/use-worktree-context'
@@ -80,8 +81,7 @@ export function useSourceControlCreatePrIntentCommitMessage({
             return { ok: true, message: result.message }
           } catch (error) {
             operationStore.setState({
-              generateError:
-                error instanceof Error ? error.message : 'Failed to generate commit message'
+              generateError: readIpcErrorDetail(error) ?? 'Failed to generate commit message'
             })
             return { ok: false, reason: 'failed' }
           }

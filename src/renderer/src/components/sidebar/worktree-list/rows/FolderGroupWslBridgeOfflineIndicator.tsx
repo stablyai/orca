@@ -1,9 +1,9 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import { wslSetVersion2Command } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { wslSetVersion2Command } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import { WslBridgeOfflineIndicator } from '@/components/wsl-move/WslBridgeOfflineIndicator'
 import {
   wslBridgeOfflineDrivePath,
@@ -14,7 +14,7 @@ import { useWslBridgeOfflineSubject } from '@/components/wsl-move/use-wsl-bridge
 import { appStoreActions } from '@/store/actions'
 
 /**
- * A folder-backed project group's offline bridge state (slice 10): Move preselects the group's
+ * A folder-backed project group's offline bridge state: Move preselects the group's
  * bridge folder workspaces (on a Windows drive seen through WSL, they open at their drive paths
  * instead), Remove opens the group's own remove dialog. Nothing when online.
  */

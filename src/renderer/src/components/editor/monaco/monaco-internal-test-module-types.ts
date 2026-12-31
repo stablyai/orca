@@ -40,3 +40,25 @@ declare module 'monaco-editor/esm/vs/editor/standalone/browser/standaloneService
 declare module 'monaco-editor/esm/vs/platform/label/common/label.js' {
   export const ILabelService: unknown
 }
+
+declare module 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchCompile.js' {
+  export function compile(languageId: string, language: unknown): unknown
+}
+
+declare module 'monaco-editor/esm/vs/editor/standalone/common/monarch/monarchLexer.js' {
+  export class MonarchTokenizer {
+    constructor(
+      languageService: unknown,
+      themeService: unknown,
+      languageId: string,
+      lexer: unknown,
+      configurationService: unknown
+    )
+    getInitialState(): unknown
+    tokenize(
+      line: string,
+      hasEOL: boolean,
+      state: unknown
+    ): { tokens: { type: string }[]; endState: unknown }
+  }
+}

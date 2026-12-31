@@ -1,8 +1,8 @@
 import { useState, type ComponentProps } from 'react'
 import { toast } from 'sonner'
-import { connectorBrowserChoices } from '@/lib/connector-page-browser-policy'
-import { ConnectorPageBrowserPicker } from '../ConnectorPageBrowserPicker'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { connectorBrowserChoices } from '@/lib/bots/connectors/connector-page-browser-policy'
+import { ConnectorPageBrowserPicker } from '../connectors/ConnectorPageBrowserPicker'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import { isGoogleBackedComposioApp, prepareComposioAppConnect } from './composio-client'
 
 export function ComposioBrowserPicker({
@@ -13,7 +13,7 @@ export function ComposioBrowserPicker({
   ...button
 }: Pick<
   ComponentProps<typeof ConnectorPageBrowserPicker>,
-  'bot' | 'label' | 'size' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
+  'bot' | 'label' | 'size' | 'variant' | 'disabled' | 'ariaLabel' | 'className' | 'onOpened'
 > & {
   app: string
   url?: string

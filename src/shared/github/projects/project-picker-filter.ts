@@ -1,13 +1,14 @@
 import { isClipboardTextByteLengthOverLimit } from '../../clipboard/clipboard-text'
+import { foldSearchText } from '../../locale-lowercase-index'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../quick-open/quick-open-path-search'
 import { githubProjectIdentityKey, type GitHubProjectIdentity } from './project-identity'
 
-export const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
+const GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isGitHubProjectPickerQueryTooLarge(
+function isGitHubProjectPickerQueryTooLarge(
   query: string,
   maxBytes = GITHUB_PROJECT_PICKER_QUERY_MAX_BYTES
 ): boolean {
@@ -34,7 +35,7 @@ export function filterGitHubProjectPickerProjects<
 
   const pinnedKeys = new Set(pinned.map(githubProjectIdentityKey))
   const recentKeys = new Set(recent.map(githubProjectIdentityKey))
-  const composedQuery = toComposedSearchQuery(trimmedQuery)
+  const composedQuery = toComposedSearchQuery(foldSearchText(trimmedQuery))
 
   return projects.filter((project) => {
     const key = githubProjectIdentityKey(project)
@@ -45,8 +46,8 @@ export function filterGitHubProjectPickerProjects<
       return true
     }
     return (
-      includesComposedSearchText(project.title.toLowerCase(), composedQuery) ||
-      includesComposedSearchText(project.owner.toLowerCase(), composedQuery) ||
+      includesComposedSearchText(foldSearchText(project.title), composedQuery) ||
+      includesComposedSearchText(foldSearchText(project.owner), composedQuery) ||
       String(project.number).includes(composedQuery.lower)
     )
   })

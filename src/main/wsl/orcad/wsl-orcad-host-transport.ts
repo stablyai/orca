@@ -30,7 +30,8 @@ import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-di
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
 import {
   noteWslDistroLaunched,
-  noteWslDistroMayHaveStopped
+  noteWslDistroMayHaveStopped,
+  readWslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
@@ -40,7 +41,13 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
-import { isNoBootRefusal } from './wsl-orcad-connection-errors'
+import { isBackgroundFenced } from './wsl-orcad-background-stop-fences'
+import {
+  isNoBootRefusal,
+  WslDistroConfirmedStoppedError,
+  WslDistroStoppedInSetUpError,
+  WslDistroStoppedMeanwhileError
+} from './connection/wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
@@ -71,11 +78,36 @@ export type WslOrcadHostTransportOptions = {
   readDistroRegistryId?: (distro: string) => Promise<string | null>
   /** Overrides the host's pinned account; null runs as the distro's default user. */
   user?: string | null
+  /** For a Remove or a pairing repair: a stop isn't reported as one during a set-up. */
+  outsideSetUp?: boolean
   /** Once aborted, no wsl.exe starts and running ones end, so a late step can't boot a stopped distro. */
   signal?: AbortSignal
 }
 
 const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
+
+/**
+ * Whoever asked, a click or a background step: a second try starts nothing unless a list read since
+ * then names the distro. No fence replaces this: some pass while they are open or a user connect runs.
+ */
+async function assertRunsForSecondTry(
+  { target: { distro }, outsideSetUp }: WslOrcadHostTransportOptions,
+  secondTryOf: Error,
+  requestedAt: number
+): Promise<void> {
+  const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
+  if (state === 'stopped') {
+    if (isBackgroundFenced(distro)) {
+      throw new WslDistroConfirmedStoppedError(distro)
+    }
+    throw outsideSetUp
+      ? new WslDistroStoppedMeanwhileError(distro)
+      : new WslDistroStoppedInSetUpError(distro)
+  }
+  if (state === 'unverifiable') {
+    throw secondTryOf
+  }
+}
 
 /** Reuse loops for stdin-free probes; stdin consumers get dedicated wsl.exe children. WSL is a Linux host without SFTP, so transfers use exec. */
 export function createWslOrcadHostTransport(
@@ -95,6 +127,7 @@ export function createWslOrcadHostTransport(
     const { program, args } = wslCommandLine(shellArgs)
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
+  let disposed = false
   const spawnGates = new Set<() => void>()
   const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
   // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
@@ -165,8 +198,15 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
+    const requestedAt = performance.now()
     if (spawnProofs.size > 0) {
-      await proveSpawn(performance.now())
+      await proveSpawn(requestedAt)
+    }
+    if (execOptions?.secondTryOf) {
+      await assertRunsForSecondTry(options, execOptions.secondTryOf, requestedAt)
+      if (execOptions.signal?.aborted || disposed) {
+        throw createSshOperationAbortError()
+      }
     }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
@@ -203,6 +243,9 @@ export function createWslOrcadHostTransport(
       exec: (command, execOptions) => open(['sh', '-c', fenced(command)], execOptions),
       async execWithClosedStdin(command, execOptions) {
         const line = fenced(command)
+        if (execOptions?.secondTryOf) {
+          loops?.giveUp()
+        }
         const looped = await loops?.run(line, execOptions?.signal)
         if (looped) {
           return looped
@@ -226,6 +269,7 @@ export function createWslOrcadHostTransport(
       // The base transport owns the loops; a fenced one shares them.
       dispose: () => {
         if (!fence) {
+          disposed = true
           // A held background fence keeps one loop as its dials' witness until the last fence ends.
           if (loops?.dispose()) {
             onWslRunningWitnessDemandEnded(target.distro, () => {
@@ -252,7 +296,7 @@ export function createWslOrcadHostTransport(
       },
       // Without systemd, nohup children die with wsl.exe; launch orcad in a new session.
       orcadLaunchDetach: 'setsid',
-      // D1b-2: bind launches to the registration the guest cannot read itself.
+      // Bind launches to the registration the guest cannot read itself.
       // An idle orcad alone keeps the distro running, so it exits sooner here than on SSH.
       orcadLaunchEnv: async () => {
         const id = await (options.readDistroRegistryId ?? readWslDistroRegistryIdShared)(

@@ -1,7 +1,7 @@
-import { getTerminalInputByteLength } from '../../../../src/shared/terminal/input/terminal-input'
+import { getTerminalInputByteLength } from '#shared/terminal/input/terminal-input'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-request-port'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import { TERMINAL_LIVE_INPUT_MAX_BYTES } from '../live-input/terminal-live-input'
 import { TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES } from '../session/input-controls/terminal-gesture-input-policy'
@@ -15,6 +15,7 @@ export type TerminalInputEnqueueOptions = {
   signal?: AbortSignal
   control?: boolean
   gestureDeadline?: number
+  openCodeScroll?: boolean
   isCurrent?: () => boolean
 }
 export type Params = RpcSendParams<'terminal.send'>
@@ -31,7 +32,7 @@ export type Caller = {
 export type Batch = {
   params: Params
   options?: SendRequestOptions
-  kind: 'text' | 'control' | 'gesture' | 'paste'
+  kind: 'text' | 'control' | 'gesture' | 'paste' | 'scroll-up' | 'scroll-down'
   deadline?: number
   callers: Caller[]
 }
@@ -41,12 +42,18 @@ export type Owner = {
   epoch: string
   strict: boolean
   token: string | null
+  clientId?: string
   seq: number
   pending: Batch[]
   active: Set<Batch>
   opening: boolean
+  preparation?: AbortController
   failed: boolean
   canceled?: boolean
+  latencyMs?: number
+  baselineMs?: number
+  lastScrollSentAt?: number
+  scrollTimer?: ReturnType<typeof setTimeout>
 }
 export const refused = (terminal: string): RpcResponse => ({
   id: 'terminal-input-retired',
@@ -88,9 +95,13 @@ export function canMergeTerminalInputBatch(
   )
 }
 
+export function isScrollInput(kind: Batch['kind']): boolean {
+  return kind === 'scroll-up' || kind === 'scroll-down'
+}
+
 /** Latest scroll wins: removes queued scroll past its deadline or beyond the newest 32 reports, so a slow host never replays a finished swipe. */
 export function dropStaleQueuedTerminalScroll(batch: Batch, now: number): Pick<Batch, 'callers'> {
-  if (batch.kind !== 'gesture') {
+  if (!isScrollInput(batch.kind)) {
     return { callers: [] }
   }
   let budget = TERMINAL_GESTURE_INPUT_MAX_PENDING_SEQUENCES
@@ -119,6 +130,10 @@ export function dropStaleQueuedTerminalScroll(batch: Batch, now: number): Pick<B
   return { callers: dropped }
 }
 
+function isIdle(owner: Owner): boolean {
+  return !owner.active.size && !owner.pending.length && !owner.opening
+}
+
 export function acquireTerminalInputOwner(
   owners: Map<string, Owner>,
   client: RpcClient,
@@ -133,18 +148,20 @@ export function acquireTerminalInputOwner(
     owner = undefined
   }
   if (owner?.failed) {
-    if (owner.active.size || owner.opening) {
+    if (!isIdle(owner)) {
       return null
     }
-    capable = owner.strict
+    capable ||= owner.strict
     owners.delete(terminal)
     owner = undefined
   }
+  // Capabilities can arrive after the first keystroke. Finish the legacy queue before upgrading.
+  if (owner && !owner.strict && capable && isIdle(owner)) {
+    owner.strict = true
+  }
   if (!owner) {
     if (owners.size >= 64) {
-      const idle = [...owners].find(
-        ([, entry]) => !entry.active.size && !entry.pending.length && !entry.opening
-      )
+      const idle = [...owners].find(([, entry]) => isIdle(entry))
       if (!idle) {
         return null
       }

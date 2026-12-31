@@ -1,5 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { ProjectBoard } from '../project-board/use-project-board'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
 import {
@@ -11,6 +12,7 @@ import type { GitHubTaskKind, LinearFilter } from '../mobile-tasks-view-state-ty
 import { githubSearchFieldText, withoutTabQualifiers } from './github-task-search-field'
 
 type TaskFilterModel = ConnectionPresentationModel
+type BoardSort = Pick<ProjectBoard, 'githubProjectSortOverride' | 'setGithubProjectSortOverride'>
 
 /** GitHub's list as a tab wants it, with what was typed kept on top. */
 function listGitHubTasks(model: TaskFilterModel, kind: GitHubTaskKind, state: TaskState): void {
@@ -81,56 +83,67 @@ export function selectMobileTasksLinearFilter(model: TaskFilterModel, filter: Li
 }
 
 export function selectMobileTasksLinearWorkspace(model: TaskFilterModel, workspaceId: string) {
-  const {
-    client,
-    clientRef,
-    hostCapabilities,
-    hostId,
-    linearAccountBindingRef,
-    loadLinearContext,
-    setError
-  } = model
+  const { client, hostCapabilities, hostId, linearAccountBindingRef, loadLinearContext, setError } =
+    model
   model.setSelectedLinearWorkspaceId(workspaceId)
-  model.setSelectedLinearTeamIds(new Set())
   if (!client) {
     return
   }
+  // Opening this picker again rebinds the account; this pick keeps the one it was made under.
   const binding = linearAccountBindingRef.current
-  const isCurrent = () =>
-    linearAccountBindingRef.current === binding && (!clientRef || clientRef.current === client)
-  void trackerAccountWriteClient(linearAccountBindingRef, client, {
-    pairedHostId: hostId,
-    hostCapabilities
-  })
-    .then((target) => {
+  const { earlier, isCurrent, finish } = model.beginLinearWorkspaceSwitch()
+  void (async () => {
+    try {
+      // Sent one at a time, or the host could save an earlier pick last.
+      await earlier
       if (!isCurrent()) {
         return
       }
-      return linearWorkspaceSelect.request(target, { workspaceId }).then((reply) => {
-        if (isCurrent()) {
-          if (linearWorkspaceSelect.interpret(reply).accepted) {
-            model.keepLinearWorkspace?.(workspaceId)
-          }
-          return loadLinearContext()
-        }
+      const target = await trackerAccountWriteClient({ current: binding }, client, {
+        pairedHostId: hostId,
+        hostCapabilities
       })
-    })
-    .catch((err) => {
       if (!isCurrent()) {
         return
       }
-      if (err instanceof TrackerAccountDestinationError && err.requiresReopen) {
+      const reply = await linearWorkspaceSelect.request(target, { workspaceId })
+      if (!isCurrent()) {
+        return
+      }
+      if (linearWorkspaceSelect.interpret(reply).accepted) {
+        model.keepLinearWorkspace(workspaceId)
+      }
+      finish()
+      await loadLinearContext()
+    } catch (err) {
+      if (!isCurrent()) {
+        return
+      }
+      // A picker opened again since has its own account, so it stays open.
+      if (
+        err instanceof TrackerAccountDestinationError &&
+        err.requiresReopen &&
+        linearAccountBindingRef.current === binding
+      ) {
         linearAccountBindingRef.current = null
-        model.setShowFilterSheet?.(false)
+        model.setShowFilterSheet(false)
       }
       // Show the workspace the desktop kept, not the one picked here.
+      finish()
       void loadLinearContext().catch(() => {})
       setError(
         err instanceof Error
           ? err.message
           : translate('tasks.filterPickers.switchWorkspaceFailed', 'Failed to switch workspace')
       )
-    })
+    } finally {
+      finish()
+    }
+  })()
+}
+
+export function selectMobileTasksJiraSite(model: TaskFilterModel, siteId: string): void {
+  model.setJiraConnection((current) => ({ ...current, selection: siteId, sitePicked: true }))
 }
 
 function reposNarrowed(model: TaskFilterModel): boolean {
@@ -147,7 +160,7 @@ const jiraSiteNarrowed = ({ jiraConnection }: TaskFilterModel): boolean =>
   jiraConnection.selection !== 'all'
 
 /** How many filters differ from their defaults; the bar's filter button shows it. */
-export function mobileTasksFilterCount(model: TaskFilterModel): number {
+export function mobileTasksFilterCount(model: TaskFilterModel & BoardSort): number {
   const { provider, shownSources, tasksView } = model
   const count = (...flags: boolean[]) => flags.filter(Boolean).length
   if (tasksView === 'board') {
@@ -157,7 +170,7 @@ export function mobileTasksFilterCount(model: TaskFilterModel): number {
       : count(
           linearTeamsNarrowed(model),
           model.linearFilter !== 'all',
-          model.linearGroupBy !== 'none',
+          model.linearGroupBy !== 'status',
           model.linearOrderBy !== 'priority'
         )
   }
@@ -179,7 +192,7 @@ function showAllLinearTeams(model: TaskFilterModel): void {
   model.persistLinearTeamSelection(allTeams, model.linearTeams)
 }
 
-export function resetMobileTasksFilters(model: TaskFilterModel): void {
+export function resetMobileTasksFilters(model: TaskFilterModel & BoardSort): void {
   if (model.tasksView === 'board') {
     if (model.provider === 'github') {
       model.setGithubProjectSortOverride(null)
@@ -189,7 +202,7 @@ export function resetMobileTasksFilters(model: TaskFilterModel): void {
     if (model.linearFilter !== 'all') {
       selectMobileTasksLinearFilter(model, 'all')
     }
-    model.setLinearGroupBy('none')
+    model.setLinearGroupBy('status')
     model.setLinearOrderBy('priority')
     return
   }
@@ -207,7 +220,7 @@ export function resetMobileTasksFilters(model: TaskFilterModel): void {
     showAllLinearTeams(model)
   }
   if (jiraSiteNarrowed(model)) {
-    model.setJiraConnection((current) => ({ ...current, selection: 'all' }))
+    selectMobileTasksJiraSite(model, 'all')
   }
   model.setSelectedGitLabTodoRepoId(null)
 }

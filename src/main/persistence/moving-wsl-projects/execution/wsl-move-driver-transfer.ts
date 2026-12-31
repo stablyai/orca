@@ -3,13 +3,11 @@
  * the scrollback snapshots and blobs, then ask for the commit. Each step is journaled before the
  * next starts, and the commit is requested only from `blobs-transferred` (#29825's contract).
  */
-import type { OrcadMigrationBlobDescriptor } from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import type { OrcadMigrationCatalogState } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type {
-  WslMoveCutover,
-  WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { OrcadMigrationBlobDescriptor } from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import type { OrcadMigrationCatalogState } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WslMoveCutover, WslMoveCutoverPhase } from '#shared/wsl-move/wsl-move-cutover'
 import {
+  exportedOrcadMigrationBlobSource,
   transferOrcadMigrationBlobs,
   type OrcadMigrationBlobSource
 } from '../../../managed-server/migration/transfers/orcad-migration-blob-coordinator'
@@ -76,23 +74,31 @@ export async function stageWslMove(
   return staged
 }
 
-/** Each pane's own checkpoint (history and folder) as a blob, plus the shells' history files. */
+/** Each pane's own checkpoint (history and folder), the shells' history files and automation runs. */
 export async function collectWslMoveBlobs(
   deps: TransferDeps,
   cutover: WslMoveCutover,
-  worktrees: WslMoveManifestExport['worktrees'],
+  { worktrees, runHistory }: Pick<WslMoveManifestExport, 'worktrees' | 'runHistory'>,
   slept: WslMoveSleptScrollback
 ): Promise<{ descriptors: OrcadMigrationBlobDescriptor[]; source: OrcadMigrationBlobSource }> {
   const panes = wslMoveTerminalHistoryBlobs(slept, cutover.manifest)
   const history = await deps.shellHistory(cutover.manifest.source.distro, worktrees)
-  const descriptors = [...panes.descriptors, ...history.descriptors]
+  const runs = exportedOrcadMigrationBlobSource(runHistory ? [runHistory] : [])
+  const descriptors = [
+    ...panes.descriptors,
+    ...history.descriptors,
+    ...(runHistory ? [runHistory.descriptor] : [])
+  ]
   return {
     descriptors,
     source: {
       readChunk: (descriptor, offset, maxBytes) =>
-        descriptor.blobKind === 'terminal-history'
-          ? panes.source.readChunk(descriptor, offset, maxBytes)
-          : history.source.readChunk(descriptor, offset, maxBytes)
+        (descriptor.blobKind === 'terminal-history'
+          ? panes.source
+          : descriptor.blobKind === 'automation-run-history'
+            ? runs
+            : history.source
+        ).readChunk(descriptor, offset, maxBytes)
     }
   }
 }

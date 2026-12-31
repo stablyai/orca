@@ -4,7 +4,7 @@ import { posix, win32 } from 'node:path'
 export type SkillPathSemantics = { caseSensitive: boolean; sep: '/' | '\\' }
 
 export const POSIX_SKILL_PATH_SEMANTICS: SkillPathSemantics = { caseSensitive: true, sep: '/' }
-export const WINDOWS_SKILL_PATH_SEMANTICS: SkillPathSemantics = { caseSensitive: false, sep: '\\' }
+const WINDOWS_SKILL_PATH_SEMANTICS: SkillPathSemantics = { caseSensitive: false, sep: '\\' }
 
 /** Semantics of the process's own filesystem. */
 export function nativeSkillPathSemantics(

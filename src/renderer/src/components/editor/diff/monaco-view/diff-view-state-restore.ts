@@ -1,12 +1,12 @@
 import type { RefObject } from 'react'
 import type { IDisposable, editor } from 'monaco-editor'
-import {
-  diffViewStateCache,
-  setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+import { diffViewStateCache, setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { resolveMountedEditorAutoFocus } from '../../monaco/monaco-view-state-persistence'
+import { leaveLastUsedNoteBox, trackLastUsedNoteBox } from '../../../diff-comments/note-edit-focus'
 
 const SETTLE_WINDOW_MS = 1000
+// Files whose diff left while a note was being typed: the next one gives the focus to that note.
+const diffsLeftInNoteBox = new Set<string>()
 
 /**
  * Restores a cached diff view state next frame, then re-applies it if the mount layout shifts it away.
@@ -15,7 +15,7 @@ const SETTLE_WINDOW_MS = 1000
  * scroll sync clamps the restored position away. The settle window starts at the first restore, so a
  * slow first frame can't use it up. Disposing ends only the settle window.
  */
-export function restoreDiffViewStateWhileLayoutSettles(
+function restoreDiffViewStateWhileLayoutSettles(
   diffEditor: editor.IStandaloneDiffEditor,
   viewState: editor.IDiffEditorViewState,
   onInitialRestore?: () => void
@@ -148,6 +148,9 @@ export function snapshotDiffViewState(
   fileId: string | undefined,
   tabId: string | undefined
 ): void {
+  if (diffEditor && leaveLastUsedNoteBox(diffEditor.getContainerDomNode())) {
+    diffsLeftInNoteBox.add(fileId ?? modelKey)
+  }
   const currentViewState = diffEditor?.saveViewState()
   if (currentViewState) {
     const owner = fileId && tabId ? { fileId, tabId } : undefined
@@ -180,9 +183,24 @@ export function restoreAndFocusMountedDiffEditor(params: {
     suppressedBySiblingReveal: false,
     autoFocusOwnerRef
   })
+  const diffNode = diffEditor.getContainerDomNode()
+  const fileKey = modelOwnerKey ?? modelKey
+  const leftInNoteBox = diffsLeftInNoteBox.has(fileKey)
+  trackLastUsedNoteBox(diffNode)
+  // Kept until something in the diff is used: the box may stay out of view on this visit.
+  diffNode.addEventListener('focusin', () => diffsLeftInNoteBox.delete(fileKey))
   const focusIfOwned = (): void => {
-    if (canFocus()) {
-      ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
+    if (!canFocus()) {
+      return
+    }
+    ;(editable ? diffEditor.getModifiedEditor() : diffEditor).focus()
+    if (leftInNoteBox) {
+      diffsLeftInNoteBox.add(fileKey)
+      // The box takes its caret back once it shows. An open dialog has kept the focus.
+      const active = document.activeElement
+      if (active instanceof HTMLElement && diffNode.contains(active)) {
+        active.blur()
+      }
     }
   }
   const savedViewState = diffViewStateCache.get(modelKey)

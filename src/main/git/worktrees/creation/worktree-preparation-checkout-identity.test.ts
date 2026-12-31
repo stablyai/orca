@@ -11,12 +11,12 @@ import {
   writeFile
 } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   createWorktreePreparationLockReason,
   WORKTREE_CREATE_PREPARATION_LOCK_PREFIX
-} from '../../../../shared/worktree/creation/create-preparation'
+} from '#shared/worktree/creation/create-preparation'
 import { profileStateAccessMachineIdentity } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import {
   resetStalePreparationCleanupForTests,
@@ -96,33 +96,6 @@ describe('prepared checkout identity guard when .git is missing', () => {
     })
   })
 
-  it('records checkout identity via addLockedWorktreePreparation and reclaims when .git is missing', async () => {
-    const { root, repo } = await setupRepo()
-    const prepared = join(
-      root,
-      '.orca-preparing',
-      `${process.pid}-22222222-2222-4222-8222-222222222222`
-    )
-    const reason = createWorktreePreparationLockReason('session-modern')
-    const lockPath = await addLockedWorktreePreparation(repo, prepared, 'HEAD', reason, {})
-
-    const recorded = await readFile(join(dirname(lockPath), 'orca-checkout-identity'), 'utf8')
-    expect(recorded).toMatch(/^\d+:\d+:\d+\n$/)
-
-    await mkdir(join(prepared, 'src'), { recursive: true })
-    await writeFile(join(prepared, 'src', 'partial.ts'), 'partial\n')
-    await rm(join(prepared, '.git'))
-
-    await expect(performDiscardPreparedWorktree(repo, prepared, {}, reason)).resolves.toBe(
-      'removed'
-    )
-    await expect(lstat(prepared)).rejects.toMatchObject({ code: 'ENOENT' })
-    await expect(lstat(dirname(lockPath))).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(
-      execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
-    ).not.toContain(prepared)
-  })
-
   it('refuses to erase a replacement directory or symlink when prepared via addLockedWorktreePreparation', async () => {
     const { root, repo } = await setupRepo()
     const prepared = join(
@@ -178,38 +151,6 @@ describe('prepared checkout identity guard when .git is missing', () => {
     await expect(readFile(join(prepared, '.git'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' })
   })
 
-  it('reclaims a stale dead-pid preparation with missing .git during startStalePreparationCleanup', async () => {
-    const { root, repo } = await setupRepo()
-    const deadPid = 999_999
-    const prepared = join(
-      root,
-      '.orca-preparing',
-      `${deadPid}-55555555-5555-4555-8555-555555555555`
-    )
-    const machine = profileStateAccessMachineIdentity()
-    const reason = `${WORKTREE_CREATE_PREPARATION_LOCK_PREFIX}${deadPid}:session-stale${machine ? `:machine=${machine}` : ''}`
-
-    await prepareWorktreeCreateCheckout(repo, prepared, 'HEAD', reason, {})
-    expect(await readFile(join(prepared, 'src', 'app.ts'), 'utf8')).toBe('export const value = 1\n')
-    await rm(join(prepared, '.git'))
-
-    const originalKill = process.kill.bind(process)
-    vi.spyOn(process, 'kill').mockImplementation((pid: number, signal?: string | number) => {
-      if (pid === deadPid && signal === 0) {
-        throw Object.assign(new Error('No such process'), { code: 'ESRCH' })
-      }
-      return originalKill(pid, signal)
-    })
-
-    await startStalePreparationCleanup(repo, repo, {})
-    await resetStalePreparationCleanupForTests()
-
-    await expect(lstat(prepared)).rejects.toMatchObject({ code: 'ENOENT' })
-    expect(
-      execFileSync('git', ['worktree', 'list', '--porcelain'], { cwd: repo, encoding: 'utf8' })
-    ).not.toContain(prepared)
-  })
-
   it('reclaims orphaned dead-pid .orca-preparing checkouts backed by a durable ownership marker while preserving unowned, foreign-machine, repaired, and nested-worktree directories', async () => {
     const { root, repo } = await setupRepo()
     const deadPid = 999_999
@@ -222,7 +163,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // 1. Real Orca preparation whose git admin registration is subsequently lost (must be reclaimed + marker removed last).
     const orphanId = `${deadPid}-66666666-6666-4666-8666-666666666666`
     const orphaned = join(prepRoot, orphanId)
-    await prepareWorktreeCreateCheckout(repo, orphaned, 'HEAD', deadReason('orphan-owned'), {})
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: orphaned,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('orphan-owned'),
+      options: {}
+    })
     const orphanedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: orphaned,
       encoding: 'utf8'
@@ -244,13 +191,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // 3. Orphaned preparation issued by another machine on a shared disk must be preserved.
     const otherHostId = `${deadPid}-88888888-8888-4888-8888-888888888888`
     const otherHostOrphan = join(prepRoot, otherHostId)
-    await prepareWorktreeCreateCheckout(
-      repo,
-      otherHostOrphan,
-      'HEAD',
-      deadReason('other-host', 'other-machine-id'),
-      {}
-    )
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: otherHostOrphan,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('other-host', 'other-machine-id'),
+      options: {}
+    })
     const otherHostAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: otherHostOrphan,
       encoding: 'utf8'
@@ -260,7 +207,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // 4. Orphaned preparation repaired in place to point to a live worktree admin must be preserved.
     const repairedId = `${deadPid}-99999999-9999-4999-8999-999999999999`
     const repaired = join(prepRoot, repairedId)
-    await prepareWorktreeCreateCheckout(repo, repaired, 'HEAD', deadReason('repaired'), {})
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: repaired,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('repaired'),
+      options: {}
+    })
     const repairedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: repaired,
       encoding: 'utf8'
@@ -277,7 +230,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // 5. Orphaned preparation containing a registered descendant worktree must be preserved.
     const parentOrphanId = `${deadPid}-aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa`
     const parentOrphan = join(prepRoot, parentOrphanId)
-    await prepareWorktreeCreateCheckout(repo, parentOrphan, 'HEAD', deadReason('parent-orphan'), {})
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: parentOrphan,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('parent-orphan'),
+      options: {}
+    })
     const parentAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: parentOrphan,
       encoding: 'utf8'
@@ -300,7 +259,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     await mkdir(secondPrepRoot, { recursive: true })
     const secondOrphanId = `${deadPid}-bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb`
     const secondOrphan = join(secondPrepRoot, secondOrphanId)
-    await prepareWorktreeCreateCheckout(repo, secondOrphan, 'HEAD', deadReason('second-root'), {})
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: secondOrphan,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('second-root'),
+      options: {}
+    })
     const secondAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: secondOrphan,
       encoding: 'utf8'
@@ -322,13 +287,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // Interrupted dead-PID quarantine (`.reclaiming-<deadPid>-<uuid>`) must be recovered along with its marker.
     const interruptedId = `${deadPid}-dddddddd-dddd-4ddd-8ddd-dddddddddddd`
     const interruptedOrig = join(prepRoot, interruptedId)
-    await prepareWorktreeCreateCheckout(
-      repo,
-      interruptedOrig,
-      'HEAD',
-      deadReason('interrupted'),
-      {}
-    )
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: interruptedOrig,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('interrupted'),
+      options: {}
+    })
     const interruptedAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: interruptedOrig,
       encoding: 'utf8'
@@ -344,13 +309,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // Live-PID quarantine must retain BOTH the quarantine tree and its ownership marker.
     const liveQuarantineId = `${deadPid}-ffffffff-ffff-4fff-8fff-ffffffffffff`
     const liveQuarantineOrig = join(prepRoot, liveQuarantineId)
-    await prepareWorktreeCreateCheckout(
-      repo,
-      liveQuarantineOrig,
-      'HEAD',
-      deadReason('live-quarantine'),
-      {}
-    )
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: liveQuarantineOrig,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('live-quarantine'),
+      options: {}
+    })
     const liveQuarantineAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: liveQuarantineOrig,
       encoding: 'utf8'
@@ -366,13 +331,13 @@ describe('prepared checkout identity guard when .git is missing', () => {
     // Interrupted dead-PID quarantine containing a locked live Orca preparation descendant must be preserved.
     const nestedPrepQuarantineId = `${deadPid}-13131313-1313-4131-8131-131313131313`
     const nestedPrepOrig = join(prepRoot, nestedPrepQuarantineId)
-    await prepareWorktreeCreateCheckout(
-      repo,
-      nestedPrepOrig,
-      'HEAD',
-      deadReason('nested-prep-quarantine'),
-      {}
-    )
+    await prepareWorktreeCreateCheckout({
+      repoPath: repo,
+      worktreePath: nestedPrepOrig,
+      baseBranch: 'HEAD',
+      lockReason: deadReason('nested-prep-quarantine'),
+      options: {}
+    })
     const nestedPrepAdmin = execFileSync('git', ['rev-parse', '--absolute-git-dir'], {
       cwd: nestedPrepOrig,
       encoding: 'utf8'

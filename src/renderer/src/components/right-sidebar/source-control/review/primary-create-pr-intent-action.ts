@@ -4,11 +4,14 @@ import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider
 } from '@/i18n/hosted-review-localized-copy'
-import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
-import type { HostedReviewCreationEligibility } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { PrimaryAction, PrimaryActionInputs } from './source-control-primary-action-types'
-import { resolveCrossWorktreeWaitingAction } from './source-control-primary-action'
-import { resolveCreateReviewIntentEligibility as resolveCreatePrIntentEligibility } from '../../../../../../shared/source-control/decisions/source-control-create-review-intent'
+import { supportsHostedReviewCreation } from '#shared/source-control/hosted-review/hosted-review-creation-providers'
+import type { HostedReviewCreationEligibility } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  PrimaryAction,
+  PrimaryActionInputs
+} from '@/lib/source-control/actions/source-control-primary-action-types'
+import { resolveCrossWorktreeWaitingAction } from '@/lib/source-control/actions/source-control-primary-action'
+import { resolveCreateReviewIntentEligibility as resolveCreatePrIntentEligibility } from '#shared/source-control/decisions/source-control-create-review-intent'
 import {
   canClickBlockedCreateReviewReason,
   resolveBlockedCreateReviewNoticeMessage
@@ -46,7 +49,7 @@ function buildCreatePrHeaderAction(
   }
 }
 
-export function resolveDisabledCreatePrHeaderAction(
+function resolveDisabledCreatePrHeaderAction(
   inputs: Pick<
     PrimaryActionInputs,
     'hostedReviewCreation' | 'isCommitting' | 'isRemoteOperationActive' | 'hasUnresolvedConflicts'
@@ -154,7 +157,7 @@ export function resolveDisabledCreatePrHeaderAction(
   return buildCreatePrHeaderAction(hostedReviewCreation, title, disabled, t)
 }
 
-export function resolveCreatePrIntentInFlightPrimaryAction(
+function resolveCreatePrIntentInFlightPrimaryAction(
   inputs?: PrimaryActionInputs,
   t: Translate = translate
 ): PrimaryAction {
@@ -181,7 +184,7 @@ export function resolveCreatePrIntentInFlightPrimaryAction(
   )
 }
 
-export function resolveCreatePrIntentPrimaryAction(
+function resolveCreatePrIntentPrimaryAction(
   inputs: PrimaryActionInputs,
   t: Translate = translate
 ): PrimaryAction | null {

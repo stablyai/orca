@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { createAiVaultScanCancelledError } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { flushSessionParseCachePersist } from '../parse-cache/session-parse-cache-persistence'
 import {

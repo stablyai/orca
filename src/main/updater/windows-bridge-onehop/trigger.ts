@@ -2,13 +2,13 @@ import type { AuthInfo } from 'electron'
 import type { UpdateInfo } from 'electron-updater'
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { isPerfPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
+import { isPerfPrereleaseAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import type { AutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import {
   daemonProtocolDowngradeError,
   readManifestDaemonProtocolVersion
-} from '../../../shared/updater/daemon-protocol-downgrade'
-import { getVersionChannel, hasDedicatedReleaseRepo } from '../../../shared/updater/release-channel'
+} from '#shared/updater/daemon-protocol-downgrade'
+import { getVersionChannel, hasDedicatedReleaseRepo } from '#shared/updater/release-channel'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { ElectronAutoUpdater } from '../electron-updater-loader'
 import { compareVersions, isValidVersion } from '../releases/updater-fallback'
@@ -93,7 +93,7 @@ export type OneHopRunResult =
       reason: OneHopSkipReason | WindowsBridgeOneHopOutcome | 'state-write-failed'
     }
 
-export type OneHopSkipReason =
+type OneHopSkipReason =
   | 'non-desktop'
   | 'invalid-current-version'
   | 'dev-channel-build'
@@ -105,7 +105,7 @@ export type OneHopSkipReason =
   | 'updates-disabled'
   | 'loop-guard'
 
-export type OneHopEligibilityDecision =
+type OneHopEligibilityDecision =
   | { eligible: true; fromVersion: string; priorAttempts: number }
   | { eligible: false; reason: OneHopSkipReason }
 

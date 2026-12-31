@@ -3,14 +3,14 @@ import {
   EMPTY_PENDING_VM_CHECKOUT_INDEX,
   type PendingVmCheckout,
   type PendingVmCheckoutIndex
-} from '../../shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
+} from '#shared/remote-runtime/ephemeral-vm-store/pending-vm-checkouts'
 
 /**
  * VM checkouts whose creates are still in progress, per publishing window. Every window, the
  * paired phone's host lists and the jump palette read the union, so none lists a checkout the
  * create has not adopted yet.
  */
-export class PendingVmCheckoutRegistry {
+class PendingVmCheckoutRegistry {
   private readonly byOwner = new Map<number, PendingVmCheckout[]>()
   private index: PendingVmCheckoutIndex = EMPTY_PENDING_VM_CHECKOUT_INDEX
   private readonly listeners = new Set<() => void>()

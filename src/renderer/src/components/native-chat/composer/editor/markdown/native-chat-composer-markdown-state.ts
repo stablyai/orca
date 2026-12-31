@@ -26,7 +26,7 @@ export type Styling = {
 
 /** `true` redraws everything, `'edited'` what changed since the last redraw (as after an IME
  *  composition); an object only reports focus. */
-export type StylingMeta = true | 'edited' | { focused: boolean }
+type StylingMeta = true | 'edited' | { focused: boolean }
 
 /** The meta a transaction carries for the styling plugin, if any it understands. */
 export function readStylingMeta(meta: unknown): StylingMeta | undefined {
@@ -142,7 +142,7 @@ function union(a: Positions, b: Positions): Positions {
 
 /** The text range, in whole chunks, that differs between two versions of the draft. A change that
  *  reshapes the chunks after it, like opening a fence, extends it to the end. */
-export function changedChunks(
+function changedChunks(
   before: string,
   beforeChunks: readonly MarkdownChunk[],
   after: string,
@@ -183,12 +183,14 @@ export function changedChunks(
   for (let grown = true; grown;) {
     grown = false
     for (const chunk of [...old, ...afterChunks]) {
-      if (chunk.to > range.from && chunk.from < range.to) {
-        if (chunk.from < range.from || chunk.to > range.to) {
-          range.from = Math.min(range.from, chunk.from)
-          range.to = Math.max(range.to, chunk.to)
-          grown = true
-        }
+      if (
+        chunk.to > range.from &&
+        chunk.from < range.to &&
+        (chunk.from < range.from || chunk.to > range.to)
+      ) {
+        range.from = Math.min(range.from, chunk.from)
+        range.to = Math.max(range.to, chunk.to)
+        grown = true
       }
     }
   }

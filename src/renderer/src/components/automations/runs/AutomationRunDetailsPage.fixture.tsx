@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { mergeFetchedWorktrees } from '@/store/slices/worktrees/listing/fetched-worktree-merge'
 import { workspaceCatalogConfirmsAbsence } from '@/store/workspaces/catalog/workspace-catalog-absence'
@@ -164,6 +164,19 @@ const scenarios = {
     },
     hostLabel: 'build-box.example.net'
   },
+  partlyPriced: {
+    run: {
+      workspaceId: 'ws-1',
+      workspaceDisplayName: 'Release notes',
+      usage: makeRunUsage({
+        provider: 'codex',
+        model: 'Mixed models',
+        totalTokens: 9_001_000,
+        estimatedCostUsd: 0.42,
+        hasUnpricedModels: true
+      })
+    }
+  },
   shortName: {
     run: {
       workspaceId: 'ws-2',
@@ -207,6 +220,14 @@ export const longNameUsageNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.longNameUsage)
 })
+export const partlyPricedWide = defineFixture({
+  width: 1280,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
+export const partlyPricedNarrow = defineFixture({
+  width: 400,
+  render: () => renderRunPage('run-23', scenarios.partlyPriced)
+})
 export const shortNameWide = defineFixture({
   width: 1280,
   render: () => renderRunPage('run-23', scenarios.shortName)
@@ -233,6 +254,24 @@ export const notLaunchedWide = defineFixture({
 export const notLaunchedNarrow = defineFixture({
   width: 400,
   render: () => renderRunPage('run-23', scenarios.notLaunched)
+})
+export const foldedSkipWide = defineFixture({
+  width: 1280,
+  render: () =>
+    renderRunPage('run-23', {
+      run: {
+        status: 'skipped_unavailable',
+        trigger: 'scheduled',
+        error: 'The sample host was unavailable.',
+        scheduledFor: NOW - 25 * HOUR,
+        createdAt: NOW - 25 * HOUR,
+        lastOccurrenceAt: NOW - HOUR,
+        occurrenceCount: 2,
+        startedAt: null,
+        dispatchedAt: null,
+        outputSnapshot: null
+      }
+    })
 })
 export const removedWide = defineFixture({
   width: 1280,

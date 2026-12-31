@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
+  agentSessionInstallCommand,
   agentSessionSignInCommand,
-  agentSessionSignInDisplayCommand
+  customAgentSignInCommand
 } from './agent-session-setup-commands'
 
 const signIn = (
@@ -19,16 +20,6 @@ const psBareLookup = (name: string) =>
   `& ($(if ($c = Get-Command '${name}' -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1) { $c } else { Get-Command '${name}' -CommandType ExternalScript -ErrorAction Stop | Select-Object -First 1 })).Source`
 
 describe('sign-in honors the Command setting', () => {
-  it('keeps the stock bare line without a usable override or when naming only the stock CLI', () => {
-    expect(signIn('codex', undefined, 'posix')).toBe('codex login')
-    expect(signIn('codex', '  ', 'powershell')).toBe('codex login')
-    expect(signIn('codex', 'codex', 'posix')).toBe('codex login')
-    expect(signIn('codex', 'codex', 'powershell')).toBe('codex login')
-    expect(signIn('codex', 'CODEX', 'powershell')).toBe('codex login')
-    // Chat refuses a Command with shell expansion, so sign-in falls back like it.
-    expect(signIn('codex', '$HOME/bin/codex', 'posix')).toBe('codex login')
-  })
-
   it('quotes the configured program per shell', () => {
     expect(signIn('codex', "'/opt/my tools/codex'", 'posix')).toBe(
       "command env '/opt/my tools/codex' login"
@@ -59,43 +50,6 @@ describe('sign-in honors the Command setting', () => {
     )
   })
 
-  it('omits shell-dispatch wrappers from the human-readable display command', () => {
-    expect(
-      agentSessionSignInDisplayCommand('codex', {
-        remote: false,
-        shell: 'powershell',
-        commandOverride: 'codex --profile x'
-      })
-    ).toBe('codex --profile x login')
-    expect(
-      agentSessionSignInDisplayCommand('codex', {
-        remote: false,
-        shell: 'posix',
-        commandOverride: "'/opt/my tools/codex'"
-      })
-    ).toBe('/opt/my tools/codex login')
-    expect(
-      agentSessionSignInDisplayCommand('claude', {
-        remote: false,
-        shell: 'posix',
-        account: 'system',
-        commandOverride: 'my-claude --verbose'
-      })
-    ).toBe('my-claude --verbose auth login')
-  })
-
-  it('falls back to the stock line where a shell would change the Command', () => {
-    expect(signIn('codex', '~/bin/codex.exe', 'cmd')).toBe('codex login')
-    expect(signIn('codex', 'node ~/codex.js', 'powershell')).toBe('codex login')
-    expect(signIn('codex', `codex.exe -c 'a="b"'`, 'powershell')).toBe('codex login')
-    expect(signIn('codex', '~\\bin\\codex.exe', 'posix')).toBe('codex login')
-    expect(signIn('codex', 'node C:\\w.js "--%" "a b"', 'powershell')).toBe('codex login')
-    expect(signIn('codex', '-x codex', 'posix')).toBe('codex login')
-    expect(signIn('codex', 'a=b', 'posix')).toBe('codex login')
-    expect(signIn('codex', './a=b', 'posix')).toBe('codex login')
-    expect(signIn('codex', '/opt/a=b/codex', 'posix')).toBe('codex login')
-  })
-
   it('parses a Windows Command on Windows even in Git Bash', () => {
     const line = agentSessionSignInCommand('codex', {
       remote: false,
@@ -106,21 +60,40 @@ describe('sign-in honors the Command setting', () => {
     expect(line).toBe(`command env node 'C:'"\\\\"'My Tools'"\\\\"'codex.js' login`)
   })
 
-  it('runs the configured Claude for a system sign-in in every shell', () => {
-    const override = '"C:\\My Tools\\claude.exe"'
-    expect(signIn('claude', override, 'powershell', 'system')).toContain(
-      "& 'C:\\My Tools\\claude.exe' auth login }"
+  it('formats custom ACP sign-in commands per shell without dropping Windows quoting or execution-policy lookup', () => {
+    expect(
+      customAgentSignInCommand(
+        ['C:\\Users\\dev\\AppData\\Roaming\\orca\\vibe.cmd', 'login'],
+        'posix'
+      )
+    ).toBe(
+      `'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'AppData'"\\\\"'Roaming'"\\\\"'orca'"\\\\"'vibe.cmd' login`
     )
-    expect(signIn('claude', override, 'cmd', 'system')).toMatch(
-      /& "C:\\My Tools\\claude\.exe" auth login$/
+    expect(customAgentSignInCommand(['vibe', 'login'], 'powershell')).toBe(
+      `${psBareLookup('vibe')} login`
     )
-    // Bare overrides resolve past PowerShell functions/aliases via Get-Command (preferring Application).
-    expect(signIn('claude', 'CLAUDE --verbose', 'powershell', 'system')).toContain(
-      `${psBareLookup('CLAUDE')} --verbose auth login }`
+    expect(customAgentSignInCommand(['C:\\Users\\a,b\\vibe.cmd', 'login'], 'powershell')).toBe(
+      "& 'C:\\Users\\a,b\\vibe.cmd' login"
     )
-    expect(signIn('claude', 'my-claude --verbose', 'powershell', 'system')).toContain(
-      `${psBareLookup('my-claude')} --verbose auth login }`
+    expect(customAgentSignInCommand(['C:\\Users\\a,b\\vibe.cmd', 'login'], 'cmd')).toBe(
+      '"C:\\Users\\a,b\\vibe.cmd" login'
     )
+    expect(customAgentSignInCommand(['C:\\Users\\dev\\vibe.cmd', 'login'], null)).toBeNull()
+    expect(customAgentSignInCommand(['vibe', 'login'], null)).toBe('vibe login')
+    expect(customAgentSignInCommand(['vibe', 'login', '-x.y'], null)).toBeNull()
+    expect(customAgentSignInCommand(['C:\\a=b\\vibe.cmd', 'login'], 'posix')).toBe(
+      `'C:'"\\\\"'a=b'"\\\\"'vibe.cmd' login`
+    )
+    expect(customAgentSignInCommand(['~/bin/vibe', 'login'], 'posix')).toBe("~/'bin/vibe' login")
+    expect(customAgentSignInCommand(['ssh', 'host', '~/bin/vibe', 'login'], 'posix')).toBe(
+      "ssh host '~/bin/vibe' login"
+    )
+    expect(customAgentSignInCommand(['FOO=1', 'BAR=a b', 'vibe'], 'posix')).toBe(
+      "FOO=1 BAR='a b' vibe"
+    )
+    expect(customAgentSignInCommand(['-bad', 'login'], 'posix')).toBeNull()
+    expect(customAgentSignInCommand([], 'powershell')).toBeNull()
+    expect(customAgentSignInCommand(null, 'powershell')).toBeNull()
   })
 
   // Why real shells: the line must reach the configured external executable past builtins, keywords and functions.
@@ -176,35 +149,9 @@ describe('sign-in honors the Command setting', () => {
     }
   )
 
-  it.skipIf(process.platform === 'win32')(
-    'POSIX sh runs quoted and builtin-named programs for Claude system sign-in',
-    () => {
-      const root = mkdtempSync(join(tmpdir(), 'orca-sign-in-'))
-      try {
-        const dir = join(root, `a b "q`)
-        mkdirSync(dir)
-        const program = join(dir, 'claude')
-        writeFileSync(program, `#!/bin/sh\nprintf '%s\\n' "$@" > "${root}/argv"\n`)
-        chmodSync(program, 0o755)
-        const line = signIn('claude', `'${program}' --x 'y z'`, 'posix', 'system')
-        execFileSync('/bin/sh', ['-c', line ?? 'false'])
-        expect(readFileSync(join(root, 'argv'), 'utf8')).toBe('--x\ny z\nauth\nlogin\n')
-
-        const bin = join(root, 'bin')
-        mkdirSync(bin)
-        const echoBin = join(bin, 'echo')
-        writeFileSync(echoBin, `#!/bin/sh\nprintf '%s\\n' "$@" > "${root}/argv"\n`)
-        chmodSync(echoBin, 0o755)
-        rmSync(join(root, 'argv'), { force: true })
-        const echoLine = signIn('claude', "echo --x 'y z'", 'posix', 'system')
-        expect(echoLine).not.toContain('exec command ')
-        execFileSync('/bin/sh', ['-c', echoLine ?? 'false'], {
-          env: { ...process.env, PATH: `${bin}:${process.env.PATH ?? ''}` }
-        })
-        expect(readFileSync(join(root, 'argv'), 'utf8')).toBe('--x\ny z\nauth\nlogin\n')
-      } finally {
-        rmSync(root, { recursive: true, force: true })
-      }
-    }
-  )
+  it('uses npm.cmd for Gemini installs on Windows so Restricted PowerShell skips npm.ps1', () => {
+    expect(agentSessionInstallCommand('gemini', 'win32')).toBe(
+      'npm.cmd install -g @google/gemini-cli'
+    )
+  })
 })

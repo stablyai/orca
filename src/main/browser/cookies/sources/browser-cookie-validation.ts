@@ -45,9 +45,7 @@ export function databaseSameSite(raw: number): 'unspecified' | 'no_restriction' 
   }
 }
 
-export function normalizeSameSite(
-  raw: unknown
-): 'unspecified' | 'no_restriction' | 'lax' | 'strict' {
+function normalizeSameSite(raw: unknown): 'unspecified' | 'no_restriction' | 'lax' | 'strict' {
   if (typeof raw === 'number') {
     return databaseSameSite(raw)
   }
@@ -169,7 +167,8 @@ export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null
             // Playwright treats a missing bit as cross-site when it sets the cookie back.
             hasCrossSiteAncestor: raw._crHasCrossSiteAncestor ?? true
           }
-        : raw.partitionKey,
+        : // A file's null means no partition; CDP replies stay strict in the shared reader.
+          (raw.partitionKey ?? undefined),
       raw.partitionKeyOpaque
     )
   }

@@ -3,11 +3,10 @@ import { useSortable } from '@dnd-kit/sortable'
 import { Volume2, VolumeX } from 'lucide-react'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { TabHoverCard } from '../strip/TabHoverCard'
-import '../../../../../shared/orca-profiles/constants'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
-import type { BrowserWorkspace } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import type { BrowserWorkspace } from '#shared/browser/workspaces/browser-workspace-types'
 import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import type { TabDragItemData } from '../../tab-group/drag/tab-drag-data'
@@ -29,7 +28,7 @@ import { TabLeadingIcon, type TabLeadingIconSpec } from '../strip/TabLeadingIcon
 import {
   useBrowserAgentControllerHost,
   useBrowserAgentDrivesAnyPage
-} from '../../browser-pane/agent-cursor/browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { useBrowserPagesHaveHeldPrompt } from '../../browser-pane/page-prompts/browser-page-prompt-held-state'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 
@@ -132,7 +131,11 @@ export default function BrowserTab({
     retirePendingActivation,
     onKeyDown: onTabKeyDown
   } = useTabStripActivation({ onActivate })
-  const handleMenuOpenChange = useTabContextMenuOpening(setMenuOpen, retirePendingActivation)
+  const handleMenuOpenChange = useTabContextMenuOpening(
+    dragData.worktreeId,
+    setMenuOpen,
+    retirePendingActivation
+  )
   const slotProps = useTabStripSlotProps(tab.id, isActive)
 
   const tabRoot = (
@@ -144,7 +147,7 @@ export default function BrowserTab({
       data-pinned={isPinned ? 'true' : 'false'}
       {...attributes}
       {...listeners}
-      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive)}`}
+      className={`w-full group relative flex items-center h-pill px-2 text-xs cursor-pointer select-none ${getDropIndicatorClasses(dropIndicator ?? null)} ${getTabRootStateClasses(isActive, { agentDriving })}`}
       onKeyDown={onTabKeyDown}
       onPointerDown={(e) => {
         onTabPointerDown(
@@ -171,7 +174,28 @@ export default function BrowserTab({
     >
       {/* Keep browser identity distinct on inactive tabs too; muted icons look disabled. */}
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className={`${TAB_LABEL_WIDTH_CLASSES} mr-1`}>{tabLabel}</span>
+      {/* Let the full title size the tab. Only its visible text gives way to the speaker. */}
+      <span className="relative mr-1 flex min-w-0 flex-1 items-center">
+        <span
+          className={`${TAB_LABEL_WIDTH_CLASSES} ${showAudioControl ? 'max-w-[calc(100%-1rem)]' : ''}`}
+        >
+          {tabLabel}
+        </span>
+        {showAudioControl && (
+          <button
+            type="button"
+            aria-label={toggleAudioMutedLabel}
+            className="absolute right-0 flex size-4 items-center justify-center rounded-sm text-muted-foreground hover:text-foreground hover:bg-muted"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation()
+              setBrowserTabAudioMuted(tab.id, !audioMuted)
+            }}
+          >
+            {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
+          </button>
+        )}
+      </span>
       {hasPendingPrompt && (
         <span
           data-browser-tab-prompt-badge=""
@@ -179,21 +203,6 @@ export default function BrowserTab({
           aria-label={pendingPromptLabel}
           className="mr-1 size-1.5 shrink-0 rounded-full bg-unread"
         />
-      )}
-      {showAudioControl && (
-        // Why: unlike close, stays visible on inactive tabs; finding the playing tab is the point.
-        <button
-          type="button"
-          aria-label={toggleAudioMutedLabel}
-          className="flex items-center justify-center w-4 h-4 rounded-sm shrink-0 text-muted-foreground hover:text-foreground hover:bg-muted"
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation()
-            setBrowserTabAudioMuted(tab.id, !audioMuted)
-          }}
-        >
-          {audioMuted ? <VolumeX className="size-3" /> : <Volume2 className="size-3" />}
-        </button>
       )}
       <button
         type="button"
@@ -221,6 +230,7 @@ export default function BrowserTab({
       <ContextMenuTrigger asChild>
         <div
           {...slotProps}
+          data-agent-driving={agentDriving ? '' : undefined}
           onContextMenu={() => {
             window.dispatchEvent(new Event(CLOSE_ALL_CONTEXT_MENUS_EVENT))
             handleMenuOpenChange(true)
@@ -231,7 +241,7 @@ export default function BrowserTab({
           ) : (
             <TabHoverCard
               title={tabLabel}
-              showWhenUnclipped={controllerHost !== null || hasPendingPrompt}
+              programNameIsProse={hasPendingPrompt || agentDriving}
               icon={<BrowserFavicon faviconUrl={tab.faviconUrl} className="size-4" />}
               programName={
                 hasPendingPrompt

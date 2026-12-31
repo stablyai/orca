@@ -13,12 +13,11 @@ import { Toggle } from '@/components/ui/toggle'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import './activity-thread-controls'
 import { ActivityThreadOptionsMenu } from './activity-thread-options-menu'
 import type {
   ActivityGroupBy,
   ThreadReadFilter
-} from '../../../../../shared/agent-status/presentation/agents-view-thread-filters'
+} from '#shared/agent-status/presentation/agents-view-thread-filters'
 
 export function ActivityThreadListToolbar({
   activityFilterInputRef,

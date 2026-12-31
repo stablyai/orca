@@ -1,12 +1,12 @@
 import { FolderOpen } from 'lucide-react'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { revealInFileManager } from '@/lib/files/os-open/reveal-in-file-manager'
 import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type { SkillBackupHost } from './skill-backup-location'
+import type { SkillBackupHost } from '@/lib/skills/presentation/skill-backup-location'
 
 /** The exact backup a run created; this computer can show it, a remote host's path can be copied. */
 export function SkillBackupPathLine({

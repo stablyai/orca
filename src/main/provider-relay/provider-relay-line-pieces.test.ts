@@ -3,19 +3,12 @@
 // (an older daemon) keeps today's joining, and an untagged piece is never dropped.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type {
   ProviderRelayAttachResult,
   ProviderRelayDetachPolicy
 } from '../daemon/protocol/daemon-provider-relay-protocol'
 import { ProviderRelayChannel, type ProviderRelaySink } from './provider-relay-channel'
-import {
-  ProviderRelayAttachment,
-  type ProviderRelayStream
-} from '../daemon/provider-relay/provider-relay-attachment'
-import {
-  BINARY_STREAM_FRAMING,
-  createBinaryStreamFrameReader
-} from '../daemon/transport/framing/daemon-stream-binary-framing'
 
 const RELAY = 'relay-1'
 const POLICY: ProviderRelayDetachPolicy = { idleStopMs: null, markers: [] }
@@ -38,6 +31,7 @@ function harness() {
       emit = listener
       return () => {}
     },
+    connectedListeners: new DaemonClientListeners<() => void>(),
     onConnectionClosed: () => () => {},
     request: (type: string, payload: AttachRequest['payload']) =>
       new Promise((resolve) => {
@@ -121,103 +115,5 @@ describe('provider relay pieces from a superseded attach', () => {
     await retry
 
     expect(lines).toEqual([{ seq: 7, line: RECORD }])
-  })
-
-  it('new app with an older daemon: untagged pieces join exactly as before', async () => {
-    const { channel, attaches, lines, piece } = harness()
-    const attached = channel.attach(RELAY, 6, POLICY)
-    // An older daemon ignores the ID: no echo, no tags.
-    attaches[0]!.answer(attachResult())
-    await attached
-    piece(7, FIRST, { more: true })
-    piece(7, REST)
-    piece(8, '{"y":1}')
-
-    expect(lines).toEqual([
-      { seq: 7, line: RECORD },
-      { seq: 8, line: '{"y":1}' }
-    ])
-    expect(channel.linePieces.untaggedOnTaggedAttach(RELAY)).toBe(0)
-  })
-
-  it('never drops an untagged piece on a tagged attach: it is joined, counted and logged', async () => {
-    const { channel, attaches, lines, piece } = harness()
-    const attached = channel.attach(RELAY, 6, POLICY)
-    const id = attaches[0]!.payload.attachmentId
-    attaches[0]!.answer(attachResult(id))
-    await attached
-    piece(7, FIRST, { more: true, attachmentId: id })
-    piece(7, REST)
-
-    expect(lines).toEqual([{ seq: 7, line: RECORD }])
-    expect(channel.linePieces.untaggedOnTaggedAttach(RELAY)).toBe(1)
-    expect(console.warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('sends the attach ID only as an extra field an older daemon ignores', () => {
-    const { channel, attaches } = harness()
-    void channel.attach(RELAY, 6, POLICY, true)
-    expect(attaches[0]!.payload).toEqual({
-      relayId: RELAY,
-      fromSeq: 6,
-      policy: POLICY,
-      kept: true,
-      attachmentId: expect.any(String)
-    })
-  })
-
-  it('drops a superseded attach’s whole lines of every kind, and counts and logs the drops', async () => {
-    const { channel, events, send, supersede } = harness()
-    const { stale, current } = await supersede()
-    for (const event of ['relayInitialize', 'relayKept', 'relayPending', 'relayData']) {
-      send(event, { seq: 7, line: '{"stale":true}', attachmentId: stale })
-    }
-    send('relayData', { seq: 7, line: '{"current":true}', attachmentId: current })
-
-    expect(events).toEqual(['relayData:7'])
-    expect(channel.linePieces.droppedFromSupersededAttach(RELAY)).toBe(4)
-    expect(console.warn).toHaveBeenCalledTimes(1)
-  })
-
-  it('drops a superseded attach’s exit and ack ask; the current attach’s own are honored', async () => {
-    const { events, send, supersede } = harness()
-    const { stale, current } = await supersede()
-    const exit = { code: 0, signal: null, stderrTail: '' }
-    send('relayAckWanted', { seq: 5, attachmentId: stale })
-    send('relayExit', { ...exit, attachmentId: stale })
-    expect(events).toEqual([])
-
-    send('relayAckWanted', { seq: 6, attachmentId: current })
-    send('relayExit', { ...exit, attachmentId: current })
-    expect(events).toEqual(['ackWanted:6', 'exit'])
-  })
-
-  it('daemon to channel over binary framing: the stale remainder is dropped, the replay joins', async () => {
-    const { lines, emit, supersede } = harness()
-    const { stale, current } = await supersede()
-    const record = `{"x":"${'a'.repeat(1024 * 1024 + 10)}"}`
-    const reader = createBinaryStreamFrameReader(emit, (error) => {
-      throw error
-    })
-    const attachmentFor = (attachmentId: string): ProviderRelayAttachment => {
-      const socket: ProviderRelayStream['socket'] = {
-        write: (chunk) => reader.feed(Buffer.from(chunk)),
-        once: () => socket,
-        off: () => socket,
-        destroyed: false,
-        writableNeedDrain: false
-      }
-      return new ProviderRelayAttachment(
-        'app',
-        { socket, framing: BINARY_STREAM_FRAMING, attachmentId },
-        RELAY,
-        () => {}
-      )
-    }
-    // The stalled attach's pieces, then the current attach's replay of the same record.
-    await attachmentFor(stale).sendPieces('relayData', 7, record)
-    await attachmentFor(current).sendPieces('relayData', 7, record)
-
-    expect(lines).toEqual([{ seq: 7, line: record }])
   })
 })

@@ -6,7 +6,7 @@ import {
   type RuntimeGraphStatus,
   type RuntimeSyncWindowGraph,
   type RuntimeSyncWindowGraphResult
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeRendererReloadFence } from './renderer-reload-fence'
 import { WindowGridSizes } from '../view-facts/window-grid-sizes'
 import { WorkspaceViewReports } from '../view-facts/workspace-view-reports'
@@ -170,7 +170,7 @@ export class AttachedWindowPublishers {
     pending.add(worktreeId)
   }
 
-  consumePendingMobileResync(
+  private consumePendingMobileResync(
     windowId: number,
     incomingWorktrees: ReadonlySet<string> | null,
     isStillStored: (worktreeId: string) => boolean,
@@ -186,6 +186,27 @@ export class AttachedWindowPublishers {
         into.add(worktreeId)
       }
     }
+  }
+
+  consumeWindowMobileResync(
+    windowId: number,
+    mobileSessionTabs: RuntimeSyncWindowGraph['mobileSessionTabs'],
+    stored: { has(worktreeId: string): boolean },
+    into: Set<string>
+  ): void {
+    if (windowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return
+    }
+    const incomingWorktrees =
+      mobileSessionTabs !== undefined
+        ? new Set(mobileSessionTabs.map((snapshot) => snapshot.worktree))
+        : null
+    this.consumePendingMobileResync(
+      windowId,
+      incomingWorktrees,
+      (worktreeId) => stored.has(worktreeId),
+      into
+    )
   }
 
   isCurrentPublisher(windowId: number, rendererGeneration: string): boolean {

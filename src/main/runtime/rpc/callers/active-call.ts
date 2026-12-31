@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { isOrcaSessionId } from '../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { RpcCallerIdentity } from './rpc-caller-identity'
 
 export type ActiveRpcDesktopBridgeRequester = {
@@ -8,7 +8,7 @@ export type ActiveRpcDesktopBridgeRequester = {
   terminalHandle?: string
 }
 
-type ActiveRpcCall = {
+export type RpcCallRecord = {
   mobileFiles: boolean
   caller: RpcCallerIdentity | undefined
   agentSessionId: string | undefined
@@ -18,7 +18,41 @@ type ActiveRpcCall = {
 }
 
 // Lets code far below a handler tell an agent's CLI call from a person's relayed input.
-const activeCall = new AsyncLocalStorage<ActiveRpcCall>()
+const activeCall = new AsyncLocalStorage<RpcCallRecord & { browserLifetime?: AbortSignal }>()
+
+export function currentRpcCallRecord(): RpcCallRecord | undefined {
+  const current = activeCall.getStore()
+  if (!current?.browserLifetime) {
+    return current
+  }
+  const { browserLifetime: _, ...record } = current
+  return record
+}
+
+export function runWithBrowserRpcCall<T>(
+  record: RpcCallRecord | undefined,
+  browserLifetime: AbortSignal,
+  run: () => T
+): T {
+  return activeCall.run(
+    {
+      ...(record ?? { caller: undefined, agentSessionId: undefined, mobileFiles: false }),
+      browserLifetime
+    },
+    run
+  )
+}
+
+export function browserCallLifetime(): AbortSignal | undefined {
+  return activeCall.getStore()?.browserLifetime
+}
+
+export function outsideBrowserCallLifetime<T>(work: () => T): T {
+  const record = activeCall.getStore()
+  return record?.browserLifetime
+    ? activeCall.run({ ...record, browserLifetime: undefined }, work)
+    : work()
+}
 
 export function runWithActiveRpcCaller<T>(
   caller: RpcCallerIdentity | undefined,

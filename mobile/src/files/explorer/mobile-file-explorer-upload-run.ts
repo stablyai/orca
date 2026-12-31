@@ -13,8 +13,9 @@ import {
   uploadStagedFileAsCopy,
   UploadUnconfirmedError
 } from './mobile-file-explorer-upload'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type UploadAttempt = {
+type UploadAttempt = {
   client: RpcClient
   target: ExplorerTarget
   file: StagedMobileFile
@@ -24,7 +25,7 @@ export type UploadAttempt = {
 }
 
 /** How one try ended; the queue decides what the row does next. */
-export type UploadVerdict =
+type UploadVerdict =
   | { kind: 'uploaded'; relativePath: string }
   | { kind: 'lost' }
   | { kind: 'clash'; copyName: string | undefined }
@@ -57,7 +58,7 @@ export async function runUpload(
     await uploadStagedFile(client, target, file, relativePath, { progress })
     return { kind: 'uploaded', relativePath }
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
+    const message = errorMessage(error)
     if (error instanceof MobilePickedFileGoneError) {
       return { kind: 'lost' }
     }

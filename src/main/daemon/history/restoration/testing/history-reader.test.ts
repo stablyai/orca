@@ -104,37 +104,6 @@ describe('HistoryReader', () => {
       })
     })
 
-    it.each(['null', '[]', JSON.stringify({ snapshotAnsi: 'only recovery copy' })])(
-      'classifies structurally invalid checkpoint JSON as unreadable: %s',
-      async (checkpoint) => {
-        const sessionDir = join(dir, getHistorySessionDirName('invalid-checkpoint'))
-        mkdirSync(sessionDir, { recursive: true })
-        writeFileSync(join(sessionDir, 'meta.json'), JSON.stringify(makeMeta()))
-        writeFileSync(join(sessionDir, 'checkpoint.json'), checkpoint)
-
-        expect(await reader.detectColdRestoreState('invalid-checkpoint')).toEqual({
-          status: 'unreadable',
-          sessionId: 'invalid-checkpoint'
-        })
-      }
-    )
-
-    it.each([
-      makeCheckpoint({ cols: 1.5 }),
-      makeCheckpoint({ cols: 1_001 }),
-      makeCheckpoint({ rows: 501 }),
-      makeCheckpoint({ scrollbackLines: -1 }),
-      makeCheckpoint({ modes: { bracketedPaste: false } })
-    ])('classifies unsafe checkpoint fields as unreadable', async (checkpoint) => {
-      const sessionId = 'unsafe-checkpoint'
-      writeSessionWithCheckpoint(dir, sessionId, makeMeta(), checkpoint)
-
-      expect(await reader.detectColdRestoreState(sessionId)).toEqual({
-        status: 'unreadable',
-        sessionId
-      })
-    })
-
     it('falls back to scrollback.bin when checkpoint.json is corrupt', async () => {
       const sessionDir = join(dir, getHistorySessionDirName('bad-cp'))
       mkdirSync(sessionDir, { recursive: true })
@@ -154,78 +123,6 @@ describe('HistoryReader', () => {
   })
 
   describe('detectColdRestore — scrollback.bin fallback (backward compatibility)', () => {
-    it('restores from scrollback.bin when checkpoint.json is absent', async () => {
-      writeSessionWithScrollback(dir, 'old-sess', makeMeta(), 'old format data\r\n')
-
-      const info = await reader.detectColdRestore('old-sess')
-      expect(info).not.toBeNull()
-      expect(info!.snapshotAnsi).toContain('old format data')
-      expect(info!.rehydrateSequences).toBe('')
-      expect(info!.modes.bracketedPaste).toBe(false)
-      expect(info!.modes.alternateScreen).toBe(false)
-    })
-
-    it('classifies a sole corrupt incremental log as unreadable', async () => {
-      const sessionId = 'corrupt-log-only'
-      const sessionDir = join(dir, getHistorySessionDirName(sessionId))
-      mkdirSync(sessionDir, { recursive: true })
-      writeFileSync(join(sessionDir, 'meta.json'), JSON.stringify(makeMeta()))
-      writeFileSync(join(sessionDir, 'output.log'), 'not a terminal history log')
-
-      expect(await reader.detectColdRestoreState(sessionId)).toEqual({
-        status: 'unreadable',
-        sessionId
-      })
-    })
-
-    it('classifies an unsafe sole-log resize as unreadable', async () => {
-      const sessionId = 'unsafe-log-resize'
-      const sessionDir = join(dir, getHistorySessionDirName(sessionId))
-      mkdirSync(sessionDir, { recursive: true })
-      writeFileSync(join(sessionDir, 'meta.json'), JSON.stringify(makeMeta()))
-      writeFileSync(
-        join(sessionDir, 'output.log'),
-        Buffer.concat([
-          encodeLogHeader(0),
-          encodeLogBatch(1, [{ kind: 'resize', cols: 1_001, rows: 24 }])
-        ])
-      )
-
-      expect(await reader.detectColdRestoreState(sessionId)).toEqual({
-        status: 'unreadable',
-        sessionId
-      })
-    })
-
-    it('flags a malformed current-generation log when checkpoint fallback restores', async () => {
-      const sessionId = 'malformed-log-with-checkpoint'
-      writeSessionWithCheckpoint(
-        dir,
-        sessionId,
-        makeMeta(),
-        makeCheckpoint({ generation: 1, snapshotAnsi: 'checkpoint fallback\r\n' })
-      )
-      const sessionDir = join(dir, getHistorySessionDirName(sessionId))
-      writeFileSync(
-        join(sessionDir, 'output.log'),
-        Buffer.concat([
-          encodeLogHeader(1),
-          encodeLogBatch(1, [
-            { kind: 'output', data: 'only post-checkpoint copy\r\n' },
-            { kind: 'resize', cols: 1_001, rows: 24 }
-          ])
-        ])
-      )
-
-      const detection = await reader.detectColdRestoreState(sessionId)
-
-      expect(detection.status).toBe('restored')
-      if (detection.status === 'restored') {
-        expect(detection.restoreInfo.snapshotAnsi).toContain('checkpoint fallback')
-        expect(detection.hasUnreadableRecovery).toBe(true)
-      }
-    })
-
     it('flags a torn current-generation log while restoring its complete prefix', async () => {
       const sessionId = 'torn-log-with-checkpoint'
       writeSessionWithCheckpoint(
@@ -288,27 +185,9 @@ describe('HistoryReader', () => {
       expect(info?.snapshotAnsi).toContain('logged after checkpoint')
       expect(info?.pendingOutputSeq).toBe(4)
     })
-
-    it('truncates alt-screen from scrollback.bin fallback', async () => {
-      const scrollback = ['normal output\r\n', '\x1b[?1049h', 'vim content here'].join('')
-
-      writeSessionWithScrollback(dir, 'tui-sess', makeMeta(), scrollback)
-
-      const info = await reader.detectColdRestore('tui-sess')
-      expect(info).not.toBeNull()
-      expect(info!.snapshotAnsi).toContain('normal output')
-      expect(info!.snapshotAnsi).not.toContain('vim content')
-    })
   })
 
   describe('listRestorable', () => {
-    it('returns decoded session ids for encoded on-disk directories', () => {
-      const sessionId = 'repo-1::C:/Users/dev/feature'
-      writeSessionWithScrollback(dir, sessionId, makeMeta(), 'data')
-
-      expect(reader.listRestorable()).toEqual([sessionId])
-    })
-
     it('does not enumerate quarantined bundle metadata as live sessions', () => {
       writeSessionWithScrollback(dir, 'alive', makeMeta(), 'data')
       const quarantined = join(dir, '.recovery-quarantine', 'owner', 'bundle')

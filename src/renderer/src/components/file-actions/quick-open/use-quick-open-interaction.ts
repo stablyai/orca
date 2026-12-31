@@ -2,8 +2,8 @@ import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
-import { getFileExplorerOperationOwnerFromState } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
-import type { FileExplorerOperationOwner } from '../../right-sidebar/file-explorer/tree/file-explorer-types'
+import { getFileExplorerOperationOwnerFromState } from '@/lib/files/explorer/file-explorer-operation-owner'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,

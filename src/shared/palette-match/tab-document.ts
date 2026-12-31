@@ -27,11 +27,11 @@ export type PaletteTabDocumentInput = {
   typeAliases?: readonly string[]
 }
 
-export function paletteTabSecondaryFieldId(index: number): string {
+function paletteTabSecondaryFieldId(index: number): string {
   return `${PALETTE_TAB_SECONDARY_FIELD_PREFIX}${index}`
 }
 
-export function paletteTabAliasFieldId(index: number): string {
+function paletteTabAliasFieldId(index: number): string {
   return `${PALETTE_TAB_ALIAS_FIELD_PREFIX}${index}`
 }
 
@@ -45,7 +45,7 @@ export function parsePaletteTabIndexedFieldId(fieldId: string, prefix: string): 
 
 /**
  * Every tab field is visible identity text, so tokens combine freely — a tab has
- * no hidden supporting evidence in phase 2.
+ * no hidden supporting evidence.
  */
 export function buildPaletteTabDocument(input: PaletteTabDocumentInput): PaletteDocument {
   const fields: PaletteVisibleFieldSource[] = [

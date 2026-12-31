@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { agentReadsSkill } from '@/lib/skills/agent-skill-coverage'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   DiscoveredSkill,
@@ -8,9 +8,9 @@ import type {
   SkillDiscoverySource,
   SkillDiscoveryTarget,
   SkillSourceKind
-} from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import { markOrchestrationSetupComplete } from '@/components/orchestration/setup/orchestration-setup-state'
+import { markOrchestrationSetupComplete } from '@/lib/skills/orchestration-setup-state'
 import {
   discoverInstalledAgentSkills,
   getCachedSkillDiscovery,
@@ -58,6 +58,7 @@ export type InstalledAgentSkillState = {
   settled: boolean
   // A negative this scan cannot vouch for: render it as unknown, not as undone.
   installedUnverifiable: boolean
+  scanFailed: boolean
   error: string | null
   skills: readonly DiscoveredSkill[]
   sources: readonly SkillDiscoverySource[]
@@ -84,14 +85,17 @@ export function hasInstalledAgentSkill(
   return hasInstalledAgentSkillNamed(skills, [skillName], options)
 }
 
-export function hasInstalledAgentSkillNamed(
+function hasInstalledAgentSkillNamed(
   skills: readonly DiscoveredSkill[],
   skillNames: readonly string[],
   options: InstalledAgentSkillMatchOptions = {}
 ): boolean {
   const expected = new Set(skillNames.map(normalizeSkillName))
   return skills.some((skill) => {
-    if (options.agent && !agentReadsSkill(options.agent, skill, options.sources ?? [])) {
+    if (
+      options.agent &&
+      !agentReadsSkill(options.agent, skill, options.sources ?? [], { exact: true })
+    ) {
       return false
     }
     if (!skill.installed || isClaudeDesktopSyncedSkill(skill)) {
@@ -129,7 +133,9 @@ export function useInstalledAgentSkillNames(
   const { enabled = true, discoveryTarget, sourceKinds, agent } = options
   const skillNamesKey = skillNames.map(normalizeSkillName).join('\n')
   const candidateSkillNames = useMemo(() => skillNamesKey.split('\n'), [skillNamesKey])
-  const activeRuntimeTarget = useActiveSkillDiscoveryRuntimeTarget()
+  const activeRuntimeTarget = useActiveSkillDiscoveryRuntimeTarget(
+    options.runtimeTarget === undefined
+  )
   const runtimeTarget =
     options.runtimeTarget === undefined ? activeRuntimeTarget : options.runtimeTarget
   const discoveryTargetKey = runtimeTarget

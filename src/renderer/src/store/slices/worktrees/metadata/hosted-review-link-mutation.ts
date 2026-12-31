@@ -1,6 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../../types'
-import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppStoreSet } from '../../../types'
 import {
   clearCopyReviewLinks,
   deleteCopyTombstones,
@@ -10,9 +8,9 @@ import {
   type WorktreeCopyClear,
   worktreeCopyOwnerKey
 } from './worktree-copy-review-clear'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import { normalizeWorkspaceAttachmentUpdate } from '../../../../../../shared/workspace-attachments/workspace-attachments'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import { normalizeWorkspaceAttachmentUpdate } from '#shared/workspace-attachments/workspace-attachments'
 import { applyDetectedWorktreeUpdates } from '../listing/detected-worktree-meta'
 
 import {
@@ -20,12 +18,12 @@ import {
   HOSTED_REVIEW_LINK_KEYS,
   canonicalHostedReviewBranchIdentity,
   type HostedReviewLinkKey
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+} from '#shared/worktree/hosted-review/hosted-review-links'
 import { deleteDetachedOwners, moveDetachedOwners } from './detached-hosted-review-owners'
 import type {
   HostedReviewClearUpdates,
   HostedReviewContext
-} from '../../../../../../shared/worktree/hosted-review/hosted-review-branch-ownership'
+} from '#shared/worktree/hosted-review/hosted-review-branch-ownership'
 
 export const hostedReviewLinkMutationGenerationByWorktreeId = new Map<string, number>()
 export const hostedReviewLinkClearTombstonesByCopy = new Map<
@@ -273,7 +271,7 @@ export function sanitizeHostedReviewLinksForBranchClears<
 }
 
 export function applyHostedReviewLinkClear(
-  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: AppStoreSet,
   worktreeId: string,
   copy: WorktreeCopyClear,
   updates: HostedReviewClearUpdates = CLEARED_HOSTED_REVIEW_LINK_UPDATES

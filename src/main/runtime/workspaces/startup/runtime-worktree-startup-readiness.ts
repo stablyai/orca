@@ -1,20 +1,21 @@
+import type { TerminalHoldReason } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { assertAgentPromptRequestActive } from '../../terminal/input/agent-prompt-signals'
 import type { TerminalReadinessCreation } from '../../terminal/wait/launched-agent-composer-readiness'
-import { isShellProcess } from '../../../../shared/agent-status/process/shell-process-detection'
-import { isAgentForegroundProcess } from '../../../../shared/agent-status/process/agent-process-recognition'
+import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
+import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
 import {
   createDraftPasteReadyScanner,
   resolvePasteReadySignal
-} from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
-import { resolveDraftPasteReadyTimeoutMs } from '../../../../shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
+} from '#shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
+import { resolveDraftPasteReadyTimeoutMs } from '#shared/agent-launch/startup/readiness/draft-paste-ready-timeout'
 import {
   createSetupWaitGate,
   SETUP_WAIT_GATE_MAX_MS,
   type SetupWaitPhase
-} from '../../../../shared/agent-launch/startup/setup-wait-output-gate'
-import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+} from '#shared/agent-launch/startup/setup-wait-output-gate'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import type { WorktreeStartupFollowup } from './runtime-worktree-agent-startup'
 import {
   deliverTerminalAgentLaunchPrompt,
@@ -38,7 +39,9 @@ export type WorktreeStartupReadinessHost = {
 }
 
 export type StartupFollowupPromptOptions = {
+  onHold?: (reason: TerminalHoldReason) => void
   signal?: AbortSignal
+  assertContinuation?: () => void
   manualContinuation?: { unconfirmed: () => void }
   agentLaunch?: boolean
   terminalCreation?: TerminalReadinessCreation
@@ -53,48 +56,48 @@ export async function deliverStartupFollowupPrompt(
   { agent, prompt, beforePaste }: WorktreeStartupFollowup,
   options: StartupFollowupPromptOptions = {}
 ): Promise<boolean> {
-  const { signal, assertBeforePromptWrite, manualContinuation } = options
+  const { signal, assertContinuation, manualContinuation } = options
   try {
     assertAgentPromptRequestActive(signal)
+    const write = (id: string, data: string) => {
+      assertContinuation?.()
+      host.write(id, data, 'launch')
+    }
     const ptyId = host.getPtyId(handle)
     // Where no read proves the agent in front (Windows), its process must be seen first: a lone shell's prompt also reads as ready.
-    if (ptyId && runtime.launchedAgentHostProvesAgent?.(ptyId) === false) {
-      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal))) {
+    if (ptyId && runtime.parts.agents.launchedAgentHostProvesAgent(ptyId) === false) {
+      if (!(await waitForWorktreeStartupFollowup(host, handle, agent, signal, options.onHold))) {
         console.warn(
           '[agent-startup] agent did not come to the front; its prompt was not delivered'
         )
         return false
       }
-      const write = (id: string, data: string) => host.write(id, data, 'launch')
       // WSL and SSH-to-Windows cannot prove a lone shell either: keep their typed follow-up; agent.launch refused there.
       const typed = !options.agentLaunch && !manualContinuation
-      if (typed && runtime.launchedAgentHostProvesShellAlone?.(ptyId) !== true) {
+      if (typed && runtime.parts.agents.launchedAgentHostProvesShellAlone(ptyId) !== true) {
         await writePrePastePrefix({
           beforePaste,
           ptyId,
           write,
-          beforeWrite: () => assertBeforePromptWrite?.(),
+          beforeWrite: () => options.assertBeforePromptWrite?.(),
           signal
         })
         assertAgentPromptRequestActive(signal)
-        assertBeforePromptWrite?.()
-        host.write(ptyId, `${prompt}\r`, 'launch')
+        options.assertBeforePromptWrite?.()
+        write(ptyId, `${prompt}\r`)
         return true
       }
     }
     return await deliverTerminalAgentLaunchPrompt({
+      ...options,
       runtime,
       handle,
       agent,
       freshLaunch: true,
-      manualContinuation,
-      terminalCreation: options.terminalCreation,
       text: prompt,
       unprovableHost: 'write-if-shell-provable',
       beforePaste,
-      writeBeforePaste: (id, data) => host.write(id, data, 'launch'),
-      assertBeforePromptWrite,
-      signal
+      writeBeforePaste: write
     })
   } catch (error) {
     console.warn('[agent-startup] failed to deliver the startup prompt:', error)
@@ -106,25 +109,34 @@ export async function waitForWorktreeStartupFollowup(
   host: WorktreeStartupReadinessHost,
   handle: string,
   agent: TuiAgent,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onHold?: StartupFollowupPromptOptions['onHold']
 ): Promise<string | null> {
-  const ptyId = host.getPtyId(handle)
-  if (!ptyId) {
+  const fail = (shell = false) => {
+    onHold?.(shell ? 'launch_foreground_shell' : 'launch_foreground_unknown')
     return null
   }
+  const ptyId = host.getPtyId(handle)
+  if (!ptyId) {
+    return fail()
+  }
+  let lastForeground: string | null = null
   for (let attempt = 0; attempt < 30; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 150))
     }
     if (signal?.aborted) {
-      return null
+      return fail()
     }
+    lastForeground = null
     try {
       const foregroundProcess = await host.getForegroundProcess(ptyId)
+      lastForeground = foregroundProcess
       if (
         isAgentForegroundProcess(foregroundProcess, agent) ||
         (attempt >= 4 &&
-          !isShellProcess(foregroundProcess ?? '') &&
+          foregroundProcess?.trim() &&
+          !isShellProcess(foregroundProcess) &&
           ((await host.hasChildProcesses?.(ptyId).catch(() => false)) ?? false))
       ) {
         return ptyId
@@ -133,10 +145,10 @@ export async function waitForWorktreeStartupFollowup(
       // Ignore transient PTY inspection failures and keep polling.
     }
   }
-  return null
+  return fail(!!lastForeground?.trim() && isShellProcess(lastForeground))
 }
 
-export type StartupDraftReadinessOptions = {
+type StartupDraftReadinessOptions = {
   timeoutMs?: number
   requireComposerMarker?: boolean
   signal?: AbortSignal

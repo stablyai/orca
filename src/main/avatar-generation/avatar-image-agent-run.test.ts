@@ -4,7 +4,7 @@ import { lstat, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/p
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { MAX_BOT_AVATAR_SOURCE_BYTES } from '../../shared/bot-avatar'
+import { MAX_BOT_AVATAR_SOURCE_BYTES } from '#shared/bot-avatar'
 import { antigravityConversationIds } from './avatar-image-agent-output'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
 
@@ -23,7 +23,7 @@ vi.mock('../text-generation/execution/source-control-agent-launch', () => ({
     input.signal?.throwIfAborted()
     return `/bin/${input.binary}`
   },
-  spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv }) => {
+  spawnSourceControlAgent: (input: { cwd: string; env?: NodeJS.ProcessEnv; args: string[] }) => {
     spawnCount += 1
     const stdout = Object.assign(new EventEmitter(), { setEncoding: () => {} })
     const stderr = Object.assign(new EventEmitter(), { setEncoding: () => {} })

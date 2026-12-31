@@ -1,18 +1,22 @@
-import type { AgentSessionFailureWordsContext } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import { staleUsageLimitRejection } from '../recovery/structured-agent-session-usage-limit-target'
+import type { AgentSessionFailureWordsContext } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   structuredAgentSessionStartFailure,
   type StructuredAgentSessionStartFailureWords,
   type StructuredAgentSessionStartFailureCause
 } from './structured-agent-session-failure-text'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionStartFailureRowIdentity } from '../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  isStructuredAgentSessionStartFailureRow,
+  structuredAgentSessionStartFailureRowIdentity
+} from '#shared/agent-session/failures/structured-agent-session-start-failure-row-key'
+import type { JournalWriterPublication } from '../../agent-session-journal/writing/journal-writer-changes'
 import { journalStartFailureRow } from '../../agent-session-journal/writing/journal-start-failure-settlement'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { failedProviderChildStart } from '../host/structured-agent-session-provider-child'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
 import { structuredAgentSessionEndedChildFailure } from '../termination/structured-agent-session-ended-child-failure'
@@ -97,27 +101,31 @@ export async function recordStructuredAgentSessionStartFailure(
   if (startKey === null) {
     return
   }
+  const words = staleUsageLimitRejection(owner?.restartSelection, clientMessageId) ?? failure
   await session.journal.settleStartFailure({
     startKey,
     clientMessageId,
     fence: session.fence,
-    reason: failure.reason,
-    rejection: failure.rejection
+    reason: words.reason,
+    rejection: words.rejection
   })
   if (clientMessageId) {
     settleRestartSelection(owner, clientMessageId)
   }
 }
 
-export async function acceptedNoLaterThan(
-  journal: Pick<StructuredAgentSessionHostSession['journal'], 'reads'>,
-  cursor: AgentJournalCursor
-): Promise<(submission: AgentJournalSubmission) => boolean> {
-  const current = await journal.reads.cursor()
-  return (submission) =>
-    current.epoch === cursor.epoch &&
-    submission.acceptedSequence !== undefined &&
-    submission.acceptedSequence <= cursor.sequence
+/** A start's failure row and the rejection it explains share one commit. */
+export function notePublishedStartFailure(
+  session: Pick<StructuredAgentSessionHostSession, 'startFailureSavedFor'>,
+  { promptDispatches, items }: JournalWriterPublication
+): void {
+  const rejected = promptDispatches?.filter(({ state }) => state === 'rejected')
+  if (
+    rejected?.length &&
+    items.some(({ itemId }) => isStructuredAgentSessionStartFailureRow(itemId))
+  ) {
+    session.startFailureSavedFor = rejected.map(({ clientMessageId }) => clientMessageId)
+  }
 }
 
 /** A direct attach's failed open, recorded for the oldest queued send. Reading that send and
@@ -158,7 +166,8 @@ export async function recordStructuredAgentSessionDeliveryFailure(
 }
 
 export async function failedStructuredAgentSessionInputContinuation(
-  journal: StructuredAgentSessionHostSession['journal'],
+  session: Pick<StructuredAgentSessionHostSession, 'journal' | 'startFailureSavedFor'>,
+  clientMessageId: string,
   context: AgentSessionFailureWordsContext,
   cause: StructuredAgentSessionStartFailureCause,
   fence: number,
@@ -166,12 +175,13 @@ export async function failedStructuredAgentSessionInputContinuation(
 ) {
   const words = structuredAgentSessionStartFailure(cause, context)
   if (!('failure' in cause && cause.failure.kind === 'cancelled')) {
-    await journal.appendLifecycleBatch({
+    await session.journal.appendLifecycleBatch({
       settlementId: `start-failure:${startKey}`,
       fence,
       recovered: true,
       mutations: [journalStartFailureRow(startKey, words)]
     })
+    session.startFailureSavedFor = [clientMessageId]
   }
   return { kind: 'failed' as const, fence, outcome: { state: 'rejected' as const, ...words } }
 }

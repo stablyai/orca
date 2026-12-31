@@ -6,8 +6,8 @@ import { NativeChatInlineVisualsSetting } from './NativeChatInlineVisualsSetting
 import { SettingsSection } from '../section-layout/SettingsSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/settings-search'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
@@ -18,7 +18,7 @@ import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfa
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 
 export function ChatSettingsSection({
   settings,

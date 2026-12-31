@@ -7,13 +7,13 @@ export function recordReadyFederatedDispatch(
   dispatchId: string,
   remote: ReadyRemoteFederatedWorkerStartReceipt
 ): void {
-  db.updateFederatedDispatchResources({
+  db.federatedDispatches.updateFederatedDispatchResources({
     dispatchId,
     remoteRuntimeEpoch: remote.runtimeEpoch,
     worktreeId: remote.worktreeId,
     terminalHandle: remote.terminalHandle
   })
-  db.recordWorkerStage({
+  db.workerStages.recordWorkerStage({
     dispatchId,
     stage: 'remote_input_accepted',
     worktreeId: remote.worktreeId,

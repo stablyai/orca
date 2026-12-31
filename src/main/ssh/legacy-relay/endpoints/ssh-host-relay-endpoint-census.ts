@@ -1,6 +1,6 @@
-/** Census all account-owned relays, including other desktops, before a session exists. Failed/truncated listings and unknown endpoints stay unverifiable; lost contact never proves exit (docs/reference/ssh-execution-boundary.md). */
+/** Census all account-owned relays, including other desktops, before a session exists. Failed/truncated listings and unknown endpoints stay unverifiable; lost contact never proves exit (docs/agents-md-refs/ssh-execution-boundary.md). */
 import type { SshConnection } from '../../connection/ssh-connection'
-import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { RELAY_REMOTE_DIR } from '../../../managed-server/install/remote-install-root'
 import { SHORT_RELAY_SOCKET_DIR_PREFIX } from './relay-socket-path-limit'
 import { execCommand } from '../../remote-exec/remote-exec-command'
@@ -121,9 +121,7 @@ async function classifyEndpoint(
 type RelayEndpointProbeReading = 'idle' | 'holds-work' | 'unverifiable'
 
 /** `idle`: a socket nothing holds, or a relay proven to hold nothing but its own services. */
-export function readRelayEndpointProbe(
-  incumbent: RelayEndpointIncumbent
-): RelayEndpointProbeReading {
+function readRelayEndpointProbe(incumbent: RelayEndpointIncumbent): RelayEndpointProbeReading {
   if (incumbent.verdict === 'exited') {
     return incumbent.socketPresent ? 'idle' : 'unverifiable'
   }

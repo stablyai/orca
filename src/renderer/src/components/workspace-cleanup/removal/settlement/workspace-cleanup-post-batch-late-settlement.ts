@@ -1,4 +1,4 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type {
   WorkspaceCleanupFailure,
   WorkspaceCleanupKeptReplacementFolder,
@@ -14,6 +14,8 @@ import {
   type SkippedWorkspaceCleanupAncestor
 } from './workspace-cleanup-ancestor-skips'
 import {
+  appendRemovedRows,
+  type RemovedRows,
   createWorkspaceCleanupErrorFailure,
   getWorkspaceCleanupTimeoutFailure,
   trackWorkspaceCleanupLateSettlement,
@@ -25,7 +27,7 @@ import { reclassifySkippedWorkspaceCleanupAncestors } from './workspace-cleanup-
 import {
   getWorkspaceCleanupCandidateHostId,
   getWorkspaceCleanupCandidateIdentity
-} from '../../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+} from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 
 type WorkspaceCleanupRemoveCandidates = (
   worktreeIds: readonly string[],
@@ -44,12 +46,12 @@ type PostBatchLateSettlementState = {
   onRowStarted: ((candidate: WorkspaceCleanupCandidate) => void) | undefined
 }
 
-export type PostBatchLateSettlementResultReporter = (
+type PostBatchLateSettlementResultReporter = (
   result: WorkspaceCleanupRemoveResult,
   pendingSettlementFailures?: ReadonlySet<WorkspaceCleanupFailure>
 ) => void
 
-export type PostBatchLateSettlementReporterSelector = (
+type PostBatchLateSettlementReporterSelector = (
   candidate: WorkspaceCleanupLateSettlementCandidate
 ) => WorkspaceCleanupLateSettlementReporter
 
@@ -173,8 +175,7 @@ async function reconcilePostBatchLateSettlement(
     }
   }
 
-  const removedIds: string[] = []
-  const removedIdentities: string[] = []
+  const removed: RemovedRows = { removedIds: [], removedIdentities: [] }
   const lateFailures: WorkspaceCleanupFailure[] = []
   const keptReplacementFolders: WorkspaceCleanupKeptReplacementFolder[] = []
   const pendingSettlementFailures = new Set<WorkspaceCleanupFailure>()
@@ -255,8 +256,7 @@ async function reconcilePostBatchLateSettlement(
             removedIdentities: [],
             failures: [createWorkspaceCleanupErrorFailure(ancestor, outcome.error)]
           }
-    removedIds.push(...result.removedIds)
-    removedIdentities.push(...(result.removedIdentities ?? []))
+    appendRemovedRows(removed, result)
     keptReplacementFolders.push(...(result.keptReplacementFolders ?? []))
     if (result.failures.length > 0 || (result.keptReplacementFolders?.length ?? 0) > 0) {
       state.blockerIndex.add(ancestor)
@@ -267,8 +267,7 @@ async function reconcilePostBatchLateSettlement(
   releaseSettledPostBatchState(state)
   return {
     result: {
-      removedIds,
-      removedIdentities,
+      ...removed,
       failures: lateFailures,
       ...(keptReplacementFolders.length > 0 ? { keptReplacementFolders } : {})
     },

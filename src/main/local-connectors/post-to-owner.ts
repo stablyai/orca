@@ -1,4 +1,4 @@
-// Shared proactive "post first to owner" delivery over the desktop reply outbox (design step 7).
+// Shared proactive "post first to owner" delivery over the desktop reply outbox.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import {
   wakeReplyDrainers,
@@ -9,6 +9,7 @@ import {
   localReplyAccount
 } from '../external-conversations/local-connector-replies'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
 import type { OwnerPlaceTarget } from './admission'
 
 export type PostToOwnerResult =
@@ -23,21 +24,33 @@ export type PostToOwnerInput = {
 }
 
 type LazyHost<THost> = { startIfConfigured(): Promise<THost | null> } | null | undefined
+/** `opens`: also a chat of two that is not there yet. */
+type PluginOwnerPlaceHost = {
+  ownerPlace(botId: string, opens?: boolean): Promise<OwnerPlaceTarget | null>
+}
 type OwnerPlaceHost = { ownerPlace(botId: string): Promise<OwnerPlaceTarget | null> }
 
-export type PostToOwnerRuntime = ReplyDrainers & {
-  larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  larkHostLifecycle?: LazyHost<OwnerPlaceHost>
-  telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
-  imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
-  ensureStructuredAgentSessionHost?: () => Promise<unknown>
+/** The apps on this host that can name the owner's own conversation. */
+export type OwnerPlaceRuntime = ReplyDrainers & {
+  parts: {
+    bots: {
+      larkHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      larkHostLifecycle?: LazyHost<OwnerPlaceHost>
+      telegramHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      telegramHostLifecycle?: LazyHost<OwnerPlaceHost>
+      imessageHost?: (OwnerPlaceHost & { repliesFilled(): void }) | null
+      /** Chat apps of plugins. */
+      chatAppHostLifecycle?: (PluginOwnerPlaceHost & { repliesFilled(): void }) | null
+    }
+  }
 }
 
+export type PostToOwnerRuntime = OwnerPlaceRuntime & ChatHostRuntime
+
 async function resolveRuntimeJournal(
-  runtime: Pick<PostToOwnerRuntime, 'ensureStructuredAgentSessionHost'>
+  runtime: ChatHostRuntime
 ): Promise<ConnectorReplyJournal | null> {
-  await runtime.ensureStructuredAgentSessionHost?.().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   return getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
 }
 
@@ -50,19 +63,38 @@ async function hostOwnerPlace(
   return resolved ? resolved.ownerPlace(botId) : null
 }
 
-/** Resolves the bot's paired owner DM (most recently used when several are paired) and enqueues one durable outbox row. */
+/** Where a post to the bot's owner goes: the most recently used paired DM, or null when none is connected. */
+export async function ownerPostTarget(
+  runtime: OwnerPlaceRuntime,
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const { bots } = runtime.parts
+  const places = (
+    await Promise.all([
+      hostOwnerPlace(bots.larkHost, bots.larkHostLifecycle, botId),
+      hostOwnerPlace(bots.telegramHost, bots.telegramHostLifecycle, botId),
+      bots.imessageHost ? bots.imessageHost.ownerPlace(botId) : null,
+      // A plugin in trouble holds back no post to another app.
+      bots.chatAppHostLifecycle?.ownerPlace(botId).catch(() => null) ?? null
+    ])
+  ).filter((target): target is OwnerPlaceTarget => target !== null)
+  return places.length === 0
+    ? null
+    : places.reduce((best, next) => (next.lastUsedAt > best.lastUsedAt ? next : best))
+}
+
+/** Enqueues one durable outbox row to the bot's `ownerPostTarget`. */
 export async function postToOwner(
   runtime: PostToOwnerRuntime,
   input: PostToOwnerInput
 ): Promise<PostToOwnerResult> {
-  const places = (
-    await Promise.all([
-      hostOwnerPlace(runtime.larkHost, runtime.larkHostLifecycle, input.botId),
-      hostOwnerPlace(runtime.telegramHost, runtime.telegramHostLifecycle, input.botId),
-      runtime.imessageHost ? runtime.imessageHost.ownerPlace(input.botId) : null
-    ])
-  ).filter((target): target is OwnerPlaceTarget => target !== null)
-  if (places.length === 0) {
+  const target =
+    (await ownerPostTarget(runtime, input.botId)) ??
+    (await runtime.parts.bots.chatAppHostLifecycle
+      ?.ownerPlace(input.botId, true)
+      .catch(() => null)) ??
+    null
+  if (!target) {
     return {
       ok: false,
       reason: 'no_owner_connector',
@@ -70,7 +102,6 @@ export async function postToOwner(
         'No paired Feishu, Telegram or iMessage owner DM is connected for this bot on this host.'
     }
   }
-  const target = places.reduce((best, next) => (next.lastUsedAt > best.lastUsedAt ? next : best))
   const saved = await enqueueLocalConversationPost(runtime, {
     conversation: { source: target.source, externalId: target.externalId },
     postId: input.postId,

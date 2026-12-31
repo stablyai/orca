@@ -4,23 +4,25 @@ import React from 'react'
 import { Check, ExternalLink, LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget, type BotRef } from '@/lib/bot-hosts'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   googleSetupAwaitsKey,
   type GoogleSetupRun,
   type GoogleSetupStep
-} from '../../../../../../shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import {
   googleSetupProgressView,
   googleSetupShownStepStatus,
   googleSetupStepCardView
-} from '../../../../../../shared/google/google-setup-card-view'
+} from '#shared/google/google-setup-card-view'
 import { GoogleBrandingLinks } from '../GoogleBrandingLinks'
-import { googleConsoleStepUrl } from '../../../../../../shared/google/google-console-setup'
-import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
-import type { GoogleSetupFoundKey } from '../../../../../../shared/google/google-setup-ipc-types'
+import { googleConsoleStepUrl } from '#shared/google/google-console-setup'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { GoogleSetupFoundKey } from '#shared/google/google-setup-ipc-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { type GoogleHostView, openInMyBrowser, refreshGoogle } from '../google-connect-client'
 import { googleStepNotes } from '../google-copy'
 import { GoogleSetupBlockerPanel } from './GoogleSetupBlockerPanel'
@@ -117,13 +119,13 @@ function useSetupKeyCapture(
 
 function answerAccount(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
   void answerGoogleSetup(bot, 'account', values, run).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   )
 }
 
 function answerStep(bot: BotRef, run: GoogleSetupRun, values: string[]): void {
   void answerGoogleSetup(bot, 'step', values, run).catch((error: unknown) =>
-    toast.error(error instanceof Error ? error.message : String(error))
+    toast.error(errorMessage(error))
   )
 }
 
@@ -157,9 +159,7 @@ export function GoogleSetupProgressCard({
   const stop = (): void => {
     setStopping(true)
     void stopGoogleSetup(bot, run.id)
-      .catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error))
-      )
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setStopping(false))
   }
   const blocker = useGoogleSetupBlocker(bot)
@@ -184,7 +184,10 @@ export function GoogleSetupProgressCard({
           state ? (
             <span className="inline-flex items-center gap-1">
               {view.state === 'working' ? (
-                <LoaderCircle className="size-3 animate-spin" aria-hidden />
+                <AgentWorkingSpinner
+                  size={12}
+                  classic={<LoaderCircle className="size-3 animate-spin" aria-hidden />}
+                />
               ) : null}
               {state}
             </span>
@@ -308,9 +311,7 @@ export function GoogleSetupStepCard({
   const send = (values: string[]): void => {
     setBusy(true)
     void answerStepCard(bot, run, values)
-      .catch((error: unknown) =>
-        toast.error(error instanceof Error ? error.message : String(error))
-      )
+      .catch((error: unknown) => toast.error(errorMessage(error)))
       .finally(() => setBusy(false))
   }
   return (

@@ -7,11 +7,15 @@ import type { SendRequestOptions } from '../../transport/rpc/unvalidated-rpc-req
 import type { RpcEnvelopeFields } from '../../transport/rpc/rpc-envelope-fields'
 import { SHARED_AGENTS_WATCH_METHOD } from '../../mobile-web-shell/bridge/native-capabilities/bridge-shared-agents-verb'
 import type { PhoneSharedAgent } from './phone-shared-agent-store'
+import { watchPhoneSharedAgents } from './phone-shared-agent-watch'
 import { phoneSharedAgents, type PhoneSharedAgents } from './phone-shared-agents'
 
 const RUNTIME_PREFIX = 'runtime:'
 
-type Agents = Pick<PhoneSharedAgents, 'ready' | 'loaded' | 'find' | 'call' | 'subscribe' | 'watch'>
+type Agents = Pick<
+  PhoneSharedAgents,
+  'ready' | 'loaded' | 'find' | 'call' | 'subscribe' | 'views' | 'requests' | 'onChanged'
+>
 
 function runtimeTarget(envelope: RpcEnvelopeFields | undefined): string | null {
   const target = envelope?.executionHost
@@ -36,7 +40,7 @@ function sharedAgentOf(
  * frame needs no verdict from the computer, which may be off. None does before the phone's shared
  * agents are loaded: until then a frame waits for the computer's verdict, or for the load.
  */
-export function namesPhoneSharedAgent(
+function namesPhoneSharedAgent(
   agents: Pick<PhoneSharedAgents, 'loaded' | 'find'>,
   pairedHostId: string,
   envelope: RpcEnvelopeFields | undefined
@@ -95,7 +99,11 @@ export function routeSharedAgentCalls(
     },
     subscribe: (method, params, onData, options) => {
       if (method === SHARED_AGENTS_WATCH_METHOD) {
-        return agents.watch(pairedHostId, (hosts) => onData({ hosts }))
+        return watchPhoneSharedAgents(
+          agents,
+          () => ({ hosts: agents.views(pairedHostId), requests: agents.requests(pairedHostId) }),
+          onData
+        )
       }
       const open = () => {
         const agent = sharedAgentOf(agents, pairedHostId, options?.envelope)

@@ -4,6 +4,7 @@ import {
   AgentJournalKnownSchemas,
   AgentJournalRenderItemSchema
 } from '../../../../shared/agent-session/journal/agent-session-journal-schemas'
+import { EditPatch } from '../../../../shared/agent-session/journal/agent-session-journal-tool-metadata-schema'
 import { AgentJournalSubmissionSchema } from '../../../../shared/agent-session/journal/agent-session-journal-submission-schema'
 import { AgentSessionFailureFactSchema } from '../../../../shared/agent-session/failures/agent-session-failure-fact-schema'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -11,13 +12,18 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import {
+  salvaged,
+  storedMessageSender,
+  storedMessageSource
+} from './journal-storage-message-source'
 import type { StorageDeclaresAll, UndeclaredStorageKeys } from './journal-storage-strict'
 import {
   AgentJournalHarnessSwitchSchema,
   AgentSessionChangeOriginSchema
 } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
-import * as botSchema from '../journal-storage-bot-schema'
+import * as botSchema from './journal-storage-bot-schema'
 
 // What saved outcomes declare beyond the wire's open schemas, which read only the keys their
 // readers use: the shared definitions are reused and completed here. A persisted type gaining a key
@@ -70,66 +76,6 @@ export const storedFailureFact = lazyZodSchema(() =>
   })
 )
 
-// A sender's reader salvages any value of a known key, so only the keys are storage's to close.
-const salvaged = lazyZodSchema(() => z.unknown().optional())
-const sender = lazyZodSchema(() =>
-  z.object({
-    party: z
-      .object({ address: salvaged, terminalHandle: salvaged, orcaSessionId: salvaged })
-      .nullable()
-      .optional(),
-    name: salvaged,
-    agent: salvaged,
-    relation: salvaged,
-    toConversation: salvaged,
-    answerDeliveryId: salvaged,
-    bot: salvaged,
-    host: salvaged,
-    botAvatar: salvaged,
-    botId: salvaged,
-    botHostId: salvaged,
-    teammate: salvaged
-  })
-)
-const orchestration = lazyZodSchema(() =>
-  z.discriminatedUnion('message', [
-    z.object({
-      message: z.literal('mail-notice'),
-      mailbox: salvaged,
-      dispatchId: salvaged,
-      messages: z
-        .array(
-          z.object({
-            messageId: salvaged,
-            runId: salvaged,
-            from: salvaged,
-            content: z
-              .object({ subject: salvaged, body: salvaged, payload: salvaged })
-              .nullable()
-              .optional(),
-            ownerSourced: salvaged
-          })
-        )
-        .nullable()
-        .optional(),
-      itemOwner: z.object({ botId: salvaged, name: salvaged }).nullable().optional()
-    }),
-    z.object({
-      message: z.literal('task'),
-      runId: salvaged,
-      taskId: salvaged,
-      dispatchId: salvaged
-    })
-  ])
-)
-const messageSource = lazyZodSchema(() =>
-  z.object({
-    kind: salvaged,
-    senders: z.array(sender.nullable()).nullable().optional(),
-    orchestration: orchestration.nullable().optional()
-  })
-)
-
 const storedConnectorDelivery = lazyZodSchema(() =>
   z.object({
     account: z.string(),
@@ -162,7 +108,8 @@ const block = lazyZodSchema(() =>
         .object({
           sessionId: z.string(),
           sourceForked: z.literal(true).optional(),
-          sourceMissing: z.literal(true).optional()
+          sourceMissing: z.literal(true).optional(),
+          sourceKeepsSchedules: z.literal(true).optional()
         })
         .optional(),
       harnessSwitch: AgentJournalHarnessSwitchSchema.optional(),
@@ -177,20 +124,7 @@ const block = lazyZodSchema(() =>
     toolCallBlock.extend({ state: text, endedAs: text }),
     toolResultBlock.extend({
       callId: text,
-      editPatch: z
-        .object({
-          filePath: text,
-          hunks: z.array(
-            z.object({
-              oldStart: z.number(),
-              oldLines: z.number(),
-              newStart: z.number(),
-              newLines: z.number(),
-              lines: z.array(z.string())
-            })
-          )
-        })
-        .optional(),
+      editPatch: EditPatch.optional(),
       fullOutputItemId: text
     }),
     imageRefBlock,
@@ -203,7 +137,7 @@ const block = lazyZodSchema(() =>
 export const storedMessageBody = lazyZodSchema(() =>
   messageBody.extend({
     blocks: z.array(block),
-    from: messageSource.nullable().optional(),
+    from: storedMessageSource.nullable().optional(),
     typedBy: z
       .discriminatedUnion('by', [
         z.object({ by: z.literal('host') }),
@@ -256,11 +190,11 @@ export const storedItemBody = lazyZodSchema(() =>
   z.discriminatedUnion('kind', [
     storedMessageBody,
     agentStartBody.extend({
-      worker: sender.nullable().optional(),
+      worker: storedMessageSender.nullable().optional(),
       agent: text,
       followUp: z.object({ of: z.string(), reopened: z.boolean() }).optional()
     }),
-    agentHandoffBody.extend({ agent: sender.nullable().optional() }),
+    agentHandoffBody.extend({ agent: storedMessageSender.nullable().optional() }),
     toolCallBody,
     diffBody,
     approvalBody,

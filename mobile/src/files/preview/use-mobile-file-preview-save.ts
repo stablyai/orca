@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
-import type { FileWriteDiskConflict } from '../../../../src/shared/file-write/file-write-disk-precondition'
+import type { FileWriteDiskConflict } from '#shared/file-write/file-write-disk-precondition'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import { editorTextOfFileText, fileTextOfEditorText } from './mobile-file-preview-line-endings'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import {
@@ -21,6 +22,7 @@ type SaveTarget = {
   source: MobileFilePreviewSource | null
   /** The editor is open on a loaded draft. */
   canWrite: boolean
+  supportsStagedSave: boolean
   onSourceRefreshed: (source: MobileFilePreviewSource) => void
   /** Runs with the file text a save wrote, and whether the editor still shows what was saved. */
   onSaved: (fileText: string, draftUnchanged: boolean) => void
@@ -75,7 +77,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
     setConflict(null)
   }, [setDraftContent])
 
-  const { client, source, canWrite, onSourceRefreshed, onSaved } = target
+  const { client, source, canWrite, supportsStagedSave, onSourceRefreshed, onSaved } = target
   const save = useCallback(
     async (mode: 'save' | 'overwrite') => {
       const draft = draftContent
@@ -95,6 +97,7 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       setSaveError('')
       const fileText = fileTextOfEditorText(draft, savedFileText)
       try {
+        const saveOptions = { supportsStagedSave, isCurrent: isCurrentSave }
         let outcome: MobileWorktreeFileSaveResult
         if (source.source === 'terminalArtifact') {
           const result = await saveMobileTerminalArtifactPreview(client, source, fileText, {
@@ -118,14 +121,22 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
           }
           outcome =
             current.status === 'ok'
-              ? await saveMobileWorktreeFile(client, source, fileText, current.fileText)
+              ? await saveMobileWorktreeFile(
+                  client,
+                  source,
+                  fileText,
+                  current.fileText,
+                  saveOptions
+                )
               : current.status === 'missing'
                 ? await saveMobileWorktreeFile(client, source, fileText, savedFileText, {
+                    ...saveOptions,
                     allowMissing: true
                   })
                 : current
         } else {
           outcome = await saveMobileWorktreeFile(client, source, fileText, savedFileText, {
+            ...saveOptions,
             allowMissing: mode === 'overwrite'
           })
         }
@@ -167,7 +178,8 @@ export function useMobileFilePreviewSave(target: SaveTarget) {
       savedContent,
       savedFileText,
       setSavedContent,
-      source
+      source,
+      supportsStagedSave
     ]
   )
 
@@ -192,7 +204,11 @@ function saveFailureMessage(err: unknown): string {
   if (err instanceof Error && 'code' in err && err.code === 'bridge_request_oversized') {
     return translate('files.filePreviewScreen.tooLargeToSave', 'Too large to save from your phone')
   }
-  return err instanceof Error
-    ? err.message
-    : translate('files.filePreviewScreen.saveFailed', 'Unable to save file')
+  // The host's staged-save codes (staged_save_limit) aren't sentences.
+  return (
+    lostWriteText(err) ??
+    (err instanceof Error && !err.message.startsWith('staged_save_')
+      ? err.message
+      : translate('files.filePreviewScreen.saveFailed', 'Unable to save file'))
+  )
 }

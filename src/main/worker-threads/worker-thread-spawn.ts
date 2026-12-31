@@ -9,9 +9,9 @@ import {
   isBunAotExecutable,
   isBunCompiledExecutable,
   isBunVirtualPath
-} from '../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import { ensureWorkerSendLedger, releaseWorkerSendLedgerSlot } from './worker-send-ledger'
-import type { WorkerThreadRole } from './worker-thread-roles'
+import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 
 const BUN_AOT_HOST_ENV_DATA_KEY = 'orca:bun-aot-host'
 const BUN_COMPILED_HOST_ENV_DATA_KEY = 'orca:bun-compiled-host'
@@ -101,6 +101,14 @@ function releaseExitedWorkers(): void {
   }
 }
 
+function compiledBunWorkerEntry(entry: string, isSource: boolean): string {
+  if (isSource) {
+    // Marks the source as ready to run: Bun otherwise caches 4 KB and up in the user's ~/.bun.
+    return `// @bun @bun-cjs\n(function(exports, require, module, __filename, __dirname) {${entry}\n})`
+  }
+  return isBunVirtualPath(entry) ? entry : join(dirname(process.execPath), basename(entry))
+}
+
 export function spawnWorkerThread(
   filename: string | URL,
   options: WorkerOptions & { name: WorkerThreadRole }
@@ -113,11 +121,8 @@ export function spawnWorkerThread(
     // Diagnostics never fail a spawn.
   }
   const resolvedFilename =
-    !options.eval &&
-    typeof filename === 'string' &&
-    !isBunVirtualPath(filename) &&
-    isBunCompiledExecutable()
-      ? join(dirname(process.execPath), basename(filename))
+    typeof filename === 'string' && isBunCompiledExecutable()
+      ? compiledBunWorkerEntry(filename, options.eval === true)
       : filename
   const bunAotHost = isBunAotHostProcess()
   if (bunAotHost) {
@@ -128,6 +133,7 @@ export function spawnWorkerThread(
   }
   const workerOptions: WorkerOptions & { smol?: boolean } = {
     ...options,
+    name: workerThreadName(options.name),
     ...(bunAotHost ? { smol: true } : {}),
     resourceLimits: {
       codeRangeSizeMb: WORKER_CODE_RANGE_MB,

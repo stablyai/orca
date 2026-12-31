@@ -67,15 +67,21 @@ export const ptyInitialCwd = new Map<string, string>()
 export const ptyWslDistroById = new Map<string, string | null>()
 /** A WSL PTY's guest root shell, from its launch output; dies with this PTY. */
 export const ptyWslGuestRootById = new Map<string, WslGuestRoot>()
-// Why: node-pty callbacks dispose before env teardown, but onExit separately owns physical-exit proof during termination.
-export const ptyDisposables = new Map<string, { dispose: () => void }[]>()
-export const ptyExitDisposables = new Map<string, { dispose: () => void }>()
-export const ptyCleanupCallbacks = new Map<string, () => void>()
-export const ptyTerminationMode = new Map<string, 'graceful' | 'force'>()
+/** What ends one PTY, and how far its end has come. */
+export type LocalPtyEnding = {
+  // Why: node-pty callbacks dispose before env teardown, but onExit separately owns physical-exit proof during termination.
+  disposables: { dispose: () => void }[] | undefined
+  exitDisposable: { dispose: () => void } | undefined
+  cleanup: (() => void) | undefined
+  terminationMode: 'graceful' | 'force' | undefined
+  /** Only a reload's orphan sweep is ending it: nobody asked to close it. */
+  isOrphanSweep: boolean
+  forceKillTimer: ReturnType<typeof setTimeout> | undefined
+}
+export const ptyEndings = new Map<string, LocalPtyEnding>()
 export const ptyPhysicalExits = new Map<string, PhysicalExitTracker>()
 // macOS TCC wrapper status is not the shell/agent exit status (STA-4536).
 export const ptyReportsChildExitStatus = new Map<string, boolean>()
-export const ptyForceKillTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
 let loadGeneration = 0
 export const ptyLoadGeneration = new Map<string, number>()
@@ -84,41 +90,76 @@ export const dataListeners = new Set<DataCallback>()
 export const exitListeners = new Set<ExitCallback>()
 export const startupIngressByPty = new Map<string, PtyStartupIngress>()
 
+/** Only for a PTY that is starting or still tracked; `clearPtyState` removes what this creates. */
+export function ensurePtyEnding(id: string): LocalPtyEnding {
+  let ending = ptyEndings.get(id)
+  if (!ending) {
+    ending = {
+      disposables: undefined,
+      exitDisposable: undefined,
+      cleanup: undefined,
+      terminationMode: undefined,
+      isOrphanSweep: false,
+      forceKillTimer: undefined
+    }
+    ptyEndings.set(id, ending)
+  }
+  return ending
+}
+
 export function disposePtyListeners(id: string): void {
-  const disposables = ptyDisposables.get(id)
-  if (disposables) {
-    for (const d of disposables) {
+  const ending = ptyEndings.get(id)
+  if (ending?.disposables) {
+    for (const d of ending.disposables) {
       d.dispose()
     }
-    ptyDisposables.delete(id)
+    ending.disposables = undefined
   }
 }
 
 export function disposePtyExitListener(id: string): void {
-  ptyExitDisposables.get(id)?.dispose()
-  ptyExitDisposables.delete(id)
+  const ending = ptyEndings.get(id)
+  if (ending) {
+    ending.exitDisposable?.dispose()
+    ending.exitDisposable = undefined
+  }
 }
 
 export function clearLocalPtyForceKillTimer(id: string): void {
-  const timer = ptyForceKillTimers.get(id)
-  if (timer) {
-    clearTimeout(timer)
-    ptyForceKillTimers.delete(id)
+  const ending = ptyEndings.get(id)
+  if (ending) {
+    clearTimeout(ending.forceKillTimer)
+    ending.forceKillTimer = undefined
   }
 }
 
 export function runPtyCleanup(id: string): void {
-  const cleanup = ptyCleanupCallbacks.get(id)
-  if (!cleanup) {
+  const ending = ptyEndings.get(id)
+  const cleanup = ending?.cleanup
+  if (!ending || !cleanup) {
     return
   }
-  ptyCleanupCallbacks.delete(id)
+  ending.cleanup = undefined
   cleanup()
 }
 
 export function getPtyShellName(id: string): string | undefined {
   const shellPath = ptyShellPath.get(id)
   return shellPath === undefined ? undefined : getSpawnedShellName(shellPath)
+}
+
+export function restoreTerminationMode(
+  id: string,
+  proc: pty.IPty,
+  expectedMode: 'graceful' | 'force',
+  previousMode: 'graceful' | 'force' | undefined
+): boolean {
+  const ending = ptyEndings.get(id)
+  if (ptyProcesses.get(id) !== proc || ending?.terminationMode !== expectedMode) {
+    return false
+  }
+  ending.terminationMode = previousMode
+  return true
 }
 
 export function clearPtyState(id: string): void {
@@ -138,7 +179,7 @@ export function clearPtyState(id: string): void {
   ptyWslDistroById.delete(id)
   ptyWslGuestRootById.delete(id)
   ptyLoadGeneration.delete(id)
-  ptyTerminationMode.delete(id)
+  ptyEndings.delete(id)
   ptyReportsChildExitStatus.delete(id)
   ptyPhysicalExits.delete(id)
 }

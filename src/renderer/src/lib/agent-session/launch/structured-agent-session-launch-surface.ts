@@ -2,18 +2,13 @@ import {
   findIndexedProjectGroupOwner,
   findIndexedWorktreeOwner
 } from '../../workspace/ownership/worktree-runtime-owner-index'
-import '../../workspace/ownership/workspace-catalog-owner-index'
 import { findIndexedRepoOwner } from '../../workspace/ownership/repo-owner-index'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
-import { defaultAgentChatLabel } from '../../../../../shared/agent-session/conversation-naming/agent-session-chat-label'
-import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { findTabByIdOrChatAlias } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { defaultAgentChatLabel } from '#shared/agent-session/conversation-naming/agent-session-chat-label'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { findTabByIdOrChatAlias } from '#shared/agent-session/view/structured-agent-session-tab'
 import { structuredLaunchSlotTabId } from './structured-agent-session-launch-slot'
 import { useAppStore } from '@/store/index'
 import { resolveUnifiedTabCreatePlacement } from '@/store/slices/tabs/tabs-create-placement'
@@ -44,7 +39,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 type LaunchSurface = {
   sessionId: string
   executionHostId: ExecutionHostId
-  agent: TuiAgent
+  agent: string
   surfaceAddress?: StructuredLaunchSurfaceAddress
 }
 
@@ -159,7 +154,7 @@ export function openStructuredAgentSessionProvisionalTab(args: {
   worktreeId: string
   executionHostId: ExecutionHostId
   sessionId: string
-  agent: TuiAgent
+  agent: string
   targetGroupId?: string
   /** The tab the chat opens right after, in that tab's group. */
   afterTabId?: string

@@ -10,7 +10,7 @@ const WorktreeTitleInlineRenameEditor = lazy(() =>
   }))
 )
 
-export type WorktreeTitleRenameCommit = { kind: 'cancel' } | { kind: 'save'; displayName: string }
+type WorktreeTitleRenameCommit = { kind: 'cancel' } | { kind: 'save'; displayName: string }
 
 export function getWorktreeTitleRenameCommit(
   currentDisplayName: string,
@@ -23,7 +23,7 @@ export function getWorktreeTitleRenameCommit(
   return { kind: 'save', displayName: trimmed }
 }
 
-export function isWorktreeTitleTruncated(
+function isWorktreeTitleTruncated(
   element: Pick<HTMLElement, 'clientWidth' | 'scrollWidth'>
 ): boolean {
   return element.scrollWidth > element.clientWidth
@@ -40,6 +40,9 @@ type WorktreeTitleInlineRenameProps = {
   className?: string
   editingClassName?: string
   inputClassName?: string
+  // Longest name the save accepts; the field stops typing past it.
+  maxLength?: number
+  tooltipSide?: 'top' | 'right'
   titleWrapper?: (title: React.ReactElement) => React.ReactElement
   wrapTitle?: boolean
   onEditingChange?: (editing: boolean) => void
@@ -59,6 +62,8 @@ export function WorktreeTitleInlineRename({
   className,
   editingClassName,
   inputClassName,
+  maxLength,
+  tooltipSide = 'right',
   titleWrapper,
   wrapTitle = false,
   onEditingChange,
@@ -218,6 +223,7 @@ export function WorktreeTitleInlineRename({
           className={className}
           editingClassName={editingClassName}
           inputClassName={inputClassName}
+          maxLength={maxLength}
           onRename={onRename}
           onClose={closeRenameEditor}
         />
@@ -266,7 +272,14 @@ export function WorktreeTitleInlineRename({
   return (
     <Tooltip>
       <TooltipTrigger asChild>{title}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={8}>
+      <TooltipContent
+        side={tooltipSide}
+        sideOffset={tooltipSide === 'top' ? 4 : 8}
+        className={cn(
+          tooltipSide === 'top' &&
+            'max-w-[clamp(8rem,var(--radix-tooltip-trigger-width),20rem)] wrap-anywhere'
+        )}
+      >
         {displayName}
       </TooltipContent>
     </Tooltip>

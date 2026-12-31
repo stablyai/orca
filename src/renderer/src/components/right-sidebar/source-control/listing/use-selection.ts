@@ -1,6 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import type { SourceControlRowOpenEvent } from './split-open'
 
 function isMacPlatform(): boolean {
@@ -199,7 +199,13 @@ export function useSourceControlSelection({
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isImeOwnedKeyboardEvent(e) && selectedKeys.size > 0) {
+      // A menu or dialog that took this Escape has prevented it; only the top layer closes.
+      if (
+        e.key === 'Escape' &&
+        !e.defaultPrevented &&
+        !isImeOwnedKeyboardEvent(e) &&
+        selectedKeys.size > 0
+      ) {
         e.preventDefault()
         clearSelection()
       }

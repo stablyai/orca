@@ -1,14 +1,32 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtemp, readdir, rm, stat, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import {
+  buildAgentDraftLaunchPlan,
+  buildAgentStartupPlan
+} from '#shared/agent-launch/startup/tui-agent-startup'
+import { createSequencedSetupAgentCommands } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../../providers/shell-launch/windows/shell-args'
+import { afterEach, assert, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
-import * as hostReadableTranscriptPath from '../../../native-chat/transcript-discovery/host-readable-transcript-path'
-import * as wslDistroGate from '../../../wsl/discovery/wsl-background-distro-gate'
-import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
-import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
-import { resolvePtySpawnStartupTarget } from '../host-env/spawn-startup-target'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
+import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
+import { createRuntimePtySpawnState } from '../runtime/spawn-state'
+import { dispatchPtySpawn } from './spawn-dispatch'
 import { assemblePtySpawnLaunchOptions } from './spawn-options-assembly'
+import { TerminalSpawnInputs } from '../../../runtime/terminal/launch/terminal-spawn-inputs'
+import { AttachedWindowPublishers } from '../../../runtime/session-graph/attached-window-publishers'
+import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+
+const realProvider = getLocalPtyProvider()
 
 const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOptions>[0]> = {}) =>
   assemblePtySpawnLaunchOptions({
@@ -47,346 +65,481 @@ beforeEach(() => {
 
 afterEach(() => {
   stubPlatform(originalPlatform)
+  setLocalPtyProvider(realProvider)
+  setAgentFullAccessPolicy(() => false)
   gitBash.setGitBashAvailabilityCacheForTests(null)
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
 })
 
-// Claude exits as root on its bypass switch; the host that spawns the shell owns that uid.
-describe.skipIf(process.platform === 'win32')('root-host Claude spawn', () => {
-  it('spawns without the switch and with a pane notice only when this host runs as root', async () => {
-    vi.spyOn(process, 'getuid').mockReturnValue(0)
-    const root = await assemble()
-    expect(root.spawnOptions.command).toBe('claude')
-    expect(root.spawnOptions.startupNotice).toContain('[orca]')
-    vi.spyOn(process, 'getuid').mockReturnValue(1000)
-    const user = await assemble()
-    expect(user.spawnOptions.command).toBe('claude --dangerously-skip-permissions')
-    expect(user.spawnOptions.startupNotice).toBeUndefined()
-  })
-})
-
-describe('Windows missing Git Bash fallback during spawn preparation', () => {
-  it('resolves git-bash to powershell.exe when unavailable and preserves git-bash when installed', async () => {
-    const winEnv = { ProgramFiles: 'C:\\Program Files' }
-    const missing = await gitBash.resolveEffectiveWindowsTerminalShellAsync('git-bash', {
-      platform: 'win32',
-      env: winEnv,
-      pathExists: async () => false
-    })
-    const installed = await gitBash.resolveEffectiveWindowsTerminalShellAsync('git-bash', {
-      platform: 'win32',
-      env: winEnv,
-      pathExists: async (candidate) => candidate === 'C:\\Program Files\\Git\\bin\\bash.exe'
-    })
-    expect(missing).toBe('powershell.exe')
-    expect(installed).toBe('git-bash')
-  })
-
-  it('falls back to PowerShell quoting and shellOverride when saved git-bash is unavailable', async () => {
-    stubPlatform('win32')
-    gitBash.setGitBashAvailabilityCacheForTests(false)
-    vi.spyOn(gitBash, 'resolveEffectiveWindowsTerminalShellAsync').mockResolvedValue(
-      'powershell.exe'
-    )
-
-    const pty = resolveLocalPtyOptions({ terminalWindowsShell: 'git-bash' }, undefined, undefined)
-    expect(pty.shellOverride).toBe('powershell.exe')
-    expect(agentLaunchQuotingShell({ platform: 'win32', pty })).toBe('powershell')
-
-    const result = await assemble({
-      launchCommand: 'claude',
-      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
-      shellOverride: 'git-bash',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
-      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
-    })
-
-    expect(result.spawnOptions.shellOverride).toBe('powershell.exe')
-    expect(result.spawnOptions.command).toBe("claude --plugin-dir 'C:\\Users\\dev\\bob''s plugin'")
-  })
-
-  it('keeps POSIX quoting and git-bash shellOverride when Git Bash is installed', async () => {
-    stubPlatform('win32')
-    gitBash.setGitBashAvailabilityCacheForTests(true)
-    vi.spyOn(gitBash, 'resolveEffectiveWindowsTerminalShellAsync').mockResolvedValue('git-bash')
-
-    const pty = resolveLocalPtyOptions({ terminalWindowsShell: 'git-bash' }, undefined, undefined)
-    expect(pty.shellOverride).toBe('git-bash')
-    expect(agentLaunchQuotingShell({ platform: 'win32', pty })).toBe('posix')
-
-    const result = await assemble({
-      launchCommand: 'claude',
-      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: "C:\\Users\\dev\\bob's plugin" },
-      shellOverride: 'git-bash',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
-      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
-    })
-
-    expect(result.spawnOptions.shellOverride).toBe('git-bash')
-    expect(result.spawnOptions.command).toBe(
-      `claude --plugin-dir 'C:'"\\\\"'Users'"\\\\"'dev'"\\\\"'bob'"'"'s plugin'`
-    )
-  })
-
-  it('defers Git Bash checks in startup target resolution until after WSL and SSH routing', async () => {
-    stubPlatform('win32')
-    gitBash.setGitBashAvailabilityCacheForTests(false)
-    const baseArgs = {
-      worktreeId: undefined,
-      sessionId: undefined,
-      shellOverride: undefined,
-      preAdopted: true,
-      getSettings: () => ({ terminalWindowsShell: 'git-bash' }),
-      resolveStartupCwd: (_id: string | undefined, cwd: string | undefined) => cwd
-    }
-
-    const wslRuntime = await resolvePtySpawnStartupTarget({
-      ...baseArgs,
-      cwd: 'C:\\repo',
-      preAdopted: false,
-      projectRuntimeSource: {
-        kind: 'sent',
-        projectRuntime: {
-          status: 'resolved',
-          runtime: {
-            kind: 'wsl',
-            hostPlatform: 'wsl',
-            projectId: 'proj-1',
-            distro: 'Ubuntu',
-            reason: 'project-override',
-            cacheKey: 'proj-1:wsl:Ubuntu'
-          }
-        }
-      }
-    })
-    expect(wslRuntime.terminalRuntimeOptions.shellOverride).toBe('wsl.exe')
-    expect(wslRuntime.expectedWslDistro).toBe('Ubuntu')
-    expect(wslRuntime.gitBashAvailable).toBeUndefined()
-
-    const wslUncCwd = await resolvePtySpawnStartupTarget({
-      ...baseArgs,
-      cwd: '\\\\wsl$\\Ubuntu\\home\\dev\\repo',
-      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
-    })
-    expect(wslUncCwd.expectedWslDistro).toBe('Ubuntu')
-    expect(wslUncCwd.codexSelectionTarget).toEqual({ runtime: 'wsl', wslDistro: 'Ubuntu' })
-    expect(wslUncCwd.gitBashAvailable).toBeUndefined()
-
-    const sshRemote = await resolvePtySpawnStartupTarget({
-      ...baseArgs,
-      cwd: '/home/dev/repo',
-      connectionId: 'ssh-host',
-      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
-    })
-    expect(sshRemote.gitBashAvailable).toBeUndefined()
-
-    const localHost = await resolvePtySpawnStartupTarget({
-      ...baseArgs,
-      cwd: 'C:\\repo',
-      projectRuntimeSource: { kind: 'sent', projectRuntime: undefined }
-    })
-    expect(localHost.terminalRuntimeOptions.shellOverride).toBe('powershell.exe')
-    expect(localHost.gitBashAvailable).toBe(false)
-
-    // Session-implied WSL routes also skip Git Bash fallback during options assembly.
-    const wslSessionAssembly = await assemble({
+it.each([
+  [FLOATING_TERMINAL_WORKTREE_ID, true, false],
+  ['repo::/worktree', true, true],
+  ['folder:/workspace', true, true],
+  ['repo::/worktree', false, false]
+])(
+  'isolates shell history for %s with the setting %s: %s',
+  async (worktreeId, setting, expected) => {
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, worktreeId },
       launchCommand: undefined,
-      codexRuntime: 'host',
-      expectedWslDistro: 'Ubuntu',
-      shellOverride: 'git-bash',
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: assemblePtySpawnLaunchOptions only reads terminalWindowsShell in this test.
-      getSettings: () => ({ terminalWindowsShell: 'git-bash' }) as never
+      historyIsolationEnabled: setting
     })
-    expect(wslSessionAssembly.spawnOptions.shellOverride).toBe('git-bash')
-  })
-})
-
-describe('Claude agent-view plugin launch arg ordering', () => {
-  it('places --plugin-dir after permission and resume flags during Claude spawn assembly (#69344)', async () => {
-    stubPlatform('darwin')
-    if (process.getuid) {
-      vi.spyOn(process, 'getuid').mockReturnValue(1000)
-    }
-    const pluginDir =
-      '/Users/dev/Library/Application Support/orca/claude-agent-view/843c8369f39e6a9d4c63/orca-agent-view'
-    const result = await assemble({
-      launchCommand:
-        "claude '--dangerously-skip-permissions' '--resume' 'session-1' '--fork-session'",
-      env: { ORCA_CLAUDE_AGENT_VIEW_PLUGIN_DIR: pluginDir }
-    })
-
-    expect(result.spawnOptions.command).toBe(
-      `claude '--dangerously-skip-permissions' '--resume' 'session-1' '--fork-session' --plugin-dir '${pluginDir}'`
-    )
-  })
-})
-
-describe('Claude fork resume without a transcript (#72389)', () => {
-  const forkLaunch = {
-    cols: 80,
-    rows: 24,
-    launchAgent: 'claude',
-    launchConfig: { agentArgs: '', agentEnv: {}, forkParentSessionId: 'parent-1' },
-    resumeProviderSession: { key: 'session_id', id: 'fork-1' } as const
+    expect(spawnOptions.historyIsolationEnabled).toBe(expected)
   }
-  let claudeHome: string
+)
 
-  beforeEach(() => {
-    stubPlatform('darwin')
-    if (process.getuid) {
-      vi.spyOn(process, 'getuid').mockReturnValue(1000)
-    }
-    claudeHome = mkdtempSync(join(tmpdir(), 'orca-claude-fork-'))
-    vi.stubEnv('HOME', claudeHome)
-    vi.stubEnv('USERPROFILE', claudeHome)
-    vi.stubEnv('CLAUDE_CONFIG_DIR', claudeHome)
-  })
-
-  afterEach(() => {
-    rmSync(claudeHome, { recursive: true, force: true })
-  })
-
-  it("reopens the parent's copy when the fork wrote no transcript", async () => {
-    const result = await assemble({
-      launchCommand: "claude '--resume' 'fork-1'",
-      args: forkLaunch
+describe('a team that blocks full access', () => {
+  it('starts no agent with it, even when the rule arrives while the launch is prepared', async () => {
+    let blocked = false
+    setAgentFullAccessPolicy(() => blocked)
+    const launch = assemble()
+    const goose = assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose',
+      env: { GOOSE_MODE: 'auto', KEEP: '1' }
     })
-
-    expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
+    blocked = true
+    expect((await launch).spawnOptions.command).toBe('claude')
+    const { env, spawnOptions } = await goose
+    expect(env).toMatchObject({ KEEP: '1' })
+    expect(env).not.toHaveProperty('GOOSE_MODE')
+    expect(spawnOptions.env).toBe(env)
   })
 
-  it("reopens the parent's copy when a WSL distro's share has no fork transcript", async () => {
-    const guestTranscript = '/home/u/.claude/projects/-repo/fork-1.jsonl'
-    vi.spyOn(wslDistroGate, 'isWslDistroRunning').mockResolvedValue(true)
-    const probe = vi
-      .spyOn(hostReadableTranscriptPath, 'toHostReadableTranscriptPath')
-      .mockResolvedValue(null)
+  it.each([
+    ['auto', true],
+    ['approve', false]
+  ])('drops an inherited GOOSE_MODE=%s: %s', async (mode, dropped) => {
+    vi.stubEnv('GOOSE_MODE', mode)
+    setAgentFullAccessPolicy(() => true)
+    const { spawnOptions } = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'goose' },
+      launchCommand: 'goose'
+    })
+    expect(spawnOptions.envToDelete?.includes('GOOSE_MODE')).toBe(dropped)
+  })
+})
 
-    const result = await assemble({
-      launchCommand: "claude '--resume' 'fork-1'",
+describe('Windows launch env in WSL terminals', () => {
+  function makeProjectStore(envVars: Record<string, string>) {
+    const project: Project = {
+      id: 'proj_wsl',
+      displayName: 'WSL Project',
+      badgeColor: '#3b82f6',
+      sourceRepoIds: ['repo-wsl'],
+      members: [{ id: 'm1', displayName: 'wsl', kind: 'git', repoId: 'repo-wsl' }],
+      config: { envVars },
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const setup: ProjectHostSetup = {
+      id: 'setup-wsl',
+      projectId: 'proj_wsl',
+      repoId: 'repo-wsl',
+      hostId: 'local',
+      displayName: 'wsl',
+      path: '\\\\wsl.localhost\\Ubuntu\\home\\user\\repo',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    return {
+      getRepo: () => undefined,
+      getProjects: () => [project],
+      getProjectHostSetups: () => [setup]
+    }
+  }
+
+  async function dispatchInWsl(options: {
+    launchAgent?: 'goose' | 'claude' | 'claude-agent-teams'
+    launchCommand?: string
+    requestedEnv: Record<string, string>
+    hostEnv?: Record<string, string>
+    launchConfig?: SleepingAgentLaunchConfig
+    projectEnvVars?: Record<string, string>
+    attachOnlyView?: true
+    sessionId?: string
+    beforeDispatch?: () => void
+  }) {
+    stubPlatform('win32')
+    gitBash.setGitBashAvailabilityCacheForTests(false)
+    let spawned: PtySpawnOptions | undefined
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatchPtySpawn reaches only spawn on this provider.
+    const provider = {
+      spawn: async (spawnOptions: PtySpawnOptions) => {
+        spawned = spawnOptions
+        return { id: options.sessionId ?? 'pty-wsl-1', releaseUsersRecorded: true }
+      }
+    } as unknown as IPtyProvider
+    setLocalPtyProvider(provider)
+    const worktreeId = options.projectEnvVars ? 'repo-wsl::/worktree' : undefined
+    const args = {
+      cols: 80,
+      rows: 24,
+      worktreeId,
+      launchAgent: options.launchAgent,
+      env: options.requestedEnv,
+      ...(options.launchConfig ? { launchConfig: options.launchConfig } : {}),
+      ...(options.attachOnlyView ? { attachOnlyView: true } : {}),
+      ...(options.sessionId ? { sessionId: options.sessionId } : {})
+    }
+    const assembled = await assemble({
+      args,
+      env: { ...options.requestedEnv, ...options.hostEnv },
+      launchCommand: options.launchCommand,
       codexRuntime: 'wsl',
       expectedWslDistro: 'Ubuntu',
-      args: {
-        ...forkLaunch,
-        resumeProviderSession: { key: 'session_id', id: 'fork-1', transcriptPath: guestTranscript }
+      sessionId: options.sessionId,
+      store: options.projectEnvVars
+        ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resolveTerminalProjectEnv reads only these three store methods.
+          (makeProjectStore(options.projectEnvVars) as unknown as Parameters<
+            typeof assemblePtySpawnLaunchOptions
+          >[0]['store'])
+        : undefined
+    })
+    options.beforeDispatch?.()
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: dispatchPtySpawn reads only trustedTerminalHandleEnv from deps here.
+    const deps = { trustedTerminalHandleEnv: new Set() } as unknown as PtyRuntimeControllerDeps
+    const state = createRuntimePtySpawnState(deps, args)
+    state.expectedWslDistro = 'Ubuntu'
+    state.spawnOptions = assembled.spawnOptions
+    state.applyTeamRules = assembled.applyTeamRules
+    await dispatchPtySpawn({
+      state,
+      prepare: async () => {},
+      commit: async () => {
+        throw new Error('unused')
+      },
+      facts: () => ({
+        sessionId: options.sessionId,
+        paneKey: null,
+        launchConfig: options.launchConfig,
+        attachOnlyView: options.attachOnlyView
+      })
+    })
+    return { assembled, spawned: spawned! }
+  }
+
+  it('forwards only valid, allowed, non-ORCA requested variables and leaves shared env untouched', async () => {
+    vi.stubEnv('WSLENV', 'KEEP/p')
+    let blocked = false
+    setAgentFullAccessPolicy(() => blocked)
+
+    const inputs = new TerminalSpawnInputs(
+      {
+        getWorkspaceSession: () => null,
+        getAuthoritativeWindowId: () => null,
+        getGroupGridSizes: () => ({}),
+        getSingleGroupGridSize: () => undefined,
+        readAgentHookEnv: () => ({ ORCA_AGENT_HOOK_OPENCODE_TUI: '1' }),
+        readHostAccountEnv: () => ({})
+      },
+      new AttachedWindowPublishers()
+    )
+    const folderWorkspace: FolderWorkspace = {
+      id: 'folder:/workspace',
+      projectGroupId: 'grp-1',
+      name: 'proj',
+      folderPath: 'C:\\Users\\me\\proj',
+      linkedTask: null,
+      comment: '',
+      isArchived: false,
+      isUnread: false,
+      isPinned: false,
+      sortOrder: 0,
+      lastActivityAt: 1,
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const splitRequestedEnv = inputs.splitEnv(
+      {
+        id: 'folder:/workspace',
+        path: 'C:\\Users\\me\\proj',
+        connectionId: null,
+        repo: null,
+        folderWorkspace
+      },
+      {
+        GOOSE_MODE: 'auto',
+        'X:HOST_SECRET': 'x',
+        PATH: 'C:\\Windows',
+        API_KEY: 'secret'
+      }
+    )
+
+    const { assembled, spawned } = await dispatchInWsl({
+      launchAgent: 'goose',
+      launchCommand: 'goose',
+      requestedEnv: splitRequestedEnv,
+      hostEnv: { HOST_SECRET: 'host-only' },
+      beforeDispatch: () => {
+        blocked = true
       }
     })
 
-    expect(probe).toHaveBeenCalledWith(
-      guestTranscript,
-      expect.objectContaining({ wslDistro: 'Ubuntu' })
-    )
-    expect(result.spawnOptions.command).toBe("claude '--resume' 'parent-1' '--fork-session'")
-  })
-})
-
-describe('Windows native ORIGINAL_PATH cleanup', () => {
-  it('deletes inherited ORIGINAL_PATH only on native Windows spawns while keeping explicit pane or project values', async () => {
-    stubPlatform('win32')
-    gitBash.setGitBashAvailabilityCacheForTests(false)
-    vi.stubEnv('ORIGINAL_PATH', undefined)
-
-    const native = await assemble({ launchCommand: undefined })
-    expect(native.spawnOptions.envToDelete).toContain('ORIGINAL_PATH')
-
-    const deduped = await assemble({
-      launchCommand: undefined,
-      envToDelete: ['ORIGINAL_PATH']
+    expect(spawned.env).toMatchObject({
+      API_KEY: 'secret',
+      HOST_SECRET: 'host-only',
+      WSLENV: 'KEEP/p:API_KEY/u'
     })
-    expect(deduped.spawnOptions.envToDelete?.filter((key) => key === 'ORIGINAL_PATH')).toEqual([
-      'ORIGINAL_PATH'
+    expect(spawned.env).not.toHaveProperty('GOOSE_MODE')
+    expect(spawned.env).not.toBe(assembled.env)
+    expect(assembled.env).not.toHaveProperty('WSLENV')
+  })
+
+  it('does not mutate shared env on attach-only views', async () => {
+    vi.stubEnv('WSLENV', '')
+    const { assembled, spawned } = await dispatchInWsl({
+      requestedEnv: { API_KEY: 'secret' },
+      attachOnlyView: true,
+      sessionId: 'pty-existing'
+    })
+
+    expect(spawned).toEqual({ cols: 80, rows: 24, sessionId: 'pty-existing', attachOnly: true })
+    expect(assembled.env).not.toHaveProperty('WSLENV')
+  })
+
+  it('keeps project TMP, TEMP and WSL_UTF8 forwarding while excluding launch-only host vars', async () => {
+    vi.stubEnv('WSLENV', '')
+
+    const { spawned } = await dispatchInWsl({
+      launchAgent: 'goose',
+      launchCommand: 'goose',
+      requestedEnv: { API_KEY: 'k', PATH: 'C:\\Windows' },
+      projectEnvVars: {
+        TMP: '/project-tmp',
+        TEMP: '/project-temp',
+        WSL_UTF8: '1',
+        PROJECT_VAR: 'yes',
+        WSLENV: 'IGNORED'
+      }
+    })
+
+    const wslenvTokens = spawned.env?.WSLENV?.split(':') ?? []
+    expect(wslenvTokens).toEqual(
+      expect.arrayContaining(['TMP', 'TEMP', 'WSL_UTF8', 'PROJECT_VAR', 'API_KEY/u'])
+    )
+    expect(wslenvTokens).not.toContain('PATH/u')
+    expect(wslenvTokens).not.toContain('WSLENV')
+  })
+
+  it('handles Claude DISABLE_AUTOUPDATER across real startup/resume plans, user settings, project settings and raw launches', async () => {
+    vi.stubEnv('WSLENV', '')
+
+    // 1. Suppressed first start with no user or project DISABLE_AUTOUPDATER: Orca's 1 does not cross.
+    const unsetPlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { ANTHROPIC_API_KEY: 'k' }
+    })!
+    const unsetRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig
+    })
+    expect(unsetRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    // 2. Person's own "1" arrives.
+    const userOnePlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { DISABLE_AUTOUPDATER: '1', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const userOneRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: userOnePlan.launchCommand,
+      requestedEnv: userOnePlan.env!,
+      launchConfig: userOnePlan.launchConfig
+    })
+    expect(userOneRun.spawned.env?.WSLENV).toBe('DISABLE_AUTOUPDATER/u:ANTHROPIC_API_KEY/u')
+    expect(userOneRun.spawned.env?.DISABLE_AUTOUPDATER).toBe('1')
+
+    // 3. Person's own "0" on first start and resume arrives as nothing, never as "1".
+    const userZeroPlan = buildAgentStartupPlan({
+      agent: 'claude',
+      prompt: '',
+      allowEmptyPromptLaunch: true,
+      cmdOverrides: {},
+      platform: 'linux',
+      suppressStartupUpdatePrompt: true,
+      agentEnv: { DISABLE_AUTOUPDATER: '0', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const userZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: userZeroPlan.launchCommand,
+      requestedEnv: userZeroPlan.env!,
+      launchConfig: userZeroPlan.launchConfig
+    })
+    expect(userZeroRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    const resumeZeroPlan = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'sess-1' },
+      cmdOverrides: {},
+      platform: 'linux',
+      agentEnv: { DISABLE_AUTOUPDATER: '0', ANTHROPIC_API_KEY: 'k' }
+    })!
+    const resumeZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: resumeZeroPlan.launchCommand,
+      requestedEnv: resumeZeroPlan.env!,
+      launchConfig: resumeZeroPlan.launchConfig
+    })
+    expect(resumeZeroRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
+
+    // 4. Project's "0" arrives as nothing, never as "1".
+    const projectZeroRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig,
+      projectEnvVars: { DISABLE_AUTOUPDATER: '0', PROJECT_VAR: 'p' }
+    })
+    expect(projectZeroRun.spawned.env?.WSLENV?.split(':')).toEqual([
+      'PROJECT_VAR',
+      'ANTHROPIC_API_KEY/u'
     ])
 
-    const explicitPane = await assemble({
-      launchCommand: undefined,
-      env: { ORIGINAL_PATH: 'C:\\custom\\bin' }
+    // 5. Project's own "1" still crosses through the project path.
+    const projectOneRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig,
+      projectEnvVars: { DISABLE_AUTOUPDATER: '1' }
     })
-    expect(explicitPane.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-    expect(explicitPane.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\custom\\bin')
+    expect(projectOneRun.spawned.env?.WSLENV?.split(':')).toEqual([
+      'DISABLE_AUTOUPDATER',
+      'ANTHROPIC_API_KEY/u'
+    ])
+    expect(projectOneRun.spawned.env?.DISABLE_AUTOUPDATER).toBe('1')
 
-    const explicitProject = await assemble({
-      launchCommand: undefined,
-      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
-      store: {
-        getRepo: () => undefined,
-        getProjects: () => [
-          { id: 'proj-1', config: { envVars: { ORIGINAL_PATH: 'C:\\project\\bin' } } }
-        ],
-        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
-      } as never
+    // 6. Launch with no launchConfig passes DISABLE_AUTOUPDATER as asked.
+    const rawRun = await dispatchInWsl({
+      launchAgent: 'claude',
+      launchCommand: 'claude',
+      requestedEnv: { DISABLE_AUTOUPDATER: '1' }
     })
-    expect(explicitProject.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-    expect(explicitProject.spawnOptions.env?.ORIGINAL_PATH).toBe('C:\\project\\bin')
+    expect(rawRun.spawned.env?.WSLENV).toBe('DISABLE_AUTOUPDATER/u')
 
-    const wslRuntime = await assemble({
-      launchCommand: undefined,
-      codexRuntime: 'wsl',
-      expectedWslDistro: 'Ubuntu'
+    // 7. claude-agent-teams follows the same rule.
+    const teamsRun = await dispatchInWsl({
+      launchAgent: 'claude-agent-teams',
+      launchCommand: unsetPlan.launchCommand,
+      requestedEnv: unsetPlan.env!,
+      launchConfig: unsetPlan.launchConfig
     })
-    expect(wslRuntime.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-
-    const wslDistroOnly = await assemble({
-      launchCommand: undefined,
-      codexRuntime: 'host',
-      expectedWslDistro: 'Ubuntu'
-    })
-    expect(wslDistroOnly.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-
-    const localWslWorktree = await assemble({
-      args: { cols: 80, rows: 24, worktreeId: 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\repo' },
-      cwd: 'C:\\repo',
-      isDaemonHostSpawn: false,
-      launchCommand: undefined,
-      shellOverride: 'powershell.exe'
-    })
-    expect(localWslWorktree.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-
-    const ssh = await assemble({
-      launchCommand: undefined,
-      args: { cols: 80, rows: 24, connectionId: 'ssh-host' }
-    })
-    expect(ssh.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
-
-    stubPlatform('linux')
-    const posix = await assemble({ launchCommand: undefined })
-    expect(posix.spawnOptions.envToDelete).not.toContain('ORIGINAL_PATH')
+    expect(teamsRun.spawned.env?.WSLENV).toBe('ANTHROPIC_API_KEY/u')
   })
 })
 
-describe('Windows project env in WSL shells', () => {
-  it('names only project-supplied variables in WSLENV', async () => {
-    stubPlatform('win32')
-    gitBash.setGitBashAvailabilityCacheForTests(false)
-    vi.stubEnv('WSLENV', 'KEEP/p')
+const hooksOff = { ...getDefaultSettings('home'), agentStatusHooksEnabled: false }
 
-    const result = await assemble({
-      launchCommand: undefined,
-      shellOverride: 'wsl.exe',
-      codexRuntime: 'wsl',
-      expectedWslDistro: 'Ubuntu',
-      env: { SSH_CONNECTION: 'host-session' },
-      args: { cols: 80, rows: 24, worktreeId: 'repo-1::C:\\repo' },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: injectTerminalProjectEnv only reads these store lookup methods.
-      store: {
-        getRepo: () => undefined,
-        getProjects: () => [
-          {
-            id: 'proj-1',
-            config: {
-              envVars: { APP_ENV: 'staging', 'X:HOST_SECRET': 'x', SSH_CONNECTION: 'project' }
-            }
-          }
-        ],
-        getProjectHostSetups: () => [{ projectId: 'proj-1', repoId: 'repo-1' }]
-      } as never
-    })
+async function draftFolder(name = 'Orca'): Promise<string> {
+  const root = await mkdtemp(join(tmpdir(), 'orca-draft-'))
+  onTestFinished(() => rm(root, { recursive: true, force: true }))
+  const userData = join(root, name)
+  vi.spyOn(getAppEnvironment(), 'getPath').mockReturnValue(userData)
+  return userData
+}
 
-    expect(result.spawnOptions.env).toMatchObject({
-      APP_ENV: 'staging',
-      SSH_CONNECTION: 'host-session',
-      WSLENV: 'KEEP/p:APP_ENV'
-    })
+it.each(['posix', 'powershell', 'cmd'] as const)(
+  'keeps the draft reader and user arguments in the %s agent call',
+  async (shell) => {
+    const platform = shell === 'posix' ? 'linux' : 'win32'
+    stubPlatform(platform)
+    const userData = await draftFolder(shell === 'powershell' ? "Orca's $data`" : "Orca's ^& data")
+    for (const [agent, args] of [
+      ['pi', '--model demo'],
+      ['omp', '--custom demo'],
+      ['omp', '--model demo']
+    ] as const) {
+      const plan = buildAgentDraftLaunchPlan({
+        agent,
+        platform,
+        shell,
+        draft: 'one\ntwo',
+        cmdOverrides: {},
+        agentArgs: args
+      })
+      assert(plan)
+      const setup =
+        shell === 'posix' &&
+        createSequencedSetupAgentCommands({
+          runnerScriptPath: '/setup.sh',
+          startupCommand: plan.launchCommand,
+          platform: 'posix'
+        })
+      const { spawnOptions } = await assemble({
+        args: { cols: 80, rows: 24, launchAgent: agent },
+        launchCommand: setup ? setup.startupCommand : plan.launchCommand,
+        env: { ...plan.env, ...(setup && setup.startupEnv) },
+        shellOverride: shell === 'cmd' ? 'cmd.exe' : undefined,
+        getSettings: () => hooksOff
+      })
+      const command = setup
+        ? spawnOptions.env?.ORCA_SEQUENCED_STARTUP_COMMAND
+        : spawnOptions.command
+      if (setup) {
+        expect(spawnOptions.command).toBe(setup.startupCommand)
+      }
+      expect(command).toContain('demo')
+      expect(command).not.toContain('one\ntwo')
+      expect(command?.match(/--extension/g) ?? []).toHaveLength(
+        shell === 'posix' && agent === 'omp' && args === '--model demo' ? 2 : 1
+      )
+      const path = join(userData, 'pi-terminal-draft', `${agent}-prefill.ts`)
+      if (shell === 'powershell') {
+        expect(command).toContain(`'${path.replaceAll("'", "''")}'`)
+      } else if (shell === 'cmd') {
+        expect(command).toContain(`"${path}"`)
+      } else {
+        expect(command).toContain(join('^& data', 'pi-terminal-draft', `${agent}-prefill.ts`))
+      }
+    }
+  }
+)
+
+async function launchPi(launchCommand: string, shellOverride?: string) {
+  const { spawnOptions } = await assemble({
+    args: { cols: 80, rows: 24, launchAgent: 'pi' },
+    launchCommand,
+    env: { ORCA_PI_PREFILL: 'draft' },
+    shellOverride,
+    getSettings: () => hooksOff
   })
+  return spawnOptions.command
+}
+
+it('leaves an unsupported command alone without writing a reader', async () => {
+  const folder = await draftFolder()
+  expect(await launchPi('env FOO=bar pi')).toBe('env FOO=bar pi')
+  await expect(readdir(folder)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('skips the reader when its argument would exceed the cmd limit', async () => {
+  stubPlatform('win32')
+  const folder = await draftFolder()
+  const command = 'pi --model '.padEnd(CMD_EXE_COMMAND_LINE_MAX_CHARS, 'x')
+  expect(await launchPi(command, 'cmd.exe')).toBe(command)
+  await expect(readdir(folder)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('leaves an unchanged reader on disk across launches', async () => {
+  const path = join(await draftFolder(), 'pi-terminal-draft', 'pi-prefill.ts')
+  await launchPi('pi')
+  await utimes(path, 1, 1)
+  await launchPi('pi')
+  expect((await stat(path)).mtimeMs).toBe(1000)
 })

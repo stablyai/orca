@@ -1,4 +1,4 @@
-import type { RefObject } from 'react'
+import type { Dispatch, RefObject, SetStateAction } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -6,7 +6,7 @@ import {
   hasWorkspaceFileDragType,
   readWorkspaceFileDragPaths
 } from '@/lib/files/drop/workspace-file-drag'
-import type { FileExplorerOperationOwner } from '../tree/file-explorer-types'
+import type { FileExplorerOperationOwner } from '@/lib/files/explorer/file-explorer-types'
 import { useFileExplorerDragEdgeScroll } from './useFileExplorerDragEdgeScroll'
 import { useFileExplorerMoveDrop } from './useFileExplorerMoveDrop'
 import { useFileExplorerDragExpand } from './useFileExplorerDragExpand'
@@ -32,19 +32,18 @@ type UseFileExplorerDragDropResult = {
   isRootDragOver: boolean
   isNativeDragOver: boolean
   nativeDropTargetDir: string | null
-  setNativeDropTargetDir: (dir: string | null) => void
+  setNativeDropTargetDir: Dispatch<SetStateAction<string | null>>
   handleNativeDragExpandDir: (dirPath: string) => void
   // Stops the drag edge auto-scroll loop (call on drag end / unmount)
   stopDragEdgeScroll: () => void
   rootDragHandlers: {
     onDragOverCapture: (e: React.DragEvent) => void
+    onDragLeaveCapture: (e: React.DragEvent) => void
     onDragOver: (e: React.DragEvent) => void
     onDragEnter: (e: React.DragEvent) => void
     onDragLeave: (e: React.DragEvent) => void
     onDrop: (e: React.DragEvent) => void
   }
-  /** Clears all native drag visual state (call after import completes) */
-  clearNativeDragState: () => void
 }
 
 /** Routes background drops to the displayed directory while preserving the worktree context for move operations. */
@@ -86,18 +85,23 @@ export function useFileExplorerDragDrop({
 
   useEffect(() => {
     const handleGlobalDragFinish = (): void => {
-      // Capture document-level finishes: OS-drop owners stop bubbling, and rejected/cancelled/outside drops must stop edge scrolling.
+      // OS drops stop bubbling. Clear here, before a slow import can outlive the next drag.
       stopAndClearDragState()
     }
 
     document.addEventListener('drop', handleGlobalDragFinish, true)
     document.addEventListener('dragend', handleGlobalDragFinish, true)
+    // Chromium drops dragend after some external DownloadURL drops; no HTML5 drag spans a pointerdown or refocus.
+    document.addEventListener('pointerdown', handleGlobalDragFinish, true)
+    window.addEventListener('focus', handleGlobalDragFinish)
     window.addEventListener('blur', handleGlobalDragFinish)
 
     return () => {
       stopDragEdgeScroll()
       document.removeEventListener('drop', handleGlobalDragFinish, true)
       document.removeEventListener('dragend', handleGlobalDragFinish, true)
+      document.removeEventListener('pointerdown', handleGlobalDragFinish, true)
+      window.removeEventListener('focus', handleGlobalDragFinish)
       window.removeEventListener('blur', handleGlobalDragFinish)
     }
   }, [stopAndClearDragState, stopDragEdgeScroll])
@@ -110,11 +114,6 @@ export function useFileExplorerDragDrop({
     setDropTargetDir
   })
 
-  const clearNativeDragState = useCallback(() => {
-    // OS-drop ownership bypasses React onDrop; stop its self-rescheduling scroll loop here.
-    stopAndClearDragState()
-  }, [stopAndClearDragState])
-
   const rootDragHandlers = {
     // Capture before the OS-drop owner stops dragover propagation.
     onDragOverCapture: useCallback(
@@ -124,6 +123,15 @@ export function useFileExplorerDragDrop({
         }
       },
       [startDragEdgeScroll]
+    ),
+    // Rows stop dragleave bubbling. Stop scrolling only when the drag leaves the explorer.
+    onDragLeaveCapture: useCallback(
+      (e: React.DragEvent) => {
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget))) {
+          stopDragEdgeScroll()
+        }
+      },
+      [stopDragEdgeScroll]
     ),
     // OS file drags never reach here; the explorer's OS-drop owner sets their drop effect.
     onDragOver: useCallback((e: React.DragEvent) => {
@@ -171,11 +179,7 @@ export function useFileExplorerDragDrop({
     onDrop: useCallback(
       (e: React.DragEvent) => {
         e.preventDefault()
-        stopDragEdgeScroll()
-        rootDragCounterRef.current = 0
-        setIsRootDragOver(false)
-        setDropTargetDir(null)
-        clearNativeDragState()
+        stopAndClearDragState()
         if (displayRootPath) {
           const dragPaths = readWorkspaceFileDragPaths(e.dataTransfer)
           if (dragPaths.status === 'rejected') {
@@ -187,7 +191,7 @@ export function useFileExplorerDragDrop({
           }
         }
       },
-      [displayRootPath, handleMoveDrop, stopDragEdgeScroll, clearNativeDragState]
+      [displayRootPath, handleMoveDrop, stopAndClearDragState]
     )
   }
 
@@ -209,7 +213,6 @@ export function useFileExplorerDragDrop({
     setNativeDropTargetDir,
     handleNativeDragExpandDir,
     stopDragEdgeScroll,
-    rootDragHandlers,
-    clearNativeDragState
+    rootDragHandlers
   }
 }

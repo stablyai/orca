@@ -6,7 +6,7 @@ const TOKEN_RESOLVE_TIMEOUT_MS = 5_000
 // Cache misses too: spawning gh/WSL repeatedly is expensive when no token can be found.
 const TOKEN_TTL_MS = 5 * 60_000
 
-export type ReleaseApiToken = { token: string; rateLimitScope: string }
+type ReleaseApiToken = { token: string; rateLimitScope: string }
 type TokenCacheEntry = { token: ReleaseApiToken | null; expiresAt: number }
 
 let cached: TokenCacheEntry | null = null
@@ -59,11 +59,4 @@ export async function resolveReleaseApiToken(
 export function rejectReleaseApiToken(now: number = Date.now()): void {
   generation += 1
   cached = { token: null, expiresAt: now + TOKEN_TTL_MS }
-}
-
-/** @internal — test-only */
-export function _resetReleaseApiTokenCache(): void {
-  generation += 1
-  cached = null
-  inFlight = null
 }

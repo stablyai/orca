@@ -6,12 +6,13 @@ import type {
 import type {
   AgentJournalApprovalMatchedAskRule,
   AgentJournalApprovalSubject
-} from '../../../../shared/agent-session/journal/agent-session-journal-approval-subject'
+} from '#shared/agent-session/journal/agent-session-journal-approval-subject'
 import type {
   AgentJournalApprovalItem,
   AgentJournalQuestionItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionPromptResponse } from '../../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionPromptResponse } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** A tool permission or question answers `canUseTool`; an MCP server's form answers `onElicitation`. */
 export type ClaudePromptReply = PermissionResult | ElicitationResult
@@ -21,7 +22,7 @@ export function isClaudeElicitationReply(reply: ClaudePromptReply): reply is Eli
 }
 
 /** Settles the SDK's `canUseTool` or `onElicitation` promise; `null` writes no provider response. */
-export type ClaudePromptSettle = (response: ClaudePromptReply | null) => void
+type ClaudePromptSettle = (response: ClaudePromptReply | null) => void
 
 /** Prefix separating MCP elicitation prompt keys from `canUseTool` request IDs. */
 export const CLAUDE_MCP_ELICITATION_PROMPT_PREFIX = 'mcp-elicitation:'
@@ -63,14 +64,14 @@ export type ClaudePendingPrompt = ClaudePromptPresentation & {
   elicitation?: ClaudeElicitationForm
 }
 
-export type ClaudeElicitationRegistration = {
+type ClaudeElicitationRegistration = {
   requestId: string
   serverName: string
   form: ClaudeElicitationForm
   settle: ClaudePromptSettle
 }
 
-export type ClaudePromptRegistration = ClaudePromptPresentation & {
+type ClaudePromptRegistration = ClaudePromptPresentation & {
   requestId: string
   toolName: string
   toolUseId: string
@@ -85,16 +86,12 @@ export type ClaudePromptClaim = {
   readonly found: { prompt: ClaudePendingPrompt }
 }
 
-export function isClaudePromptRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 export function readClaudePromptString(value: unknown): string | null {
   return typeof value === 'string' && value.trim().length > 0 ? value : null
 }
 
 export function claudePromptQuestions(input: Record<string, unknown>): Record<string, unknown>[] {
-  return Array.isArray(input.questions) ? input.questions.filter(isClaudePromptRecord) : []
+  return Array.isArray(input.questions) ? input.questions.filter(isPlainRecord) : []
 }
 
 function questionId(question: Record<string, unknown>, index: number): string {
@@ -114,7 +111,7 @@ export class ClaudePromptRegistry {
   register(registration: ClaudePromptRegistration): ClaudePendingPrompt | null {
     const toolUseId = readClaudePromptString(registration.toolUseId)
     const toolName = readClaudePromptString(registration.toolName)
-    const input = isClaudePromptRecord(registration.input) ? registration.input : null
+    const input = isPlainRecord(registration.input) ? registration.input : null
     const agentId = readClaudePromptString(registration.agentId)
     if (!toolUseId || !toolName || !input) {
       return null

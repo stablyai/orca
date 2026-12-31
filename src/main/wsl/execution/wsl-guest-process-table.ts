@@ -26,7 +26,7 @@ export function readWslGuestProcessTable(distro: string): Promise<WslGuestProces
 }
 
 async function readRunningGuestProcessTable(distro: string): Promise<WslGuestProcessRow[] | null> {
-  // An automatic move must not boot the distro to list it (E9); a stopped one runs nothing.
+  // An automatic move must not boot the distro to list it; a stopped one runs nothing.
   const blocked = await blockedWslDistroForPath('', distro)
   if (blocked) {
     return blocked.state === 'stopped' ? [] : null

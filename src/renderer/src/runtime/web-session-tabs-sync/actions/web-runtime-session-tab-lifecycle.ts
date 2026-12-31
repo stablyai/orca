@@ -1,10 +1,10 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import {
@@ -28,7 +28,8 @@ import {
   recordWebSessionFocusIntent
 } from '../navigation/web-session-focus-intent'
 import { WEB_SESSION_TAB_RPC_TIMEOUT_MS } from './web-session-tab-rpc-timeout'
-import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionTabId } from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -37,10 +38,14 @@ import {
 } from '../identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../inventory/web-runtime-session-snapshot'
 import { isServerFrameDrawnWorkspace } from '../frame-drawn/frame-drawn-server-workspace-set'
-import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
+import {
+  redrawAfterKeptClose,
+  showFrameDrawnTabAgain,
+  whileFrameDrawnCloseIsUnanswered
+} from '../closing/frame-drawn-user-close'
 import { userTabCloseParams } from '../closing/web-session-user-tab-close-params'
 
-export async function activateWebRuntimeSessionTab(args: {
+type TabActivation = {
   worktreeId: string
   tabId: string
   environmentId?: string | null
@@ -49,13 +54,21 @@ export async function activateWebRuntimeSessionTab(args: {
   /** The local tab visible at the gesture; later navigation away cancels the deferred focus. */
   expectedCurrentLocalTabId?: string | null
   expectedPairingRevision?: number
-}): Promise<boolean> {
+}
+
+export async function activateWebRuntimeSessionTab(args: TabActivation): Promise<boolean> {
+  return (await activateWebRuntimeSessionTabWithOutcome(args)) === 'applied'
+}
+
+export async function activateWebRuntimeSessionTabWithOutcome(
+  args: TabActivation
+): Promise<TabOutcome> {
   // COMPAT(legacy-relay-bridge, revisit 2027-01-15): an older relay runs a pane in this tab, and
   // activating that pane on the managed server would start a second shell there that no tab shows.
   // A click names no leaf, so the pane on screen does; the server would otherwise pick the first.
   // Loaded lazily: the module subscribes to main's pane list on import, and terminal panes load it.
   const { hasLegacyRelayBridgedPane, isLegacyRelayBridgedTab } =
-    await import('../../../components/terminal-pane/pty-transport/legacy-relay/legacy-relay-bridge-panes')
+    await import('@/store/terminals/pty/legacy-relay-bridge-panes')
   const leafId =
     args.leafId ??
     (hasLegacyRelayBridgedPane(args.tabId)
@@ -67,16 +80,14 @@ export async function activateWebRuntimeSessionTab(args: {
     if (environmentId) {
       clearWebSessionFocusIntent(captureWebSessionIntentOwner(environmentId), args.worktreeId)
     }
-    return true
+    return 'applied'
   }
-  return (
-    (await callWebRuntimeSessionTabMethod('session.tabs.activate', { ...args, leafId })) ===
-    'applied'
-  )
+  return callWebRuntimeSessionTabMethod('session.tabs.activate', { ...args, leafId })
 }
 
 /** Only unknown-tab proves definitive absence and permits teardown; timeouts/disconnects merely mean retry later and may leave a live host tab. */
-export type WebRuntimeSessionTabCloseOutcome = 'applied' | 'unknown-tab' | 'failed'
+type TabOutcome = 'applied' | 'unknown-tab' | 'failed'
+export type WebRuntimeSessionTabCloseOutcome = TabOutcome
 
 export async function closeWebRuntimeSessionTab(args: {
   worktreeId: string
@@ -89,10 +100,14 @@ export async function closeWebRuntimeSessionTab(args: {
   expectedPairingRevision?: number
   /** The user confirmed closing a pinned tab; sent only to hosts that honour it. */
   force?: boolean
+  /** The user confirmed only the pin; the host still refuses to drop unsaved text. */
+  pinConfirmed?: boolean
   /** A held close re-sent, not a fresh click; marked so only to hosts that accept the mark. */
   replay?: true
 }): Promise<WebRuntimeSessionTabCloseOutcome> {
-  return callWebRuntimeSessionTabMethod('session.tabs.close', args)
+  return whileFrameDrawnCloseIsUnanswered(resolveTabEnvironmentId(args.environmentId), args, () =>
+    callWebRuntimeSessionTabMethod('session.tabs.close', args)
+  )
 }
 
 /** Sends again the user closes a host snapshot proved reachable; see `takeDueWebSessionCloseReplays`. */
@@ -115,7 +130,8 @@ export async function replayWebSessionTabCloses(
       ...(replay.owner.pairingRevision !== undefined
         ? { expectedPairingRevision: replay.owner.pairingRevision }
         : {}),
-      ...(replay.force ? { force: true } : {})
+      ...(replay.force ? { force: true } : {}),
+      ...(replay.pinConfirmed ? { pinConfirmed: true } : {})
     })
     const settled = settleWebSessionCloseReplay(
       appPairedTerminalTabCloseIntentStore,
@@ -127,12 +143,15 @@ export async function replayWebSessionTabCloses(
       continue
     }
     if (settled === 'done') {
+      // The host may have answered that it keeps the tab.
+      redrawAfterKeptClose(environmentId, replay.worktreeId)
       continue
     }
     // The host kept failing the close and its tab is shown again rather than hidden forever.
     // The unchanged snapshot that made this replay due would otherwise be refused as stale.
     await refreshWebRuntimeSessionTabsSnapshot(environmentId, replay.worktreeId, {
-      acceptCurrentSnapshot: true
+      acceptCurrentSnapshot: true,
+      background: true
     })
   }
 }
@@ -158,9 +177,10 @@ async function callWebRuntimeSessionTabMethod(
     expectedCurrentLocalTabId?: string | null
     expectedPairingRevision?: number
     force?: boolean
+    pinConfirmed?: boolean
     replay?: true
   }
-): Promise<WebRuntimeSessionTabCloseOutcome> {
+): Promise<TabOutcome> {
   const environmentId = resolveTabEnvironmentId(args.environmentId)
   if (!environmentId || !isWebRuntimeSessionActive(environmentId)) {
     if (environmentId && method === 'session.tabs.close' && args.reason === 'user') {
@@ -168,7 +188,7 @@ async function callWebRuntimeSessionTabMethod(
         captureWebSessionIntentOwner(environmentId),
         args.worktreeId,
         [toHostSessionTabId(args.tabId)],
-        args.force
+        args
       )
     }
     return 'failed'
@@ -177,7 +197,12 @@ async function callWebRuntimeSessionTabMethod(
     args.expectedPairingRevision !== undefined
       ? { environmentId, pairingRevision: args.expectedPairingRevision }
       : captureWebSessionIntentOwner(environmentId)
-  const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
+  const background = args.replay === true
+  const callEnvironment = captureRuntimeEnvironmentCall(
+    environmentId,
+    intentOwner.pairingRevision,
+    { background }
+  )
   const closeIntentTabIds = new Set<string>()
   let activationHostTabId: string | null = null
 
@@ -264,7 +289,7 @@ async function callWebRuntimeSessionTabMethod(
     )
     if (isClose) {
       if (frameDrawn && result?.refused === true) {
-        redrawServerLayoutWorkspace(environmentId, args.worktreeId)
+        showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
       }
       if (result?.refused === true && result.snapshotRepublished === true) {
         // Restore authoritative live PTYs only on republication; keep dead-leaf refusals hidden.
@@ -274,7 +299,8 @@ async function callWebRuntimeSessionTabMethod(
         acceptReplayedWebSessionTabsSnapshot(environmentId, args.worktreeId)
       }
       await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
-        expectedEnvironmentPairingRevision: intentOwner.pairingRevision
+        expectedEnvironmentPairingRevision: intentOwner.pairingRevision,
+        background
       })
     }
     return 'applied'
@@ -290,7 +316,7 @@ async function callWebRuntimeSessionTabMethod(
       isClose && args.reason === 'user' && !hostHasNoSuchTab && isUndeliveredCloseFailure(error)
     if (isClose && frameDrawn && !undeliveredUserClose) {
       // The window dropped the tab; a refused close (a pinned tab, say) draws what the server kept.
-      redrawServerLayoutWorkspace(environmentId, args.worktreeId)
+      showFrameDrawnTabAgain(environmentId, args.worktreeId, args.tabId)
     }
     if (undeliveredUserClose) {
       // Why: clearing here let the host's next snapshot bring back a tab the user closed (STA-6224).
@@ -299,7 +325,7 @@ async function callWebRuntimeSessionTabMethod(
         intentOwner,
         args.worktreeId,
         frameDrawn ? [closeHostTabId] : [...closeIntentTabIds].toReversed(),
-        args.force
+        args
       )
     } else {
       for (const hostTabId of closeIntentTabIds) {
@@ -319,7 +345,7 @@ async function callWebRuntimeSessionTabMethod(
     }
     console.warn(
       `[web-runtime-session] failed to ${isClose ? 'close' : 'activate'} tab:`,
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return hostHasNoSuchTab ? 'unknown-tab' : 'failed'
   }
