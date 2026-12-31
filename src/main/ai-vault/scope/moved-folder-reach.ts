@@ -2,6 +2,7 @@
 import { stat } from 'node:fs/promises'
 import { win32 } from 'node:path'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { distroKeptStopped } from '../../git/worktrees/catalog/worktree-stopped-distro'
 
 type DriveChecks = {
   /** The last check in line: a call that hangs keeps one of Node's few file workers, so one runs at a time. */
@@ -48,5 +49,6 @@ async function answerInTime(
   return answer ?? false
 }
 
-const isDirectory = (path: string): Promise<boolean> =>
-  stat(path).then((entry) => entry.isDirectory())
+// The letter may lead into a distro by now, which a look would start.
+const isDirectory = async (path: string): Promise<boolean> =>
+  (await distroKeptStopped(path)) === null && (await stat(path)).isDirectory()
