@@ -406,6 +406,14 @@ describe('a chat open while the agent runs a turn', () => {
       'mode'
     )
 
+    // An uncategorized `mode` select follows a mode the agent switched to itself.
+    const switched = new AcpStructuredOptions(spec.dialect)
+    switched.adoptSession({
+      configOptions: [{ ...configOptions[1]!, id: 'mode' }]
+    })
+    switched.adoptCurrentMode('always_allow', child.permissionModes)
+    expect(switched.reportedPermissionMode(child.permissionModes)).toBe('full-access')
+
     // One shared value must not make an unrelated select report the chat's permission.
     const unrelated = new AcpStructuredOptions(spec.dialect)
     unrelated.adoptSession({

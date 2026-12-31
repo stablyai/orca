@@ -276,7 +276,7 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
    *  its chats start without them and are told so, and its Tools rows show them off. */
   botToolsOff?: string
   /** `true` resolves stdio MCP commands to absolute paths and omits unfound ones; `'prefer'`
-   *  resolves found commands to absolute paths and keeps unfound bare commands for wrapped agents. */
+   *  resolves them too, wrapped agents included, and keeps only unfound commands as written. */
   absoluteMcpCommands?: true | 'prefer'
   /** How a session's standing instructions reach the agent's system prompt; absent, a session
    *  with any cannot start. */

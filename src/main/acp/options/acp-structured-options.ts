@@ -198,11 +198,19 @@ export class AcpStructuredOptions {
     return true
   }
 
-  adoptCurrentMode(modeId: string): void {
+  adoptCurrentMode(
+    modeId: string,
+    permissionValues?: Readonly<Partial<Record<string, string>>>
+  ): void {
     if (this.modes) {
       this.modes = { ...this.modes, currentModeId: modeId }
     }
-    this.configOptions = acpWithCurrentMode(this.configOptions, modeId) ?? this.configOptions
+    // A declared permission config is separate from modes, though ids such as `default` can overlap.
+    const permission = this.dialect.permissionConfig
+      ? null
+      : this.permissionSelect(permissionValues)
+    this.configOptions =
+      acpWithCurrentMode(this.configOptions, modeId, permission) ?? this.configOptions
   }
 
   notePick(key: string): void {

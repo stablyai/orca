@@ -62,7 +62,7 @@ export function buildCustomAcpLaunchSpec(config: CustomAcpAgentConfig): AcpLaunc
       listsOnDemand: true
     },
     keepsEverySession: true,
-    // Resolve found stdio MCP commands for strict servers while keeping bare names for wrapped agents.
+    // Strict servers need absolute MCP commands; only ones this host cannot find stay bare.
     absoluteMcpCommands: 'prefer',
     instructions: deliverCustomAcpInstructions,
     instructionsInWorkspace: true,
