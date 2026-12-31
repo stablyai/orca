@@ -7,6 +7,7 @@ import {
 } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { watchChatOpenIntent, type ChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { insertUnifiedTabAfterAnchor } from '@/lib/workspace/tabs/unified-tab-anchor-insertion'
 
 import { worktreeIdsShareCheckout } from '#shared/worktree/id'
@@ -99,8 +100,11 @@ export function resumeAiVaultSessionHere(args: {
   }
   let replace: (intent: ChatOpenIntent) => Promise<void>
   if (structured) {
-    if (structured.workspaceId !== here.workspaceId) {
-      // Another workspace's chat can't take this one's place; it opens where it lives.
+    if (
+      structured.workspaceId !== here.workspaceId ||
+      chatLivesOnOtherHost(here, session.executionHostId)
+    ) {
+      // Another workspace's or host's chat can't take this one's place; it opens where it lives.
       return activateAiVaultStructuredSession(session).then((opened) => {
         if (opened) {
           here.dismiss()
@@ -216,6 +220,7 @@ function resumeInPlaceOf(
           const elsewhere =
             isBotGroupMemberSession(owner.sessionId) ||
             owner.workspaceId !== here.workspaceId ||
+            chatLivesOnOtherHost(here, session.executionHostId) ||
             findChatTabWhere(owner.workspaceId, (tab) => tab.entityId === owner.sessionId)
           ownerShown = elsewhere
             ? activateAiVaultStructuredSession({
@@ -278,6 +283,17 @@ function findChatTabWhere(workspaceId: string, matches: (tab: Tab) => boolean): 
 
 function findChatTab(here: AiVaultResumeHere): Tab | undefined {
   return findChatTabWhere(here.workspaceId, (tab) => tab.id === here.tabId)
+}
+
+/** Workspace ids repeat across hosts, so a matching id alone does not make two chats neighbors. */
+function chatLivesOnOtherHost(
+  here: AiVaultResumeHere,
+  host: AiVaultSession['executionHostId']
+): boolean {
+  const tab = findChatTab(here)
+  return (
+    tab !== undefined && structuredAgentSessionOwnerForTab(useAppStore.getState(), tab) !== host
+  )
 }
 
 function closeReplacedChat(here: AiVaultReplacement): void {
