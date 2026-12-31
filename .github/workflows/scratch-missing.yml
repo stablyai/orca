@@ -62,9 +62,9 @@ jobs:
             for i in 1 2 3 4 5 6 7 8 9 10; do L=~/lab-$i; O=~/out/round-$i; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               PART=B0 LABHOME=$L OUT=$O timeout 1800 node drive.mjs || echo "round $i ended with $?"; pkill -f orca-ide || true; sleep 3; cp -r $L/.config/orca/logs $O/applogs 2>/dev/null || true; rm -rf $L; done
             test "$(cat ~/out/round-*/results.json | jq -s '[.[].results[]|select(.step=="bun line round 1" and .ok)]|length')" = 10
-          elif [ "$PART" = H ] || [ "$PART" = M ]; then
-            # Every case on a host of its own. M: main's own build, only the two cases with one file gone.
-            cases="1 2 3 4 5 6"; if [ "$PART" = M ]; then cases="1 2"; fi
+          elif [ "$PART" = H ] || [ "$PART" = G ] || [ "$PART" = M ]; then
+            # Every case on a host of its own. G: the cases added with the whole file list. M: main's own build, the two cases that can't write.
+            cases="1 2 3 4 5 6"; if [ "$PART" = G ]; then cases="7 8 9 10 11"; elif [ "$PART" = M ]; then cases="10 11"; fi
             for c in $cases; do L=~/lab-$c; O=~/out/case-$c; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               CASE=$c LABHOME=$L OUT=$O timeout 2400 node drive.mjs || echo "case $c ended with $?"; pkill -f orca-ide || true; sleep 3
               docker exec h1 bash -c 'cd /home/tester/.orca-remote && tar -czf - $(find . -maxdepth 3 \( -name "*.log*" -o -name "*.json" \) -size -5M)' > $O/host.tgz || true; rm -rf $L; done

@@ -26,3 +26,10 @@ RUN 53039800561, x64 and arm64, cases 1 to 5.
   The cases after it met the broken host and say nothing.
 AGAIN, every case on a host and an app of its own, limits as before. Main's own build (a0b43e21a99f, x64) runs the two cases with one file gone. What it means:
   main stays without a server when orcad-server.js is gone: #93699 is incomplete there and not worse. Main recovers by itself or by one connect by hand: it blocks.
+
+VERDICT of run 53047322033 (860dd3d3b70a, own host each): cases 1 orcad.js, 2 to 6 held on x64 and arm64; orcad-server.js gone FAILED on both; main x64 stays without a server in both one-file cases. #93699 was incomplete there, not worse.
+CHANGE: 2122211cf572. After a failed start the host is asked whether the server's folder has every file of the install's own list and can read it. If not, the repair of #93699 runs. Written before its build and before any run:
+ All six cases again (x64, arm64) and case 6, the start time, with the limits above. New, each on its own host:
+ 7. orcad-boot.js gone. 8. orcad-server.js there but not readable. 9. daemon-entry.js gone. As case 1: Node answers by itself within 5 minutes after exactly one reinstall.
+ 10. orcad-server.js gone and no write permission. 11. orcad-server.js gone and a full disk. As cases 3 and 4, but watched for 8 minutes: at most one reinstall; back within 5 minutes after one disconnect and connect.
+     A repeated INSTALL fails the case. The starts tried in the first 6 and in all 8 minutes, and what the card says, are listed for #93699 and for main; whether the card names the reason is decided by reading it and is not #93699's own promise.

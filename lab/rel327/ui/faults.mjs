@@ -597,17 +597,19 @@ async function nodeCases() {
   // CASE picks one: every case gets a host and an app of its own.
   let k = 0
   const one = (name, f) => (++k === +(process.env.CASE ?? k) ? step(name, f) : undefined)
-  for (const f of ['orcad.js', 'orcad-server.js'])
-    await one(`one file gone: ${f}`, async (n) => {
+  const oneFile = (f, how = 'gone') =>
+    one(`one file ${how}: ${f}`, async (n) => {
       const { daemonPid } = r.facts()
       await fresh(n)
       const s = `${HOSTS}/orcad-${r.active()}`
       must(r.root(`test -f '${s}/${f}' && echo yes`, { ok: false }) === 'yes', 'VOID: the file was not there')
-      r.root(`rm -f '${s}/${f}'`)
+      r.root(how === 'gone' ? `rm -f '${s}/${f}'` : `chmod 000 '${s}/${f}'`)
       killIt(n)
-      must(r.root(`test -e '${s}/${f}' || echo gone`, { ok: false }) === 'gone', 'VOID: the file is still there')
-      await repairedOnce(n, `one-file-${f.replace('.js', '')}`, daemonPid)
+      must(hx('h1', `test -r '${s}/${f}' || echo gone`, { ok: false }) === 'gone', 'VOID: the file can still be read')
+      await repairedOnce(n, `one-file-${how.slice(0, 4)}-${f.replace('.js', '')}`, daemonPid)
     })
+  await oneFile('orcad.js')
+  await oneFile('orcad-server.js')
   await one('a file gone under a running server', async (n) => {
     await fresh(n)
     const { serverPid, daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
@@ -633,24 +635,30 @@ async function nodeCases() {
     must(r.root(`ls -d /proc/${holder}/cwd >/dev/null && echo yes`, { ok: false }) === 'yes', 'the process of the user is gone')
     r.root(`kill ${holder}`)
   })
-  const blocked = (name, take, free, proof) =>
+  const starts = () => appLog().split('Could not start the managed Orca server').length - 1
+  const blocked = (name, take, free, proof, file) =>
     one(name, async (n) => {
       const { daemonPid } = r.facts()
       await fresh(n)
       const s = `${HOSTS}/orcad-${r.active()}`
       n.pid = r.facts().serverPid
-      const was = installs(), rx = received()
-      r.root(`rm -rf '${s}'; ${take}; kill -9 ${n.pid}`)
+      const was = installs(), rx = received(), tried = starts()
+      if (file) await watchCard()
+      r.root(`rm -rf '${s}${file ? `/${file}` : ''}'; ${take}; kill -9 ${n.pid}`)
       n.proof = hx('h1', proof, { ok: false })
       must(n.proof === 'refused', `VOID: still writable: ${n.proof}`)
       n.seen = []
-      for (const t = Date.now(); Date.now() - t < 180000; await sleep(2000)) {
+      for (const t = Date.now(); Date.now() - t < (file ? 480000 : 180000); await sleep(2000)) {
         const now = r.facts().server
+        if (file && Date.now() - t < 360000) n.startsIn6Min = starts() - tried
         if (now !== n.seen.at(-1)?.[1]) n.seen.push([Date.now() - t, now])
       }
       dead(n)
       n.reinstalls = installs() - was
       n.mb = Math.round((received() - rx) / 1e4) / 100
+      n.starts = starts() - tried
+      if (file) n.card = await cardSeen()
+      n.warnings = appLog().split('\n').filter((l) => /\[orcad\]|\[ssh\]/.test(l)).slice(-40)
       n.left = r.root(`ls -A '${s}' 2>/dev/null | head; ls -A '${HOSTS}' | head -40`, { ok: false }).split('\n')
       n.proofAtEnd = hx('h1', proof, { ok: false })
       n.log = appLog().split('\n').filter((l) => /\[orcad\]/.test(l)).slice(-6)
@@ -671,18 +679,18 @@ async function nodeCases() {
       must(n.end.daemonPid === daemonPid, 'another daemon')
       must(n.ticks > 0, 'the counter stopped')
     })
-  await blocked(
-    'no write permission',
+  const NOWRITE = [
     `stat -c %a '${HOSTS}' > /tmp/mode; chown root:root '${HOSTS}'; chmod 755 '${HOSTS}'`,
     `chown tester:tester '${HOSTS}'; chmod $(cat /tmp/mode) '${HOSTS}'`,
     `touch '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
-  )
-  await blocked(
-    'full disk',
+  ]
+  const FULL = [
     `df -B1 '${HOSTS}' > /tmp/df; cat /dev/zero > '${HOSTS}/ballast' 2>/dev/null; sync`,
     `rm -f '${HOSTS}/ballast' '${HOSTS}/probe'`,
     `echo x > '${HOSTS}/probe' 2>/dev/null && echo written || echo refused`
-  )
+  ]
+  await blocked('no write permission', ...NOWRITE)
+  await blocked('full disk', ...FULL)
   await one('a healthy host stays as it is', async (n) => {
     const { daemonPid } = r.facts(), s = `${HOSTS}/orcad-${r.active()}`, was = installs()
     await fresh(n)
@@ -702,6 +710,11 @@ async function nodeCases() {
     must(n.reinstalls === 0, `${n.reinstalls} reinstalls`)
     must(n.look.slot.files > 30 && n.look.folder && ['slot', 'runtimes'].every((k) => !n.look[k].missing.length && !n.look[k].changed.length), `files: ${JSON.stringify(n.look)}`)
   })
+  await oneFile('orcad-boot.js')
+  await oneFile('orcad-server.js', 'unreadable')
+  await oneFile('daemon-entry.js')
+  await blocked('one file gone, no write permission', ...NOWRITE, 'orcad-server.js')
+  await blocked('one file gone, full disk', ...FULL, 'orcad-server.js')
 }
 async function startTimes(times = 20) {
   await step('start times', async (n) => {
@@ -805,7 +818,7 @@ const unreadable = () =>
   if (!bunMode && (part === '6' || part === '7')) await lineRounds(part === '6')
   if (!bunMode && (part === '8' || part === '9')) await lineRounds(part === '8', 0)
   if (!bunMode && /^N\d$/.test(part)) await lineRounds(true, part === 'N0' ? 1 : 11, false)
-  if (!bunMode && /^[HM]$/.test(part)) await nodeCases()
+  if (!bunMode && /^[GHM]$/.test(part)) await nodeCases()
   if (!bunMode && part === 'T') await startTimes()
   if (!bunMode) return
   if (/^B\d$/.test(part)) return void (await bunLineRounds(part === 'B0' ? 1 : 9, reset))
