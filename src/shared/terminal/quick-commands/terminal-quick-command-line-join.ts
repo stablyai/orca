@@ -39,9 +39,9 @@ const DOUBLE_BRACKET_OPEN_RE =
 const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
-// `for x`, `select x` or `case x` with its `in` on the next line.
+// `for x`, `select x` or `case x` with its `in` on the next line. Stops at a later `; case`, which matches itself.
 const IN_ON_NEXT_LINE_RE =
-  /(?:^|[;&|(]|\(\))\s*(?:(?:then|do|else|if|elif|while|until|time|!|\{)\s+)*(?:(?:for|select)\s+\w+|(case)\s(?:(?!\sin\s).)+)\nin(?=[\s;]|$)/
+  /(?:^|[;&|(]|\(\))\s*(?:(?:then|do|else|if|elif|while|until|time|!|\{)\s+)*(?:(?:for|select)\s+\w+|(case)\s(?:(?!\sin\s|[;&|(]\s*case[^\S\n]).)+)\nin(?=[\s;]|$)/
 const ENDS_WITH_BACKTICK_RE = /(?<!\\)(?:\\\\)*`$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
 const CASE_PATTERN_RE = /^(?!esac\b)(?:in\s+)?\(?[^()]*\)$/
