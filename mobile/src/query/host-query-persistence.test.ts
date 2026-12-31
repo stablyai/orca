@@ -153,16 +153,17 @@ describe('host-query-persistence lifecycle & race safety (STA-32919 / STA-32755)
       await tracked.persistence.flush()
       expect(rows.size).toBe(0)
 
-      // 2. Concurrent writes -> synchronous evict() -> same-millisecond re-write: prior writes dropped, latest kept.
+      // 2. Concurrent writes -> synchronous evict() -> same-millisecond re-writes: prior writes dropped, latest kept.
       queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v1' }, { updatedAt: 2_000 })
       queryClient.setQueryData<SampleData>(queryKey, { label: 'evicted-v2' }, { updatedAt: 2_001 })
       tracked.persistence.evict(queryKey, SAMPLE_PERSIST)
       queryClient.setQueryData<SampleData>(queryKey, { label: 'fresh-v3' }, { updatedAt: 2_001 })
+      queryClient.setQueryData<SampleData>(queryKey, { label: 'fresh-v4' }, { updatedAt: 2_001 })
       await flushMicrotasks()
       await tracked.persistence.flush()
       expect(rows.size).toBe(1)
       expect(decodeDeviceStoreValue([...rows.values()][0] ?? '')).toMatchObject({
-        state: { data: { label: 'fresh-v3' } }
+        state: { data: { label: 'fresh-v4' } }
       })
 
       // 3. Throwing persist.strip on Write #1 must NOT steal/poison the token for synchronous Write #2.
