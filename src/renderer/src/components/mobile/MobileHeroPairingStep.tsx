@@ -210,7 +210,7 @@ export function MobileHeroPairingStep({
         <h2 className="mp-h2">{pairDeviceHeading(t)}</h2>
         <p className="mp-lead-sm">
           {t(
-            'auto.components.mobile.MobileHero.openAppAndScan',
+            'auto.components.mobile.MobileHero.scanWithApp',
             'Open Orca Mobile and scan this code.'
           )}
         </p>

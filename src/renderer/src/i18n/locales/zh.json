@@ -14110,7 +14110,7 @@
           "regenerate": "重新生成",
           "generate": "生成二维码",
           "refresh": "刷新网络接口",
-          "overview": "生成二维码，然后在 Orca Mobile 中扫描",
+          "generateAndScan": "生成二维码，然后在 Orca Mobile 中扫描",
           "step1Title": "连接方式",
           "step2Title": "此电脑的地址",
           "step2LocalDescription": "手机必须能通过 Tailscale 或 Wi‑Fi 访问此地址",
@@ -18066,7 +18066,7 @@
           "androidHelp": {
             "guide": "安装指南"
           },
-          "openAppAndScan": "打开 Orca Mobile，然后扫描此二维码"
+          "scanWithApp": "打开 Orca Mobile，然后扫描此二维码"
         },
         "MobilePage": {
           "e17393c6a3": "手机预览",

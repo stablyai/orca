@@ -14108,7 +14108,7 @@
           "regenerate": "QR コードを再生成",
           "generate": "QR コードを生成",
           "refresh": "ネットワークインターフェースを更新",
-          "overview": "QR コードを生成し、Orca Mobile でスキャンしてください。",
+          "generateAndScan": "QR コードを生成し、Orca Mobile でスキャンしてください。",
           "step1Title": "接続方法",
           "step2Title": "このコンピュータのアドレス",
           "step2LocalDescription": "スマートフォンが Tailscale または Wi‑Fi でこのアドレスに到達できる必要があります。",
@@ -18064,7 +18064,7 @@
           "androidHelp": {
             "guide": "インストールガイド"
           },
-          "openAppAndScan": "Orca Mobile を開き、このコードをスキャンしてください。"
+          "scanWithApp": "Orca Mobile を開き、このコードをスキャンしてください。"
         },
         "MobilePage": {
           "e17393c6a3": "スマートフォンプレビュー",

@@ -15424,7 +15424,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile scannen.",
+          "generateAndScan": "Einen QR-Code generieren und anschließend in Orca Mobile scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -19400,7 +19400,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen und diesen Code scannen."
+          "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",

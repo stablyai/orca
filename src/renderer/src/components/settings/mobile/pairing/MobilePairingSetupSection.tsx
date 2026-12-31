@@ -137,7 +137,7 @@ export function MobilePairingSetupSection({
         </h3>
         <p className="text-xs text-muted-foreground">
           {t(
-            'auto.components.settings.MobilePairingSetupSection.overview',
+            'auto.components.settings.MobilePairingSetupSection.generateAndScan',
             'Generate a QR code, then scan it in Orca Mobile.'
           )}
         </p>
