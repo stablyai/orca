@@ -45,6 +45,8 @@ export type RpcDispatchStreamingOptions = Pick<
   beforeInvoke?: () => void
   /** In-process callers: sees a unary handler's own throw before it becomes an error answer. */
   onHandlerError?: (error: unknown) => void
+  /** Monotonic timestamp when the transport frame reached the server. */
+  receivedAt?: number
 }
 
 export function rpcContextFromTransport(

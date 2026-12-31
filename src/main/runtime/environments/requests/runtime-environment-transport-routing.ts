@@ -37,7 +37,12 @@ import {
   isRuntimeEnvironmentManuallyDisconnected,
   runtimeEnvironmentManualDisconnectReason
 } from '../connectivity/runtime-environment-manual-disconnect'
-import { traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
+import {
+  captureRpcDispatchScope,
+  observeRpcDispatch,
+  type RpcDispatchObservation
+} from '#shared/remote-runtime/requests/remote-runtime-dispatch-observation'
+import { isOpaqueRpcRequestId, traceTrackedRpcCall } from '../../../observability/slow-rpc-trace'
 import { sendDesktopOneShotRequest } from './desktop-staged-reply-policy'
 import { refuseTooOldServer } from './too-old-server-refusal'
 
@@ -95,6 +100,9 @@ export async function callPairedRuntimeEnvironment(
   envelope?: Rpc.RuntimeOrchestrationEnvelope,
   options?: CallOptions
 ): Promise<Rpc.RuntimeRpcResponse<unknown>> {
+  const startedAt = performance.now()
+  const obs: RpcDispatchObservation = { method, settled: false }
+  let responseId: string | undefined
   return traceTrackedRpcCall(
     {
       scope: 'remote',
@@ -102,20 +110,47 @@ export async function callPairedRuntimeEnvironment(
       // A selector may be the user's environment name; trace only opaque ids.
       ...(ENVIRONMENT_ID_PATTERN.test(selector) ? { environmentId: selector } : {}),
       params,
-      signals: [options?.signal]
+      startedAt,
+      signals: [options?.signal],
+      readDetails: (endAt) => readClientCallDetails(obs, responseId, startedAt, endAt)
     },
     () =>
-      callPairedRuntimeEnvironmentInner({
-        userDataPath,
-        selector,
-        method,
-        params,
-        timeoutMs,
-        expectedEnvironmentPairingRevision,
-        envelope,
-        options
+      observeRpcDispatch(obs, async () => {
+        const res = await callPairedRuntimeEnvironmentInner({
+          userDataPath,
+          selector,
+          method,
+          params,
+          timeoutMs,
+          expectedEnvironmentPairingRevision,
+          envelope,
+          options
+        })
+        responseId = res.id
+        return res
       })
   )
+}
+
+function readClientCallDetails(
+  obs: RpcDispatchObservation,
+  responseId: string | undefined,
+  startedAt: number,
+  endAt: number
+) {
+  const ms = (a: number, b: number) => Math.max(0, Math.round(b - a))
+  const { queuedAt, dequeuedAt, sentAt, requestId } = obs
+  const replyId = isOpaqueRpcRequestId(responseId) ? responseId : undefined
+  const same = sentAt !== undefined && (!replyId || !requestId || replyId === requestId)
+  const prepMs = same ? ms(dequeuedAt ?? startedAt, sentAt) : 0
+  return {
+    requestId: replyId ?? requestId,
+    attributes: {
+      ...(queuedAt !== undefined && { 'rpc.queue_ms': ms(queuedAt, dequeuedAt ?? endAt) }),
+      ...(prepMs > 0 && { 'rpc.prep_ms': prepMs }),
+      ...(same && { 'rpc.wire_ms': ms(sentAt, endAt) })
+    }
+  }
 }
 
 type PairedRuntimeCall = {
@@ -194,11 +229,14 @@ async function callPairedRuntimeEnvironmentInner({
   // Connect failures reject; retain the dispatched endpoint for hints because queued re-pairing can change it.
   let endpoint = getPreferredPairedRuntimeConnection(environment).endpoint
   try {
+    const scope = captureRpcDispatchScope()
+    const queued = <T>(fn: () => Promise<T>) => (scope ? scope.wrapQueued(fn) : fn)
     return await enqueueRuntimeCall(
       environment.id,
       method,
-      () =>
+      queued(() =>
         resumeAfterIdleStop(async () => {
+          scope?.reset()
           if (options?.observeOnly) {
             const current = await resolveEnvironment(userDataPath, environment.id)
             const replacement = runtimeEnvironmentRevisionFailure(
@@ -336,7 +374,8 @@ async function callPairedRuntimeEnvironmentInner({
           )
           markEnvironmentUsedFromResponse(userDataPath, currentEnvironment.id, response)
           return response
-        }, options?.wake === true),
+        }, options?.wake === true)
+      ),
       options?.signal,
       rawParams,
       options?.chatImage

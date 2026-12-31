@@ -6,10 +6,23 @@ export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
 export const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
 export const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
+const OPAQUE_REQUEST_ID_PATTERN = /^[0-9a-f][0-9a-f-]{6,62}[0-9a-f]$/i
 const LOOP_GAP_REPORT_MIN_MS = 100
 
 export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
 export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
+type SlowRpcDetails = { requestId?: string; attributes?: Record<string, number> }
+type TrackedRpcCall = {
+  scope: SlowRpcScope
+  method: string
+  requestId?: string
+  environmentId?: string
+  params?: unknown
+  startedAt?: number
+  readDetails?: (endAt: number) => SlowRpcDetails | undefined
+}
+export const isOpaqueRpcRequestId = (id: string | undefined): id is string =>
+  typeof id === 'string' && OPAQUE_REQUEST_ID_PATTERN.test(id)
 
 type RateLimitEntry = {
   windowStartMs: number
@@ -38,12 +51,7 @@ export function resetSlowRpcTraceStateForTests(): void {
 
 /** Time an RPC call and emit a burst-capped `runtime.rpc.slow` span if it runs 2 s past any requested wait. */
 export function beginTrackedRpcCall(
-  call: {
-    scope: SlowRpcScope
-    method: string
-    environmentId?: string
-    params?: unknown
-  },
+  call: TrackedRpcCall,
   now: () => number = () => performance.now()
 ): (outcome: SlowRpcOutcome) => void {
   const requestedMs = requestedWaitMs(call.params)
@@ -51,7 +59,7 @@ export function beginTrackedRpcCall(
   if (requestedMs === 0 && isOpenEndedWait(call.method, call.params)) {
     return () => undefined
   }
-  const startMs = now()
+  const startMs = call.startedAt ?? now()
   // Long-polls and bounded waits are only slow past the wait they asked for.
   const thresholdMs = SLOW_RPC_THRESHOLD_MS + requestedMs
 
@@ -99,6 +107,9 @@ export function beginTrackedRpcCall(
       suppressedCount: 0
     })
 
+    const details = call.readDetails?.(endMs)
+    const rawId = details?.requestId ?? call.requestId
+    const requestId = isOpaqueRpcRequestId(rawId) ? rawId : undefined
     const loopGapMs = readEventLoopGap?.(startMs, endMs, endMs) ?? 0
     const { environmentId } = call
     startSpan('runtime.rpc.slow', {
@@ -106,7 +117,9 @@ export function beginTrackedRpcCall(
       attributes: {
         'rpc.scope': call.scope,
         'rpc.method': call.method,
+        ...(requestId ? { 'rpc.request_id': requestId } : {}),
         'rpc.duration_ms': durationMs,
+        ...details?.attributes,
         ...(loopGapMs >= LOOP_GAP_REPORT_MIN_MS ? { 'rpc.loop_gap_ms': loopGapMs } : {}),
         'rpc.outcome': outcome,
         ...(environmentId ? { environmentId } : {}),
@@ -136,13 +149,7 @@ function requestedWaitMs(params: unknown): number {
 
 /** Run an async RPC call under `beginTrackedRpcCall`, mapping `ok`/abort/error outcomes cleanly. */
 export async function traceTrackedRpcCall<T extends { ok: boolean }>(
-  call: {
-    scope: SlowRpcScope
-    method: string
-    environmentId?: string
-    params?: unknown
-    signals?: readonly (AbortSignal | undefined)[]
-  },
+  call: TrackedRpcCall & { signals?: readonly (AbortSignal | undefined)[] },
   run: () => Promise<T>
 ): Promise<T> {
   const finish = beginTrackedRpcCall(call)

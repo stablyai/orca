@@ -58,6 +58,7 @@ export class WebSocketRequests {
     authenticatedDeviceToken?: string | null,
     authenticatedSocket?: AuthenticatedMobileSocket
   ): Promise<void> {
+    const receivedAt = performance.now()
     let request: RpcRequest
     try {
       request = JSON.parse(rawMessage) as RpcRequest
@@ -166,7 +167,8 @@ export class WebSocketRequests {
           principal,
           callerScope: viewed.callerScope,
           view: viewed.view,
-          stager: admitted.stager
+          stager: admitted.stager,
+          receivedAt
         }
       )
       return
@@ -247,6 +249,7 @@ export class WebSocketRequests {
         principal,
         callerScope,
         stager: admitted.stager,
+        receivedAt,
         connectionCapabilities: runtimeClientRelayCapabilities(
           device,
           authenticatedSocket,

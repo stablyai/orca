@@ -129,6 +129,7 @@ export class RpcDispatcher {
     reply: (response: RpcResponse) => void,
     options?: RpcDispatchStreamingOptions
   ): Promise<void> {
+    const receivedAt = options?.receivedAt ?? performance.now()
     const meta = this.meta()
     const pendingAdmission = this.admit(
       rawRequest,
@@ -148,19 +149,53 @@ export class RpcDispatcher {
       resolveOrcadFeatureRequirement(method.requires, params),
       signals
     )
+    if (!isStreamingMethod(method)) {
+      let startAt: number | undefined
+      let endAt: number | undefined
+      let workerWaitMs = 0
+      const ms = (a: number, b: number) => Math.max(0, Math.round(b - a))
+      const addWait = (w: number) => void (workerWaitMs += w)
+      await traceTrackedRpcCall(
+        {
+          scope: 'remote-server',
+          method: request.method,
+          requestId: request.id,
+          params,
+          startedAt: receivedAt,
+          signals,
+          readDetails: (doneAt) => ({
+            attributes: {
+              'rpc.admit_ms': ms(receivedAt, startAt ?? doneAt),
+              ...(startAt !== undefined && { 'rpc.handler_ms': ms(startAt, endAt ?? doneAt) }),
+              ...(workerWaitMs >= 1 && { 'rpc.worker_wait_ms': Math.round(workerWaitMs) }),
+              ...(endAt !== undefined &&
+                ms(endAt, doneAt) > 0 && { 'rpc.reply_write_ms': ms(endAt, doneAt) })
+            }
+          })
+        },
+        async () => {
+          let response: RpcResponse
+          try {
+            if (featureWait) {
+              await featureWait
+            }
+            startAt = performance.now()
+            const inv = this.invokeUnary({ method, request, params, caller }, options, addWait)
+            const result = await trackOrchestrationRequest(request.method, inv)
+            response = successResponse(request.id, meta, result)
+          } catch (error) {
+            response = mapDispatcherError(request, meta, error)
+          }
+          endAt = performance.now()
+          reply(response)
+          return response
+        }
+      )
+      return
+    }
     try {
       if (featureWait) {
         await featureWait
-      }
-      if (!isStreamingMethod(method)) {
-        const trace = { scope: 'remote-server', method: request.method, params, signals } as const
-        const response = await traceTrackedRpcCall(trace, async () => {
-          const invocation = this.invokeUnary({ method, request, params, caller }, options)
-          const result = await trackOrchestrationRequest(request.method, invocation)
-          return successResponse(request.id, meta, result)
-        })
-        reply(response)
-        return
       }
     } catch (error) {
       reply(mapDispatcherError(request, meta, error))
@@ -215,19 +250,21 @@ export class RpcDispatcher {
 
   private async invokeUnary(
     call: AdmittedUnaryCall,
-    options: RpcDispatchStreamingOptions | undefined
+    options: RpcDispatchStreamingOptions | undefined,
+    addWorkerWaitMs?: (ms: number) => void
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const { request, params, caller } = call
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
     return dispatchInAgentTab(runtime, request, params, context, (routedParams) =>
-      this.invokeRouted({ ...call, params: routedParams }, context)
+      this.invokeRouted({ ...call, params: routedParams }, context, addWorkerWaitMs)
     )
   }
 
   private async invokeRouted(
     { request, method, params, caller }: AdmittedUnaryCall,
-    context: RpcContext
+    context: RpcContext,
+    addWorkerWaitMs?: (ms: number) => void
   ): Promise<unknown> {
     const { runtime } = this
     const { browserRpcRouting } = runtime.parts.browser
@@ -316,7 +353,8 @@ export class RpcDispatcher {
           context.clientKind === 'mobile' &&
             context.clientCapabilities?.includes('mobile.task-folders.v1') === true &&
             MOBILE_TASK_FILE_METHODS.has(request.method),
-          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence)
+          activeRpcDesktopBridgeRequester(context, request.orchestrationCompatibilityEvidence),
+          addWorkerWaitMs
         )
       }
     )

@@ -3,6 +3,7 @@ import type { SharedControlRawRequest } from '../control/remote-runtime-shared-c
 import { RemoteRuntimeClientError, stripRequestSentData } from '../remote-runtime-client-error'
 import type { RuntimeRequestPreparation, RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
 import * as staged from '../rpc/runtime-rpc-staged-reply'
+import { captureRpcDispatchScope } from './remote-runtime-dispatch-observation'
 import { remoteRuntimeTimeoutError } from './remote-runtime-request-frames'
 import { readRuntimeRpcStagedReply } from './runtime-rpc-staged-reply-read'
 
@@ -130,6 +131,7 @@ export async function sendSharedControlRequestInParts<TResult>(
   if (refusedOnThisSocket(refusal)) {
     return rawRequest<TResult>(method, params, timeoutMs, envelope, signal, send)
   }
+  const dispatchScope = captureRpcDispatchScope()
   const deadline = performance.now() + (send?.responseTimeoutMs ?? timeoutMs)
   let fired = false
   const onDispatched = send?.onDispatched
@@ -168,13 +170,16 @@ export async function sendSharedControlRequestInParts<TResult>(
       message === `Method '${wrapper}' is not served by this computer, so it is not relayed`)
   if (unsupported) {
     refusal.assertSameSocket = assertSameSocket
+    dispatchScope?.reset()
     throwIfSignalAborted(signal)
     const ms = remainingBudgetMs(deadline)
-    return rawRequest<TResult>(method, params, ms, envelope, signal, {
-      ...send,
-      onDispatched,
-      responseTimeoutMs: ms
-    })
+    const retry = () =>
+      rawRequest<TResult>(method, params, ms, envelope, signal, {
+        ...send,
+        onDispatched,
+        responseTimeoutMs: ms
+      })
+    return dispatchScope ? dispatchScope.run(retry) : retry()
   }
   const partSend = (ms: number) => ({
     beforeSend: () => {
