@@ -133,6 +133,10 @@ export const DSH_ACP_DIALECT: AcpDialect = {
   },
   // DSH ACP renders resource links directly as [resource_link name=... uri=...] references.
   linksFileMentions: true,
+  // A goal's later rounds run after session/prompt resolved.
+  reactiveWakeups: true,
+  // A call gets its result before its turn ends, so an open one is no background task.
+  canOutliveTurn: () => false,
   unlistedChatModel: resolveDshUnlistedChatModel,
   listedSelection: dshListedModelSelection,
   unknownModelOption: (error) => /^unknown model option(?::|$)/i.test(dshErrorDetail(error)),
