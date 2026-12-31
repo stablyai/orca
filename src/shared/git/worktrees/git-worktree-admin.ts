@@ -3,7 +3,6 @@ import { lstat, readdir, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { waitForPromiseWithSignal } from '../../concurrency/abort-signal-reason'
 import {
-  isMissingGitAdminEntry,
   readGitAdminFile,
   resolveGitCommonDirectory,
   type GitAdminReadOptions
@@ -21,11 +20,14 @@ import {
 } from '../../file-access/wsl-paths'
 import type { GitWorktreeInfo } from '../../worktree/types'
 import { isBranchReservedInGitDirEntries } from './git-worktree-ref-reader'
+import { isDefinitiveAbsence } from '../../errors/definitive-filesystem-absence'
 
 const ADMIN_READ_CONCURRENCY = 8
 
-type WorktreeAdminDirectory = {
+export type WorktreeAdminDirectory = {
   gitDir: string
+  /** The `gitdir` text as Git wrote it; Git lists the worktree under this spelling. */
+  backlink?: string
   gitFilePath?: string
   worktreePath?: string
   isMain?: true
@@ -45,7 +47,7 @@ function hostPathKey(value: string, platform: NodeJS.Platform = process.platform
   )
 }
 
-async function readWorktreeAdminDirectories(
+export async function readWorktreeAdminDirectories(
   repoPath: string,
   options: GitAdminReadOptions,
   requireDirectDirectories = false
@@ -67,7 +69,7 @@ async function readWorktreeAdminDirectories(
       options.signal
     )
   } catch (error) {
-    if (isMissingGitAdminEntry(error)) {
+    if (isDefinitiveAbsence(error)) {
       return [{ gitDir: commonDir, isMain: true }]
     }
     throw error
@@ -96,12 +98,25 @@ async function readWorktreeAdminDirectories(
       return {
         gitDir,
         ...(target
-          ? { gitFilePath: target, worktreePath: hostPathLib(options.platform).dirname(target) }
+          ? {
+              backlink: gitdir.trimEnd(),
+              gitFilePath: target,
+              worktreePath: hostPathLib(options.platform).dirname(target)
+            }
           : {})
       }
     }
   )
   return [{ gitDir: commonDir, isMain: true }, ...linked]
+}
+
+/** Paths of the linked worktrees a repo's administration names, without reading those paths. */
+export async function listLinkedWorktreePaths(
+  repoPath: string,
+  options: GitAdminReadOptions = {}
+): Promise<string[]> {
+  const directories = await readWorktreeAdminDirectories(repoPath, options)
+  return directories.flatMap((entry) => entry.worktreePath ?? [])
 }
 
 /** Recheck that a previously resolved admin directory still points back to the same worktree path. */
@@ -232,7 +247,7 @@ export async function isAnyBranchReservedByWorktreeOperation(
     try {
       entries = await waitForPromiseWithSignal(readdir(entry.gitDir), options.signal)
     } catch (error) {
-      if (isMissingGitAdminEntry(error)) {
+      if (isDefinitiveAbsence(error)) {
         return false
       }
       throw error

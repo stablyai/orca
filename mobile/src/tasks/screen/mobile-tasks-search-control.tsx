@@ -1,72 +1,60 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
-import { Plus, SlidersHorizontal } from 'lucide-react-native'
-import { getTaskPresetQuery } from '../../../../src/shared/work-items/task-preset-query'
-import {
-  getDefaultPresetForGitHubTaskKind,
-  getGitHubTaskKind,
-  scopeGitHubTaskSearch
-} from '../../../../src/shared/work-items/task-github-search'
+import type { ProjectBoard } from '../project-board/use-project-board'
+import { Plus, ListFilter } from 'lucide-react-native'
+import { scopeGitHubTaskSearch } from '#shared/work-items/task-github-search'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
+import { PROVIDER_LABELS } from '../task-list/mobile-task-view-options'
 import { mobileTasksFilterCount } from './mobile-tasks-filter-selection'
 import { githubQueryFromSearchField, githubSearchFieldText } from './github-task-search-field'
 
 function searchPlaceholder(model: ConnectionPresentationModel): string {
   const { t } = model
-  if (model.isGithubProjectSearch) {
-    return t('tasks.searchControl.viewPlaceholder', 'Search this view')
+  switch (model.tasksView) {
+    case 'board':
+      return model.isGithubProjectSearch
+        ? t('tasks.searchControl.viewPlaceholder', 'Search this view')
+        : t('tasks.searchControl.sourcePlaceholder', 'Search {{provider}}', {
+            provider: PROVIDER_LABELS[model.provider]
+          })
+    case 'for-you':
+      return t('tasks.searchControl.yourTasksPlaceholder', 'Search your tasks')
+    case 'issues':
+      return t('tasks.searchControl.issuesPlaceholder', 'Search issues')
+    case 'prs':
+      return t('tasks.searchControl.pullRequestsPlaceholder', 'Search pull requests')
   }
-  if (model.provider === 'github') {
-    return model.githubKind === 'prs'
-      ? t('tasks.searchControl.pullRequestsPlaceholder', 'Search pull requests')
-      : t('tasks.searchControl.issuesPlaceholder', 'Search issues')
-  }
-  return t('tasks.searchControl.sourcePlaceholder', 'Search {{provider}}', {
-    provider: model.providerLabel
-  })
-}
-
-/** GitLab todos and unconnected sources have nothing to search; the bar stays for its filter button. */
-function mobileTasksSearchable(model: ConnectionPresentationModel): boolean {
-  const { gitlabView, jiraConnection, linearConnected, provider } = model
-  return !(
-    (provider === 'gitlab' && gitlabView === 'todos') ||
-    (provider === 'linear' && !linearConnected) ||
-    (provider === 'jira' && !jiraConnection.connected)
-  )
 }
 
 // Filter, search and New issue sit at the bottom; the list pads by the height it covers.
 export function renderMobileTasksSearchControl(
-  model: ConnectionPresentationModel,
+  model: ConnectionPresentationModel & ProjectBoard,
   onCoveredHeightChange: (height: number) => void
 ) {
   const {
     appliedGithubProjectSearch,
     applyGitHubProjectSearch,
+    baseQuery,
+    createSources,
     githubKind,
-    githubPreset,
     githubProjectSearch,
+    hostedRepos,
     insets,
     isGithubProjectSearch,
     persistTaskResumeState,
     provider,
     query,
     setAppliedQuery,
+    setCreateRepoId,
+    setCreateSource,
     setGithubProjectSearch,
     setQuery,
     setShowCreateTask,
     setShowFilterSheet,
-    showHeaderCreateTask,
     t,
     taskUiReady
   } = model
-  const searchable = mobileTasksSearchable(model)
-  // A restored custom query can keep PR scope with no stored preset; typed words narrow that scope.
-  const presetQuery = getTaskPresetQuery(
-    getGitHubTaskKind(githubPreset, '') === githubKind
-      ? githubPreset
-      : getDefaultPresetForGitHubTaskKind(githubKind)
-  )
+  const newIssueSource =
+    provider === 'linear' ? 'linear' : isGithubProjectSearch ? undefined : createSources[0]
   return (
     <BottomSearchBar
       grouped
@@ -75,20 +63,20 @@ export function renderMobileTasksSearchControl(
         isGithubProjectSearch
           ? githubProjectSearch
           : provider === 'github'
-            ? githubSearchFieldText(query, presetQuery)
+            ? githubSearchFieldText(query, baseQuery)
             : query
       }
       onChangeText={
         isGithubProjectSearch
           ? setGithubProjectSearch
           : provider === 'github'
-            ? (text) => setQuery(githubQueryFromSearchField(text, presetQuery))
+            ? (text) => setQuery(githubQueryFromSearchField(text, baseQuery))
             : setQuery
       }
       placeholder={searchPlaceholder(model)}
       bottomInset={insets.bottom}
       leading={{
-        icon: SlidersHorizontal,
+        icon: ListFilter,
         accessibilityLabel: t('tasks.searchControl.filter', 'Filter'),
         onPress: () => setShowFilterSheet(true),
         disabled: !taskUiReady,
@@ -96,16 +84,16 @@ export function renderMobileTasksSearchControl(
       }}
       leadingWithSearch
       onCoveredHeightChange={onCoveredHeightChange}
-      // Preset text is not a search; Project’s explicit empty filter must not leave Clear visible forever.
+      // What the tab lists by itself is not a search; Project’s explicit empty filter must not leave Clear visible forever.
       hasSearch={
         isGithubProjectSearch
           ? githubProjectSearch.length > 0 ||
             (appliedGithubProjectSearch !== undefined && appliedGithubProjectSearch.length > 0)
           : provider === 'github'
-            ? query.trim() !== presetQuery.trim()
+            ? model.hasSearch
             : undefined
       }
-      editable={taskUiReady && searchable}
+      editable={taskUiReady}
       onSubmitEditing={() => {
         if (!taskUiReady) {
           return
@@ -116,15 +104,11 @@ export function renderMobileTasksSearchControl(
         }
         const nextQuery =
           provider === 'github' ? scopeGitHubTaskSearch(query, githubKind) : query.trim()
-        setQuery(nextQuery)
+        if (provider !== 'github') {
+          setQuery(nextQuery)
+        }
         setAppliedQuery(nextQuery)
-        if (provider === 'github') {
-          persistTaskResumeState({
-            githubItemsPreset:
-              nextQuery.trim() === getTaskPresetQuery(githubPreset) ? githubPreset : null,
-            githubItemsQuery: nextQuery.trim()
-          })
-        } else if (provider === 'linear') {
+        if (provider === 'linear') {
           persistTaskResumeState({ linearQuery: nextQuery.trim() })
         }
       }}
@@ -135,17 +119,20 @@ export function renderMobileTasksSearchControl(
       }}
       onClear={() => clearMobileTasksSearch(model)}
       primary={
-        // Unconnected Linear's page shows Connect instead of a new issue.
-        showHeaderCreateTask && searchable
+        newIssueSource
           ? {
               icon: Plus,
-              accessibilityLabel:
-                provider === 'github'
-                  ? t('tasks.screenChrome.newGitHubIssue', 'New GitHub issue')
-                  : t('tasks.screenChrome.newLinearIssue', 'New Linear issue'),
+              accessibilityLabel: t('tasks.tasksCreateDrawers.newIssue', 'New issue'),
               disabled: !taskUiReady,
-              onPress: () => setShowCreateTask(true),
-              plain: true
+              onPress: () => {
+                setCreateSource(newIssueSource)
+                setCreateRepoId((current) =>
+                  hostedRepos.some((repo) => repo.id === current)
+                    ? current
+                    : (hostedRepos[0]?.id ?? null)
+                )
+                setShowCreateTask(true)
+              }
             }
           : undefined
       }
@@ -153,18 +140,13 @@ export function renderMobileTasksSearchControl(
   )
 }
 
-// Project Clear means unfiltered, GitHub restores its preset, and Linear persists an empty resume.
-export function clearMobileTasksSearch(model: ConnectionPresentationModel) {
+// Project Clear means unfiltered.
+export function clearMobileTasksSearch(model: ConnectionPresentationModel & ProjectBoard) {
   const {
-    githubPreset,
     githubProjectTable,
     isGithubProjectSearch,
-    persistTaskResumeState,
-    provider,
     setAppliedGithubProjectSearch,
-    setAppliedQuery,
-    setGithubProjectSearch,
-    setQuery
+    setGithubProjectSearch
   } = model
   if (isGithubProjectSearch) {
     const viewFilter = githubProjectTable?.selectedView.filter ?? ''
@@ -173,14 +155,15 @@ export function clearMobileTasksSearch(model: ConnectionPresentationModel) {
     setAppliedGithubProjectSearch(viewFilter ? '' : undefined)
     return
   }
+  clearMobileTasksListSearch(model)
+}
+
+// A tab goes back to all it lists, and Linear persists an empty resume.
+export function clearMobileTasksListSearch(model: ConnectionPresentationModel) {
+  const { baseQuery, persistTaskResumeState, provider, setAppliedQuery, setQuery } = model
   if (provider === 'github') {
-    const nextQuery = getTaskPresetQuery(githubPreset)
-    setQuery(nextQuery)
-    setAppliedQuery(nextQuery)
-    persistTaskResumeState({
-      githubItemsPreset: githubPreset,
-      githubItemsQuery: nextQuery
-    })
+    setQuery(baseQuery)
+    setAppliedQuery(baseQuery)
     return
   }
   setQuery('')

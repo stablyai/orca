@@ -1,16 +1,18 @@
-import type { GhAccountBinding } from '../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { GitHubCommentResult } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../shared/github/repositories/repository-identity'
-import type { GetRateLimitResult } from '../../../shared/github/api/rate-limit-types'
+import type { GitHubCommentResult } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubLabelListItem } from '#shared/github/work-items/label-colors'
+import type { GitHubPRReviewEvent } from '#shared/github/pull-requests/pr-review-submission'
+import type { GetRateLimitResult } from '#shared/github/api/rate-limit-types'
 import type {
   GhAccountBindingInventory,
   GhAccountBindingValidationResult,
   GhAuthDiagnostic
-} from '../../../shared/github/accounts/auth-types'
-import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
+} from '#shared/github/accounts/auth-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type {
   GetProjectViewTableResult,
   GitHubProjectCommentMutationResult,
@@ -22,7 +24,7 @@ import type {
   ListProjectViewsResult,
   ProjectWorkItemDetailsBySlugResult,
   ResolveProjectRefResult
-} from '../../../shared/github/projects/project-result-types'
+} from '#shared/github/projects/project-result-types'
 import type {
   AddIssueCommentBySlugArgs,
   ClearProjectItemFieldArgs,
@@ -40,8 +42,9 @@ import type {
   UpdateIssueTypeBySlugArgs,
   UpdatePullRequestBySlugArgs,
   UpdateProjectItemFieldArgs
-} from '../../../shared/github/projects/project-request-types'
-import type { AppStarSource } from '../../../shared/github/repositories/gh-star-source'
+} from '#shared/github/projects/project-request-types'
+import type { GitHubIssueUpdateResult } from '#shared/work-items/issue-mutation-types'
+import type { AppStarSource } from '#shared/github/repositories/gh-star-source'
 import type { PreloadApi } from '../../api-types'
 
 export const ghMutationsAndProjectsApi = {
@@ -90,15 +93,25 @@ export const ghMutationsAndProjectsApi = {
     prRepo?: GitHubOwnerRepo | null
   }): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gh:removePRReviewers', args),
+  submitPRReview: (args: {
+    repoPath: string
+    repoId?: string | null
+    sourceContext?: TaskSourceContext | null
+    prNumber: number
+    reviewEvent: GitHubPRReviewEvent
+    expectedGhAccount?: GhAccountBinding | null
+    body: string
+    commitId?: string | null
+    prRepo?: GitHubOwnerRepo | null
+  }): Promise<{ ok: true } | { ok: false; error: string }> =>
+    ipcRenderer.invoke('gh:submitPRReview', args),
   updateIssue: (args: {
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
     number: number
     updates: unknown
-  }): Promise<
-    { ok: true; bodyImageUrls?: Record<string, string> } | { ok: false; error: string }
-  > => ipcRenderer.invoke('gh:updateIssue', args),
+  }): Promise<GitHubIssueUpdateResult> => ipcRenderer.invoke('gh:updateIssue', args),
   addIssueComment: (args: {
     repoPath: string
     repoId?: string | null
@@ -138,13 +151,16 @@ export const ghMutationsAndProjectsApi = {
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
-  }): Promise<string[]> => ipcRenderer.invoke('gh:listLabels', args),
+    includeColors?: boolean
+    wakeWslDistro?: boolean
+  }): Promise<GitHubLabelListItem[]> => ipcRenderer.invoke('gh:listLabels', args),
   listAssignableUsers: (args: {
     ownerRepo?: GitHubOwnerRepo
     expectedGhAccount?: GhAccountBinding | null
     repoPath: string
     repoId?: string | null
     sourceContext?: TaskSourceContext | null
+    wakeWslDistro?: boolean
   }): Promise<GitHubAssignableUser[]> => ipcRenderer.invoke('gh:listAssignableUsers', args),
   onWorkItemMutated: (
     callback: (payload: {

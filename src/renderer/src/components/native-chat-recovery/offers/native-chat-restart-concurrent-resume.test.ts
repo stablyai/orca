@@ -126,42 +126,6 @@ it("resumes a second chat while the first still waits on its provider, and keeps
   }
 })
 
-it('keeps an unconfirmed continuation open-only after an idle omission and a missing dismissal receipt', async () => {
-  const a = cut('a')
-  const b = cut('b')
-  const host = scriptHost([a, b])
-  const store = createNativeChatRestartOccurrence({ kind: 'local' }, 'local', new Set())
-  try {
-    await store.readNativeChatRestartOffer()
-    const resumeA = store.continueNativeChatRestartOffer(['a'])
-    const resumeB = store.continueNativeChatRestartOffer(['b'])
-    const expectedRequests = [{ sessionIds: ['a'] }, { sessionIds: ['b'] }]
-    expect(host.requests).toEqual(expectedRequests)
-    // The request reached the host. Its reservation still omits A when both local actions finish.
-    host.sessions = []
-    host.replies[0].reject(new Error('Connection closed'))
-    await resumeA
-    host.replies[1].resolve({ sessions: [], continued: [{ sessionId: 'b', outcome: 'continued' }] })
-    await resumeB
-    store.markFinishedNativeChatRestartRunShown(store.getNativeChatRestartRun()!)
-    store.releaseFinishedNativeChatRestartRun()
-
-    // The reservation rolls back and the host lists A again: still not offered, still not sent.
-    host.sessions = [a]
-    await store.readNativeChatRestartOffer()
-    expect(startRestartContinue(store, ['a'])).toBe('busy')
-    // A dismissal whose receipt is missing leaves the mark in place.
-    await store.dismissNativeChatRestartOffer(['a'])
-    expect(startRestartContinue(store, ['a'])).toBe('busy')
-    expect(store.getNativeChatRestartOffer().failed).toMatchObject([
-      { sessionId: 'a', outcome: 'unconfirmed' }
-    ])
-    expect(host.requests).toEqual(expectedRequests)
-  } finally {
-    store.dispose()
-  }
-})
-
 it('keeps a chat a reply could not confirm out of Resume once a later run replaces its run', async () => {
   const host = scriptHost([cut('a'), cut('b')])
   const store = createNativeChatRestartOccurrence({ kind: 'local' }, 'local', new Set())

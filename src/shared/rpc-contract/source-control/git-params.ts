@@ -95,7 +95,9 @@ export const GitGenerateCommitMessage = lazyZodSchema(() =>
 export const GitDiscoverCommitMessageModels = lazyZodSchema(() =>
   WorktreeSelector.extend({
     agentId: z.string().min(1, 'Missing agent id'),
-    agentCmdOverrides: z.record(z.string(), z.string()).optional()
+    agentCmdOverrides: z.record(z.string(), z.string()).optional(),
+    // Commit/PR generation omits the agent's default Arguments; terminal pickers leave this unset.
+    forTextGeneration: z.boolean().optional()
   })
 )
 
@@ -136,7 +138,9 @@ export const GitPushTargetParam = lazyZodSchema(() =>
     remoteName: z.string(),
     branchName: z.string(),
     remoteUrl: z.string().optional(),
-    remoteCreated: z.boolean().optional()
+    remoteCreated: z.boolean().optional(),
+    localBranchName: z.string().optional(),
+    formerBranchTip: FullGitObjectId.optional()
   })
 )
 
@@ -144,6 +148,10 @@ export const GitPush = lazyZodSchema(() =>
   WorktreeSelector.extend({
     publish: z.boolean().optional(),
     forceWithLease: z.boolean().optional(),
+    /** The remote commit the user saw. Older hosts drop it and force with Git's own lease. */
+    pushLease: z
+      .object({ upstreamName: z.string().min(1), upstreamOid: FullGitObjectId })
+      .optional(),
     pushTarget: GitPushTargetParam.optional()
   })
 )
@@ -172,7 +180,9 @@ export const GitForkSync = lazyZodSchema(() =>
       owner: z.string().trim().min(1),
       repo: z.string().trim().min(1),
       host: z.string().trim().optional()
-    })
+    }),
+    // Safe-auto sync no user asked for: refused on a stopped WSL distro instead of starting it.
+    background: z.boolean().optional()
   })
 )
 
@@ -201,6 +211,10 @@ export const GitLocalBaseBranchSync = lazyZodSchema(() =>
     remoteOid: z.string().regex(/^(?:[0-9a-f]{40}|[0-9a-f]{64})$/),
     remoteTrackingRef: z.string().max(2048).refine(isRemoteTrackingRefName).optional()
   })
+)
+
+export const GitRetryStaleBase = lazyZodSchema(() =>
+  WorktreeSelector.extend({ baseRef: z.string().min(1).max(1024) })
 )
 
 export const GitContinueRebase = lazyZodSchema(() =>
@@ -263,7 +277,8 @@ export const GitRemoteFileUrl = lazyZodSchema(() =>
       .transform((v) => (typeof v === 'string' ? v : ''))
       .pipe(z.string().min(1, 'Missing relative path')),
     line: z.number().int().min(1),
-    endLine: z.number().int().min(1).optional()
+    endLine: z.number().int().min(1).optional(),
+    wakeWslDistro: z.boolean().optional()
   })
 )
 
@@ -272,6 +287,7 @@ export const GitRemoteCommitUrl = lazyZodSchema(() =>
     sha: z
       .unknown()
       .transform((v) => (typeof v === 'string' ? v : ''))
-      .pipe(FullGitObjectId)
+      .pipe(FullGitObjectId),
+    wakeWslDistro: z.boolean().optional()
   })
 )

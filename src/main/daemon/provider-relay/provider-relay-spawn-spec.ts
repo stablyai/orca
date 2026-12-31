@@ -1,5 +1,8 @@
 import { basename, isAbsolute } from 'node:path'
-import type { ProviderRelaySpawnSpec } from '../protocol/daemon-provider-relay-protocol'
+import type {
+  ProviderRelaySpawnResult,
+  ProviderRelaySpawnSpec
+} from '../protocol/daemon-provider-relay-protocol'
 
 const PROVIDER_OWNER_EXECUTABLE = 'orca-provider-exec'
 
@@ -46,4 +49,17 @@ export function validProviderRelaySpawnSpec(
     (spec.entryPath === undefined || typeof spec.entryPath === 'string') &&
     (spec.exclusive === undefined || spec.exclusive === true)
   )
+}
+
+export function refuseBeforeProviderSpawn(
+  spec: ProviderRelaySpawnSpec | undefined,
+  instance: string | null,
+  fence: ProviderRelaySpawnFence,
+  unsettled: boolean
+): ProviderRelaySpawnResult {
+  const proven =
+    !unsettled && validProviderRelaySpawnSpec(spec) && fence.admits(spec.spawnFence, instance)
+  return proven
+    ? { refused: 'unavailable', noSpawn: 'daemon-pre-spawn-refusal' }
+    : { refused: 'unavailable' }
 }

@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ActivityIndicator } from 'react-native'
 import { useFocusEffect } from 'expo-router'
 import { Check, Server } from 'lucide-react-native'
-import type { MobileRelayHost } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import type { OrcadManagedPastLiveTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import { MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
 import { ListRow } from '../../../components/list/ListGroup'
 import { ConfirmModal } from '../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -20,8 +21,8 @@ import {
   useDueManagedServerUpdateKeys,
   useManagedServerUpdate
 } from './host-managed-server-update'
-import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
-import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isRemoteServerCurrentButOlderThanClient } from '#shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   discardHostOrcaUpdate,
   downloadHostOrcaUpdate,
@@ -32,6 +33,7 @@ import {
   settleHostOrcaUpdate,
   type HostOrcaUpdate
 } from './host-orca-update'
+import { hostOrcaUpdateRowValue } from './host-orca-update-row-value'
 import { HostOrcaUpdateSheet } from './HostOrcaUpdateSheet'
 import { HostServerUpdateFailedRow } from './HostServerUpdateFailedRow'
 import { hostOrcaUpdateKey } from './host-orca-update-transport'
@@ -147,8 +149,7 @@ function RelayedServerRow(props: {
       title={props.host.label}
       leading={<Server size={18} color={colors.textPrimary} />}
       subtitle={t('host.updates.versions', '{{installed}} → {{latest}}', { installed, latest })}
-      value={t('host.updates.update', 'Update')}
-      valueColor={colors.accentBlue}
+      {...hostOrcaUpdateRowValue(props.update, t, colors)}
       disabled={!props.online}
       onPress={() => props.onOpenSheet(props.updateKey, props.host.label)}
     />
@@ -177,7 +178,7 @@ function ManagedServerRow(props: {
       shownRef.current = false
     }
   }, [])
-  const update = (pastLiveTerminals?: Parameters<typeof runManagedServerUpdate>[4]) => {
+  const update = (pastLiveTerminals?: OrcadManagedPastLiveTerminals) => {
     const { client, host } = props
     if (client) {
       triggerSelection()
@@ -273,9 +274,7 @@ function ManagedServerRow(props: {
         title={t('host.updates.serverUpdateAnyway', 'Update {{server}} anyway?', {
           server: props.host.label
         })}
-        message={
-          run.phase === 'confirm' ? updateAnywayMessage(t, run.pastLiveTerminals.uncounted) : ''
-        }
+        message={run.phase === 'confirm' ? updateAnywayMessage(t, run.pastLiveTerminals) : ''}
         confirmLabel={t('host.updates.updateAnyway', 'Update anyway')}
         cancelLabel={t('host.updates.notNow', 'Not now')}
         onConfirm={() => {
@@ -290,8 +289,14 @@ function ManagedServerRow(props: {
 }
 
 /** The desktop's own words for what Update anyway keeps, so the two never disagree. */
-function updateAnywayMessage(t: Translate, uncounted: true | undefined): string {
-  return uncounted
+function updateAnywayMessage(t: Translate, consent: OrcadManagedPastLiveTerminals): string {
+  if (consent.legacyChatHandoff) {
+    return t(
+      'host.updates.updateAnywayLegacyChats',
+      'Current chats and terminals can keep running. This older server could interrupt messages sent during the update. Wait until it finishes to send more.'
+    )
+  }
+  return consent.uncounted
     ? t(
         'host.updates.updateAnywayUncounted',
         'Orca couldn’t count the terminals on this host. The update goes ahead only if no terminal daemon is running there, and any terminals Orca’s server runs itself will end.'

@@ -1,6 +1,9 @@
 // Public types for the Feishu/Lark router.
+import type { PendingPromptOption } from '../../shared/agent-status/contracts/agent-pending-prompt'
+import type { LarkCardText } from './lark-card-words'
 import type { Bot } from '../../shared/bot-types'
 import type { LarkAppCredential } from './lark-credential-store'
+import type { LarkUnaskedMessage } from './lark-message-triggers'
 import type { LarkStateStore } from './lark-state-store'
 import type { LarkInboundMessageEvent } from './lark-ws-events'
 
@@ -13,11 +16,17 @@ export type LarkRoutedMessage = {
   text: string
   role: 'owner' | 'member'
   senderName?: string
+  /** Our own assistant that wrote it on the sender's behalf. */
+  via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
+  /** Follows up in the group's stream by quoting the assistant, which addresses it as a mention does. */
+  quotedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
+  /** Told once the message waits in its conversation's queue. */
+  onQueued?: () => void
 }
 
 export type LarkPendingPrompt = {
@@ -25,16 +34,38 @@ export type LarkPendingPrompt = {
   externalId: string
   promptId: string
   kind: 'approval' | 'question'
-  title: string
+  title: string | LarkCardText
+  /** Kept on the card once words typed here answer it: "1, 3" means nothing without the list. */
+  asked?: string
   openMessageId: string
-  options?: readonly { id: string; label: string }[]
+  /** Lark's own time for the card, in ms. */
+  sentAt?: string
+  chatId?: string
+  isGroup?: boolean
+  /** Its answer reaches the chat as a message. */
+  answeredByMessage?: true
+  options?: readonly PendingPromptOption[]
 }
 
 export type LarkRouterDeps = {
   stateStore: LarkStateStore
   getApp: (appId: string) => LarkAppCredential | null
   getBot: (botId: string) => Bot | null
+  /** A bot's message as the person our own assistant wrote it for, if it did. */
+  asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  quotesAssistant?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent
+  ) => Promise<boolean | undefined>
+  /** Whether an event that came late is for a message recalled since. */
+  isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
+  /** Asked before a message takes anything along: whether it answered a question. */
+  answeredByTyping?: (routed: LarkRoutedMessage) => Promise<boolean>
   onAuthorizedMessage: (routed: LarkRoutedMessage) => Promise<void>
+  /** A person's group message that asked the bot nothing; automations may start on it. */
+  onUnaskedMessage?: (heard: LarkUnaskedMessage) => Promise<void>
+  /** Whether a chat on this host answers the conversation. */
+  hasChat?: (externalId: string) => boolean
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
@@ -45,13 +76,21 @@ export type LarkRouterDeps = {
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,
     optionId: string,
-    actorOpenId: string
+    actorOpenId: string,
+    meta?: { role?: 'owner' | 'member'; bindingId?: string }
   ) => Promise<boolean>
+  onStalePromptTap?: (
+    appId: string,
+    externalId: string,
+    promptId: string
+  ) => Promise<{ header?: string; text: string } | null>
   onStopRequested?: (
     appId: string,
     externalId: string,
     openMessageId?: string,
-    turnId?: number
+    turnId?: number,
+    /** Stops only while this request is open. */
+    request?: string
   ) => Promise<boolean>
   now?: () => number
 }

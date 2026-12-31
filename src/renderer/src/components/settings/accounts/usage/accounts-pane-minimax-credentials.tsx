@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxCredentialsModel } from './use-minimax-credentials'
 import {
   usageCredentialSealedElsewhere,
@@ -81,7 +81,7 @@ function MiniMaxCookieHelpPopover({
     t('auto.components.settings.AccountsPane.bee4e63e1c', 'Reload the page.'),
     t(
       'auto.components.settings.AccountsPane.87f814af6f',
-      'Filter for remains and select the coding_plan/remains request.'
+      'Filter for remains and select the coding_plan/remains or token_plan/remains_percent request.'
     ),
     t(
       'auto.components.settings.AccountsPane.435df0ee51',
@@ -210,14 +210,26 @@ export function MiniMaxCredentials({
           )}
         />
         {cookieNotice ? <p className="text-xs text-muted-foreground">{cookieNotice}</p> : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (miniMaxCookieField.validate()) {
+              void saveMiniMaxCookie()
+            }
+          }}
+        >
           <Input
             id="minimax-cookie"
             type="password"
+            autoComplete="off"
             disabled={miniMaxCredentialBusy || !cookieEditable}
             {...miniMaxCookieField.props}
             value={miniMaxCookieDraft}
-            onChange={(e) => setMiniMaxCookieDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.cookieSaved.clear()
+              setMiniMaxCookieDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.b8a4f21c3e',
               'Paste the Cookie header from DevTools'
@@ -226,12 +238,8 @@ export function MiniMaxCredentials({
             className="flex-1 text-xs"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (miniMaxCookieField.validate()) {
-                void saveMiniMaxCookie()
-              }
-            }}
             disabled={miniMaxCredentialBusy || !cookieEditable}
             className="h-7 shrink-0 text-xs"
           >
@@ -242,6 +250,7 @@ export function MiniMaxCredentials({
           </Button>
           {miniMaxConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void clearMiniMaxCookie()}
@@ -251,8 +260,9 @@ export function MiniMaxCredentials({
               {t('auto.components.settings.AccountsPane.316ca4e610', 'Forget cookie')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {miniMaxCookieField.hint}
+        {credentials.cookieSaved.statusRegion}
         {editable && !sessionCookieSupported ? (
           <p className="text-xs text-muted-foreground">
             {host.label === null
@@ -342,14 +352,26 @@ export function MiniMaxCredentials({
           credentialName={t('auto.components.settings.AccountsPane.83b6a1f7c4', 'MiniMax API key')}
         />
         {apiKeyNotice ? <p className="text-xs text-muted-foreground">{apiKeyNotice}</p> : null}
-        <div className="flex gap-2">
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (miniMaxApiKeyField.validate()) {
+              void saveMiniMaxApiKey()
+            }
+          }}
+        >
           <Input
             id="minimax-api-key"
             type="password"
+            autoComplete="off"
             disabled={apiKeyReplaceLocked}
             {...miniMaxApiKeyField.props}
             value={miniMaxApiKeyDraft}
-            onChange={(e) => setMiniMaxApiKeyDraft(e.target.value)}
+            onChange={(e) => {
+              credentials.apiKeySaved.clear()
+              setMiniMaxApiKeyDraft(e.target.value)
+            }}
             placeholder={t(
               'auto.components.settings.AccountsPane.4f2c8a7e1b',
               'Paste your MiniMax API key'
@@ -358,12 +380,8 @@ export function MiniMaxCredentials({
             className="flex-1 text-xs"
           />
           <Button
+            type="submit"
             size="xs"
-            onClick={() => {
-              if (miniMaxApiKeyField.validate()) {
-                void saveMiniMaxApiKey()
-              }
-            }}
             disabled={apiKeyReplaceLocked}
             className="h-7 shrink-0 text-xs"
           >
@@ -374,6 +392,7 @@ export function MiniMaxCredentials({
           </Button>
           {miniMaxApiKeyConfigured ? (
             <Button
+              type="button"
               variant="ghost"
               size="xs"
               onClick={() => void clearMiniMaxApiKey()}
@@ -383,8 +402,9 @@ export function MiniMaxCredentials({
               {t('auto.components.settings.AccountsPane.a7b1e3c5d2', 'Forget key')}
             </Button>
           ) : null}
-        </div>
+        </form>
         {miniMaxApiKeyField.hint}
+        {credentials.apiKeySaved.statusRegion}
         <p className="text-xs text-muted-foreground">
           {t(
             'auto.components.settings.AccountsPane.apiKeyInstructions',

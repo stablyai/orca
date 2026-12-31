@@ -1,9 +1,9 @@
 // ORCA_MACHINE_NAME separates hosts that share a home and a cloned machine-id (#32918).
 import { createHash } from 'node:crypto'
-import { ORCA_MACHINE_NAME_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { ORCA_MACHINE_NAME_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadMachineHomeDecision } from './orcad-machine-home'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const MACHINE_NAME_PREFIX = `${ORCA_MACHINE_NAME_ENV}=`
 const MACHINE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u

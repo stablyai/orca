@@ -2,14 +2,14 @@
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { getGitHubPRCacheKey } from '../../../../../../shared/github/cache/github-cache-key'
+import { getGitHubPRCacheKey } from '#shared/github/cache/github-cache-key'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { useChecksPanelManualRefresh } from './use-checks-panel-manual-refresh'
-import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 const ENV_ID = 'wsl-env'
 const REPO = {
@@ -164,41 +164,44 @@ function seedWslHost(wslState: WslHostConnectionState, options?: { flipReadyOnPR
     REPO.executionHostId,
     true
   )
-  const store = useAppStore.getState()
-  const model = {
-    repo: REPO,
-    branch: BRANCH,
-    activeWorktreeId: null,
-    activeReview: { provider: 'github', number: PR.number },
-    hostedReviewCacheKey,
-    prCacheKey,
-    prNumber: PR.number,
-    linkedPR: null,
-    fallbackGitHubPRNumber: PR.number,
-    panelContextKey: 'ctx-wsl',
-    panelContextKeyRef: { current: 'ctx-wsl' },
-    refreshInFlightRef: { current: false },
-    refreshRequestKeyRef: { current: null },
-    asyncResultKeyRef: { current: '' },
-    pollIntervalRef: { current: 30_000 },
-    prevChecksRef: { current: '' },
-    fetchPRForBranch: store.fetchPRForBranch,
-    fetchHostedReviewForBranch: store.fetchHostedReviewForBranch,
-    expireGitHubPRRefreshState: store.expireGitHubPRRefreshState,
-    fetchPRChecks: async () => [],
-    fetchPRComments: async () => [],
-    isCurrentAsyncResult: () => true,
-    setIsRefreshing: () => {},
-    setChecks: () => {},
-    setChecksError: () => {},
-    setChecksLoading: () => {},
-    setComments: () => {},
-    setCommentsLoading: () => {},
-    setEligibilityRefreshNonce: () => {}
+  const groups = {
+    workspace: {
+      repo: REPO,
+      branch: BRANCH,
+      activeWorktreeId: null
+    },
+    review: {
+      activeReview: { provider: 'github', number: PR.number },
+      hostedReviewCacheKey,
+      prCacheKey,
+      prNumber: PR.number,
+      linkedPR: null,
+      fallbackGitHubPRNumber: PR.number
+    },
+    panel: { panelContextKey: 'ctx-wsl', panelContextKeyRef: { current: 'ctx-wsl' } },
+    refreshState: {
+      setIsRefreshing: () => {},
+      refreshInFlightRef: { current: false },
+      refreshRequestKeyRef: { current: null }
+    },
+    readTracking: {
+      asyncResultKeyRef: { current: '' },
+      pollIntervalRef: { current: 30_000 },
+      prevChecksRef: { current: '' }
+    },
+    gitStatus: {},
+    activeRead: { isCurrentAsyncResult: () => true },
+    checksRead: {
+      setChecks: () => {},
+      setChecksError: () => {},
+      setChecksLoading: () => {}
+    },
+    commentsRead: { setComments: () => {}, setCommentsLoading: () => {} },
+    creation: { setEligibilityRefreshNonce: () => {} }
   }
   const hook = renderHook(() =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: supplies every field a GitHub click without a worktree reads.
-    useChecksPanelManualRefresh(model as unknown as ChecksPanelManualRefreshInput)
+    useChecksPanelManualRefresh(groups as unknown as ChecksPanelGroups)
   )
   return { rpcMethods, prCacheKey, hostedReviewCacheKey, hook }
 }

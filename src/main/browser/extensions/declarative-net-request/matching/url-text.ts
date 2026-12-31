@@ -64,15 +64,3 @@ export function toLowerAscii(text: string): string {
 export function dnrUrlHost(url: DnrUrlText): string {
   return url.spec.slice(url.hostBegin, url.hostEnd)
 }
-
-/**
- * For callers holding user-typed URLs (testMatchOutcome): WHATWG serialisation is the closest
- * pure-JS stand-in for GURL canonicalisation. Returns null for unparsable input.
- */
-export function canonicalizeDnrUrl(raw: string): string | null {
-  try {
-    return new URL(raw).href
-  } catch {
-    return null
-  }
-}

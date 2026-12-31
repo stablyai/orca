@@ -15,7 +15,7 @@ const isStaleSocketError = (error: Error): boolean =>
   'code' in error &&
   (error.code === 'ECONNRESET' || error.code === 'EPIPE' || error.code === 'ECONNABORTED')
 
-function wrapDecodedStream(
+export function wrapDecodedStream(
   response: IncomingMessage,
   encoding: string | undefined
 ): { stream: Readable; decoded: boolean } {

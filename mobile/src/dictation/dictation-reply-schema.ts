@@ -1,17 +1,13 @@
 import * as z from 'zod'
-import type { RuntimeSpeechModelSummary } from '../../../src/shared/worktree/catalog/runtime-worktree-contracts'
-import {
-  hostUnionArms,
-  salvagedOptional,
-  salvagingArray
-} from '../../../src/shared/validation/zod-salvage'
-import { normalizeDictationTerms } from '../../../src/shared/speech/dictation/dictation-dictionary'
+import type { RuntimeSpeechModelSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { hostUnionArms, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { normalizeDictationTerms } from '#shared/speech/dictation/dictation-dictionary'
 
-export const SPEECH_MODEL_PROVIDERS = hostUnionArms<RuntimeSpeechModelSummary['provider']>({
+const SPEECH_MODEL_PROVIDERS = hostUnionArms<RuntimeSpeechModelSummary['provider']>({
   local: true,
   openai: true
 })
-export const SPEECH_MODEL_STATUSES = hostUnionArms<RuntimeSpeechModelSummary['status']>({
+const SPEECH_MODEL_STATUSES = hostUnionArms<RuntimeSpeechModelSummary['status']>({
   ready: true,
   'not-downloaded': true,
   downloading: true,
@@ -28,6 +24,7 @@ const speechModelSchema = z.looseObject({
   status: salvagedOptional('status', z.enum(SPEECH_MODEL_STATUSES)),
   sizeBytes: salvagedOptional('sizeBytes', z.number().nullable()),
   progress: salvagedOptional('progress', z.number().nullable()),
+  restoring: salvagedOptional('restoring', z.boolean()),
   recommended: z.unknown().optional()
 })
 

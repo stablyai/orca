@@ -1,15 +1,15 @@
-import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
-import type { SearchOptions, SearchResult } from '../../../shared/file-search/code-search-types'
+import type { PathExistenceResult } from '#shared/file-access/path-existence-batch'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import type {
   DocPreviewFileAccessRequest,
   DocPreviewFileAccessResult,
   DocPreviewFileChunk,
   DocPreviewFileChunkRequest
-} from '../../../shared/document-preview/doc-preview-file-access'
-import type { DirEntry } from '../../../shared/file-listing/directory-entry'
-import type { FsChangeEvent } from '../../../shared/file-watch/filesystem-change-event'
-import type { MarkdownDocument } from '../../../shared/file-listing/file-document'
-import type { WorkspaceSpaceDirectoryScanResult } from '../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/document-preview/doc-preview-file-access'
+import type { DirEntry } from '#shared/file-listing/directory-entry'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
+import type { WorkspaceSpaceDirectoryScanResult } from '#shared/workspace-disk-space/workspace-space-types'
 
 export type FileStat = {
   size: number
@@ -76,7 +76,12 @@ export type IFilesystemProvider = {
     options: TerminalArtifactAccessOptions
   ): Promise<FileStat>
   writeFileBase64(filePath: string, contentBase64: string): Promise<void>
-  writeFileBase64Chunk(filePath: string, contentBase64: string, append: boolean): Promise<void>
+  writeFileBase64Chunk(
+    filePath: string,
+    contentBase64: string,
+    append: boolean,
+    createMode?: number
+  ): Promise<void>
   pathsExist?(filePaths: string[]): Promise<PathExistenceResult[]>
   stat(filePath: string): Promise<FileStat>
   lstat?(filePath: string): Promise<FileStat>

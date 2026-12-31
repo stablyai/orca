@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
 
 const ACCOUNT_SETTINGS = {
@@ -29,7 +29,7 @@ function onlySignedOutAtChanged(
 }
 
 /** Account changes invalidate probe answers even when the account path stays the same. */
-export function expireAgentModelCatalogFailuresForSettings(
+function expireAgentModelCatalogFailuresForSettings(
   store: Pick<AgentModelCatalogStore, 'expireScopes'>,
   updates: Partial<GlobalSettings>,
   previous?: Partial<Pick<GlobalSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>>
@@ -68,7 +68,9 @@ type AgentLaunchSettings = Partial<
   >
 >
 
-function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
+function launchKeys(
+  settings: AgentLaunchSettings & { agentDefaultArgs?: Partial<Record<string, string>> }
+): Map<string, string> {
   const commands = new Map<string, string | undefined>(
     Object.entries(settings.agentCmdOverrides ?? {})
   )
@@ -90,7 +92,7 @@ function launchKeys(settings: AgentLaunchSettings): Map<string, string> {
   return keys
 }
 
-export function agentsWithChangedLaunchSettings(
+function agentsWithChangedLaunchSettings(
   previous: AgentLaunchSettings,
   next: AgentLaunchSettings
 ): string[] {

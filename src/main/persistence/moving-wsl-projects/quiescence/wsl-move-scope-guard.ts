@@ -1,20 +1,22 @@
 // Cache journal fences before handlers run and follow every write; exit proof catches already-admitted spawns.
 import { resolve } from 'node:path'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { mayBeInWsl } from './wsl-move-unread-journal-folders'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { onWslMoveJournalChange } from '../cutover-recovery/wsl-move-cutover-journal'
-import { onWslDriveUncConversionJournalChange } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
-import { resolveWslMoveFence, type WslMoveFenceState } from './wsl-move-fence'
+} from '#shared/execution-host/execution-host'
+import {
+  onWslMoveFenceJournalChange,
+  resolveWslMoveFence,
+  type WslMoveFenceState
+} from './wsl-move-fence'
 import { comparableWslPath, isAtOrUnder } from '../manifest-scope/wsl-move-comparable-path'
 import {
   findProjectHostSetup,
   type ProjectHostSetupTarget
-} from '../../../../shared/project/host-setup/project-host-setup-target'
+} from '#shared/project/host-setup/project-host-setup-target'
 
 export type WslMoveProjectRef = { repoId: string } | { folderWorkspaceId: string }
 
@@ -56,16 +58,12 @@ let stopFollowing: (() => void) | null = null
 export function loadWslMoveFence(userDataPath: string): void {
   loaded = { userDataKey: userDataKey(userDataPath), view: readFence(userDataPath) }
   fenceVersion += 1
-  if (!stopFollowing) {
-    const follow = (changedPath: string): void => {
-      if (loaded?.userDataKey === userDataKey(changedPath)) {
-        loaded.view = readFence(changedPath)
-        fenceVersion += 1
-      }
+  stopFollowing ??= onWslMoveFenceJournalChange((changedPath) => {
+    if (loaded?.userDataKey === userDataKey(changedPath)) {
+      loaded.view = readFence(changedPath)
+      fenceVersion += 1
     }
-    const stops = [onWslMoveJournalChange(follow), onWslDriveUncConversionJournalChange(follow)]
-    stopFollowing = () => stops.forEach((stop) => stop())
-  }
+  })
 }
 
 export function isWslMoveFenceLoaded(): boolean {
@@ -353,6 +351,11 @@ export function wslMoveHostDistro(ref: WslMoveProjectRef | null): string | null 
       ? hostDistro.repoIds.get(ref.repoId)
       : hostDistro.folderWorkspaceIds.get(ref.folderWorkspaceId)) ?? null
   )
+}
+
+/** What the committed moves hold; null before the load or while the journal is unreadable. */
+export function readableWslMoveFence(): WslMoveFenceState | null {
+  return loaded?.view.readable ? loaded.view.state : null
 }
 
 export function isWslMoveWorkspaceHostOwned(workspaceId: string): boolean {

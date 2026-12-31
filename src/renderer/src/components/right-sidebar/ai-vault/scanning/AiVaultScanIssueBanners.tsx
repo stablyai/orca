@@ -1,16 +1,13 @@
 import type React from 'react'
 import { useState } from 'react'
 import { X } from 'lucide-react'
-import type {
-  AiVaultListResult,
-  AiVaultScanIssue
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultListResult, AiVaultScanIssue } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   aiVaultScanNoticeIssues,
   aiVaultScanNoticeKey,
   blockingAiVaultScanIssue,
   skippedAiVaultTranscriptIssues
-} from '../../../../../../shared/ai-vault/scanning/ai-vault-scan-issue-state'
+} from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { aiVaultScanIssueDisplayText } from './ai-vault-scan-issue-copy'
@@ -84,7 +81,7 @@ export function AiVaultScanIssueBanners({
         // Why bounded: host and scope notices can outgrow the panel and hide the list.
         <div
           data-testid="ai-vault-scan-notices"
-          className="scrollbar-sleek max-h-24 shrink-0 overflow-y-auto"
+          className="scrollbar-sleek max-h-24 shrink-0 overflow-y-auto border-b border-sidebar-border [&>:last-child]:border-b-0"
         >
           {visibleNotices.map((issue) => {
             const key = aiVaultScanNoticeKey(issue)

@@ -1,13 +1,10 @@
 // Use the catalog row’s storage host: a record’s local target means local to its server. Fall back to that target only for uncaptured legacy rows.
 
-import type { Automation } from '../../../../../shared/automations/automation-definition'
-import {
-  getExecutionHostLabel,
-  toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { Automation } from '#shared/automations/automation-definition'
+import { getExecutionHostLabel, toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationHostCatalogEntry } from './automation-host-catalog-types'
 
-export type AutomationHostDetailDisplay = {
+type AutomationHostDetailDisplay = {
   label: string
   /** Authority-qualified when the two differ; a self host is its own authority. */
   title: string

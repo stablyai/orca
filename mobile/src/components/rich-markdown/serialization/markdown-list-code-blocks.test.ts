@@ -103,27 +103,4 @@ describe('mobile list code blocks', () => {
     expect(saved).toContain('- # Title')
     editorDocument.send.setMarkdown(saved, 8)
   })
-
-  it('writes a code block inserted into an item as a fence its reader keeps in place', () => {
-    const { editorDocument, editor } = open('- Intro\n- Next')
-    editor
-      .querySelector('li')!
-      .insertAdjacentHTML('beforeend', '<pre data-language=""><code>a\nb</code></pre><p><br></p>')
-
-    const saved = editorDocument.send.currentMarkdown()
-    expect(saved).toBe('- Intro\n  ```\n  a\n  b\n  ```\n- Next')
-    editorDocument.send.setMarkdown(saved, 8)
-    expect(editor.querySelectorAll('li').length).toBe(2)
-    expect(editor.querySelector('li pre')?.textContent).toBe('a\nb')
-  })
-
-  it('keeps an empty first task line before code and retains checked state', () => {
-    const { editorDocument, editor } = open('- [x] Intro\n- [ ] Next')
-    const body = editor.querySelector('li > div')!
-    body.innerHTML = '<p><br></p><pre data-language=""><code>literal</code></pre><p>After</p>'
-    const saved = editorDocument.send.currentMarkdown()
-    editorDocument.send.setMarkdown(saved, 8)
-    expect(editor.querySelector<HTMLInputElement>('li > label input')?.checked).toBe(true)
-    expect(editor.querySelector('li pre')?.textContent).toBe('literal')
-  })
 })

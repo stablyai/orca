@@ -5,17 +5,18 @@ import {
   keepComputerBots,
   readKeptComputerBots,
   type KeptComputerBots
-} from '../../bots/kept-computer-bots'
+} from '../../bots/hosts/kept-computer-bots'
 import {
   keptBotsGeneration,
   keptBotsRevoked,
   keptBotsUsable,
   subscribeKeptBotsFence
-} from '../../bots/kept-server-bot-listings'
+} from '../../bots/hosts/kept-server-bot-listings'
 import type { HomeComputerBots } from './home-bots-query'
 import { foldComputerRead } from './home-computer-record'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export type KeptHomeComputer = {
+type KeptHomeComputer = {
   generation: number
   /** Reading the device copy; read (or found missing), so reads fold in and are kept; or unreadable, so
    *  reads fold in for this launch but are never written over the copy still there (next launch reads it). */
@@ -26,17 +27,14 @@ export type KeptHomeComputer = {
 }
 
 let records: ReadonlyMap<string, KeptHomeComputer> = new Map()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 
 function publish(next: ReadonlyMap<string, KeptHomeComputer>): void {
   records = next
-  listeners.forEach((listener) => listener())
+  listeners.notify()
 }
 
-export function subscribeKeptHomeComputers(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
+export const subscribeKeptHomeComputers = listeners.subscribe
 
 export function keptHomeComputers(): ReadonlyMap<string, KeptHomeComputer> {
   return records

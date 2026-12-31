@@ -1,16 +1,16 @@
 import type React from 'react'
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   NATIVE_CHAT_IDLE_STOP_MINUTE_CHOICES,
   NATIVE_CHAT_IDLE_STOP_NEVER
-} from '../../../../../shared/native-chat/settings/native-chat-idle-stop'
+} from '#shared/native-chat/settings/native-chat-idle-stop'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatMinutesDuration } from '@/i18n/ui-intl-formatters'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
-import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   getHostSettingUnsupportedNote,
   getHostSettingUpdateFailedMessage,

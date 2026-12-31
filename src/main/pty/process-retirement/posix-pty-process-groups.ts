@@ -1,4 +1,4 @@
-import { hasControllingTty } from '../../../shared/terminal/pty/native-process/posix-controlling-terminal'
+import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import { IdlePtyTeardownRefusal, type PosixIdlePtyGuard } from './idle-pty-teardown-refusal'
 import { recordSelfInitiatedTreeKill } from '../../crash-reporting/process-exits/self-initiated-tree-kill-log'
 import {
@@ -38,14 +38,6 @@ type PosixPtyProcessGroupSelection = {
   /** Root group last. */
   groups: number[]
   rootGroupPids: number[]
-}
-
-export function isPosixPtyRootStopped(output: string, rootPid: number): boolean {
-  return (
-    parseProcessRows(output)
-      .find((row) => row.pid === rootPid)
-      ?.state?.startsWith('T') === true
-  )
 }
 
 export function getPosixPtyProcessGroups(

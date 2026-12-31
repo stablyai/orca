@@ -23,7 +23,7 @@ export function SidebarActivityBody({
   countTarget?: HTMLElement | null
 }): React.JSX.Element | null {
   const hiddenByRailPage = useAppStoreFields(
-    ['activeView', 'settings'],
+    ['activeView', 'settings', 'appRailIntroStage'],
     selectRailPageHidesWorkspaceList
   )
   const visible = props.active && !hiddenByRailPage
@@ -56,4 +56,27 @@ export function SidebarActivityBody({
       setReadFilter={props.setReadFilter}
     />
   ) : null
+}
+
+const SidebarThreads = lazyWithPreload(() => import('./threads/SidebarThreads'))
+
+export function ThreadsSection(props: {
+  onOpen: () => void
+  visible: boolean
+  standalone: boolean
+  projectsCollapsed: boolean
+  projectsFirst: boolean
+}) {
+  const { visible } = props
+  return (
+    <RecoverableRenderErrorBoundary
+      boundaryId="sidebar.threads"
+      surface="sidebar"
+      resetKey={visible}
+      reportAsCrash={visible}
+      fallback={visible ? undefined : () => null}
+    >
+      <SidebarThreads.WithFallback {...props} recoveryEnabled={visible} fallback={null} />
+    </RecoverableRenderErrorBoundary>
+  )
 }

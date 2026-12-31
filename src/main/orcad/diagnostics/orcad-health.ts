@@ -1,7 +1,7 @@
 // RPC readiness cannot prove terminal health; cross the daemon socket boundary for its own self-test.
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
-import { hashOrcadLauncher } from '../../../shared/remote-runtime/orcad-distribution/orcad-build-identity'
-import { confirmPtyProcessCeiling } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
+import { hashOrcadLauncher } from '#shared/remote-runtime/orcad-distribution/orcad-build-identity'
+import { confirmPtyProcessCeiling } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 import process from 'node:process'
 import { checkDaemonHealthWithCoverage, type DaemonHealth } from '../../daemon/health/daemon-health'
 import { ptySpawnHealthPlatformCoverage } from '../../daemon/health/daemon-health-identity'
@@ -11,15 +11,15 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import type { OrcadProfileStateAuthoritySelection } from '../profile-state/orcad-profile-state-telemetry'
-import { ORCAD_STOP_REQUESTS_CAPABILITY } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
-import type { OrcadIdleStopRecord } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
+import { ORCAD_STOP_REQUESTS_CAPABILITY } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadIdleStopRecord } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import { orcadPreviousUnexpectedExit } from '../host-lifecycle/orcad-unexpected-exit'
 import type {
   OrcadHealth,
   TerminalDaemonHealth
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-health-types'
+} from '#shared/remote-runtime/orcad-distribution/orcad-health-types'
 
-export type { OrcadHealth, TerminalDaemonHealth }
+export type { OrcadHealth }
 
 /** Distinguish real PTY spawn coverage from handshake-only platform probes. */
 type PtySelfTestCoverage = 'pty-spawn' | 'handshake'
@@ -34,7 +34,7 @@ type PtySelfTest = {
 const cachedBuildHashes = new Map<string, string>()
 
 /** Hash launcher contents: inherited version strings cannot prove that rollback replaced a build. */
-export function computeOrcadBuildHash(entryPath = process.argv[1]): string {
+function computeOrcadBuildHash(entryPath = process.argv[1]): string {
   const targetPath = isBunCompiledExecutable(entryPath) ? process.execPath : entryPath
   if (!targetPath) {
     return 'unknown'
@@ -79,7 +79,7 @@ async function runTerminalDaemonSelfTest(
   return { ok: verdict === 'healthy', coverage, verdict, durationMs: now() - startedAt }
 }
 
-export async function collectTerminalDaemonHealth(): Promise<TerminalDaemonHealth> {
+async function collectTerminalDaemonHealth(): Promise<TerminalDaemonHealth> {
   const facts = getDaemonEndpointFacts()
   const selfTest = await runTerminalDaemonSelfTest()
   if (!facts) {

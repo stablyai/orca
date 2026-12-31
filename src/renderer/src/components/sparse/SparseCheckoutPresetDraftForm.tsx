@@ -1,4 +1,5 @@
 import { useId, useState } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { ChevronRight, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,10 +8,12 @@ import { SparseDirectoryPicker } from './SparseDirectoryPicker'
 import { SparseSelectedDirectoryList } from './SparseSelectedDirectoryList'
 import { addSparseDirectoryEntries } from './sparse-directory-entry-input'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSparseDirectoryLines } from '../../../../shared/worktree/creation/sparse-directory-paths'
+import { normalizeSparseDirectoryLines } from '#shared/worktree/creation/sparse-directory-paths'
 import type { SparsePresetDirectoryParseResult } from '@/components/sparse/sparse-preset-draft'
 
 export type SparsePresetDraft = {
+  /** A new preset stays selected on save even after its first save assigns an ID. */
+  editSession?: symbol
   mode: 'new' | 'edit'
   presetId?: string
   name: string
@@ -29,6 +32,7 @@ type SparseCheckoutPresetDraftFormProps = {
   onSave: () => void
   operationError?: string | null
   repoRootPath?: string
+  repoHostId: ExecutionHostId
   repoConnectionId?: string
 }
 
@@ -44,6 +48,7 @@ export function SparseCheckoutPresetDraftForm({
   onSave,
   operationError,
   repoRootPath,
+  repoHostId,
   repoConnectionId
 }: SparseCheckoutPresetDraftFormProps): React.JSX.Element {
   const t = useTranslate()
@@ -107,7 +112,9 @@ export function SparseCheckoutPresetDraftForm({
             )}
           </p>
           <SparseDirectoryPicker
+            key={JSON.stringify([repoHostId, repoConnectionId, repoRootPath])}
             rootPath={repoRootPath ?? ''}
+            hostId={repoHostId}
             connectionId={repoConnectionId}
             invalid={!!directoryError}
             selected={selectedDirectories}

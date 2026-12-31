@@ -1,5 +1,5 @@
-import { classifyJsonRpcPrefix } from '../../../shared/json-stream/json-rpc-record-prefix'
-import { oversizedResponseLine } from '../../../shared/json-stream/json-rpc-oversized-response'
+import { classifyJsonRpcPrefix } from '#shared/json-stream/json-rpc-record-prefix'
+import { oversizedResponseLine } from '#shared/json-stream/json-rpc-oversized-response'
 
 /** Enough of a line's start to read its JSON-RPC envelope. */
 const LINE_HEAD_BYTES = 64 * 1024

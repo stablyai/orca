@@ -153,11 +153,6 @@ function tailRedrawCursorsMatch(
   return left.rowFromEnd === right.rowFromEnd && left.column === right.column
 }
 
-export function buildTailLines(lines: TerminalTailLineSource, partialLine: string): string[] {
-  const array = lines instanceof TerminalLineRing ? lines.toArray() : lines
-  return partialLine.length > 0 ? [...array, partialLine] : [...array]
-}
-
 type TailMirrorRecord = {
   tailBuffer: TerminalLineRing
   tailTranscriptBuffer: TerminalLineRing

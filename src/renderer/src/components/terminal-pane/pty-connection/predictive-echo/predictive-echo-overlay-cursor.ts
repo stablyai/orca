@@ -1,11 +1,11 @@
 import type { IBufferCell, Terminal } from '@xterm/xterm'
-import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
-import { isBoxDrawingOrBorderChar } from '../../../../../../shared/terminal/predictive-echo/policy'
+import type { PredictiveEchoOverlayState } from '#shared/terminal/predictive-echo/contracts'
+import { isBoxDrawingOrBorderChar } from '#shared/terminal/predictive-echo/policy'
 import type { TerminalWithInternalCore } from './predictive-echo-overlay-style'
 
-export type OverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
+type OverlayCursorStyle = 'block' | 'underline' | 'bar' | 'outline' | 'none'
 
-export type OverlayCursorCell = {
+type OverlayCursorCell = {
   drawCol: number
   width: number
   char: string
@@ -55,11 +55,15 @@ function isSuppressedSuggestionCell(
   return !isBoxDrawingOrBorderChar(ch)
 }
 
-function readCellDecorations(cell: IBufferCell | undefined): string {
+export function readCellDecorations(cell: IBufferCell | undefined): string {
   if (!cell) {
     return ''
   }
   return `${cell.isUnderline() ? ' underline' : ''}${cell.isStrikethrough() ? ' line-through' : ''}${cell.isOverline() ? ' overline' : ''}`.trim()
+}
+
+export function readCellDecorationStyle(cell: IBufferCell | undefined): string {
+  return cell?.isUnderline() ? (UNDERLINE_STYLES[cell.getUnderlineStyle()] ?? '') : ''
 }
 
 export function createBlankOverlayCursorCell(drawCol: number, char = ''): OverlayCursorCell {
@@ -126,8 +130,7 @@ export function readOverlayCursorCell(
     bold: needsChar && Boolean(cell?.isBold()),
     italic: needsChar && Boolean(cell?.isItalic()),
     decoration: needsChar ? readCellDecorations(cell) : '',
-    decorationStyle:
-      needsChar && cell?.isUnderline() ? (UNDERLINE_STYLES[cell.getUnderlineStyle()] ?? '') : '',
+    decorationStyle: needsChar ? readCellDecorationStyle(cell) : '',
     underlineOffset: false
   }
 }

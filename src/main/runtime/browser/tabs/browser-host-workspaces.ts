@@ -3,15 +3,15 @@ import {
   resolveRemoteCliBrowserScopeSelector
 } from '../../desktop-browser-bridge/remote-cli-browser-scope'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   isFloatingWorkspaceId,
   isFloatingWorkspaceSelector
-} from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import { WORKSPACE_SELECTOR_NOT_FOUND } from '../../workspaces/catalog/workspace-selector-candidates'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/workspace/identity/floating-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isWorkspaceSelectorNotFound } from '../../workspaces/catalog/workspace-selector-candidates'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { rendersBrowserPagesIn } from './browser-tab-listing'
 
 /** Page commands from peers reach the pages this window publishes, even in workspaces another runtime owns. */
@@ -28,12 +28,7 @@ export function resolveBrowserHostWorkspaceSelector<T extends { id: string }>(
       : null) ??
     resolve(selector).catch((error: unknown) => {
       const id = selector.startsWith('id:') ? selector.slice(3) : null
-      if (
-        id &&
-        error instanceof Error &&
-        error.message === WORKSPACE_SELECTOR_NOT_FOUND &&
-        rendersBrowserPagesIn(snapshots.get(id))
-      ) {
+      if (id && isWorkspaceSelectorNotFound(error) && rendersBrowserPagesIn(snapshots.get(id))) {
         return { id }
       }
       throw error
@@ -57,7 +52,7 @@ export function ownsBrowserTabBarWorkspace(
   }
   const scope = parseWorkspaceKey(id)
   return scope?.type === 'folder'
-    ? (store?.getFolderWorkspaces?.() ?? []).some(
+    ? (store?.getFolderWorkspaces() ?? []).some(
         (workspace) => workspace.id === scope.folderWorkspaceId
       )
     : (store?.getRepos() ?? []).some((repo) => repo.id === getRepoIdFromWorktreeId(id))

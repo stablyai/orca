@@ -1,3 +1,4 @@
+import { sha256 } from '@noble/hashes/sha256'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -5,33 +6,34 @@ import { editorTabFileAccess } from '@/lib/files/access/local-file-access'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { writeRuntimeFileBytes } from '@/runtime/files/mutations/runtime-file-bytes-write'
 import type { CustomEditorBinaryDocument } from '../../plugin-editors/plugin-custom-editor-host-types'
-import type { EditorSaveResult, EditorSaveTrigger } from '../queue/editor-save-disk-precondition'
+import {
+  mayRecreateDeletedFile,
+  type EditorSaveResult,
+  type EditorSaveTrigger
+} from '../queue/editor-save-disk-precondition'
 import {
   clearSelfWrite,
   recordSelfWrite,
   SELF_WRITE_REMOTE_TTL_MS
-} from '../../external-changes/editor-self-write-registry'
+} from '@/lib/editor/external-changes/editor-self-write-registry'
 import { markEditorSaveRefusal } from '../queue/editor-save-rebaseline'
 import { EditorSaveDiscardedError } from '../flush/editor-discard-epoch'
 import { editorBufferSiblingViewIds } from '@/store/slices/editor/buffers/editor-buffer-views'
 import { bytesDocumentBoxes, type BytesDocumentBox } from './editor-bytes-document-boxes'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { bytesToHex } from '#shared/hashing/orca-hook-content-hash'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 // Per tab id: the mounted view holding edits it has not yet serialized into the draft.
 const editingViews = new Map<string, symbol>()
 let unsubscribeStore: (() => void) | null = null
 // Why: boxes change outside the store, so a store write that leaves the tabs alone may still need a sweep.
 let boxesChangedSinceSweep = false
 
-function notifyListeners(): void {
-  for (const listener of listeners) {
-    listener()
-  }
-}
-
 function notify(): void {
   boxesChangedSinceSweep = true
-  notifyListeners()
+  listeners.notify()
 }
 
 /** Drops a draft once its tab is clean (saved, reverted, discarded) and the entry once it closes. */
@@ -75,19 +77,33 @@ function dropSettledDrafts(state: AppState, previous: AppState): void {
     unsubscribeStore = null
   }
   if (changed) {
-    notifyListeners()
+    listeners.notify()
   }
 }
 
-export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('')
+const SHA256_SLICE_BYTES = 256 * 1024
+
+/** Hashes on the main thread in slices, so a large file never blocks input. */
+async function sha256InSlices(bytes: Uint8Array): Promise<Uint8Array> {
+  const hash = sha256.create()
+  for (let offset = 0; offset < bytes.length; offset += SHA256_SLICE_BYTES) {
+    if (offset > 0) {
+      await yieldToEventLoop()
+    }
+    hash.update(bytes.subarray(offset, offset + SHA256_SLICE_BYTES))
+  }
+  return hash.digest()
 }
 
-export function subscribeEditorBytes(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
+export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  // Why the fallback: a page on plain HTTP, such as Orca Web on a LAN address, has no crypto.subtle.
+  const digest = crypto.subtle
+    ? new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    : await sha256InSlices(bytes)
+  return bytesToHex(digest)
 }
+
+export const subscribeEditorBytes = listeners.subscribe
 
 /** A tab's box, else its record twin's, so a view that has read nothing yet still sees edits. */
 function recordBytesBox(fileId: string): BytesDocumentBox | undefined {
@@ -223,7 +239,7 @@ export async function saveEditorBytesDraft(
   trigger: EditorSaveTrigger,
   /** A Don't Save since the request; checked at the last moment before the write. */
   discarded: () => boolean,
-  assertWriterCurrent?: () => void
+  assertWriterCurrent?: (provenRuntimeId?: string) => void
 ): Promise<EditorSaveResult> {
   const box = recordBytesBox(file.id)
   const document = box?.current
@@ -249,9 +265,9 @@ export async function saveEditorBytesDraft(
       editorTabFileAccess(getState(), file),
       trigger === 'overwrite'
         ? {}
-        : { expectedSha256: document.savedSha256, allowMissing: trigger !== 'autosave' },
-      () => {
-        assertWriterCurrent?.()
+        : { expectedSha256: document.savedSha256, allowMissing: mayRecreateDeletedFile(trigger) },
+      (provenRuntimeId) => {
+        assertWriterCurrent?.(provenRuntimeId)
         if (discarded()) {
           throw new EditorSaveDiscardedError()
         }

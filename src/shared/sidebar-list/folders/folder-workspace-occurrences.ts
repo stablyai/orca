@@ -4,10 +4,7 @@ import { NO_HIDDEN_PROJECTS, type HiddenProjects } from '../../project/catalog/h
 import type { Worktree } from '../../worktree/types'
 import type { OccurrenceSectionPath } from '../lineage/worktree-occurrence-plan'
 import { getVisibleLineagePlacement } from '../lineage/worktree-lineage-placement'
-import {
-  compareFolderWorkspacesForDisplay,
-  type RenderableFolderWorkspace
-} from './folder-workspace-lanes'
+import type { RenderableFolderWorkspace } from './folder-workspace-lanes'
 
 const FOLDER_LANE_SECTION_PREFIX = 'folder-lane:'
 const EMPTY_WORKTREES: Worktree[] = []
@@ -121,20 +118,17 @@ export function getSidebarFolderOccurrences(
       boundRowsByGroupId: returnNull
     }
   }
-  const sorted = [...renderable].sort((left, right) =>
-    compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-  )
   const rowOf = (pair: RenderableFolderWorkspace): Worktree =>
     getFolderWorkspaceWorktree(pair.folderWorkspace)
   const pairByIdentity = new Map<string, RenderableFolderWorkspace>()
   const groupIdByIdentity = new Map<string, string>()
-  for (const pair of sorted) {
+  for (const pair of renderable) {
     const identity = getWorktreeHostIdentity(rowOf(pair))
     pairByIdentity.set(identity, pair)
     groupIdByIdentity.set(identity, pair.projectGroup.id)
   }
   const isFolder = (row: Worktree): boolean => pairByIdentity.has(getWorktreeHostIdentity(row))
-  const folderRows = sorted.map(rowOf)
+  const folderRows = renderable.map(rowOf)
   return {
     /** Every folder row, in display order. */
     renderable,
@@ -165,7 +159,7 @@ export function getSidebarFolderOccurrences(
       groupingRootByIdentity: ReadonlyMap<string, Worktree>
     } | null {
       const sectionItemsByGroupId = new Map<string, Worktree[]>()
-      for (const pair of sorted) {
+      for (const pair of renderable) {
         const items = sectionItemsByGroupId.get(pair.projectGroup.id)
         if (items) {
           items.push(rowOf(pair))

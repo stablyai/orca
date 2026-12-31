@@ -22,6 +22,7 @@ export async function getRuntimeGitStatus(
     admissionTier?: 'interactive' | 'status' | 'background'
     includeIgnored?: boolean
     includeLineStats?: boolean
+    includeUpstreamStatus?: boolean
     bypassEffectiveUpstreamNegativeCache?: boolean
     reuseLineStats?: boolean
     branchLineTotalMergeBase?: string
@@ -31,44 +32,37 @@ export async function getRuntimeGitStatus(
   }
 ): Promise<GitStatusResult> {
   const target = context.target
-  const includeIgnoredArgs = options?.includeIgnored ? { includeIgnored: true } : {}
-  const admissionTierArgs = options?.admissionTier ? { admissionTier: options.admissionTier } : {}
-  const includeLineStatsArgs =
-    options?.includeLineStats === false ? { includeLineStats: false } : {}
-  const upstreamCacheBypassArgs = options?.bypassEffectiveUpstreamNegativeCache
-    ? { bypassEffectiveUpstreamNegativeCache: true }
-    : {}
-  const lineStatsReuseArgs = options?.reuseLineStats ? { reuseLineStats: true } : {}
-  const branchLineTotalArgs = options?.branchLineTotalMergeBase
-    ? { branchLineTotalMergeBase: options.branchLineTotalMergeBase }
-    : {}
+  const commonArgs = {
+    ...(options?.admissionTier ? { admissionTier: options.admissionTier } : {}),
+    ...(options?.includeIgnored ? { includeIgnored: true } : {}),
+    ...(options?.includeLineStats === false ? { includeLineStats: false } : {}),
+    ...(options?.includeUpstreamStatus === false ? { includeUpstreamStatus: false } : {}),
+    ...(options?.bypassEffectiveUpstreamNegativeCache
+      ? { bypassEffectiveUpstreamNegativeCache: true }
+      : {}),
+    ...(options?.reuseLineStats ? { reuseLineStats: true } : {}),
+    ...(options?.branchLineTotalMergeBase
+      ? { branchLineTotalMergeBase: options.branchLineTotalMergeBase }
+      : {})
+  }
   if (target.kind === 'local' || !context.worktreeId) {
     return callLocalGitStatus(
       {
         worktreePath: resolveLocalWorktreePath(context),
         connectionId: context.connectionId,
-        ...admissionTierArgs,
-        ...includeIgnoredArgs,
-        ...includeLineStatsArgs,
-        ...upstreamCacheBypassArgs,
-        ...lineStatsReuseArgs,
-        ...branchLineTotalArgs,
+        ...commonArgs,
         ...(options?.wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
       },
       options?.signal
     )
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.status',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      ...admissionTierArgs,
-      ...includeIgnoredArgs,
-      ...includeLineStatsArgs,
-      ...upstreamCacheBypassArgs,
-      ...lineStatsReuseArgs,
-      ...branchLineTotalArgs
+      ...commonArgs,
+      ...(options?.wakeWslDistro ? { wakeWslDistro: true } : {})
     },
     {
       timeoutMs: 15_000,
@@ -145,7 +139,7 @@ export async function getRuntimeGitSubmoduleStatus(
       area
     })
   }
-  return callRuntimeRpc<GitStatusResult>(
+  return callRuntimeRpc(
     target,
     'git.submoduleStatus',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId), submodulePath, area },
@@ -171,7 +165,7 @@ export async function getRuntimeGitIgnoredPaths(
   }
   const worktree = toRuntimeWorktreeSelector(context.worktreeId)
   const check = (batch: string[], owner = target) =>
-    callRuntimeRpc<string[]>(
+    callRuntimeRpc(
       owner,
       'git.checkIgnored',
       { worktree, paths: batch },
@@ -207,7 +201,7 @@ export async function getRuntimeWorktreeAtRiskLocalFiles(
     }
     return signal ? callLocalAtRiskLocalFiles(args, signal) : window.api.git.atRiskLocalFiles(args)
   }
-  return callRuntimeRpc<WorktreeAtRiskLocalFiles>(
+  return callRuntimeRpc(
     context.target,
     'git.atRiskLocalFiles',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
@@ -262,7 +256,7 @@ export async function getRuntimeGitRefs(
 
 export async function getRuntimeGitHistory(
   context: RuntimeGitContext,
-  /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. Local only. */
+  /** `wakeWslDistro`: Refresh, a user act that may start a stopped WSL distro. */
   { wakeWslDistro, ...options }: GitHistoryOptions & { wakeWslDistro?: boolean } = {}
 ): Promise<GitHistoryResult> {
   const target = context.target
@@ -274,10 +268,14 @@ export async function getRuntimeGitHistory(
       ...(wakeWslDistro && !context.connectionId ? { wakeWslDistro: true } : {})
     })
   }
-  return callRuntimeRpc<GitHistoryResult>(
+  return callRuntimeRpc(
     target,
     'git.history',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), ...options },
+    {
+      worktree: toRuntimeWorktreeSelector(context.worktreeId),
+      ...options,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+    },
     { timeoutMs: 15_000 }
   )
 }
@@ -293,7 +291,7 @@ export async function getRuntimeGitConflictOperation(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitConflictOperation>(
+  return callRuntimeRpc(
     target,
     'git.conflictOperation',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },
@@ -311,7 +309,7 @@ export async function getRuntimeGitMutationInFlight(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<GitMutationInFlight>(
+  return callRuntimeRpc(
     target,
     'git.mutationInFlight',
     { worktree: toRuntimeWorktreeSelector(context.worktreeId) },

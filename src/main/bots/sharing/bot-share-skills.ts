@@ -6,22 +6,22 @@ import { createHash } from 'node:crypto'
 import { lstat, realpath } from 'node:fs/promises'
 import type { Stats } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_PACKAGE_SKILLS_MAX,
   BOT_AGENT_SKILLS_FOLDERS,
   BOT_OWN_SKILLS_FOLDER,
   type BotAgentSkillsFolder,
   type BotShareLeftOut
-} from '../../../shared/bots/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import {
   checkSkillPackageShape,
   observeSkillPackage,
   SKILL_PACKAGE_OBSERVATION_LIMITS,
   type ObservedSkillPackage
 } from '../../skills/package-archive/skill-package-identity'
-import { readBotOwnSkills } from '../bot-own-skills'
-import { admittedSkill, scanSkillProject, type ScannedSkill } from '../bot-skill-projects'
+import { readBotOwnSkills } from '../skills/bot-own-skills'
+import { admittedSkill, scanSkillProject, type ScannedSkill } from '../skills/bot-skill-projects'
 import { ownPath, validPartName, within, type Home } from './bot-share-own-path'
 
 export type BotShareSkill = {
@@ -38,11 +38,11 @@ export type BotShareSkill = {
 }
 
 /** A project the bot links for skills, on this host. */
-export type BotShareSkillProject = { name: string; path: string }
+type BotShareSkillProject = { name: string; path: string }
 
 /** A linked project with the real folder its path resolved to (null: it could not be resolved),
  *  resolved once so the listing is read from, and kept under, the same folder. */
-export type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
+type BotShareSkillRoot = BotShareSkillProject & { real: string | null }
 
 type Source = {
   skills: ScannedSkill[]

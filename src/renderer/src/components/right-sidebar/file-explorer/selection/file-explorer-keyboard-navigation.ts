@@ -1,7 +1,7 @@
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
-export type NavigationKey =
+type NavigationKey =
   | 'ArrowDown'
   | 'ArrowUp'
   | 'ArrowLeft'
@@ -11,7 +11,7 @@ export type NavigationKey =
   | 'PageUp'
   | 'PageDown'
 
-export type ResolvedNavigation =
+type ResolvedNavigation =
   | { type: 'move'; targetIndex: number }
   | { type: 'toggle-expand'; currentIndex: number; dirPath: string }
   | { type: 'toggle-collapse'; currentIndex: number; dirPath: string }
@@ -21,7 +21,7 @@ export type ResolvedNavigation =
 export type SelectionMode = 'replace' | 'toggle' | 'range' | 'additive-range'
 
 /** Use visible tree order; Left/Right collapse/expand or navigate parent/child, with Home/End/Page keys for larger jumps. */
-export function resolveFileExplorerNavigationTarget(args: {
+function resolveFileExplorerNavigationTarget(args: {
   key: NavigationKey
   currentIndex: number | null
   rowProjection: FileExplorerRowProjection
@@ -34,10 +34,10 @@ export function resolveFileExplorerNavigationTarget(args: {
   }
 
   if (currentIndex === null) {
-    if (key === 'ArrowDown' || key === 'End' || key === 'PageDown') {
+    if (key === 'ArrowDown' || key === 'Home' || key === 'PageDown') {
       return { type: 'move', targetIndex: 0 }
     }
-    if (key === 'ArrowUp' || key === 'Home' || key === 'PageUp') {
+    if (key === 'ArrowUp' || key === 'End' || key === 'PageUp') {
       return { type: 'move', targetIndex: total - 1 }
     }
     return { type: 'unhandled' }
@@ -103,17 +103,19 @@ export function isNavigationKey(key: string): key is NavigationKey {
   return key in NAVIGATION_KEY_SET
 }
 
-export type NavigationHandlers = {
+type NavigationHandlers = {
   moveSelection: (targetPath: string, mode: SelectionMode) => void
   toggleDir: (worktreeId: string, dirPath: string) => void
   scrollToIndex: (index: number) => void
   focusRowAtIndex: (index: number) => void
 }
 
-export type NavigationContext = {
+type NavigationContext = {
   rowProjection: FileExplorerRowProjection
   activeWorktreeId: string | null
   selectedNode: TreeNode | null
+  /** Row index before a move; the moved row is missing until its folder is read again. */
+  findMovedSelectionIndex: () => number | null
   isExpanded: (path: string) => boolean
   canToggleDirectories?: boolean
   findFocusedIndex: () => number | null
@@ -128,11 +130,32 @@ export function applyFileExplorerNavigation(ctx: NavigationContext, e: KeyboardE
   if (!isNavigationKey(e.key)) {
     return false
   }
+  const focusedButton = document.activeElement
+  if (focusedButton instanceof HTMLElement && focusedButton.dataset.compactPath && !e.shiftKey) {
+    const next =
+      e.key === 'ArrowLeft'
+        ? focusedButton.previousElementSibling
+        : e.key === 'ArrowRight'
+          ? focusedButton.nextElementSibling
+          : null
+    if (next instanceof HTMLButtonElement && next.dataset.compactPath) {
+      e.preventDefault()
+      e.stopPropagation()
+      ctx.handlers.moveSelection(next.dataset.compactPath, 'replace')
+      next.focus({ preventScroll: true })
+      return true
+    }
+  }
+
   const total = ctx.rowProjection.getVisibleCount()
   const focusedIndex = ctx.findFocusedIndex()
   const activePath = ctx.selectedNode?.path ?? null
   const activeIndex = activePath ? (ctx.rowProjection.getIndexByPath(activePath) ?? null) : null
-  const currentIndex = focusedIndex ?? activeIndex
+  // Left/Right act on the row itself, and the old place can now hold another row.
+  const movedIndex =
+    e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? null : ctx.findMovedSelectionIndex()
+  const listedIndex = focusedIndex ?? activeIndex ?? movedIndex
+  const currentIndex = listedIndex === null ? null : Math.min(listedIndex, total - 1)
 
   const resolved = resolveFileExplorerNavigationTarget({
     key: e.key,
@@ -189,7 +212,9 @@ export function createFileExplorerRowFocusController(
 
   const focusMountedRow = (index: number): boolean => {
     const wrapper = getContainer()?.querySelector<HTMLElement>(`[data-index="${index}"]`)
-    const button = wrapper?.querySelector<HTMLButtonElement>('button')
+    const button =
+      wrapper?.querySelector<HTMLButtonElement>('[data-compact-tail]') ??
+      wrapper?.querySelector<HTMLButtonElement>('button')
     if (!button) {
       return false
     }

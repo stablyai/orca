@@ -1,6 +1,6 @@
-export type WindowCloseAction = 'allow-confirmed' | 'bypass-gone' | 'request-confirmation'
+type WindowCloseAction = 'allow-confirmed' | 'bypass-gone' | 'request-confirmation'
 
-export type WindowCloseState = {
+type WindowCloseState = {
   /** The renderer already replied to window:close-requested and called close(). */
   windowCloseConfirmed: boolean
   /** webContents emitted render-process-gone (the process is truly gone). */

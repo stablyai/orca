@@ -1,6 +1,7 @@
 import {
   admitClosingStructuredAgentSession,
-  type StructuredAgentSessionCloseWork
+  type StructuredAgentSessionCloseWork,
+  type StructuredAgentSessionHostCloseOptions
 } from './structured-agent-session-close-work'
 import {
   createStructuredAgentSessionStopStartingChild,
@@ -13,7 +14,7 @@ import type { AgentSessionStartFailure } from '../startup/structured-agent-sessi
 import {
   AgentSessionRefusalError,
   agentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { createJournalOpenReadRefusals } from '../../agent-session-journal/replay/journal-open-failure'
 import { releaseLeaseOfEndedStructuredAgentSessionChild } from './structured-agent-session-child-close'
 import {
@@ -33,12 +34,12 @@ import type {
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
-import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
 import { deferredStructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { stopClosedChat } from './structured-agent-session-closed-chat-stop'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { confirmStructuredAgentSessionIdle } from './structured-agent-session-detached-jobs'
 import {
   stopWorkspaceSleepChat,
   workspaceSleepStartAborts,
@@ -81,13 +82,6 @@ export function createStructuredAgentSessionConversationLifetime(
   }
 
   const closeContext = { sessions, serialize, closeConversation, deps }
-
-  const hasOpenDispatch = (sessionId: string): boolean => {
-    const record = deps().store.getConversation(sessionId)
-    return record !== null && deps().hasOpenDispatch?.(record) === true
-  }
-  const providerHoldsDispatch = (sessionId: string): boolean =>
-    deps().adapter.holdsDispatch?.(sessionId) === true
 
   const holdStopClose = async <T>(
     sessionId: string,
@@ -135,6 +129,7 @@ export function createStructuredAgentSessionConversationLifetime(
       if (!matches()) {
         return null
       }
+      // Sleep keeps the restart offer, so an open one does not refuse it.
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
@@ -191,16 +186,27 @@ export function createStructuredAgentSessionConversationLifetime(
       getConversation: (sessionId) => deps().store.getConversation(sessionId),
       replacedRuntime: (sessionId) => deps().store.replacedRuntime(sessionId)
     },
-    hasOpenDispatch,
-    providerHoldsDispatch,
-    confirmIdle: (sessionId) => deps().adapter.confirmIdle?.(sessionId),
-    reconcileStaleChildWork: (sessionId) =>
-      deps().adapter.reconcileStaleChildWork?.(sessionId) ?? false,
+    hasOpenDispatch: (id, pastDecidedRests) => {
+      const record = deps().store.getConversation(id)
+      return (
+        !!record &&
+        !!deps().hasOpenDispatch?.(
+          record,
+          sessions.get(id)?.lastProviderTurnCommit,
+          pastDecidedRests
+        )
+      )
+    },
+    providerHoldsDispatch: (id) => deps().adapter.holdsDispatch?.(id) === true,
+    confirmIdle: (id, agentOnly) => confirmStructuredAgentSessionIdle(deps(), id, agentOnly),
+    awaitsSchedule: (id, now, anyTime) =>
+      deps().adapter.awaitsSchedule?.(id, now, anyTime) === true,
+    reconcileStaleChildWork: (id) => deps().adapter.reconcileStaleChildWork?.(id) ?? false,
     drainProviderEvidence: (sessionId) =>
       drainStructuredAgentSessionProviderEvidence(host.context().runtimeState, sessionId),
     // Host eviction is reportable interruption, not personal cancellation.
-    stopAgent: (sessionId, onlyIf) =>
-      stopAgent(sessionId, { cause: 'evict', resting: true, onlyIf }),
+    stopAgent: (sessionId, evictedBy, onlyIf) =>
+      stopAgent(sessionId, { cause: 'evict', evictedBy, resting: true, onlyIf }),
     // Word handed-over and queued startup failures from the same hostStopped fact.
     stopStartingAgent: (sessionId) => stopAgent(sessionId, { cause: 'host-stop' }),
     startTimed: (id, child) => host.context().runtimeState.startupAttempts.onClock(id, child),
@@ -211,6 +217,7 @@ export function createStructuredAgentSessionConversationLifetime(
 
   const stopStartingChild = createStructuredAgentSessionStopStartingChild(host)
   return {
+    closeConversation,
     closeForWorkspaceSleep,
     idleSweep,
     stopAgent,
@@ -303,21 +310,25 @@ export function createStructuredAgentSessionConversationLifetime(
     close: (
       sessionId: string,
       cause: StructuredAgentSessionCloseCause,
-      admit?: (work: StructuredAgentSessionCloseWork) => boolean,
-      keepPersonInputAfter?: number
+      { admit, keepPersonInputAfter, evictedBy }: StructuredAgentSessionHostCloseOptions = {}
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
       }
       return serialize(sessionId, async () => {
         if (admit) {
-          await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          await admitClosingStructuredAgentSession(host, sessionId, admit, {
+            keepPersonInputAfter,
+            keepRestartWork: true
+          })
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {
           host.context().runtimeState.acquireAborts.abort(sessionId, 'closed while starting')
         }
-        await holdStopClose(sessionId, () => stopClosedChat(host.context(), sessionId, cause))
+        await holdStopClose(sessionId, () =>
+          stopClosedChat(host.context(), serialize, sessionId, cause, evictedBy)
+        )
       })
     }
   }

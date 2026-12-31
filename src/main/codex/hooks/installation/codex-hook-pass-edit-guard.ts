@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, realpathSync } from 'node:fs'
-import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { runWithConcurrentFileEditGuard } from '../../../filesystem/concurrent-file-edit-guard'
 
 /** Worker-only: the file reads behind the hook pass's concurrent-edit guard. */

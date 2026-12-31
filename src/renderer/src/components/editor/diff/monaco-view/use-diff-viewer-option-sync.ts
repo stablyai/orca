@@ -64,7 +64,7 @@ export function useDiffViewerOptionSync(params: {
 }
 
 /** Disposes transient compare-dialog Monaco model pairs on unmount after DiffEditor detaches. */
-export function useTransientDiffModelCleanup(modelKey: string, enabled: boolean): void {
+function useTransientDiffModelCleanup(modelKey: string, enabled: boolean): void {
   useEffect(() => {
     if (!enabled) {
       return

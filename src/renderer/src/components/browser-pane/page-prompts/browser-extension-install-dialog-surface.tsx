@@ -2,6 +2,7 @@ import { Puzzle } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Dialog,
   DialogContent,
@@ -10,11 +11,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { browserExtensionHostWarning } from '../../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import { browserExtensionHostWarning } from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   browserExtensionUnsupportedFeatureLabels,
   describeBrowserExtensionAccess
@@ -108,14 +110,15 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
   const moreCount = Math.max(access.length - 1, 0)
   const shownIcons =
     batch && batch.length > MAX_ICON_TILES ? batch.slice(0, MAX_ICON_TILES - 1) : batch
-  const hasDetails = moreCount > 0 || batch !== undefined || unsupported.length > 0
+  const hasDetails =
+    moreCount > 0 || batch !== undefined || profile !== null || unsupported.length > 0
 
   const accessLine = (
-    <span className="flex min-w-0 items-baseline">
-      <span className="truncate">{summary}</span>
+    <span className="wrap-anywhere">
+      {summary}
       {hasDetails ? (
-        <>
-          <span aria-hidden className="shrink-0 px-1">
+        <span className="whitespace-nowrap">
+          <span aria-hidden className="px-1">
             ·
           </span>
           <Button
@@ -123,7 +126,6 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             variant="link-underlined"
             size="inlineInherit"
             aria-expanded={detailsOpen}
-            className="shrink-0"
             onClick={() => setDetailsOpen((open) => !open)}
           >
             {detailsOpen
@@ -134,7 +136,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
                   })
                 : t('browserExtensions.install.details', 'Details')}
           </Button>
-        </>
+        </span>
       ) : null}
     </span>
   )
@@ -151,8 +153,17 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             })
           : t('browserExtensions.install.title', 'Add {{name}}?', { name })
 
+  // Why only the body scrolls: the focused approve button must stay visible.
+  // Why the bottom padding: the scroll fade covers it, so text is dimmed only while more lies below.
+  // Why a Tab stop: without a Details toggle, the keyboard has no other way to scroll the text.
+  const needsTabStop = asksAccess && !hasDetails
   return (
-    <>
+    <div
+      role={needsTabStop ? 'region' : undefined}
+      aria-label={needsTabStop ? t('browserExtensions.install.accessLabel', 'Access') : undefined}
+      tabIndex={needsTabStop ? 0 : undefined}
+      className="-m-1 -mb-4 min-h-0 scroll-pb-4 space-y-3 overflow-y-auto rounded-md p-1 pb-4 scrollbar-sleek mask-b-from-[calc(100%-1rem)] focus-visible:mask-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+    >
       <DialogHeader>
         <div className="flex items-start gap-3">
           {batch ? null : request.iconDataUrl ? (
@@ -201,8 +212,8 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
         </div>
       ) : null}
 
-      {detailsOpen ? (
-        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px]">
+      <Collapse open={detailsOpen} className="-mt-3 flow-root">
+        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto pt-3 text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
               <ul className="list-disc space-y-0.5 pl-5">
@@ -217,7 +228,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
               {batch.map((extension) => (
                 <div key={extension.name} className="flex min-w-0 items-center gap-2 py-0.5">
                   <ExtensionIcon extension={extension} className="size-[18px] rounded-[5px]" />
-                  <span className="truncate">{extension.name}</span>
+                  <span className="min-w-0">{extension.name}</span>
                 </div>
               ))}
             </DetailsSection>
@@ -239,18 +250,20 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             </DetailsSection>
           ) : null}
         </div>
-      ) : null}
-    </>
+      </Collapse>
+    </div>
   )
 }
 
 export function BrowserExtensionInstallDialogSurface({
   activeRequest,
   respondingRequestId,
+  failed,
   respond
 }: {
   activeRequest: BrowserExtensionInstallPromptRequest | null
   respondingRequestId: string | null
+  failed: boolean
   respond: (accepted: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -271,13 +284,24 @@ export function BrowserExtensionInstallDialogSurface({
       <DialogContent
         surface="security"
         size="form"
-        className="sm:max-w-md"
+        // Opens by itself with its action focused, so it must never sit behind a z-80 close question.
+        className="z-[80] max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()
         }}
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
+
+        {failed ? (
+          <DialogError>
+            {t(
+              'browser.prompts.answerFailed',
+              "Your answer didn't go through. Try again, or cancel and start over."
+            )}
+          </DialogError>
+        ) : null}
 
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => respond(false)}>

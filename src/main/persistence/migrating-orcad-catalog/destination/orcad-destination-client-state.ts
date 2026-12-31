@@ -1,9 +1,9 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type {
   OrcadMigrationClientStatePayload,
   OrcadMigrationUiRoutingState
-} from '../../../../shared/orcad-migration/orcad-migration-client-state'
-import { serializeOrcadMigrationValue } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-client-state'
+import { serializeOrcadMigrationValue } from '#shared/orcad-migration/orcad-migration-manifest'
 
 export type PreparedOrcadMigrationClientState = {
   incoming: OrcadMigrationClientStatePayload | undefined
@@ -79,7 +79,7 @@ type UiRoutingFieldMerge<K extends UiRoutingKey> =
   | ((ui: PersistedState['ui'], value: NonNullable<OrcadMigrationUiRoutingState[K]>) => void)
 
 // View state cannot block a move: preserve server values and merge acknowledgements by latest time.
-export const ORCAD_MIGRATION_UI_ROUTING_MERGE: {
+const ORCAD_MIGRATION_UI_ROUTING_MERGE: {
   readonly [K in UiRoutingKey]: UiRoutingFieldMerge<K>
 } = {
   lastActiveRepoId: (ui, value) => {

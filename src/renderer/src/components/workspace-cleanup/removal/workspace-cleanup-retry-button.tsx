@@ -15,8 +15,8 @@ import { OverlayFocusScope } from '@/components/ui/use-overlay-focus-scope'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { getWorkspaceCleanupCandidateAccessibleName } from '../candidate-list/workspace-cleanup-host-label'
 import { findWorkspaceCleanupFocusFallback } from '../dialog/workspace-cleanup-confirm-opener-focus'
 import { isWorkspaceCleanupRemovalBusy } from './workspace-cleanup-removal-candidates'
@@ -70,7 +70,7 @@ export function WorkspaceCleanupRetryButton({
           const parent = parentScope?.current
           const fallback =
             parent?.dataset.state === 'open' && findWorkspaceCleanupFocusFallback(parent)
-          if (!event.defaultPrevented && fallback) {
+          if (fallback) {
             event.preventDefault()
             fallback.focus()
           }

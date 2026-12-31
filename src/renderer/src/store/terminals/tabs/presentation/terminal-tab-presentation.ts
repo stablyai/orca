@@ -5,7 +5,7 @@ import {
 import { ensureKeyedStoreSync } from '@/store/keyed-subscriptions/keyed-store-sync'
 import { liveTabTitleStoreFor } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import {
   applyGeneratedTabTitleUpdates,
   applyTerminalTabTitleUpdates,
@@ -21,14 +21,14 @@ import {
   getTerminalTabOwnerWorktreeId
 } from '../../ownership/terminal-tab-owner-index'
 import { getTabIdFromPaneKey } from '../../pty/terminal-pty-identities'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../../terminal-state'
-import { sameAiVaultSessionTitle } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+import type { TerminalSlice } from '../../terminal-state'
+import { sameAiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { StoreApi } from 'zustand'
-import type { AppState } from '../../../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createTerminalTabPresentationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   api?: Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 ): Pick<
   TerminalSlice,

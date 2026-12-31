@@ -18,7 +18,10 @@ import { translate } from '@/i18n/i18n'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { encodePushTargetClearForRuntimeRpc } from './hosted-review-link-update-encoding'
+import { encodeMetaClearsForRuntimeRpc } from './hosted-review-link-update-encoding'
+import { sharedBotHostFor } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { trackWorkspaceUnreadWrite } from '../../workspace-attention/saved-workspace-unread'
+import { isLocalSharedUnreadUpdate } from '../../workspace-attention/shared-workspace-unread'
 
 type PendingWorktreeMetaWrite = {
   worktreeId: string
@@ -114,6 +117,9 @@ export function persistWorktreeMeta(
       executionHostId
     })
   }
+  if ('isUnread' in updates) {
+    trackWorkspaceUnreadWrite(worktreeId, operation)
+  }
   return operation
 }
 
@@ -128,8 +134,12 @@ async function persistWorktreeMetaUntracked(
     await window.api.worktrees.updateMeta({
       worktreeId,
       ...(executionHostId ? { executionHostId } : {}),
-      updates: updates
+      updates
     })
+    return
+  }
+  // Shared-agent unread marks stay local; the owner's host refuses writes and owns its own marks.
+  if (sharedBotHostFor(target) !== null && isLocalSharedUnreadUpdate(updates)) {
     return
   }
   await assertWorkspaceAttachmentWriteCapability(target, updates)
@@ -203,12 +213,12 @@ async function persistWorktreeMetaUntracked(
       compatibleUpdates = olderHostUpdates
     }
   }
-  await callRuntimeRpc(
+  await callRuntimeRpc<unknown>(
     target,
     'worktree.set',
     {
       worktree: identityKey ? `identity:${identityKey}` : toRuntimeWorktreeSelector(worktreeId),
-      ...encodePushTargetClearForRuntimeRpc(compatibleUpdates)
+      ...encodeMetaClearsForRuntimeRpc(compatibleUpdates)
     },
     { timeoutMs: 15_000 }
   )
