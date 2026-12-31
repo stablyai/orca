@@ -1,11 +1,11 @@
 import { useCallback, useMemo, useState } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   mergeDraggedHostSectionOrder,
   orderHostSectionOptions
-} from '../../../../../../shared/sidebar-list/hosts/host-section-order'
+} from '#shared/sidebar-list/hosts/host-section-order'
 import type { SidebarHostOption } from '../controls/sidebar-host-options'
 
 export function useHostSectionOrder(hostOptions: SidebarHostOption[]) {

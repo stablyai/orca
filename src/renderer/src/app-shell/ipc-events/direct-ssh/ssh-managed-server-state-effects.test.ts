@@ -4,8 +4,8 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { applySshManagedServerTransition } from './ssh-managed-server-state-effects'
 
 const answers = vi.hoisted((): { server: () => Promise<{ repos: unknown[] }> } => ({

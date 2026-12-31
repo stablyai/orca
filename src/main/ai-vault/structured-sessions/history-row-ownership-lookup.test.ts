@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buildAgentResumeStartupPlan } from '#shared/agent-launch/startup/tui-agent-resume-startup'
-import { buildAgentStartupPlan } from '../../../shared/agent-launch/startup/tui-agent-startup'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 import { parseResumeInvocations } from './resume-invocations'
 
 const targets = (command: string) =>

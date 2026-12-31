@@ -26,6 +26,9 @@ export const AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY =
 // Gate expectedName/expectedNameSource because older strict rename params reject unknown keys.
 export const AGENT_SESSION_RENAME_EXPECTED_NAME_RUNTIME_CAPABILITY =
   'agent-session.rename.expected-name.v1' as const
+// Older renderers can confirm only the exact name the app requested.
+export const AGENT_SESSION_MCP_APP_TOOL_TARGET_CLIENT_CAPABILITY =
+  'agent-session.mcp-app-tool-target.v1' as const
 // A client that names chats without reading them (the paired CLI) asks for agentSession.rename alone.
 export const AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY = 'agent-session.rename-only.v1' as const
 // Negotiate resumeFrom before sending: old strict create schemas reject it, while unproven acceptance could silently start a blank chat.

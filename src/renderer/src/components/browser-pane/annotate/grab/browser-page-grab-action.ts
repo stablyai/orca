@@ -3,7 +3,7 @@ import type {
   BrowserGrabPayload,
   BrowserGrabScreenshot,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { copyGrabPayloadText } from './grab-text-copy'
 import type { GrabModeHook } from './useGrabMode'
 import type { ShowGrabToast } from '../../describe-page/browser-page-types'

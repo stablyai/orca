@@ -8,12 +8,10 @@ import { Input } from '@/components/ui/input'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isSameRepoTarget } from '@/store/repos/repo-host-identity'
 import { useAllWorktrees } from '@/store/slices/worktrees/listing/use-worktree-catalog'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { getDefaultRepoHookSettings } from '../../../../../shared/workspace-setup/repo-hook-settings-defaults'
-import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
-import type { RepoHookSettings } from '../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import { getRepositoryLocalCommandsSectionId } from '../../settings/repository/repository-settings-targets'
 import { prepareSetupGuideWorkspaceTour } from '../../contextual-tours/workspace-creation-tour-handoff'
 import { translate } from '@/i18n/i18n'
@@ -136,23 +134,11 @@ export function SetupScriptAction(): React.JSX.Element {
     if (!repo || !isGitRepoKind(repo)) {
       return
     }
-    const current = repo.hookSettings
-    const defaults = getDefaultRepoHookSettings()
-    const nextHookSettings: RepoHookSettings = {
-      ...defaults,
-      ...current,
-      setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-      scripts: {
-        ...defaults.scripts,
-        ...current?.scripts,
-        setup: setupScript.trim()
-      }
-    }
     clear()
     setSaving(true)
     const updated = await updateRepo(
       repo.id,
-      { hookSettings: nextHookSettings },
+      { setupScript: setupScript.trim() },
       { hostId: getRepoExecutionHostId(repo), expectedRepo: repo }
     ).finally(() => setSaving(false))
     if (updated) {

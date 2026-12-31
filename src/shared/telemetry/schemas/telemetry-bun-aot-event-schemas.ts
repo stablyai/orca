@@ -3,7 +3,7 @@ import { BUN_AOT_STAGED_HELPERS } from '../../runtime/bun-aot-rollout-policy'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { DAEMON_ADOPTED_APP_VERSION_MATCH } from '../daemon-adoption-telemetry'
 
-export const BUN_AOT_HELPER_SWITCH_STATES = [
+const BUN_AOT_HELPER_SWITCH_STATES = [
   'on',
   'killed',
   'all_killed',

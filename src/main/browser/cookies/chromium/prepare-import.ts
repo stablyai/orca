@@ -17,7 +17,7 @@ import { getEncryptionKey } from '../sources/browser-cookie-key'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { isMacPrivacyDenial } from '../sources/browser-cookie-macos-privacy-denial'
 
-export type ChromiumImportPreparation =
+type ChromiumImportPreparation =
   | { context: ChromiumImportContext }
   | { result: BrowserCookieImportResult }
 

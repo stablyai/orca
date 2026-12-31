@@ -2,8 +2,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { PtyProcessInfo } from '../../../providers/pty/process-info'
-import { setAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   setupTerminals,
   WORKTREE_ID

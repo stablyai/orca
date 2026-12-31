@@ -8,12 +8,27 @@ export function codeFenceClosed(node: Code): boolean {
   return !('closed' in node) || node.closed !== false
 }
 
-export function codeNode(token: Token, lines: readonly string[]): Code & { closed: boolean } {
+/** The block's lines in the message; `within` holds the ones the token's text was taken from. */
+export function blockPosition({ map }: Token, within: Code['position']): Code['position'] {
+  if (!map) {
+    return undefined
+  }
+  const first = within?.start.line ?? 1
+  // HTML gains lines as it is turned into Markdown, and must not run into the blocks after it.
+  const inside = (line: number) => Math.min(line, within?.end.line ?? line)
+  return {
+    start: { line: inside(first + map[0]), column: 1 },
+    end: { line: inside(first + map[1] - 1), column: 1 }
+  }
+}
+
+export function codeNode(
+  token: Token,
+  lines: readonly string[],
+  /** So a reader's choice on the block outlives re-parses. */
+  position: Code['position']
+): Code & { closed: boolean } {
   const [start, end] = token.map ?? [0, 0]
-  // The block's lines in the message, so a reader's choice on it outlives re-parses.
-  const position = token.map
-    ? { start: { line: start + 1, column: 1 }, end: { line: end, column: 1 } }
-    : undefined
   if (token.type !== 'fence') {
     return {
       type: 'code',

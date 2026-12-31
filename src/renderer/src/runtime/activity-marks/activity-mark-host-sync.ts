@@ -19,17 +19,17 @@ import {
   type ActivityMarkField,
   type ActivityMarkPatch,
   type ActivityMarks
-} from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+} from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   AGENT_ACTIVITY_MARK_MAX_KEYS,
   AGENT_ACTIVITY_MARK_METHOD
-} from '../../../../shared/rpc-contract/agent-activity/agent-activity-marks-params'
-import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
-import { toHostSessionPaneKey } from '../../../../shared/workspace-layout/terminal-surface-id'
-import { activityMarkSeedKey } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
+} from '#shared/rpc-contract/agent-activity/agent-activity-marks-params'
+import { AGENT_ACTIVITY_MARKS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/activity-marks-runtime-capabilities'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 import { provideQueuedWebReadCheck } from '@/store/slices/ui/activity-mark-write-rebase'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { getAgentPaneExecutionHost } from '@/store/slices/agent-status/pane-authority/agent-pane-execution-host'
 
 // Auto-acks land in bursts as focus moves; one send per host covers the burst.
@@ -48,7 +48,7 @@ let onMarksSent: ((environmentId: string) => void) | null = null
 /** Hosts whose seed (`seedHostActivityMarks`) is queued or on its way. */
 const seedingHosts = new Set<string>()
 
-export function readStoreActivityMarks(state: AppState): ActivityMarks {
+function readStoreActivityMarks(state: AppState): ActivityMarks {
   return {
     acknowledgedAgentsByPaneKey: state.acknowledgedAgentsByPaneKey,
     activityClearedAtByPaneKey: state.activityClearedAtByPaneKey,
@@ -57,7 +57,7 @@ export function readStoreActivityMarks(state: AppState): ActivityMarks {
 }
 
 /** The paired host that runs this live pane, if any; panes of this computer (and SSH panes it runs) have none. */
-export function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
+function activityMarkHostOfPane(state: AppState, paneKey: string): string | null {
   const entry = state.agentStatusByPaneKey.get(paneKey)
   if (!entry) {
     return null

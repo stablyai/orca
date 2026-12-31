@@ -2,12 +2,9 @@ import type { AppState } from '../../../types'
 import type { RuntimeStatuses } from '../../runtime-status/views/runtime-status-owner'
 import { buildCrossStoreParentRef } from '../metadata/cross-store-parent-ref'
 import type { WorktreeCreateParentPick } from './worktree-create-parent-pick'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  CrossStoreInferredSource,
-  CrossStoreParentRef
-} from '../../../../../../shared/worktree/lineage-types'
-import { supportsCrossStoreLineage } from '../../../../../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { CrossStoreInferredSource, CrossStoreParentRef } from '#shared/worktree/lineage-types'
+import { supportsCrossStoreLineage } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../../../runtime/rpc/calls/runtime-rpc-result'
 

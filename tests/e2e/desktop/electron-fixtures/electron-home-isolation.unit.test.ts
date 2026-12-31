@@ -70,3 +70,29 @@ it.skipIf(process.platform === 'win32')(
     expect(run(`${join(root, 'stand-ins')}:${machinePath}`, login)).toBe('stand-in\ntool\nnone\n')
   }
 )
+
+// A test app that follows these reads and writes the developer's real agent folders.
+it('drops inherited agent homes from a test app', () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'orca-home-isolation-')))
+  const toolsPath = join(root, 'tools')
+
+  const { env } = createElectronHomeIsolation({
+    inheritedEnv: {
+      PATH: toolsPath,
+      HERMES_HOME: '/home/dev/.hermes',
+      DSH_HOME: '/home/dev/.dsh',
+      COPILOT_HOME: '/home/dev/.copilot',
+      GROK_HOME: '/home/dev/.grok',
+      QODER_CONFIG_DIR: '/home/dev/.qoder',
+      QWEN_HOME: '/home/dev/.qwen',
+      OPENCODE_CONFIG_DIR: '/home/dev/.opencode',
+      ORCA_OPENCODE_SOURCE_CONFIG_DIR: '/home/dev/.opencode'
+    },
+    launchEnv: {},
+    extraEnv: {},
+    userDataDir: join(root, 'profile')
+  })
+
+  expect(Object.entries(env).filter(([, value]) => value.startsWith('/home/dev/'))).toEqual([])
+  expect(env.PATH).toBe(toolsPath)
+})

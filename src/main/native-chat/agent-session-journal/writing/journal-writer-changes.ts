@@ -1,17 +1,17 @@
 import type { JournalRequestEvent } from '../request-failures/journal-request-failure'
 import type { JournalOpenRecoveryResult } from './journal-sql-open-command'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterEffectResult } from '../journal-writer-effects'
 import type { JournalGoalAttachmentSnapshot } from './journal-goal-attachment-inverse'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import type {
   AgentJournalRenderItem,
   AgentJournalAcceptanceReceipt
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { QueuedMessageRow } from '../queued-messages/queued-message-table'
 import type { JournalSqlAcceptedInputs } from '../submissions/journal-sql-accepted-inputs'
-import { SENT_SESSION_REQUEST_PRESENTATION } from '../../../../shared/native-chat/transcript/events/sent-session-request'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { SENT_SESSION_REQUEST_PRESENTATION } from '#shared/native-chat/transcript/events/sent-session-request'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 export type JournalPromptDispatch = {
   clientMessageId: string

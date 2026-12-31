@@ -1,4 +1,4 @@
-import { WorktreeSleepParams } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
+import { WorktreeSleepParams } from '#shared/rpc-contract/workspaces/worktree-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 

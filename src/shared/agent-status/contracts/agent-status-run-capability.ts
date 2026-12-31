@@ -1,7 +1,7 @@
-export const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as const
+const AGENT_STATUS_RUNS_RUNTIME_CAPABILITY = 'agent-status.runs.v1' as const
 
-export const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
-export type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
+const AGENT_STATUS_CAPABILITIES = [AGENT_STATUS_RUNS_RUNTIME_CAPABILITY] as const
+type AgentStatusCapability = (typeof AGENT_STATUS_CAPABILITIES)[number]
 const MAX_CAPABILITIES = 256
 const MAX_CAPABILITY_LENGTH = 128
 

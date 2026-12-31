@@ -8,10 +8,13 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/h
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotAutomationFacts } from '../../../../../../shared/bots/automations/bot-automation-rows'
-import type { BotItemLinkRow } from '../../../../../../shared/bots/items/bot-item-link-rows'
-import { itemAutomationRowLabel } from '../../../../../../shared/automations/automation-wait-label'
+import type { Bot } from '#shared/bot-types'
+import type { BotAutomationFacts } from '#shared/bots/automations/bot-automation-rows'
+import type { BotItemLinkRow } from '#shared/bots/items/bot-item-link-rows'
+import {
+  itemAutomationRowLabel,
+  stripLeadingWaitPrefix
+} from '#shared/automations/automation-wait-label'
 import { deleteAutomationForTarget } from '../../../automations/hosts/automation-host-client'
 import { botAutomationWhen } from '../../automations/bot-automation-when'
 import { botErrorMessage } from '../../core/bot-presentation'
@@ -161,7 +164,9 @@ function ItemAutomationCard({
             size="xs"
             disabled={cancelling}
             onClick={cancel}
-            aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', { name: label })}
+            aria-label={t('bots.waits.cancelNamed', 'Cancel waiting for {{name}}', {
+              name: stripLeadingWaitPrefix(label)
+            })}
           >
             {t('bots.waits.cancel', 'Cancel')}
           </Button>

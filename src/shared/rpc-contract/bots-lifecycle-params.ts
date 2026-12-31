@@ -209,7 +209,7 @@ export const BotUpdate = lazyZodSchema(() =>
         members: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),
         /** Takes one person off Who can ask, on the host, so a concurrent edit is kept. */
         removeMember: BotMemberKeySchema.optional(),
-        /** Several people off at once, as removeMember does each (Keep only me). */
+        /** Several people off at once, as removeMember does each. */
         removeMembers: z.array(BotMemberKeySchema).max(BOT_MAX_MEMBERS).optional(),
         /** People added on the host to whoever can ask now, so a concurrent removal isn't undone. */
         addMembers: z.array(BotMemberSchema).max(BOT_MAX_MEMBERS).optional(),

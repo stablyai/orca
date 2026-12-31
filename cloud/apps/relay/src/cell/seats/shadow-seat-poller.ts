@@ -12,9 +12,9 @@ import {
   reusedIdentityToken
 } from '../../authentication/google-metadata-identity-token.js'
 
-export const SHADOW_SEAT_POLL_MS = 1_000
-export const SHADOW_SEAT_POLL_TIMEOUT_MS = 2_000
-export const SHADOW_SEAT_CELL_LIST_REFRESH_MS = 30_000
+const SHADOW_SEAT_POLL_MS = 1_000
+const SHADOW_SEAT_POLL_TIMEOUT_MS = 2_000
+const SHADOW_SEAT_CELL_LIST_REFRESH_MS = 30_000
 // Google identity tokens live an hour; one per poll would be 26 metadata reads a second.
 const IDENTITY_TOKEN_REUSE_MS = 10 * 60_000
 const SUMMARY_INTERVAL_MS = 60_000
@@ -40,7 +40,7 @@ export type SeatFeedCell = {
   capacityRequests?: number
 }
 
-export type ShadowSeatPollerOptions = {
+type ShadowSeatPollerOptions = {
   listCells: () => Promise<SeatFeedCell[]>
   fetch?: typeof fetch
   identityToken?: (audience: string) => Promise<string>

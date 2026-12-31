@@ -18,10 +18,13 @@ export class TerminalRingSentinelIndex {
   private sentinelRe: RegExp | null = null
   private seqs: number[] = []
   private head = 0
+  /** Lines before this sequence are tested. Most lines of a flood scroll away before anyone asks. */
+  private scannedTo = 0
 
   reset(activeRe: RegExp | null = null): void {
     this.seqs.length = 0
     this.head = 0
+    this.scannedTo = 0
     this.sentinelRe = activeRe
   }
 
@@ -29,22 +32,9 @@ export class TerminalRingSentinelIndex {
     this.sentinelRe = null
   }
 
-  /** Return active regex for incremental append, or null if rules changed on a non-empty ring. */
-  beginAppend(ringWasEmpty: boolean): RegExp | null {
-    const active = terminalWaitBlockedSentinelRe()
-    if (this.sentinelRe === active) {
-      return active
-    }
-    if (ringWasEmpty) {
-      this.reset(active)
-      return active
-    }
-    this.sentinelRe = null
-    return null
-  }
-
-  recordMatch(seq: number): void {
-    this.seqs.push(seq)
+  /** The first lines of an empty ring need no full scan: the next read tests them. */
+  beginEmptyRing(): void {
+    this.reset(terminalWaitBlockedSentinelRe())
   }
 
   pruneBefore(baseSeq: number): void {
@@ -72,6 +62,7 @@ export class TerminalRingSentinelIndex {
     if (this.sentinelRe === null) {
       return
     }
+    this.scannedTo = Math.min(this.scannedTo, cutoffSeq)
     while (this.seqs.length > this.head && this.seqs.at(-1)! >= cutoffSeq) {
       this.seqs.pop()
     }
@@ -80,6 +71,7 @@ export class TerminalRingSentinelIndex {
   clone(): TerminalRingSentinelIndex {
     const copy = new TerminalRingSentinelIndex()
     copy.sentinelRe = this.sentinelRe
+    copy.scannedTo = this.scannedTo
     copy.seqs = this.head > 0 ? this.seqs.slice(this.head) : this.seqs.slice()
     return copy
   }
@@ -106,15 +98,15 @@ export class TerminalRingSentinelIndex {
 
   private ensureFresh(length: number, baseSeq: number, lineAt: (index: number) => string): void {
     const active = terminalWaitBlockedSentinelRe()
-    if (this.sentinelRe === active) {
-      return
+    if (this.sentinelRe !== active) {
+      ringSentinelFullScanCount += 1
+      this.reset(active)
     }
-    ringSentinelFullScanCount += 1
-    this.reset(active)
-    for (let i = 0; i < length; i += 1) {
+    for (let i = Math.max(0, this.scannedTo - baseSeq); i < length; i += 1) {
       if (active.test(lineAt(i))) {
         this.seqs.push(baseSeq + i)
       }
     }
+    this.scannedTo = baseSeq + length
   }
 }

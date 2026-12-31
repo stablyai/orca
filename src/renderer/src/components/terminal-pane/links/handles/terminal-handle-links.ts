@@ -10,7 +10,7 @@ import { extractTerminalHandleLinks, TERMINAL_HANDLE_PREFIX } from './terminal-h
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+} from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   extractOrchestrationTaskLinks,
   focusRuntimeOrchestrationTask,

@@ -1,5 +1,5 @@
 import { screen } from 'electron'
-import { cloneWindowChromeUIState } from '../../../shared/ui-chrome/window-chrome-ui-state'
+import { cloneWindowChromeUIState } from '#shared/ui-chrome/window-chrome-ui-state'
 import { isFullAppWindowKind, type FullAppWindowKind } from '../app-window-registry'
 import { restorableWindowBounds } from '../presentation/remembered-window-bounds'
 import type { WindowRect } from '../presentation/window-bounds-validation'
@@ -23,7 +23,7 @@ const KIND_RESTORE_RANK: Record<FullAppWindowKind, number> = {
   tab: 4
 }
 
-export type PlanWindowRestoreOptions = {
+type PlanWindowRestoreOptions = {
   filter?: WindowRestoreFilter
   supportedSecondaryKinds?: ReadonlySet<SecondaryAppWindowKind>
   platform?: NodeJS.Platform
