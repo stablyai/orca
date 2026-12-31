@@ -64,29 +64,33 @@ export function useSessionMediaAction(
   const media = sessionMedia(controller, tab)
   const path = media && isSafeBridgeRelativePath(media.path) ? media.path : ''
   const scope = path ? JSON.stringify([scopeKey, tab?.id, path]) : null
-  const share = useMobileFilePreviewShare(
-    scope,
-    controller.route.worktreeId,
-    path ? displayNameFromPreviewPath(path) : '',
-    path
-  )
-  const current = useRef<string | null>(null)
+  const name = path ? displayNameFromPreviewPath(path) : ''
+  const share = useMobileFilePreviewShare(scope, controller.route.worktreeId, name, path)
+  const current = useRef<{ scopeKey: string; scope: string | null } | null>(null)
   const saving = useRef(false)
   const [savingImage, setSavingImage] = useState(false)
   useLayoutEffect(() => {
-    current.current = scope
+    current.current = { scopeKey, scope }
     return () => {
       current.current = null
     }
-  }, [scope])
+  }, [scopeKey, scope])
 
   if (!scope || !menuTab) {
     return { action: null, share }
   }
-  const isCurrent = () => current.current === scope
+  const isCurrent = () => current.current?.scope === scope
   const act = media?.image && actionsFor?.(media.image)
   if (act) {
-    const save = imageViewerAction(t, 'save', act, (message) => isCurrent() && showToast(message))
+    // The phone can finish saving after a tab switch. Identify the original file in that case.
+    const save = imageViewerAction(
+      t,
+      'save',
+      act,
+      (message) =>
+        current.current?.scopeKey === scopeKey &&
+        showToast(isCurrent() ? message : `${message} · ${name}`)
+    )
     return {
       share,
       action: {
