@@ -227,7 +227,12 @@ export function MobileHomeScreen() {
 
   useOfferNewTask(
     data.connectedHosts.length > 0 ? newWorkspace : null,
-    !data.activePending && !data.needsYou.loading && data.needsYou.asks.length === 0
+    // Only when every computer has said so.
+    !data.activePending &&
+      !data.needsYou.loading &&
+      data.bots.firstListed &&
+      !data.answers.refused &&
+      data.needsYou.asks.length + data.needsYou.unfetchedAsks === 0
   )
 
   if (atStart) {

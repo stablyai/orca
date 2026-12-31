@@ -108,6 +108,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
       </View>
       <View
         onTouchStart={touchBeside}
+        onKeyDownCapture={touchBeside}
         style={[styles.fill, wide && !folded && styles.divided, !wide && atHome && styles.hidden]}
       >
         <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
