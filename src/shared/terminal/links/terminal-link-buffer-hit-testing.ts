@@ -8,7 +8,7 @@ import {
   type ParsedTerminalFileLink,
   type TerminalFileLinkReadings
 } from './terminal-links'
-import { terminalLogicalLinkHasOscLink } from './terminal-osc-link-cells'
+import { terminalLogicalLinkHasOscLink, terminalRangeHasOscLink } from './terminal-osc-link-cells'
 import {
   buildHardWrappedPathLogicalLineCandidates,
   buildWrappedLogicalLine,
@@ -171,6 +171,13 @@ export function findTerminalFileLinksAtBufferPosition(
     for (const parsed of readings.repoRootGuesses.filter(covering)) {
       repoRootGuesses.push({ ...parsed, logicalLine })
     }
+  }
+  // Leave the clicked URI and any paths parsed inside it to xterm's explicit hyperlink.
+  if (
+    links.some((link) => /^file:\//i.test(link.displayText)) &&
+    terminalRangeHasOscLink(buffer, { start: position, end: position })
+  ) {
+    return { links: [], guesses: [], repoRootGuesses: [] }
   }
   return { links, guesses, repoRootGuesses }
 }
