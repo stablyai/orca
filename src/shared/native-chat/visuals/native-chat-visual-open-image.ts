@@ -49,10 +49,11 @@ function hasOwnTap(node) {
 var tapped, src, alt, changed, pressedAt = Infinity
 var changes = new MutationObserver(function () { changed = true })
 window.addEventListener('pointerdown', function (event) { pressedAt = event.timeStamp }, true)
+window.addEventListener('pointercancel', function () { pressedAt = Infinity }, true)
 window.addEventListener('click', function (event) {
   var image = event.target, longPress = event.timeStamp - pressedAt >= 400
   tapped = null
-  pressedAt = Infinity
+  if (event.isTrusted) pressedAt = Infinity
   changes.disconnect()
   if (!event.isTrusted || longPress || image.tagName !== 'IMG' || hasOwnTap(image)) return
   // Read it now, because the visual may swap the source as it handles the tap.
