@@ -587,6 +587,133 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
         optedOutStore.getSettings().telemetry?.agentHookMilestones?.firstTerminalStartSeen
       ).toBeUndefined()
       await shutdownTelemetry()
+
+      // Budget-denied first start with no day cursor must NOT consume first-hook attribution
+      // (neither when meaningful_activity_day is unearned nor when already earned, and never in serve mode).
+      const { consumeBurstToken, hasTelemetrySessionBudget } = await import('./burst-cap')
+      const { eventSchemas } = await import('#shared/telemetry/telemetry-event-registry')
+      const { isProtectedMilestoneEvent } = await import('./event-sampling')
+      const isEventName = (name: string): name is keyof typeof eventSchemas =>
+        Object.hasOwn(eventSchemas, name)
+      const exhaustSessionBudget = (): void => {
+        for (const name of Object.keys(eventSchemas)) {
+          if (!isEventName(name) || name === 'agent_started' || isProtectedMilestoneEvent(name)) {
+            continue
+          }
+          while (hasTelemetrySessionBudget() && consumeBurstToken(name)) {
+            // Exhaust session ceiling before the first hook-enabled PTY start.
+          }
+          if (!hasTelemetrySessionBudget()) {
+            break
+          }
+        }
+        expect(hasTelemetrySessionBudget()).toBe(false)
+      }
+
+      for (const initOptions of [undefined, { isServeMode: true }]) {
+        const budgetStore = makeStore(true)
+        const before = fakeInstances.length
+        let startBudget: (() => void) | null = null
+        initTelemetry(
+          budgetStore,
+          (fn) => {
+            startBudget = fn
+          },
+          initOptions
+        )
+        startBudget!()
+        await vi.waitFor(() => {
+          expect(fakeInstances.length).toBe(before + 1)
+        })
+        const budgetSdk = fakeInstances.at(-1)!
+        exhaustSessionBudget()
+
+        // First budget-denied start earns meaningful_activity_day but must not arm firstTerminalStartSeen.
+        expect(
+          recordAgentStartTelemetry(
+            { agent_kind: 'claude-code', launch_source: 'sidebar', request_kind: 'new' },
+            'pty',
+            {
+              settings: budgetStore.getSettings(),
+              host: 'local',
+              paneKey: 'tab-budget:pane-1',
+              freshStart: true
+            }
+          )
+        ).toBe(false)
+        expect(budgetSdk.captured.filter((m) => m.event === 'agent_started')).toHaveLength(0)
+        expect(budgetStore.getSettings().telemetry?.agentStartedDays).toBeUndefined()
+        expect(
+          budgetStore.getSettings().telemetry?.agentHookMilestones?.firstTerminalStartSeen
+        ).toBeUndefined()
+
+        // Second budget-denied start (now with meaningful_activity_day already earned) still must not arm it.
+        expect(
+          recordAgentStartTelemetry(
+            { agent_kind: 'claude-code', launch_source: 'sidebar', request_kind: 'new' },
+            'pty',
+            {
+              settings: budgetStore.getSettings(),
+              host: 'local',
+              paneKey: 'tab-budget:pane-2',
+              freshStart: true
+            }
+          )
+        ).toBe(false)
+        expect(
+          budgetStore.getSettings().telemetry?.agentHookMilestones?.firstTerminalStartSeen
+        ).toBeUndefined()
+        await shutdownTelemetry()
+      }
+
+      // Genuine same-day daily-suppressed repeat STILL arms first-hook correlation even after
+      // meaningful_activity_day was already earned earlier that UTC day.
+      const earnedStore = makeStore(true)
+      const beforeEarned = fakeInstances.length
+      let startEarned: (() => void) | null = null
+      initTelemetry(earnedStore, (fn) => {
+        startEarned = fn
+      })
+      startEarned!()
+      await vi.waitFor(() => {
+        expect(fakeInstances.length).toBe(beforeEarned + 1)
+      })
+      const earnedSdk = fakeInstances.at(-1)!
+      expect(
+        recordAgentStartTelemetry(
+          { agent_kind: 'claude-code', launch_source: 'native_chat', request_kind: 'new' },
+          'structured'
+        )
+      ).toBe(true)
+      expect(earnedSdk.captured.map((m) => m.event)).toEqual([
+        'meaningful_activity_day',
+        'agent_started'
+      ])
+      expect(
+        recordAgentStartTelemetry(
+          { agent_kind: 'claude-code', launch_source: 'sidebar', request_kind: 'new' },
+          'pty',
+          {
+            settings: earnedStore.getSettings(),
+            host: 'local',
+            paneKey: 'tab-earned:pane-1',
+            freshStart: true
+          }
+        )
+      ).toBe(false)
+      expect(earnedSdk.captured.filter((m) => m.event === 'agent_started')).toHaveLength(1)
+      expect(earnedStore.getSettings().telemetry?.agentHookMilestones?.firstTerminalStartSeen).toBe(
+        true
+      )
+      firstHookHeardObserver.onHook?.('claude', 'local', 'tab-earned:pane-1')
+      expect(
+        earnedSdk.captured.find((m) => m.event === 'agent_hook_first_heard')?.properties
+      ).toMatchObject({
+        agent: 'claude',
+        host: 'local',
+        first_run: 'yes'
+      })
+      await shutdownTelemetry()
     } finally {
       nowSpy.mockRestore()
     }

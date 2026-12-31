@@ -319,25 +319,60 @@ export function trackAndConfirm<N extends events.EventName>(
   return track(name, props)
 }
 
+type TrackOutcome = 'tracked' | 'daily_suppressed' | 'dropped'
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  return trackEvent(name, props) === 'tracked'
+}
+
+export function trackAgentStarted(
+  props: events.EventProps<'agent_started'>,
+  observeDailySuppression = false
+): TrackOutcome {
+  return trackEvent('agent_started', props, observeDailySuppression)
+}
+
+function trackRemoteOutcomeObserved(id: string, props: Readonly<Record<string, unknown>>): boolean {
+  const key = props && typeof props === 'object' && 'key' in props ? props.key : null
+  const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
+  const expiries = observationExpiries[bucket]
+  if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
+    return false
+  }
+  observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
+  const result = isTelemetryEnabled() && validate('remote_outcome_observed', props)
+  return Boolean(result && result.ok && remote.rollUpRemoteOutcome(result.props))
+}
+
+function isAgentStartedDailySuppressed(
+  observeDailySuppression: boolean,
+  name: events.EventName,
+  installSampleRate: number | undefined,
+  sampleRate: number
+): boolean {
+  return (
+    observeDailySuppression &&
+    name === 'agent_started' &&
+    installSampleRate === undefined &&
+    sampleRate === 0
+  )
+}
+
+function trackEvent<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>,
+  observeDailySuppression = false
+): TrackOutcome {
   if (!storeRef && mainTelemetryForwarder) {
     void mainTelemetryForwarder(name, props).catch(() => false)
-    return false
+    return 'dropped'
   }
   const id = activeInstallId()
   if (!id || !storeRef) {
-    return false
+    return 'dropped'
   }
   if (name === 'remote_outcome_observed') {
-    const key = props && typeof props === 'object' && 'key' in props ? props.key : null
-    const bucket = typeof key === 'string' && key.startsWith('bot_item_show_') ? 'item' : 'other'
-    const expiries = observationExpiries[bucket]
-    if (!remote.inCohort(id) || performance.now() < (expiries.at(-30) ?? 0)) {
-      return false
-    }
-    observationExpiries[bucket] = [...expiries.slice(-29), performance.now() + 60_000]
-    const result = isTelemetryEnabled() && validate(name, props)
-    return result && result.ok && remote.rollUpRemoteOutcome(result.props)
+    return trackRemoteOutcomeObserved(id, props) ? 'tracked' : 'dropped'
   }
   const now = Date.now()
   const installSampleRate = sampling.telemetryInstallSampleRate(name, props, id)
@@ -346,48 +381,54 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   const sampledOut =
     sampleRate === 0 ||
     (installSampleRate === undefined && sampleRate < 1 && Math.random() >= sampleRate)
+  const dailySuppressed = isAgentStartedDailySuppressed(
+    observeDailySuppression,
+    name,
+    installSampleRate,
+    sampleRate
+  )
   // Milestones derive from every observation, so sampling and budgets cannot hide them.
   const milestoneDay = protectedMilestones.observationDay(name)
-  if (sampledOut && milestoneDay === null) {
-    return false
+  if (sampledOut && milestoneDay === null && !dailySuppressed) {
+    return 'dropped'
   }
 
   const dashboardActive = resolveTrackedDashboardActive(name, props, now)
   // Drop repeat observations before they can exhaust the session-wide event budget.
   if (dashboardActive?.alreadyTracked) {
-    return false
+    return 'dropped'
   }
 
   // Cap floods before expensive live consent reads, including opted-out renderers.
   const withinBudget =
     !sampledOut && (name === 'remote_outcomes_daily' ? dailyRows++ < 10 : consumeBurstToken(name))
-  if (!withinBudget && milestoneDay === null) {
-    return false
+  if (!withinBudget && milestoneDay === null && !dailySuppressed) {
+    return 'dropped'
   }
 
   // Read persisted consent live to respect current preferences/env precedence.
   const settings = storeRef.getSettings()
   const consent = resolveConsent(settings)
   if (consent.effective !== 'enabled') {
-    return false
+    return 'dropped'
   }
 
   // Validate schemas, exact keys, enums and bounded strings at one entry point.
   const result = validate(name, props)
   if (!result.ok) {
-    return false
+    return 'dropped'
   }
   if (milestoneDay !== null) {
     protectedMilestones.record(name, result.props, settings, milestoneDay)
   }
   if (!withinBudget) {
-    return false
+    return dailySuppressed ? 'daily_suppressed' : 'dropped'
   }
   if (
     dashboardActive &&
     shouldSkipPersistedDashboardActiveDay(settings, dashboardActive.surface, dashboardActive.day)
   ) {
-    return false
+    return 'dropped'
   }
   const captureProps =
     name === 'app_opened'
@@ -397,7 +438,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
         : result.props
 
   if (name === 'native_chat_picker_item_accepted') {
-    return rollUpPickerAccept(result.props, now, storeRef, track)
+    return rollUpPickerAccept(result.props, now, storeRef, track) ? 'tracked' : 'dropped'
   }
   enqueueCapture(name, captureProps)
   sampling.noteTelemetryEventQueued(name, result.props, now, storeRef)
@@ -405,7 +446,7 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   if (dashboardActive) {
     saveDashboardActiveDay(storeRef, settings, dashboardActive.surface, dashboardActive.day)
   }
-  return true
+  return 'tracked'
 }
 
 function enqueueCapture(name: events.EventName, props: Readonly<Record<string, unknown>>): void {
