@@ -82,6 +82,9 @@ export class AgentBrowserHelperCommands {
   ): Promise<unknown> {
     const session = this.host.sessions.requireLive(sessionName)
 
+    if (!execOptions?.connectOnly && session.proxy.missesFrames()) {
+      await this.introduceFrames(sessionName, session)
+    }
     const entry = this.host.queues.runningCommand(sessionName)
     if (!execOptions?.interceptStep && !execOptions?.connectOnly) {
       await this.host.interceptRoutes.restoreMissing(
@@ -173,6 +176,19 @@ export class AgentBrowserHelperCommands {
     }
 
     return translated.result
+  }
+
+  /** Without this the helper sees an empty frame, such as a payment form, until the page is loaded again. */
+  private async introduceFrames(sessionName: string, session: AgentBrowserSession): Promise<void> {
+    const strikes = session.consecutiveTimeouts
+    try {
+      await this.exec(sessionName, ['get', 'url'], { timeoutMs: 5000, connectOnly: true })
+      await session.proxy.announceFrames()
+    } catch {
+      // The command itself reports what is wrong with the page.
+      session.restoreTimeoutCount(strikes)
+    }
+    this.host.sessions.requireLive(sessionName, session)
   }
 
   commandError(

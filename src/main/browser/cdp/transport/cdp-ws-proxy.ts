@@ -1,7 +1,7 @@
 import { WebSocket, WebSocketServer } from 'ws'
 import { createServer, type Server } from 'node:http'
 import { randomBytes } from 'node:crypto'
-import type { WebContents } from 'electron'
+import type { WebContents, WebFrameMain } from 'electron'
 import { CdpClientResponseWriter } from './cdp-client-response-writer'
 import { CdpSyntheticSessionRegistry } from './cdp-synthetic-session-registry'
 import { CdpTargetDiscovery } from './cdp-target-discovery'
@@ -21,6 +21,9 @@ import {
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
 import { errorMessage } from '#shared/errors/error-message'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+
+const FRAME_ANSWER_TIMEOUT_MS = 2_000
 
 export class CdpWsProxy {
   private httpServer: Server | null = null
@@ -86,6 +89,24 @@ export class CdpWsProxy {
 
   hasActiveClient(): boolean {
     return !this.stopped && this.clientUsed && this.client?.readyState === WebSocket.OPEN
+  }
+
+  /** Whether the helper is about to connect to a page that already shows frames of other sites. */
+  missesFrames(): boolean {
+    return !this.hasActiveClient() && this.otherSiteFrames().length > 0
+  }
+
+  /** Attaches the page's frames again: the helper starts to listen only after its own attach has reported them. */
+  async announceFrames(): Promise<void> {
+    // The helper waits for every frame it knows, so one that hangs would hold up each snapshot.
+    const probes = this.otherSiteFrames().map((frame) => frame.executeJavaScript('0'))
+    if (!(await withTimeout(Promise.allSettled(probes), FRAME_ANSWER_TIMEOUT_MS, null))) {
+      return
+    }
+    for (const autoAttach of [false, true]) {
+      const params = { autoAttach, flatten: true, waitForDebuggerOnStart: false }
+      await this.debuggerChannel.sendDebuggerCommand('Target.setAutoAttach', params)
+    }
   }
 
   withDevicePreset<T>(run: () => Promise<T>): Promise<DevicePresetResult<T>> {
@@ -187,6 +208,14 @@ export class CdpWsProxy {
 
   getEndpoint(): string {
     return `ws://127.0.0.1:${this.port}/${this.token}`
+  }
+
+  private otherSiteFrames(): WebFrameMain[] {
+    if (this.webContents.isDestroyed()) {
+      return []
+    }
+    const { mainFrame } = this.webContents
+    return mainFrame.framesInSubtree.filter(({ processId }) => processId !== mainFrame.processId)
   }
 
   private closeClient(): void {
