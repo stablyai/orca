@@ -257,6 +257,14 @@ function scoreQuickOpenFile(
   if (exactPath === file.lowerPath) {
     return QUICK_OPEN_EXACT_PATH_SCORE
   }
+  // Why: a typed multiword filename (`Release Notes.md`) must beat fuzzy hits like release-v1-notes.md.
+  if (
+    exactPath !== undefined &&
+    exactPath === file.lowerFilename &&
+    !file.lowerPath.endsWith('/')
+  ) {
+    return QUICK_OPEN_EXACT_PATH_SCORE + 1
+  }
   let score = 0
   for (const { text: term, withoutSeparators, insideScore } of terms) {
     const endBonus = pathEndBonus(term, file.lowerPath)
@@ -427,7 +435,7 @@ function prepareFile(path: string, inputIndex: number, scanCamelCase = true): Qu
   // A folder ends in `/`; its name is the segment before it.
   const nameEnd = lowerPath.endsWith('/') ? lowerPath.length - 1 : lowerPath.length
   let boundaries: ReadonlySet<number> | undefined
-  if (scanCamelCase && /[A-Z]/.test(searchPath)) {
+  if (scanCamelCase && (ascii ? /[A-Z]/ : /[\p{Lu}\p{Lt}]/u).test(searchPath)) {
     boundaries = ascii
       ? asciiIdentifierBoundaries(searchPath)
       : unicodeIdentifierBoundaries(searchPath, lowerQuickOpenText)

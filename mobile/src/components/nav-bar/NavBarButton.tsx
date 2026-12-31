@@ -10,7 +10,14 @@ import {
   type ReactNode,
   type Ref
 } from 'react'
-import { Pressable, StyleSheet, View, type HostInstance } from 'react-native'
+import {
+  Pressable,
+  StyleSheet,
+  View,
+  type HostInstance,
+  type StyleProp,
+  type ViewStyle
+} from 'react-native'
 import { ChevronLeft } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { MOVES_ON } from '../../platform/repeat-tap'
@@ -182,6 +189,21 @@ export function NavBarButton({
   )
 }
 
+/** The look of a strip button for a control that keeps its own press rules, e.g. a composer's; null anywhere else. */
+export function useRailButtonStyle(filled = false): StyleProp<ViewStyle> | null {
+  const styles = useThemedStyles(stylesSheet)
+  const inRail = useContext(InRailContext)
+  const { size } = useSideRailButton()
+  return (
+    inRail && [
+      styles.button,
+      styles.glass,
+      filled && styles.prominent,
+      { width: size, height: size }
+    ]
+  )
+}
+
 const barButtonTypes = new Set<unknown>([NavBarButton])
 
 /** Lets a component that draws one NavBarButton share a bar's capsule with its neighbours. */
@@ -258,11 +280,23 @@ export function RailTool({ children }: { children: ReactNode }) {
   )
 }
 
-/** The capsule those buttons share. */
-export function RailCapsule({ ref }: { ref: Ref<HostInstance> }) {
+/** The capsule those buttons share, and a terminal's keys. */
+export function RailCapsule({
+  ref,
+  style,
+  children
+}: {
+  ref?: Ref<HostInstance>
+  style?: StyleProp<ViewStyle>
+  children?: ReactNode
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { gap } = useSideRailButton()
-  return <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }]} />
+  return (
+    <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }, style]}>
+      {children}
+    </View>
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({

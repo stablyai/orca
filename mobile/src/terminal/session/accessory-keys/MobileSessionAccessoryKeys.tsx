@@ -17,6 +17,7 @@ import {
   terminalAccessoryKeyAccessibilityLabel
 } from '../../key-input/terminal-key-definitions'
 import { TERMINAL_KEY_REACH, terminalDockStylesSheet } from './terminal-dock-styles'
+import { RAIL_PANEL_MAX_WIDTH } from './terminal-rail-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -94,13 +95,17 @@ export function MobileSessionAccessoryKeys({
   /** The phone bar's open keys under it, and their height; null while closed. */
   dockHeight?: number | null
   onCollapseDock?: () => void
-  /** The phone toolbar's mic and keyboard keys, dictation status and bounds. */
+  /** The toolbar's mic and keyboard keys, dictation status and bounds. */
   toolbar?: {
     trailing: ReactNode
     status: ReactNode
     statusShown: boolean
     width: number
     maxPadBottom: number
+    /** The pill stands in the iPhone Duo's side strip. */
+    rail: boolean
+    /** There the open keys keep to the strip's side, on this ground. */
+    panel?: { side: 'left' | 'right'; ground: string }
   }
 }) {
   const styles = useThemedStyles(terminalDockStylesSheet)
@@ -123,10 +128,13 @@ export function MobileSessionAccessoryKeys({
       smartRailEnabled ? resolveMobileTerminalTabSmartKeys(activeSessionTab, terminals) : null,
     [smartRailEnabled, activeSessionTab, terminals]
   )
+  const rail = toolbar?.rail ?? false
+  const panel = toolbar?.panel
   const touch = useTerminalKeyRowTouch({
     scrollRef,
     latest: latestSmartKeys,
-    cancelAccessoryRepeat
+    cancelAccessoryRepeat,
+    vertical: rail
   })
   const smartKeys = touch.shown
   const keyboardHold = useKeyboardHoldRelease(stopAccessoryRepeat, keyboardPresses, touch.disarm)
@@ -217,14 +225,20 @@ export function MobileSessionAccessoryKeys({
   )
   if (variant === 'phoneBar') {
     const expanded = dockHeight !== null
+    const panelWidth = Math.min(toolbar?.width ?? 0, RAIL_PANEL_MAX_WIDTH)
     return (
       <>
         {/* Before the toolbar, so assistive tech reads the open keys before the pill. */}
-        <PhoneDockPanelSlide height={dockHeight} insets={controller.screenLayout.insets}>
+        <PhoneDockPanelSlide
+          height={dockHeight}
+          insets={controller.screenLayout.insets}
+          beside={panel}
+        >
           {(height) => (
             <MobileTerminalPhoneDockKeys
               controller={controller}
               height={height}
+              width={panel && panelWidth}
               smartKeys={latestSmartKeys}
               preparePress={prepareBuiltInPress}
               keyboardPresses={keyboardPresses}
@@ -249,6 +263,8 @@ export function MobileSessionAccessoryKeys({
           maxPadBottom={toolbar?.maxPadBottom ?? 0}
           smartKeys={smartKeys}
           onSmartKey={sendSmartKey}
+          rail={rail}
+          onEnter={() => void prepareBuiltInPress(builtIn('enter')).tap()}
         />
       </>
     )

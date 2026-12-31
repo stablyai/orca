@@ -22,6 +22,8 @@ type StopCodexLeaseWriterOptions = {
   spawnSources?: CodexThreadSpawnSources
   isHeldByOther?: (threadId: string) => boolean
   claimDiscovered?: (threadId: string) => void
+  /** False once this stop is cancelled: no further turn is interrupted. */
+  current?: () => boolean
 }
 
 /** Codex rejects `thread/turns/list` with -32600 before a started thread receives its first user message. */
@@ -180,6 +182,9 @@ export async function stopCodexLeaseWriter(
       running,
       CODEX_SHARED_METADATA_READS,
       async ({ threadId, turnId }) => {
+        if (writerOptions.current?.() === false) {
+          return
+        }
         interrupted.add(turnId)
         completions.push(
           turns.waitUntil(
@@ -232,7 +237,8 @@ export function stopSharedServerLeaseWriter(
   server: CodexSharedServer,
   lease: CodexSharedServerLease,
   requestTimeoutMs: number,
-  quietOnly?: (() => void) | undefined
+  quietOnly?: (() => void) | undefined,
+  current?: () => boolean
 ): Promise<boolean> {
   if (!server.physicalConnection) {
     return Promise.resolve(true)
@@ -262,6 +268,7 @@ export function stopSharedServerLeaseWriter(
             }
           }
         : {}),
+      ...(current ? { current } : {}),
       spawnSources: server.keep.spawnSources,
       isHeldByOther: (threadId) => server.router.heldByOther(threadId, lease),
       claimDiscovered: (threadId) => server.router.claim(threadId, lease)
