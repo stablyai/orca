@@ -32,6 +32,7 @@ export function useCombinedDiffSectionRetry({
     loadSchedulerRef,
     loadedIndicesRef,
     loadingIndicesRef,
+    onLoadChangeRef,
     pendingIndexOidReloadsRef,
     reloadTimersRef,
     renderedIndicesRef,
@@ -120,6 +121,7 @@ export function useCombinedDiffSectionRetry({
       loadedIndicesRef.current.delete(index)
       invalidateViewStateCache()
       sectionLoadTokensRef.current.set(index, (sectionLoadTokensRef.current.get(index) ?? 0) + 1)
+      onLoadChangeRef.current?.()
       if (loadingIndicesRef.current.has(index)) {
         // The stale in-flight token schedules its reload on settlement; another schedule here would duplicate the fetch.
         return
@@ -137,6 +139,7 @@ export function useCombinedDiffSectionRetry({
         window.setTimeout(() => {
           reloadTimersRef.current.delete(index)
           loadSchedulerRef.current.rerequest(index, { viewportOnly: true })
+          onLoadChangeRef.current?.()
         }, COMBINED_DIFF_SECTION_RELOAD_COALESCE_MS)
       )
     },
@@ -145,6 +148,7 @@ export function useCombinedDiffSectionRetry({
       loadSchedulerRef,
       loadedIndicesRef,
       loadingIndicesRef,
+      onLoadChangeRef,
       pendingIndexOidReloadsRef,
       reloadTimersRef,
       renderedIndicesRef,

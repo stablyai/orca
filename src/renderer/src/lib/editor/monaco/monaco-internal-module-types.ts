@@ -179,3 +179,38 @@ declare module 'monaco-editor/esm/vs/editor/browser/widget/diffEditor/utils/edit
 declare module 'monaco-editor/esm/vs/editor/contrib/gotoSymbol/browser/peek/referencesWidget.js' {
   export class ReferenceWidget {}
 }
+
+declare module 'monaco-editor/esm/vs/editor/common/diff/defaultLinesDiffComputer/defaultLinesDiffComputer.js' {
+  type Lines = { startLineNumber: number; endLineNumberExclusive: number }
+  export class DefaultLinesDiffComputer {
+    computeDiff(
+      original: string[],
+      modified: string[],
+      options: {
+        ignoreTrimWhitespace: boolean
+        computeMoves: boolean
+        maxComputationTimeMs: number
+      }
+    ): { changes: { original: Lines; modified: Lines }[]; hitTimeout: boolean }
+  }
+}
+
+declare module 'monaco-editor/esm/vs/editor/common/core/wordHelper.js' {
+  export const USUAL_WORD_SEPARATORS: string
+}
+
+declare module 'monaco-editor/esm/vs/editor/common/model/textModelSearch.js' {
+  export class SearchParams {
+    constructor(text: string, regex: boolean, matchCase: boolean, separators: string | null)
+    parseSearchRequest(): { regex: RegExp; wordSeparators: unknown } | null
+  }
+  export class Searcher {
+    constructor(separators: unknown, regex: RegExp)
+    reset(index: number): void
+    next(text: string): RegExpExecArray | null
+  }
+}
+
+declare module 'monaco-editor/esm/vs/base/common/strings.js' {
+  export function isFullWidthCharacter(charCode: number): boolean
+}

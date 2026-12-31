@@ -1253,6 +1253,19 @@
       }
     }
   },
+  "combinedDiff": {
+    "find": "Find in changes",
+    "regexError": "Invalid regular expression",
+    "expired": "Selection changed",
+    "regex": "Use regular expression",
+    "selection": "Find in selection",
+    "searching": "Searching…",
+    "checked": "{{done}}/{{total}} checked",
+    "failed": "{{count}} failed",
+    "limited": "{{count}} size restricted",
+    "readFailed": "Search failed",
+    "restricted": "Size restricted"
+  },
   "editor": {
     "recoveredText": {
       "openedTitle": "Recovered unsaved text from {{workspace}}",

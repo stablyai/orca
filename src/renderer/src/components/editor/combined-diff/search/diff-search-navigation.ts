@@ -1,0 +1,235 @@
+import { useCallback, useLayoutEffect, useRef } from 'react'
+import type { editor, IRange } from 'monaco-editor'
+import {
+  COMBINED_DIFF_HEADER_SELECTOR,
+  COMBINED_DIFF_ROW_SELECTOR
+} from '../scroll-viewport/combined-diff-viewport'
+import { isInline, type DiffSearchEditors } from './diff-search-editors'
+import type { Match, SectionResult } from './diff-search-types'
+import { highlightDeletions } from './inline-deletions'
+import type { SearchResults } from './use-diff-search'
+
+export type Target = { key: string; match: Match }
+
+function sameRange(a?: IRange, b?: IRange): boolean {
+  return (
+    a === b ||
+    (!!a &&
+      !!b &&
+      a.startLineNumber === b.startLineNumber &&
+      a.startColumn === b.startColumn &&
+      a.endLineNumber === b.endLineNumber &&
+      a.endColumn === b.endColumn)
+  )
+}
+
+export function findTarget(
+  results: SearchResults | undefined,
+  selected: Target | undefined,
+  offset = 0
+) {
+  if (!results?.count) {
+    return
+  }
+  let index = 0
+  if (selected) {
+    let previous = 0
+    for (const [key, { matches }] of results.sections) {
+      if (key === selected.key) {
+        const local = matches.findIndex(
+          (m) =>
+            m === selected.match ||
+            (sameRange(m.original, selected.match.original) &&
+              sameRange(m.modified, selected.match.modified))
+        )
+        if (local !== -1) {
+          index = previous + local
+        }
+        break
+      }
+      previous += matches.length
+    }
+  }
+  index = (index + offset + results.count) % results.count
+  let local = index
+  for (const [key, { matches }] of results.sections) {
+    if (local < matches.length) {
+      return { key, match: matches[local], index }
+    }
+    local -= matches.length
+  }
+  return undefined
+}
+
+function decorate(diff: editor.IStandaloneDiffEditor, result: SectionResult) {
+  const original = diff.getOriginalEditor()
+  const modified = diff.getModifiedEditor()
+  const sides = (['original', 'modified'] as const).map((side) => {
+    const pane = side === 'original' ? original : modified
+    const normal = pane.createDecorationsCollection(
+      result.matches.flatMap((match) => {
+        const range = match[side]
+        return range ? [{ range, options: { inlineClassName: 'combined-diff-search-match' } }] : []
+      })
+    )
+    const current = pane.createDecorationsCollection()
+    return { side, normal, current }
+  })
+  const deletions =
+    isInline(diff) && result.matches.some((m) => m.original && !m.modified)
+      ? highlightDeletions(diff, result)
+      : undefined
+  let active: Match | undefined
+  return {
+    diff,
+    matches: result.matches,
+    select(match: Match | undefined) {
+      if (match === active) {
+        return
+      }
+      active = match
+      for (const { side, current } of sides) {
+        const range = match?.[side]
+        current.set(
+          range ? [{ range, options: { inlineClassName: 'combined-diff-search-current' } }] : []
+        )
+      }
+      deletions?.select(match)
+    },
+    reveal(match: Match): { top: number; height: number } | undefined {
+      if (deletions && !match.modified) {
+        const rect = deletions.rect(match)
+        if (!rect?.height) {
+          return
+        }
+        const bounds = modified.getContainerDomNode().getBoundingClientRect()
+        const left = bounds.left + modified.getLayoutInfo().contentLeft
+        if (rect.left < left || rect.right > bounds.right) {
+          modified.setScrollLeft(modified.getScrollLeft() + rect.left - left - 12)
+        }
+        return rect
+      }
+      const pane = match.modified ? modified : original
+      const range = match.modified ?? match.original
+      if (!range) {
+        return
+      }
+      const position = { lineNumber: range.startLineNumber, column: range.startColumn }
+      const cursor = pane.getScrolledVisiblePosition(position)
+      if (!cursor) {
+        return
+      }
+      const layout = pane.getLayoutInfo()
+      if (cursor.left < layout.contentLeft || cursor.left > layout.width - 48) {
+        pane.setScrollLeft(pane.getScrollLeft() + cursor.left - layout.contentLeft - 12)
+      }
+      return {
+        top: pane.getContainerDomNode().getBoundingClientRect().top + cursor.top,
+        height: cursor.height
+      }
+    },
+    dispose() {
+      for (const { normal, current } of sides) {
+        normal.clear()
+        current.clear()
+      }
+      deletions?.dispose()
+    }
+  }
+}
+
+export function useDiffHighlights(
+  editors: DiffSearchEditors,
+  results: SearchResults | undefined,
+  current: Target | undefined,
+  viewport: React.RefObject<HTMLDivElement | null>
+) {
+  const marks = useRef(new Map<string, ReturnType<typeof decorate>>())
+  const frame = useRef(0)
+  const cancel = useCallback((): void => {
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+  }, [])
+
+  useLayoutEffect(() => {
+    const painted = marks.current
+    return () => {
+      cancel()
+      for (const mark of painted.values()) {
+        mark.dispose()
+      }
+      painted.clear()
+    }
+  }, [cancel])
+
+  useLayoutEffect(() => {
+    for (const [key, mark] of marks.current) {
+      if (
+        editors.mounted.get(key) !== mark.diff ||
+        results?.sections.get(key)?.matches !== mark.matches
+      ) {
+        mark.dispose()
+        marks.current.delete(key)
+      }
+    }
+    for (const [key, diff] of editors.mounted) {
+      const result = results?.sections.get(key)
+      if (!result?.matches.length) {
+        continue
+      }
+      let mark = marks.current.get(key)
+      if (!mark) {
+        mark = decorate(diff, result)
+        marks.current.set(key, mark)
+      }
+      mark.select(current?.key === key ? current.match : undefined)
+    }
+  }, [editors, results, current?.key, current?.match])
+
+  function reveal(target: Target): void {
+    cancel()
+    const attempts = { remaining: 90, stable: 0 }
+    const adjust = (): void => {
+      const container = viewport.current
+      if (!container || attempts.remaining === 0) {
+        return
+      }
+      attempts.remaining -= 1
+      const mark = marks.current.get(target.key)
+      const diff = mark?.diff
+      if (mark && diff && diff === editors.mounted.get(target.key) && diff.getLineChanges()) {
+        const match = mark.matches.includes(target.match)
+          ? target.match
+          : mark.matches.find(
+              (m) =>
+                sameRange(m.original, target.match.original) &&
+                sameRange(m.modified, target.match.modified)
+            )
+        if (!match) {
+          return
+        }
+        const position = mark.reveal(match)
+        if (position) {
+          const header = diff
+            .getContainerDomNode()
+            .closest(COMBINED_DIFF_ROW_SELECTOR)
+            ?.querySelector(COMBINED_DIFF_HEADER_SELECTOR)
+          const bounds = container.getBoundingClientRect()
+          const top = bounds.top + (header?.getBoundingClientRect().height ?? 0)
+          if (position.top < top || position.top + position.height > bounds.bottom) {
+            container.scrollTop += position.top - (top + bounds.bottom - position.height) / 2
+            attempts.stable = 0
+          } else {
+            attempts.stable += 1
+            if (attempts.stable >= 4) {
+              return
+            }
+          }
+        }
+      }
+      frame.current = requestAnimationFrame(adjust)
+    }
+    frame.current = requestAnimationFrame(adjust)
+  }
+  return { cancel, reveal }
+}

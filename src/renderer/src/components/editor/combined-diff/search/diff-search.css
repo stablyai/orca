@@ -1,0 +1,19 @@
+.combined-diff-search-match {
+  background-color: color-mix(in srgb, var(--markdown-search-match) 36%, transparent);
+}
+
+.combined-diff-search-current {
+  background-color: color-mix(in srgb, var(--markdown-search-match-active) 60%, transparent);
+  outline: 1px solid var(--markdown-search-match-active);
+}
+
+:where(html.native-shell) [data-combined-diff-viewport]::highlight(combined-diff-match),
+:where(html.web-shell) [data-combined-diff-viewport] ::highlight(combined-diff-match) {
+  background-color: color-mix(in srgb, var(--markdown-search-match) 36%, transparent);
+}
+
+:where(html.native-shell) [data-combined-diff-viewport]::highlight(combined-diff-active),
+:where(html.web-shell) [data-combined-diff-viewport] ::highlight(combined-diff-active) {
+  background-color: color-mix(in srgb, var(--markdown-search-match-active) 65%, transparent);
+  text-decoration: underline;
+}

@@ -29,6 +29,7 @@ import { useCombinedDiffScrollAnchors } from './scroll-viewport/use-combined-dif
 import { useCombinedDiffScrollPersistence } from './scroll-viewport/use-combined-diff-scroll-persistence'
 import { useCombinedDiffScrollbar } from './scroll-viewport/use-combined-diff-scrollbar'
 import { useCombinedDiffVirtualizer } from './scroll-viewport/use-combined-diff-virtualizer'
+import { CombinedDiffSearch } from './search/CombinedDiffSearch'
 import { CombinedDiffSectionList } from './scroll-viewport/combined-diff-section-list'
 import { CombinedDiffFileTree } from './browse-files/combined-diff-file-tree'
 import { useCombinedDiffTreeNavigation } from './browse-files/use-combined-diff-tree-navigation'
@@ -366,9 +367,20 @@ export default function CombinedDiffViewer({
   ) : null
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      {toolbar}
-
+    <CombinedDiffSearch
+      toolbar={toolbar}
+      isVisible={isVisible}
+      generation={generation}
+      registry={registry}
+      sections={sections}
+      sectionIndexByKey={sectionIndexByKey}
+      showWhitespace={diffShowWhitespace}
+      sideBySide={preferences.sideBySide}
+      toggleSection={toggleSection}
+      scrollToIndex={anchors.scrollToSectionIndex}
+      markDirectScrollInput={markDirectScrollInput}
+      viewport={scrollContainerRef}
+    >
       {commitHeader}
       <div className="flex min-h-0 flex-1">
         <CombinedDiffFileTree
@@ -415,6 +427,6 @@ export default function CombinedDiffViewer({
           virtualizer={virtualizer}
         />
       </div>
-    </div>
+    </CombinedDiffSearch>
   )
 }

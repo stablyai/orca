@@ -18,6 +18,7 @@ export function clearPendingSectionReloadTimers(timers: Map<number, number>): vo
 // Share loader/retry/revalidation bookkeeping and callback refs that break the loader–retry cycle.
 export type CombinedDiffSectionLoadRegistry = {
   generationRef: React.RefObject<number>
+  onLoadChangeRef: React.RefObject<((settledIndex?: number) => void) | null>
   deferredLoadRequestsRef: React.RefObject<Set<number>>
   loadSchedulerRef: React.RefObject<CombinedDiffLoadScheduler>
   loadSectionRef: React.RefObject<(index: number) => Promise<void>>
@@ -36,6 +37,7 @@ export type CombinedDiffSectionLoadRegistry = {
 export function useCombinedDiffSectionLoadRegistry(
   sections: DiffSection[]
 ): CombinedDiffSectionLoadRegistry {
+  const onLoadChangeRef = useRef<((settledIndex?: number) => void) | null>(null)
   const loadedIndicesRef = useRef<Set<number>>(new Set())
   const loadingIndicesRef = useRef<Set<number>>(new Set())
   const deferredLoadRequestsRef = useRef<Set<number>>(new Set())
@@ -54,7 +56,16 @@ export function useCombinedDiffSectionLoadRegistry(
   const requestSectionReloadRef = useRef<(index: number, pinnedIndexOid?: string) => void>(() => {})
   const loadSchedulerRef = useRef<ReturnType<typeof createCombinedDiffLoadScheduler>>(undefined!)
   loadSchedulerRef.current ??= createCombinedDiffLoadScheduler({
-    loadSection: (index) => loadSectionRef.current(index),
+    loadSection: async (index) => {
+      const generation = generationRef.current
+      try {
+        await loadSectionRef.current(index)
+      } finally {
+        if (generation === generationRef.current) {
+          onLoadChangeRef.current?.(index)
+        }
+      }
+    },
     getRenderedIndices: () => renderedIndicesRef.current,
     isSectionExpanded: (index) => sectionsRef.current[index]?.collapsed === false
   })
@@ -73,6 +84,7 @@ export function useCombinedDiffSectionLoadRegistry(
 
   return {
     generationRef,
+    onLoadChangeRef,
     deferredLoadRequestsRef,
     loadSchedulerRef,
     loadSectionRef,

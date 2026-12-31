@@ -3,7 +3,8 @@ import { pathSpellingMatcher } from '#shared/git/status/git-path-decoration'
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { DiffSearchEditorsContext } from '../../combined-diff/search/diff-search-editors'
+import { memo, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { DiffOnMount } from '@monaco-editor/react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
@@ -102,6 +103,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
 
   const [modifiedEditor, setModifiedEditor] = useState<monacoEditor.ICodeEditor | null>(null)
   useDiffModelLineEnding(isEditable ? modifiedEditor : null, newModelLineEnding, language)
+  const searchEditors = useContext(DiffSearchEditorsContext)
   const diffEditorRef = useRef<monacoEditor.IStandaloneDiffEditor | null>(null)
   const [lineChanges, setLineChanges] = useState<monacoEditor.ILineChange[] | null>(null)
   const commentableLineNumbers = useMemo(
@@ -197,6 +199,7 @@ export const DiffSectionItem = memo(function DiffSectionItem({
 
   const handleMount: DiffOnMount = (editor, _monaco) => {
     diffEditorRef.current = editor
+    searchEditors?.register(section.key, editor)
     lineNumberOptionsSubRef.current?.dispose()
     lineNumberOptionsSubRef.current = applyDiffEditorLineNumberOptions(editor, sideBySide)
     const modified = editor.getModifiedEditor()
