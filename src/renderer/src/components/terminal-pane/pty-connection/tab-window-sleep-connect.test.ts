@@ -8,7 +8,9 @@ import {
 import type { TerminalPaneStart } from '@/store/terminals/terminal-state'
 import { bindCaptureTransportOutputCallbacks } from './lifecycle/transport-output-callbacks'
 import { installTerminalLaunchInputAttempt } from './startup/terminal-launch-input-attempt'
-import { waitsForMainPaneStart } from './spawn/main-pane-start-wait'
+import { reattachRoutedPaneAfterStart } from './attach/routed-pane-restart-reattach'
+import { bindHandleReattachResult } from './reattach/reattach-result-handler'
+import { showPaneTerminalEnded, waitsForMainPaneStart } from './spawn/main-pane-start-wait'
 import { bindStartFreshSpawn } from './spawn/fresh-spawn-start'
 import { installSpawnDeferredSleep } from './spawn/spawn-deferred-sleep'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -269,6 +271,94 @@ it('shows only what the last wake of a refused pane ended in', async () => {
   expect(shown()).toEqual({ refusal: null, error: 'spawn EACCES' })
 })
 
+it.each(['before', 'after'])(
+  'offers a working retry when a paired Restart is refused %s its reply',
+  async (refused) => {
+    showTab('tab-paired', 'pty-old')
+    const { session, shown } = paneWithErrors('tab-paired')
+    session.runtimeEnvironmentId = 'env-1'
+    const sent: unknown[] = []
+    Object.assign(window.api, {
+      runtime: {
+        call: async ({ method, params }: { method: string; params: unknown }) => {
+          sent.push({ method, params })
+          return { ok: true, result: { ok: true, frameSeq: 0, result: {} } }
+        }
+      }
+    })
+    const fail = (): void =>
+      useAppStore.setState({
+        terminalPaneStartsByPaneKey: {
+          [session.cacheKey]: { status: 'failed', reason: UNREADABLE }
+        }
+      })
+    if (refused === 'before') {
+      fail()
+    }
+    reattachRoutedPaneAfterStart(session, 'pty-old')
+    if (refused === 'after') {
+      fail()
+    }
+    expect(shown()?.refusal).toBe('unreadable')
+
+    expect(await session.transport.retryPaneOwner?.()).toBe('held')
+    expect(sent).toEqual([
+      {
+        method: 'layout.apply',
+        params: expect.objectContaining({
+          command: expect.objectContaining({ type: 'startPane', paneKey: session.cacheKey })
+        })
+      }
+    ])
+    expect(shown()?.refusal).toBe('unreadable')
+  }
+)
+
+const freshSpawnStubs = {
+  clearPaneMode2031State: () => {},
+  clearHiddenOutputRestoreState: () => {},
+  resetFreshSpawnFollowOutput: () => {},
+  groundInputModesForNewProcess: () => {},
+  prepareFreshShellViewportForSpawn: () => {},
+  shouldDeclareHiddenAtSpawn: () => false,
+  createProcessExitState: () => ({}),
+  noteBoundProcessIncarnation: () => {},
+  clearRegisteredStartupLaunchConfig: () => {},
+  reattachDeferral: { finish: () => {} },
+  settlePaneAttachAttempt: () => {}
+}
+
+it('drops the account refusal once a retry started a process that already exited', async () => {
+  showTab('tab-exited', 'pty-old')
+  const { session, shown } = paneWithErrors('tab-exited')
+  const exited = { id: 'pty-new', exitedBeforeAttach: true }
+  Object.assign(session, {
+    ...freshSpawnStubs,
+    pendingSpawnKey: session.cacheKey,
+    registerEffectiveLaunchConfig: () => {},
+    keepResumeRecordAfterColdRestoreSpawn: () => {},
+    reconcilePtySizeAfterSpawn: () => {},
+    registerPaneSerializerFor: () => {}
+  })
+  Object.assign(window.api, { pty: { declarePendingPaneSerializer: async () => null } })
+  session.pane.terminal.onRender = () => ({ dispose: () => {} })
+  session.transport.connect = async () => exited
+  bindHandleReattachResult(session)
+  bindStartFreshSpawn(session)
+
+  for (const end of [
+    () => session.handleReattachResult(exited),
+    () => session.startFreshSpawn(),
+    () => showPaneTerminalEnded(session)
+  ]) {
+    session.deps.onPtyErrorRef?.current?.(1, 'an unrelated error')
+    session.deps.onPtyErrorRef?.current?.(1, UNREADABLE)
+    expect(shown()?.refusal).toBe('unreadable')
+    await end()
+    expect.soft(shown()).toEqual({ refusal: null, error: 'an unrelated error' })
+  }
+})
+
 it.each([
   ["Couldn't read the Devin account", true],
   ["Devin account removed\nThis terminal's conversation was deleted with it.", true],
@@ -315,17 +405,7 @@ it.each([
       pendingSpawnKey: session.cacheKey,
       tabGeneration: tab.generation ?? 0,
       transportStreamGeneration: 0,
-      clearPaneMode2031State: () => {},
-      clearHiddenOutputRestoreState: () => {},
-      resetFreshSpawnFollowOutput: () => {},
-      groundInputModesForNewProcess: () => {},
-      prepareFreshShellViewportForSpawn: () => {},
-      shouldDeclareHiddenAtSpawn: () => false,
-      createProcessExitState: () => ({}),
-      noteBoundProcessIncarnation: () => {},
-      clearRegisteredStartupLaunchConfig: () => {},
-      reattachDeferral: { finish: () => {} },
-      settlePaneAttachAttempt: () => {}
+      ...freshSpawnStubs
     })
     session.deps.paneTransportsRef = { current: new Map([[session.pane.id, session.transport]]) }
     session.pane.terminal.onRender = () => ({ dispose: () => {} })
