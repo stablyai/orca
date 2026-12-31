@@ -254,21 +254,19 @@ describe('explicit model catalog relist bypasses failure hold and emits one host
         ]
       })
       expect(events).toEqual([
-        { agent_kind: 'antigravity', started: 'new', outcome: 'failed' },
-        { agent_kind: 'antigravity', started: 'new', outcome: 'not_signed_in' },
-        { agent_kind: 'antigravity', started: 'new', outcome: 'cli_missing' },
-        { agent_kind: 'antigravity', started: 'new', outcome: 'succeeded' }
+        { agent_kind: 'antigravity', outcome: 'failed' },
+        { agent_kind: 'antigravity', outcome: 'not_signed_in' },
+        { agent_kind: 'antigravity', outcome: 'cli_missing' },
+        { agent_kind: 'antigravity', outcome: 'succeeded' }
       ])
     } finally {
       await service.stop()
     }
   })
 
-  it('records joined when a second relist joins a running listing and none when no listing starts', async () => {
+  it('records failed when a relist fails even though a saved list still answers the read', async () => {
     const events = captureRelistEvents()
     const store = new AgentModelCatalogStore()
-    const started = Promise.withResolvers<void>()
-    const release = Promise.withResolvers<void>()
     let runs = 0
     const service = createAgentModelCatalogService({
       store,
@@ -279,30 +277,41 @@ describe('explicit model catalog relist bypasses failure hold and emits one host
       probes: {
         codex: async () => {
           runs++
-          started.resolve()
-          await release.promise
-          return testModels(['gpt-5'])
+          if (runs === 1) {
+            return testModels(['gpt-5'])
+          }
+          throw new AgentModelCatalogProbeError('codex exited 1', 'exit')
         }
       }
     })
     try {
-      const first = service.read({ agent: 'codex', waitForListing: true, relist: true })
-      await started.promise
-      const second = service.read({ agent: 'codex', waitForListing: true, relist: true })
-      release.resolve()
-      await Promise.all([first, second])
+      // Plain read populates the saved catalog without emitting a relist event.
+      expect(await service.read({ agent: 'codex', waitForListing: true })).toMatchObject({
+        origin: 'probe',
+        models: [expect.objectContaining({ id: 'gpt-5' })]
+      })
+      expect(events).toEqual([])
 
-      // Custom/unprobed agent maps to other and reports started = none without leaking its id.
+      // Explicit relist fails, still returns the saved list, and records outcome = failed.
+      const afterFailure = await service.read({
+        agent: 'codex',
+        waitForListing: true,
+        relist: true
+      })
+      expect(afterFailure).toMatchObject({
+        origin: 'probe',
+        models: [expect.objectContaining({ id: 'gpt-5' })]
+      })
+
+      // Custom/unprobed agent maps to other and reports failed without leaking its id.
       await service.read({ agent: 'custom-private-agent', waitForListing: true, relist: true })
 
-      expect(runs).toBe(1)
+      expect(runs).toBe(2)
       expect(events).toEqual([
-        { agent_kind: 'codex', started: 'new', outcome: 'succeeded' },
-        { agent_kind: 'codex', started: 'joined', outcome: 'succeeded' },
-        { agent_kind: 'other', started: 'none', outcome: 'failed' }
+        { agent_kind: 'codex', outcome: 'failed' },
+        { agent_kind: 'other', outcome: 'failed' }
       ])
     } finally {
-      release.resolve()
       await service.stop()
     }
   })

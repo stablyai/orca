@@ -102,7 +102,6 @@ const modelCatalogRelistSchema = lazyZodSchema(() =>
   z
     .object({
       agent_kind: agentKindSchema,
-      started: z.enum(['new', 'joined', 'none']),
       outcome: z.enum([
         'succeeded',
         'not_signed_in',
