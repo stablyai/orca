@@ -91,7 +91,7 @@ export function useMobileSessionFoundation() {
     bounce: (id) => router.dismissTo(hostRouteWithNotice(id, 'worktree-missing'))
   })
   const { isWideLayout } = useResponsiveLayout()
-  const [activePanel, setActivePanel] = useState<ActivePanel>(null)
+  const [dockedPanel, setActivePanel] = useState<ActivePanel>(null)
   const [sessionContentRowWidth, setSessionContentRowWidth] = useState(0)
   const canDockPanel =
     !isFloatingWorkspaceRoute &&
@@ -100,6 +100,8 @@ export function useMobileSessionFoundation() {
       availableWidth: sessionContentRowWidth,
       dockWidth: HOST_DOCK_MIN_WIDTH
     })
+  // Too narrow to dock, a panel waits for its room to come back; the push layout never sees it.
+  const activePanel = canDockPanel ? dockedPanel : null
   // Items needs the wider row only to open: closing an open dock would drop its unsaved edits.
   const canDockItems =
     canDockPanel &&
@@ -110,10 +112,6 @@ export function useMobileSessionFoundation() {
         dockWidth: ITEMS_DOCK_MIN_WIDTH,
         minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
       }))
-  // Clear dock selection when rotation makes it too narrow so it cannot survive into push/overlay layout.
-  if (!canDockPanel && activePanel !== null) {
-    setActivePanel(null)
-  }
   // Gate hosted reviews on repo provider without paying for unused branch identity reads.
   const { isSupportedRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
     useMobilePrBranchContext({
@@ -170,6 +168,7 @@ export function useMobileSessionFoundation() {
       insets,
       isWideLayout,
       activePanel,
+      dockedPanel,
       setActivePanel,
       sessionContentRowWidth,
       setSessionContentRowWidth,

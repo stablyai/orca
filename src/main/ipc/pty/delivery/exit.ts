@@ -1,11 +1,14 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { ptyIncarnationById } from '../../../providers/pty/ownership-state'
 import { resolvePtyExecutionHost } from '../../../providers/pty/registry'
-import { interactiveOutputCharsByPty, lastInputAtByPty } from './visibility-state'
+import {
+  interactiveOutputCharsByPty,
+  lastInputAtByPty
+} from '../../../pty/delivery/visibility-state'
 import { allocatePtyLifecycleSequence } from '../../../pty/host-env/types'
 import { makePtyDataPayload, sendPtyDataToRenderer } from './payload'
 import { makeDroppedOutputPayload } from './pending'
-import { pendingPtyDataText } from './pending-pty-chunks'
+import { pendingPtyDataText } from '../../../pty/delivery/pending-pty-chunks'
 import { getRendererInFlightCharsForPty } from './accounting'
 import { clearFlushTimerIfIdle } from './flush'
 import type { PtyIpcSession } from '../session'

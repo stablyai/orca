@@ -1,6 +1,9 @@
 import { expect, it } from 'vitest'
 import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { NO_ACTIVITY_STAMPS } from '@/store/slices/worktrees/session/workspace-activity-stamps'
+import { buildResourcePtyRows } from '../pty/resource-pty-view-model'
 import {
   countUnboundDaemonSessions,
   selectUnboundDaemonSessions
@@ -45,4 +48,27 @@ it('counts only sessions this window could end as orphans', () => {
     'orphan'
   ])
   expect(countUnboundDaemonSessions(sessions, inputs)).toBe(1)
+})
+
+it('keeps a local terminal bound when a paired server holds the same workspace id', () => {
+  const rows = buildResourcePtyRows({
+    sessions: [listed('local-pty', 'absent')],
+    bindings: {
+      tabsByWorktree: { wt: [makeTab({ id: 'tab', worktreeId: 'wt', ptyId: 'local-pty' })] },
+      ptyIdsByTabId: {},
+      workspaceSessionReady: true
+    },
+    worktrees: [
+      makeWorktree({ id: 'wt', repoId: 'repo', hostId: 'local' }),
+      makeWorktree({ id: 'wt', repoId: 'repo', hostId: 'runtime:server' })
+    ],
+    repos: [],
+    projectGroups: [],
+    activityStamps: {
+      worktreeActivityStamps: NO_ACTIVITY_STAMPS,
+      folderActivityStamps: NO_ACTIVITY_STAMPS
+    }
+  })
+
+  expect(rows.map((row) => [row.binding, row.tabId])).toEqual([['bound', 'tab']])
 })

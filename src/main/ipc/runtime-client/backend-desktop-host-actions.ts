@@ -1,13 +1,25 @@
+import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { routeWslHostSend } from './backend-host-signals'
 import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
+import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
+import {
+  publishPairingNotification,
+  publishUnpairedDeviceAuthFailure
+} from '../register-lazy-mobile-handlers'
+import { publishDesktopRelayStatusDetail } from '../../startup/cloud-startup/main-process-relay-status'
+import {
+  requestBackgroundWindowOpen,
+  requestMobilePairingUiOpen
+} from '../../window/activation/background-window-open'
 import {
   RATE_LIMIT_UPDATE_CHANNEL,
   RATE_LIMIT_USAGE_UPDATE_CHANNEL
@@ -57,12 +69,16 @@ import {
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import { backgroundRunAwake } from './backend-power'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
   signal?: AbortSignal
 ) => Promise<unknown>
-export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
+export type DesktopSettingsSnapshotHandler = (
+  settings: Readonly<GlobalSettings>,
+  updateUi: Extract<BackendRuntimeCoreIpcHostParams, { op: 'settingsSnapshot' }>['updateUi']
+) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
@@ -144,8 +160,29 @@ export function relaunchBackendProfile(
   )
 }
 
+function handleMobileHostAction(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'mobile' | 'desktopAway' }>
+) {
+  if (parsed.op === 'desktopAway') {
+    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  }
+  const { action } = parsed
+  switch (action.kind) {
+    case 'status':
+      return publishDesktopRelayStatusDetail(action)
+    case 'pairing':
+      return publishPairingNotification(action.notification)
+    case 'refused':
+      return publishUnpairedDeviceAuthFailure()
+    case 'open':
+      return action.target === 'background'
+        ? requestBackgroundWindowOpen()
+        : requestMobilePairingUiOpen(action.environmentId)
+  }
+}
+
 export async function handleDesktopHostAction(
-  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
+  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' | 'plugin' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
   signal?: AbortSignal
 ): Promise<unknown> {
@@ -171,6 +208,9 @@ export async function handleDesktopHostAction(
     }
     return uninstallDesktop[action.kind]()
   }
+  if (parsed.op === 'mobile' || parsed.op === 'desktopAway') {
+    return handleMobileHostAction(parsed)
+  }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
@@ -185,6 +225,11 @@ export async function handleDesktopHostAction(
       })
     }
     return null
+  }
+  if (parsed.op === 'wslMoveBrowser') {
+    const { handleBackendWslMoveBrowser } = await import('./backend-wsl-move-browser')
+    signal?.throwIfAborted()
+    return handleBackendWslMoveBrowser(parsed.action)
   }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
@@ -297,12 +342,15 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'appMetrics') {
     return readDesktopMetrics()
   }
-  if (parsed.op === 'desktopAway') {
-    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  if (parsed.op === 'restartToFinishMove') {
+    const { restartToFinishMove } = await import('../wsl/restart-to-finish-move')
+    if (!signal?.aborted) {
+      restartToFinishMove(undefined, parsed.reason)
+    }
+    return null
   }
   if (parsed.op === 'desktopNotice') {
-    getRuntimeDesktopSurface().showNotification(parsed.notice)
-    return null
+    return getRuntimeDesktopSurface().showNotification(parsed.notice)
   }
   if (parsed.op === 'removeNotices') {
     getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
@@ -314,13 +362,22 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
+    return null
+  }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
   }
+  if (parsed.op === 'savedBrowserTabs') {
+    acceptSavedBrowserTabs(parsed)
+    return null
+  }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
-    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
+    const settings = parsed.settings as unknown as Readonly<GlobalSettings>
+    settingsSnapshotHandler?.(settings, parsed.updateUi)
     return null
   }
   if (parsed.op === 'bunAotRuntime') {
@@ -331,6 +388,13 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
+  }
+  if (parsed.op === 'speechMicrophone') {
+    await (await import('../lazy-speech-handlers')).requestSpeechMicrophone()
+    return null
+  }
+  if (parsed.op === 'speechLocale') {
+    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
   }
   if (parsed.op === 'resolveProxy') {
     // A fixed rule omits credentials. Let the core use its original proxy URL.
@@ -394,6 +458,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    (parsed.channel === 'speech:downloadProgress' && parsed.senderId === null) ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
@@ -404,9 +469,14 @@ export function routeBackendHostSend(
     sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
+  if (routeWslHostSend(parsed)) {
+    return
+  }
   if (
+    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
+    parsed.channel === 'app:agentSessionUploadRemoved' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

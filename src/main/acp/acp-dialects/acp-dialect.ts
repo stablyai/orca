@@ -21,7 +21,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
@@ -283,6 +283,11 @@ export type AcpDialect = AcpDialectBase & {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Sends each message whole once its model step ends, so a slow step stays silent throughout. */
+  sendsWholeMessages?: true
+  /** Runs a new prompt before the next round it starts by itself, so messages need not wait for its
+   *  own work to end. */
+  takesPromptsBetweenRounds?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
@@ -486,6 +491,8 @@ export const GENERIC_ACP_DIALECT: AcpDialect = {
   childSessionStop: {
     supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
   },
+  promptBusy: isAcpSessionBusyError,
+  modeChangeBusy: isAcpSessionBusyError,
   notification: (method, params) => genericAcpSubagentNotification(method, params),
   toolSubagents: genericToolSubagents
 }

@@ -28,9 +28,10 @@ export function MobileNativeChatAutomationResultRow({
   // A post sent here is done, as a finished run is.
   const finished = note.outcome !== 'couldNotFinish'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
-  const said = mobileNativeChatFirstLine(
-    note.outcome === 'sentHere' ? sentPostLine(note) : note.result
-  )
+  const said =
+    note.outcome === 'sentHere'
+      ? sentPostLine(note).replace(/\s*:$/, '')
+      : mobileNativeChatFirstLine(note.result)
   // What it said, once it finished; else its trigger and how it stood.
   const preview = finished ? said || say('finished') : [label, say('couldNotFinish')].join(' · ')
   return (

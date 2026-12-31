@@ -168,7 +168,7 @@ function leaveFrom(
     const host = await requireStructuredHost(runtime)
     const { snapshot } = await (
       await host.journalReads(sessionId)
-    ).operationWindow({ latestTurns: 2, turnShape: true })
+    ).operationWindow({ caller: 'connector-leave-thread', latestTurns: 2, turnShape: true })
     return leaveThreadRefusal(snapshot.items, snapshot.submissions, {
       ...key,
       ...(slackPlace ? { slackPlace } : {})

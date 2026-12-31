@@ -80,7 +80,6 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'bots', 'items', 'bot-item-comment-wait.ts'),
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'bots', 'items', 'bot-item-status-name.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'connectors', 'bot-app-lines.ts'),
@@ -90,6 +89,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'plugins', 'plugin-display-text.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
       path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
+      path.join('src', 'shared', 'bots', 'deletion', 'bot-delete-copy.ts'),
       path.join(
         'src',
         'shared',
@@ -158,7 +158,6 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'github', 'comments', 'hidden-comment-label.ts'),
       path.join('src', 'shared', 'automations', 'automation-wait-label.ts'),
       path.join('src', 'shared', 'automations', 'item-wait-copy.ts'),
-      path.join('src', 'shared', 'bots', 'look-around', 'bot-look-around-every-label.ts'),
       path.join('src', 'shared', 'bots', 'settings', 'bot-settings-row-lines.ts'),
       path.join('src', 'shared', 'bots', 'create', 'bot-template-text.ts'),
       path.join('src', 'shared', 'bots', 'groups', 'bot-group-remote-ask-lines.ts'),
@@ -175,6 +174,7 @@ export const LOCALIZATION_SURFACES = {
       path.join('src', 'shared', 'connectors', 'connector-message-asker-view.ts'),
       path.join('src', 'shared', 'agent-session', 'journal', 'agent-journal-typed-by.ts'),
       path.join('src', 'shared', 'agent-session', 'chat-deletion', 'orca-chat-delete.ts'),
+      path.join('src', 'shared', 'bots', 'deletion', 'bot-delete-copy.ts'),
       path.join(
         'src',
         'shared',

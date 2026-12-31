@@ -11,6 +11,8 @@ export type ServeOrcaAppArgs = {
   refusePublic?: boolean
   recipeJson?: boolean
   projectRoot?: string | null
+  /** For an Electron server only; orcad ignores them. */
+  chromiumSwitches?: string[]
   /** Starts Electron serve despite a remembered macOS startup abort in this environment. */
   force?: boolean
   /** Restart the server under a service manager instead of exiting with it; never inferred. */

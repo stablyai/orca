@@ -50,6 +50,8 @@ export type ReplyTarget = {
   key: ConversationKey
   turnId: number | null
   worktreeId: string
+  /** The chat that replies. */
+  sessionId?: string
   bot?: ExternalConversationBot
   /** Where its replies land, as a bot reads it. */
   place: string
@@ -79,6 +81,7 @@ export function replyTargetOf(
     key: { source: link.source, externalId: link.externalId },
     turnId,
     worktreeId: workspace.worktreeId,
+    sessionId: link.sessionId,
     ...(link.bot ? { bot: link.bot } : {}),
     ...(link.slackPlace ? { slackPlace: link.slackPlace } : {}),
     place: conversationPlaceText(link)
@@ -115,7 +118,15 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
   /** `answered`: Orca said its own line to it, so no turn runs for it; `cleared`: and cleared the chat. */
-  | { outcome: 'accepted'; inTurn?: true; muted?: true; answered?: true; cleared?: true }
+  /** `command`: it was a command to the chat (`!compact`), no words for its agent. */
+  | {
+      outcome: 'accepted'
+      inTurn?: true
+      muted?: true
+      answered?: true
+      cleared?: true
+      command?: true
+    }
   | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'

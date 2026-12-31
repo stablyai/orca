@@ -21,6 +21,7 @@ import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
 import type { BotItemShown } from '../bots/items/bot-item-question-view'
 import type { BotItemsListRead } from '../bots/items/bot-item-schema'
 import type { BotItem, BotItemEvent, BotItemStatus } from '../bots/items/bot-items'
+import type { BotDeleted, BotDeletePlan } from '../bots/deletion/bot-delete-plan'
 import type { BotAskRow } from '../bots/needs-you/bot-ask-row'
 import type { BotActivityRead } from '../bots/work/bot-activity-schema'
 import type { BotWorkListResult } from '../bots/work/bot-work-list'
@@ -97,6 +98,8 @@ export type BotsListAnswer = {
   githubEvents2?: boolean
   githubWorkflows?: boolean
   githubCiFinished?: boolean
+  /** Absent until the host's Orca Cloud answered, and from an older host. */
+  teams?: boolean
   teamsEvents?: true
   /** The host's name when it is a headless Orca server; null with a window; absent from an older host. */
   signInServer?: string | null
@@ -109,6 +112,8 @@ type BotItemWriteAnswer = {
   eventId: string | null
   created?: boolean
   unchanged?: boolean
+  /** Set only when the item isn't the writer's own; absent from older hosts. */
+  otherBotOwner?: BotItem['owner']
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
   intro?: string
@@ -182,7 +187,8 @@ export type BotRpcResults = {
   'bots.connectors': BotConnectorsView
   'bots.create': { bot: Bot }
   'bots.createOffer': { offered: boolean; message: string }
-  'bots.delete': { deleted: boolean }
+  'bots.delete': BotDeleted
+  'bots.deletePlan': BotDeletePlan
   'bots.discord.state': BotSlackResult<ConnectorDiscordState>
   'bots.googleSetup.answer': BotGoogleSetupAnswer
   'bots.googleSetup.importHostKey': BotGoogleSetupAnswer &

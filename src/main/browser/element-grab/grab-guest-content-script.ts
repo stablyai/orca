@@ -123,7 +123,7 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
     var ariaLabel = el.getAttribute('aria-label') || null;
     var ariaLabelledBy = el.getAttribute('aria-labelledby') || null;
     var accessibleName = null;
-    // AccName order: aria-labelledby, then aria-label, then content/title/alt; an empty step falls through.
+    // AccName order: aria-labelledby, then aria-label, then content/native alt, then title/alt fallback; an empty step falls through.
     if (ariaLabelledBy) {
       var parts = getAriaLabelledByIds(ariaLabelledBy);
       var names = [];
@@ -147,6 +147,12 @@ export const GRAB_GUEST_CONTENT_SCRIPT = `  function getSelectedText(doc) {
       var tag = el.tagName.toLowerCase();
       if (tag === 'button' || tag === 'a' || tag === 'label') {
         accessibleName = getBoundedText(el, 100) || null;
+      } else if (
+        tag === 'img' ||
+        tag === 'area' ||
+        (tag === 'input' && (el.getAttribute('type') || '').toLowerCase() === 'image')
+      ) {
+        accessibleName = (el.getAttribute('alt') || '').trim() || null;
       }
       if (!accessibleName) {
         accessibleName = (el.getAttribute('title') || '').trim() || (el.getAttribute('alt') || '').trim() || null;

@@ -23,6 +23,7 @@ import {
   useSentWorkspaces,
   type SentWorkspace
 } from '../../new-workspace/sent/sent-workspaces'
+import { useHomeTabRequest } from '../../navigation/home-tab-request'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { pairedPeerFingerprint } from '../../transport/encryption/paired-peer-fingerprint'
 import { useAppSettingsFacts } from './use-app-settings-facts'
@@ -132,6 +133,7 @@ export function useAppPageFacts(
   const settings = useAppSettingsFacts(showTailscale)
   const sent = useSentWorkspaces()
   const putAside = useLatestThreadPutAside()
+  const homeTab = useHomeTabRequest()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version
   const facts = useMemo(
     (): BridgeAppFacts =>
@@ -149,6 +151,7 @@ export function useAppPageFacts(
         returns,
         settings,
         sentWorkspaces: sent.slice(-MAX_SENT_ON_PAGE).map(appSentWorkspace),
+        ...(homeTab === null ? {} : { homeTab }),
         ...(putAside === null ? {} : { putAside })
       })),
     [
@@ -157,6 +160,7 @@ export function useAppPageFacts(
       connections,
       connectionsTick,
       focused,
+      homeTab,
       launchTap,
       putAside,
       returns,

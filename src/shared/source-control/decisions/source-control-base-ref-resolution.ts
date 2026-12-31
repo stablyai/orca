@@ -29,7 +29,7 @@ export function reviewSetsSourceControlBaseRef(input: {
     : input.review.state === 'open' || input.review.state === 'draft'
 }
 
-function resolveSourceControlBaseRef(input: {
+export function resolveSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
   review?: SourceControlReviewBase | null
   repoBaseRef?: string | null

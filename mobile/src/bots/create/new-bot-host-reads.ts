@@ -125,8 +125,11 @@ export function forgetOfferAgentChoices(client: RpcClient, stale: NewBotAgentCho
   forgetSettledBotOfferRead(offerChoiceReads, client, stale)
 }
 
-export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]> {
-  return (await readNewBotAgentChoices(client)).agents
+export async function readBotAgentChoices(
+  client: RpcClient,
+  signal?: AbortSignal
+): Promise<BotAgent[]> {
+  return (await readNewBotAgentChoices(client, signal)).agents
 }
 
 /** The agents the host's + menu offers a side chat with a bot on `ownAgent`; null when the host
@@ -135,9 +138,10 @@ export async function readBotAgentChoices(client: RpcClient): Promise<BotAgent[]
  *  off; the oldest, which don't say why, give New bot's list. */
 export async function readHostNewChatAgents(
   client: RpcClient,
-  ownAgent: string
+  ownAgent: string,
+  signal?: AbortSignal
 ): Promise<BotNewChatAgent<string, string>[] | null> {
-  const choices = await readNewBotAgentChoices(client)
+  const choices = await readNewBotAgentChoices(client, signal)
   if (choices.newChatAgents) {
     return choices.newChatAgents
   }

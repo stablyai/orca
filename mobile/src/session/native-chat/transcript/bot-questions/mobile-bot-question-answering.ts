@@ -43,7 +43,7 @@ export function goesToMobileChat(
   intent: MobileNativeChatSendIntent | undefined,
   agent: string | null | undefined,
   /** A picked skill can share a mode's name; then it is the answer's. */
-  picked: readonly { name: string }[] = []
+  skillOrigin: string | null = null
 ): boolean {
   return (
     intent?.queued !== undefined ||
@@ -54,6 +54,6 @@ export function goesToMobileChat(
     (isTuiAgent(agent) &&
       (prepareStructuredAgentSessionComposerCommand(agent)(text) ||
         (agentSessionInteractionCommand(agent, text) !== null &&
-          !picked.some(({ name }) => text.trim().toLowerCase() === `/${name.toLowerCase()}`))))
+          skillOrigin?.toLowerCase() !== text.trim().toLowerCase())))
   )
 }

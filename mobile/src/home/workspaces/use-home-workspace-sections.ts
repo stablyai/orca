@@ -305,11 +305,7 @@ export function useHomeWorkspaceSections(args: {
   )
   const summary = useMemo(
     () =>
-      summarizeActiveWorkspaceFilters(
-        view.filters,
-        uniqueRepos.map((repo) => repo.id),
-        hiddenProjects.isProjectHidden
-      ),
+      summarizeActiveWorkspaceFilters(view.filters, uniqueRepos, hiddenProjects.isProjectHidden),
     [view.filters, uniqueRepos, hiddenProjects]
   )
   return {

@@ -23,6 +23,8 @@ export type CheckOutcome = {
   detail: string
   /** What to do about it. */
   nextStep?: string
+  /** It answered through the internet, not on this network. */
+  overInternet?: boolean
 }
 
 /** Connects the way the app itself does, over every path it has, and says how that went. */
@@ -53,12 +55,12 @@ export async function checkComputer(
       await connectedWithin(clients, id, DIAL_MS, signal)
       verdict = readVerdict(clients, host, t)
     }
+    const path = clients.getActivePath(id)
     return clients.getState(id) === 'connected'
       ? {
           status: 'pass',
-          detail: [verdict.label, mobileConnectionPathLabel(clients.getActivePath(id), t)].join(
-            ' · '
-          )
+          detail: [verdict.label, mobileConnectionPathLabel(path, t)].join(' · '),
+          overInternet: path === 'relay'
         }
       : { status: 'fail', ...explainFailure(host, verdict, t, routeChanged) }
   } finally {
