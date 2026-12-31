@@ -28216,7 +28216,7 @@
         "agentCannotGenerateBranchName": "代理程式「{{agent}}」不支援原始碼控制 AI 分支名稱。支援的代理程式：{{agents}}，或選擇「自訂命令」。",
         "agentCannotGenerateChatName": "代理程式「{{agent}}」不支援聊天名稱。支援的代理程式：{{agents}}，或選擇「自訂命令」。",
         "noModelForAgent": "{{label}} 沒有可用的模型。",
-        "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git → AI 提交訊息」中新增。",
+        "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git 與審查 → 原始碼控制 AI 預設值」中新增。",
         "planAgentUnsupported": "代理程式「{{agent}}」不支援 AI 提交訊息。",
         "planModelUnavailable": "模型「{{model}}」無法用於 {{label}}。",
         "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
@@ -35644,11 +35644,11 @@
       "connection": {
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
-        "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Discord」中斷連線。",
+        "removeSharedNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。你的帳戶仍與 {{server}} 保持連線。如果其他電腦未使用此連線，可前往「設定 › Bots › Discord」中斷連線。",
         "removeTeammateNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。",
         "removeLastNote": "{{server}} 的使用者將無法再向 {{name}} 提問，此處為其設定的 Discord 使用者和身分組也會清除。Orca 會中斷 {{server}} 與你帳戶之間的連線。如果仍有其他 Orca 帳戶使用該伺服器，Orca 會留在其中。",
         "removeConfirm": "移除",
-        "disconnectRetryHint": "{{error}} 你可以前往「設定 › Discord」，再試一次中斷與 {{server}} 的連線。",
+        "disconnectRetryHint": "{{error}} 你可以前往「設定 › Bots › Discord」，再試一次中斷與 {{server}} 的連線。",
         "finishSetup": "完成設定",
         "unlinked": "請連結你的 Discord 帳戶，以便在 {{server}} 中回覆。",
         "notInstalled": "{{server}} 尚未安裝 Orca。",
@@ -35682,7 +35682,7 @@
         "yourDefaultHere": "你在此伺服器的預設對象",
         "serverDefaultLabel": "你在 {{server}} 的預設對象",
         "linkFromApp": "請在與 {{host}} 配對的電腦上開啟 Orca 並連結 Discord。",
-        "unlinked": "請在「連接器」或「設定 › 帳戶 › 已連結的帳戶」中新增 Discord，以連結你的帳戶。"
+        "unlinked": "請在「連接器」或「設定 › Orca 帳戶 › 已連結的帳戶」中新增 Discord，以連結你的帳戶。"
       },
       "signOut": {
         "title": "要登出 Discord 帳戶 @{{username}} 嗎？",

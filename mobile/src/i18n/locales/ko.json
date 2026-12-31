@@ -6065,7 +6065,7 @@
       "agentCannotGenerateBranchName": "\"{{agent}}\" 에이전트는 소스 제어 AI의 브랜치 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "agentCannotGenerateChatName": "\"{{agent}}\" 에이전트는 채팅 이름을 지원하지 않습니다. 지원되는 에이전트: {{agents}} 또는 사용자 지정 명령.",
       "noModelForAgent": "{{label}}에서 사용할 수 있는 모델이 없습니다.",
-      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git → AI 커밋 메시지에서 추가하세요.",
+      "planCustomCommandEmpty": "사용자 지정 명령이 비어 있습니다. 설정 → Git 및 리뷰 → 소스 제어 AI 기본값에서 추가하세요.",
       "planAgentUnsupported": "\"{{agent}}\" 에이전트는 AI 커밋 메시지를 지원하지 않습니다.",
       "planModelUnavailable": "\"{{model}}\" 모델은 {{label}}에서 사용할 수 없습니다.",
       "planModelWithoutThinking": "\"{{model}}\" 모델은 사고 강도 설정을 지원하지 않습니다.",

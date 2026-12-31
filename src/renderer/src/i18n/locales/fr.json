@@ -28699,7 +28699,7 @@
         "agentCannotGenerateBranchName": "L’agent « {{agent}} » ne prend pas en charge les noms de branches de l’IA du contrôle de code source. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
         "agentCannotGenerateChatName": "L’agent « {{agent}} » ne prend pas en charge les noms des chats. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
         "noModelForAgent": "Aucun modèle n’est disponible pour {{label}}.",
-        "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git → Messages de commit par IA.",
+        "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git et revue → Valeurs par défaut de l'IA du contrôle de code source.",
         "planAgentUnsupported": "L’agent « {{agent}} » ne prend pas en charge les messages de commit générés par IA.",
         "planModelUnavailable": "Le modèle « {{model}} » n’est pas disponible pour {{label}}.",
         "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",
@@ -36432,11 +36432,11 @@
       "connection": {
         "installedBy": "installé par {{name}}",
         "yourDefaultHere": "Votre choix par défaut ici : {{name}}",
-        "removeSharedNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Votre compte reste connecté sur {{server}} ; déconnectez-le dans Paramètres › Discord si aucun autre ordinateur ne l’utilise.",
+        "removeSharedNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Votre compte reste connecté sur {{server}} ; déconnectez-le dans Paramètres › Bots › Discord si aucun autre ordinateur ne l’utilise.",
         "removeTeammateNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés.",
         "removeLastNote": "Les personnes sur {{server}} ne pourront plus solliciter {{name}}, et ses personnes et rôles Discord ici sont effacés. Orca déconnecte {{server}} de votre compte et reste sur Discord si un autre compte Orca l’utilise encore.",
         "removeConfirm": "Retirer",
-        "disconnectRetryHint": "{{error}} Vous pouvez réessayer de déconnecter {{server}} dans Paramètres › Discord.",
+        "disconnectRetryHint": "{{error}} Vous pouvez réessayer de déconnecter {{server}} dans Paramètres › Bots › Discord.",
         "finishSetup": "Terminer la configuration",
         "unlinked": "Associez votre compte Discord pour répondre sur {{server}}.",
         "notInstalled": "Orca n’est pas installé sur {{server}}.",
@@ -36470,7 +36470,7 @@
         "yourDefaultHere": "Votre bot par défaut sur ce serveur",
         "serverDefaultLabel": "Votre bot par défaut sur {{server}}",
         "linkFromApp": "Associez Discord depuis Orca sur un ordinateur appairé à {{host}}.",
-        "unlinked": "Ajoutez Discord depuis Connecteurs ou Paramètres › Comptes › Comptes associés pour associer votre compte."
+        "unlinked": "Ajoutez Discord depuis Connecteurs ou Paramètres › Compte Orca › Comptes associés pour associer votre compte."
       },
       "signOut": {
         "title": "Se déconnecter de Discord en tant que @{{username}} ?",

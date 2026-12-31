@@ -6217,7 +6217,7 @@
       "agentCannotGenerateBranchName": "O agente \"{{agent}}\" não suporta nomes de branches da IA de Controle de Versão. Agentes suportados: {{agents}}, ou Comando personalizado.",
       "agentCannotGenerateChatName": "O agente \"{{agent}}\" não suporta nomes dos chats. Agentes suportados: {{agents}}, ou Comando personalizado.",
       "noModelForAgent": "Nenhum modelo está disponível para {{label}}.",
-      "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git → Mensagens de commit com IA.",
+      "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git e revisão → Padrões da IA de Controle de Versão.",
       "planAgentUnsupported": "O agente \"{{agent}}\" não suporta mensagens de commit com IA.",
       "planModelUnavailable": "O modelo \"{{model}}\" não está disponível para {{label}}.",
       "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",

@@ -28217,7 +28217,7 @@
         "agentCannotGenerateBranchName": "\"{{agent}}\" ajanı Kaynak Kontrolü AI branch adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "agentCannotGenerateChatName": "\"{{agent}}\" ajanı sohbet adlarını desteklemiyor. Desteklenen ajanlar: {{agents}} veya Özel komut.",
         "noModelForAgent": "{{label}} için kullanılabilir model yok.",
-        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git → Yapay Zekâ Destekli Commit Mesajları bölümünde bir komut ekleyin.",
+        "planCustomCommandEmpty": "Özel komut boş. Ayarlar → Git ve inceleme → Kaynak Kontrolü AI varsayılanları bölümünde bir komut ekleyin.",
         "planAgentUnsupported": "\"{{agent}}\" ajanı yapay zekâ destekli commit mesajlarını desteklemiyor.",
         "planModelUnavailable": "\"{{model}}\" modeli {{label}} için kullanılamıyor.",
         "planModelWithoutThinking": "\"{{model}}\" modeli düşünme çabası düzeyini desteklemiyor.",
@@ -35530,11 +35530,11 @@
       "connection": {
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
-        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Discord bölümünden bağlantıyı kesin.",
+        "removeSharedNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Hesabınız {{server}} sunucusunda bağlı kalır; başka bir bilgisayar kullanmıyorsa Ayarlar › Botlar › Discord bölümünden bağlantıyı kesin.",
         "removeTeammateNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir.",
         "removeLastNote": "{{server}} sunucusundaki kişiler artık {{name}} adlı bota soru soramaz ve buradaki Discord kişileri ile rolleri temizlenir. Orca, {{server}} sunucusunun hesabınızla bağlantısını keser ve başka bir Orca hesabı hâlâ kullanıyorsa Discord'da kalır.",
         "removeConfirm": "Kaldır",
-        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
+        "disconnectRetryHint": "{{error}} {{server}} sunucusunun bağlantısını Ayarlar › Botlar › Discord bölümünden yeniden kesmeyi deneyebilirsiniz.",
         "finishSetup": "Kurulumu tamamla",
         "unlinked": "{{server}} sunucusunda yanıt vermek için Discord hesabınızı bağlayın.",
         "notInstalled": "Orca, {{server}} sunucusunda yüklü değil.",
@@ -35568,7 +35568,7 @@
         "yourDefaultHere": "Bu sunucudaki varsayılanınız",
         "serverDefaultLabel": "{{server}} sunucusundaki varsayılanınız",
         "linkFromApp": "Discord'u {{host}} ile eşleştirilmiş bir bilgisayardaki Orca'dan bağlayın.",
-        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Hesaplar › Bağlı hesaplar bölümünden Discord'u ekleyin."
+        "unlinked": "Hesabınızı bağlamak için Bağlayıcılar veya Ayarlar › Orca Hesabı › Bağlı hesaplar bölümünden Discord'u ekleyin."
       },
       "signOut": {
         "title": "Discord'da @{{username}} oturumu kapatılsın mı?",

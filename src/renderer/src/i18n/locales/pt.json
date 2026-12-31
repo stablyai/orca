@@ -207,7 +207,7 @@
         "agentCannotGenerateBranchName": "O agente \"{{agent}}\" não suporta nomes de branches da IA de Controle de Versão. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "agentCannotGenerateChatName": "O agente \"{{agent}}\" não suporta nomes dos chats. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "noModelForAgent": "Nenhum modelo está disponível para {{label}}.",
-        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git → Mensagens de commit com IA.",
+        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git e revisão → Padrões da IA de Controle de Versão.",
         "planAgentUnsupported": "O agente \"{{agent}}\" não suporta mensagens de commit com IA.",
         "planModelUnavailable": "O modelo \"{{model}}\" não está disponível para {{label}}.",
         "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",
@@ -36339,11 +36339,11 @@
       "connection": {
         "installedBy": "instalado por {{name}}",
         "yourDefaultHere": "Seu padrão aqui: {{name}}",
-        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Discord.",
+        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Bots › Discord.",
         "removeTeammateNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui.",
         "removeLastNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. O Orca desconectará {{server}} da sua conta e permanecerá no Discord se outra conta do Orca ainda usar o servidor.",
         "removeConfirm": "Remover",
-        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Discord.",
+        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Bots › Discord.",
         "finishSetup": "Concluir configuração",
         "unlinked": "Vincule sua conta do Discord para que o Orca possa responder em {{server}}.",
         "notInstalled": "O Orca não está instalado em {{server}}.",
@@ -36377,7 +36377,7 @@
         "yourDefaultHere": "Seu bot padrão neste servidor",
         "serverDefaultLabel": "Seu bot padrão em {{server}}",
         "linkFromApp": "Vincule o Discord pelo Orca em um computador pareado com {{host}}.",
-        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Contas › Contas vinculadas para vincular sua conta."
+        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Conta do Orca › Contas vinculadas para vincular sua conta."
       },
       "signOut": {
         "title": "Sair do Discord como @{{username}}?",

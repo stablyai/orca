@@ -35639,11 +35639,11 @@
       "connection": {
         "installedBy": "installiert von {{name}}",
         "yourDefaultHere": "Dein Standard hier: {{name}}",
-        "removeSharedNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Dein Konto bleibt mit {{server}} verbunden. Wenn kein anderer Computer die Verbindung nutzt, kannst du sie unter „Einstellungen › Discord“ trennen.",
+        "removeSharedNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Dein Konto bleibt mit {{server}} verbunden. Wenn kein anderer Computer die Verbindung nutzt, kannst du sie unter „Einstellungen › Bots › Discord“ trennen.",
         "removeTeammateNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt.",
         "removeLastNote": "Personen auf {{server}} können {{name}} nichts mehr fragen. Die für diesen Bot hinterlegten Discord-Personen und -Rollen werden hier entfernt. Orca trennt {{server}} von deinem Konto und bleibt in Discord, falls ein anderes Orca-Konto den Server noch nutzt.",
         "removeConfirm": "Entfernen",
-        "disconnectRetryHint": "{{error}} Du kannst unter „Einstellungen › Discord“ erneut versuchen, die Verbindung zu {{server}} zu trennen.",
+        "disconnectRetryHint": "{{error}} Du kannst unter „Einstellungen › Bots › Discord“ erneut versuchen, die Verbindung zu {{server}} zu trennen.",
         "finishSetup": "Einrichtung abschließen",
         "unlinked": "Verknüpfe dein Discord-Konto, damit Orca auf {{server}} antworten kann.",
         "notInstalled": "Orca ist auf {{server}} nicht installiert.",
@@ -35677,7 +35677,7 @@
         "yourDefaultHere": "Dein Standard auf diesem Server",
         "serverDefaultLabel": "Dein Standard auf {{server}}",
         "linkFromApp": "Verknüpfe Discord in Orca auf einem Computer, der mit {{host}} gekoppelt ist.",
-        "unlinked": "Füge Discord unter „Konnektoren“ oder „Einstellungen › Konten › Verknüpfte Konten“ hinzu, um dein Konto zu verknüpfen."
+        "unlinked": "Füge Discord unter „Konnektoren“ oder „Einstellungen › Orca-Konto › Verknüpfte Konten“ hinzu, um dein Konto zu verknüpfen."
       },
       "signOut": {
         "title": "Als @{{username}} bei Discord abmelden?",
