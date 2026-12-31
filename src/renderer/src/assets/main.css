@@ -3472,7 +3472,12 @@ html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-
 }
 
 .worktree-sidebar-resting-card:where(
-  :not(:hover, [data-worktree-card-active], [data-worktree-card-selected])
+  :not(
+    :hover,
+    [data-worktree-card-active],
+    [data-worktree-card-selected],
+    [data-worktree-active-family] *
+  )
 ) {
   background-color: var(--worktree-sidebar-resting, transparent);
   border-color: var(--worktree-sidebar-resting-border, transparent);
