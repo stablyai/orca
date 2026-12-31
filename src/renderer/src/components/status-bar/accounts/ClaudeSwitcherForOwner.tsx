@@ -46,7 +46,6 @@ import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './Acco
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
-import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
 import {
@@ -304,11 +303,6 @@ export function ClaudeSwitcherForOwner({
   })
   const signedOutRows = rows.filter((row) => row.target.needsSignIn && !row.target.usableAccountId)
   const signedOutRowSet = new Set(signedOutRows)
-  // Why not the hook: this runs after an early return, so it must stay a plain call.
-  const notCheckedDescription = t(
-    'auto.components.status.bar.tooltip.claude.waiting.label',
-    'Updates when Claude runs'
-  )
   const renderRow = ({
     target,
     inactiveUsage,
@@ -328,16 +322,6 @@ export function ClaudeSwitcherForOwner({
         ownerUsage.pausedAccounts?.claude?.has(target.id)
       }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
-      aria-description={
-        !signInId &&
-        claudeInactiveUsageId(target) &&
-        !hasActiveRuntimeEnvironment &&
-        !inactiveUsage?.isFetching &&
-        reading &&
-        isClaudeAccountNotChecked(reading)
-          ? notCheckedDescription
-          : undefined
-      }
       disabled={
         isSwitching ||
         signingInId !== null ||
