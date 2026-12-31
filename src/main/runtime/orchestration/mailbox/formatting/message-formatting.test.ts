@@ -4,6 +4,7 @@ import type { BotRequestRecord } from '../../../../bots/bot-request-view'
 import { peerMailSenderSnapshot } from '../../federation/peer-mail/peer-mail-sender-snapshot'
 import {
   formatMessageBanner,
+  mailboxSenderLabel,
   formatMessageBannerWithContent,
   type MessageFormattingOptions
 } from './message-formatting'
@@ -198,5 +199,40 @@ describe('the mail header', () => {
     expect(text.split('\n')[0]).toBe('──── From: an agent on MacBook Pro (7) [HIGH] (handoff) ────')
     expect(text.slice(...content.subject)).toBe(row.subject)
     expect(text.slice(...content.body!)).toBe(row.body)
+  })
+})
+
+describe('mailboxSenderLabel', () => {
+  it('resolves a paired sender from the snapshot alone, matching what the check banner shows', () => {
+    const row = message({
+      from_handle: PAIRED_LABEL,
+      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
+        name: 'Ranger',
+        computer: 'Build Box',
+        bot: { id: 'ranger', name: 'Ranger', avatar: null }
+      })
+    })
+    expect(mailboxSenderLabel(row)).toBe('Ranger on Build Box')
+  })
+
+  it('names an agent when the snapshot records no bot', () => {
+    const row = message({
+      from_handle: PAIRED_LABEL,
+      answer_sender_snapshot: peerMailSenderSnapshot(PAIRED_LABEL, {
+        name: null,
+        computer: 'Build Box'
+      })
+    })
+    expect(mailboxSenderLabel(row)).toBe('an agent on Build Box')
+  })
+
+  it('names an older paired Orca by the computer its label gives, with no snapshot', () => {
+    expect(mailboxSenderLabel(message({ from_handle: PAIRED_LABEL }))).toBe(
+      'an agent on MacBook Pro (7)'
+    )
+  })
+
+  it('falls back to the raw handle for a local sender', () => {
+    expect(mailboxSenderLabel(message({ from_handle: 'term_abc' }))).toBe('term_abc')
   })
 })

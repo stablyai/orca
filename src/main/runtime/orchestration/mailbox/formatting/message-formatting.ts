@@ -65,6 +65,29 @@ function pairedSenderOf(
   )
 }
 
+/**
+ * Resolve the sender label the check banner would show for a message, using only the row itself.
+ *
+ * The pointer notice and the `check` banner must name a message's sender the same way: the typed
+ * notice walks the mailbox address (`orca_session_id:…` → host 7) while the banner resolves the
+ * recorded sender (`Ranger on Build Box`), so one message would otherwise wear two identities.
+ * This is the banner's sender lookup without the peer-mail half: the bot-request record and the
+ * peer-mail message are unavailable on the pointer path, so a paired sender is resolved from the
+ * row's saved answer-sender snapshot, falling back to the raw handle when nothing recorded.
+ */
+export function mailboxSenderLabel(msg: Pick<MessageRow, 'id' | 'from_handle' | 'answer_sender_snapshot'>): string {
+  const computer = pairedLabelComputer(msg.from_handle)
+  if (computer) {
+    const saved = readAnswerSenderSnapshot(msg.answer_sender_snapshot)
+    const sender = saved?.party.address === msg.from_handle ? saved : undefined
+    return pairedSenderName(
+      { computer: sender?.host ?? computer, botName: sender?.bot ? sender.name : null },
+      msg.from_handle
+    )
+  }
+  return msg.from_handle
+}
+
 const BANNER_WIDTH = 60
 const SEPARATOR = '─'.repeat(BANNER_WIDTH)
 

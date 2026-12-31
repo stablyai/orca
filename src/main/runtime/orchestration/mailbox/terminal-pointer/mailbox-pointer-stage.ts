@@ -1,4 +1,7 @@
-import { formatMessagePointer } from '../formatting/message-formatting'
+import {
+  formatMessagePointer,
+  mailboxSenderLabel
+} from '../formatting/message-formatting'
 import type {
   OrchestrationMailboxPointerMessage,
   PointerDeliveryDependencies
@@ -99,7 +102,7 @@ export function stageOrchestrationMailboxPointer<TWaiter extends OrchestrationMe
     args.heldDeliveryId,
     expectedTarget.terminal.handle,
     undefined,
-    args.messages.flatMap((message) => (message.from_handle ? [message.from_handle] : []))
+    args.messages.flatMap((message) => (message.from_handle ? [mailboxSenderLabel(message)] : []))
   )
   // Only `refused` proves no bytes left, so only `refused` may release the reservation.
   const settlePointerWrite = (settlement: WriteSettlement): void => {
