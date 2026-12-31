@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
 import { watchStructuredChatDelivery } from './watch-structured-chat-delivery'
 
 describe('watchStructuredChatDelivery', () => {

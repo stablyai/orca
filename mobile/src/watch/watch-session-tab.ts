@@ -1,5 +1,5 @@
-import { isPlainRecord } from '../../../src/shared/validation/plain-record'
-import { parsePaneKey } from '../../../src/shared/workspace-layout/stable-pane-id'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 export type SidebarSessionTab = {
   id: string
