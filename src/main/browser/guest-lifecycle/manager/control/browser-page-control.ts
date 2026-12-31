@@ -34,7 +34,7 @@ export class BrowserPageControl {
       BrowserGuestLookup,
       | 'guestIdByPageId'
       | 'worktreeIdByPageId'
-      | 'popupOwnerByGuestId'
+      | 'popupGuestIdsByTabId'
       | 'policyAttachedGuestIds'
       | 'rendererForPage'
       | 'owningPageId'
@@ -267,15 +267,12 @@ export class BrowserPageControl {
     if (this.agentActivity.isExecuting(browserTabId)) {
       return true
     }
-    for (const browserPageId of this.agentActivity.activePageIds()) {
-      if (!this.agentActivity.isExecuting(browserPageId)) {
-        continue
-      }
-      const popupId = this.listedPages.popupPageGuestId(browserPageId)
-      if (
-        popupId !== null &&
-        this.guests.popupOwnerByGuestId.get(popupId)?.browserTabId === browserTabId
-      ) {
+    const popupGuestIds = this.guests.popupGuestIdsByTabId.get(browserTabId)
+    if (!popupGuestIds) {
+      return false
+    }
+    for (const popupId of popupGuestIds) {
+      if (this.isAgentCommandRunning(popupId)) {
         return true
       }
     }
