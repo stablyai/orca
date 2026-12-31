@@ -305,8 +305,8 @@ export function SidebarSectionSplit({
   const fillsSidebar = projectsCollapsed && !collapsed
   const cap = collapsed || fillsSidebar ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP)
   const sizedWithoutProjects = useAppStoreKey('sidebarThreadsSizedWithoutProjects')
-  const botsHeightIsExact = useAppStoreKey('sidebarBotsHeightIsExact')
   const botsListed = useBotsListedOrPending()
+  const botsHeightIsExact = useAppStoreKey('sidebarBotsHeightIsExact') && botsListed
   const resizeDirection = projectsFirst ? -1 : 1
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
@@ -427,16 +427,7 @@ export function SidebarSectionSplit({
         syncBotsKeepsProjects(containerRef.current)
       }
     }
-  }, [
-    cap,
-    collapsed,
-    fillsSidebar,
-    threads,
-    sizedWithoutProjects,
-    botsHeightIsExact,
-    botsListed,
-    containerRef
-  ])
+  }, [cap, collapsed, fillsSidebar, threads, sizedWithoutProjects, botsHeightIsExact, containerRef])
 
   const startResize = useCallback(
     (event: React.MouseEvent) => {
