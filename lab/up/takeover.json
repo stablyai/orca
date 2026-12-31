@@ -1,31 +1,23 @@
 {
-  "note": "counted run, macOS, first stage",
+  "note": "trial, not counted: mixed old and new services",
+  "atOnce": 6,
+  "main": "8baae63730b525ce322d4a275eecab8f5111f410",
+  "fix": "97b70073d89851abc8e3326c55c9f731a1f858da",
+  "release": "v1.4.329",
+  "os": ["ubuntu-24.04", "windows-2025"],
   "packages": "",
-  "main": "18b38bac74d8bc4e4ffba060f612f9b5714546bb",
-  "fix": "97468c5a57b662ebfc40a2a0a22b54803d80171b",
-  "os": ["macos-15"],
-  "atOnce": 2,
-  "try": 8,
+  "rows": null,
+  "try": 9,
   "trial": [
     {
-      "os": "macos-15",
-      "sessions": "30108 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30081 main:20:nolook fix:20:nolook; 30096 main:1:nolook fix:1:nolook; 30112 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30144 main:takeover:fit fix:takeover:loss; 30116 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30085 fix:20:nolook main:20:nolook; 30120 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30100 fix:1:nolook main:1:nolook; 30124 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30148 fix:takeover:loss main:takeover:fit; 30128 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30089 main:20:nolook fix:20:nolook; 30132 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30104 main:1:nolook fix:1:nolook; 30136 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30152 main:takeover:fit fix:takeover:loss; 30093 fix:20:nolook main:20:nolook; 30140 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed",
-      "expect": 47
+      "os": "ubuntu-24.04",
+      "sessions": "49001 v329+main:20:nolook v329+fix:20:nolook main+fix:20:nolook fix+main:20:nolook main+v329:20:nolook fix+v329:20:nolook",
+      "expect": 0
     },
     {
-      "os": "macos-15",
-      "sessions": "30109 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30082 fix:20:nolook main:20:nolook; 30097 fix:1:nolook main:1:nolook; 30113 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 30145 fix:takeover:loss main:takeover:fit; 30117 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30086 main:20:nolook fix:20:nolook; 30121 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30101 main:1:nolook fix:1:nolook; 30125 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30129 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30090 fix:20:nolook main:20:nolook; 30133 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; mem 30149 main:takeover:fit fix:takeover:loss; 30105 fix:1:nolook main:1:nolook; 30137 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30094 main:20:nolook fix:20:nolook; 30141 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed",
-      "expect": 45
-    },
-    {
-      "os": "macos-15",
-      "sessions": "30110 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30083 main:20:nolook fix:20:nolook; 30098 main:1:nolook fix:1:nolook; 30114 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30146 main:takeover:fit fix:takeover:loss; 30118 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30087 fix:20:nolook main:20:nolook; 30122 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30102 fix:1:nolook main:1:nolook; 30126 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30130 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30091 main:20:nolook fix:20:nolook; 30134 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; mem 30150 fix:takeover:loss main:takeover:fit; 30106 main:1:nolook fix:1:nolook; 30138 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30095 fix:20:nolook main:20:nolook; 30142 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed",
-      "expect": 45
-    },
-    {
-      "os": "macos-15",
-      "sessions": "30111 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; 30084 fix:20:nolook main:20:nolook; 30099 fix:1:nolook main:1:nolook; 30115 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; mem 30147 fix:takeover:loss main:takeover:fit; 30119 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed; 30123 main:20:nolook:closed fix:20:nolook:closed copy:20:nolook:closed; 30088 main:20:nolook fix:20:nolook; 30103 main:1:nolook fix:1:nolook; 30127 copy:20:nolook:closed main:20:nolook:closed fix:20:nolook:closed; 30131 fix:20:nolook:closed copy:20:nolook:closed main:20:nolook:closed; 30135 fix:20:nolook:closed main:20:nolook:closed copy:20:nolook:closed; mem 30151 main:takeover:fit fix:takeover:loss; 30092 fix:20:nolook main:20:nolook; 30107 fix:1:nolook main:1:nolook; 30139 copy:20:nolook:closed fix:20:nolook:closed main:20:nolook:closed; 30143 main:20:nolook:closed copy:20:nolook:closed fix:20:nolook:closed",
-      "expect": 43
+      "os": "windows-2025",
+      "sessions": "49002 v329+main:20:nolook v329+fix:20:nolook main+fix:20:nolook fix+main:20:nolook main+v329:20:nolook fix+v329:20:nolook",
+      "expect": 0
     }
   ]
 }

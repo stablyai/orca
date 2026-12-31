@@ -523,3 +523,35 @@ Added on the lead's word before the first counted round, no counted session seen
   start only if every judged row of the first stage passes. Undecided is not a pass, and no pairs are added afterwards. The order within the rounds was dealt out again for this split.
 - The longest window block keeps its limit of 100 ms on all three systems, also if the Mac fails it.
 - At most 6 Linux and Windows jobs and 2 Macs at once.
+
+## Old and new services on either side (2026-12-31)
+
+Written before any of these sessions. Earlier results are known and are named where they shaped a limit. main is 8baae63730b, the fix 97b70073d89 (#94242 with that main merged), v329 the released v1.4.329 as downloaded.
+Linux and Windows. No macOS.
+
+Every session: 20 terminals, the app closed, 90,000 lines (3.2 MB) in each, then the app opened again in another version. "old+new" names the service that hands over and the one that takes over; "main" and
+"fix" alone are a build followed by a second package of itself.
+
+| cells                                                        | sessions per system |
+| ------------------------------------------------------------ | ------------------- |
+| main, fix                                                    | 12 rounds, paired   |
+| v329+main, v329+fix, main+fix, fix+main, main+v329, fix+v329 | 3 each              |
+
+Loss. Each cell with the fix is compared with the same cell with main in its place: v329+fix with v329+main, main+fix and fix+main with main, fix+v329 with main+v329, fix with main. It fails if
+
+- one terminal keeps over 50 lines (a screen) fewer than the worst terminal of the other cell, in all or in the unbroken end up to its last line; the other cell's worst is what a user can lose today;
+- it holds a repeated, misplaced or foreign line where the other holds none, or a shell or its last lines are missing;
+- in fix alone, a terminal has a gap or under 4,900 unbroken lines. In the other cells one side doesn't know the kept output, so no gain is expected.
+
+Time, fix minus main, 95% interval of the 12 pairs. PASS if all of it is within the limit, FAIL if all of it is above, otherwise UNDECIDED, which is not a pass:
+
+| time                                                               | limit    | reason                                                                                                                                  |
+| ------------------------------------------------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| takeover itself, from asking for the export to the import's answer | 500 ms   | input is held then, but the app is still starting. Known before: median +374 ms on Linux and +300 on Windows, so it isn't a blind limit |
+| history and drawing; visible terminal drawn                        | 1,000 ms | as before                                                                                                                               |
+| all 20 filled                                                      | 1,000 ms | the normal limit the lead set after the last run. Known before: 616 to 1,032 on Linux, 489 to 1,643 on Windows, so it may well not pass |
+| longest window block after the first drawing                       | 100 ms   | as before; it was undecided on Linux (54 to 104)                                                                                        |
+
+A session that stops for a reason outside Orca is repeated once. No added rounds, no changed limits. A FAIL in any row, or loss that main doesn't have, ends this and goes to the lead.
+
+First a trial of one round of the six mixed cells per system, not counted, because the script never ran with a released version. Its packages are used for the counted run.

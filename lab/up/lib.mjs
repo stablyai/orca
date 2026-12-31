@@ -98,7 +98,7 @@ export const kill = (pid) => {
 export const install = (v) => {
   const t = Date.now()
   let r
-  if (WIN && v.includes('-lab.')) {
+  if (WIN && fs.existsSync(join(LAB, 'dl', v, 'app'))) {
     // An unpacked build has no installer; robocopy reports success as 0 to 7.
     r = sh('robocopy', [
       join(LAB, 'dl', v, 'app'),

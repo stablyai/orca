@@ -2,21 +2,27 @@
 import * as fs from 'node:fs'
 import { join } from 'node:path'
 const trial = +(/^--trial=(\d+)$/.exec(process.argv[2])?.[1] ?? 0)
-const read = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
-  fs
-    .readdirSync(d, { recursive: true })
-    .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?(-fit|-closed)?\.json$/.test(f))
-    .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
-)
+const read = process.argv
+  .slice(2)
+  .filter((a) => !a.startsWith('--'))
+  .flatMap((d) =>
+    fs
+      .readdirSync(d, { recursive: true })
+      .filter((f) => /\d+-(main|copy|fix|same)-\d+(-nolook)?(-fit|-closed)?\.json$/.test(f))
+      .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
+  )
 /** Sessions that end before the update; they count for memory only. */
 const short = read.filter((r) => r.closedOnly),
   all = read.filter((r) => !r.closedOnly)
-const opened = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
-  fs
-    .readdirSync(d, { recursive: true })
-    .filter((f) => /mem-\d+-(main|fix)-(takeover|none)-(loss|fit)\.json$/.test(f))
-    .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
-)
+const opened = process.argv
+  .slice(2)
+  .filter((a) => !a.startsWith('--'))
+  .flatMap((d) =>
+    fs
+      .readdirSync(d, { recursive: true })
+      .filter((f) => /mem-\d+-(main|fix)-(takeover|none)-(loss|fit)\.json$/.test(f))
+      .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
+  )
 const med = (a) => {
   const s = a.toSorted((x, y) => x - y),
     m = s.length >> 1
@@ -484,7 +490,7 @@ for (const os of [...new Set(opened.map((r) => r.os))].sort()) {
     )
   }
 }
-if (trial) {
+if (trial && process.argv[1] === import.meta.filename) {
   // Only whether every value was measured; not whether the fix works.
   const broken = [
     ...all.filter((r) => lacks(r).length),

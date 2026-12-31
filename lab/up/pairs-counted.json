@@ -1,0 +1,43 @@
+{
+  "note": "counted run: old and new services on either side",
+  "atOnce": 6,
+  "main": "8baae63730b525ce322d4a275eecab8f5111f410",
+  "fix": "97b70073d89851abc8e3326c55c9f731a1f858da",
+  "release": "v1.4.329",
+  "os": ["ubuntu-24.04", "windows-2025"],
+  "packages": "RUN ID OF THE TRIAL",
+  "rows": null,
+  "try": 10,
+  "trial": [
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "50001 main:20:nolook fix:20:nolook; 50101 v329+main:20:nolook v329+fix:20:nolook; 50002 fix:20:nolook main:20:nolook; 50101 main+fix:20:nolook fix+main:20:nolook; 50003 main:20:nolook fix:20:nolook; 50101 main+v329:20:nolook fix+v329:20:nolook; 50004 fix:20:nolook main:20:nolook",
+      "expect": 8
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "50005 fix:20:nolook main:20:nolook; 50102 main+fix:20:nolook fix+main:20:nolook; 50006 main:20:nolook fix:20:nolook; 50102 main+v329:20:nolook fix+v329:20:nolook; 50007 fix:20:nolook main:20:nolook; 50102 v329+main:20:nolook v329+fix:20:nolook; 50008 main:20:nolook fix:20:nolook",
+      "expect": 8
+    },
+    {
+      "os": "ubuntu-24.04",
+      "sessions": "50009 main:20:nolook fix:20:nolook; 50103 main+v329:20:nolook fix+v329:20:nolook; 50010 fix:20:nolook main:20:nolook; 50103 v329+main:20:nolook v329+fix:20:nolook; 50011 main:20:nolook fix:20:nolook; 50103 main+fix:20:nolook fix+main:20:nolook; 50012 fix:20:nolook main:20:nolook",
+      "expect": 8
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "51001 main:20:nolook fix:20:nolook; 51101 v329+main:20:nolook v329+fix:20:nolook; 51002 fix:20:nolook main:20:nolook; 51101 main+fix:20:nolook fix+main:20:nolook; 51003 main:20:nolook fix:20:nolook; 51101 main+v329:20:nolook fix+v329:20:nolook; 51004 fix:20:nolook main:20:nolook",
+      "expect": 8
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "51005 fix:20:nolook main:20:nolook; 51102 main+fix:20:nolook fix+main:20:nolook; 51006 main:20:nolook fix:20:nolook; 51102 main+v329:20:nolook fix+v329:20:nolook; 51007 fix:20:nolook main:20:nolook; 51102 v329+main:20:nolook v329+fix:20:nolook; 51008 main:20:nolook fix:20:nolook",
+      "expect": 8
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "51009 main:20:nolook fix:20:nolook; 51103 main+v329:20:nolook fix+v329:20:nolook; 51010 fix:20:nolook main:20:nolook; 51103 v329+main:20:nolook v329+fix:20:nolook; 51011 main:20:nolook fix:20:nolook; 51103 main+fix:20:nolook fix+main:20:nolook; 51012 fix:20:nolook main:20:nolook",
+      "expect": 8
+    }
+  ]
+}

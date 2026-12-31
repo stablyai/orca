@@ -34,9 +34,14 @@ export const lines = (all, tag, word = 'abcdefghijklmnopqrstuvwxyz') => {
       missing++
     }
   }
+  let end = last
+  while (seen.has(end - 1)) {
+    end--
+  }
   return {
     first,
     last,
+    unbroken: last - end + 1,
     kept: n.length,
     missing,
     repeated: n.length - seen.size,

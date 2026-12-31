@@ -38,8 +38,12 @@ async function session(spec) {
     // 40,000 lines are 1.4 MB: the service keeps all of it, in main too.
     burst = fit ? 40000 : 90000,
     build = side === 'fix' ? 'fix' : 'main'
-  const from = `1.4.327-lab.${build}`,
-    to = side === 'same' ? from : `${from}2`
+  // "<old>+<new>" names both sides of the takeover.
+  const named = side.split('+'),
+    pair = named.length === 2,
+    version = (v) => (v === 'v329' ? '1.4.329' : `1.4.327-lab.${v}`)
+  const from = version(pair ? named[0] : build),
+    to = pair ? version(named[1]) : side === 'same' ? from : `${from}2`
   const id = [round, side, size, nolook, what].filter(Boolean).join('-'),
     r = {
       id,
