@@ -5,6 +5,7 @@ import type {
   ConnectorDiscordRole
 } from '../../connector-bot-discord-contract'
 import type { ConnectorLarkPeopleResult } from '../../connector-bot-lark-contract'
+import type { ConnectorBotTeamsPeopleResponse } from '../../connector-bot-teams-contract'
 import type { ConnectorTelegramPeopleResult } from '../../connector-bot-telegram-contract'
 
 export type BotPersonFound = {
@@ -37,6 +38,18 @@ export const telegramPeopleFound = ({ people }: ConnectorTelegramPeopleResult): 
     ...(person.app ? { app: true as const } : {})
   })),
   complete: true
+})
+
+export const teamsPeopleFound = ({
+  people,
+  complete
+}: ConnectorBotTeamsPeopleResponse): BotPeopleFound => ({
+  members: people.map(({ id, name, detail }) => ({
+    id,
+    name: name || detail || id,
+    ...(detail ? { handle: detail } : {})
+  })),
+  complete
 })
 
 /** The roles someone can be given; @everyone is not one. */

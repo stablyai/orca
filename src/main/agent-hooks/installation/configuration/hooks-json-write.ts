@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 
 import { randomUUID } from 'node:crypto'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 import { publishFileWithoutOverwrite } from '../../../filesystem/atomic-file-publication'
 import { isHardLinkUnsupported } from '../../../filesystem/hard-link-unsupported-error'
@@ -23,7 +23,7 @@ import { assertGuardedFileCurrent } from '../../../filesystem/concurrent-file-ed
 import {
   isBlankFileContent,
   isCrashBlankedFileContent
-} from '../../../../shared/file-content/blank-file-content'
+} from '#shared/file-content/blank-file-content'
 import type { HooksConfig } from './hook-config-schema'
 import {
   stripManagedHookEntries,

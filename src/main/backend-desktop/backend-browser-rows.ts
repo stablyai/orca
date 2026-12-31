@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { webContents } from 'electron'
 import { sendToAllFullWindows } from '../window/app-window-routing'
 import { isDeepStrictEqual } from 'node:util'
@@ -104,13 +105,14 @@ export function installBackendBrowserRows(
   let hub: BrowserHub | undefined
   let connected = false
   let queued = false
+  let sending: Promise<unknown> | undefined
   let replay = true
   const dirty = new Set<string>()
   const notices = new Set<string | undefined>()
   const presentations: ServerPagePopupPresentation[] = []
   const sent: ReturnType<typeof readRows> = new Map()
 
-  function publishProfiles(loaded: BrowserHub, profilesChanged: boolean) {
+  function publishProfiles(loaded: BrowserHub, profilesChanged?: BrowserSessionProfileChange) {
     // A deletion can finish after its backend has gone. Notify local windows at commit.
     if (profilesChanged) {
       sendToAllFullWindows('browser:session:profilesChanged')
@@ -131,7 +133,7 @@ export function installBackendBrowserRows(
     void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {})
   }
 
-  function flush() {
+  function flush(recovering: boolean) {
     queued = false
     if (!hub || !connected) {
       return
@@ -144,10 +146,11 @@ export function installBackendBrowserRows(
       notifications: [...notices]
     }
     notices.clear()
-    if (replay || dirty.size) {
-      const rows = readRows(hub, replay ? null : dirty, getBridge())
+    const rows =
+      replay || dirty.size ? readRows(hub, replay ? null : dirty, getBridge()) : undefined
+    if (rows) {
       if (replay) {
-        publishProfiles(hub, false)
+        publishProfiles(hub)
         for (const id of rows.keys()) {
           dirty.add(id)
         }
@@ -164,31 +167,63 @@ export function installBackendBrowserRows(
         changes.pages.push(...pages)
         changes.tabs.push(...tabs)
         changes.worktrees.push(id)
-        if (next) {
+      }
+      dirty.clear()
+    }
+    if (
+      !changes.presentations?.length &&
+      !changes.worktrees.length &&
+      !changes.notifications.length
+    ) {
+      return
+    }
+    // Only one batch uses the reserved row channel. New edits coalesce until its reply.
+    const pending = backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes)
+    sending = pending
+    const settle = (accepted: boolean) => {
+      if (sending !== pending) {
+        return
+      }
+      sending = undefined
+      const changed = dirty.size || notices.size || presentations.length
+      for (const id of changes.worktrees) {
+        const next = rows?.get(id)
+        if (!accepted) {
+          dirty.add(id)
+        } else if (next) {
           sent.set(id, next)
         } else {
           sent.delete(id)
         }
       }
-      dirty.clear()
-    }
-    if (changes.presentations?.length || changes.worktrees.length || changes.notifications.length) {
-      void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {
+      if (!accepted) {
         if (changes.presentations?.length) {
           console.warn('[browser] Could not present a browser popup')
         }
-      })
+        for (const id of changes.notifications) {
+          notices.add(id)
+        }
+      }
+      // Reconcile a rejected batch once even if the last page closed silently.
+      if (changed || (!accepted && !recovering)) {
+        schedule(!changed)
+      }
     }
+    void pending.then(
+      () => settle(true),
+      () => settle(false)
+    )
   }
-  function schedule() {
-    if (connected && hub && !queued) {
+  function schedule(recovering = false) {
+    if (connected && hub && !queued && !sending) {
       queued = true
-      queueMicrotask(flush)
+      queueMicrotask(() => flush(recovering))
     }
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
     hub = loaded
-    loaded.browserSessionRegistry.onProfilesChanged = () => publishProfiles(loaded, true)
+    loaded.browserSessionRegistry.onProfilesChanged = (change) =>
+      publishProfiles(loaded, change ?? {})
     hub.browserManager.setWindowPageRowChangedListener((id) => {
       dirty.add(id)
       schedule()
@@ -218,6 +253,7 @@ export function installBackendBrowserRows(
         return
       }
       connected = next
+      sending = undefined
       sent.clear()
       dirty.clear()
       notices.clear()
@@ -227,6 +263,7 @@ export function installBackendBrowserRows(
     },
     dispose() {
       connected = false
+      sending = undefined
       unsubscribe()
       notify = undefined
       hub?.browserManager.setWindowPageRowChangedListener(null)

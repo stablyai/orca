@@ -2,9 +2,9 @@ import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
-import { indexAccountUsageObservations } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-accounts/managed-account-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { SettingsGroup } from '../../settings/section-layout/SettingsGroup'
 import type { AccountsPaneSectionModel } from '../../settings/accounts/accounts-pane-types'
 import { renderClaudeAccountRow } from '../../settings/accounts/claude/accounts-pane-claude-account-row'

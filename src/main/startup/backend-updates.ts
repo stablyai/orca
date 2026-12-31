@@ -28,6 +28,12 @@ export function scheduleBackendUpdates(
         (facts) => facts.workingAgents,
         () => true
       ),
+    // A lost backend moves nothing; the install itself then reports the lost connection.
+    isBackendMovingChat: () =>
+      core.getUpdateBlockers().then(
+        (facts) => facts.chatMove,
+        () => false
+      ),
     onBeforeUpdateQuitFailure: 'abort',
     createBackendCheck: () => {
       const { incarnation } = backend.getConnectionState()

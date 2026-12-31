@@ -1,5 +1,5 @@
 import { KnownRuntimeEnvironmentSchema } from '../remote-runtime/host-catalog/runtime-environment-schemas'
-import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
+import { savedBrowserTabsSchema } from './backend-saved-browser-tabs'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from './backend-telemetry-ipc-channels'
 import {
   DesktopNoticeSchema,
@@ -7,6 +7,7 @@ import {
   NotificationEventSchema
 } from './backend-notifications'
 import { CATALOG_BROADCASTS } from './backend-worktree-ipc-channels'
+import { MOBILE_RELAY_STATUSES } from '../remote-runtime/relay/mobile-relay-status'
 import { z } from 'zod'
 import { RELEASE_CHANNELS } from '../updater/release-channel'
 import { backendTeamRulesSchema } from './backend-team-rules-contract'
@@ -47,9 +48,9 @@ export const BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD = 'runtime-cleanup.connec
 export const BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD = 'runtime-terminal.invoke'
 export const BACKEND_RUNTIME_TERMINAL_NOTIFY_METHOD = 'runtime-terminal.notify'
 export const BACKEND_BROWSER_STREAM = 'runtime-browser-stream.start'
+export const BACKEND_BROWSER_GRAB = 'runtime-browser-grab.call'
 export const BACKEND_BROWSER_VIEWER = 'runtime-browser-viewer.message'
 export const BACKEND_BROWSER_HOST = 'runtime-browser.host'
-export const BACKEND_BROWSER_ROWS = 'runtime-browser.rows'
 export const BACKEND_BROWSER_COMMAND = 'runtime-browser.command'
 export const BACKEND_BROWSER_ANSWER = 'runtime-browser-answer.command'
 export const BACKEND_RUNTIME_CORE_IPC_HOST_METHOD = 'runtime-ipc.host'
@@ -57,6 +58,7 @@ export const BACKEND_HEAVY_WORKER_METHOD = 'runtime-worker.control'
 export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({ op: z.literal('retry') }),
+    z.object({ op: z.literal('status') }),
     z.object({
       op: z.literal('spawn'),
       id: z.number().int().positive(),
@@ -64,9 +66,21 @@ export const BackendHeavyWorkerRequestSchema = lazyZodSchema(() =>
       workerData: z.unknown().optional()
     }),
     z.object({
+      op: z.literal('terminating'),
+      id: z.number().int().positive(),
+      unanswered: z.boolean()
+    }),
+    z.object({
       op: z.literal('ended'),
       id: z.number().int().positive(),
-      reason: z.enum(['exit', 'lost', 'oom', 'start-failed'])
+      reason: z.enum([
+        'exit',
+        'lost',
+        'oom',
+        'start-failed',
+        'ERR_WORKER_INIT_FAILED',
+        'ERR_WORKER_OUT_OF_MEMORY'
+      ])
     })
   ])
 )
@@ -115,6 +129,7 @@ export function isCatalogBroadcast(
 }
 
 export {
+  BACKEND_BROWSER_ROWS,
   BACKEND_DOCUMENT_RPC_LIMITS,
   BACKEND_RUNTIME_RPC_LIMITS
 } from './backend-service-constants'
@@ -259,6 +274,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       paneKey: z.string(),
       ids: z.array(z.string()).readonly().optional()
     }),
+    savedBrowserTabsSchema,
     z.object({ op: z.literal('appMetrics') }),
     z.object({
       op: z.literal('restartToFinishMove'),
@@ -269,7 +285,6 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('reloadForMove'), senderId: z.number().int().positive() }),
     z.object({ op: z.literal('markMovePagesOutdated') }),
     z.object({ op: z.literal('wslMovePresence') }),
-    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     z.object({
       op: z.literal('uninstall'),
       action: z.discriminatedUnion('kind', [
@@ -281,6 +296,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         z.object({ kind: z.literal('quit') })
       ])
     }),
+    z.object({ op: z.literal('plugin'), action: z.unknown() }),
     backendTeamRulesSchema,
     z.object({
       op: z.literal('send'),
@@ -300,9 +316,13 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       url: z.string(),
       consoleOrigin: z.string().optional()
     }),
-    z.object({ op: z.literal('deviceClipboard'), text: z.string() }),
     z.object({ op: z.literal('speechMicrophone') }),
     z.object({ op: z.literal('speechLocale') }),
+    z.object({
+      op: z.literal('deviceClipboard'),
+      text: z.string(),
+      expectedChangeCount: z.number().int().nonnegative().optional()
+    }),
     z.object({ op: z.literal('trash'), path: z.string().min(1) }),
     z.object({
       op: z.literal('jiraGrant'),
@@ -325,7 +345,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       op: z.literal('settingsSnapshot'),
       updateUi: z
         .object({
-          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish(),
+          releaseChannelOverride: z.enum(RELEASE_CHANNELS).nullish().catch(null),
           lastUpdateCheckAt: z.number().nullable(),
           pendingUpdateNudgeId: z.string().nullish(),
           dismissedUpdateNudgeId: z.string().nullish()
@@ -333,10 +353,22 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
         .optional(),
       settings: z.record(z.string(), z.unknown())
     }),
+    z.object({
+      op: z.literal('runtimeRpcStartFailure'),
+      message: z.string(),
+      code: z.string().nullable()
+    }),
+    z.object({
+      op: z.literal('backgroundRunAwake'),
+      held: z.boolean(),
+      sequence: z.number().int().positive()
+    }),
     z.object({ op: z.literal('sshHolds'), value: z.unknown() }),
     z.object({ op: z.literal('dashboardPreview'), ptyId: z.string().min(1) }),
+    z.object({ op: z.literal('isOwnAppProcess'), pid: z.number().int().positive() }),
     z.object({ op: z.literal('clearServerStorage'), environmentId: z.string().min(1) }),
     z.object({ op: z.literal('clearSshBrowserStorage'), targetId: z.string().min(1) }),
+    z.object({ op: z.literal('bunAotRuntime'), path: z.string().nullable(), held: z.boolean() }),
     z.object({
       op: z.literal('mobile'),
       action: z.discriminatedUnion('kind', [
@@ -409,14 +441,22 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({ op: z.literal('shownVisibleWindow') }),
     z.object({ op: z.literal('confirmElevatedRestart') }),
     z.object({
-      op: z.literal('resetMacFolderAccess'),
-      cwdClass: z.enum(['documents', 'desktop', 'downloads']),
-      canonicalPath: z.string().min(1)
-    }),
-    z.object({
       op: z.literal('openAccountSignInLink'),
       provider: z.enum(['claude', 'codex']),
       signInLink: z.string().min(1).max(16_384)
+    }),
+    z.object({
+      op: z.literal('wslDistroMayHaveStopped'),
+      distro: z.string().min(1).max(256),
+      shellExit: z.boolean().optional(),
+      seen: z.boolean().optional(),
+      disappeared: z.boolean().optional(),
+      observedMonotonicMs: z.number().finite().nonnegative().optional()
+    }),
+    z.object({
+      op: z.literal('resetMacFolderAccess'),
+      cwdClass: z.enum(['documents', 'desktop', 'downloads']),
+      canonicalPath: z.string().min(1)
     })
   ])
 )

@@ -1,4 +1,4 @@
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { areStructurallyEqual } from '../catalog/structural-equality'
 import type { Worktree } from '../workspace-list/workspace-list-types'
 
@@ -13,14 +13,6 @@ export function isSameWorktreeRow(
   b: WorktreeRowIdentitySource
 ): boolean {
   return getWorktreeRowIdentity(a) === getWorktreeRowIdentity(b)
-}
-
-/** Drops only the removed row, leaving a same-id workspace on another host visible. */
-export function removeWorktreeRow(
-  list: readonly Worktree[],
-  removed: WorktreeRowIdentitySource
-): Worktree[] {
-  return list.filter((entry) => !isSameWorktreeRow(entry, removed))
 }
 
 export function clearConfirmedActiveWorktreeIdentity(
@@ -52,7 +44,9 @@ export function retainLiveSleptWorktreeIdentities(
   const still = new Set<string>()
   for (const id of previous) {
     const wt = confirmedByIdentity.get(id)
-    if (id.startsWith('runtime:') !== listsServerRows || (wt && wt.liveTerminalCount > 0)) {
+    // A chat keeps its workspace active without a terminal.
+    const active = wt && (wt.liveTerminalCount > 0 || wt.hasHostSidebarActivity)
+    if (id.startsWith('runtime:') !== listsServerRows || active) {
       still.add(id)
     }
   }
@@ -128,6 +122,8 @@ export function applyWorktreeRowDisplayState(
           emptyChatAgentTypes: undefined,
           liveTerminalCount: 0,
           hasAttachedPty: false,
+          hasHostSidebarActivity: false,
+          sidebarStatus: undefined,
           status: 'inactive' as const
         }
       : null

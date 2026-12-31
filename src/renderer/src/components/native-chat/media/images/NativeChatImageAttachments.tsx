@@ -10,11 +10,11 @@ import {
 import { cn } from '../../../../lib/class-names'
 import { getRuntimeEnvironmentRegistration } from '../../../../runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveImageAbsolutePath } from '../../../editor/markdown/link-routing/markdown-preview-links'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useTranslate } from '../../../../i18n/use-translate'
 import { basename } from '../../../../lib/path'
-import type { NativeChatBlock } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import { nativeChatCapturedImageIndex } from './native-chat-captured-image'
 import { NativeChatMediaViewer } from '../notes/NativeChatMediaViewer'
 import { nominateNativeChatMediaViewerTile } from '../notes/use-native-chat-media-viewer-focus'
@@ -24,14 +24,14 @@ import {
 } from '../notes/native-chat-media-notes'
 import type { RuntimeFileOperationArgs } from '../../../../runtime/files/runtime-file-client-types'
 import { copyableNativeChatImageSrc, keepPreviewOpenForChatMenu } from './native-chat-image-copy'
-import { isNativeChatPastedImagePath } from '../../../../../../shared/native-chat/attachments/native-chat-image-label'
+import { isNativeChatPastedImagePath } from '#shared/native-chat/attachments/native-chat-image-label'
 import { nativeChatImageLabel } from './native-chat-image-label'
 import {
   NativeChatGalleryMessageContext,
   useNativeChatGalleryRecord,
   type NativeChatGalleryImage
 } from './gallery/native-chat-image-gallery-context'
-import { classifyRemoteImageRefBlock } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
+import { classifyRemoteImageRefBlock } from '#shared/native-chat/media/remote-chat-image-url'
 import {
   useIsNativeChatStagedFileInScope,
   useNativeChatStagedScopePaths
@@ -403,6 +403,7 @@ export function NativeChatImageAttachments({
           preview={{ key, register }}
           block={image}
           runtimeContext={contextOf(image)}
+          unreachable={moved.unreachable}
           remoteLoaded={eligible}
           onRemoteImageLoaded={markRemoteLoaded}
           swapVersion={swapVersion}

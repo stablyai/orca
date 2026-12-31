@@ -15,6 +15,7 @@ import {
 import { defineMethod, type RpcContext } from '../../core'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { getTerminalInputSequenceLedger } from './terminal-input-sequence-ledger'
+import { withPrecedingWrites } from './terminal-send-preceding-writes'
 import { writeUnverifiable } from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SendParams = z.infer<typeof TerminalSend>
@@ -75,7 +76,9 @@ export function withTerminalInputSequence(
           ? context.caller.deviceId
           : null
       const ptyId =
-        owner || closingOwner ? runtime.resolveLiveLeafForHandle(params.terminal)?.ptyId : null
+        owner || closingOwner
+          ? runtime.parts.records.resolveLiveLeafForHandle(params.terminal)?.ptyId
+          : null
       if (
         ptyId &&
         ((closingOwner && ledger.isClosing(ptyId, closingOwner)) ||
@@ -161,8 +164,9 @@ export function withTerminalInputSequence(
           : refused(params.terminal)
       })
   }
+  const sendInOrder = withPrecedingWrites(sendInSequence)
   return (params, context) =>
     rememberClientWrite('terminal.send', params.clientWriteId, context, async () =>
-      sendInSequence(params, context)
+      sendInOrder(params, context)
     )
 }

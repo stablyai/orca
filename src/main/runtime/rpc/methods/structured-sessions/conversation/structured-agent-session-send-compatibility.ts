@@ -20,6 +20,7 @@ import {
   desktopBrowserBridgeRequesterPeerKey,
   noteDesktopBrowserBridgeInputRequester
 } from '../../../../desktop-browser-bridge/desktop-browser-bridge-requester'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Older clients wait past acceptance until handoff/rejection because they cannot show later failure.
  * Command-queued replies avoid request timeout; clients predating pending replies still wait for provider response. */
@@ -28,7 +29,7 @@ export async function sendStructuredAgentSessionForClient(
     targetSelection?: { agent: string }
   },
   context: RpcContext
-) {
+): Promise<RpcResultByMethod['agentSession.send']> {
   if (params.envelope.sessionId.startsWith('bot-group-')) {
     throw new Error('Send through the group conversation to preserve its audience and provenance.')
   }

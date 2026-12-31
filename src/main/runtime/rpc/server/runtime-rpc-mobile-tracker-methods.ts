@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { MOBILE_RPC_METHOD_ROUTES } from './runtime-rpc-mobile-method-routing'
 
 /** Untagged calls (older phones) that store the tracker account: they must not move hosts when the relay flips.
@@ -40,10 +40,10 @@ export function isUntaggedTrackerCall(request: TrackerCall): boolean {
  */
 export async function withDefaultScopeServer<Request extends TrackerCall>(
   request: Request,
-  runtime: { getClientDefaultScopeHost: () => ExecutionHostId },
+  runtimeHost: { getClientDefaultScopeHost: () => ExecutionHostId },
   relayHosts: { relayReady: (hostId: ExecutionHostId) => Promise<boolean> } | null
 ): Promise<Request> {
-  const host = runtime.getClientDefaultScopeHost()
+  const host = runtimeHost.getClientDefaultScopeHost()
   if (!host.startsWith('runtime:')) {
     return request
   }

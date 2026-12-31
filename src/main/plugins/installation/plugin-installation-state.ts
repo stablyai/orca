@@ -5,7 +5,7 @@ import {
 } from '../discovery/plugin-discovery'
 import { readPluginLockfile } from './plugin-install'
 import { PluginLogBuffer, type PluginLogLine } from '../logging/plugin-log-buffer'
-import { notifyPluginRemoved } from './plugin-removal-events'
+import { notifyPluginRemoved, preparePluginRemoval } from './plugin-removal-events'
 
 export class PluginInstallationState {
   onRemovalChanged?: () => void
@@ -48,15 +48,16 @@ export class PluginInstallationState {
     this.removing = plugin
     try {
       this.onRemovalChanged?.()
+      await preparePluginRemoval(pluginKey)
       await this.options.deactivate(pluginKey)
       await remove()
       this.logs.clear(pluginKey)
       this.discovered = this.discovered.filter((entry) => entry !== plugin)
       notifyPluginRemoved(pluginKey)
-      this.options.notifyChanged()
     } finally {
       this.removing = null
-      this.onRemovalChanged?.()
+      // Also when it failed: whoever asked meanwhile saw the plugin as gone.
+      this.options.notifyChanged()
     }
   }
 }

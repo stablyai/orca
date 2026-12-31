@@ -21,7 +21,7 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { ProviderProcessLaunch } from '../../provider-process/provider-process-launch'
 import type { AcpIdleWorkChange } from '../timeline/acp-idle-work'
-import type { AcpAgentError } from '../transport/acp-errors'
+import { isAcpSessionBusyError, type AcpAgentError } from '../transport/acp-errors'
 import type { AcpProtocolDialect } from '../protocol/acp-session-runtime-options'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
 import type { AcpSessionSteering } from './acp-steering-dialect'
@@ -43,6 +43,11 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  genericAcpSubagentNotification,
+  genericToolSubagents,
+  ORCA_CHILD_SESSION_CAPABILITY
+} from './generic-subagents'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -126,6 +131,8 @@ export type AcpSubagentUpdate = {
   restart?: true
   /** The subagent that spawned this one; absent for the main agent's. */
   ownerId?: string
+  /** Tool-call subagents cannot be stopped via child-session close. */
+  stoppable?: false
 }
 
 /** A subagent's own report, relayed on its root session; it never opens or ends the root's turns. */
@@ -276,6 +283,11 @@ export type AcpDialect = AcpDialectBase & {
   /** Calls still running at a prompt's end were backgrounded, and the agent later resumes work
    *  unprompted to report them; that work arrives with no open turn. */
   reactiveWakeups?: true
+  /** Sends each message whole once its model step ends, so a slow step stays silent throughout. */
+  sendsWholeMessages?: true
+  /** Runs a new prompt before the next round it starts by itself, so messages need not wait for its
+   *  own work to end. */
+  takesPromptsBetweenRounds?: true
   /** Settle unconfirmed wake-pinned background tasks when a reactive wake turn ends. */
   wakeSettlesBackgroundTasks?: true
   /** A call that outlives its turn never sends a final status, so its task is wake-pinned. */
@@ -317,7 +329,11 @@ export type AcpDialect = AcpDialectBase & {
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: AgentJournalToolCallItem,
+    context?: { pending?: boolean; rememberedSubagentId?: string }
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
@@ -467,4 +483,16 @@ export type AcpDialect = AcpDialectBase & {
 
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
-export const GENERIC_ACP_DIALECT: AcpDialect = {}
+export const GENERIC_ACP_DIALECT: AcpDialect = {
+  clientCapabilities: {
+    elicitation: { form: {} },
+    _meta: { [ORCA_CHILD_SESSION_CAPABILITY]: true }
+  },
+  childSessionStop: {
+    supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
+  },
+  promptBusy: isAcpSessionBusyError,
+  modeChangeBusy: isAcpSessionBusyError,
+  notification: (method, params) => genericAcpSubagentNotification(method, params),
+  toolSubagents: genericToolSubagents
+}

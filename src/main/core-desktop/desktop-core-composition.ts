@@ -11,9 +11,12 @@ import {
   DESKTOP_RPC_CALLER,
   LOCAL_CLI_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
-import { BrowserExpectedUrlMismatch } from '../../shared/browser/client-hosting/browser-expected-url'
+import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
-import { startDesktopAgentHooks } from '../agent-hooks/installation/managed-agent-hook-startup'
+import {
+  codexHookHomes,
+  startDesktopAgentHooks
+} from '../agent-hooks/installation/managed-agent-hook-startup'
 import { bindFirstCliLaunch } from '../agent-hooks/installation/first-cli-launch-hook-notice'
 import { shouldInstallManagedHooks } from '../startup/configure-process'
 import { installFirstWorkRenameHookSubscription } from '../agent-hooks/first-work/first-work-rename-hook-subscription'
@@ -42,7 +45,8 @@ import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maint
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
   createAutomationRunsDailyOutcomeReporter,
-  createOrchestrationDailyOutcomeReporter
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { StatsCollector } from '../stats/collector'
@@ -50,6 +54,8 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
   DesktopCoreComposition,
@@ -169,6 +175,8 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
+  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)
   native.startObservers()
@@ -254,14 +262,7 @@ export async function composeDesktopCore(
     isPackaged: paths.isPackaged,
     installManagedHooks: shouldInstallManagedHooks(!paths.isPackaged),
     isQuitting: native.isQuitting,
-    resolveCodexAccountHomes: () =>
-      core.codexRuntimeHome?.getManagedHostAccountHomesForSessionDiscovery() ?? [],
-    resolveCodexLaunchHome: () => {
-      if (!core.codexRuntimeHome) {
-        throw new Error('Codex runtime home service is not initialized')
-      }
-      return core.codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly()
-    }
+    ...codexHookHomes(() => core.codexRuntimeHome)
   })
   bindFirstCliLaunch({ store, sendToPty: runtime.parts.window.sendAgentHookNotice })
   native.startCrashObservers()
@@ -269,5 +270,8 @@ export async function composeDesktopCore(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }

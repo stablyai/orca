@@ -3,11 +3,11 @@ import type {
   SessionOptionDescriptor,
   SessionOptionsSurface,
   SessionOptionValue
-} from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 
 export function useMobileStructuredOptionSurface(args: {
   admits: NonNullable<SessionOptionsSurface['admits']>
-  demandModelCatalog: () => void
+  demandModelCatalog: NonNullable<SessionOptionsSurface['demandModelCatalog']>
   optionSnapshot: SessionOptionDescriptor[]
   setStructuredOption: (id: string, value: SessionOptionValue) => Promise<boolean>
   readOptionSnapshot: () => SessionOptionDescriptor[]

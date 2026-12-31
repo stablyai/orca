@@ -1,4 +1,4 @@
-import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '../../../../shared/agent-launch/contracts/agent-launch-pane-verdict'
+import { AGENT_LAUNCH_PANE_REFUSED_CODE } from '#shared/agent-launch/contracts/agent-launch-pane-verdict'
 import { requireAcceptedSpawn } from '../spawn/spawn-outcome'
 import { runPtySpawn, normalizePtySpawnSessionId } from '../spawn/spawn-operation'
 import { checkPtyIpcLaunchPane, resolveEarlyPaneKey } from './spawn-begin'
@@ -23,7 +23,7 @@ import {
   prepareWindowsCodexAccountRestart,
   rememberWindowsFallbackLockProvenPty
 } from '../../../pty/host-env/codex-restart-runtime'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import type { PreparedCodexResumeHome } from '../../../pty/host-env/codex-resume'
 
 async function replacePty(

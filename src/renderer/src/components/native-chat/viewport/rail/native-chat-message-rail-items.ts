@@ -51,7 +51,7 @@ export type NativeChatRailTurnRows = {
 
 /** The previewed turn's rows, found on the rows as last saved: ids and turns don't move as text
  *  streams, so only the preview's text needs the newest rows. */
-export type NativeChatRailPreviewTurn = {
+type NativeChatRailPreviewTurn = {
   turnKey: string | undefined
   /** Every row of the turn, in order; another scope's note can sit between them. */
   rows: readonly number[]

@@ -4,10 +4,14 @@ import {
   WSL_BRIDGE_STAYS_ON_REASON_VALUES
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  wslMovePathConflictWithSchema,
+  wslMoveUnverifiableReasonsSchema
+} from './telemetry-wsl-move-event-schemas'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
-export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
-export type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
+const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
+type WslUsageCountBucket = (typeof WSL_USAGE_COUNT_BUCKETS)[number]
 
 export function bucketWslUsageCount(count: number): WslUsageCountBucket {
   if (count <= 0) {
@@ -82,6 +86,9 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
         .min(1)
         .max(WSL_BRIDGE_HOLD_REASON_VALUES.length)
         .optional(),
+      /** The same two as in `wsl_move`, for `blocked_unverifiable` and `left_host_path_conflict`. */
+      wsl_bridge_hold_unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      wsl_bridge_hold_path_conflict_with: wslMovePathConflictWithSchema.optional(),
       /**
        * Whether `orca serve` ever ran on this profile, from builds that mark it. That server hosts no
        * WSL distro and sends no event, so one whose app is never opened is missing here.
@@ -118,6 +125,13 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
        */
       bridge_projects_windows_drive: countBucketSchema.optional(),
       bridge_projects_distro_worktrees: countBucketSchema.optional(),
+      /**
+       * Two parts of `bridge_projects_distro_worktrees`: only the place for new worktrees is in a
+       * distro; and a worktree is, in a project that runs in WSL, which Orca offers to move to the
+       * Windows drive. The rest have a worktree there and no such offer.
+       */
+      bridge_projects_distro_location_only: countBucketSchema.optional(),
+      bridge_projects_distro_worktrees_drive_move: countBucketSchema.optional(),
       /** As the unknown drives, for a letter that had no drive when Orca last looked. */
       bridge_projects_missing_drive: countBucketSchema.optional(),
       bridge_projects_wsl1: countBucketSchema.optional(),
@@ -193,4 +207,15 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
     .strict()
 )
 
+/** How the account delivery a ready WSL host starts ended; later selection changes send nothing. */
+export const wslAccountDeliverySchema = lazyZodSchema(() =>
+  z
+    .object({
+      outcome: z.enum(['delivered', 'distro_stopped', 'unverifiable', 'host_too_old', 'error']),
+      since_ready_bucket: z.enum(['lt_1s', '1s_5s', 'gt_5s'])
+    })
+    .strict()
+)
+
+export type WslAccountDeliveryOutcome = z.infer<typeof wslAccountDeliverySchema>['outcome']
 export type WslUsageSnapshotProps = z.infer<typeof wslUsageSnapshotSchema>

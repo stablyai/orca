@@ -11,7 +11,7 @@ const CORNER_SAMPLE_RATIO = 0.02
 // Tolerates near-opaque export noise (alpha 250–254); anything lower counts as see-through.
 const OPAQUE_CORNER_ALPHA = 250
 
-export type MacAppIconTileGeometry = {
+type MacAppIconTileGeometry = {
   side: number
   tileOffset: number
   tileSide: number

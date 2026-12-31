@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
@@ -5,13 +7,12 @@ import { botHostTarget } from '@/lib/bot-hosts'
 import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { isBotsEnabled } from '../../../../../shared/bots-switch'
+import { isBotsEnabled } from '#shared/bots-switch'
 import type { BotsGlobalSettings } from '#shared/bots-global-settings'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 
-type SettingsAnswer = { settings: Partial<GlobalSettings>; botsBlockedByTeam?: boolean }
+type SettingsAnswer = RpcResultByMethod['settings.get']
 
 /**
  * A bot host's own "Enable bots", which every device and phone paired to it follows; null until
@@ -25,7 +26,7 @@ export function useServerBotsEnabled(
   unreadable: boolean
   blocked: boolean
   /** That host's settings as last read; null until then. */
-  settings: Partial<GlobalSettings> | null
+  settings: HostSettingsReply | null
   change: (updates: BotsGlobalSettings) => Promise<void>
 } {
   const t = useTranslate()
@@ -34,8 +35,10 @@ export function useServerBotsEnabled(
     hostId: ExecutionHostId
     answer: SettingsAnswer | null
   } | null>(null)
-  // Only the newest request's answer counts, so two quick changes never swap back.
+  // Only the newest read counts. A save's answer counts unless a newer one is shown, as the read
+  // after it may fail.
   const latestRequest = useRef(0)
+  const shownRequest = useRef(0)
   const answer = read?.hostId === hostId ? read.answer : null
   const unreadable = read?.hostId === hostId && read.answer === null
   const blocked = answer?.botsBlockedByTeam === true
@@ -43,9 +46,10 @@ export function useServerBotsEnabled(
     let current = true
     const refresh = (): void => {
       const id = ++latestRequest.current
-      void callRuntimeRpc<SettingsAnswer>(botHostTarget(hostId), 'settings.get').then(
+      void callRuntimeRpc(botHostTarget(hostId), 'settings.get').then(
         (latest) => {
           if (current && id === latestRequest.current) {
+            shownRequest.current = id
             setRead({ hostId, answer: latest })
           }
         },
@@ -76,12 +80,9 @@ export function useServerBotsEnabled(
       }
       const id = ++latestRequest.current
       try {
-        const updated = await callRuntimeRpc<SettingsAnswer>(
-          botHostTarget(hostId),
-          'settings.update',
-          updates
-        )
-        if (id === latestRequest.current) {
+        const updated = await callRuntimeRpc(botHostTarget(hostId), 'settings.update', updates)
+        if (id > shownRequest.current) {
+          shownRequest.current = id
           setRead({ hostId, answer: updated })
         }
         await refreshBotHost(hostId)

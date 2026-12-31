@@ -6,8 +6,8 @@ import { captureDictationContext } from '@/components/dictation/dictation-contex
 import {
   isDictationCleanupOn,
   type DictationCleanupResult
-} from '../../../../../shared/speech/dictation/dictation-cleanup'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/speech/dictation/dictation-cleanup'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { textGenerationErrorText } from '@/lib/text-generation/text-generation-error-copy'
 import { Button } from '../../ui/button'
 

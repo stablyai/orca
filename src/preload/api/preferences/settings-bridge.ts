@@ -1,24 +1,24 @@
-import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
+import type { AgentCliAutoUpdateState } from '#shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { SettingsFileStatus } from '../../../shared/settings/settings-file/settings-file-types'
-import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
+import type { SettingsFileStatus } from '#shared/settings/settings-file/settings-file-types'
+import type { PerfNoticeId } from '#shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
   TerminalConfigImportSource
-} from '../../../shared/terminal/appearance/terminal-config-import-preview'
+} from '#shared/terminal/appearance/terminal-config-import-preview'
 import type {
   WarpThemeImportPreview,
   WarpThemeImportSource
-} from '../../../shared/terminal-themes/terminal-custom-themes'
+} from '#shared/terminal-themes/terminal-custom-themes'
 import type { PreloadApi } from '../../api-types'
-import type { AgentHookInstallStatus } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import type { AgentHookRowState } from './settings-api'
 import {
   AGENT_HOOK_NOTICE_CHANNEL,
   type AgentHookEdit,
   type AgentHookNotice
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
+} from '#shared/agent-hook-listener/configuration/agent-hook-notice'
 
 export const settingsApi = {
   get: () => ipcRenderer.invoke('settings:get'),

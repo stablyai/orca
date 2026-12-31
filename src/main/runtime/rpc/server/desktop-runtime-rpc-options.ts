@@ -1,4 +1,4 @@
-import { findBundledWebClientRoot } from '../../../../shared/web-client/bundled-web-client-root'
+import { findBundledWebClientRoot } from '#shared/web-client/bundled-web-client-root'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 
 export function desktopRuntimeRpcOptions(

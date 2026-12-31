@@ -139,7 +139,7 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   ipcMain.handle('app:restartAsAdministrator', async () => {
     const { prepareWindowsAdministratorRestart } =
-      await import('../windows/windows-administrator-restart')
+      await import('../startup/quit/windows-administrator-restart')
     relaunchApp('windows-administrator', undefined, prepareWindowsAdministratorRestart())
     await runBeforeRelaunchCleanup(options.onBeforeRelaunch)
     await announceRuntimeRelaunch()

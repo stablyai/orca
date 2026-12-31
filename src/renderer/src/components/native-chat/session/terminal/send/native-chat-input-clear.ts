@@ -1,11 +1,12 @@
+import type { ReadAgentInputLine } from '@/components/terminal-pane/chat/terminal-composer-draft-read'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import type { RemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
-import { AGENT_TUI_CLEAR_INPUT_MAX } from '../../../../../../../shared/agent-launch/startup/agent-tui-input-clear'
+import { AGENT_TUI_CLEAR_INPUT_MAX } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { readNativeChatInputLine } from './native-chat-paste-landed'
 
 /** Gap after a clear so the agent reads it on its own and the input line can be re-read. */
-export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
+const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
   owner?: RemotePtyOwner
@@ -20,8 +21,7 @@ export type NativeChatSendOptions = {
   onDeliverySettled?: (acknowledged: boolean) => void
   /** Bytes that empty the agent's input line. Null refuses an oversized draft; defaults to the bounded maximum clear. */
   clearInput?: string | null
-  /** The user's text on the agent's input line: '' when empty, null when unreadable. */
-  readInputLine?: () => string | null | undefined
+  readInputLine?: ReadAgentInputLine
 }
 
 /** Clear a cancelled send's own body; the pre-send clear is sized for the old line, not the body. */
@@ -70,7 +70,7 @@ export function clearThenWrite(
     )
   }
   clearAlone(options?.clearInput ?? AGENT_TUI_CLEAR_INPUT_MAX, () => {
-    const line = readNativeChatInputLine(options?.readInputLine)
+    const line = readNativeChatInputLine(() => options?.readInputLine?.({ scrolledPart: true }))
     // Unreadable is unconfirmed; typed residue means direct TUI edits outgrew the sized clear.
     if (line === null || line === '') {
       writeBody()

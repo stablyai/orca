@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import type { ProjectAwsSecretsManagerConnector } from '../../../../../../shared/project/project-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { ProjectAwsSecretsManagerConnector } from '#shared/project/project-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
@@ -33,14 +34,19 @@ export function ProjectAwsProviderDialog({
   onDisconnect
 }: ProjectAwsProviderDialogProps): React.JSX.Element {
   const t = useTranslate()
-  const [region, setRegion] = useState(initialConfig?.region ?? 'us-east-1')
-  const [localProfile, setLocalProfile] = useState(initialConfig?.localProfile ?? '')
+  const [initialRegion] = useState(initialConfig?.region ?? 'us-east-1')
+  const [initialProfile] = useState(initialConfig?.localProfile ?? '')
+  const [region, setRegion] = useState(initialRegion)
+  const [localProfile, setLocalProfile] = useState(initialProfile)
   const [saving, setSaving] = useState(false)
   const [regionError, setRegionError] = useState<string | null>(null)
   const [errorText, setErrorText] = useState<string | null>(null)
 
   const trimmedRegion = region.trim()
   const trimmedProfile = localProfile.trim()
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => region !== initialRegion || localProfile !== initialProfile
+  )
 
   const verifyCommand = trimmedProfile
     ? `aws sts get-caller-identity --profile ${trimmedProfile}`
@@ -83,7 +89,7 @@ export function ProjectAwsProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent size="form" busy={saving}>
+      <DialogContent size="form" busy={saving} onInteractOutside={guardOutsideDismiss}>
         <DialogHeader>
           <DialogTitle>
             <span className="inline-flex items-center gap-2">

@@ -1,6 +1,6 @@
 const clippedCaptureTails = new WeakMap<object, Promise<void>>()
 
-export type ClippedCaptureSequence<T> = {
+type ClippedCaptureSequence<T> = {
   target: object
   isSettled: () => boolean
   sendProbe: () => Promise<unknown> | null

@@ -1,13 +1,14 @@
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { startCodexHooks } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { adoptLoginShellAgentHomes } from '../../agent-hooks/installation/agent-home-login-shell'
 import { hydrateAgentCliShellPath } from '../../agent-hooks/installation/local-agent-cli-presence'
-import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { isAgentStatusHooksEnabledForAgent } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { afterAgentHookDecision } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import {
+  codexHookHomes,
   reconcileStartupManagedAgentHooks,
   startDesktopAgentHooks
 } from '../../agent-hooks/installation/managed-agent-hook-startup'
@@ -18,14 +19,17 @@ import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { startMcpAgentFileSync } from '../../mcp-servers/agent-files/mcp-agent-file-sync'
+import { bindCustomAcpAgentsStore } from '../../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../../agent-launch/custom-cli-agent-registry'
 
 /** SSH and WSL-host panes run beside this host, so it proves which agent owns each pane, from the
  *  first record its startup replay reads. */
 export function startOrcadAgentHookServer(
   server: AgentHookServer,
-  options: Parameters<AgentHookServer['start']>[0]
+  options: Parameters<AgentHookServer['start']>[0],
+  desktop = false
 ): Promise<void> {
-  installLocalHookRootEvidence(server)
+  installLocalHookRootEvidence(server, desktop)
   return server.start(options)
 }
 
@@ -43,12 +47,14 @@ export function startOrcadManagedAgentHooks(
   store: Store,
   onHookSettingsChanged: (updates: Partial<GlobalSettings>, settings: GlobalSettings) => void,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
-  options: { desktopProfile?: boolean } = {}
+  desktopHome?: Parameters<typeof codexHookHomes>[0]
 ): { readinessPublished: () => void } {
   const published = Promise.withResolvers<void>()
   let stopping = false
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
+  registerCleanup(bindCustomAcpAgentsStore(store))
+  registerCleanup(bindCustomCliAgentsStore(store))
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
     onHookSettingsChanged(updates, settings)
@@ -65,15 +71,14 @@ export function startOrcadManagedAgentHooks(
       console.warn('[orcad] could not refresh OpenCode status plugins:', error)
     }
   }
-  const stopManagedHooks = options.desktopProfile
+  const stopManagedHooks = desktopHome
     ? startDesktopAgentHooks({
         store,
         providerMaintenanceReady: published.promise,
         isPackaged: shouldHydrateShellPath,
         installManagedHooks: true,
         isQuitting: () => stopping,
-        resolveCodexAccountHomes: () => [],
-        resolveCodexLaunchHome: () => null
+        ...codexHookHomes(desktopHome)
       })
     : watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
@@ -81,7 +86,7 @@ export function startOrcadManagedAgentHooks(
     removeSettingsListener()
     stopManagedHooks()
   })
-  if (options.desktopProfile) {
+  if (desktopHome) {
     void afterAgentHookDecision(store, refreshOpenCode)
   } else {
     startCodexHooks({

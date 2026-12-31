@@ -1,12 +1,12 @@
-import { AGENT_HOOK_NOTICE_CHANNEL } from '../../../shared/agent-hook-listener/configuration/agent-hook-notice'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
+import { AGENT_HOOK_NOTICE_CHANNEL } from '#shared/agent-hook-listener/configuration/agent-hook-notice'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   isPerfNoticeOff,
   PERF_NOTICE_IDS,
   type PerfNoticeId,
   withPerfNoticeOff
-} from '../../../shared/perf-notices/perf-notice-settings'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+} from '#shared/perf-notices/perf-notice-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AgentHookEditResult } from '../../agent-hooks/installation/agent-hook-settings-transition'
 import { managedAgentHookEvents } from '../../agent-hooks/installation/managed-agent-hook-status-report'
 import {
@@ -85,7 +85,7 @@ export function registerSharedSettingsHandlers(
     'settings:update-pr-bot-author-override',
     async (event, args: { author: string; isBot: boolean }) => {
       const { applyPRBotAuthorOverride } =
-        await import('../../../shared/source-control/review-comments/pr-bot-author-overrides')
+        await import('#shared/source-control/review-comments/pr-bot-author-overrides')
       const current = store.getSettings().prBotAuthorOverrides
       const next = applyPRBotAuthorOverride(current, args.author, args.isBot)
       store.updateSettings(
@@ -107,7 +107,7 @@ export function registerSharedSettingsHandlers(
       let environmentId: string | null = null
       if (requestedId !== null) {
         const { resolveEnvironment } =
-          await import('../../../shared/remote-runtime/host-store/runtime-environment-store')
+          await import('#shared/remote-runtime/host-store/runtime-environment-store')
         environmentId = (await resolveEnvironment(registryRoot(), requestedId)).id
       }
       store.updateSettings(

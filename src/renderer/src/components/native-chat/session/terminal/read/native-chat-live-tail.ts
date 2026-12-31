@@ -1,10 +1,10 @@
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   applyAppend,
   boundNativeChatWindow,
   replaceList,
   type NativeChatMerger
-} from '../../../../../../../shared/native-chat/transcript/streaming/native-chat-merge'
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 
 /** Extra live rows kept under a scrolled-up reader before the oldest are let go. */
 export const NATIVE_CHAT_BROWSING_LIVE_ROWS = 2000

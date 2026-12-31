@@ -14,26 +14,30 @@ import { JournalSqlScope } from '../../native-chat/agent-session-journal/chat-re
 import { readJournalDomainTurnAttribution } from '../../native-chat/agent-session-journal/chat-reads/journal-domain-turn-attribution'
 import { readJournalDomainOperationWindow } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
-import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { StructuredAgentSessionUsageLimitContinue } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-continue'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionObservedWork } from '../../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { settleBotRequestFailure } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { codexTurnLifecycleIdentity } from '../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import {
   agentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type {
   AgentJournalRenderItem,
   AgentJournalSnapshot
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { testOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../core/bot.test-fixture'
 import { sideChatFailureAlertId } from './bot-side-chat-failure-alert'
 
@@ -188,22 +192,28 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
   })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture supplies only members read on this path.
   return {
-    bots: { list: options?.botList ?? (() => [bot]), setHome: async () => bot },
-    lookAround: {
-      botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
-      botOfTidyUp: () => null
-    },
-    listAutomationRuns: () => [],
-    showAutomation: (id: string) => {
-      if (id === 'auto-chat') {
-        return { id, bot: { botId: bot.id, runsIn: 'chat' as const } }
-      }
-      if (id === 'auto-new') {
-        return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
-      }
-      throw new Error(`unexpected showAutomation(${id})`)
-    },
     parts: {
+      commands: {
+        automations: {
+          listRuns: () => [],
+          show: (id: string) => {
+            if (id === 'auto-chat') {
+              return { id, bot: { botId: bot.id, runsIn: 'chat' as const } }
+            }
+            if (id === 'auto-new') {
+              return { id, bot: { botId: bot.id, runsIn: 'new' as const } }
+            }
+            throw new Error(`unexpected showAutomation(${id})`)
+          }
+        }
+      },
+      bots: {
+        lookAround: {
+          botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
+          botOfTidyUp: () => null
+        },
+        records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot }
+      },
       orchestration: {
         getOrchestrationDb: () => db,
         getExistingOrchestrationDb: () => db
@@ -364,3 +374,90 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(mail[0]!.body).not.toContain('secret-token-12345')
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 })
+
+it.each(['Continue', 'ordinary message'])(
+  'alerts Home once for a refused side-chat %s',
+  async (send) => {
+    const root = writeTurn(SIDE, 'root', 'completed', 'failure')
+    const identity = { provider: 'orca', clientMessageId: 'send' } as const
+    inJournalTx(() =>
+      applyJournalDomainItem(
+        journalDb,
+        { sessionId: SIDE, epoch: 'epoch' },
+        {
+          kind: 'item',
+          identity,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: send }] },
+          options: { turnScope: { kind: 'thread' }, fence: 1 }
+        },
+        now++
+      )
+    )
+    const failure: StructuredAgentSessionRequestFailure = {
+      sessionId: SIDE,
+      agent: 'codex',
+      kind: 'refused-send',
+      id: agentJournalItemKey(identity),
+      outcome: 'failure',
+      read: async () => ({
+        sessionId: SIDE,
+        cursor: { epoch: 'epoch', sequence: 2 },
+        items: [],
+        submissions: [
+          {
+            clientMessageId: identity.clientMessageId,
+            fence: 1,
+            payloadFingerprint: 'send',
+            dispatchState: 'rejected',
+            providerItemId: null,
+            submittedAt: now,
+            resolvedAt: now,
+            handedOverAt: now,
+            ...(send === 'Continue' ? { origin: 'host', continuesTurnItemId: root } : {}),
+            ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+              surface: 'rejection'
+            })
+          }
+        ]
+      })
+    }
+    await settleBotRequestFailure(runtime(), failure)
+    await settleBotRequestFailure(runtime(), failure)
+    expect(homeMail().map((m) => m.id)).toEqual([sideChatFailureAlertId(SIDE, failure)])
+    expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
+  }
+)
+
+it.each(['refused', 'spent', 'new limit'])(
+  'reports only the current failure when the next account is %s',
+  async (kind) => {
+    const root = writeTurn(SIDE, 'root', 'completed', 'failure')
+    const itemId = kind === 'spent' ? writeTurn(SIDE, 'next', 'completed', 'failure') : root
+    const cut = {
+      turnItemId: kind === 'new limit' ? 'later-limit' : root,
+      chain: 0,
+      resetsAt: now + 1000,
+      signedOut:
+        kind === 'new limit'
+          ? undefined
+          : kind === 'spent'
+            ? { cause: 'quota', at: now, turnItemId: itemId }
+            : { at: now }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch decision and the latest journal cut are read.
+    const limit = new StructuredAgentSessionUsageLimitContinue({
+      host: { store: { getRecord: () => record(SIDE) } },
+      now: () => now,
+      sessions: new Map(),
+      readLoadedCut: async () => cut,
+      accountSwitch: { bind: () => {}, awaitSwitch: async () => 'stays' }
+    } as never)
+    Object.assign(getStructuredAgentSessionHost()!, { usageLimitContinue: limit })
+    const failure = failedTurn(SIDE, itemId, { errorKind: 'usageLimitReached' })
+    await settleBotRequestFailure(runtime(), failure)
+    await settleBotRequestFailure(runtime(), failure)
+    expect(homeMail().map((m) => m.id)).toEqual(
+      kind === 'new limit' ? [] : [sideChatFailureAlertId(SIDE, failure)]
+    )
+  }
+)

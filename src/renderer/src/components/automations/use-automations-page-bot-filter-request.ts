@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { AutomationHostFilter } from '../../../../shared/automations/ownership/automation-host-filter'
+import type { AutomationHostFilter } from '#shared/automations/ownership/automation-host-filter'
 import { botListFilter } from './listing/automation-list-view'
 import type { AutomationsPageLocalState } from './use-automations-page-local-state'
 import type { AutomationsPageNavigation } from './automations-page-navigation'

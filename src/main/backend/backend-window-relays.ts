@@ -1,4 +1,5 @@
 import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -18,7 +19,6 @@ import type {
   RendererReply,
   RendererRequest
 } from '../runtime/construction/runtime-desktop-surface'
-import type { StarNagWindows } from '../star-nag/service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
@@ -34,6 +34,7 @@ import type {
 } from '../window/runtime-notifier/runtime-notifier-targets'
 import { setWorkspaceOwnerWindowResolver } from '../window/workspace-window-owner'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { createStarNagWindows } from './backend-star-nag-windows'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 
 type WindowEntry = {
@@ -107,7 +108,7 @@ function createWindowDirectory(
       loaded.resolve()
     }
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
+    if (row.focused && !existing?.row.focused) {
       onSpeechWindowFocus()
     }
     if (
@@ -159,7 +160,7 @@ function createWindowDirectory(
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId, lifecycle)
           : coreIpcHost.windowSenders.get(state.row.rendererId, lifecycle)
       },
       isDestroyed: () => state.destroyed,
@@ -266,6 +267,8 @@ function createWindowDirectory(
   }
 }
 
+export type BackendWindowDirectory = ReturnType<typeof createWindowDirectory>
+
 /** Wires backend runtime notifier, desktop window surface, and reveal/sleeping-mail relays. */
 export function installBackendWindowRelays(deps: {
   readonly runtime: OrcaRuntimeService
@@ -334,6 +337,7 @@ export function installBackendWindowRelays(deps: {
       if (!awaitingRestore) {
         reminder.sync()
       }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -369,6 +373,11 @@ export function installBackendWindowRelays(deps: {
   const reminder = createStarNagWindows(dir, windowsPort)
 
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {
@@ -457,61 +466,6 @@ export function installBackendWindowRelays(deps: {
         dir.dispose()
         deps.syncLimitsWindows?.(null, false)
       }
-    }
-  }
-}
-
-function createStarNagWindows(
-  dir: ReturnType<typeof createWindowDirectory>,
-  windowsPort: RuntimeNotifierWindowsPort
-) {
-  let startReminder: (() => void) | undefined
-  let refreshRecorder: (() => void) | undefined
-  const primary = () => {
-    const entry = dir.byKey.get(MAIN_WINDOW_KEY)
-    return entry && !entry.row.crashed ? entry : undefined
-  }
-  const recorder = () =>
-    primary() ? undefined : dir.liveEntries().find((e) => e.row.kind !== 'main')
-  const starNagWindows: StarNagWindows = {
-    primaryId: () => primary()?.row.rendererId,
-    show: (mode) => {
-      const target = primary()
-      return !!target && dir.sendToWindow(target.window, 'star-nag:show', { mode })
-    },
-    hide: () => windowsPort.sendToAllFull('star-nag:hide'),
-    recorderId: () => recorder()?.row.rendererId,
-    watchRecorder: (stop) => {
-      let current = recorder()
-      refreshRecorder = () => {
-        const next = recorder()
-        if (current !== next) {
-          current?.notifications.send('star-nag:recorderChanged', false)
-          current = next
-          next?.notifications.send('star-nag:recorderChanged', true)
-        }
-        if (!next && ![...dir.byKey.values()].some((entry) => entry.row.kind !== 'main')) {
-          stop()
-        }
-      }
-      return () => {
-        refreshRecorder = undefined
-        current?.notifications.send('star-nag:recorderChanged', false)
-      }
-    }
-  }
-
-  return {
-    windows: starNagWindows,
-    afterFirstWindow(start: () => void) {
-      startReminder = start
-    },
-    sync() {
-      if (dir.byKey.size > 0 && startReminder) {
-        startReminder()
-        startReminder = undefined
-      }
-      refreshRecorder?.()
     }
   }
 }

@@ -10,6 +10,7 @@
 // Restart: none. Viewing is never persisted; `teammateViewReturnTarget` lives in memory only and
 // session serialization rewrites active selection back to the owner's workspace.
 // The workspace runs on its view environment (teammateViewHostId): the paired paths draw and act on it.
+import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
@@ -52,8 +53,8 @@ import {
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-export type TeammateViewEntry = 'people-row' | 'row-menu'
-export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
+type TeammateViewEntry = 'people-row' | 'row-menu'
+type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
 
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
  *  that runs it, when that host serves another person's list by name (an older one would answer with
@@ -105,7 +106,7 @@ function pairedHostOfOwnersAgent(bot: Pick<Bot, 'hostId' | 'shareViewer'>): stri
 }
 
 /** Whether a teammate's window can open the owner's own workspace: its host says it serves that. */
-export function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
   return (
     bot.shareViewer !== undefined &&
     sharedHostServesTeammateViews(bot, BOTS_SHARE_OWNER_VIEW_CAPABILITY)
@@ -240,20 +241,24 @@ export function endTeammateView(
   if (!worktreeId) {
     return
   }
+  const goBack = () =>
+    state.setActiveWorktree(worktreeId, executionHostId, {
+      skipActivationSpawn: true,
+      ...(matchedTarget
+        ? {
+            stateTransition: () => ({
+              activate: true,
+              patch: { activeRepoId: matchedTarget.activeRepoId }
+            })
+          }
+        : {})
+    })
   // A list that went away takes the person back without their asking.
-  if (exit !== 'list-gone') {
+  if (exit === 'list-gone') {
+    runAsAutomaticWorkspaceOpen(goBack)
+  } else {
     viewMoves += 1
+    goBack()
   }
-  state.setActiveWorktree(worktreeId, executionHostId, {
-    skipActivationSpawn: true,
-    ...(matchedTarget
-      ? {
-          stateTransition: () => ({
-            activate: true,
-            patch: { activeRepoId: matchedTarget.activeRepoId }
-          })
-        }
-      : {})
-  })
   onLeft?.()
 }

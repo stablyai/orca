@@ -5,7 +5,10 @@ import type { AutomationRun } from '../../automations/history/automation-run'
 import { listBotWaits } from './bot-list-waits'
 
 it.each([100, 1_000])('uses run groups directly for %i bot waits', (count) => {
-  type WaitRun = Pick<AutomationRun, 'automationId' | 'status' | 'trigger'>
+  type WaitRun = Pick<
+    AutomationRun,
+    'automationId' | 'createdAt' | 'scheduledFor' | 'status' | 'trigger'
+  >
   let runIdReads = 0
   const target = { botId: 'bot', runsIn: 'chat', resultsTo: 'chat' } satisfies Automation['bot']
   const waits = Array.from({ length: count }, (_, index) => ({
@@ -22,6 +25,8 @@ it.each([100, 1_000])('uses run groups directly for %i bot waits', (count) => {
           runIdReads += 1
           return wait.id
         },
+        createdAt: runIndex,
+        scheduledFor: runIndex,
         trigger: runIndex === 9 ? 'scheduled' : 'manual',
         status: index % 2 === 0 ? 'skipped_precheck' : 'completed'
       }))

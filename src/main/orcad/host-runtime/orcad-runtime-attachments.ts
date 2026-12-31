@@ -50,7 +50,8 @@ export async function attachOrcadRuntimeServices(args: {
 
   args.attachAccounts()
   // Desktop starts these with its window; without them Folder projects with a .git never upgrade here (#59360).
-  const { setRepoRemoteClientNotifier } = await import('../../ipc/repos/repos-changed-notification')
+  const { setRepoRemoteClientNotifier } =
+    await import('../../runtime/events/repos-changed-notification')
   setRepoRemoteClientNotifier(runtime)
   const { startLazyFolderRepoGitUpgradeWatch, stopLazyFolderRepoGitUpgradeWatch } =
     await import('../../ipc/worktrees/listing/lazy-folder-repo-git-upgrade')
@@ -183,7 +184,7 @@ export function registerOrcadRuntimeShutdownSteps(
   // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
   registerCleanup(() => persistLocalQuitResumeRecords(runtime.parts.resume, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
-  registerCleanup(() => runtime.closeNotificationDismissals())
+  registerCleanup(() => runtime.parts.events.mobileNotifications.closeDismissals())
   // Stop recovery retries before final profile flush.
   registerCleanup(() => runtime.parts.mail.stopRestoredMailRedrive())
   registerCleanup(() => runtime.parts.workers.stopLegacyWorkerTerminalRecovery())

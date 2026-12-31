@@ -93,7 +93,7 @@ export class PackRefsLockOwnership {
   }
 }
 
-export type PackRefsLockClaim = { ok: true } | { ok: false; reason: string }
+type PackRefsLockClaim = { ok: true } | { ok: false; reason: string }
 
 async function readOwnerMarker(path: string): Promise<{ pid: number } | null> {
   try {
