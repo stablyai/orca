@@ -82,8 +82,11 @@ export function createRuntimeNotifierTargets(
     return sendToWorkspaceOwner(ws, 'ui:workspaceSleep', notice)
   }
 
-  const resolveWindowForWorktree = (worktreeId: string): RuntimeNotifierWindow | null =>
-    resolveOwnerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
+  const resolveWindowForWorktree = (
+    worktreeId: string,
+    hostId?: ExecutionHostId | null
+  ): RuntimeNotifierWindow | null =>
+    resolveOwnerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId, hostId))
 
   // A tab, pane or PTY goes to the window drawing its tab, which in a split workspace may be a tab window.
   const resolveTabOwnerWindow = (
