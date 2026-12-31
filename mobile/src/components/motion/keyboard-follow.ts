@@ -60,6 +60,11 @@ export function useRaisedByKeyboard(keyboardUp: boolean): boolean {
   return raised
 }
 
+/** The most a box over the keyboard may take, which changes as the keys come and go. */
+export function useKeyboardCap(maxHeight: number, keyboard: number) {
+  return { maxHeight, ...useKeyboardTransition(['maxHeight'], maxHeight, keyboard) }
+}
+
 /** What gives the keyboard room by its own `top` and `height`; only for a box whose content keeps its size. */
 export function useKeyboardResize(covered: number, keyboard: number) {
   return useKeyboardTransition(['top', 'height'], covered, keyboard)
