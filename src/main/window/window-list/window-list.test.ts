@@ -369,6 +369,15 @@ describe('window list persistence and sequenced restore', () => {
     })
 
     expect(plan.prunedKeys).toEqual(['ws-dead'])
+    const windows = planWindowRestore(savedRecords, { platform: 'win32' })
+    expect(windows.primary).toMatchObject({
+      bounds: { x: 40, y: 40, width: 1400, height: 900 },
+      fullScreen: false
+    })
+    expect(windows.secondaries.find((entry) => entry.windowKey === 'ws-live')).toMatchObject({
+      bounds: { x: 120, y: 100, width: 900, height: 650 },
+      fullScreen: false
+    })
     expect(plan.primary).toEqual({
       windowKey: 'main',
       kind: 'main',

@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 
-function MinimizeMaximizeButtons(): React.JSX.Element {
+function MinimizeMaximizeButtons({ fullScreen }: { fullScreen: boolean }): React.JSX.Element {
   const t = useTranslate()
   const [maximized, setMaximized] = useState(false)
+  const restore = fullScreen || maximized
   useEffect(() => {
+    if (fullScreen) {
+      return
+    }
     // Seed maximization from main; transition events alone miss startup-maximized windows.
     let cancelled = false
     void window.api.ui.isMaximized().then((value) => {
@@ -17,7 +21,7 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
       cancelled = true
       unsubscribe()
     }
-  }, [])
+  }, [fullScreen])
   return (
     <>
       <button
@@ -32,11 +36,11 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
       <button
         className="window-controls-btn"
         aria-label={
-          maximized ? t('auto.App.66f0a552e5', 'Restore') : t('auto.App.c9d6f98459', 'Maximize')
+          restore ? t('auto.App.66f0a552e5', 'Restore') : t('auto.App.c9d6f98459', 'Maximize')
         }
         onClick={() => window.api.ui.maximize()}
       >
-        {maximized ? (
+        {restore ? (
           <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
             <path d="M2 0v2H0v8h8V8h2V0H2zm6 9H1V3h7v6zM9 7H8V2H3V1h6v6z" fill="currentColor" />
           </svg>
@@ -50,12 +54,18 @@ function MinimizeMaximizeButtons(): React.JSX.Element {
   )
 }
 
-// Frameless Linux has no native caption buttons; Windows uses the native Window Controls Overlay.
-export function WindowControls({ closeOnly }: { closeOnly: boolean }): React.JSX.Element {
+// Frameless Linux and fullscreen Windows have no native caption buttons.
+export function WindowControls({
+  closeOnly,
+  fullScreen
+}: {
+  closeOnly: boolean
+  fullScreen: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   return (
     <div className="window-controls">
-      {!closeOnly && <MinimizeMaximizeButtons />}
+      {!closeOnly && <MinimizeMaximizeButtons fullScreen={fullScreen} />}
       <button
         className="window-controls-btn window-controls-close"
         aria-label={t('auto.App.e960d18540', 'Close')}

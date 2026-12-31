@@ -97,7 +97,9 @@ export function createMainWindow(
     )
   }
   const savedMaximized = nativeSettings?.getUI().windowMaximized ?? false
-  const savedFullScreen = nativeSettings?.getUI().windowFullScreen ?? false
+  // On Windows, reopen at the last windowed size or maximized, with the native caption visible.
+  const savedFullScreen =
+    process.platform !== 'win32' && nativeSettings?.getUI().windowFullScreen === true
   // Fill the primary work area on first launch; later launches honor saved bounds.
   const defaultBounds = (() => {
     try {
