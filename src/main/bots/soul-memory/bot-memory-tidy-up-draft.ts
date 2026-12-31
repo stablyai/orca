@@ -167,6 +167,7 @@ export function checkTidyUpDraft(
     }
     lineOf.set(key, rows[line])
   }
+  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
   const unfiled = new Set<string>()
   const topics = new Map<string, string[]>()
   for (const [name, lines] of draft.topics) {
@@ -178,15 +179,21 @@ export function checkTidyUpDraft(
     }
     const moving = [...new Set(copied.filter((line) => line !== undefined))]
     keysOf(moving).forEach((key) => stays.has(key) && unfiled.add(key))
-    topics.set(
-      name,
-      moving.filter((line) => !stays.has(keyOf(line) ?? ''))
-    )
+    const leaving = moving.filter((line) => !stays.has(keyOf(line) ?? ''))
+    const path = `memory/${name}.md`
+    if (filing(leaving).length > 0) {
+      topics.set(name, leaving)
+    } else if (!before.includes(path)) {
+      // Nothing is filed there, so a new pointer would name a file that isn't there.
+      index = index
+        .split('\n')
+        .filter((line) => !line.includes(path))
+        .join('\n')
+    }
   }
   // Past a night's limit, every topic files its first line, so every pointer to one has its file;
   // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
   const replacing = keysOf(draft.replaced)
-  const filing = (lines: string[]): string[] => lines.filter((line) => !line.startsWith('# '))
   let room =
     TIDY_UP_MAX_FILED - [...topics.values()].filter((lines) => filing(lines).length > 0).length
   if (room < 0) {

@@ -166,16 +166,24 @@ describe('lines with the same words, which are one fact', () => {
   const topic = (text: string) => `BEGIN memory/release.md\n${text}END memory/release.md\n`
 
   it.each([
-    ['one kept, one filed', index(`[L2]\n[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['one filed, one left out', index(`[L3]\n${pointer}`) + topic('[L1]\n'), pointer],
-    ['both filed', index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n'), pointer],
-    ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other), pointer],
-    ['one kept, one left out', index('[L1]\n[L3]\n'), '']
-  ])('all stay as they are: %s', async (_case, reply, added) => {
+    ['one kept, one filed', index(`[L2]\n[L3]\n${pointer}`) + topic('[L1]\n')],
+    ['one filed, one left out', index(`[L3]\n${pointer}`) + topic('# Release\n[L1]\n')],
+    ['both filed', index(`[L3]\n${pointer}`) + topic('[L1]\n[L2]\n')],
+    ['kept and filed', index(`[L1]\n[L2]\n[L3]\n${pointer}`) + topic(other)],
+    ['one kept, one left out', index('[L1]\n[L3]\n')]
+  ])('all stay as they are, with no pointer to a file that has none: %s', async (_case, reply) => {
     const { file, files } = await tidy(a + b + other, '', reply)
-    expect(file.replace(pointer, '')).toBe(a + b + other)
-    expect(file.includes(pointer)).toBe(added !== '')
-    expect(files.size).toBe(0)
+    expect([file, files.size]).toEqual([a + b + other, 0])
+  })
+
+  it('keep a reworded pointer to a topic MEMORY.md already names', async () => {
+    const reworded = '- 2026-11-22 Release steps: memory/release.md\n'
+    const { file } = await tidy(
+      a + b + pointer,
+      '',
+      `${index(`[L2]\n${reworded}`)}${topic('[L1]\n')}BEGIN REPLACED\n[L3]\nEND REPLACED`
+    )
+    expect(file).toBe(a + b + reworded)
   })
 
   it('are archived whole, each with its own source, when all are left out', async () => {
