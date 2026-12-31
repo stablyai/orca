@@ -28,7 +28,7 @@ import {
 export type MobileSlackMirror = {
   botName: string
   link: MobileSlackMirrorLink
-  /** False only when the change surely did not take. */
+  /** False only when the change surely did not take and no later press replaced it. */
   setOn: (on: boolean) => Promise<boolean>
   post: (itemId: string, action: 'retry' | 'dismiss' | 'delete') => Promise<void>
   status: () => Promise<SlackMirrorStatus | null>
@@ -65,6 +65,7 @@ export function useMobileSlackMirrorContext(): MobileSlackMirror | null {
 
 export function useMobileSlackMirror(
   bot: { id: string; name: string; folderWorkspaceId: string } | null,
+  hostId: string,
   client: RpcClient | null,
   connState: ConnectionState,
   sessionId: string | null,
@@ -136,6 +137,7 @@ export function useMobileSlackMirror(
       openSheet,
       setOn: (on) =>
         setSlackMirrorSwitch({
+          chat: { hostId, botId, sessionId },
           on,
           send: async () => {
             const reply = await slackMirrorSet.request(
@@ -164,5 +166,5 @@ export function useMobileSlackMirror(
         }
       }
     }
-  }, [client, link, sessionId, botId, botName, openSheet])
+  }, [hostId, client, link, sessionId, botId, botName, openSheet])
 }
