@@ -43,10 +43,8 @@ type HeldInstructions = string | null | undefined
 
 export type CompactionPrompt = {
   context: string
-  source: 'opening' | 'opening-or-launch' | 'kept'
+  source: 'opening' | 'opening-or-launch'
   created: boolean
-  /** The home files of the prompt a compaction brings back, as the record has them. */
-  home?: AgentSessionBotContextKeys
 }
 
 export type StructuredAgentSessionTurnContext = {

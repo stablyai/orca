@@ -243,7 +243,11 @@ export function notifyCompactedSteps(
   outcomes: readonly JournalStepOutcome[]
 ): void {
   if (bound.onCompacted && compactedBySteps(steps, outcomes)) {
-    bound.onCompacted(steps.every(({ kind }) => kind !== 'settlement'))
+    bound.onCompacted(
+      !steps.some(
+        (step) => step.kind === 'settlement' && step.resolution.kind === 'history-catch-up'
+      )
+    )
   }
 }
 

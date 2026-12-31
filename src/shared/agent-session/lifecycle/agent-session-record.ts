@@ -182,8 +182,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   instructionsKey?: string
   /** Key of the instructions the context's own prompt holds, which a compaction keeps; absent: unknown. */
   openedInstructionsKey?: string
-  /** Keys of the bot's home files in the prompt a compaction brings back. */
-  openedHome?: AgentSessionBotContextKeys
   /** Keys of home files, recent-chats digest, idle-item notes, and person-turn count this provider
    *  context holds, and the journal position whose senders MEMORY.md already names. */
   botContextKeys?: AgentSessionBotContextKeys

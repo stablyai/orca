@@ -317,8 +317,11 @@ export async function initializeAcpStructuredSession(
   return {
     link,
     // agy keeps session/new's appended prompt on resume and through compaction.
-    ...(spec.agent === 'antigravity' && acceptsMeta && !launch.sessionMetaOptional
-      ? { promptAfterCompaction: connection.kept ? ('kept' as const) : ('opening' as const) }
+    ...(spec.agent === 'antigravity' &&
+    acceptsMeta &&
+    !launch.sessionMetaOptional &&
+    !connection.kept
+      ? { promptAfterCompaction: 'opening' as const }
       : {}),
     reportedOptions: options.observedCurrent(child.permissionModes),
     ...((spec.dialect.steerCommand && options.hasSteerCommand) || steering?.live
