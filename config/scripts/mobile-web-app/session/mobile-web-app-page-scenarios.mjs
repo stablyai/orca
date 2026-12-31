@@ -59,9 +59,11 @@ const HOME_SCENARIO = {
     'bots.access.list',
     'bots.chats.own',
     'bots.groups.list',
+    'mobileAnnouncements.seen',
     'native.sharedagents.act',
     'sharedAgents.phone.watch',
     'stats.summary',
+    'updater.getStatus',
     'worktree.lineageList'
   ],
   async run({ page, calls, settle }) {

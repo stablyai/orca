@@ -163,6 +163,39 @@
   animation-direction: reverse;
 }
 
+/* The live chat label's sweep: a masked band and its words step in opposite directions. */
+@keyframes live-sweep {
+  to {
+    transform: translateX(var(--live-sweep-to));
+  }
+}
+
+.live-sweep-band {
+  --live-sweep-width: calc(var(--spacing) * 18);
+  --live-sweep-to: 100%;
+  position: absolute;
+  inset: 0 0 0 calc(-1 * var(--live-sweep-width));
+  overflow: hidden;
+  mask: linear-gradient(90deg, transparent, #000 50%, transparent) 0 0 / var(--live-sweep-width)
+    100% no-repeat;
+  animation: live-sweep 2200ms steps(30) infinite;
+}
+
+.live-sweep-words {
+  --live-sweep-to: -100%;
+  display: block;
+  height: 100%;
+  padding-left: var(--live-sweep-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--foreground);
+  animation: live-sweep 2200ms steps(30) infinite;
+}
+
+[dir='rtl'] :is(.live-sweep-band, .live-sweep-words) {
+  animation-direction: reverse;
+}
+
 @media (prefers-reduced-motion: reduce), (forced-colors: active) {
   .sweep-band {
     display: none;

@@ -6,6 +6,7 @@ import {
   localAgentInventoryContextKey,
   localAgentInventoryHostScopeKey
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
+import { isBackendUnavailableError } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import {
   clearLocalAgentLifecycle,
   deleteLocalAgentLifecycleContexts,
@@ -201,15 +202,16 @@ export const createLocalDetectedAgentState: LocalDetectedAgentStateCreator = (se
           ) {
             lifecycle.failedDetectContextKeys.add(contextKey)
             markLocalAgentRefusal(lifecycle, contextKey, error)
+            const kept = (isBackendUnavailableError(error) && existing) || []
             const exposeToLegacy = lifecycle.legacyDetectContextKey === contextKey
             if (exposeToLegacy) {
               lifecycle.legacyDetectContextKey = null
             }
             set((state) => ({
-              ...(exposeToLegacy ? { detectedAgentIds: [], isDetectingAgents: false } : {}),
+              ...(exposeToLegacy ? { detectedAgentIds: kept, isDetectingAgents: false } : {}),
               localDetectedAgentIdsByContext: {
                 ...state.localDetectedAgentIdsByContext,
-                [contextKey]: []
+                [contextKey]: kept
               },
               isDetectingLocalAgentsByContext: contextEviction.removeLocalAgentContextEntry(
                 state.isDetectingLocalAgentsByContext,
