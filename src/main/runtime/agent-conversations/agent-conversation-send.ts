@@ -15,6 +15,10 @@ import {
   isBareStructuredAgentSessionClearCommand,
   isBareStructuredAgentSessionCompactCommand
 } from '#shared/agent-session/view/structured-agent-session-composer'
+import { botFailureEnglish, type BotFailure } from '#shared/bots/core/bot-failure-copy'
+import { structuredAgentSessionBlocksTooLarge } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { admitStoredAttachmentImages } from '../../bots/chats/bot-attachment-images'
+import { getAgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
 import { agentTriggeredStartRefusal } from '../agent-session/records/agent-triggered-start-refusal'
 import type { RpcContext } from '../rpc/core'
@@ -29,7 +33,20 @@ import { OrchestrationError } from '../orchestration/orchestration-error'
 import { resolveAgentConversation, terminalAgentSendRefusal } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
-type SendRequest = { id: string; text: string; now?: boolean }
+type SendRequest = { id: string; text: string; now?: boolean; images?: readonly string[] }
+
+const IMAGE_LABELS = {
+  tooMany: 'groupImagesTooMany',
+  tooLarge: 'groupImagesTooLarge',
+  notStored: 'groupImageNotStored'
+} as const
+
+function imageRefusal(failure: BotFailure): Error {
+  return new AgentConversationRefusal(
+    CODES.unavailable,
+    `${botFailureEnglish(failure).replace(/group message/gi, 'message')} Nothing was sent.`
+  )
+}
 
 /** `orca agent send`: one message into the chat an Orca session ID names, on this host, answered
  *  at admission with a receipt `agent wait` judges. Terminals are refused before any wake or write. */
@@ -123,15 +140,29 @@ function unknownOutcome(requestId: string): OrchestrationError {
   )
 }
 
-function textBody(text: string): AgentJournalMessageItem {
-  return { kind: 'message', role: 'user', blocks: [{ type: 'text', text }] }
+function textBody(text: string, images?: readonly string[]): AgentJournalMessageItem {
+  return {
+    kind: 'message',
+    role: 'user',
+    blocks: [
+      { type: 'text', text },
+      ...(images?.map((path) => ({ type: 'image-ref' as const, path })) ?? [])
+    ]
+  }
 }
 
 /** A lone `/compact` runs the chat's compaction, as the composer's does; `--now` still steers it in as text. */
-function agentSendBody(canCompact: boolean, request: SendRequest): AgentJournalMessageItem {
-  return canCompact && !request.now && isBareStructuredAgentSessionCompactCommand(request.text)
+function agentSendBody(
+  canCompact: boolean,
+  request: SendRequest,
+  images?: readonly string[]
+): AgentJournalMessageItem {
+  return canCompact &&
+    !request.now &&
+    !images?.length &&
+    isBareStructuredAgentSessionCompactCommand(request.text)
     ? structuredAgentSessionCompactBody()
-    : textBody(request.text)
+    : textBody(request.text, images)
 }
 
 /** The body the checkpoint's fingerprint names, so a `/compact` admitted as text replays as text. */
@@ -139,19 +170,23 @@ function resumedBody(
   chat: AgentSendCheckpoint['chat'],
   text: string
 ): AgentJournalMessageItem | undefined {
-  const bodies = isBareStructuredAgentSessionCompactCommand(text)
-    ? [textBody(text), structuredAgentSessionCompactBody()]
-    : [textBody(text)]
+  const bodies = chat.images?.length
+    ? [textBody(text, chat.images)]
+    : isBareStructuredAgentSessionCompactCommand(text)
+      ? [textBody(text), structuredAgentSessionCompactBody()]
+      : [textBody(text)]
   return bodies.find(
     (body) => agentSessionSendBodyFingerprint(chat.sessionId, body) === chat.fingerprint
   )
 }
 
-async function admitTarget(
+/** Resolves an agent ID to its current writable chat and enforces send eligibility before upload or send. */
+export async function resolveAgentSendTarget(
   ctx: RpcContext,
-  request: SendRequest
-): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
-  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, request.id)
+  id: string,
+  options?: { requireImages?: boolean }
+) {
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, id)
   if (resolved.kind === 'terminal') {
     throw terminalAgentSendRefusal(resolved.orcaSessionId)
   }
@@ -187,11 +222,49 @@ async function admitTarget(
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
   const writable = host.deps.store.requireWritableRecord(sessionId)
+  if (options?.requireImages) {
+    const acceptsImages =
+      host.deps.agents.capabilities(writable.provider)?.imagePrompts === true &&
+      (host.hasSession(sessionId) && host.deps.adapter.readOptions
+        ? (await host.mutations.readOptions(sessionId)).acceptsImages !== false
+        : true)
+    if (!acceptsImages) {
+      throw new AgentConversationRefusal(
+        CODES.unavailable,
+        `Agent ${orcaSessionId} doesn't accept images. Nothing was sent.`
+      )
+    }
+  }
+  return { orcaSessionId, sessionId, host, writable }
+}
+
+async function admitTarget(
+  ctx: RpcContext,
+  request: SendRequest
+): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
+  const hasImages = (request.images?.length ?? 0) > 0
+  const { orcaSessionId, sessionId, host, writable } = await resolveAgentSendTarget(
+    ctx,
+    request.id,
+    { requireImages: hasImages }
+  )
   if (isBareStructuredAgentSessionClearCommand(request.text, writable.provider)) {
     const command = request.text.trimEnd().toLowerCase()
     throw new AgentConversationRefusal(
       CODES.unavailable,
       `\`orca agent send\` can't run ${command} on a chat. Clear the conversation in Orca instead. Nothing was sent.`
+    )
+  }
+  const canCompact = host.deps.agents.capabilities(writable.provider)?.compact === true
+  if (
+    hasImages &&
+    canCompact &&
+    !request.now &&
+    isBareStructuredAgentSessionCompactCommand(request.text)
+  ) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '`/compact` cannot be sent with `--image`. Nothing was sent.'
     )
   }
   // Only a chat's agent names its session; a person at a terminal may start the distro.
@@ -202,13 +275,38 @@ async function admitTarget(
   if (refusal) {
     throw new AgentConversationRefusal(CODES.unavailable, `${refusal} Nothing was sent.`)
   }
+  let images: string[] | undefined
+  if (hasImages) {
+    const store = getAgentSessionAttachmentStore()
+    if (!store) {
+      throw new AgentConversationRefusal(
+        CODES.unavailable,
+        'Chat attachments are not available on this host. Nothing was sent.'
+      )
+    }
+    const admitted = await admitStoredAttachmentImages(
+      store,
+      request.images!,
+      IMAGE_LABELS,
+      imageRefusal
+    )
+    for (const { path } of admitted) {
+      if (!(await store.claimingSessions(path)).includes(sessionId)) {
+        throw new AgentConversationRefusal(
+          CODES.unavailable,
+          'Only images uploaded for this chat can be sent. Nothing was sent.'
+        )
+      }
+    }
+    images = admitted.map(({ path }) => path)
+  }
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())
   const cursor = await (await host.journalReads(sessionId)).cursor()
-  const body = agentSendBody(
-    host.deps.agents.capabilities(writable.provider)?.compact === true,
-    request
-  )
+  const body = agentSendBody(canCompact, request, images)
+  if (hasImages && structuredAgentSessionBlocksTooLarge(body.blocks)) {
+    throw new OrchestrationError('invalid_argument', 'Message is too large. Nothing was sent.')
+  }
   return {
     target: {
       v: 1,
@@ -219,7 +317,8 @@ async function admitTarget(
         operationId,
         fingerprint: agentSessionSendBodyFingerprint(sessionId, body),
         epoch: cursor.epoch,
-        fence: writable.lease.runtimeFence
+        fence: writable.lease.runtimeFence,
+        ...(images ? { images } : {})
       }
     },
     body
@@ -232,13 +331,14 @@ function receiptOf(
   delivery: AgentSendReceipt['delivery'],
   commandFingerprint: string
 ): AgentSendReceipt {
+  const { images: _images, ...chat } = target.chat
   return {
     v: 1,
     kind: 'chat',
     orcaSessionId: target.orcaSessionId,
     requestId,
     delivery,
-    chat: { ...target.chat, commandFingerprint }
+    chat: { ...chat, commandFingerprint }
   }
 }
 

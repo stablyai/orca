@@ -1,6 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { getRequiredStringFlag } from '../arguments/flags'
+import { getPresentNonBlankRepeatedStringFlag, getRequiredStringFlag } from '../arguments/flags'
+import { imageSendRequestSelection, uploadAgentSendImages } from './agent-send-images'
 import { printResult } from '../output/command-result-output'
 import { isReplyLost, isRequestUnsent } from '../runtime/connection/client-error-recovery'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -18,19 +19,41 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 
 /** `orca agent send` and `orca agent wait`: one message into a chat, then the end of its turn. */
 export const AGENT_SEND_WAIT_HANDLERS: Record<string, CommandHandler> = {
-  'agent send': async ({ flags, client, json }) => {
+  'agent send': async ({ flags, client, cwd, json }) => {
     const retryRequest = readRetryRequestFlag(flags)
+    const imagePaths = getPresentNonBlankRepeatedStringFlag(flags, 'image')
+    const id = normalizeAgentReference(getRequiredStringFlag(flags, 'id'))
+    const text = getRequiredStringFlag(flags, 'text')
+    const now = flags.get('now') === true
+    const uploaded =
+      imagePaths.length > 0 && !retryRequest
+        ? await uploadAgentSendImages(client, id, imagePaths, cwd, hostName(client))
+        : undefined
     const params = {
-      id: normalizeAgentReference(getRequiredStringFlag(flags, 'id')),
-      text: getRequiredStringFlag(flags, 'text'),
-      ...(flags.get('now') === true ? { now: true } : {})
+      id,
+      text,
+      ...(now ? { now: true } : {}),
+      ...(uploaded ? { images: uploaded.paths } : {})
     }
     const response = await client
       .call(
         'agent.send',
         params,
         // An explicit retry may only replay its receipt; with none left on the host it sends nothing.
-        retryRequest ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true } : {}
+        retryRequest
+          ? { orchestrationRequestId: retryRequest, orchestrationReplayOnly: true }
+          : uploaded
+            ? {
+                ...(uploaded.preflightRuntimeId
+                  ? { preflightRuntimeId: uploaded.preflightRuntimeId }
+                  : {}),
+                requestSelection: imageSendRequestSelection(
+                  params,
+                  hostName(client),
+                  uploaded.preflightRuntimeId
+                )
+              }
+            : {}
       )
       .catch((error: unknown) => {
         throw agentSendError(error, client, retryRequest !== undefined)
