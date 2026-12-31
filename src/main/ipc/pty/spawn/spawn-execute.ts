@@ -16,7 +16,6 @@ import type { AgentSessionClaimedSpawnResult } from '../../../../shared/agent-se
 import {
   resumeSpawnRefusal,
   SavedResumeFreshRefusal,
-  suppressSavedResumeLaunch,
   type ResumeSpawnRefusal
 } from '../../../pty/host-env/saved-resume-admission'
 import { cancelRegistration, failPtySpawnExecute } from './spawn-execute-failure'
@@ -196,7 +195,6 @@ export async function executePtySpawn(
           throw error
         }
         // The claim has unwound; the refused shell must never become its agent owner.
-        suppressSavedResumeLaunch(args, ctx.spawnOptions)
         await chooseFresh(error.admission)
         ctx.validateCodexResumeDispatch = undefined
         facts.suppressRefusedLaunch?.()

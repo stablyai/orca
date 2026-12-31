@@ -2,11 +2,12 @@ import {
   buildConfiguredProxyEnv,
   buildLaunchProxyEnv
 } from '../../../../shared/network/network-proxy'
-import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { prepareAgentEnv } from './spawn-host-env'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import {
   captureSavedResumeCleanup,
-  chooseSavedResumeFreshLaunch,
+  admitResumeSpawn,
+  suppressSavedResumeLaunch,
   resumeSpawnRefusal,
   type ResumeSpawnAdmission,
   type ResumeSpawnRefusal
@@ -55,11 +56,10 @@ export async function prepareSavedPtyResume(
     ctx.resumeAdmission =
       inherited ??
       moved?.admission ??
-      (await chooseSavedResumeFreshLaunch(
+      (await admitResumeSpawn(
         ctx.deps.runtime,
         args,
         ctx.expectedWslDistro,
-        ctx.spawnOptions,
         // A restart is the user's own resume, even of a conversation open twice.
         args.replacesPtyId === undefined ? (facts.savedResumePaneKey ?? null) : null
       ))
@@ -71,15 +71,11 @@ export async function prepareSavedPtyResume(
       }
     }
     if (resumeSpawnRefusal(ctx.resumeAdmission)) {
+      const agentEnv = prepareAgentEnv(facts.launchConfig?.agentEnv ?? {}, ctx.codexSelectionTarget)
+      suppressSavedResumeLaunch(args, ctx.spawnOptions, agentEnv)
       // The daemon's host env already mirrors agent proxy overrides into both spellings.
       if (ctx.isDaemonHostSpawn) {
-        const agentEnv = facts.launchConfig?.agentEnv
-        const overrides = buildLaunchProxyEnv(
-          undefined,
-          agentEnv && !args.connectionId && ctx.expectedWslDistro === null
-            ? expandHomeEnv(agentEnv)
-            : agentEnv
-        )
+        const overrides = buildLaunchProxyEnv(undefined, agentEnv)
         const defaults = buildConfiguredProxyEnv(ctx.deps.getSettings?.())
         const env = ctx.spawnOptions.env
         for (const [key, value] of Object.entries(overrides)) {

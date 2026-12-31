@@ -11,7 +11,7 @@ import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
 import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
-import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { expandHomePrefix } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
 import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
@@ -78,6 +78,22 @@ async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHo
   return { baseEnv, dataAccountId }
 }
 
+export function prepareAgentEnv(
+  env: Record<string, string>,
+  target: PtySpawnHostEnvArgs['codexSelectionTarget']
+): Record<string, string> {
+  // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
+  if (target.runtime === 'wsl') {
+    return env
+  }
+  return Object.fromEntries(
+    Object.entries(env).map(([name, value]) => [
+      name,
+      name.startsWith('ORCA_') ? value : expandHomePrefix(value)
+    ])
+  )
+}
+
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   const skipPrepCheck = shouldSkipCodexResumePrep(args)
@@ -101,11 +117,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const codexResumeHome = codexResumeLaunch.codexResumeHome
   const launchCommand = codexResumeLaunch.command
   const launchEnv = deps.stripSequencedStartupResumeArgv(args.env, codexResumeLaunch)
-  // A WSL or remote agent has another home folder; ORCA_ values stay as typed.
-  const expanded =
-    launchEnv && args.launchAgent && target.runtime !== 'wsl' && !args.isRemote
-      ? expandHomeEnv(launchEnv)
-      : launchEnv
+  const expanded = launchEnv && args.launchAgent ? prepareAgentEnv(launchEnv, target) : launchEnv
   const account = await prepareDataAccount(args, expanded)
   const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'

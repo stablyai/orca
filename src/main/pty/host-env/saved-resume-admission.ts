@@ -8,8 +8,6 @@ import {
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 import { conversationAgentOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
-import { expandHomeEnvValue } from '#shared/shell/command-resolution/node-cli-command-resolution'
-import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
@@ -168,29 +166,18 @@ async function judgeResumes(
   return { verdict: 'admitted', refused: resumes[0] }
 }
 
-const LAUNCH_ENV_KEYS_TO_DROP = new Set([
-  'ORCA_AGENT_LAUNCH_TOKEN',
-  'ORCA_SEQUENCED_STARTUP_COMMAND',
-  'ORCA_SEQUENCED_STARTUP_SCRIPT'
-])
-
 /** A refused resume becomes the pane's plain shell: nothing of the agent launch is left to run,
  *  register, or mark the shell as an unattended agent's. */
-export function dropAgentLaunch(args: ResumeSpawnArgs, expandHome = !args.connectionId): void {
-  const agentEnv = args.launchConfig?.agentEnv ?? {}
+function dropAgentLaunch(args: ResumeSpawnArgs, agentEnv = args.launchConfig?.agentEnv ?? {}) {
   if (args.env) {
-    const platform = process.platform
     args.env = Object.fromEntries(
-      Object.entries(args.env).filter(([key, value]) => {
-        if (LAUNCH_ENV_KEYS_TO_DROP.has(platform === 'win32' ? key.toUpperCase() : key)) {
-          return false
-        }
-        const typed = readEnvironmentVariable(agentEnv, key, platform)
-        return (
-          typed === undefined ||
-          value !== (expandHome ? expandHomeEnvValue(key, typed, platform) : typed)
-        )
-      })
+      Object.entries(args.env).filter(
+        ([key, value]) =>
+          key !== 'ORCA_AGENT_LAUNCH_TOKEN' &&
+          key !== 'ORCA_SEQUENCED_STARTUP_COMMAND' &&
+          key !== 'ORCA_SEQUENCED_STARTUP_SCRIPT' &&
+          (!Object.hasOwn(agentEnv, key) || agentEnv[key] !== value)
+      )
     )
   }
   delete args.command
@@ -229,31 +216,16 @@ export function forgetRefusedResume(
   }
 }
 
-/** Runs only in the fresh branch, after stable/claimed owner adoption has settled. */
-export async function chooseSavedResumeFreshLaunch(
-  runtime: AdmissionRuntime | undefined,
-  args: ResumeSpawnArgs,
-  wslDistro: string | null,
-  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown },
-  paneKey: string | null
-): Promise<ResumeSpawnAdmission | null> {
-  const admission = await admitResumeSpawn(runtime, args, wslDistro, paneKey)
-  if (resumeSpawnRefusal(admission)) {
-    suppressSavedResumeLaunch(args, options)
-  }
-  return admission
-}
-
 /** A claim joiner uses the same suppression without reclassifying the settled request. */
 export function suppressSavedResumeLaunch(
   args: ResumeSpawnArgs,
-  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown }
+  options: ResumeSpawnArgs & { startupCommandDelivery?: unknown; startupIngress?: unknown },
+  preparedEnv: Record<string, string>
 ): void {
-  options.launchConfig = args.launchConfig
-  dropAgentLaunch(options)
+  dropAgentLaunch(options, preparedEnv)
   delete options.startupCommandDelivery
   delete options.startupIngress
-  dropAgentLaunch(args, false)
+  dropAgentLaunch(args)
 }
 
 export function savedResumeResult(admission: ResumeSpawnAdmission | null) {
