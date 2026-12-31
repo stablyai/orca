@@ -261,19 +261,14 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
-      void historySessionToStart(session, confirm)
-        .then((allowed) =>
-          allowed
-            ? launchAiVaultCliFork({ session: allowed, worktreeId: targetId.worktreeId, confirm })
-            : undefined
-        )
-        .catch((error: unknown) =>
+      void launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm }).catch(
+        (error: unknown) =>
           notifyAiVaultSessionPreparationFailure(
             error,
             session.agent,
             describeAiVaultCliForkFailure
           )
-        )
+      )
     },
     [activeWorktree?.id, activeWorktreeId, confirm, targetState]
   )
