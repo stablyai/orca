@@ -64,6 +64,12 @@ const ISOLATED_LAZY_CHUNKS = [
     why: 'Keep terminal.list independent of unrelated feature code.'
   },
   {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}media-preview`,
+    roots: ['/src/main/media/backend-media-preview-reader.ts'],
+    rootsName: 'the media-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'The first media request must not load unrelated features in the desktop process.'
+  },
+  {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}link-preview`,
     roots: [
       '/src/main/runtime/rpc/methods/link-preview/link-preview.ts',
