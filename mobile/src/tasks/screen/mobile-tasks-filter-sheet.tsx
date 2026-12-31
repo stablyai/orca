@@ -30,8 +30,9 @@ function FilterSheetContent({
   const { provider, tasksView } = model
   const done = {
     label: t('tasks.filterSheet.done', 'Done'),
+    symbol: 'check',
     onPress: onClose
-  }
+  } as const
   const page = pager.page ? (
     <MobileTasksFilterPage model={model} page={pager.page} onBack={onBack} done={done} />
   ) : null
@@ -41,6 +42,7 @@ function FilterSheetContent({
         title={t('tasks.filterSheet.title', 'Filter & display')}
         leading={{
           label: t('tasks.filterSheet.reset', 'Reset'),
+          symbol: 'reset',
           onPress: () => resetMobileTasksFilters(model),
           disabled: mobileTasksFilterCount(model) === 0
         }}

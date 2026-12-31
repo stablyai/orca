@@ -61,7 +61,7 @@ import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-cor
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
-import { sendToAllFullWindows } from '../window/app-window-routing'
+import { sendToAllFullWindows, sendToMainWindow } from '../window/app-window-routing'
 import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { appWindowList } from '../window/window-list/app-window-list-coordinator'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
@@ -347,6 +347,9 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
+    if (connected && state.deepLinks.hasPendingBotLink()) {
+      sendToMainWindow('ui:botLinkPending')
+    }
     if (!connected) {
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)

@@ -105,8 +105,8 @@ export function MobileBotGoogleSignIn(props: {
         subtitle={t('bots.setup.for', 'for {{name}}', { name: props.bot.name })}
         leading={
           waiting
-            ? { label: t('bots.connect.cancel', 'Cancel'), onPress: close }
-            : { label: t('bots.linear.setup.close', 'Close'), onPress: close }
+            ? { label: t('bots.connect.cancel', 'Cancel'), symbol: 'close', onPress: close }
+            : { label: t('bots.linear.setup.close', 'Close'), symbol: 'close', onPress: close }
         }
       />
       {props.banner}
