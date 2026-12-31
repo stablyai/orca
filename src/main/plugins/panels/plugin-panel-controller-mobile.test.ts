@@ -9,8 +9,8 @@ import { PluginPanelController } from './plugin-panel-controller'
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })))
 
-// 1.4.328 was cut without phone panels, so a plugin that sets `mobile` must ask for a later Orca.
-const PHONE_PANELS_ENGINE = '>=1.4.329'
+// 1.4.329 shipped without phone panels, so a plugin that sets `mobile` must ask for a later Orca.
+const PHONE_PANELS_ENGINE = '>=1.4.330'
 
 function manifestWith(
   panels: Record<string, unknown>[],
@@ -97,7 +97,7 @@ describe('a phone opening a plugin panel', () => {
       manifestVersion: 2,
       execution: 'trusted-worker'
     })
-    const shipped = pluginManifestSchema.safeParse(formatTwo('>=1.4.328'))
+    const shipped = pluginManifestSchema.safeParse(formatTwo('>=1.4.329'))
     expect(shipped.error?.issues).toEqual([
       expect.objectContaining({
         path: ['engines', 'orca'],
