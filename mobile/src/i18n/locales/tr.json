@@ -6176,7 +6176,7 @@
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
-      "statesFailed": "Durumlar yüklenemedi. Yeniden denemek için kapatıp açın."
+      "statesFailed": "Durumlar yüklenemedi."
     },
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
