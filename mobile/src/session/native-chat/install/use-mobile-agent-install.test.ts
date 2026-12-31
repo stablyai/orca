@@ -1,17 +1,25 @@
-import { createElement } from 'react'
+import { createElement, type ReactNode } from 'react'
+import { Text } from 'react-native'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
+import { LoadingSpinner } from '../../../components/feedback/LoadingSpinner'
 import type { MobileSessionActiveContentController } from '../../mobile-session-active-content-controller'
+import { MobileNativeChatInstallHero } from './MobileNativeChatInstall'
+import { mobileTerminalInstallCard } from './mobile-agent-install-card'
 import { useMobileAgentInstall, type MobileAgentInstall } from './use-mobile-agent-install'
 
 const state: {
   active: boolean
+  routeShown: boolean
   phase: string | undefined
   program: 'missing' | 'available'
+  installerProgress: 'running' | 'ended' | 'agentInFront'
 } = {
   active: true,
+  routeShown: true,
   phase: undefined,
-  program: 'missing'
+  program: 'missing',
+  installerProgress: 'running'
 }
 const inspectRequest = vi.fn(async () => ({}))
 const refreshRequest = vi.fn(async () => ({}))
@@ -21,7 +29,50 @@ let snapshot: { state: 'received'; byAgent: Map<string, { chatProgram: string }>
   byAgent: new Map([['gemini', { chatProgram: 'missing' }]])
 }
 
+vi.mock('react-native', () => ({
+  ActivityIndicator: 'ActivityIndicator',
+  Platform: { OS: 'ios', select: (map: Record<string, unknown>) => map.ios ?? map.default },
+  Pressable: 'Pressable',
+  StyleSheet: {
+    create: <T>(styles: T): T => styles,
+    hairlineWidth: 1,
+    flatten: (s: unknown) => s
+  },
+  Text: 'Text',
+  View: 'View'
+}))
+vi.mock('lucide-react-native', () => ({
+  CircleAlert: 'CircleAlert',
+  Download: 'Download',
+  ExternalLink: 'ExternalLink',
+  SearchX: 'SearchX',
+  TriangleAlert: 'TriangleAlert'
+}))
+vi.mock('../../../components/controls/MobilePendingButton', () => ({
+  MobilePendingButton: 'MobilePendingButton'
+}))
+vi.mock('../../../components/feedback/LoadingSpinner', () => ({
+  LoadingSpinner: 'LoadingSpinner'
+}))
+vi.mock('../../../components/icons/MobileAgentIcon', () => ({
+  MobileAgentIcon: 'MobileAgentIcon'
+}))
+vi.mock('../../../components/motion/css-transition', () => ({
+  cssTransition: () => null,
+  MotionView: ({ children, ...props }: { children?: ReactNode }) =>
+    createElement('MotionView', props, children)
+}))
+vi.mock('../../../components/motion/use-fade-presence', () => ({
+  useFadePresence: () => ({ mounted: false, motion: { ref: null, style: null } })
+}))
+vi.mock('../../../platform/accessibility/use-reduced-motion', () => ({
+  useReduceMotion: () => false
+}))
+vi.mock('../../../components/feedback/use-spinner-wait', () => ({
+  useSpinnerWait: () => ({ ref: null, style: null })
+}))
 vi.mock('../../../hooks/use-now', () => ({ useAppActive: () => state.active }))
+vi.mock('../../../navigation/route-shown', () => ({ useRouteShown: () => state.routeShown }))
 vi.mock('../../../platform/external-links/external-link', () => ({ openExternalLink: vi.fn() }))
 vi.mock('../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
@@ -68,7 +119,7 @@ vi.mock('../../agent-launch/mobile-agent-detection-operations', () => ({
   }
 }))
 vi.mock('#shared/terminal/pty/lifecycle/agent-installer-progress', () => ({
-  agentInstallerProgress: () => 'running'
+  agentInstallerProgress: () => state.installerProgress
 }))
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test controller supplies only fields read by useMobileAgentInstall.
@@ -88,18 +139,23 @@ const controller = {
 
 afterEach(() => {
   vi.useRealTimers()
-  inspectRequest.mockClear()
-  refreshRequest.mockClear()
+  state.active = true
+  state.routeShown = true
+  state.phase = undefined
+  state.program = 'missing'
+  state.installerProgress = 'running'
+  inspectRequest.mockReset()
+  inspectRequest.mockResolvedValue({})
+  refreshRequest.mockReset()
+  refreshRequest.mockResolvedValue({})
   availabilityListeners.clear()
 })
 
-it('stops polling when switching to a ready chat and re-arms on return to missing view', async () => {
-  vi.useFakeTimers()
-  state.active = true
-  state.phase = undefined
-  state.program = 'missing'
-  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
-
+const mountInstall = async (): Promise<{
+  latest: { card: MobileAgentInstall | null }
+  rerender: () => Promise<void>
+  unmount: () => void
+}> => {
   const latest: { card: MobileAgentInstall | null } = { card: null }
   const View = (): null => {
     latest.card = useMobileAgentInstall(controller)
@@ -115,12 +171,29 @@ it('stops polling when switching to a ready chat and re-arms on return to missin
       }
     })
   }
-
   await rerender()
+  return {
+    latest,
+    rerender,
+    unmount: () => {
+      act(() => renderer?.unmount())
+    }
+  }
+}
+
+const publishMissingFrame = async (): Promise<void> => {
   snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
   await act(async () => {
     availabilityListeners.forEach((listener) => listener())
   })
+}
+
+it('stops polling when switching to a ready chat and re-arms on return to missing view', async () => {
+  vi.useFakeTimers()
+  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+  const { latest, rerender, unmount } = await mountInstall()
+
+  await publishMissingFrame()
   expect(latest.card?.card.working).toBe(false)
 
   await act(async () => {
@@ -144,15 +217,16 @@ it('stops polling when switching to a ready chat and re-arms on return to missin
   })
   expect(inspectRequest).toHaveBeenCalledTimes(1)
 
-  // Returning to the missing-agent view restores the running card and re-arms polling.
+  // Returning to the missing-agent view restores the running card, rechecks once, and re-arms polling.
   state.phase = undefined
   await rerender()
   expect(latest.card?.card.working).toBe(true)
+  expect(inspectRequest).toHaveBeenCalledTimes(2)
   expect(vi.getTimerCount()).toBe(1)
   await act(async () => {
     await vi.advanceTimersByTimeAsync(3_000)
   })
-  expect(inspectRequest).toHaveBeenCalledTimes(2)
+  expect(inspectRequest).toHaveBeenCalledTimes(3)
 
   // Becoming available clears the running install record and stops polling.
   state.program = 'available'
@@ -160,6 +234,123 @@ it('stops polling when switching to a ready chat and re-arms on return to missin
   await rerender()
   expect(latest.card).toBeNull()
   expect(vi.getTimerCount()).toBe(0)
+
+  unmount()
+})
+
+it('pauses 3 s inspection polling while the route is covered and rechecks once on return', async () => {
+  vi.useFakeTimers()
+  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+  const { latest, rerender, unmount } = await mountInstall()
+  await publishMissingFrame()
+
+  await act(async () => {
+    latest.card!.act()
+  })
+  expect(vi.getTimerCount()).toBe(1)
+
+  // Covering the route stops the 3 s inspection interval completely.
+  state.routeShown = false
+  await rerender()
+  expect(vi.getTimerCount()).toBe(0)
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(30_000)
+  })
+  expect(inspectRequest).toHaveBeenCalledTimes(0)
+
+  // Returning to the visible route rechecks once immediately and re-arms polling.
+  state.routeShown = true
+  await rerender()
+  expect(inspectRequest).toHaveBeenCalledTimes(1)
+  expect(vi.getTimerCount()).toBe(1)
+
+  unmount()
+})
+
+it('correlates an availability frame published before the refresh RPC reply and releases on RPC failure', async () => {
+  vi.useFakeTimers()
+  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+  refreshRequest.mockImplementation(async () => {
+    snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'missing' }]]) }
+    availabilityListeners.forEach((listener) => listener())
+    return {}
+  })
+  const { latest, unmount } = await mountInstall()
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+  expect(availabilityListeners.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // An ended installer resolves immediately as failed when the host notifies before replying.
+  state.installerProgress = 'ended'
+  await act(async () => {
+    latest.card!.act()
+  })
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(3_000)
+  })
+  expect(latest.card?.card.failed).toBe(true)
+  expect(availabilityListeners.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+
+  // A failing refresh RPC releases its availability listener immediately.
+  refreshRequest.mockRejectedValueOnce(new Error('offline'))
+  state.active = false
+  await unmount()
+  state.active = true
+  const retry = await mountInstall()
+  expect(availabilityListeners.size).toBe(0)
+  expect(vi.getTimerCount()).toBe(0)
+  retry.unmount()
+})
+
+it('rechecks once when delayed missing discovery flips actionable true without looping on extra frames', async () => {
+  vi.useFakeTimers()
+  state.program = 'available'
+  snapshot = { state: 'received', byAgent: new Map([['gemini', { chatProgram: 'available' }]]) }
+  const { latest, rerender, unmount } = await mountInstall()
+  expect(latest.card).toBeNull()
+  expect(refreshRequest).toHaveBeenCalledTimes(0)
+
+  // Delayed missing discovery triggers one refresh without requiring a route or agent change.
+  state.program = 'missing'
+  await rerender()
+  expect(latest.card).not.toBeNull()
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  // Additional availability frames while still missing do not re-trigger refreshes.
+  await publishMissingFrame()
+  await rerender()
+  await publishMissingFrame()
+  await rerender()
+  expect(refreshRequest).toHaveBeenCalledTimes(1)
+
+  unmount()
+})
+
+it('announces hero status changes in a polite live region without wrapping actions', () => {
+  const t = (_key: string, fallback: string) => fallback
+  const install: MobileAgentInstall = {
+    agent: 'gemini',
+    card: mobileTerminalInstallCard('Gemini', 'running', true, t),
+    busy: false,
+    act: vi.fn()
+  }
+  let renderer: ReactTestRenderer | undefined
+  act(() => {
+    renderer = create(createElement(MobileNativeChatInstallHero, { install }))
+  })
+  const liveRegions = renderer!.root.findAll(
+    (node) =>
+      node.props.accessibilityLiveRegion === 'polite' && node.props['aria-live'] === 'polite'
+  )
+  expect(liveRegions).toHaveLength(1)
+  const region = liveRegions[0]!
+  expect(region.findAllByType(Text).map((node) => node.props.children)).toContain(
+    install.card.title
+  )
+  // Non-status controls stay outside the live region so progress/control churn is not announced.
+  expect(region.findAllByType(LoadingSpinner)).toHaveLength(0)
+  expect(renderer!.root.findAllByType(LoadingSpinner)).toHaveLength(1)
 
   act(() => renderer?.unmount())
 })

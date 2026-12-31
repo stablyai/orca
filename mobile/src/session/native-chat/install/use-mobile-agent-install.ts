@@ -14,6 +14,7 @@ import {
 import { useOptionalHostProtocolGates } from '../../../components/host-connection/host-protocol-gates-context'
 import { useAppActive } from '../../../hooks/use-now'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { useRouteShown } from '../../../navigation/route-shown'
 import { terminalProcessInspect } from '../../../terminal/host-operations/mobile-terminal-operations'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
@@ -47,21 +48,47 @@ const PUBLISH_TIMEOUT_MS = 10_000
 /** Asks the host again which agents it has; its next availability frame carries the answer. */
 async function refreshHostAgents(client: RpcClient, worktreeId: string): Promise<boolean> {
   const feed = mobileStructuredAgentAvailabilityFeed(client)
-  const reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
-  preflightRefreshAgentsRead.interpret(reply)
   const before = feed.getSnapshot()
-  return new Promise((resolve) => {
-    const done = (answered: boolean): void => {
-      clearTimeout(timer)
-      stop()
-      resolve(answered)
+  let seen = false
+  let settled = false
+  let resolveWait: ((answered: boolean) => void) | null = null
+  let timer: ReturnType<typeof setTimeout> | null = null
+  let stop: (() => void) | null = null
+  const finish = (answered: boolean): void => {
+    if (settled) {
+      return
     }
-    const timer = setTimeout(() => done(false), PUBLISH_TIMEOUT_MS)
-    const stop = feed.subscribe(() => {
-      if (feed.getSnapshot() !== before) {
-        done(true)
+    settled = true
+    if (timer !== null) {
+      clearTimeout(timer)
+      timer = null
+    }
+    stop?.()
+    stop = null
+    resolveWait?.(answered)
+  }
+  stop = feed.subscribe(() => {
+    if (feed.getSnapshot() !== before) {
+      seen = true
+      if (resolveWait) {
+        finish(true)
       }
-    })
+    }
+  })
+  try {
+    const reply = await preflightRefreshAgentsRead.request(client, { worktreeId })
+    preflightRefreshAgentsRead.interpret(reply)
+  } catch (error) {
+    finish(false)
+    throw error
+  }
+  if (seen || feed.getSnapshot() !== before) {
+    finish(true)
+    return true
+  }
+  return new Promise((resolve) => {
+    resolveWait = resolve
+    timer = setTimeout(() => finish(false), PUBLISH_TIMEOUT_MS)
   })
 }
 
@@ -74,6 +101,9 @@ export function useMobileAgentInstall(
   const { worktreeId } = controller.route
   const chat = controller.nativeChat.nativeChatController
   const shown = chat.showNativeChat && chat.nativeChatStructured
+  const routeShown = useRouteShown()
+  const appActive = useAppActive()
+  const watching = appActive && routeShown && shown
   // A pick for the next message counts before the chat's own agent.
   const agent = chat.nativeChatPickedTargetSelection?.agent ?? chat.nativeChatAgent ?? ''
   const name = tuiAgentDisplayName(agent) ?? agent
@@ -171,13 +201,12 @@ export function useMobileAgentInstall(
     }
   })
   const installing = install?.phase === 'running'
-  const watching = useAppActive() && shown
   const polling = watching && actionable && installing
   useEffect(() => {
-    if (watching) {
+    if (watching && actionable) {
       look()
     }
-  }, [watching, agent])
+  }, [watching, agent, actionable])
   useEffect(() => {
     if (!polling) {
       return
