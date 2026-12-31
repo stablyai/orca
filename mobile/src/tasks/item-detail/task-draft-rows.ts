@@ -33,6 +33,10 @@ export async function carryProjectRowCommentDraft(
   }
   const old = readDurableDraftFields(from)
   const text = old.text ?? ''
+  // A `posting:` field means the comment may already be on GitHub, so offering it again could post it twice.
+  if (Object.keys(old).some((field) => field !== 'text')) {
+    return
+  }
   if (!text.trim() || !(await loadDurableDraftFields(to, undefined, 'retry'))) {
     return
   }
@@ -42,9 +46,7 @@ export async function carryProjectRowCommentDraft(
   }
   // An edit made during the first save reads as unsaved; the second settles it.
   if ((await persistDurableDraftFields(to)) || (await persistDurableDraftFields(to))) {
-    for (const field of Object.keys(old)) {
-      updateDurableDraftField(from, field, '')
-    }
+    updateDurableDraftField(from, 'text', '')
   }
 }
 
