@@ -9,7 +9,8 @@ import {
   type StructuredAgentSessionStatusFeedOwner
 } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
-import type { SavedThread } from './thread-record'
+import type { SavedThread, SidebarThread } from './thread-record'
+import type { ThreadRecords } from './unified/thread-sort'
 
 const sameChats = (chats: ReadonlyMap<string, SavedThread['host']>) => chats
 const sameIds = (ids: ReadonlySet<string>) => ids
@@ -85,4 +86,42 @@ export function useUsedChats(rows: ReadonlyMap<string, SavedThread>): {
   }, [activeFeeds])
   const unused = useMemo(() => readUnusedChats(feeds, revision), [feeds, revision])
   return { used: useUsedOrcaOpenedChats(marked), unused: useShallow(sameIds)(unused) }
+}
+
+/** An untouched default chat stays in the list while its Git workspace is in front. */
+export function useListedOpenThreads(
+  threads: readonly SidebarThread[],
+  records: ThreadRecords,
+  activeId: string | null,
+  activeHost: SavedThread['host'] | null
+): readonly SidebarThread[] {
+  const placeholders = useMemo(() => {
+    const rows = new Map<string, SavedThread>()
+    for (const { paneKey, repo, untitledChat } of threads) {
+      if (!untitledChat || !repo || repo.kind === 'folder') {
+        continue
+      }
+      const row = records.get(paneKey)
+      if (row?.unused && !row.pendingClose && row.snoozeChangedAt === undefined) {
+        rows.set(paneKey, row)
+      }
+    }
+    return rows
+  }, [threads, records])
+  const { used, unused } = useUsedChats(placeholders)
+  const visible = useMemo(() => {
+    if (!unused.size) {
+      return threads
+    }
+    return threads.filter(({ paneKey }) => {
+      const row = placeholders.get(paneKey)
+      return (
+        !row?.chat ||
+        (row.workspace === activeId && (activeHost === null || row.host === activeHost)) ||
+        used.has(row.chat) ||
+        !unused.has(row.chat)
+      )
+    })
+  }, [threads, placeholders, activeId, activeHost, used, unused])
+  return useShallow((rows: readonly SidebarThread[]) => rows)(visible)
 }
