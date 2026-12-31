@@ -4,16 +4,16 @@ import {
   isLocalExecutionHost,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getHostContextLabel,
   getMixedHostContextLabels as getSharedMixedHostContextLabels,
   type HostContextLabelSources
-} from '../../../../src/shared/worktree/row-display/host-context-labels'
-import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
+} from '#shared/worktree/row-display/host-context-labels'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Translate } from '../../i18n/mobile-i18n'
 
-import type { ExecutionHostHealth } from '../../../../src/shared/execution-host/execution-host-health'
+import type { ExecutionHostHealth } from '#shared/execution-host/execution-host-health'
 import type { Worktree, WorktreeHostContextView } from '../workspace-list/workspace-list-types'
 import { getHostHealthBadgeLabel } from '../execution-hosts/worktree-host-health'
 

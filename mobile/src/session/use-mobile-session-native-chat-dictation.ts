@@ -16,7 +16,7 @@ import {
   useWorkspaceExecutionHost,
   workspaceRouteHref
 } from '../navigation/workspace-execution-host'
-import { sessionTabPaneKey } from '../../../src/shared/remote-runtime/session-graph/session-tab-pane-key'
+import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useMobileNativeChatController } from './native-chat/use-mobile-native-chat-controller'
 import { useMobileNativeChatReadability } from './native-chat/transcript/viewport/use-mobile-native-chat-readability'
 import { useMobileNativeChatInputLease } from './native-chat/composer/field/use-mobile-native-chat-input-lease'

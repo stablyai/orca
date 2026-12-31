@@ -3,7 +3,7 @@ import { MobileForkMarkedName } from '../session/fork/MobileForkMarkedName'
 import { mobileForkAccessibleName } from '../session/fork/mobile-fork-marked-name'
 import { Fragment, memo, useCallback, useState, type ReactNode } from 'react'
 import { Alert, Platform, Pressable, Text, View } from 'react-native'
-import { formatAgentTypeLabel } from '../../../src/shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelativeTime'
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
@@ -406,7 +406,7 @@ function RowSwipe(props: {
   const threadActions = thread ? threadSwipeActions(row, handlers.thread, colors, t) : []
   if (threadActions.length === 0) {
     return (
-      <SwipeRowActions leading={leading} trailing={thread ? undefined : trailing}>
+      <SwipeRowActions leading={leading} trailing={thread ? undefined : trailing} inMenu>
         {(guardPress) => props.children(guardPress, false)}
       </SwipeRowActions>
     )

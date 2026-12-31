@@ -155,6 +155,7 @@ export function MobileSourceControlFileList({
     busyAction,
     moveFiles,
     openDiffForFile,
+    readDiffAhead,
     resolveConflict,
     setDiscardTarget,
     stagingFailure
@@ -164,11 +165,20 @@ export function MobileSourceControlFileList({
       busyAction,
       moveFiles,
       openDiffForFile,
+      readDiffAhead,
       resolveConflict,
       setDiscardTarget,
       stagingFailure
     }),
-    [busyAction, moveFiles, openDiffForFile, resolveConflict, setDiscardTarget, stagingFailure]
+    [
+      busyAction,
+      moveFiles,
+      openDiffForFile,
+      readDiffAhead,
+      resolveConflict,
+      setDiscardTarget,
+      stagingFailure
+    ]
   )
   const movingSections = useFileRowMoves(sections, fileEntryKey, animateMoves)
   return (

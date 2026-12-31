@@ -24,6 +24,7 @@ type InteractionInput = {
   hostId: string
   worktreeId: string
   screenState: ReviewScreenState
+  branch: string | undefined
   currentItem: MobileDiffReviewQueueItem | null
   readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
@@ -55,6 +56,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     hostId,
     worktreeId,
     screenState,
+    branch,
     currentItem,
     readUnstagedDiffContentId,
     queue,
@@ -133,7 +135,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     connState,
     worktreeId,
     staging,
-    branch: screenState.kind === 'ready' ? screenState.status.branch : undefined,
+    branch,
     setActionError,
     setBusyAction,
     loadReviewData

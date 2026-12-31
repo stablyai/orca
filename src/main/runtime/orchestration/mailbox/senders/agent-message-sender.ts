@@ -25,7 +25,7 @@ import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 
 /** What a sender is now: its recorded name, never an agent-painted title, its agent, and the paired
  *  server a worker there runs on. */
-export type SenderSnapshot = {
+type SenderSnapshot = {
   name: string | null
   agent: AgentType | null
   bot?: boolean
