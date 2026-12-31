@@ -136,7 +136,7 @@ function QuestionOverlayBar({
       className="absolute inset-x-0 top-0 z-[2] bg-chat-canvas bg-[linear-gradient(var(--chat-composer-surface),var(--chat-composer-surface))] shadow-xs"
     >
       {view.peek ? (
-        <div className="flex items-start gap-2 px-4 py-2">
+        <div className="flex items-start gap-2 px-5 py-2">
           {stepEl}
           <div
             style={{ maxHeight: `${view.maxCopyH}px` }}
@@ -162,7 +162,7 @@ function QuestionOverlayBar({
           aria-expanded={false}
           onMouseDown={keepFocus}
           onClick={onToggle}
-          className="flex min-h-[34px] w-full items-center gap-2 px-4 py-1.5 text-left transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
+          className="flex min-h-[34px] w-full items-center gap-2 px-5 py-1.5 text-left transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset"
         >
           {stepEl}
           <span dir="auto" className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">

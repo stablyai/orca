@@ -83,7 +83,6 @@ const LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS: Readonly<
   'utility-worker-host-entry': 64 * 1024,
   'worker-thread-child-process-entry': 128 * 1024,
   'workspace-space-scan-worker-entry': 264 * 1024,
-  'worktree-stat-worker-entry': 256 * 1024,
   'page-metadata-worker-entry': 256 * 1024,
   'port-scan-command-worker-entry': 256 * 1024,
   'browser-extension-manifest-worker-entry': 256 * 1024,

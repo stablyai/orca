@@ -45,7 +45,7 @@ export function planAutomationHostRequests({
         cache.supersede(target.ref)
       }
     } else {
-      if (cache.freshness(target.ref) === 'fresh' || entry?.request) {
+      if (cache.freshness(target.ref) === 'fresh' || cache.pendingRequest(target.ref)) {
         continue
       }
       const error = entry?.error

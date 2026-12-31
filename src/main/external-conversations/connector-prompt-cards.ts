@@ -10,6 +10,34 @@ export type PromptCardRetirement =
   | { kind: 'answered_here' }
   | { kind: 'closed' }
 
+/** The choice and where it was made, apart as on a Lark card, so neither reads as part of the other. */
+export const answerLine = (where: string, label?: string): string =>
+  label ? `✓ ${label} · ${where}` : `✓ ${where}`
+
+/** What a card says once nothing on it can be pressed any more. */
+export function promptCardEnd(why: PromptCardRetirement): string {
+  if (why.kind === 'closed') {
+    return 'This prompt is no longer pending.'
+  }
+  return why.kind === 'answered'
+    ? answerLine('Answered in Orca', why.answeredWith)
+    : answerLine('Answered here')
+}
+
+/** How the button of an approval looks, by what pressing it does. */
+export function approvalLook({ id, label }: { id: string; label: string }) {
+  const key = `${id} ${label}`
+  return /deny|reject|decline|cancel/i.test(key)
+    ? ('bad' as const)
+    : /approve|allow|yes|accept/i.test(key)
+      ? ('good' as const)
+      : undefined
+}
+
+/** What a card says once `person` pressed `label`. */
+export const promptCardPressed = (label: string, person: string, isApproval: boolean): string =>
+  `✓ ${isApproval ? label : `Selected: ${label}`} by ${person}`
+
 export type PromptCardOps<C> = {
   /** Null when shown as a note that never closes; rejects when nothing was shown. */
   post: (prompt: ConnectorPrompt) => Promise<C | null>
@@ -17,6 +45,37 @@ export type PromptCardOps<C> = {
   /** Called once `post` returned a live button card (not retired mid-post). */
   onShown?: (promptId: string) => void
 }
+
+/** A prompt in words. `masked`: raised in Orca, so that a group reads neither its text nor its
+ *  options. `how`: where a prompt without buttons is answered. */
+export function connectorPromptText(
+  prompt: ConnectorPrompt,
+  isDirect: boolean
+): { masked: boolean; text: string; how: string } {
+  const masked = prompt.raisedBy === 'orca' && !isDirect
+  const text = masked
+    ? 'Needs attention in Orca.'
+    : prompt.kind === 'approval'
+      ? prompt.summary
+        ? `${prompt.tool}\n\n${prompt.summary}`
+        : `Approve ${prompt.tool}?`
+      : prompt.kind === 'unsupported'
+        ? (prompt.text ?? 'Needs attention in Orca.')
+        : prompt.header
+          ? `${prompt.header}\n\n${prompt.question}`
+          : prompt.question
+  // In a group a message that is no reply may never reach the assistant.
+  const typed = isDirect ? 'Type your answer here.' : 'Reply to this message to answer.'
+  const how =
+    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
+  return { masked, text, how }
+}
+
+/** Not an approval, nor what Orca itself asks: those are decided where one sees who decides. */
+export const takesTypedChoice = (
+  prompt: ConnectorPrompt
+): prompt is Extract<ConnectorPrompt, { kind: 'question' }> =>
+  prompt.kind === 'question' && prompt.raisedBy !== 'orca'
 
 type Slot<C> = {
   externalId: string
@@ -35,7 +94,11 @@ export class ConnectorPromptCards<C> {
   private readonly latestTurnAt = new Map<string, number>()
   private readonly settled = new Set<string>()
 
-  constructor(private readonly cardKey: (card: C) => string) {}
+  constructor(
+    private readonly cardKey: (card: C) => string,
+    /** For an app without buttons: a question with choices is answered by typing one. */
+    private readonly typesChoices = false
+  ) {}
 
   isSettled(key: string): boolean {
     return this.settled.has(key)
@@ -91,7 +154,9 @@ export class ConnectorPromptCards<C> {
     const slot: Slot<C> = {
       externalId,
       promptId,
-      takesWords: event.prompt.kind === 'unsupported' && event.prompt.byReply === true,
+      takesWords:
+        (event.prompt.kind === 'unsupported' && event.prompt.byReply === true) ||
+        (this.typesChoices && takesTypedChoice(event.prompt)),
       survivesTurnEnd: isAsyncQuestionPrompt(event.prompt),
       card: null,
       retired: null
@@ -128,6 +193,13 @@ export class ConnectorPromptCards<C> {
       }
     }
     return undefined
+  }
+
+  /** The open cards of every conversation whose externalId starts with the prefix. */
+  under(externalIdPrefix: string): C[] {
+    return [...this.slots.values()].flatMap(({ externalId, card }) =>
+      card && externalId.startsWith(externalIdPrefix) ? [card] : []
+    )
   }
 
   /** The question a conversation shows that a typed message answers. */

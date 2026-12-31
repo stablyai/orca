@@ -38,6 +38,10 @@ let retiredScanDrain: Promise<unknown> | null = null
 let scanGeneration = 0
 const activeHydrationRemovals = new Set<(string | WorktreeRemovalTarget)[]>()
 
+export function hasInFlightWorkspaceSpaceScan(): boolean {
+  return inFlightScan !== null
+}
+
 export type WorkspaceSpaceSlice = {
   workspaceSpaceAnalysis: WorkspaceSpaceAnalysis | null
   workspaceSpaceScopeKey: string | null

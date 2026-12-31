@@ -1,0 +1,29 @@
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+
+const RECENT_MAX_CHARS = 2000
+
+/** The last messages of each place, so that whoever is asked there knows what the talk was about.
+ *  In memory only: most of them were not meant for the assistant. */
+export class RecentMessages<Message extends { text: string }> {
+  /** Oldest first, and the place that was written in last at the end. */
+  readonly places = new Map<string, Message[]>()
+
+  constructor(
+    private readonly maxMessages = 20,
+    private readonly maxPlaces = 256
+  ) {}
+
+  /** `kept`: what stays of the messages before it. */
+  push(place: string, kept: readonly Message[], message: Message): void {
+    const { text } = message
+    const clipped =
+      text.length > RECENT_MAX_CHARS
+        ? { ...message, text: `${sliceAtCodeUnitLimit(text, RECENT_MAX_CHARS - 1)}…` }
+        : message
+    this.places.delete(place)
+    this.places.set(place, [...kept, clipped].slice(-this.maxMessages))
+    while (this.places.size > this.maxPlaces) {
+      this.places.delete(this.places.keys().next().value!)
+    }
+  }
+}

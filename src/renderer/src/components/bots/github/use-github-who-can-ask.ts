@@ -3,8 +3,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { gitHubMembersOf } from '../../../../../shared/bot-types'
+import { gitHubMembersOf, type Bot } from '../../../../../shared/bot-types'
 import {
   gitHubLinkedAccounts,
   gitHubUserFor
@@ -16,11 +15,12 @@ import { botGitHubErrorMessage } from './bot-github-copy'
 /** A bot's GitHub row › People with access: the GitHub users the owner lets ask it, saved by numeric id.
  *  `linked`: linked and installed, so the bot is reachable on GitHub. `installationId`: one org's row. */
 export function useGitHubWhoCanAsk(
-  hostId: ExecutionHostId,
+  bot: Bot,
   linked: boolean,
   installationId?: string
 ): BotWhoCanAskService {
   const t = useTranslate()
+  const { hostId, name } = bot
   const hostName = useBotHostLabel(hostId)
   const view = useBotGitHubRead(hostId)
   const github = view.status === 'ready' ? view.github : null
@@ -65,8 +65,9 @@ export function useGitHubWhoCanAsk(
       workspace: null,
       outsiders: linked
         ? t(
-            'bots.github.whoCanAsk.outsiders',
-            'Everyone else on GitHub gets a public reply to ask you.'
+            'bots.whoCanAsk.outsidersPublic',
+            'Anyone else who mentions {{name}} is told, publicly, to ask you first.',
+            { name }
           )
         : null,
       notYet: t(
@@ -74,6 +75,6 @@ export function useGitHubWhoCanAsk(
         'Finish setup to link your GitHub account, then pick people here.'
       )
     }),
-    [hostId, hostName, linked, installationId, ownerId, otherOwnerIds, ownerName, t]
+    [hostId, name, hostName, linked, installationId, ownerId, otherOwnerIds, ownerName, t]
   )
 }

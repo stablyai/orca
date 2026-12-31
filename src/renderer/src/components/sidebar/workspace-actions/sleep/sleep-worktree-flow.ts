@@ -2,7 +2,10 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSleepOutcome } from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
+import {
+  TERMINAL_HISTORY_NOT_WRITTEN,
+  type WorkspaceSleepOutcome
+} from '../../../../../../shared/workspace/lifecycle/workspace-sleep'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { workspaceSleepTarget } from './workspace-sleep-target'
 
@@ -22,6 +25,12 @@ function describeSleepFailure(error: unknown): string {
     return translate(
       'auto.components.sidebar.sleep.worktree.flow.twin.unattributed',
       "Orca couldn't tell which host runs this workspace's terminals, so the workspace was kept open. Reconnect its hosts and try again."
+    )
+  }
+  if (detail.includes(TERMINAL_HISTORY_NOT_WRITTEN)) {
+    return translate(
+      'auto.components.sidebar.sleep.worktree.flow.output.unsaved',
+      "Some terminal output couldn't be saved to disk, so the workspace was kept open. Make sure the disk has free space and Orca can access its data folder, then try again."
     )
   }
   if (detail.includes('legacy')) {

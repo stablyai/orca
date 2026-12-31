@@ -49,7 +49,7 @@ export function nativeChatNotSignedInSentence(
     if (setup?.switchedToSignInAccount) {
       return t(
         'components.native-chat.signInNotice.switchedAccountNotSignedIn',
-        'Orca switched this chat to {{account}}, which is signed out.',
+        'This chat switched to {{account}}, which is signed out.',
         { account }
       )
     }

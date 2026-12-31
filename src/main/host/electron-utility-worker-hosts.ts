@@ -1,11 +1,12 @@
 import { join } from 'node:path'
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, type UtilityProcess } from 'electron'
 import {
   BACKGROUND_WORKER_IS_PAUSED_CHANNEL,
   BACKGROUND_WORKER_PAUSED_CHANNEL,
   BACKGROUND_WORKER_RESUMED_CHANNEL,
   BACKGROUND_WORKER_RETRY_CHANNEL
 } from '../../shared/background-worker/background-worker-pause-channels'
+import { BackendHeavyWorkerRequestSchema } from '#shared/backend/backend-runtime-contract'
 import { UtilityWorkerHost } from '../utility-worker-host/utility-worker-host'
 import type { HostedWorkerThread } from '../utility-worker-host/utility-worker-host-protocol'
 import {
@@ -31,6 +32,67 @@ import {
 } from '../workspaces/catalog/worker/worktree-catalog-host-transport'
 
 const WORKTREE_CATALOG_REPLY_CREDIT_BYTES = 32 * 2 ** 20
+
+let heavyHost: UtilityWorkerHost | undefined
+
+export function createBackendHeavyWorkers(child: UtilityProcess) {
+  const jobs = new Map<number, ReturnType<UtilityWorkerHost['spawnRemote']>>()
+  let closed = false
+  return {
+    dispose(): void {
+      closed = true
+      for (const end of jobs.values()) {
+        end('exit')
+      }
+      jobs.clear()
+    },
+    handle(params: unknown): string | null {
+      const request = BackendHeavyWorkerRequestSchema.parse(params)
+      if (!heavyHost || closed) {
+        throw new Error(`${HEAVY_WORKER_HOST_NAME} stopped`)
+      }
+      if (request.op === 'retry') {
+        heavyHost.retry()
+        return null
+      }
+      if (request.op === 'status') {
+        return heavyHost.pauseMessage
+      }
+      const { id } = request
+      if (request.op === 'ended') {
+        jobs.get(id)?.(request.reason)
+        jobs.delete(id)
+        return null
+      }
+      if (heavyHost.pauseMessage) {
+        return heavyHost.pauseMessage
+      }
+      if (jobs.has(id)) {
+        throw new Error('Duplicate background worker')
+      }
+      const filename = resolveWorkerThreadEntryPath(
+        currentWorkerEntryLayout(__dirname),
+        request.name === 'orca-claude-rewind-transcript'
+          ? 'claude-conversation-fork-worker-entry.js'
+          : 'workspace-space-scan-worker-entry.js'
+      )
+      const end = heavyHost.spawnRemote(
+        { filename, name: request.name, workerData: request.workerData, ...largeSendLog() },
+        (port) => child.postMessage({ type: 'heavy-worker', id }, [port]),
+        (error) => {
+          jobs.delete(id)
+          try {
+            child.postMessage({ type: 'heavy-worker', id, error: error.message })
+          } catch {
+            // The backend has already gone away.
+          }
+        }
+      )
+      jobs.set(id, end)
+      return null
+    }
+  }
+}
 
 const CRASH_LIMIT = 3
 const CRASH_WINDOW_MS = 5 * 60_000
@@ -114,6 +176,7 @@ export function installElectronHeavyWorkerHost(): void {
       }
     }
   )
+  heavyHost = host
   app.once('will-quit', shutdownWorktreeCatalogWorkerTransport)
   ipcMain.removeHandler(BACKGROUND_WORKER_RETRY_CHANNEL)
   ipcMain.handle(BACKGROUND_WORKER_RETRY_CHANNEL, () => host.retry())

@@ -7,6 +7,7 @@ import type {
 } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { useEffect, useMemo, useState } from 'react'
+import { isShellActivityToolCall } from '#shared/native-chat/tools/native-chat-tool-icon'
 import type { NativeChatLiveTail } from '#shared/native-chat/tools/native-chat-live-step'
 import { agentJournalItemSubagentId } from '#shared/agent-session/journal/agent-session-journal-producer'
 import type { NativeChatLiveStep, NativeChatShownPauses } from '../turns/NativeChatLiveClock'
@@ -152,7 +153,16 @@ export function useNativeChatTranscriptTail(
   return { ...tail, waitingFor, turnBars }
 }
 
-type SeenStep = { transcriptKey: string; key: string; startedAt: number }
+const COMMAND_DELAY_MS = 200
+
+type SeenStep = {
+  transcriptKey: string
+  key: string
+  startedAt: number
+  toolTurnKey?: string
+  pauseStart?: number
+  delayingCommand?: boolean
+}
 
 type LiveStepSource = {
   transcriptKey: string
@@ -179,6 +189,13 @@ function seeStep(
   const id = tail.kind === 'reply' ? '' : (tail.id ?? '')
   const key = tail.kind === 'quiet' && heldUp ? holdKey : `${turnKey}:${tail.kind}:${id}`
   if (seen?.key === key) {
+    // A hidden chat can outlive the timer that would have revealed this command.
+    if (seen.delayingCommand && Date.now() >= seen.startedAt + COMMAND_DELAY_MS) {
+      return { ...seen, delayingCommand: false, pauseStart: undefined }
+    }
+    if (seen.toolTurnKey && tail.kind === 'quiet' && tail.thoughts.length > 0) {
+      return { ...seen, toolTurnKey: undefined, pauseStart: undefined }
+    }
     return seen
   }
   let hostStart = tail.kind === 'quiet' && seen?.key !== holdKey ? tail.startedAt : undefined
@@ -192,10 +209,28 @@ function seeStep(
     )?.observedAt
   }
   const now = Date.now()
-  if (hostStart === undefined || hostClockOffsetMs === undefined) {
-    return { transcriptKey, key, startedAt: now }
+  const startedAt =
+    hostStart === undefined || hostClockOffsetMs === undefined
+      ? now
+      : Math.min(now, hostStart + hostClockOffsetMs)
+  const step = { transcriptKey, key, startedAt }
+  if (tail.kind === 'quiet' && tail.afterTool && !heldUp && !tail.thoughts.length) {
+    return { ...step, toolTurnKey: turnKey, pauseStart: startedAt }
   }
-  return { transcriptKey, key, startedAt: Math.min(now, hostStart + hostClockOffsetMs) }
+  if (tail.kind === 'running') {
+    // A batch can finish one tool and start the next without ever showing a pause.
+    const delayingCommand =
+      seen?.toolTurnKey === turnKey &&
+      isShellActivityToolCall(tail.call) &&
+      now - startedAt < COMMAND_DELAY_MS
+    return {
+      ...step,
+      toolTurnKey: turnKey,
+      delayingCommand,
+      pauseStart: delayingCommand ? seen?.pauseStart : undefined
+    }
+  }
+  return step
 }
 
 /** The live step and when it began. */
@@ -219,7 +254,23 @@ export function useNativeChatLiveStep(
   const held = tail.kind === 'quiet' && source.heldUp
   useEffect(() => write(held ? undefined : step), [write, held, step])
   const call = tail.kind === 'running' ? tail.call : undefined
-  const { startedAt } = step
+  // Keep the summary and Thinking line together until a command lasts long enough to show.
+  const { startedAt, delayingCommand } = step
+  const previousPauseStart = delayingCommand ? step.pauseStart : undefined
+  useEffect(() => {
+    if (!delayingCommand) {
+      return
+    }
+    const timer = window.setTimeout(
+      () => {
+        setSeen((current) =>
+          current === step ? { ...step, delayingCommand: false, pauseStart: undefined } : current
+        )
+      },
+      startedAt + COMMAND_DELAY_MS - Date.now()
+    )
+    return () => window.clearTimeout(timer)
+  }, [delayingCommand, startedAt, step])
   // What another visit showed says nothing about this one.
   const newVisit = () => ({ key: source.transcriptKey, shownPauses: new Map() })
   const [visit, setVisit] = useState<{ key: string; shownPauses: NativeChatShownPauses }>(newVisit)
@@ -236,7 +287,7 @@ export function useNativeChatLiveStep(
   }, [heldThoughtId, shownPauses])
   const inView = source.readCurrent !== false
   return useMemo(
-    () => ({ call, startedAt, shownPauses, inView }),
-    [call, startedAt, shownPauses, inView]
+    () => ({ call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView }),
+    [call, delayingCommand, previousPauseStart, startedAt, shownPauses, inView]
   )
 }

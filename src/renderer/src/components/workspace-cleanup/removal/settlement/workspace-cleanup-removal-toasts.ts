@@ -14,7 +14,7 @@ import {
   isLockedWorktreeRemovalError
 } from '../../../../../../shared/worktree/removal/removal'
 import { isNestedWorktreeRemovalError } from '../../../../../../shared/worktree/removal/nested-removal'
-import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branch-batch-toast'
+import { showPreservedBranchBatchToast } from '../../../sidebar/workspace-actions/deletion/preserved-branches/preserved-branch-batch-toast'
 import { getWorkspaceCleanupFailureIdentity } from '../run/workspace-cleanup-run-reporter'
 import {
   WorkspaceCleanupFailureToastBody,

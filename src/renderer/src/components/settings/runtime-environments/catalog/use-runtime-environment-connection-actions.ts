@@ -119,7 +119,10 @@ export function useRuntimeEnvironmentConnectionActions({
           // Disconnected meanwhile: nothing would close the warning later.
           const { runtimeStatusByEnvironmentId } = useAppStore.getState()
           if (isRuntimeServerTooOld(runtimeStatusByEnvironmentId.get(environment.id))) {
-            showOutdatedServerNotice(environment.id, environment.name, t)
+            showOutdatedServerNotice(
+              [environment.id, environment.name, compatibility.updatableFromHere === true],
+              t
+            )
           }
         } else if (mountedRef.current) {
           toast.error(describeRuntimeCompatBlock(compatibility, t, environment.name))

@@ -137,12 +137,21 @@ async function collectEsbuildImportGraph(
   return graph
 }
 
+export function importScanKey(file, text) {
+  // A single concatenated string copies every source while the graph still holds the originals.
+  return createHash('sha256')
+    .update(`${path.extname(file)}\0`)
+    .update(text)
+    .digest('base64url')
+}
+
 /**
  * Repo-relative file -> repo-relative files it imports, for `files` and everything they reach.
  * Bun's scanner reads plain static imports without bundling. Files it cannot answer exactly, or with a specifier
  * the resolver is unsure of, go to esbuild, which also reports unresolvable imports and syntax errors.
  * `onExternalImport(file, specifier, kind)` hears each import left out of the graph: packages, builtins, addons.
- * `onSource(file, text)` sees sources read by the scanner, excluding files read only by esbuild.
+ * `sources` can supply the initial files as an ordered iterable of [file, text] pairs.
+ * `onSource(file, text, key)` sees supplied or scanned text and its optional content key.
  */
 export async function collectImportGraph(
   root,
@@ -150,6 +159,12 @@ export async function collectImportGraph(
   { sources, onExternalImport, onSource } = {}
 ) {
   if (typeof Bun === 'undefined') {
+    // esbuild reads from disk, but callers also inspect the supplied sources for createRequire.
+    if (sources && onSource) {
+      for (const [file, text] of sources) {
+        onSource(file, text)
+      }
+    }
     return collectEsbuildImportGraph(root, files, undefined, onExternalImport)
   }
   const { preload, resolve, usesRootConfig } = createRepoSourceResolver(root)
@@ -163,23 +178,37 @@ export async function collectImportGraph(
           analysisSignature(path.join(import.meta.dirname, 'source-import-scan.mjs'), []),
         maxEntries: 60_000
       })
-  const scanImports = (file) => {
-    const text = sources?.get(file) ?? readFileSync(path.join(root, file), 'utf8')
-    onSource?.(file, text)
+  const scanImports = (file, text) => {
     if (!scans) {
+      onSource?.(file, text)
       return scanStaticImports(file, text)
     }
-    // A single concatenated string copies every source while the graph still holds the originals.
-    const key = createHash('sha256')
-      .update(`${path.extname(file)}\0`)
-      .update(text)
-      .digest('base64url')
+    const key = importScanKey(file, text)
+    onSource?.(file, text, key)
     let specifiers = scans.get(key)
     if (specifiers === undefined) {
       specifiers = scanStaticImports(file, text)
       scans.set(key, specifiers)
     }
     return specifiers
+  }
+  // Read snapshot entries in order. Keep only their scan results for the graph walk.
+  const prepared = new Map()
+  for (const [file, text] of sources ?? []) {
+    if (usesRootConfig(file)) {
+      prepared.set(file, scanImports(file, text))
+    } else {
+      onSource?.(file, text)
+      prepared.set(file, null)
+    }
+  }
+  const importsFor = (file) => {
+    if (prepared.has(file)) {
+      return prepared.get(file)
+    }
+    return usesRootConfig(file)
+      ? scanImports(file, readFileSync(path.join(root, file), 'utf8'))
+      : null
   }
   const graph = new Map()
   const seen = new Set(files)
@@ -196,7 +225,7 @@ export async function collectImportGraph(
     const uncertain = []
     while (pending.length > 0) {
       const file = pending.pop()
-      const specifiers = usesRootConfig(file) ? scanImports(file) : null
+      const specifiers = importsFor(file)
       const targets = specifiers?.map((specifier) => resolve(file, specifier))
       if (!targets || targets.includes(undefined)) {
         uncertain.push(file)

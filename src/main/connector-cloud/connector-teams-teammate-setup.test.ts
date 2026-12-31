@@ -1,9 +1,10 @@
-// A teammate setting a shared bot up in Teams signs in as themselves. The owner's own route would link
+// A sign-in links the right person: a teammate setting a shared bot up in Teams signs in as themselves. The owner's own route would link
 // them to the owner's account, so no call of theirs may ever reach it.
-import { beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
+import { BOT_SLACK_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-slack'
 import { BOT_TEAMS_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-teams'
 
 const ACME = '00000001-0000-4000-8000-000000000000'
@@ -18,11 +19,14 @@ const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
 
 let features: Set<string>
 let asked: string[]
+let sent: unknown[]
 let answers: Record<string, object>
 
+afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
   features = new Set(['teams', 'teams.teammateSetup'])
   asked = []
+  sent = []
   answers = {
     [`${CONNECTOR_PATHS.github}/connect`]: { ok: true, value: PAGE },
     [`${TEAMS}/setup`]: { ok: true, value: PAGE },
@@ -32,11 +36,13 @@ beforeEach(() => {
 
 const cloud = {
   signedInAccount: () => 'ada',
+  knownAccount: () => 'ada',
   origin: () => 'https://connect.example',
   cloudFeatures: () => features,
   withConnection: (run: () => Promise<unknown>) => run(),
-  call: async (path: string) => {
+  call: async (path: string, body?: unknown) => {
     asked.push(path)
+    sent.push(body)
     return answers[path]
   }
 }
@@ -54,7 +60,7 @@ function call(name: string, params: object, callerScope: object | undefined): Pr
     records
   }
   const runtime = { parts: { bots } }
-  const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS]
+  const methods = [...BOT_TEAMS_METHODS, ...BOT_CONNECT_METHODS, ...BOT_SLACK_METHODS]
   const method = methods.find((entry) => entry.name === name)!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the method's own parse.
   const parsed = method.params?.parse(params) as never
@@ -152,4 +158,83 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
   await setUp(BO)
   await call('bots.teams.cancel', { botId: 'scout' }, BO)
   expect(await redeem(BO)).toEqual(expired)
+})
+
+it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  const path = `${CONNECTOR_PATHS.slack}/connect`
+  answers[path] = { ok: true, value: PAGE }
+  const start = (slackPerson: object, more: object = {}) =>
+    call(
+      'bots.connect.start',
+      { source: 'slack', switchAccount: false, returnTo: 'client', slackPerson, ...more },
+      OWNER
+    )
+  // An older cloud drops the field and would link whoever signs in.
+  const off = { ok: false, error: 'slack_sign_in_off' }
+  expect(await start({ pressed: 'sealed' })).toEqual(off)
+  expect(await call('bots.slack.ownerSignInOffered', {}, OWNER)).toEqual(off)
+  expect(sent).toEqual([])
+
+  features.add('slack.ownerSignIn')
+  expect(await start({ pressed: 'sealed' })).toMatchObject({ ok: true })
+  expect(await start({ teamId: 'T1' })).toMatchObject({ ok: true })
+  expect(sent).toEqual([
+    { v: 1, pressed: 'sealed' },
+    { v: 1, teamId: 'T1' }
+  ])
+  await call('bots.connect.cancel', { source: 'slack' }, OWNER)
+
+  // The person was shown another account than the computer has by now.
+  sent = []
+  const slackPerson = { pressed: 'sealed' }
+  expect(await start(slackPerson, { expectedAccountId: 'cy' })).toEqual({
+    ok: false,
+    error: 'account_changed'
+  })
+  expect(sent).toEqual([])
+})
+
+it('asks for the owner’s Slack sign-in only where this computer would take it', async () => {
+  const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB', needsOwner: true }
+  answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, teams: [slack] } }
+  answers[CONNECTOR_PATHS.links] = { ok: false, error: 'links_off' }
+  const read = async () => JSON.stringify(await call('bots.slack.state', { botId: 'scout' }, OWNER))
+  expect(await read()).not.toContain('needsOwner')
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  expect((await read()).match(/needsOwner/g)).toHaveLength(2)
+})
+
+// Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
+it('names as a Slack bot’s owner only the one person its account links there', async () => {
+  const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB' }
+  const ben = { installerUserId: 'U-ben', poster: { name: 'Ben Park', avatarUrl: 'https://x/ben' } }
+  answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, ...ben } }
+  const link = { source: 'slack', workspaceId: 'T1', userId: 'U-maya', name: 'Maya Lin' }
+  const owner = async (...links: object[]) => {
+    answers[CONNECTOR_PATHS.links] = { ok: true, value: { links } }
+    return call('bots.slack.state', { botId: 'scout' }, OWNER)
+  }
+  expect(await owner(link)).toMatchObject({
+    value: { owner: { userId: 'U-maya', name: 'Maya Lin', avatarUrl: undefined } }
+  })
+  // Two people can share a name: only the same Slack id makes the poster's picture the owner's.
+  const pictureWith = async (id: { userId?: string }) => {
+    const poster = { name: 'Maya Lin', avatarUrl: 'https://x/maya', ...id }
+    answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = {
+      ok: true,
+      value: { ...slack, ...ben, poster }
+    }
+    return owner(link)
+  }
+  for (const id of [{}, { userId: 'U-other' }]) {
+    expect(await pictureWith(id)).toMatchObject({ value: { owner: { avatarUrl: undefined } } })
+  }
+  expect(await pictureWith({ userId: 'U-maya' })).toMatchObject({
+    value: { owner: { avatarUrl: 'https://x/maya' } }
+  })
+  const unknown = { value: { owner: undefined } }
+  expect(await owner()).toMatchObject(unknown)
+  expect(await owner(link, { ...link, userId: 'U-ben' })).toMatchObject(unknown)
+  expect(await owner({ ...link, workspaceId: 'T2' })).toMatchObject(unknown)
 })

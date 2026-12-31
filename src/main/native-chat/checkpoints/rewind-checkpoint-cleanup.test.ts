@@ -18,7 +18,7 @@ import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-
 import { resetWslStoppedDistroHoldsForTests } from '../../wsl/filesystem/wsl-stopped-distro-hold'
 import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type * as DistroRegistryModule from '../../wsl/discovery/wsl-distro-registry-id'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 

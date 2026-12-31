@@ -8,6 +8,7 @@ import {
 import { isFocusInsideOrUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import { callOffRestartTypedIn } from '@/lib/provider-accounts/restart-typing-hold'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
+import { isCodexRestartHostAway } from './codex-restart-availability'
 import { recheckLateCodexRestart } from './codex-restart-foreground-check'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 import type { usePaneProcessRestart } from '../process-exit/use-pane-process-restart'
@@ -50,6 +51,17 @@ export function useReadyPaneAccountRestarts({
       let focusOnRestart = true
       const currentState = useAppStore.getState()
       if (currentState.pendingPaneAccountRestarts[ptyId] === 'codex') {
+        if (
+          isCodexRestartHostAway(
+            ptyId,
+            tabId,
+            worktreeId,
+            currentState.runtimeStatusByEnvironmentId
+          )
+        ) {
+          currentState.reopenCodexRestartPrompt(ptyId)
+          continue
+        }
         const verification = verifyCodexBulkRestartConsentAtClaim(currentState, {
           ptyId,
           worktreeId,

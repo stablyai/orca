@@ -21,12 +21,19 @@ import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-te
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
- *  "Moved to" lands next; hovering reads the limit and its reset. */
-export function NativeChatSwitchingAccountsLine({ agent }: { agent: string }) {
+ *  "Moved to" lands next; hovering reads the limit and its reset. `children` stand in for it while it
+ *  has nothing to say, and always where `agent` is null (a subagent's sheet). */
+export function NativeChatSwitchingAccountsLine({
+  agent,
+  children
+}: {
+  agent: string | null
+  children?: ReactNode
+}) {
   const t = useTranslate()
   const cut = useNativeChatOrcaStopView().usageLimitSwitchHold
-  if (!cut) {
-    return null
+  if (!cut || agent === null) {
+    return children
   }
   const agentName = structuredAgentLabel(agent)
   const limit = agentSessionFailureSentence(

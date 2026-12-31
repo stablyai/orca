@@ -96,7 +96,7 @@ function observationOf(
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
   const turn = judged?.turn()
-  if (verdict.kind === 'completed' || turn?.failure) {
+  if (verdict.kind === 'completed' || turn?.failure || turn?.needsSignIn) {
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
     if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)

@@ -8,9 +8,9 @@ import {
   WslDistroStoppedInSetUpError,
   WslDistroUnverifiableConnectError,
   WslOrcadLaunchDeferredError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
-import type { WslOrcadConnectIntent } from '../orcad/wsl-orcad-connection-status'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import {
   offersSetAsideLeftovers,
   WslSetAsideRefusedError
@@ -20,13 +20,14 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { failedStepOf } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { RemoteInstallOutOfSpaceError } from '../../managed-server/install/remote-install-out-of-space'
 import { RemoteNodeRuntimeSelfTestError } from '../../managed-server/install/orcad-remote-node-runtime-report'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 const NODE_DOWNLOAD_REFUSAL = {
@@ -100,6 +101,7 @@ export async function connectForWslHostAdd(
         ok: false,
         kind: 'deferred',
         message: error.launch.reason,
+        ...failedStepOf(error),
         ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
       }
     }
@@ -114,6 +116,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
         failureReason: 'node_download',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -121,6 +124,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', 'diskFull', { distro }),
         failureReason: 'disk',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -129,6 +133,7 @@ export async function connectForWslHostAdd(
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
       failureReason: wslHostFailureReason(error),
+      ...failedStepOf(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

@@ -95,8 +95,9 @@ export function useChecksListState({
     if (nextDetails !== detailsByCheckKey) {
       setDetailsByCheckKey(nextDetails)
     }
+    // An empty list may still be loading, so it does not use up the one auto-expand.
     const autoExpandKey =
-      reconciledFor?.contextKey !== checkDetailsContextKey
+      reconciledFor?.contextKey !== checkDetailsContextKey || reconciledFor.rows.length === 0
         ? rows.find((row) => isFailedCheck(row.check))?.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)

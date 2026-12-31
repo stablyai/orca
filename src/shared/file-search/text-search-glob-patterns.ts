@@ -1,3 +1,5 @@
+import { escapeGlobPath } from '../quick-open/quick-open-filter'
+
 /** Trims whitespace but keeps an escaped trailing space, since a dangling `\` makes rg reject the glob. */
 function trimSearchGlobPattern(pattern: string): string {
   let end = pattern.length
@@ -118,15 +120,38 @@ export function withUnicodeSpellings(globs: string[]): string[] {
   )
 }
 
+/** rg rejects a class whose range runs backwards, as `t-i` does in `[post-id]`. */
+function hasBackwardsRange(glob: string): boolean {
+  return [...glob.matchAll(/\\.|\[[!^]?([^\]]+)\]/gs)].some(([, members = '']) =>
+    [...members.matchAll(/(.)-(.)/gsu)].some(
+      ([, first, last]) => (first.codePointAt(0) ?? 0) > (last.codePointAt(0) ?? 0)
+    )
+  )
+}
+
+// Why: `[slug]` in a typed path is a route folder far more often than a character class, so it selects both.
+function withLiteralBrackets(globs: string[]): string[] {
+  return globs.flatMap((glob) => {
+    const literal = glob.replace(/\\.|\[[^\]]*\]?|\]/gs, (part) =>
+      part.startsWith('\\') ? part : escapeGlobPath(part)
+    )
+    return literal === glob ? [glob] : hasBackwardsRange(glob) ? [literal] : [glob, literal]
+  })
+}
+
 export function toRgExcludeGlobs(excludePattern: string, withDescendants = false): string[] {
-  const globs = splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  const globs = withLiteralBrackets(
+    splitSearchGlobPatterns(excludePattern, 'rg').map(rootDotSlashGlob)
+  )
   return withUnicodeSpellings(
     (withDescendants ? globs.flatMap(expandSearchGlob) : globs).map((glob) => `!${glob}`)
   )
 }
 
 export function toRgIncludeGlobs(includePattern: string, withDescendants = false): string[] {
-  const patterns = splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  const patterns = withLiteralBrackets(
+    splitSearchGlobPatterns(includePattern, 'rg').map(rootDotSlashGlob)
+  )
   const globs = patterns.flatMap((pat) => {
     if (!pat.startsWith('!')) {
       return expandSearchGlob(pat)

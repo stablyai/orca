@@ -309,6 +309,7 @@ export function createWslMoveDriverDeps(
             }
           : slept
       },
+      lateSleepEnds: (workspaceId) => wslMoveTerminals.lateSleepEnds(workspaceId),
       livePtyIds: (workspaceIds) =>
         wslMoveTerminals.list(workspaceIds).map((terminal) => terminal.ptyId),
       terminalName,

@@ -7,7 +7,7 @@ import type {
   RemoteBrowserOperationToken,
   RemoteBrowserStreamToken,
   RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 
 export type RemoteBrowserRuntimeTarget = Extract<RuntimeClientTarget, { kind: 'environment' }>
 

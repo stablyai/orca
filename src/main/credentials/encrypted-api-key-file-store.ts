@@ -1,5 +1,4 @@
 import type { BigIntStats } from 'node:fs'
-import { getSecretStore } from '../../shared/secure-storage/secret-store'
 import { readFile, rm, stat } from 'node:fs/promises'
 import {
   credentialFileExists,
@@ -7,6 +6,12 @@ import {
   inCredentialFileOrder,
   stageCredentialFile
 } from './credential-file-io'
+import {
+  isElectronSyncEncryptionAvailable,
+  sealElectronSyncSecretOrPlaintext,
+  unsealElectronSyncSecret
+} from './electron-sync-secret-sealing'
+import { isSecretUnavailableError } from './protected-secret-async-cache'
 import { join } from 'node:path'
 import { isUnreadableError } from '../../shared/secure-storage/secure-file'
 import type { SecretAtRestProtection } from '../../shared/secure-storage/secret-at-rest-protection'
@@ -105,14 +110,14 @@ export function createEncryptedApiKeyFileStore({
     }
   }
 
-  function readEnvelope(envelope: ApiKeyEnvelope): string {
+  async function readEnvelope(envelope: ApiKeyEnvelope): Promise<string> {
     if (envelope.kind === 'plaintext') {
       return envelope.payload.toString('utf8')
     }
-    if (!getSecretStore().isEncryptionAvailable()) {
+    if (!isElectronSyncEncryptionAvailable()) {
       throw new Error(`${providerLabel} API key could not be decrypted`)
     }
-    return getSecretStore().decryptString(envelope.payload)
+    return unsealElectronSyncSecret(envelope.payload)
   }
 
   async function has(): Promise<boolean> {
@@ -156,20 +161,15 @@ export function createEncryptedApiKeyFileStore({
     }
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
-    if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
-        { durable: true, createDirectory: true }
+    const prepared = await sealElectronSyncSecretOrPlaintext(trimmed)
+    if (prepared.kind === 'plaintext') {
+      console.warn(
+        `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
       )
-      return
     }
-    console.warn(
-      `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
-    )
     await stageCredentialFile(
       getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
+      encodeApiKeyEnvelope(prepared.kind, prepared.payload),
       { durable: true, createDirectory: true }
     )
   }
@@ -211,7 +211,7 @@ export function createEncryptedApiKeyFileStore({
       try {
         raw = await readFile(keyPath)
         const envelope = decodeApiKeyEnvelope(raw)
-        value = readEnvelope(envelope)
+        value = await readEnvelope(envelope)
       } catch (error) {
         const code = (error as NodeJS.ErrnoException).code
         if (raw === null && (code === 'ENOENT' || code === 'ENOTDIR')) {
@@ -220,6 +220,9 @@ export function createEncryptedApiKeyFileStore({
         if (raw === null && isUnreadableError(error)) {
           console.warn(`[${logScope}] failed to read API key file`, error)
           throw new ApiKeyFileUnreadableError(`${providerLabel} API key file could not be read`)
+        }
+        if (isSecretUnavailableError(error)) {
+          throw error
         }
         if (attempt === 0 && before.signature !== null) {
           const after = await statKeyFile(keyPath)

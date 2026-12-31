@@ -288,7 +288,7 @@ export class ExternalConversationSeam {
   linkChat(key: ConversationKey, chat: LinkableChat, text?: string, asker?: ConnectorAsker): void {
     const fresh = findLink(this.deps.store, key) === null
     const dropped = unlinkedByRelink(this.deps.store, key, chat)
-    const written = writeChatLink(this.deps.store, key, chat, text)
+    const written = writeChatLink(this.deps.store, key, chat, text, asker?.appName)
     dropped.forEach((d) => this.deps.onUnlinked(d))
     const linked = (asker && this.deps.slackMirror()?.opened(written, asker, fresh)) || written
     const kept = !linked ? findLink(this.deps.store, key) : null

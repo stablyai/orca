@@ -1,3 +1,4 @@
+import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
@@ -337,15 +338,21 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   const pair = createMockPortPair()
   const received: string[] = []
   const retired: [string, string][] = []
-  const peers = new BackendDocumentPeers('one', async (_binding, method) => method, undefined, {
-    invoke: async (_binding, method) => method,
-    onRetire: (binding, reason) => retired.push([binding.id, reason]),
-    onStream: (_binding, frame) => received.push(frame.c)
-  })
+  const peers = new BackendDocumentPeers(
+    'one',
+    async (_binding, method, params) => (method === 'runtime-ipc.invoke' ? params : method),
+    undefined,
+    {
+      invoke: async (_binding, method) => method,
+      onRetire: (binding, reason) => retired.push([binding.id, reason]),
+      onStream: (_binding, frame) => received.push(frame.c)
+    }
+  )
   const document = {
     id: crypto.randomUUID(),
     webContentsId: 1,
     windowKey: 'key',
+    documentId: 'page',
     role,
     kind: role === 'main' ? 'main' : role === 'space' ? 'space' : 'dashboard',
     windowId: 10,
@@ -365,8 +372,44 @@ function openDocument(role: 'main' | 'popout' | 'space', runtime = true) {
   return { port, rpc, received, peers, retired, document }
 }
 
+it('admits only window Git calls and binds them to the page main admitted', async () => {
+  const { rpc } = openDocument('main')
+  const invoke = (channel: string) =>
+    rpc.call('runtime-ipc.invoke', {
+      channel,
+      args: [],
+      senderId: 0,
+      senderWindow: { windowKey: 'other' },
+      documentId: 'other'
+    })
+  for (const channel of ['desktop:core', 'windowHost:core', 'app:stageBeforeUnloadCheckpoint']) {
+    await expect(invoke(channel)).rejects.toThrow('not available')
+  }
+  await expect(invoke('git:status')).resolves.toEqual({
+    channel: 'git:status',
+    args: [],
+    senderId: 1,
+    documentId: 'page',
+    senderWindow: { windowKey: 'key', kind: 'main', windowId: 10 }
+  })
+  rpc.close()
+})
+
+it('keeps unlisted runtime writes off the disposable document port', async () => {
+  const { rpc } = openDocument('main')
+  const request = { method: 'future.save', subscriptionId: 'desktop-1' }
+  for (const method of ['runtime-call.dispatch', 'runtime-subscribe.start']) {
+    expect(isDocumentRuntimeMethod(method, request.method)).toBe(false)
+    await expect(rpc.call(method, request)).rejects.toThrow('not available')
+  }
+  rpc.close()
+})
+
 it.each(['popout', 'space'] as const)('restricts %s documents on both paths', async (role) => {
   const { port, rpc, received, peers } = openDocument(role)
+  await expect(rpc.call('runtime-ipc.invoke', { channel: 'git:status', args: [] })).rejects.toThrow(
+    'not available'
+  )
   await expect(rpc.call('pty:writeAccepted')).rejects.toThrow('not available')
   const preview = rpc.call('terminalPreview:connect')
   await (role === 'space'
@@ -402,10 +445,12 @@ it('refuses disconnected input and old delivery reports and probes only outstand
   const pair = createMockPortPair()
   const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
-  vi.doMock('#shared/backend/desktop-core-owner-switch', () => ({
+  vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
+    ...(await importOriginal()),
     ORCA_DESKTOP_CORE_OWNER_IS_BACKEND: true
   }))
-  vi.doMock('../../preload/backend/acquire-backend-port', () => ({
+  vi.doMock(import('../../preload/backend/acquire-backend-port'), async (importOriginal) => ({
+    ...(await importOriginal()),
     acquireBackendPort: async () => ({ port: pair.rendererSide, incarnation: 'one' })
   }))
   try {

@@ -94,7 +94,9 @@ export function MobileBotHomeRow({
   const lineText =
     limitText ??
     askText ??
-    (line ? mobileBotRowLineText(line, now, t) : (bot.searchPurpose?.text ?? bot.statusLine))
+    (line
+      ? mobileBotRowLineText(line, now, t, intlLocale)
+      : (bot.searchPurpose?.text ?? bot.statusLine))
   // The line names who waits on an access answer, since nothing else on the row says it.
   const preview = down
     ? ''

@@ -23,6 +23,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
 import { useNotesPlacement } from './notes-placement-workspace'
+import { resolveMovedAgentPath } from './notes-agent-checkout'
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('./ReviewNotesSendMenuContent').then((module) => ({
@@ -57,8 +59,14 @@ export type NotesSendMenuScope<TNote> = {
 type SendableNotesScope<TNote> = NotesSendMenuScope<TNote>
 
 // Formatting is deferred to the open menu: closed menus re-render on every note change.
-function scopePrompt<TNote>(scope: SendableNotesScope<TNote>): string {
-  return scope.notes.length > 0 ? scope.formatPrompt(scope.notes) : ''
+function scopePrompt<TNote extends DiffCommentDeliverySnapshot>(
+  scope: SendableNotesScope<TNote>,
+  toAgentPath?: (filePath: string) => string
+): string {
+  const notes = toAgentPath
+    ? scope.notes.map((note) => ({ ...note, filePath: toAgentPath(note.filePath) }))
+    : scope.notes
+  return notes.length > 0 ? scope.formatPrompt(notes) : ''
 }
 
 export type NotesSendMenuProps<TNote> = {
@@ -198,6 +206,15 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
     [owner]
   )
 
+  const promptForMovedAgent = useCallback(
+    (scope: SendableNotesScope<TNote> | null): PromptForAgent =>
+      (agent) => {
+        const toAgentPath = resolveMovedAgentPath(useAppStore.getState(), worktreeId, agent)
+        return scope && toAgentPath && scopePrompt(scope, toAgentPath)
+      },
+    [worktreeId]
+  )
+
   const openTargetMode = useCallback(
     (scope: SendableNotesScope<TNote>) => {
       if (scope.notes.length === 0) {
@@ -208,6 +225,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         worktreeId,
         source,
         prompt: scopePrompt(scope),
+        promptForAgent: promptForMovedAgent(scope),
         label: targetModeLabel ?? scope.label,
         launchSource: 'notes_send',
         canSendPrompt: canSendNotes(scope.notes),
@@ -215,7 +233,16 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         onPromptHandedOff: holdInFlight(scope.notes)
       })
     },
-    [canSendNotes, holdInFlight, markDelivered, source, targetModeId, targetModeLabel, worktreeId]
+    [
+      canSendNotes,
+      holdInFlight,
+      markDelivered,
+      promptForMovedAgent,
+      source,
+      targetModeId,
+      targetModeLabel,
+      worktreeId
+    ]
   )
 
   const handleOpenChange = useCallback(
@@ -244,16 +271,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   const placementFor = (scope: SendableNotesScope<TNote> | null) =>
     placement && {
       workspaceId: placement.workspaceId,
-      prompt:
-        effectiveSendMenuOpen && scope
-          ? scopePrompt({
-              ...scope,
-              notes: scope.notes.map((note) => ({
-                ...note,
-                filePath: placement.toAgentPath(note.filePath)
-              }))
-            })
-          : ''
+      prompt: effectiveSendMenuOpen && scope ? scopePrompt(scope, placement.toAgentPath) : ''
     }
   if (sendMenuOpen && !ownsTargetMode) {
     // Clear stale local open state before painting another target’s menu.
@@ -379,6 +397,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
                         diffContext={extractDiffNotesContext(scope.notes)}
+                        promptForAgent={promptForMovedAgent(scope)}
                         placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
@@ -399,6 +418,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
                 diffContext={defaultScope ? extractDiffNotesContext(defaultScope.notes) : null}
+                promptForAgent={promptForMovedAgent(defaultScope)}
                 placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"

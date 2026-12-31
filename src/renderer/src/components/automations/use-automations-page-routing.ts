@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import type { AutomationRunNotFound, AutomationsPageLocation } from './automation-page-state'
 import { automationRowHostId } from './automations-page-navigation'
 import { automationRunFocusKey } from './runs/automations-reveal-run'
+import { isAutomationRunHiddenByFilter } from './runs/automation-runs-dashboard-model'
 import {
   isAutomationRunNowListed,
   automationRunNowPendingDeadline,
@@ -52,24 +53,129 @@ export function automationsPageNotFoundLocation(
     : { page: 'detail', automationId: notFound.automationId, hostId: notFound.hostId }
 }
 
+/** The page to record in history, or null while it is loading or its item can't be found. */
+function currentAutomationsPageLocation({
+  store,
+  local,
+  list,
+  setup
+}: AutomationsPageController): AutomationsPageLocation | null {
+  if (
+    store.pendingAutomationRunNavigation ||
+    local.isLoading ||
+    (local.selectedExternalKey !== null && list.scopedExternal.loading)
+  ) {
+    return null
+  }
+  if (local.runNotFound) {
+    return automationsPageNotFoundLocation(local.runNotFound)
+  }
+  if (local.pageView === 'runs') {
+    return { page: 'runs' }
+  }
+  const { selected, selectedExternal } = list
+  const hostId = automationRowHostId(list.selectedRow)
+  if (local.pageView === 'run') {
+    const run = setup.selectedAutomationRunPage
+    return selected && run
+      ? {
+          page: 'run',
+          automationId: selected.id,
+          runId: run.id,
+          hostId,
+          origin: local.runPageOrigin
+        }
+      : null
+  }
+  if (!local.isDetailOpen) {
+    return { page: 'list' }
+  }
+  if (selectedExternal) {
+    return { page: 'external', externalKey: selectedExternal.key }
+  }
+  return selected
+    ? {
+        page: local.activePaneTab === 'runs' ? 'automationRuns' : 'detail',
+        automationId: selected.id,
+        hostId
+      }
+    : null
+}
+
+/** The page's identity for focus, and the row or link that regains focus on the way back. */
+function automationsPageFocusTarget(
+  { local, list, runsDashboard }: AutomationsPageController,
+  location: AutomationsPageLocation | null
+): AutomationsPageFocusTarget | null {
+  if (local.runNotFound) {
+    return { key: 'not-found', page: 'not-found', parents: [], returnSelector: null }
+  }
+  if (!location) {
+    return null
+  }
+  const { page } = location
+  const rowKey = list.selectedRow?.key
+  switch (page) {
+    case 'list':
+      return {
+        key: page,
+        page,
+        parents: [],
+        returnSelector: null,
+        searchActive: list.searchCounts.searchActive
+      }
+    case 'runs':
+      return {
+        key: page,
+        page,
+        parents: [],
+        returnSelector: null,
+        isReturnRunHidden: runsDashboard.loading
+          ? undefined
+          : (runId, runKey) =>
+              isAutomationRunHiddenByFilter(runsDashboard.entries, local.runsFilter, runId, runKey)
+      }
+    case 'detail':
+      return {
+        key: `detail:${rowKey ?? location.automationId}`,
+        page,
+        parents: ['list'],
+        returnSelector: rowKey ? attributeSelector('data-automation-row-id', rowKey) : null
+      }
+    case 'automationRuns':
+      return {
+        key: `automationRuns:${rowKey ?? location.automationId}`,
+        page,
+        parents: ['detail', 'list'],
+        returnSelector: '[data-automation-all-runs]'
+      }
+    case 'run':
+      return {
+        key: automationsRunPageFocusKey(location.runId, rowKey),
+        page,
+        parents: ['detail', 'automationRuns', 'runs'],
+        returnSelector: automationsRunReturnSelector(location.runId, rowKey),
+        returnRunId: location.runId,
+        returnRunKey: rowKey ? automationRunFocusKey(rowKey, location.runId) : undefined
+      }
+    case 'external':
+      return {
+        key: `external:${location.externalKey}`,
+        page,
+        parents: ['list'],
+        returnSelector: attributeSelector('data-automation-external-id', location.externalKey)
+      }
+  }
+}
+
 /** Page identity for back/forward history and focus, plus the Run now busy state. */
 export function useAutomationsPageRouting(
   controller: AutomationsPageController,
   mainRef: React.RefObject<HTMLElement | null>
 ): { isRunNowPending: boolean } {
-  const { store, local, list, setup, navigation } = controller
-  const {
-    isLoading,
-    pageView,
-    runPageOrigin,
-    runNotFound,
-    runNowPending,
-    setRunNowPending,
-    isDetailOpen,
-    activePaneTab
-  } = local
-  const { selected, selectedRow, selectedExternal } = list
-  const selectedAutomationRunPage = setup.selectedAutomationRunPage
+  const { setup } = controller
+  const { runNowPending, setRunNowPending } = controller.local
+  const { selectedRow } = controller.list
 
   // Run now stays busy until its run is listed; a run already in progress never blocks it.
   // Each automation keeps its own request, so starting another one never frees this one.
@@ -112,85 +218,9 @@ export function useAutomationsPageRouting(
     return () => clearTimeout(timer)
   }, [runNowPending, setRunNowPending])
 
-  const selectedHostId = automationRowHostId(selectedRow)
-  const isResolving =
-    Boolean(store.pendingAutomationRunNavigation) ||
-    isLoading ||
-    (local.selectedExternalKey !== null && list.scopedExternal.loading)
-  const location: AutomationsPageLocation | null = isResolving
-    ? null
-    : runNotFound
-      ? automationsPageNotFoundLocation(runNotFound)
-      : pageView === 'runs'
-        ? { page: 'runs' }
-        : pageView === 'run'
-          ? selected && selectedAutomationRunPage
-            ? {
-                page: 'run',
-                automationId: selected.id,
-                runId: selectedAutomationRunPage.id,
-                hostId: selectedHostId,
-                origin: runPageOrigin
-              }
-            : null
-          : isDetailOpen && selectedExternal
-            ? { page: 'external', externalKey: selectedExternal.key }
-            : isDetailOpen && selected
-              ? {
-                  page: activePaneTab === 'runs' ? 'automationRuns' : 'detail',
-                  automationId: selected.id,
-                  hostId: selectedHostId
-                }
-              : isDetailOpen
-                ? null
-                : { page: 'list' }
-  useAutomationsPageHistory({ location, navigation })
-
-  const focusTarget: AutomationsPageFocusTarget | null = runNotFound
-    ? { key: 'not-found', page: 'not-found', parents: [], returnSelector: null }
-    : !location
-      ? null
-      : location.page === 'run'
-        ? {
-            key: automationsRunPageFocusKey(location.runId, selectedRow?.key),
-            page: 'run',
-            parents: ['detail', 'automationRuns', 'runs'],
-            returnSelector: automationsRunReturnSelector(location.runId, selectedRow?.key),
-            returnRunId: location.runId,
-            returnRunKey: selectedRow
-              ? automationRunFocusKey(selectedRow.key, location.runId)
-              : undefined
-          }
-        : location.page === 'detail' || location.page === 'automationRuns'
-          ? {
-              key: `${location.page}:${selectedRow?.key ?? location.automationId}`,
-              page: location.page,
-              parents: location.page === 'automationRuns' ? ['detail', 'list'] : ['list'],
-              returnSelector:
-                location.page === 'automationRuns'
-                  ? '[data-automation-all-runs]'
-                  : selectedRow
-                    ? attributeSelector('data-automation-row-id', selectedRow.key)
-                    : null
-            }
-          : location.page === 'external'
-            ? {
-                key: `external:${location.externalKey}`,
-                page: 'external',
-                parents: ['list'],
-                returnSelector: attributeSelector(
-                  'data-automation-external-id',
-                  location.externalKey
-                )
-              }
-            : {
-                key: location.page,
-                page: location.page,
-                parents: [],
-                returnSelector: null,
-                searchActive: location.page === 'list' && list.searchCounts.searchActive
-              }
-  useAutomationsPageFocus(focusTarget, mainRef)
+  const location = currentAutomationsPageLocation(controller)
+  useAutomationsPageHistory({ location, navigation: controller.navigation })
+  useAutomationsPageFocus(automationsPageFocusTarget(controller, location), mainRef)
 
   return { isRunNowPending }
 }

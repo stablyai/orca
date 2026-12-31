@@ -31,7 +31,7 @@ export function PluginRollbackDialog({
 }: PluginRollbackDialogProps): React.JSX.Element {
   const t = useTranslate()
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const version = usePluginRollbackVersion(plugin?.pluginKey ?? null)
+  const version = usePluginRollbackVersion(plugin)
   return (
     <Dialog open={Boolean(plugin)} onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent

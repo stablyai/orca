@@ -229,10 +229,11 @@ function isPwshUnavailableError(error: unknown): boolean {
   if (!(error instanceof SystemSshCommandExitError)) {
     return false
   }
-  // A complete missing-pwsh diagnostic establishes absence; paths and mixed errors do not.
+  // 9009 (cmd.exe) and 127 (Git Bash) mean a missing command; other exits need the full diagnostic.
   const stderr = error.stderr.trim()
   return (
     error.exitCode === 9009 ||
+    error.exitCode === 127 ||
     /^'pwsh\.exe' is not recognized as an internal or external command(?:,\r?\noperable program or batch file\.)?$/i.test(
       stderr
     ) ||

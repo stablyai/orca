@@ -63,6 +63,38 @@ describe('tsconfig-paths-resolver & path security', () => {
     )
     expect(badBase.config.rules).toEqual([])
   })
+
+  it('resolves a specifier that names a folder to its index file only', () => {
+    const indexFiles = ['index.ts', 'index.tsx', 'index.js', 'index.jsx', 'index.d.ts']
+    expect(buildRelativeImportCandidates('test/a.ts', '..', 'ecmascript')).toEqual(indexFiles)
+    expect(buildRelativeImportCandidates('src/a.ts', './foo/', 'ecmascript')).toEqual(
+      indexFiles.map((name) => `src/foo/${name}`)
+    )
+    expect(buildRelativeImportCandidates('test/a.ts', '../..', 'ecmascript')).toEqual([])
+
+    const { config } = parseTsconfigPathsJson(
+      JSON.stringify({
+        compilerOptions: {
+          paths: {
+            '@root': ['./'],
+            '@pages/*': ['.\\src\\*\\'],
+            '@both': ['./src/', './src'],
+            '@via/*': ['${configDir}/src/*/']
+          }
+        }
+      })
+    )
+    expect(buildTsconfigAliasCandidates('@root', config)).toEqual(indexFiles)
+    expect(buildTsconfigAliasCandidates('@via/cart', config)[0]).toBe('src/cart.ts')
+    expect(buildTsconfigAliasCandidates('@via/cart/', config)[0]).toBe('src/cart/index.ts')
+    expect(buildTsconfigAliasCandidates('@pages/cart', config)).toEqual(
+      indexFiles.map((name) => `src/cart/${name}`)
+    )
+    expect(buildTsconfigAliasCandidates('@both', config).slice(0, 6)).toEqual([
+      ...indexFiles.map((name) => `src/${name}`),
+      'src.ts'
+    ])
+  })
 })
 
 describe('POSIX literal backslash in navigation paths', () => {

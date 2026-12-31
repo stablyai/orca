@@ -125,7 +125,7 @@ export function createAntigravityAccountUsageRecorderForService(
     recordInactiveReadings: async (target, inputs) =>
       (await service.runPromptFreeUsageOp(
         (deps) => recordInactiveAntigravityUsageReadings(deps, target, inputs),
-        'skip'
+        inputs.some((input) => input.refreshedCredentials) ? 'parallel' : 'skip'
       )) ?? null
   }
 }

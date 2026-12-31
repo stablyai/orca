@@ -90,6 +90,7 @@ export const ptyStreamAndSerializationApi = {
       hostId?: string
       ptySourceDisowned?: true
       replacedByRestart?: true
+      sleptLate?: true
       hostLost?: true
       hostStopping?: true
     }) => void

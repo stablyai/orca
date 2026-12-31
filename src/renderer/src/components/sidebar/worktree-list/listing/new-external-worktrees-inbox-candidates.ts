@@ -64,7 +64,7 @@ export function buildNewExternalWorktreesInboxCandidates(args: {
       continue
     }
     const inboxWorktrees = getNewExternalWorktreeInboxWorktrees(
-      detectedWorktreesForNotice(args.detectedWorktreesByRepo[repo.id], repo, args.allRepos),
+      detectedWorktreesForNotice(args.detectedWorktreesByRepo, repo, args.allRepos),
       repo,
       visibilityDefaults
     )

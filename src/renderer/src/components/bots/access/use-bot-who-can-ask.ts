@@ -13,14 +13,10 @@ import {
 } from '@/lib/bot-access-requests'
 import { updateBot } from '@/lib/bot-catalog'
 import { useBotHostOnOwnAccount } from '@/lib/bot-host-orca-account'
-import {
-  BOT_MAX_MEMBERS,
-  botMemberSource,
-  type Bot,
-  type BotMember
-} from '../../../../../shared/bot-types'
+import { BOT_MAX_MEMBERS, type Bot, type BotMember } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+import { botMemberKey, type BotMemberChanges } from '#shared/bots/access/bot-member-ticks'
 import { readBotMembersFull } from '../../../../../shared/bots/access/bot-member-capacity'
 import {
   accessRequestIdentity,
@@ -46,6 +42,17 @@ export const requestLine = (request: HostAccessRequest): string => {
     .filter(Boolean)
     .join(' · ')
 }
+
+/** The owner's own account there, drawn as a member's is; null when its name is unknown. */
+export const whoCanAskOwner = (service: BotWhoCanAskService): BotMember | null =>
+  service.ownerName && service.ownerName !== service.ownerId
+    ? {
+        ...service.stamp,
+        id: service.ownerId ?? service.ownerName,
+        name: service.ownerName,
+        ...(service.ownerAvatarUrl ? { avatarUrl: service.ownerAvatarUrl } : {})
+      }
+    : null
 
 /** The Request access asks waiting on this list's connector and workspace. */
 export function useWhoCanAskRequests(
@@ -120,23 +127,18 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
         )
   }
 
-  // Who Keep only me took off, so Undo can ask to give them access again.
-  const [keptOnlyMe, setKeptOnlyMe] = useState<BotMember[] | null>(null)
-
   // Only this list's change goes to the host, which applies it to the people it has now, so an edit
   // made elsewhere meanwhile is kept. A failed save offers Try again, without asking again.
   // Settles with whether the first attempt saved.
   const saveMembers = (
     updates: Pick<BotUpdateParams['updates'], 'addMembers' | 'removeMembers'>,
-    failed: string,
-    saved?: () => void
+    failed: string
   ): Promise<boolean> => {
     const attempt = (): Promise<boolean> => {
       setSave({ kind: 'saving' })
       return updateBot(bot, updates).then(
         () => {
           setSave({ kind: 'idle' })
-          saved?.()
           return true
         },
         (error: unknown) => {
@@ -153,8 +155,13 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   }
 
   // The picker closes first, so the confirmation is the only thing on screen.
-  /** Whether they were added: false when the confirmation is declined or the save fails. */
-  const add = async (picked: BotMember[], request?: HostAccessRequest): Promise<boolean> => {
+  /** Whether they were added: false when the confirmation is declined or the save fails. `gone`: taken
+   *  off in the same save. */
+  const add = async (
+    picked: BotMember[],
+    request?: HostAccessRequest,
+    gone: readonly BotMember[] = []
+  ): Promise<boolean> => {
     setPickerOpen(false)
     const confirmed = await confirmAccess(
       {
@@ -183,11 +190,13 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
       return true
     }
     return saveMembers(
-      { addMembers: newBotMembers(bot.members, picked, service) },
+      {
+        addMembers: newBotMembers(bot.members, picked, service),
+        ...(gone.length > 0 ? { removeMembers: gone.map(botMemberKey) } : {})
+      },
       t('bots.whoCanAsk.addFailed', 'Couldn’t add {{names}}.', {
         names: picked.map((member) => member.name || member.id).join(', ')
-      }),
-      () => setKeptOnlyMe(null)
+      })
     )
   }
 
@@ -234,31 +243,18 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   }, [linked, takes?.source, takes?.workspaceId])
 
   // On the host, as a phone's Remove is, so a concurrent edit is kept.
-  const remove = (gone: BotMember): void => {
-    void updateBot(bot, {
-      removeMember: {
-        id: gone.id,
-        source: botMemberSource(gone),
-        ...(gone.workspaceId ? { workspaceId: gone.workspaceId } : {})
-      }
-    }).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  const takeOff = (updates: Pick<BotUpdateParams['updates'], 'removeMember' | 'removeMembers'>) =>
+    void updateBot(bot, updates).catch((error: unknown) => toast.error(botErrorMessage(error)))
+  const remove = (gone: BotMember): void => takeOff({ removeMember: botMemberKey(gone) })
+  /** Add people's Save: takes people off as their ✕ does, and asks first when it adds any. */
+  const saveTicks = ({ added, removed }: BotMemberChanges): void => {
+    if (added.length > 0) {
+      void add(added, undefined, removed)
+      return
+    }
+    setPickerOpen(false)
+    takeOff({ removeMembers: removed.map(botMemberKey) })
   }
-  // Keep only me: everyone this list shows, and nobody another connector lets ask.
-  const keepOnlyMe = (): void => {
-    const gone = listed
-    void saveMembers(
-      {
-        removeMembers: gone.map((member) => ({
-          id: member.id,
-          source: botMemberSource(member),
-          ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
-        }))
-      },
-      t('bots.whoCanAsk.removeFailed', 'Couldn’t remove the people you added.'),
-      () => setKeptOnlyMe(gone)
-    )
-  }
-
   const liveRoleNames = listed
     .filter((member) => member.kind === 'role' && service.roleMeta?.(member.id)?.deleted !== true)
     .map((member) => member.name || member.id)
@@ -306,11 +302,10 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
     saving: save.kind === 'saving',
     cap,
     capped: canChange && listed.length >= cap,
-    keptOnlyMe,
     add,
     review,
     remove,
-    keepOnlyMe,
+    saveTicks,
     decline: (request: HostAccessRequest) => void decideAccessRequest(request, 'declined')
   }
 }

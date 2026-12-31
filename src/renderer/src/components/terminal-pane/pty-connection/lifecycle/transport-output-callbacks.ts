@@ -111,9 +111,11 @@ export function bindCaptureTransportOutputCallbacks(
             applyTerminalLaunchResult(session, result, launchContext, 'observer')
           }
         },
-        onReattachDetermined: (): void => {
-          if (isCurrent()) {
-            session.reattachDeferral.beginIfUnowned(generation)
+        onReattachDetermined: (replayEnd?: Promise<void>): void => {
+          if (isCurrent() && session.reattachDeferral.beginIfUnowned(generation)) {
+            void replayEnd?.then(() =>
+              session.reattachDeferral.finish(session.transport.getPtyId() !== null, generation)
+            )
           }
         },
         onConnect: (): void => {

@@ -31,7 +31,6 @@ function PendingRenameHover(): React.JSX.Element {
               comment={null}
               workspaceTitle={title}
               hoverControl={control}
-              openDelay={0}
               onRenameWorkspaceTitle={(nextTitle) =>
                 new Promise<void>((resolve) => {
                   completeSave.current = () => {
@@ -110,7 +109,6 @@ function OpenHover(
         comment={null}
         {...props}
         hoverControl={{ ...control, hoverOpen: true }}
-        openDelay={0}
       >
         <span style={{ display: 'inline-block', width: 1, height: 1 }} />
       </WorktreeCardDetailsHover>

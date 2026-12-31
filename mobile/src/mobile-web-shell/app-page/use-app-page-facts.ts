@@ -18,7 +18,7 @@ import {
 import { recomputeOn } from '../../hooks/recompute-on'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import {
-  MAX_SENT_CARDS,
+  MAX_SENT_ON_PAGE,
   useSentWorkspaces,
   type SentWorkspace
 } from '../../new-workspace/sent/sent-workspaces'
@@ -54,11 +54,11 @@ const canRemoveNow = (entry: HostCatalogEntry) => canRemove(entry, phoneComputer
 const clip = (text: string) => text.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
 const clipped = (text: string | undefined) => (text === undefined ? undefined : clip(text))
 
-/** A text over the page's limit would drop the whole card. */
+/** A text over the page's limit would drop the whole entry. */
 function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
-  const { state, task } = sent
+  const { state, task, news: _news, ...rest } = sent
   return {
-    ...sent,
+    ...rest,
     project: clip(sent.project),
     computer: clipped(sent.computer),
     task: clipped(task?.trim().split('\n')[0]),
@@ -145,7 +145,7 @@ export function useAppPageFacts(
         ...(launchTap === null ? {} : { launchTap }),
         returns,
         settings,
-        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace)
+        sentWorkspaces: sent.slice(-MAX_SENT_ON_PAGE).map(appSentWorkspace)
       })),
     [
       account,

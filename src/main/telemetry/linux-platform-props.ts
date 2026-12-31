@@ -8,6 +8,7 @@ import {
   readLinuxPackageType,
   type LinuxPackageType
 } from '../updater/linux-package/linux-update-package-type'
+import { isLinuxRepoConfigured } from '../updater/linux-package/linux-repo-detection'
 
 const OS_RELEASE_MAX_BYTES = 16 * 1024
 const DIRECT_IDS = new Map<string, LinuxDistroId>(LINUX_DIRECT_DISTRO_IDS.map((id) => [id, id]))
@@ -86,13 +87,13 @@ export const readLinuxAppOpenedProps = (): Promise<LinuxAppOpenedProps | undefin
   process.platform !== 'linux'
     ? Promise.resolve(undefined)
     : (memoizedRead ??= Promise.all([readLinuxPackageType(), readLinuxDistroId()]).then(
-        ([raw, linux_distro_id]) => {
+        async ([raw, linux_distro_id]) => {
           const linux_package_type = mapLinuxPackageTypeTelemetry(raw)
           return {
             linux_package_type,
             linux_distro_id,
-            ...(linux_package_type === 'deb' || linux_package_type === 'rpm'
-              ? { linux_repo_configured: false }
+            ...(raw === 'deb' || raw === 'rpm'
+              ? { linux_repo_configured: await isLinuxRepoConfigured(raw) }
               : {})
           }
         }

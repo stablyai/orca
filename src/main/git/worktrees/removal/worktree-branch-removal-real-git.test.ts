@@ -164,6 +164,15 @@ describe('worktree branch deletion merge proof against the real Git binary', () 
     expect((await git(['rev-parse', '--verify', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
   })
 
+  it('keeps a branch when Git operation reservations contain undecodable bytes', async () => {
+    const head = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
+    await git(['branch', 'candidate'], repoPath)
+    await writeFile(join(repoPath, '.git', 'BISECT_START'), Buffer.from([0xff, 0x0a]))
+
+    await expect(forceDeleteLocalBranch(repoPath, 'candidate', head)).rejects.toThrow()
+    expect((await git(['rev-parse', 'refs/heads/candidate'], repoPath)).trim()).toBe(head)
+  })
+
   it('refuses to force-delete a branch that moved past its preserved commit', async () => {
     const preservedHead = (await git(['rev-parse', 'HEAD'], repoPath)).trim()
     await git(['branch', 'moved'], repoPath)

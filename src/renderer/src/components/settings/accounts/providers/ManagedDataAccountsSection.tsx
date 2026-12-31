@@ -322,6 +322,10 @@ export function ManagedDataAccountsSection({
                             "OpenCode then saves them in this computer's own history."
                           )}
                         </>
+                      )}{' '}
+                      {t(
+                        'accounts.managedData.removeOpenCodeTerminalHistory',
+                        'Conversations from OpenCode terminals on this account are deleted.'
                       )}
                     </>
                   ) : (

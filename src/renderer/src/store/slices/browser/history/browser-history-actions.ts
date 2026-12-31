@@ -183,16 +183,17 @@ export function createBrowserHistoryActions(
 
     mergeBrowserHistoryEntries: (entries) => {
       if (entries.length === 0) {
-        return 0
+        return { count: 0, includesUpdates: false }
       }
       let imported: BrowserHistoryEntry[] = []
+      let includesUpdates = false
       const now = Date.now()
       set((s) => {
         const byKey = new Map<string, BrowserHistoryEntry>()
         for (const existing of s.browserUrlHistory) {
           byKey.set(existing.normalizedUrl, existing)
         }
-        const touchedKeys = new Set<string>()
+        const changes = new Map<string, 'added' | 'updated'>()
         for (const raw of entries) {
           const safeUrl = redactKagiSessionToken(raw.url)
           if (!safeUrl || safeUrl === ORCA_BROWSER_BLANK_URL || safeUrl === 'about:blank') {
@@ -228,7 +229,9 @@ export function createBrowserHistoryActions(
                 lastVisitedAt: nextLastVisitedAt,
                 visitCount: nextVisitCount
               })
-              touchedKeys.add(normalizedUrl)
+              if (!changes.has(normalizedUrl)) {
+                changes.set(normalizedUrl, 'updated')
+              }
             }
           } else {
             byKey.set(normalizedUrl, {
@@ -241,14 +244,15 @@ export function createBrowserHistoryActions(
               lastVisitedAt: clampedVisitedAt,
               visitCount: safeVisitCount
             })
-            touchedKeys.add(normalizedUrl)
+            changes.set(normalizedUrl, 'added')
           }
         }
-        if (touchedKeys.size === 0) {
+        if (changes.size === 0) {
           return s
         }
         const normalized = normalizeBrowserHistoryEntries([...byKey.values()])
-        imported = normalized.filter((entry) => touchedKeys.has(entry.normalizedUrl))
+        imported = normalized.filter((entry) => changes.has(entry.normalizedUrl))
+        includesUpdates = imported.some((entry) => changes.get(entry.normalizedUrl) === 'updated')
         return { browserUrlHistory: normalized }
       })
       if (imported.length) {
@@ -260,7 +264,7 @@ export function createBrowserHistoryActions(
           ])
         })
       }
-      return imported.length
+      return { count: imported.length, includesUpdates }
     },
 
     removeBrowserHistoryEntry: (normalizedUrl) => remove({ normalizedUrl }),

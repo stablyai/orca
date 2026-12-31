@@ -10,6 +10,7 @@ type AutomationProjectHostMenuProps = {
   sources: readonly Repo[]
   selectedSourceId: string
   open: boolean
+  otherMenuOpen: boolean
   onOpenChange: (open: boolean) => void
   onHoverChange: (hovered: boolean) => void
   hostLabelOf: (source: Repo) => string
@@ -21,6 +22,7 @@ export function AutomationProjectHostMenu({
   sources,
   selectedSourceId,
   open,
+  otherMenuOpen,
   onOpenChange,
   onHoverChange,
   hostLabelOf,
@@ -58,6 +60,12 @@ export function AutomationProjectHostMenu({
         className="w-[min(260px,calc(100vw-1rem))] p-1"
         onMouseEnter={() => onHoverChange(true)}
         onMouseLeave={() => onHoverChange(false)}
+        onCloseAutoFocus={(event) => {
+          // Taking focus back would close the menu that just opened.
+          if (otherMenuOpen) {
+            event.preventDefault()
+          }
+        }}
       >
         <div>
           {sources.map((source) => {

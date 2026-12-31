@@ -28,7 +28,7 @@ import {
   inheritWindowsDiscoveryPath,
   readWindowsDiscoveryPath
 } from '../../pty/environment/windows-app-path'
-import { resolvePastNamesakes } from './acp-launch-namesakes'
+import { assertNotAntigravityIde, resolvePastNamesakes } from './acp-launch-namesakes'
 import type {
   AcpHostBackendInput,
   AcpHostBackendSettings,
@@ -86,14 +86,17 @@ export async function resolveAcpLaunchCommand(
   const explicit = isTuiAgent(spec.agent) && hasExplicitTuiLaunchCommand(settings, spec.agent)
   if (!managedRuntime || explicit) {
     // A Command setting names the user's own program; only the stock name has namesakes.
-    return spec.refusedVersionIsAnotherProgram && !explicit
-      ? resolvePastNamesakes(
-          spec,
-          { env, cwd: homePath, signal: options.operation?.signal },
-          pathEnv,
-          resolve
-        )
-      : resolve(pathEnv)
+    if (spec.refusedVersionIsAnotherProgram && !explicit) {
+      return resolvePastNamesakes(
+        spec,
+        { env, cwd: homePath, signal: options.operation?.signal },
+        pathEnv,
+        resolve
+      )
+    }
+    const found = await resolve(pathEnv)
+    await assertNotAntigravityIde(found.command, pathEnv)
+    return found
   }
   const pin = managedRuntime.pin()
   const root = options.dataDirectory && managedRuntime.root(options.dataDirectory)

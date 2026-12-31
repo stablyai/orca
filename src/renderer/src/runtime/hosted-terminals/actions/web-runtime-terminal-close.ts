@@ -3,6 +3,7 @@ import type { RuntimeTerminalClose } from '../../../../../shared/terminal/runtim
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { parseRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { errorMessage } from '../../../../../shared/errors/error-message'
+import { callAcceptedServer } from '../../rpc/compatibility/too-old-servers'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { redrawServerLayoutWorkspace } from '../../workspace-layout/server/server-layout-apply-routes'
 
@@ -21,15 +22,14 @@ export function closeWebRuntimeTerminal(
   }
 
   // Close host terminal first or later authoritative snapshots resurrect the pane.
-  void window.api.runtimeEnvironments
-    .call({
-      selector: environmentId,
-      method: 'terminal.close',
-      params: {
-        terminal: remote.handle
-      },
-      timeoutMs: 15_000
-    })
+  void callAcceptedServer({
+    selector: environmentId,
+    method: 'terminal.close',
+    params: {
+      terminal: remote.handle
+    },
+    timeoutMs: 15_000
+  })
     .then((response) => {
       unwrapRuntimeRpcResult(response as RuntimeRpcResponse<{ close: RuntimeTerminalClose }>)
     })

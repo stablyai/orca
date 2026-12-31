@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AUTOMATIC_UPDATE_MODES } from '../../updater/automatic-update-mode'
 import { appStarSourceSchema } from '../../github/repositories/gh-star-source'
 import {
   FEATURE_INTERACTION_CATEGORIES,
@@ -107,6 +108,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       nth_repo_added: nthRepoAddedSchema,
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
+      automatic_update_mode: z.enum(AUTOMATIC_UPDATE_MODES).optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
       opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
@@ -119,7 +121,6 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
-      slack_question_cards_enabled: z.boolean().optional(),
       bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
@@ -150,8 +151,37 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
     .strict()
 )
 
+export const appUpdateOutcomeSchema = lazyZodSchema(() =>
+  z
+    .object({
+      stage: z.enum(['download', 'install']),
+      trigger: z.enum(['background', 'manual', 'quit', 'team', 'unknown']),
+      result: z.enum(['succeeded', 'handoff', 'failed', 'deferred']),
+      reason: z.enum([
+        'none',
+        'download_stalled',
+        'download_error',
+        'metered_network',
+        'externally_managed',
+        'signature_check_blocked',
+        'blocked_by_process',
+        'restart_required',
+        'running_instances',
+        'prepare_failed',
+        'mac_staging_slow',
+        'native_install_failed',
+        'serve_unsupervised',
+        'serve_handoff_failed'
+      ])
+    })
+    .strict()
+)
+
+export type AppUpdateOutcome = z.infer<typeof appUpdateOutcomeSchema>
+
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  app_update_outcome: appUpdateOutcomeSchema,
   opencode_account_removed_continued: lazyZodSchema(() =>
     z
       .object({

@@ -1,3 +1,4 @@
+import type { ThreadState } from '../../threads/thread-wire'
 import type { StructuredAgentSessionBotRequest } from '../../agent-session/requests/structured-agent-session-bot-request'
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
@@ -73,6 +74,8 @@ export type RuntimeWorktreeAgentRow = {
   activity?: AgentListVerdict
   /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  /** Omitted for workers and bots' chats, and by old hosts. */
+  thread?: ThreadState
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -165,6 +168,8 @@ export type RuntimeWorktreePsSummary = {
   desktopOtherClient?: true
   /** Set by a relaying desktop that created this workspace's environment from a recipe. */
   recipeEnvironment?: { name: string; destroys?: boolean }
+  /** A listed multi-repo workspace's row covers this unused checkout, so lists skip it. Old hosts omit it. */
+  idleCompanion?: true
 }
 
 export type RuntimeGitLocalBranches = {

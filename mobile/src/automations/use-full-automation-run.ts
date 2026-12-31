@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { automationRunRead } from './automation-operations'
+import { dropReadTap, readAfterTap, useReadTap } from './automation-read-tap'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
 
@@ -31,24 +32,30 @@ export function useFullAutomationRun(
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const loaded = full?.key === key
+  const tapKey = useId()
+  useReadTap(tapKey, `${run.id}\n${attempt}`)
   // A failed read keeps the preview, marked truncated; Retry, a reconnect or the next history read of the row retries.
   useEffect(() => {
+    if (client && client.getState() !== 'connected') {
+      dropReadTap(tapKey)
+    }
     if (!key || loaded || !client || !connected) {
       return
     }
     const expectedOwner = latest.current
     const generation = client.getGeneration?.()
     let current = true
-    automationRunRead
-      .request(client, {
-        automationId: run.automationId,
-        runId: run.id,
-        ...(expectedOwner ? { expectedOwner } : {}),
-        // An old host ignores `runId` and lists; one row keeps that answer small.
-        limit: 1
-      })
-      .then((reply) => {
-        const read = automationRunRead.interpret(reply).run
+    const params = {
+      automationId: run.automationId,
+      runId: run.id,
+      ...(expectedOwner ? { expectedOwner } : {}),
+      // An old host ignores `runId` and lists; one row keeps that answer small.
+      limit: 1
+    }
+    readAfterTap(client, tapKey, (options) =>
+      automationRunRead.request(client, params, options).then(automationRunRead.interpret)
+    )
+      .then(({ run: read }) => {
         if (current && generation === client.getGeneration?.() && read?.id === run.id) {
           setFull({ key, run: read })
         }
@@ -61,7 +68,7 @@ export function useFullAutomationRun(
     return () => {
       current = false
     }
-  }, [client, connected, key, loaded, run, attempt])
+  }, [client, connected, key, loaded, run, attempt, tapKey])
   return {
     run: loaded ? full.run : run,
     failed: !loaded && key !== null && failedKey === key,

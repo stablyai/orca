@@ -3,7 +3,8 @@ import type {
   AutomationArgumentEdit,
   AutomationLaunchSetup,
   AutomationLaunchPreferences,
-  AutomationLaunchSetupPatch
+  AutomationLaunchSetupPatch,
+  AutomationLaunchSourceEdits
 } from './automation-launch-types'
 import {
   automationArgumentChoices,
@@ -100,86 +101,126 @@ export function retireAutomationChoiceSources(
   return { ...retired, launchPreferences: next }
 }
 
+function choiceKeysInAgentArgs(agent: TuiAgent, setup: AutomationLaunchSetup): string[] {
+  return automationArgumentChoices(agent, setup.agentArgs ?? '').recognized.map(({ key }) =>
+    key === 'model' || key === 'permissionMode' ? key : `options.${key}`
+  )
+}
+
+function sourcesBeforeEdit(
+  previous: AutomationLaunchEdit | undefined
+): AutomationLaunchSourceEdits {
+  const sources = { ...previous?.sources }
+  if (previous?.arguments?.kind === 'legacy-extras') {
+    sources.legacyArguments = previous.arguments.value
+  } else if (previous?.arguments) {
+    sources.arguments = previous.arguments
+  }
+  return sources
+}
+
+/** Applies the edit to the setup and to `sources`. `touched` choices are recorded again even when unchanged. */
+function applySourceEdit(
+  agent: TuiAgent,
+  current: AutomationLaunchSetup,
+  sources: AutomationLaunchSourceEdits,
+  edit: AutomationSourceEdit
+): { setup: AutomationLaunchSetup; touched: string[] } {
+  switch (edit.kind) {
+    case 'arguments': {
+      sources.arguments = edit.value
+      delete sources.extraAgentArgs
+      delete sources.legacyArguments
+      const setup = patchAutomationArguments(agent, current, edit.value)
+      const touched = choiceKeysInAgentArgs(agent, setup)
+      const { launchPreferences } = retireAutomationChoiceSources(agent, setup, touched)
+      return { setup: { ...setup, launchPreferences }, touched }
+    }
+    case 'choices': {
+      const { model, permissionMode, options } = edit.value
+      return {
+        setup: patchAutomationChoices(agent, current, edit.value),
+        touched: [
+          ...(model === undefined ? [] : ['model']),
+          ...(permissionMode === undefined ? [] : ['permissionMode']),
+          ...Object.keys(options ?? {}).map((key) => `options.${key}`)
+        ]
+      }
+    }
+    case 'supplemental':
+      sources.extraAgentArgs = edit.value
+      return {
+        setup: {
+          ...current,
+          extraAgentArgs: hasExtraAgentArgs(edit.value) ? edit.value : undefined
+        },
+        touched: []
+      }
+    case 'legacy': {
+      sources.legacyArguments = edit.value
+      // Invalid intermediate text remains pending; absence of parsed spans is not a removal.
+      if (
+        hasExtraAgentArgs(edit.value) &&
+        !parseExtraAgentArgs({ agent, extraAgentArgs: edit.value }).ok
+      ) {
+        return { setup: current, touched: [] }
+      }
+      const setup = patchAutomationLegacyArguments(agent, current, edit.value)
+      sources.extraAgentArgs = setup.extraAgentArgs ?? ''
+      if (sources.arguments) {
+        delete sources.legacyArguments
+      }
+      const remaining = choiceKeysInAgentArgs(agent, setup)
+      return {
+        setup,
+        touched: choiceKeysInAgentArgs(agent, current).filter(
+          (key) => (key === 'model' || key === 'options.effort') && !remaining.includes(key)
+        )
+      }
+    }
+  }
+}
+
+function changedPreferenceKeys(
+  before: Record<string, string | null>,
+  after: Record<string, string | null>
+): string[] {
+  return Object.keys({ ...before, ...after }).filter((key) => before[key] !== after[key])
+}
+
+function staysLegacyOnly(
+  previous: AutomationLaunchEdit | undefined,
+  edit: AutomationSourceEdit
+): boolean {
+  if (edit.kind !== 'legacy') {
+    return false
+  }
+  const { legacyOnly, sources, choices, copy, arguments: prior } = previous ?? {}
+  return (
+    legacyOnly === true ||
+    (!sources && !choices && !copy && (!prior || prior.kind === 'legacy-extras'))
+  )
+}
+
 export function foldAutomationSourceEdit(
   agent: TuiAgent,
   current: AutomationLaunchSetup,
   previous: AutomationLaunchEdit | undefined,
   edit: AutomationSourceEdit
 ): { setup: AutomationLaunchSetup; patch: AutomationLaunchEdit } {
-  const sources = { ...previous?.sources }
+  const sources = sourcesBeforeEdit(previous)
+  const { setup, touched } = applySourceEdit(agent, current, sources, edit)
+
   const choices: AgentChoicePatch = {
     ...previous?.choices,
     options: { ...previous?.choices?.options }
   }
   const retired = new Set(sources.retiredChoices)
-  let setup = current
-  const touched = new Set<string>()
-  const before = preferenceEntries(current)
-  const priorArgument = previous?.arguments
-  if (priorArgument?.kind === 'legacy-extras') {
-    sources.legacyArguments = priorArgument.value
-  } else if (priorArgument) {
-    sources.arguments = priorArgument
-  }
-
-  if (edit.kind === 'arguments') {
-    setup = patchAutomationArguments(agent, current, edit.value)
-    sources.arguments = edit.value
-    delete sources.extraAgentArgs
-    delete sources.legacyArguments
-    for (const occurrence of automationArgumentChoices(agent, setup.agentArgs ?? '').recognized) {
-      touched.add(
-        ['model', 'permissionMode'].includes(occurrence.key)
-          ? occurrence.key
-          : `options.${occurrence.key}`
-      )
-    }
-    setup = {
-      ...setup,
-      launchPreferences: retireAutomationChoiceSources(agent, setup, [...touched]).launchPreferences
-    }
-  } else if (edit.kind === 'choices') {
-    setup = patchAutomationChoices(agent, current, edit.value)
-    if (edit.value.model !== undefined) {
-      touched.add('model')
-    }
-    if (edit.value.permissionMode !== undefined) {
-      touched.add('permissionMode')
-    }
-    for (const key of Object.keys(edit.value.options ?? {})) {
-      touched.add(`options.${key}`)
-    }
-  } else if (edit.kind === 'supplemental') {
-    setup = { ...current, extraAgentArgs: hasExtraAgentArgs(edit.value) ? edit.value : undefined }
-    sources.extraAgentArgs = edit.value
-  } else {
-    sources.legacyArguments = edit.value
-    // Invalid intermediate text remains pending; absence of parsed spans is not a removal.
-    if (
-      !hasExtraAgentArgs(edit.value) ||
-      parseExtraAgentArgs({ agent, extraAgentArgs: edit.value }).ok
-    ) {
-      const priorRaw = automationArgumentChoices(agent, current.agentArgs ?? '').recognized
-      setup = patchAutomationLegacyArguments(agent, current, edit.value)
-      const nextRaw = automationArgumentChoices(agent, setup.agentArgs ?? '').recognized
-      for (const { key } of priorRaw) {
-        if (['model', 'effort'].includes(key) && !nextRaw.some((entry) => entry.key === key)) {
-          touched.add(key === 'model' ? key : `options.${key}`)
-        }
-      }
-      sources.extraAgentArgs = setup.extraAgentArgs ?? ''
-      if (sources.arguments) {
-        delete sources.legacyArguments
-      }
-    }
-  }
   const after = preferenceEntries(setup)
-  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
-    if (before[key] !== after[key]) {
-      touched.add(key)
-    }
-  }
-  for (const key of touched) {
+  for (const key of new Set([
+    ...touched,
+    ...changedPreferenceKeys(preferenceEntries(current), after)
+  ])) {
     writeChoice(choices, key, after[key])
     if (after[key] === undefined) {
       retired.add(key)
@@ -191,6 +232,10 @@ export function foldAutomationSourceEdit(
   if (edit.kind === 'choices' && edit.value.permissionMode === 'default') {
     choices.permissionMode = 'default'
   }
+  if (!Object.keys(choices.options ?? {}).length) {
+    delete choices.options
+  }
+
   if (sources.arguments) {
     sources.arguments =
       setup.agentArgs === undefined
@@ -203,16 +248,7 @@ export function foldAutomationSourceEdit(
     sources.extraAgentArgs = setup.extraAgentArgs ?? ''
   }
   sources.retiredChoices = [...retired]
-  if (!Object.keys(choices.options ?? {}).length) {
-    delete choices.options
-  }
-  const legacyOnly =
-    edit.kind === 'legacy' &&
-    (previous?.legacyOnly === true ||
-      (!previous?.sources &&
-        !previous?.choices &&
-        !previous?.copy &&
-        (!priorArgument || priorArgument.kind === 'legacy-extras')))
+
   return {
     setup,
     patch: {
@@ -220,7 +256,7 @@ export function foldAutomationSourceEdit(
       ...(previous?.surface ? { surface: previous.surface } : {}),
       sources,
       ...(Object.keys(choices).length ? { choices } : {}),
-      ...(legacyOnly ? { legacyOnly: true } : {})
+      ...(staysLegacyOnly(previous, edit) ? { legacyOnly: true } : {})
     }
   }
 }

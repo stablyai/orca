@@ -79,6 +79,12 @@ export async function signInCodexAccount(
           previousActiveAccountId
         ),
         nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+        resolvePreviousAccountLabel: (launchAccountId) =>
+          resolveCodexRestartPromptAccountLabel(
+            accountState.accounts,
+            launchAccountId,
+            next.accounts
+          ),
         previousAccountId: previousActiveAccountId ?? null,
         nextAccountId: nextActiveAccountId ?? null,
         // Why: reauthenticate is local IPC, so only this computer's panes changed.

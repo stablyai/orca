@@ -19,6 +19,7 @@ import {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
@@ -134,7 +135,15 @@ function refusalOutcome(
     case 'wsl_move_pause_failed':
       return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
         ? { next: 'transient', reason: code }
-        : { next: 'transient', reason: code, undone: true }
+        : {
+            next: 'transient',
+            reason: code,
+            undone: true,
+            // Kept only where it decides the next try; other details can hold names.
+            ...(wslMoveOnlyChanged({ reason: code, ...refusalDetail(preview) })
+              ? refusalDetail(preview)
+              : {})
+          }
   }
 }
 

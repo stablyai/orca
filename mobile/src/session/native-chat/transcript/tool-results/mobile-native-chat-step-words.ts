@@ -11,12 +11,41 @@ export function mobileNativeChatLoadedSkill(name: string, input: unknown): strin
   return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
 }
 
+const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u
+// An English or Korean sentence whose first Chinese or Japanese words are a quoted label.
+const OPENS_WITH_QUOTED_LABEL = /\p{L}[^\p{L}]*(?![(（])[\p{Ps}\p{Pi}"']$/u
+const BRACKET_OR_SENTENCE_END = /[(（)）]|[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/gu
+
+/** Where the first sentence stops if it is Chinese or Japanese, which put no space after `。`; else -1. */
+function fullWidthSentenceEnd(report: string): number {
+  let depth = 0
+  let end = -1
+  for (const { 0: mark, index } of report.matchAll(BRACKET_OR_SENTENCE_END)) {
+    if (mark === '(' || mark === '（') {
+      depth += 1
+    } else if (mark === ')' || mark === '）') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      end = index
+      break
+    }
+  }
+  const sentence = report.slice(0, Math.max(end, 0))
+  if (OPENS_WITH_QUOTED_LABEL.test(sentence.slice(0, sentence.search(CHINESE_OR_JAPANESE)))) {
+    return -1
+  }
+  const letters = sentence.match(/\p{L}/gu) ?? []
+  const own = letters.filter((letter) => CHINESE_OR_JAPANESE.test(letter))
+  return own.length * 2 > letters.length ? end : -1
+}
+
 /** The first sentence of a result, on one line. */
 export function mobileNativeChatFirstSentence(text: string): string {
   const report = text.trim()
   // The period of a list number ("1. ") opening a line does not end a sentence.
-  const end = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
-  return (end > 0 ? report.slice(0, end + 1) : report).replace(/\s+/g, ' ')
+  const spaced = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
+  const ends = [spaced, fullWidthSentenceEnd(report)].filter((end) => end > 0)
+  return (ends.length > 0 ? report.slice(0, Math.min(...ends) + 1) : report).replace(/\s+/g, ' ')
 }
 
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */

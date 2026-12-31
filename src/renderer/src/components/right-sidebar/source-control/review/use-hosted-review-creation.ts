@@ -145,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {

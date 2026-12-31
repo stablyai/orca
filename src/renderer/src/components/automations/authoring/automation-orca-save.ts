@@ -119,7 +119,10 @@ export async function saveOrcaAutomation(
       )
     : projectHostSetups
   let setupDecision =
-    !currentAutomation || edited('setupDecision')
+    !currentAutomation ||
+    edited('setupDecision') ||
+    // The checkbox shows the setup default, which the unedited draft leaves undefined.
+    (edited('workspaceMode') && draft.workspaceMode === 'new_per_run')
       ? resolveAutomationSetupDecisionForSave({
           workspaceMode: draft.workspaceMode,
           repoId: draft.projectId,

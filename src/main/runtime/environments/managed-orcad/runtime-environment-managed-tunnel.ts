@@ -185,7 +185,7 @@ function loadManagedServerStack() {
     import('../../../managed-server/lifecycle/orcad-managed-serving-verify'),
     import('../../../managed-server/lifecycle/orcad-managed-crash-loop'),
     import('../../../managed-server/lifecycle/orcad-managed-serving'),
-    import('../../../managed-server/lifecycle/orcad-managed-update-on-restore'),
+    import('../../../managed-server/lifecycle/updates/orcad-managed-update-on-restore'),
     import('../../../ssh/host-server/managed-server-update-deps')
   ])
 }

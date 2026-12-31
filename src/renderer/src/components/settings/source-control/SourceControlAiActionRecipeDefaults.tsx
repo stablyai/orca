@@ -29,6 +29,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { getRepositorySourceControlAiActionRecipeSectionId } from '../repository/repository-settings-targets'
 import { matchesSettingsSearch } from '../search/settings-search'
 import { SourceControlActionRecipeRow } from './SourceControlActionRecipeRow'
+import { getSourceControlActionLabel } from './source-control-action-recipe-options'
 import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 import { SourceControlActionRepoOverrideNote } from './SourceControlActionRepoOverrideNote'
 import { retireActionLaunchPreferences } from './source-control-ai-action-recipe-draft'
@@ -93,7 +94,8 @@ const ACTION_RECIPES_SEARCH_ENTRY = {
       translate(
         'auto.components.settings.SourceControlAiActionRecipeDefaults.7ab1437a12',
         'pull request'
-      )
+      ),
+      ...SOURCE_CONTROL_ACTION_IDS.map((actionId) => getSourceControlActionLabel(actionId))
     ]
   }
 }

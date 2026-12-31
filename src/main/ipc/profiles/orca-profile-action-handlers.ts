@@ -1,4 +1,3 @@
-import { ipcMain } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type {
   CreateLocalOrcaProfileArgs,
@@ -42,11 +41,12 @@ import {
 import { cancelOrcaCloudSignIn } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { isSignInRequiredByManagedPolicy } from '../../orca-profiles/managed-policy/managed-policy-state'
 import { profileIdFromArgs } from './orca-profile-id-arg'
-import { scheduleProfileRelaunch } from './orca-profile-relaunch'
+import type { scheduleProfileRelaunch } from './orca-profile-relaunch'
 import { transferProjectArgsFromUnknown } from './orca-profile-project-transfer-args'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 export type RegisterOrcaProfileHandlersOptions = {
+  scheduleProfileRelaunch: typeof scheduleProfileRelaunch
   onBeforeRelaunch?: () => void | Promise<void>
   onRelaunchCommitted?: () => void
 }
@@ -141,9 +141,10 @@ async function runBeforeProfileRelaunch(
 export function registerOrcaProfileActionHandlers(
   store: Store,
   orcaAccount: OrcaAccountService,
-  options: RegisterOrcaProfileHandlersOptions = {},
-  ipc: IpcHandleRegistrar = ipcMain
+  options: RegisterOrcaProfileHandlersOptions,
+  ipc: IpcHandleRegistrar
 ): void {
+  const { scheduleProfileRelaunch } = options
   function initializeProfile(id: string): Promise<void> {
     const settings = store.getSettings()
     return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), {
@@ -245,12 +246,6 @@ export function registerOrcaProfileActionHandlers(
       )
   )
 
-  ipc.handle('orcaProfiles:connectCurrent', (): Promise<ConnectCurrentOrcaProfileResult> =>
-    orcaAccount.connect()
-  )
-
-  ipc.handle('orcaProfiles:cancelSignIn', (): void => cancelOrcaCloudSignIn())
-
   ipc.handle(
     'orcaProfiles:createCloudLinked',
     async (
@@ -262,6 +257,17 @@ export function registerOrcaProfileActionHandlers(
         initializeProfile
       )
   )
+}
+
+export function registerOrcaAccountActions(
+  orcaAccount: OrcaAccountService,
+  ipc: IpcHandleRegistrar
+): void {
+  ipc.handle('orcaProfiles:connectCurrent', (): Promise<ConnectCurrentOrcaProfileResult> =>
+    orcaAccount.connect()
+  )
+
+  ipc.handle('orcaProfiles:cancelSignIn', (): void => cancelOrcaCloudSignIn())
 
   ipc.handle('orcaProfiles:refreshAuth', (): Promise<RefreshCurrentOrcaProfileAuthResult> =>
     orcaAccount.refreshAuth()

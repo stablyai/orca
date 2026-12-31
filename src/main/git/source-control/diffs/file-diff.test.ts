@@ -79,6 +79,30 @@ it('keeps unchanged lines available for revert after a staged rename in Changes 
   })
 })
 
+it('keeps unchanged lines available for revert after an unstaged intent-to-add rename', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  const original = Array.from({ length: 30 }, (_, i) => `${i + 1}\n`).join('')
+  await writeFile(join(dir, 'old.txt'), original)
+  await git(['add', 'old.txt'])
+  await commitFixture(git)
+  await rename(join(dir, 'old.txt'), join(dir, 'new.txt'))
+  await git(['add', '-N', 'new.txt'])
+  const modified = original.replace('5\n', 'first 5\n').replace('23\n', 'second 23\n')
+  await writeFile(join(dir, 'new.txt'), modified)
+
+  expect(await getDiff(dir, 'new.txt', false, true)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+  expect(await getDiff(dir, 'new.txt', false, false)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+})
+
 it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
   repo = dir

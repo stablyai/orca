@@ -64,7 +64,7 @@ function stampDesktopSidebarView(
   return {
     ...row,
     ...(otherClient ? { desktopOtherClient: true } : {}),
-    ...(active ? { hasHostSidebarActivity: true } : {})
+    ...(active ? { hasHostSidebarActivity: true, idleCompanion: undefined } : {})
   }
 }
 

@@ -6,12 +6,12 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-bl
 import type { BrowserTabInfo } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { joinFrameDrawnServerTab, type FrameDrawnServerTab } from './frame-drawn-server-browser-tab'
 import { adoptHostPage } from './remote-browser-host-page-adoption'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import * as pending from '@/lib/browser/navigation/remote-browser-initial-open'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserOperationTokens
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 
 export type RemoteBrowserRpcCall = typeof callRuntimeRpc
 

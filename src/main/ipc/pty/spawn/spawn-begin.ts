@@ -18,6 +18,8 @@ import { attachOnlyViewOf } from '../pane/attach-only-view'
 import { pendingRuntimePaneCreatesByOwnerKey } from '../pane/spawn-reservation'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/wsl-hook-relay-reattach'
+import { matchTerminalPaneAccount } from '../../../runtime/terminal/identity/terminal-pane-account-match'
+import * as accounts from '../../../pty/pane/terminal-pane-account-registry'
 
 export async function beginPtySpawn(
   ctx: PtySpawnOperationState,
@@ -46,6 +48,28 @@ export async function beginPtySpawn(
         ])
       )
     : new Map()
+  if (!args.connectionId && args.resumeOrigin === 'saved' && args.launchAgent === 'codex') {
+    ctx.savedCodexAccountId = await savedAccount()
+  }
+  async function savedAccount() {
+    const session = args.resumeProviderSession
+    if (
+      !session?.transcriptPath ||
+      !paneKey ||
+      !owner?.persistedIncarnationId ||
+      ctx.preAdoptedStablePane ||
+      !(await accounts.warmTerminalPaneAccounts())
+    ) {
+      return
+    }
+    const match = matchTerminalPaneAccount(accounts.peekTerminalPaneAccount(owner.ptyId), {
+      provider: 'codex',
+      paneKey,
+      incarnationId: owner.persistedIncarnationId,
+      sessionId: session.id
+    })
+    return match.matched ? (match.accountId ?? undefined) : undefined
+  }
   // When overlapping a cold deferred daemon start, let provider-independent planning run in parallel
   // and only gate here if an in-flight runtime pane creation must be adopted.
   const startup = ctx.deferredStartupPromise

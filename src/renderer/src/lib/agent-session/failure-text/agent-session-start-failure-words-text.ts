@@ -55,6 +55,49 @@ export const START_FAILURE_PIECES = {
     translate('components.native-chat.failureWords.couldNotStart', COPY.couldNotStart, values),
   couldNotRestart: (values) =>
     translate('components.native-chat.failureWords.couldNotRestart', COPY.couldNotRestart, values),
+  startProgramMissing: () =>
+    translate('components.native-chat.failureWords.startProgramMissing', COPY.startProgramMissing),
+  startProgramMissingStep: (values) =>
+    translate(
+      'components.native-chat.failureWords.startProgramMissingStep',
+      COPY.startProgramMissingStep,
+      values
+    ),
+  startNotAllowed: () =>
+    translate('components.native-chat.failureWords.startNotAllowed', COPY.startNotAllowed),
+  startNotAllowedStep: () =>
+    translate('components.native-chat.failureWords.startNotAllowedStep', COPY.startNotAllowedStep),
+  startStorageFull: () =>
+    translate('components.native-chat.failureWords.startStorageFull', COPY.startStorageFull),
+  startStorageFullStep: () =>
+    translate(
+      'components.native-chat.failureWords.startStorageFullStep',
+      COPY.startStorageFullStep
+    ),
+  startFolderNotPrivate: (values) =>
+    translate(
+      'components.native-chat.failureWords.startFolderNotPrivate',
+      COPY.startFolderNotPrivate,
+      values
+    ),
+  startFolderNotPrivateStep: () =>
+    translate(
+      'components.native-chat.failureWords.startFolderNotPrivateStep',
+      COPY.startFolderNotPrivateStep
+    ),
+  startNoAnswer: () =>
+    translate('components.native-chat.failureWords.startNoAnswer', COPY.startNoAnswer),
+  startNoAnswerStep: () =>
+    translate('components.native-chat.failureWords.startNoAnswerStep', COPY.startNoAnswerStep),
+  startNoAnswerHint: () =>
+    translate('components.native-chat.failureWords.startNoAnswerHint', COPY.startNoAnswerHint),
+  startServiceRestarted: () =>
+    translate(
+      'components.native-chat.failureWords.startServiceRestarted',
+      COPY.startServiceRestarted
+    ),
+  startServerLog: () =>
+    translate('components.native-chat.failureWords.startServerLog', COPY.startServerLog),
   mcpServerFailed: (values) =>
     translate('components.native-chat.failureWords.mcpServerFailed', COPY.mcpServerFailed, values),
   startTimedOut: (values) =>

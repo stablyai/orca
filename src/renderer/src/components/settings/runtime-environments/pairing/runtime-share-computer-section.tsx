@@ -51,7 +51,9 @@ export function RuntimeShareComputerSection({
           ? 'removed'
           : generatedGrant.lastSeenAt === null
             ? 'unused'
-            : 'used'
+            : generatedGrant.linkUsedUp
+              ? 'used-up'
+              : 'used'
       }
       setRuntimeAccessGrants(result?.grants ?? null)
     }

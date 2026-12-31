@@ -4,6 +4,7 @@ import type { RuntimeHost } from '../../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../../events/runtime-events-contract'
 import type { AgentMail } from '../../orchestration/mailbox/agent-mail-contract'
 import type { Late } from '../../parts/late'
+import type { Threads } from '../../threads/threads-contract'
 import type { TerminalInput } from '../../terminal/input/terminal-input-contract'
 import type { PtyHost } from '../../terminal/lifecycle/pty-host-contract'
 import type { PtyRegistry } from '../../terminal/lifecycle/pty-registry-contract'
@@ -25,6 +26,7 @@ export type WorkspaceOverviewDeps = {
   agents: PaneAgents
   bots: RuntimeBots
   mail: AgentMail
+  threads: Threads
 
   registry: Late<PtyRegistry, 'refreshPtyWorktreeRecordsFromController'>
 }

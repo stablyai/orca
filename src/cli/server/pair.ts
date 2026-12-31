@@ -95,6 +95,7 @@ export const PAIR_HANDLERS: Record<string, CommandHandler> = {
         '--grant-desktop-control applies only to an access link, not --mobile'
       )
     }
+    requirePairingOwner(client)
     const params: PairingCreateOfferParams = {
       scope: mobile ? 'mobile' : 'runtime',
       address: getOptionalStringFlag(flags, 'address'),

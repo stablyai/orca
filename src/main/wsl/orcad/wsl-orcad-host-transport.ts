@@ -40,7 +40,7 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
-import { isNoBootRefusal } from './wsl-orcad-connection-errors'
+import { isNoBootRefusal } from './connection/wsl-orcad-connection-errors'
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget

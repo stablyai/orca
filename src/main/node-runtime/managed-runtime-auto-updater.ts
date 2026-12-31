@@ -34,6 +34,14 @@ export type AutomaticRunFlags = {
   /** Failed in a way that will recur, so no automatic attempt follows. */
   finalFailure?: true
   unwatch?: () => void
+  /** Why the install failed. */
+  failure?: unknown
+}
+
+export type AutomaticInstall = {
+  automatic: true
+  /** Told how the run ended once it is over; nothing waits for it. */
+  onSettled?: (run: AutomaticRunFlags & { committed: boolean; controller: AbortController }) => void
 }
 
 /** What the updater reads from, and starts installs on, in its installation. */
@@ -43,7 +51,7 @@ export type AutoUpdateHost = {
   hostHasBuild?(): boolean
   /** Fresh status; `source` says whether new chats run Orca's copy. */
   status(): Promise<ManagedRuntimeInstallState>
-  install(options?: { automatic: true }): ManagedRuntimeOperation
+  install(options?: AutomaticInstall): ManagedRuntimeOperation
   /** Told when automatic updates are turned off; returns an unsubscribe. */
   watchEnabled?: (onDisabled: () => void) => () => void
   /** Clients re-read status: what it reports has changed without an operation changing. */
@@ -72,7 +80,10 @@ export class ManagedRuntimeAutoUpdater {
 
   /** Bring Orca's own copy to the latest or pinned release; never installs one nobody asked for,
    *  touches a user's own, or updates a copy new chats don't run. */
-  async updateIfBehind(publishedRelease: () => Promise<boolean>): Promise<void> {
+  async updateIfBehind(
+    publishedRelease: () => Promise<boolean>,
+    onSettled?: AutomaticInstall['onSettled']
+  ): Promise<void> {
     const { runtime, host, pinned, reportedPending } = this
     if (this.checking) {
       return
@@ -96,7 +107,7 @@ export class ManagedRuntimeAutoUpdater {
           return
         }
       }
-      started = await this.installIfBehind()
+      started = await this.installIfBehind(onSettled)
     } finally {
       this.checking = false
       // A check that installs publishes its operation and the newly known release together.
@@ -115,7 +126,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   /** Whether it started an install. */
-  private async installIfBehind(): Promise<boolean> {
+  private async installIfBehind(onSettled: AutomaticInstall['onSettled']): Promise<boolean> {
     const { runtime, host, pinned } = this
     const state = await host.status()
     if (
@@ -134,7 +145,7 @@ export class ManagedRuntimeAutoUpdater {
       if (!pin || !(await pinned.take(pin, state)) || host.busy() || !host.enabled()) {
         return false
       }
-      host.install({ automatic: true })
+      host.install({ automatic: true, onSettled })
       return true
     }
     const last = this.lastLatest
@@ -142,7 +153,7 @@ export class ManagedRuntimeAutoUpdater {
       return false
     }
     this.lastLatest = { version: state.version, at: Date.now() }
-    host.install({ automatic: true })
+    host.install({ automatic: true, onSettled })
     return true
   }
 
@@ -211,6 +222,7 @@ export class ManagedRuntimeAutoUpdater {
   }
 
   failed(run: AutomaticRunFlags, error: unknown): void {
+    run.failure = error
     run.finalFailure = isFinalInstallFailure(error) || undefined
   }
 

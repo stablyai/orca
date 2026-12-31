@@ -1,6 +1,7 @@
 // Only words in the fade window become elements; newly mounted ones fade in by CSS.
 
 import type { Element, ElementContent, Root } from 'hast'
+import { getEmojiShortcodeReplacement } from '#shared/markdown/rehype-chat-emoji-shortcodes'
 import { SPACELESS_SCRIPT_RANGES } from '../../../../shared/native-chat/transcript/row-content/native-chat-text-reveal'
 
 /** Elements whose renderers read their text, or that are faded in as a whole. */
@@ -46,20 +47,30 @@ function splitWords(node: Root | Element, fade: WordFade, cursor: { at: number }
     const start = child.position?.start.offset
     const end = child.position?.end.offset
     if (child.type === 'text') {
+      const replacement = getEmojiShortcodeReplacement(child)
+      const rawLength = replacement?.rawLength ?? child.value.length
       const at = start ?? cursor.at
-      cursor.at = end ?? at + child.value.length
+      cursor.at = end ?? at + rawLength
       // Line breaks between items never show; as elements, removing them stalls a long list.
       if (isList && !/[^ \t\r\n]/.test(child.value)) {
         return
       }
-      const held = hold && at < hold.to && at + child.value.length > hold.from
+      const held = hold && at < hold.to && at + rawLength > hold.from
       const groupFrom = held ? Math.min(from, hold.from) : from
+      const rawFadeFrom = Math.min(rawLength, Math.max(0, groupFrom - at))
+      const mappedFadeFrom = replacement ? replacement.mapOffset(rawFadeFrom) : rawFadeFrom
       node.children[index] = {
         type: 'element',
         tagName: WORD_GROUP_TAG,
         properties: {
-          dataFadeFrom: Math.min(child.value.length, Math.max(0, groupFrom - at)),
-          dataFadeOffset: base + at
+          dataFadeFrom: mappedFadeFrom,
+          dataFadeOffset: base + at,
+          ...(replacement
+            ? {
+                dataFadeStart: base + at + rawFadeFrom,
+                dataFadeEnd: base + at + rawLength
+              }
+            : {})
         },
         children: [{ type: 'text', value: child.value }]
       }

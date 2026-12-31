@@ -14,7 +14,6 @@ import { cleanupEphemeralVmRuntime } from './runtime-service'
 
 const getRecipeContextMock = vi.hoisted(() => vi.fn())
 
-vi.mock('electron', () => ({ ipcMain: {} }))
 vi.mock('../ipc/ephemeral-vm/ephemeral-vm-recipe-context', () => ({
   getRuntimeRecipeContext: getRecipeContextMock
 }))

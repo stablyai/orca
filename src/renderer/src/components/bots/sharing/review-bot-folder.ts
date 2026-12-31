@@ -142,7 +142,8 @@ type Decision = { key: string; open: () => Promise<boolean> }
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
-  signal: AbortSignal
+  signal: AbortSignal,
+  singleBot = false
 ) {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
@@ -180,7 +181,8 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       missingPermission ||
-      (results[i] !== null && !results[i]?.length && itemCount > 0)
+      // In a folder, a bot whose items cannot load must not stop the other bots' decisions.
+      ((singleBot || results[i] !== null) && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }

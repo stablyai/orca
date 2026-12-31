@@ -28,6 +28,12 @@ export type BackendRuntimeControlClient = {
     signal?: AbortSignal,
     options?: BackendPortRpcCallOptions
   ): Promise<unknown>
+  readRuntimeControl(
+    method: string,
+    params: unknown,
+    signal: AbortSignal,
+    options?: BackendPortRpcCallOptions
+  ): Promise<unknown>
   readonly rendererSenders?: DesktopRuntimeSenderLifecycle
 }
 
@@ -51,7 +57,7 @@ type ActiveStream = {
 
 /**
  * Forwards renderer `runtime:call`, `runtime:subscribe`, and `runtime:unsubscribe` IPC channels
- * to the backend utility process with zero replay and a single `backend_unavailable` error contract.
+ * to the backend utility process with a single `backend_unavailable` error contract.
  */
 export function createBackendRuntimeForwarder(
   backend: BackendRuntimeControlClient,
@@ -121,20 +127,22 @@ export function createBackendRuntimeForwarder(
           }
           const lifetime = abortWhenRendererGone(event.sender)
           try {
+            const params = {
+              method: args.method,
+              params: args.params,
+              senderId: event.sender.id,
+              connectionId: senders.connectionIdFor(event.sender),
+              windowKey: windowOfSender(event.sender)?.windowKey,
+              ...(args.orchestration ? { orchestration: args.orchestration } : {})
+            }
+            const response =
+              args.method === 'session.tabs.listAll' && !args.orchestration
+                ? backend.readRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, lifetime.signal)
+                : backend.callRuntimeControl(BACKEND_RUNTIME_CALL_METHOD, params, undefined, {
+                    waitSignal: lifetime.signal
+                  })
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The private backend control peer returns the RpcDispatcher's RuntimeRpcResponse directly.
-            return (await backend.callRuntimeControl(
-              BACKEND_RUNTIME_CALL_METHOD,
-              {
-                method: args.method,
-                params: args.params,
-                senderId: event.sender.id,
-                connectionId: senders.connectionIdFor(event.sender),
-                windowKey: windowOfSender(event.sender)?.windowKey,
-                ...(args.orchestration ? { orchestration: args.orchestration } : {})
-              },
-              undefined,
-              { waitSignal: lifetime.signal }
-            )) as RuntimeRpcResponse<unknown>
+            return (await response) as RuntimeRpcResponse<unknown>
           } catch {
             return backendRuntimeUnavailableResponse('desktop-ipc', disconnectedMessage)
           } finally {

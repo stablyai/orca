@@ -246,6 +246,7 @@ export async function commitAntigravityAccountSelection(
     if (!commit || !deps.accountSwitchingEnabled()) {
       throw new AntigravitySelectionSuperseded()
     }
+    delete vault.pendingManualSelection
     await deps.withVaultWrite(() => deps.store.write({ ...vault, pendingAutomaticSelection: id }))
     beforeWrite = () => {
       if (!deps.accountSwitchingEnabled() || !deps.stillIdle()) {
@@ -254,6 +255,13 @@ export async function commitAntigravityAccountSelection(
       commit()
       publishing = true
     }
+  } else if (previousNative !== id && previousSelected !== id) {
+    await deps.withVaultWrite(async () => {
+      const latest = await deps.store.read()
+      delete latest.verifiedLogin
+      delete latest.pendingAutomaticSelection
+      await deps.store.write({ ...latest, pendingManualSelection: id })
+    })
   }
   const sw = openSwitchTracker(deps.launchRestore, id)
   const rollback = async (error: unknown): Promise<never> => {
@@ -279,6 +287,7 @@ export async function commitAntigravityAccountSelection(
       latestPrevious = next.selectedAccountId ?? null
       next.selectedAccountId = id
       delete next.pendingAutomaticSelection
+      delete next.pendingManualSelection
       deps.updateSnapshot(next, readback)
       const applied = deps.logins.applyVerified(next, readback)
       if (!applied.matched) {

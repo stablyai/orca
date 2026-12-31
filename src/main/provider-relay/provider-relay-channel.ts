@@ -278,7 +278,9 @@ export class ProviderRelayChannel {
       settle(new Set(reply.relays.map(({ relayId }) => relayId)))
     }
     if (loginSaves.track && Array.isArray(reply.loginSaves)) {
-      reply.loginSaves.forEach(loginSaves.track)
+      for (const result of reply.loginSaves) {
+        loginSaves.track({ ...result, placement: 'relayed' })
+      }
     }
     return reply
   }

@@ -131,15 +131,15 @@ export class RuntimePreservedBranchCleanup {
       throw new Error('runtime_unavailable')
     }
     const { forceDeletePreservedBranch } = await import('./runtime-preserved-branch-force-delete')
-    return forceDeletePreservedBranch(
-      this.targets,
+    return forceDeletePreservedBranch({
+      targets: this.targets,
       store,
       worktreeSelector,
       branchName,
       expectedHead,
       hostId,
-      (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
+      deleteTarget: (worktreeId, targetHostId) => this.delete(worktreeId, targetHostId),
       cleanupId
-    )
+    })
   }
 }

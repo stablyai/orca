@@ -15,7 +15,7 @@ import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../../editor/types/open-file'
 import { movedDraft } from '../../editor/hydration/moved-project-edits'
-import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
+import { collectHostTwinPurgeScopes } from './purge/host-twin-purge-scopes'
 import { noteTextTooLargeToKeep } from './removed-workspace-unsaved-files'
 
 /** Characters of missing workspaces' texts a window keeps in its saved session. */

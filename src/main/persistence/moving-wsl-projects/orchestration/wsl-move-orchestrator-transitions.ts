@@ -79,7 +79,8 @@ export function mayStartWslMove(
       return parkedMayStart(
         state,
         record.appVersion !== appVersion,
-        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS
+        record.attempts < WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+        record.oneMoreTryUsed !== undefined
       )
     case 'distro-gone':
     case 'distro-replaced':
@@ -185,6 +186,15 @@ function outcomeRecord(
         ? settledDone(record, now)
         : withWslMoveOrchestratorState(record, { kind: 'idle' }, now)
     case 'deferred': {
+      if (context.paused && record.attempts >= WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS) {
+        return failedAttempt(
+          record,
+          { reason: 'wsl_move_terminals_blocked' },
+          now,
+          appVersion,
+          true
+        )
+      }
       // Only timer re-checks lengthen the wait; a wake or the user starts it short again. A move
       // that paused terminals before it was refused waits longest: each try pauses them again.
       const rechecks = context.paused
@@ -230,14 +240,15 @@ function outcomeRecord(
       return withWslMoveOrchestratorState(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
-        now
+        now,
+        record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        { attempts: 0, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, appVersion }
       )
   }
 }

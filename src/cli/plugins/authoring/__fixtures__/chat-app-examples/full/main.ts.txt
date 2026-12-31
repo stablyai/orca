@@ -1,0 +1,146 @@
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { Chat, Incoming, Person, Quote, Result } from 'orca/chat'
+import { openChat, scanLogin, WrongLogin } from './chat-library'
+import type { App, Answer, Message, User } from './chat-library'
+
+const person = (u: User): Person => ({
+  id: u.id, name: u.name, handle: u.handle, picture: u.picture, bot: u.isBot || undefined
+})
+const words = (q: Message): Quote => ({ sender: person(q.user), text: q.text, files: q.files })
+
+function toMessage(app: App, m: Message): Incoming {
+  const forMe = m.mentions.includes(app.botId) || m.quoted?.user.id === app.botId
+  return {
+    id: m.id,
+    chat: { id: m.room.id, kind: m.room.type, name: m.room.name },
+    thread: m.threadId,
+    sender: person(m.user),   // in history also the bot itself, with the id of `me`
+    sentAt: m.time,
+    text: m.text.replaceAll(app.botTag, '').trim(),   // the library writes others as @Name
+    addressed: forMe ? 'me' : m.mentions.length > 0 ? 'others' : 'nobody',
+    // the id only if the quote is from this chat
+    replyTo: m.quoted && { id: m.quoted.room.id === m.room.id ? m.quoted.id : undefined, ...words(m.quoted) },
+    forwarded: m.forwarded?.map(words) ?? [],
+    files: m.files,
+    link: m.link,
+    replyNote: m.replyKey
+  }
+}
+
+/** One place that turns an answer of the app into a result. */
+function result(answer: Answer): Result {
+  switch (answer.status) {
+    case 'ok': return { kind: 'done' }
+    case 'too-fast': return { kind: 'later', afterMs: answer.waitMs }
+    case 'too-long': return { kind: 'never', why: 'too-long' }
+    case 'over': return { kind: 'never', why: 'expired' }
+    case 'forbidden': return { kind: 'never', why: 'refused', text: answer.reason }
+    default: return { kind: 'unknown' }
+  }
+}
+
+/** Confirms to the app once Orca is done. A call that an older Orca lacks is left out. */
+function confirm(event: { confirm(): Promise<void> }, passed: Promise<void> | undefined) {
+  Promise.resolve(passed).then(() => event.confirm()).catch(() => {})
+}
+
+function listen(app: App, chat: Chat) {
+  app.onLost((why) => {
+    void chat.status({ state: why === 'replaced' ? 'blocked' : 'disconnected' })
+  })
+  app.onLogin((login) => chat.saveLogin?.(login))   // the library waits before it uses the new one
+  app.onMessage((m) => {
+    if (m.user.id === app.botId || m.isNotice) return
+    const passed = m.isEdit
+      ? chat.changed?.({ edited: toMessage(app, m) })
+      : chat.received(toMessage(app, m))
+    confirm(m, passed)
+  })
+  app.onDeleted((d) => confirm(d, chat.changed?.({ deleted: d.at })))
+  app.onReaction((r) => {
+    if (r.user.id === app.botId) return
+    const { id, at, emoji } = r
+    confirm(r, chat.reacted?.({ id, at, emoji, sender: person(r.user) }))
+  })
+  app.onRoom((r) => {
+    const room = { id: r.room.id, kind: r.room.type, name: r.room.name }
+    const change = r.what === 'moved'
+      ? { what: r.what, from: r.oldId, chat: { ...room, kind: 'group' as const } }
+      : r.what === 'joined'
+        ? { what: r.what, chat: room, by: r.by && person(r.by) }
+        : { what: r.what, chat: room }
+    confirm(r, chat.chatChanged?.(change))
+  })
+  app.onPress(async (click) => {
+    const { id, at, button, answers, replyKey } = click   // answers: a form was sent
+    const press = { id, at, button, answers, replyNote: replyKey, sender: person(click.user) }
+    const answer = await chat.pressed?.(press).catch(() => null)
+    if (!answer) return click.note('That did not work. Please try again.')
+    if (answer.form) await click.showForm(answer.form, answer.note)
+    else if (answer.note) await click.note(answer.note)   // only this person sees it
+    if (answer.post) await click.change(answer.post)
+  })
+}
+
+export default function activate(orca: OrcaWorkerApi) {
+  orca.chat.register('my-app', {
+    async signIn({ fields, show, ask, signal }) {
+      const scan = await scanLogin(fields, { signal })
+      scan.onCode((code) => show({ qr: code.content, until: code.until, text: 'Scan it' }))
+      scan.onDigits(async () => {
+        const typed = await ask([{ key: 'digits', title: 'Digits shown on your phone' }])
+        return typed.digits ?? ''
+      })
+      const { login, user } = await scan.finished
+      return { login, owner: person(user) }
+    },
+
+    async connect({ login, chat, signal }) {
+      const app = await openChat(login, { signal }).catch(async (error) => {
+        if (error instanceof WrongLogin) await chat.status({ state: 'signed-out' })
+        throw error
+      })
+      listen(app, chat)
+      return {
+        me: { id: app.botId, name: app.botName },
+        server: app.address,
+        limits: {
+          text: { max: 16000, rich: ['tables', 'headings'], mentions: true },
+          files: { maxBytes: 50_000_000 },
+          buttons: { max: 5, forms: 5 },
+          writesFirst: true,
+          onlyFor: true,
+          repeatSafeMs: 600_000
+        },
+        async send(post, signal) {
+          const answer = await app.post(post, { signal })
+          if (answer.status === 'moved') return { kind: 'moved', to: answer.newId }
+          return answer.status === 'ok'
+            ? { kind: 'done', id: answer.id, thread: answer.threadId, sentAt: answer.time }
+            : result(answer)
+        },
+        edit: async (at, change, signal) => result(await app.change(at, change, { signal })),
+        remove: async (at, signal) => result(await app.remove(at, { signal })),
+        busy: async (at, on, signal) => result(await app.typing(at, on, { signal })),
+        react: async (at, emoji, on, signal) => result(await app.react(at, emoji, on, { signal })),
+        download: async (file, signal) => result(await app.save(file, { signal })),
+        async history(from, limit, signal) {
+          const read = await app.read(from, limit, { signal })
+          return { kind: 'done', messages: read.map((m) => toMessage(app, m)) }
+        },
+        async find(text, signal) {
+          const { users, rooms } = await app.search(text, { signal })
+          const chats = rooms.map((r) => ({ id: r.id, kind: r.type, name: r.name }))
+          return { kind: 'done', people: users.map(person), chats }
+        },
+        async canSee(who, where, signal) {
+          return { kind: 'done', sees: await app.isMember(who, where, { signal }) }
+        },
+        async openDirect(who, signal) {
+          return { kind: 'done', chat: await app.direct(who, { signal }) }
+        },
+        close: () => app.close()
+      }
+    }
+  })
+}

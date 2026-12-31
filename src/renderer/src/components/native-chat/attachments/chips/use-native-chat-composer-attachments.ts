@@ -212,16 +212,16 @@ export function useNativeChatComposerAttachments({
       serverOwned = false
     ) => {
       const scope = nativeChatPendingAttachmentScope(destinationScope(), references[0]?.id ?? '')
-      return placements.attach(
+      return placements.attach({
         scope,
         attachmentScopeKey,
         references,
         options,
         serverOwned,
-        mountedRef.current && !disabledRef.current,
-        () => scopeEditor(scope),
+        mounted: mountedRef.current && !disabledRef.current,
+        input: () => scopeEditor(scope),
         attachResolvedPaths
-      )
+      })
     },
     [
       attachResolvedPaths,

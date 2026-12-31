@@ -151,6 +151,9 @@ export class AgentHookServer {
   subscribeStatusRowMutations = (listener: StatusRowMutationListener) =>
     this.parts.subscribers.rowMutations.subscribe(listener)
 
+  subscribeStatusRowEnds = (listener: (row: EnrichedAgentHookEventPayload) => void) =>
+    this.parts.subscribers.rowEnds.subscribe(listener)
+
   /** Include user-dismissed rows, which bypass pane-clear events but must still retire pane-owned UI. */
   subscribeStatusDrop = (listener: StatusDropListener) =>
     this.parts.subscribers.drops.subscribe(listener)

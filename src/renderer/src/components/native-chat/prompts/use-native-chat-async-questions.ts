@@ -1,3 +1,6 @@
+import { hasAsyncQuestionDraft } from './native-chat-async-question-draft'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
+import { nativeChatAskDismissKey } from '#shared/native-chat/input/questions/native-chat-ask-dismiss-key'
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
 import {
   useCallback,
@@ -15,6 +18,8 @@ import {
 } from '../pane/ownership/native-chat-view-memory'
 import {
   aggregateAsyncQuestions,
+  asyncQuestionOccurrenceId,
+  type AsyncQuestionContributor,
   newestShownAsyncQuestionRow,
   scanPendingAsks
 } from '../../../../../shared/native-chat/input/native-chat-ask'
@@ -27,7 +32,13 @@ import { nativeChatPromptDismissals as dismissals } from '@/store/native-chat/pr
 import { shownStructuredAgentSessionAsyncQuestions } from '../../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import type { StructuredAgentSessionAsyncQuestionSkip } from './use-structured-agent-session-async-question-skip'
 import { projectionBesideStreamedText } from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { heldSteerQueuedCards } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import {
+  heldSteerQueuedCards,
+  isPendingNativeChatUserMessage,
+  quotedByQueuedAnswer
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { nativeChatAskScanOrder } from '#shared/native-chat/input/questions/native-chat-ask-order'
 
 const NO_ANNOUNCEMENT = { id: 0, text: '' }
 const NO_HELD_STEERS: ReturnType<typeof heldSteerQueuedCards> = []
@@ -57,6 +68,83 @@ export function forgetNativeChatAsyncSkipsForTabs(tabIds: Iterable<string>): voi
   }
 }
 
+// Until handover even a direct send is marked queued, but it has no queue card ID.
+function isSavedDirectSend(message: NativeChatMessage): boolean {
+  return (
+    message.deliveryState === 'pending' &&
+    message.journalRevision !== undefined &&
+    !message.queuedMessageId &&
+    isPendingNativeChatUserMessage(message)
+  )
+}
+
+export type SubmittedAsyncAnswer = {
+  clientMessageId: string
+  omitted: ReadonlySet<string>
+}
+
+/** One async question's card: `promptKey` is its identity, `memoryKey` keeps its typed answer. */
+export function asyncQuestionCardKeys({
+  ownerKey,
+  prompt
+}: {
+  ownerKey: string
+  prompt: AskPrompt
+}): { promptKey: string; memoryKey: string } {
+  const promptKey = JSON.stringify([ownerKey, nativeChatAskDismissKey(prompt)])
+  return { promptKey, memoryKey: `async-question:${promptKey}` }
+}
+
+function shownDesktopAsyncQuestions(
+  contributors: readonly AsyncQuestionContributor[],
+  messages: readonly NativeChatMessage[] | null,
+  host: StructuredAgentSessionAsyncQuestionSkip,
+  sourceScope: string,
+  submittedAnswer?: SubmittedAsyncAnswer,
+  holdsDraft?: (messageId: string, rows: readonly AsyncQuestionContributor[]) => boolean
+): readonly AsyncQuestionContributor[] {
+  let shown = shownStructuredAgentSessionAsyncQuestions(contributors, messages, host)
+  if (!shown.length || !messages?.some(isSavedDirectSend)) {
+    return shown
+  }
+  // A direct reply submits the whole card, even with questions left blank. Later asks can repeat.
+  const upcoming = new Set(contributors.map((row) => row.sourceRowId))
+  for (const message of nativeChatAskScanOrder(messages)) {
+    upcoming.delete(message.id)
+    if (!isSavedDirectSend(message)) {
+      continue
+    }
+    const omitted =
+      submittedAnswer && message.id === agentJournalSubmissionKey(submittedAnswer.clientMessageId)
+        ? submittedAnswer.omitted
+        : undefined
+    const texts = [
+      message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('')
+    ]
+    if (
+      omitted ||
+      shown.some(
+        (row) =>
+          !upcoming.has(row.sourceRowId) &&
+          row.questions.some((question) => quotedByQueuedAnswer(question, texts))
+      )
+    ) {
+      // Another device's answer can quote this card while this tab has an unfinished reply.
+      if (!omitted && holdsDraft?.(message.id, shown)) {
+        continue
+      }
+      if (upcoming.size === 0 && !omitted?.size) {
+        return []
+      }
+      shown = shown.filter(
+        (row) =>
+          upcoming.has(row.sourceRowId) || omitted?.has(asyncQuestionOccurrenceId(sourceScope, row))
+      )
+    }
+  }
+  return shown
+}
+
 export function useNativeChatAsyncQuestions({
   paneKey,
   sourceKey,
@@ -65,6 +153,7 @@ export function useNativeChatAsyncQuestions({
   messages,
   settled,
   queuedTexts,
+  submittedAnswer,
   skip
 }: {
   paneKey: string
@@ -75,6 +164,7 @@ export function useNativeChatAsyncQuestions({
   settled: boolean
   /** Texts waiting in the chat's queue; one quoting a question holds it as answered. */
   queuedTexts?: readonly string[]
+  submittedAnswer?: SubmittedAsyncAnswer
   /** The host's saved Skip, on a host that keeps one for every device. */
   skip?: StructuredAgentSessionAsyncQuestionSkip
 }) {
@@ -117,29 +207,54 @@ export function useNativeChatAsyncQuestions({
   }, [structure])
   const skippedThrough = skip?.skippedThrough
   const awaiting = skip?.awaiting
-  const contributors = useMemo(
-    () =>
-      shownStructuredAgentSessionAsyncQuestions(
-        scan?.contributors ?? [],
-        settled ? structure : null,
-        {
-          awaiting,
-          skippedThrough
-        }
-      ),
-    [scan, awaiting, settled, structure, skippedThrough]
-  )
-  const promptForQueue = useCallback(
-    (texts?: readonly string[]) =>
+  const ownerKey = JSON.stringify([scopeKey, viewKey])
+  const aggregate = useCallback(
+    (rows: readonly AsyncQuestionContributor[], texts?: readonly string[]) =>
       aggregateAsyncQuestions(
-        contributors,
+        rows,
         sourceScope,
         hidden,
         heldSteers.length ? [...(texts ?? []), ...heldSteers.map((card) => card.text)] : texts
       ),
-    [contributors, sourceScope, hidden, heldSteers]
+    [sourceScope, hidden, heldSteers]
   )
-  const prompt = useMemo(() => promptForQueue(queuedTexts), [promptForQueue, queuedTexts])
+  const contributors = useMemo(
+    () =>
+      shownDesktopAsyncQuestions(
+        scan?.contributors ?? [],
+        settled ? structure : null,
+        { awaiting, skippedThrough },
+        sourceScope,
+        submittedAnswer,
+        (messageId, rows) => {
+          if (!viewTab || scan?.pendingAnswerId !== messageId) {
+            return false
+          }
+          const prompt = aggregate(rows, queuedTexts)
+          return (
+            !!prompt &&
+            hasAsyncQuestionDraft(viewTab, asyncQuestionCardKeys({ ownerKey, prompt }).memoryKey)
+          )
+        }
+      ),
+    [
+      scan,
+      awaiting,
+      settled,
+      structure,
+      skippedThrough,
+      sourceScope,
+      submittedAnswer,
+      aggregate,
+      queuedTexts,
+      viewTab,
+      ownerKey
+    ]
+  )
+  const prompt = useMemo(
+    () => aggregate(contributors, queuedTexts),
+    [aggregate, contributors, queuedTexts]
+  )
   useEffect(() => {
     const text = scan ? takeNewAsyncQuestions(seen, sourceKey, scan.contributors, structure) : ''
     if (text || (scan && !prompt)) {
@@ -164,12 +279,19 @@ export function useNativeChatAsyncQuestions({
   )
   return {
     prompt,
-    promptForQueue,
+    // Withdrawing a queued answer gives back a question that was absent at Submit.
+    omittedOccurrences: (included: readonly string[] = []) => {
+      const ids = new Set(contributors.map((row) => asyncQuestionOccurrenceId(sourceScope, row)))
+      for (const id of included) {
+        ids.delete(id)
+      }
+      return ids
+    },
     announcement,
-    answerPending: scan?.answerPending === true,
+    answerPending: scan?.pendingAnswerId !== undefined,
     heldSteers,
     blocking: scan?.blocking ?? null,
     dismiss,
-    ownerKey: JSON.stringify([scopeKey, viewKey])
+    ownerKey
   }
 }

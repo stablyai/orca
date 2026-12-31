@@ -59,6 +59,8 @@ export type RemoveManagedWorktreeOptions = {
   verifiedMergedBranch?: VerifiedMergedBranchHead
   /** Cleanup can veto before PTY teardown, pruning a missing checkout or recording a retry. */
   beforePtyStop?: () => Promise<void>
+  /** Cleanup's last veto, once every terminal and chat here has stopped and before files go. */
+  afterPtyStop?: () => Promise<void>
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
   beforeCallerStop?: BeforeCallerStop
@@ -66,7 +68,7 @@ export type RemoveManagedWorktreeOptions = {
 
 export type RemovalPtyStopOptions = Pick<
   RemoveManagedWorktreeOptions,
-  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'beforeCallerStop'
+  'allowUnverifiedPtyStop' | 'beforePtyStop' | 'afterPtyStop' | 'beforeCallerStop'
 >
 
 export function localRemovalBranchPolicy(options: RemoveManagedWorktreeOptions) {

@@ -198,6 +198,10 @@ export class JournalSqlConversions {
     this.ready.set(sessionId, epoch)
   }
 
+  forgetReady(sessionId: string): void {
+    this.ready.delete(sessionId)
+  }
+
   async close(): Promise<void> {
     this.closed = true
     for (const { promotion } of this.pending.values()) {

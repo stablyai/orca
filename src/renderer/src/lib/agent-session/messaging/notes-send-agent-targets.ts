@@ -35,6 +35,14 @@ export type NotesSendAgentTarget = {
   disabledReason?: string
 }
 
+export type NotesAgent = Pick<NotesSendAgentTarget, 'tabId' | 'messageTarget'> & {
+  /** Named by the window that shows the agent, when that is another window. */
+  worksIn?: string | null
+}
+
+/** The prompt with paths as one agent needs them, or null when the plain prompt suits it. */
+export type PromptForAgent = (agent: NotesAgent) => string | null
+
 type AgentTitleEvidence = {
   status: NonNullable<ReturnType<typeof detectAgentSendTitleStatus>>
   title: string

@@ -398,7 +398,9 @@ const slackState = (): unknown => ({
     installerUserId: 'U-dana',
     installerName: 'Dana Lee',
     postAs: 'person',
-    poster: { name: 'Dana Lee' }
+    owner: { userId: 'U-dana', name: 'Dana Lee' },
+    poster: { name: 'Dana Lee' },
+    computerName: 'Studio Mac'
   }
 })
 

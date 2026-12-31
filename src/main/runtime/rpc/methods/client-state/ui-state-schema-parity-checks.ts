@@ -39,6 +39,8 @@ type MainOwnedUIState =
   | 'teammateActivityMarks'
   // The execution host changes these only through notifications.setThreadSnooze.
   | 'threadNotificationSnoozes'
+  // Written by the execution host itself as threads close, and through the threads methods.
+  | 'threadRecords'
 const _uiUpdateParity: AssertNoMissingKeys<
   Omit<PersistedUIState, MainOwnedUIState>,
   z.infer<UiUpdateFieldsSchema>

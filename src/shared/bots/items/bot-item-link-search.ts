@@ -1,3 +1,4 @@
+import { foldSearchText } from '../../locale-lowercase-index'
 import { botItemWorkerState, type BotItemLinkRow } from './bot-item-link-rows'
 
 /** The kinds a Links list filters by; web links and automations show only under all. */
@@ -69,7 +70,7 @@ export function botItemLinkSearchIndex(
     return {
       row,
       kind,
-      text: [...searchFields(row), words(row)].filter(Boolean).join('\n').toLowerCase()
+      text: foldSearchText([...searchFields(row), words(row)].filter(Boolean).join('\n'))
     }
   })
   return { entries, counts }
@@ -88,7 +89,7 @@ export function botItemLinkSearch(
   query: string,
   filter: BotItemLinkFilter
 ): BotItemLinkSearchResult {
-  const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const terms = foldSearchText(query).split(/\s+/).filter(Boolean)
   const counts: LinkCounts = { all: 0, workers: 0, prs: 0, files: 0 }
   const rows: BotItemLinkRow[] = []
   for (const entry of index.entries) {

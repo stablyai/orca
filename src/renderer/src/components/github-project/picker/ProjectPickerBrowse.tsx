@@ -81,6 +81,12 @@ export function ProjectPickerBrowse(props: Props): React.JSX.Element {
 function ProjectBrowseRows(props: Props): React.JSX.Element {
   const t = useTranslate()
   const { projectSettings } = props
+  const recentProjects = projectSettings.recent.filter(
+    (recent) =>
+      !projectSettings.pinned.some(
+        (pinned) => githubProjectIdentityKey(pinned) === githubProjectIdentityKey(recent)
+      )
+  )
   return (
     <div className="max-h-[340px] overflow-y-auto p-1 scrollbar-sleek">
       {projectSettings.pinned.length > 0 ? (
@@ -120,7 +126,7 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
           })}
         </ProjectPickerSection>
       ) : null}
-      {projectSettings.recent.length > 0 ? <RecentProjects {...props} /> : null}
+      {recentProjects.length > 0 ? <RecentProjects {...props} projects={recentProjects} /> : null}
       <ProjectPickerSection
         label={t(
           props.browseLoading
@@ -156,15 +162,11 @@ function ProjectBrowseRows(props: Props): React.JSX.Element {
   )
 }
 
-function RecentProjects(props: Props): React.JSX.Element {
+function RecentProjects(
+  props: Props & { projects: GitHubProjectSettings['recent'] }
+): React.JSX.Element {
   const t = useTranslate()
-  const { projectSettings } = props
-  const projects = projectSettings.recent.filter(
-    (recent) =>
-      !projectSettings.pinned.some(
-        (pinned) => githubProjectIdentityKey(pinned) === githubProjectIdentityKey(recent)
-      )
-  )
+  const { projectSettings, projects } = props
   return (
     <ProjectPickerSection
       label={t('auto.components.github.project.ProjectPicker.b3044b7a25', 'Recent')}

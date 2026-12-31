@@ -116,6 +116,9 @@ export function hasAcceptedOrdinarySubmissionAfter(
         FROM journal_submission_attempts INDEXED BY ${indexName}
         WHERE session_id=? AND epoch=? AND dispatch_state='accepted'
           AND accepted_sequence IS NOT NULL AND item_id<>?
+          AND EXISTS (SELECT 1 FROM journal_items AS item
+            WHERE item.session_id=journal_submission_attempts.session_id AND item.epoch=journal_submission_attempts.epoch
+              AND item.item_id=journal_submission_attempts.item_id AND item.hidden=0)
           AND ${SEND_EFFECTIVE_FENCE_SQL}>=? AND ${SEND_EFFECTIVE_FENCE_SQL}<?`
     )
     .iterate(target.sessionId, target.epoch, excludeItemId, minFence, beforeFence)

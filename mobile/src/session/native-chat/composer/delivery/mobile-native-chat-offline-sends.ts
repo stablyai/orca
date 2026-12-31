@@ -8,7 +8,8 @@ import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-pe
 import {
   restoredFiles,
   restoredImages,
-  savedMobileNativeChatFiles
+  savedMobileNativeChatFiles,
+  shouldRestoreMobileNativeChatSendToOfflineQueue
 } from './mobile-native-chat-in-flight-sends'
 import type {
   MobileNativeChatInFlightSend,
@@ -107,23 +108,15 @@ export function returnMobileNativeChatOfflineSend(
 export function returnMobileNativeChatInFlightToOfflineQueue(
   scope: string,
   active: boolean,
-  {
-    id,
-    text,
-    skills,
-    images,
-    files,
-    targetSelection,
-    alternate,
-    goal
-  }: MobileNativeChatInFlightSend
+  send: MobileNativeChatInFlightSend
 ): boolean {
+  const { id, text, skills, images, files, targetSelection, alternate, goal } = send
   if (active && readMobileNativeChatOfflineSends(scope).some((send) => send.id === id)) {
     // A remount can reclaim the saved send while its original queue row is still in memory.
     settleMobileNativeChatOfflineSend(scope, id, false)
     return true
   }
-  if (!targetSelection && !alternate && !goal) {
+  if (!shouldRestoreMobileNativeChatSendToOfflineQueue(send)) {
     return false
   }
   if (active) {

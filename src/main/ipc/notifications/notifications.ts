@@ -25,7 +25,6 @@ import { isMainWindowVisible } from '../../window/visibility/main-window-visibil
 import { activeNotificationsById } from './native-notification-lifecycle'
 import { removeReadMacosNotifications } from './macos-notification-center'
 import type { createNotificationDeliveryService } from '../../notifications/notification-delivery-service'
-import { isPhoneFinishSnoozed } from '../../runtime/push/notifications/thread-notification-snoozes'
 import {
   createAnnouncedNotificationRegistry,
   type AnnouncedNotification
@@ -241,7 +240,6 @@ export function registerNotificationHandlers(
           { createNotificationChatFacts }
         ]) => {
           return createService({
-            isPhoneFinishSnoozed: (paneKey, news) => isPhoneFinishSnoozed(store, paneKey, news),
             readNotificationSettings: () => store.getSettings().notifications,
             findActiveWindow: (request) =>
               findNotificationTargetWindow(request, runtime?.parts.catalog),
@@ -328,7 +326,9 @@ export function registerNotificationHandlers(
         return { delivered: false, reason: 'host-muted' }
       }
       if (pending && args.source !== 'test') {
-        return pending.dispatch(event.sender, args, getDeliveryService())
+        const request =
+          args.thread && announced.wasRead(args) ? { ...args, thread: undefined } : args
+        return pending.dispatch(event.sender, request, getDeliveryService())
       }
       const deliveryService = await getDeliveryService()
       return deliveryService.dispatch(

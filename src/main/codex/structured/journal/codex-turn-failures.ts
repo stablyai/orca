@@ -14,6 +14,7 @@ import {
 } from '../../app-server/codex-structured-thread-facts'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import { codexAuthenticationFailure } from '../session-lifecycle/codex-authentication-failure'
+import { knownModelRequirements } from '../../../agent-cli-update/agent-cli-model-requirements'
 import { CodexUsageLimits } from '../catalog/codex-usage-limits'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -77,6 +78,32 @@ function failureText(payload: unknown): string | undefined {
 const REJECTED_MODEL =
   /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
 
+/** OpenAI's answer for a model that needs a newer Codex; it names no version. Only from the start:
+ *  the same words can be quoted in another refusal. */
+const CLI_TOO_OLD =
+  /^\s*(?:The )?(['"`])(?<model>[\w.:/-]{1,128})\1 model requires a newer version of Codex\b/i
+
+function modelNeedingNewerCli(payload: unknown): string | undefined {
+  const message = readRecord(readRecord(payload).error).message
+  if (typeof message !== 'string') {
+    return undefined
+  }
+  return CLI_TOO_OLD.exec(apiErrorMessage(message) ?? message)?.groups?.model
+}
+
+/** The words inside the API's JSON error body, which Codex can pass on whole. */
+function apiErrorMessage(text: string): string | undefined {
+  if (!text.trimStart().startsWith('{')) {
+    return undefined
+  }
+  try {
+    const message = readRecord(readRecord(JSON.parse(text)).error).message
+    return typeof message === 'string' ? message : undefined
+  } catch {
+    return undefined
+  }
+}
+
 // Codex can wrap a refusal in a disconnect and send the final frame as "other".
 const WRAPPED_SAFETY_REFUSAL =
   /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: \u2014 |\))/
@@ -113,6 +140,7 @@ export class CodexTurnFailures {
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
       model?: (threadId: string) => string | undefined
+      ownCliVersion?: () => string | undefined
       compactionFailed?: (threadId: string) => boolean
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
@@ -147,10 +175,13 @@ export class CodexTurnFailures {
     if (failure.kind === 'notSignedIn') {
       this.deps.onAuthFailure?.()
     }
+    const { providerFrame, ...body } = translated.body
     const admission = this.deps.append(threadId, payload, {
       ...translated,
       body: {
-        ...translated.body,
+        ...body,
+        // Codex's own words tell people to update a copy that may be Orca's.
+        ...(providerFrame && !failure.cliTooOld ? { providerFrame } : {}),
         ...(failure.kind === 'usageLimitReached' ? { tone: 'warning' } : {}),
         ...agentSessionFailureWords(failure, {
           provider: 'codex',
@@ -304,9 +335,29 @@ export class CodexTurnFailures {
           this.deps.compactionFailed?.(threadId) ? 'contextFull' : 'providerResponseFailed',
           { detail }
         )
+      case 'badRequest':
+      case 'other':
+        return (
+          this.cliTooOld(payload) ?? agentSessionFailureFact('providerResponseFailed', { detail })
+        )
       default:
         return agentSessionFailureFact('providerResponseFailed', { detail })
     }
+  }
+
+  private cliTooOld(payload: unknown) {
+    const refused = modelNeedingNewerCli(payload)
+    if (!refused) {
+      return null
+    }
+    const listed = knownModelRequirements().models.find((model) => model.id === refused)
+    const cliVersion = this.deps.ownCliVersion?.()
+    return agentSessionFailureFact('modelUnavailable', {
+      cliTooOld: {
+        model: listed?.name ?? refused,
+        ...(cliVersion ? { agent: 'codex' as const, cliVersion } : {})
+      }
+    })
   }
 
   private receipt(): { observedAt?: number } {

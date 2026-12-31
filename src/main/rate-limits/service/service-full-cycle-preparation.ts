@@ -153,7 +153,9 @@ export class FullCyclePreparation {
       miniMaxDisabled: isBlocked('minimax'),
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
-      cursorDisabled: isBlocked('cursor'),
+      cursorDisabled:
+        isBlocked('cursor') ||
+        (!force && shouldSkipAutomatedFetch('cursor', readings.current.cursor)),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||

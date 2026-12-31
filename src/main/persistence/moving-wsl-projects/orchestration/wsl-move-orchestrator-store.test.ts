@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { fakePorts, stateOf, type Fake } from './wsl-move-orchestrator.test-support'
@@ -145,6 +146,63 @@ describe('WSL move orchestrator sidecar', () => {
       new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state }]])
     )
     expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+  })
+
+  const saveGivenUp = (): void => {
+    const state = { kind: 'parked', reason: 'attempts-exhausted' } as const
+    createWslMoveOrchestratorStore(userDataPath).save(
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state, attempts: 3 }]])
+    )
+  }
+
+  it('keeps that a distro given up had its one more try, across a restart', async () => {
+    saveGivenUp()
+    for (const starts of [1, 0]) {
+      const run = start()
+      vi.mocked(ports.start).mockResolvedValue({
+        outcome: 'refused',
+        code: 'wsl_move_pause_failed',
+        paused: true
+      })
+      await run.trigger('Ubuntu', 'connect')
+      expect(ports.start).toHaveBeenCalledTimes(starts)
+      run.dispose()
+    }
+  })
+
+  it.each<[string, WslMoveResult | null]>([
+    ['a crash', null],
+    ['a lost host', { outcome: 'waiting-for-host', migrationId: 'm1', detail: '' }]
+  ])('settles the one more try %s cut off, and starts no other', async (_, result) => {
+    saveGivenUp()
+    const crashed = start()
+    const started = new Promise<void>((resolve) => {
+      vi.mocked(ports.start).mockImplementation(() => {
+        resolve()
+        return result ? Promise.resolve(result) : new Promise(() => {})
+      })
+    })
+    void crashed.trigger('Ubuntu', 'connect')
+    await (result ? crashed.whenIdle() : started)
+    crashed.dispose()
+
+    // The host is still out of reach at the first start after it, then settles what was left.
+    for (const hostAnswers of [false, true]) {
+      const run = start()
+      vi.mocked(ports.unsettledMove).mockReturnValueOnce('in-doubt')
+      vi.mocked(ports.prepareHost).mockResolvedValue(hostAnswers ? 'ready' : 'unverifiable')
+      await run.trigger('Ubuntu', 'connect')
+      expect(ports.settleMove).toHaveBeenCalledTimes(hostAnswers ? 1 : 0)
+      expect(ports.start).not.toHaveBeenCalled()
+      run.dispose()
+    }
+    const run = start()
+    await run.trigger('Ubuntu', 'connect')
+    expect(ports.start).not.toHaveBeenCalled()
+    expect(run.list()[0]).toMatchObject({
+      state: { kind: 'parked', reason: 'attempts-exhausted' },
+      notice: { kind: 'needs-attention', reason: 'attempts-exhausted' }
+    })
   })
 
   it('keeps what the user has to save before a refused move can go, across a restart', async () => {

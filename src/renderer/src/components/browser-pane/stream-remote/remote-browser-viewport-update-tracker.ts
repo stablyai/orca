@@ -8,7 +8,7 @@ import {
   type RemoteBrowserStreamSubscription,
   type RemoteBrowserStreamToken,
   type RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 
 export const REMOTE_BROWSER_VIEWPORT_UPDATE_CONFIRM_TIMEOUT_MS = 10_000
 

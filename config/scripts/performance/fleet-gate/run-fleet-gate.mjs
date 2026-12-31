@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Fleet-scale perf gate: OLD vs NEW on a ~1,900-workspace synthetic profile. Usage: docs/readme/fleet-perf-gate.md.
 import { _electron as electron } from '@stablyai/playwright-test'
+import { startClocks, startReading } from './fleet-gate-clocks.mjs'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import { startMachineWatcher } from './fleet-gate-orca-process-census.mjs'
@@ -138,7 +139,9 @@ async function daemonsStopped(userDataDir) {
 }
 
 /** Launches one hidden copy on userDataDir; close() quits it (gracefully first) and is safe to call twice. */
-async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraEnv = {} }) {
+async function launchCopy(opts) {
+  const { buildDir, runDir, userDataDir, label, outDir, extraEnv = {} } = opts
+  let cdp
   if (stopping) {
     throw new Error('gate is stopping')
   }
@@ -146,12 +149,14 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   // Counted until its close is registered, so a stop signal waits for a copy that is still starting.
   launchesInFlight += 1
   const launchRecord = recordCopyLaunch(runDir, userDataDir)
+  const env = { ...isolatedEnv(runDir, userDataDir), ...extraEnv }
+  const spawn = performance.timeOrigin + performance.now()
   let app
   try {
     app = await electron.launch({
       executablePath,
       args: [launchRecord.arg, ...launchArgs(buildDir, virtualDisplay)],
-      env: { ...isolatedEnv(runDir, userDataDir), ...extraEnv },
+      env,
       timeout: 180_000
     })
   } catch (error) {
@@ -183,6 +188,7 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
     return closing
   }
   const closeOnce = async () => {
+    await cdp?.detach().catch(() => {})
     await Promise.race([
       app.close().catch(() => {}),
       new Promise((resolve) => setTimeout(resolve, 30_000))
@@ -199,7 +205,15 @@ async function launchCopy({ buildDir, runDir, userDataDir, label, outDir, extraE
   liveCleanups.add(close)
   launchesInFlight -= 1
   try {
+    if (opts.result) {
+      opts.result.probeState = await installMainProbeIn(app)
+      cdp = await startClocks(app)
+    }
     const page = await waitForAppWindow(app, { label, userDataDir, outDir, stderrTail })
+    if (opts.result?.mode) {
+      await startReading(app, page, cdp, opts.result, spawn)
+      opts.result.startBlock = (await snapshotMainProbe(app)).stallMaxMs
+    }
     return { app, page, close, ownershipText: () => ownershipText }
   } catch (error) {
     await close()
@@ -328,7 +342,7 @@ async function seedUnderLock({ seedsDir, seedDir, oldSha, oldBuild, outDir }) {
 async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDir, repoRoot }) {
   const userDataDir = path.join(runDir, 'user-data')
   copyProfile(seedDir, userDataDir)
-  const stub = options.scenarios.includes('combined-load')
+  const stub = options.scenarios.some((n) => ['combined-load', 'chat-open'].includes(n))
     ? writeClaudeStub(path.join(runDir, 'stub'), repoRoot)
     : null
   const extraEnv = stub
@@ -340,27 +354,12 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
   }
   const result = { arm, sha, mode, windows: {}, census: null, notes: [], incomplete: [] }
   const label = `${arm}-${sha.slice(0, 11)}`
-  const { app, page, close } = await launchCopy({
-    buildDir,
-    runDir,
-    userDataDir,
-    label,
-    outDir,
-    extraEnv
-  })
+  const copy = { buildDir, runDir, userDataDir, label, outDir, extraEnv, result }
+  const { app, page, close } = await launchCopy(copy)
   let stopMachine
   try {
-    if (mode) {
-      stopMachine = startMachineWatcher()
-      const owner = await page.evaluate(
-        async () => (await window.api.app.desktopCoreOwner.getStatus()).appliedOwner
-      )
-      if (owner !== mode) {
-        throw new Error(`Expected ${mode}, got ${String(owner)}`)
-      }
-    }
-    const probeState = await installMainProbeIn(app)
-    if (probeState === 'installed-without-invoke') {
+    stopMachine = mode ? startMachineWatcher() : undefined
+    if (result.probeState === 'installed-without-invoke') {
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
@@ -471,7 +470,9 @@ async function main() {
   const chatMemoryDefault = process.platform === 'linux' ? ['chat-memory'] : []
   // Without a private display copies stay hidden and unpainted, so clicks and focus can't be driven.
   const paired = virtualDisplay ? Object.keys(SCENARIOS) : ['idle', 'streaming']
-  options.scenarios ??= options.oldMode ? paired : [...paired, 'burst', ...chatMemoryDefault]
+  options.scenarios ??= options.oldMode
+    ? Object.keys(SCENARIOS)
+    : [...paired.filter((n) => n !== 'chat-open'), 'burst', ...chatMemoryDefault]
   const seed = options.seed
     ? { seedDir: options.seed, receipt: null }
     : await ensureSeed({ oldSha, oldBuild: builds.old, outDir })

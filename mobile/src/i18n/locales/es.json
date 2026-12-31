@@ -67,7 +67,8 @@
       "tryAgain": "Intentar de nuevo",
       "companyRule": "No se puede abrir {{name}}",
       "companyRuleDetail": "Tu empresa no permite abrirlo desde un teléfono.",
-      "online": "En línea"
+      "online": "En línea",
+      "updateNeeded": "¿Falta un equipo? \nActualiza Orca en él."
     }
   },
   "accounts": {
@@ -253,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -596,7 +596,7 @@
       "continuedOutsideRewound": "Continuado fuera de este chat. Las respuestas anteriores ya no están en el historial de esta conversación.",
       "continuedInNewHome": "Continuado en un nuevo Home Chat.",
       "antigravityOutdated": "Tu Antigravity CLI es anterior a la versión 1.5.15. Un subagente en segundo plano puede detenerse cuando este chat queda inactivo, y es posible que un comando en segundo plano terminado no aparezca hasta tu siguiente mensaje. Ejecuta \"agy update\" y luego inicia un chat nuevo.",
-      "dshSandboxKept": "Este chat se guardó con el sandbox de DeepSeek Harness activado, así que los comandos y los cambios de archivos empiezan en el sandbox. Con Acceso total, Orca aprueba automáticamente las solicitudes para ejecutarse fuera de él. Para trabajar sin el sandbox, inicia un chat nuevo.",
+      "dshSandboxKept": "Este chat se guardó con el sandbox de DeepSeek Harness activado, así que los comandos y los cambios de archivos empiezan en el sandbox. Con Acceso total, las solicitudes para ejecutarse fuera de él se aprueban automáticamente. Para trabajar sin el sandbox, inicia un chat nuevo.",
       "antigravityUpdated": "Antigravity CLI actualizada. Inicia un chat nuevo para usar la nueva versión.",
       "historyItemTooLarge": "Esta parte del chat era demasiado grande para mostrarla.",
       "historyRepaired": "No se pudo cargar parte del historial de este chat."
@@ -752,13 +752,13 @@
     },
     "orcaStop": {
       "canContinue": "Puedes continuar en esta conversación.",
-      "crash": "Orca en {{machine}} se detuvo inesperadamente mientras esta respuesta estaba en curso.",
-      "quit": "Orca en {{machine}} se cerró mientras esta respuesta estaba en curso.",
+      "crash": "La aplicación en {{machine}} se reinició mientras esta respuesta estaba en curso.",
+      "quit": "La aplicación en {{machine}} se cerró mientras esta respuesta estaba en curso.",
       "reboot": "{{machine}} se reinició mientras esta respuesta estaba en curso.",
       "rebootUnnamed": "El servidor remoto se reinició mientras esta respuesta estaba en curso.",
-      "remote": "Orca en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
+      "remote": "La aplicación en {{machine}} se detuvo mientras esta respuesta estaba en curso.",
       "unnamedServer": "el servidor remoto",
-      "update": "Orca en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso."
+      "update": "La aplicación en {{machine}} se reinició para actualizarse mientras esta respuesta estaba en curso."
     },
     "interruptedContinue": {
       "failed": "No se pudo continuar este chat. Inténtalo de nuevo o envía un mensaje.",
@@ -1713,10 +1713,10 @@
       "openWorker": "Abrir worker"
     },
     "restartNote": {
-      "continued": "Orca pidió al agente que continuara tras el reinicio.",
-      "refused": "Orca no pudo continuar este chat después del reinicio. Envía un mensaje para continuarlo.",
-      "unconfirmed": "Orca pidió a este agente que continuara tras el reinicio, pero no pudo confirmar que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
-      "notConnected": "Orca no pudo volver a conectar este chat tras el reinicio, así que no pidió al agente que continuara."
+      "continued": "Se pidió al agente que continuara tras el reinicio.",
+      "refused": "Este chat no pudo continuar después del reinicio. Envía un mensaje para continuarlo.",
+      "unconfirmed": "Se pidió a este agente que continuara tras el reinicio, pero no hay confirmación de que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
+      "notConnected": "Este chat no pudo volver a conectarse tras el reinicio, así que no se pidió al agente que continuara."
     },
     "approvalRecord": {
       "cancelled": "Solicitud de <tool>{{tool}}</tool> cancelada",
@@ -3620,6 +3620,10 @@
       "updateAnywayCounted": "Hay terminales en ejecución en este host. Seguirán ejecutándose durante la actualización y sus paneles se reconectarán cuando se reinicie el servidor de Orca.",
       "serverUpdatedTo": "{{server}} se actualizó a {{version}}",
       "updateComputerFirst": "Actualiza primero {{computer}}",
+      "requiresVersion": "Requiere {{product}} {{version}}+",
+      "switchTo": "Cambiar a {{target}}",
+      "channelLag": "Requiere {{product}} {{version}}+ (canal v{{latest}})",
+      "runItOn": "Ejecútalo en {{host}}",
       "updateInstructions": "Instrucciones de actualización:",
       "failure": {
         "restartToInstallFailedMac": "No se pudo reiniciar para instalar la actualización. Cierra y vuelve a abrir Orca, luego inténtalo de nuevo.",
@@ -3838,7 +3842,18 @@
   "newWorkspace": {
     "sent": {
       "ready": "Listo",
-      "unconfirmed": "No se pudo confirmar el espacio de trabajo"
+      "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "title": "Nuevos espacios de trabajo",
+      "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
+      "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
+      "creatingSeveral_many": "Creando {{count}} de espacios de trabajo…",
+      "someReady": "{{ready}} de {{total}} espacios de trabajo listos",
+      "allReady_one": "{{count}} espacio de trabajo listo",
+      "allReady_other": "{{count}} espacios de trabajo listos",
+      "allReady_many": "{{count}} de espacios de trabajo listos",
+      "needAttention_one": "{{count}} espacio de trabajo requiere atención",
+      "needAttention_other": "{{count}} espacios de trabajo requieren atención",
+      "needAttention_many": "{{count}} de espacios de trabajo requieren atención"
     },
     "loadingDrawer": {
       "downloadProgress": "Descargando… {{progress}}",
@@ -4301,7 +4316,11 @@
       "noConflicts": "Sin conflictos"
     },
     "checkStatus": {
-      "cancelled": "Cancelado"
+      "cancelled": "Cancelado",
+      "actionRequired": "Acción requerida",
+      "checksNeedAction_one": "{{count}} verificación requiere acción",
+      "checksNeedAction_other": "{{count}} verificaciones requieren acción",
+      "checksNeedAction_many": "{{count}} verificaciones requieren acción"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Haz checkout de una rama antes de crear una pull request.",
@@ -4591,7 +4610,7 @@
       "hostFault": "Orca tuvo un problema, así que esto no se completó.",
       "hostFaultTryAgain": "Orca tuvo un problema, así que esto no se completó. Vuelva a intentarlo.",
       "hostDiskFull": "{{agent}} se detuvo porque el disco del equipo que ejecuta este chat estaba lleno.",
-      "hostRestarted": "Orca se reinició antes de que se enviara este mensaje.",
+      "hostRestarted": "La aplicación se reinició antes de que se enviara este mensaje.",
       "hostStopped": "{{agent}} no terminó de iniciarse, así que Orca lo detuvo.",
       "interactiveAgentNotSignedIn": "Inicia sesión en {{agent}} ejecutando `{{loginCommand}}` y usando `{{slashCommand}}` en el equipo donde se ejecuta este chat.",
       "launchFolderMissing": "La carpeta en la que se ejecutaba este chat ya no existe. Restáurela para continuar este chat.",
@@ -4616,6 +4635,8 @@
       "providerRateLimited": "{{agent}} alcanzó un límite de solicitudes y está reintentando.",
       "providerUnavailable": "{{agent}} no pudo responder porque el servicio está ocupado. Elige otro modelo o espera un poco y vuelve a enviar el mensaje.",
       "providerSafetyStopped": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Revisa tu solicitud y vuelve a enviarla.",
+      "providerSafetyStoppedInChat": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, envía /clear para empezar de cero.",
+      "providerSafetyStoppedInGroup": "{{agent}} detuvo esta respuesta tras una comprobación de seguridad. Reformula tu mensaje. Si sigue ocurriendo, inicia un hilo nuevo.",
       "providerResponseFailed": "{{agent}} no pudo terminar esta respuesta. Abre los detalles para obtener más información.",
       "providerResponseFailedQuoted": "{{agent}} no pudo terminar esta respuesta: {{detail}}.",
       "selectedModel": "el modelo seleccionado",
@@ -4673,6 +4694,19 @@
       "agentSwitchNoAccount": "No se pudo cambiar a {{targetAgent}} porque no hay una sesión iniciada aquí. Inicia sesión en {{targetAgent}} y vuelve a enviar este mensaje. Este chat sigue con {{agent}}.",
       "agentSwitchDropsApprovals": "{{targetAgent}} no puede pedir aprobación antes de actuar, así que este chat sigue con {{agent}} mientras solicita aprobación.",
       "agentSwitchFailed": "No se pudo cambiar de agente, así que este chat sigue con {{agent}}.",
+      "startProgramMissing": "No se encontró un programa necesario en el equipo que ejecuta este chat.",
+      "startProgramMissingStep": "Comprueba que {{agent}} se inicia allí en una terminal y vuelve a enviar tu mensaje.",
+      "startNotAllowed": "Orca no tuvo permiso para ejecutar un programa o usar una carpeta en el equipo que ejecuta este chat.",
+      "startNotAllowedStep": "Revisa los permisos allí y vuelve a enviar tu mensaje.",
+      "startStorageFull": "Orca no tiene espacio de almacenamiento en el equipo que ejecuta este chat.",
+      "startStorageFullStep": "Libera espacio y vuelve a enviar tu mensaje.",
+      "startFolderNotPrivate": "La carpeta {{folder}} de la carpeta de datos de Orca no es privada.",
+      "startFolderNotPrivateStep": "Haz que solo el usuario que ejecuta Orca sea su propietario y pueda abrirla, y vuelve a enviar tu mensaje.",
+      "startNoAnswer": "El equipo que ejecuta este chat tardó demasiado.",
+      "startNoAnswerStep": "Comprueba si está sobrecargado y vuelve a enviar tu mensaje.",
+      "startNoAnswerHint": "En Linux, puede que su servicio de usuario (systemd) no responda.",
+      "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
+      "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
       "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
       "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
       "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
@@ -4704,7 +4738,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",
@@ -7065,6 +7098,7 @@
       "agent": "Agente",
       "project": "Proyecto",
       "unavailable": "No disponible",
+      "updateNeeded": "Requiere actualización",
       "workspace": "Espacio de trabajo",
       "edit": "Editar",
       "deleteAutomation": "Eliminar automatización",
@@ -8851,9 +8885,6 @@
       "reachGoogleUnknown": "Tu cuenta de Google, hasta donde lo permitiste al iniciar sesión",
       "trust": "Añade solo a personas a las que confiarías tu teclado.",
       "adviceHeading": "Antes de compartir",
-      "fixOnlyMe": "Mantener {{name}} solo para ti",
-      "fixOnlyMeDetail": "Quita a las personas que añadiste aquí.",
-      "fixOnlyMeAction": "Mantener solo para mí",
       "fixGoogle": "Desactivar Google para {{name}}",
       "fixGoogleDetail": "Para todos, tú incluido, desde su próxima solicitud a Google.",
       "fixGoogleAction": "Desactivar",
@@ -8862,10 +8893,7 @@
       "fixAskDetail": "{{name}} pregunta antes en más partes de su trabajo. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskDetailCodex": "Así, Codex trabaja en solo lectura hasta que se apruebe una solicitud. Quien preguntó aún puede aprobar. Las conversaciones ya abiertas conservan su permiso.",
       "fixAskAction": "Cambiar",
-      "fixOnlyMeConfirm": "¿Mantener {{name}} solo para ti?",
-      "fixOnlyMeConfirmDetail": "{{name}} dejará de aceptar preguntas de {{people}}. Para volver a darles acceso, primero se te preguntará.",
       "fixAskConfirm": "¿Iniciar las conversaciones nuevas en Pedir aprobación?",
-      "fixOnlyMeFailed": "No se pudo quitar a {{names}}. Vuelve a intentarlo.",
       "fixAskDone": "Las conversaciones nuevas empiezan en Pedir aprobación.",
       "undo": "Deshacer",
       "separateBot": "Un bot aparte para el equipo de trabajo tiene su propio permiso, su interruptor de Google y sus herramientas. Sigue ejecutándose en {{computer}} como tú.",
@@ -8881,6 +8909,7 @@
       "reachTeams": "Publicar en Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "reachChatApp": "Publicar en esta app de chat como {{name}}",
       "titleManyGroups": "¿Dar a {{count}} grupos acceso a {{name}}?",
       "titleManyRoles": "¿Dar a {{count}} roles acceso a {{name}}?",
       "titleMixed": "¿Dar acceso a {{name}}?",
@@ -9428,6 +9457,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat secundario",
+      "kindPlugin": "App de chat",
       "personHome": "Home de {{name}}",
       "replyingState": "Respondiendo",
       "showMoreWorkers_many": "Mostrar {{count}} workers más",
@@ -9565,7 +9595,9 @@
       "groupRemoteUnreachableRetry": "No se pudo contactar con {{host}}. {{detail}} Publica de nuevo para reintentarlo.",
       "composioKeyCantCreateSessions": "Esta clave de Composio no puede crear sesiones. Necesita {{permission}}.",
       "composioKeyNeedsPermission": "A esta clave de Composio le falta un permiso. Necesita {{permission}}.",
-      "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita."
+      "composioKeyMissingPermission": "A esta clave de Composio le falta un permiso que Orca necesita.",
+      "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
+      "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
     },
     "automations": {
       "couldNotFinish": "No pudo terminar",
@@ -9866,14 +9898,12 @@
       "retry": "Reintentar",
       "searching": "Buscando…",
       "cancel": "Cancelar",
-      "selectedHeading": "Selección",
       "incomplete": "No aparecen todos. Busca por nombre para encontrar a alguien.",
       "searchIn": "Buscar personas en {{workspace}}",
       "peopleIn": "Personas en {{workspace}}",
       "noOneNamed": "Nadie llamado «{{query}}» en {{workspace}}",
       "needsSlack": "Añade {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "noMatchDetail": "Se pueden añadir miembros, invitados y personas de otras organizaciones del Slack de {{workspace}}. Cualquier otra persona recibe una nota privada para pedírtelo.",
-      "add": "Añadir",
       "allAdded": "Ya pueden preguntar",
       "noneYet": "Aún no hay nadie más que añadir",
       "needsUpdate": "Para añadir personas de {{services}}"
@@ -10027,7 +10057,6 @@
         "updatePermissions": "Actualizar los permisos de Slack…"
       },
       "mentionLinePlain": "Menciona a @{{name}} en un canal o mensaje directo.",
-      "replies": "Respuestas",
       "postAs": {
         "title": "Publicar como",
         "changeOn": "Cámbialo en {{host}}",
@@ -10037,7 +10066,8 @@
         "linePlain": "Cuando respondes a un hilo de Slack desde Orca, se publica como {{name}}.",
         "approve": "Aprobar en Slack",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
-        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Tus respuestas se publican como"
       },
       "token": {
         "open": "Obtener token de configuración",
@@ -10082,6 +10112,9 @@
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
+      },
+      "owner": {
+        "yours": "Tu cuenta de Slack no está vinculada. Vincúlala en tu ordenador."
       }
     },
     "cloudSignIn": {
@@ -10498,6 +10531,11 @@
         "noMatch": "Ninguna persona coincide con «{{query}}»"
       }
     },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Podrás añadir personas aquí cuando hayan escrito a {{name}} en {{app}}."
+      }
+    },
     "lark": {
       "whoCanAsk": {
         "emptyHint": "Añade a {{name}} a un grupo de {{service}} o pídeles que primero le escriban.",
@@ -10772,6 +10810,7 @@
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión con Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "folderInaccessible": "No se puede acceder a la carpeta: {{path}}. Comprueba sus permisos y vuelve a intentarlo.",
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",
@@ -10960,6 +10999,19 @@
       "resolved": "Comentario de {{author}} marcado como resuelto",
       "spam": "Comentario de {{author}} marcado como spam",
       "hidden": "Comentario oculto de {{author}}"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Conectando",
+      "disconnected": "Desconectado",
+      "error": "Requiere atención",
+      "provisioning": "Aprovisionando",
+      "resumeFailed": "No se pudo reanudar",
+      "setupFailed": "Falló la configuración",
+      "suspended": "Suspendido",
+      "update": "Requiere actualización",
+      "waking": "Activándose"
     }
   }
 }

@@ -131,7 +131,9 @@ const ROWS_REPAIR_ENTRIES: readonly [versionKey: string, rowFilter: string][] = 
   [
     'opencode2_tool_step_preview_rows_version',
     `instr(rows.session, '"agent":"opencode2"') > 0 AND instr(rows.session, '"previewMessagesTruncated":true') > 0`
-  ]
+  ],
+  // CodeBuddy rows that counted system separators as messages.
+  ['codebuddy_message_role_rows_version', `instr(rows.session, '"agent":"codebuddy"') > 0`]
 ]
 
 export const SESSION_PARSE_CACHE_REPAIR_SQL = ROWS_REPAIR_ENTRIES.map(([key, filter]) =>

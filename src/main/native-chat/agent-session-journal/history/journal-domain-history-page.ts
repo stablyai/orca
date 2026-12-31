@@ -208,18 +208,18 @@ function readHistory(
       resolveHistoryLimit(request.limit),
       reader,
       (ids, forms, states, ordinals, orderedIds) =>
-        readJournalDomainHistorySnapshot(
+        readJournalDomainHistorySnapshot({
           db,
           head,
           ids,
-          queuedImageSourceIds(request),
-          reader.presentSubmission,
+          sourceIds: queuedImageSourceIds(request),
+          present: reader.presentSubmission,
           forms,
           states,
           ordinals,
           orderedIds,
           ownAgent
-        ),
+        }),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&

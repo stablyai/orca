@@ -1,5 +1,5 @@
-import { agentSessionWriteNoticeEnglish } from '../../../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { translate } from '@/i18n/i18n'
+import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 
 export type ActiveAgentNotesSendStatus =
   | 'sent'
@@ -154,7 +154,7 @@ export function activeAgentNotesSendFailureMessage(
           )
       break
     case 'unconfirmed':
-      message = agentSessionWriteNoticeEnglish(['sendOutcomeLost'])
+      message = agentSessionWriteNoticeText(['sendOutcomeLost'])
       break
     case 'sent-without-all-images':
       message =

@@ -17,7 +17,7 @@ import { admitInNewChat, sessionAddress } from './bot-request-conversation'
 import { ownerChatCard } from './bot-request-owner-card'
 import { botRequestPayload } from '../../../../../bots/requests/bot-request-view'
 import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-view'
-import { peopleTurnIsFor } from '../../../../../bots/turns/bot-turn-for'
+import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
 import { requestAskedBy, requestAskersOf } from '../../../../../bots/access/bot-request-askers-of'
 import type { BotRequestAdmission } from '../../../../orchestration/db/bot-requests/bot-request-store'
 import {
@@ -188,7 +188,7 @@ async function admitBotRequestMail(
     depth: chain.depth,
     askers: requestAskersOf(acting.turn),
     askedBy: requestAskedBy(acting.turn),
-    isFor: peopleTurnIsFor(acting.turn),
+    isFor: turnsWorkIsFor(acting.turn),
     request: groupScope?.originalHumanInstruction ?? acting.turn.request,
     conversation: acting.conversation,
     ...(acting.triggeredBy ? { triggeredBy: acting.triggeredBy } : {}),

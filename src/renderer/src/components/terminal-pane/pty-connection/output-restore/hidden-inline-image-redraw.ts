@@ -17,14 +17,18 @@ export function mustRestoreAgainForInlineImages(session: InlineImageRedrawSessio
 }
 
 export function requestInlineImageRedraw(session: InlineImageRedrawSession): void {
+  const { repaintPending, waitsForLastOutput } = session.restoreFlood
   if (
     !session.hiddenDropEpisodes.lostInlineImages ||
     // The flood repaint replays another snapshot over a redraw; its restore asks instead.
-    session.restoreFlood.repaintPending
+    (repaintPending && !waitsForLastOutput)
   ) {
     return
   }
-  session.hiddenDropEpisodes.forgetLostInlineImages()
+  // A repaint that waits for quiet wipes this redraw later, so its restore must ask again.
+  if (!waitsForLastOutput) {
+    session.hiddenDropEpisodes.forgetLostInlineImages()
+  }
   if (resolveTerminalInlineImagesEnabled(useAppStore.getState().settings?.terminalInlineImages)) {
     session.requestRemoteProgramRedraw('restore-inline-images')
   }

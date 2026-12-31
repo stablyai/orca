@@ -60,6 +60,7 @@ export function projectOfWorkspaceRow(
 }
 
 export type WorkspaceMembershipRoots = {
+  readonly rootRowByIdentity?: ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly projectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
   /** Nearest claimed bot home on a workspace's ancestor path (including the home itself); sparse. */
   readonly botHomeByIdentity: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
@@ -335,7 +336,12 @@ export function resolveWorkspaceMembershipRoots(
   for (const [identity, rootRow] of roots) {
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
-  return { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity }
+  return {
+    rootRowByIdentity: roots,
+    projectByIdentity,
+    botHomeByIdentity,
+    enclosingClaimAnchorByIdentity
+  }
 }
 
 /** Resolve lineage membership roots for all bot, workspace, and project claims in `windows`. */

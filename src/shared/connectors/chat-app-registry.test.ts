@@ -28,6 +28,14 @@ describe('explicitRefSourceOf URL host matching', () => {
       cases.map(([, source]) => source)
     )
   })
+
+  it('leaves a search for a title that begins like a plugin alone', () => {
+    expect(['plugin: auth', 'plugin:releases', 'telegram:1:2'].map(explicitRefSourceOf)).toEqual([
+      null,
+      null,
+      'telegram'
+    ])
+  })
 })
 
 it('names Teams to an agent only while the cloud lists it, whatever company is still saved', () => {

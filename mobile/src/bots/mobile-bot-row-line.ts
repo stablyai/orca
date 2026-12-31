@@ -133,6 +133,7 @@ export function mobileBotRowLineText(
   line: BotRowLine,
   now: number,
   t: Translate,
+  intlLocale: string,
   preview = true
 ): string {
   const shown =
@@ -140,7 +141,7 @@ export function mobileBotRowLineText(
       ? { ...line, text: messagePreview(line.text) }
       : line
   return botRowLineText(shown, t, (by) =>
-    new Intl.DateTimeFormat(undefined, botWaitTimeFormat(by, now)).format(by)
+    new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, now)).format(by)
   )
 }
 

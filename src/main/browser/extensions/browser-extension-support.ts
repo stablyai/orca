@@ -11,12 +11,14 @@ const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
 // every entry point asks at call time.
 let supportEnabled = false
+let supportGeneration = 0
 let deferredStartupPending = false
 let deferredStartupPromise: Promise<void> | null = null
 
 export function setBrowserExtensionSupportEnabled(enabled: boolean): void {
   supportEnabled = enabled
   if (!enabled) {
+    supportGeneration += 1
     deferredStartupPending = false
   }
 }
@@ -27,6 +29,10 @@ export function clearBrowserExtensionStartupDeferred(): void {
 
 export function isBrowserExtensionSupportEnabled(): boolean {
   return supportEnabled
+}
+
+export function getBrowserExtensionSupportGeneration(): number | null {
+  return supportEnabled ? supportGeneration : null
 }
 
 // Held here while startup skips loading the extension graph, so a later Settings
@@ -83,13 +89,18 @@ export function ensureBrowserExtensionSupportInitialized(): Promise<void> {
 /** Avoid loading the browser-extension startup graph when extensions are disabled or unused. */
 export async function initializeBrowserExtensionSupportIfEnabled(options: {
   enabled: boolean
+  attachToOpenPages?: boolean
   savedBrowserTabs?: SavedBrowserTabsSource
 }): Promise<void> {
   if (options.enabled) {
     if (await hasPersistedBrowserExtensionFiles()) {
       deferredStartupPending = false
-      const { initializeBrowserExtensionSupport } = await import('./browser-extension-startup')
-      initializeBrowserExtensionSupport(options)
+      const startup = await import('./browser-extension-startup')
+      if (options.attachToOpenPages) {
+        startup.ensureBrowserExtensionSupportLoaded(options)
+      } else {
+        startup.initializeBrowserExtensionSupport(options)
+      }
       return
     }
     pendingSavedBrowserTabs = options.savedBrowserTabs ?? null

@@ -24,8 +24,8 @@ import { migrateProfileStateToSqlite } from '../startup/profile-state-migration'
 import { ensureProfileStateAuthorityMarker } from '../database/profile-state-authority-marker'
 import {
   isTelemetryOnlyProfile,
-  NEW_OFFLINE_PROFILE_NOTICES,
   NEW_PROFILE_COHORT_SEEDS,
+  NEW_PROFILE_UI_SEEDS,
   newOfflineProfileSeededState,
   ONE_SHOT_MIGRATION_MARKERS,
   seedTelemetryOnlyProfileJson,
@@ -195,11 +195,11 @@ export function updateAgentHookSettingsInProfileState(
             revision === 0
               ? {
                   ...defaults.ui,
-                  ...NEW_OFFLINE_PROFILE_NOTICES,
+                  ...NEW_PROFILE_UI_SEEDS,
                   groupBy: defaults.ui.groupBy,
                   ...ONE_SHOT_MIGRATION_MARKERS.ui
                 }
-              : NEW_OFFLINE_PROFILE_NOTICES
+              : NEW_PROFILE_UI_SEEDS
           )
         },
         {

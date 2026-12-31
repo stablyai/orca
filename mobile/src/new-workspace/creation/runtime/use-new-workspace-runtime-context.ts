@@ -2,6 +2,7 @@ import { optionalSettingsRead } from '../../../settings/mobile-settings-read-ope
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { PersistedTrustedOrcaHooks } from '../../../../../src/shared/workspace-setup/orca-yaml-hook-types'
 import type { RpcAcceptedResult } from '../../../transport/rpc/rpc-accepted-result'
+import { readAcrossReconnect } from '../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import {
@@ -124,19 +125,21 @@ export function useNewWorkspaceRuntimeContext(
     if (!visible || !client) {
       return
     }
-    let stale = false
+    const reading = new AbortController()
+    const { signal } = reading
+    const read = (request: (host: RpcClient) => Promise<RpcResponse>) =>
+      readAcrossReconnect(client, () => request(client), signal)
     void (async () => {
       const probes = Promise.allSettled([
-        taskPreflightRead.request(client),
-        taskLinearStatusRead.request(client)
+        read(taskPreflightRead.request),
+        read(taskLinearStatusRead.request)
       ])
-      const jiraProbe = Promise.allSettled([jiraConnectionStatusProbe.request(client)])
+      const jiraProbe = Promise.allSettled([read(jiraConnectionStatusProbe.request)])
       const desktopRequest = serverId ? null : ++desktopRead.current
       const defaultHostReadToken =
         !serverId && hostId ? beginDefaultWorktreeHostRead(hostId) : undefined
       // Publish an accepted defaultWorktreeHostId as soon as settings settles while keeping runtimeSettings batched with UI state.
-      const settingsPromise = optionalSettingsRead
-        .request(client)
+      const settingsPromise = read(optionalSettingsRead.request)
         .then((reply) => {
           const settingsResult = optionalSettingsRead.interpret(reply)
           const value = settingsResult.accepted
@@ -156,7 +159,7 @@ export function useNewWorkspaceRuntimeContext(
               defaultHostReadToken
             )
           }
-          if (!stale && !serverId && !hostId && settingsResult.accepted) {
+          if (!signal.aborted && !serverId && !hostId && settingsResult.accepted) {
             publish({
               defaultWorktreeHostId: value?.defaultWorktreeHostId ?? null,
               defaultWorktreeHostAccepted: true
@@ -167,12 +170,12 @@ export function useNewWorkspaceRuntimeContext(
         .catch(() => null)
       const [settingsValue, uiRes] = await Promise.all([
         settingsPromise,
-        newWorkspaceUiStateRead.request(client).then(
+        read(newWorkspaceUiStateRead.request).then(
           (value) => ({ status: 'fulfilled' as const, value }),
           (reason) => ({ status: 'rejected' as const, reason })
         )
       ])
-      if (stale) {
+      if (signal.aborted) {
         return
       }
       if (settingsValue) {
@@ -188,7 +191,7 @@ export function useNewWorkspaceRuntimeContext(
       }
 
       const [preflightRes, linearRes] = await probes
-      if (stale) {
+      if (signal.aborted) {
         return
       }
       const glabInstalled =
@@ -206,15 +209,13 @@ export function useNewWorkspaceRuntimeContext(
       }).filter((provider) => visibleProviders.includes(provider))
       publish({ availableProviders })
       const [jiraRes] = await jiraProbe
-      if (!stale) {
+      if (!signal.aborted) {
         setJiraConnection(
           readJiraConnectionProbeReply(jiraRes.status === 'fulfilled' ? jiraRes.value : null)
         )
       }
     })()
-    return () => {
-      stale = true
-    }
+    return () => reading.abort()
   }, [
     visible,
     client,

@@ -250,7 +250,11 @@ export function ChecksTab({
       fixingChecks,
       failedChecks,
       item,
+      repoPath,
+      prRepo,
+      sourceContext,
       list,
+      mountedRef,
       setFixingChecks: (fixing: boolean) => {
         setFixingChecks(fixing)
         onFixingChange?.(fixing)

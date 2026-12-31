@@ -48,7 +48,7 @@ import { jsonBytes } from './connector-snapshot'
 // sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
 // answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
 // (connector-item-links.ts). item.ask.card: Slack item-question cards and standalone item_answer
-// deliveries, listed only while enabled and this machine handles itemAnswer.
+// deliveries, listed only where this machine handles itemAnswer.
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -96,7 +96,7 @@ export type ConnectorHelloSaid = {
   triggers: ConnectorTrigger[]
   /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
   hostKey: string | null
-  /** Whether this machine advertises `item.ask.card` (host setting opted in and itemAnswer wired). */
+  /** Whether this machine advertises `item.ask.card` (itemAnswer wired). */
   itemAskCard: boolean
   /** Whether this machine advertises `shares.phones`. */
   sharePhones: boolean
@@ -119,7 +119,7 @@ export function connectorHelloSaid(
   const bots = machine.bots()
   // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
   const hostKey = machine.shareSend?.hostKey() ?? null
-  const itemAskCard = Boolean(machine.itemAnswer && machine.itemAskCardsEnabled?.() === true)
+  const itemAskCard = machine.itemAnswer !== undefined
   const sharePhones = machine.takesSharePhones?.() === true
   const teams =
     cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_FEATURE) ??

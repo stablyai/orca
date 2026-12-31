@@ -32,10 +32,8 @@ import { checklistItemsFromVersion } from './skill-package-checklist-items'
 import { summarizeSkillInstallRisk } from './skill-package-install-risk'
 import { retryableSkillIds } from './skill-bundle-retry-selection'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  selectFolderWorkspaces,
-  selectWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type BundleVersion = SkillCloudVersion & {
   manifest: Extract<SkillCloudVersion['manifest'], { skills: unknown }>
@@ -64,7 +62,7 @@ export function SkillBundleInstallFlow(props: {
   const runtimeStatus = useRuntimeStatusByEnvironmentId()
   const worktreesByRepo = useAppStore((state) => selectWorktreesByRepo(state))
   const repos = useAppStoreKey('repos')
-  const folderWorkspaces = useAppStore((state) => selectFolderWorkspaces(state))
+  const folderWorkspaces = useFoldersOnOffer()
   const allSkillIds = useMemo(
     () => props.version.manifest.skills.map((skill) => skill.id),
     [props.version.manifest.skills]
@@ -208,7 +206,23 @@ export function SkillBundleInstallFlow(props: {
               : ('keep-local' as const)
           }))
       })
-      if (operation.status === 'unsupported') {
+      if (operation.status === 'cancelled') {
+        setResult({
+          operationId,
+          packageId: checked.packageId,
+          versionId: checked.versionId,
+          bundleDigest: checked.bundleDigest,
+          status: 'cancelled',
+          skills: selectedSkills.map(({ id, name, digest }) => ({
+            skillId: id,
+            name,
+            digest,
+            status: 'cancelled',
+            placements: [],
+            errorCategory: 'skill-install-cancelled'
+          }))
+        })
+      } else if (operation.status === 'unsupported') {
         setError(operation.message)
       } else if (operation.status !== 'ok') {
         setError(

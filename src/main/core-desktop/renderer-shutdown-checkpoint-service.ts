@@ -1,4 +1,4 @@
-import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view-split-fence'
+import type { WorkspaceShareLookup } from '../runtime/window-ownership/window-view/window-view-split-fence'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
@@ -34,7 +34,7 @@ import {
 import {
   fenceWindowSessionStateSave,
   fenceWindowViewRecord
-} from '../runtime/window-ownership/window-view-save-fence'
+} from '../runtime/window-ownership/window-view/window-view-save-fence'
 import {
   resolveSessionWriteOwnerGate,
   type RuntimeRehydrationReader
@@ -174,17 +174,16 @@ export function createRendererShutdownCheckpointService(
             const fencedState =
               ownershipFence && gate
                 ? (() => {
-                    const fenced = fenceWindowSessionStateSave(
+                    const fenced = fenceWindowSessionStateSave({
                       stored,
-                      state,
+                      incoming: state,
                       hostId,
                       senderWindowKey,
-                      gate.ownerOf,
-                      gate.hasSecondaryOrBarrier,
-                      undefined,
-                      gate.shareOf,
-                      gate.canDropStoredWorkspace
-                    )
+                      ownerOf: gate.ownerOf,
+                      hasSecondaryClaims: gate.hasSecondaryOrBarrier,
+                      shareOf: gate.shareOf,
+                      canDropStoredWorkspace: gate.canDropStoredWorkspace
+                    })
                     rejectedForeign = fenced.rejectedForeignWrite
                     if (fenced.windowViewUpdate && senderWindowKey !== MAIN_WINDOW_KEY) {
                       ownershipFence.updateWindowView(senderWindowKey, fenced.windowViewUpdate)

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { GitHistoryRefs } from './git-history-types'
+import type { GitHistoryItem, GitHistoryRefs } from './git-history-types'
 
 type PinnedHistory = {
   key: string
@@ -15,6 +15,19 @@ const IDLE_MS = 15 * 60 * 1000
 export class GitHistoryTokenStore {
   private readonly entries = new Map<string, PinnedHistory>()
   private bytes = 0
+  // One slot, not one per token: only the graph being paged reads ahead.
+  private ahead?: { token: string; skip: number; items: GitHistoryItem[] }
+
+  keepAhead(token: string, skip: number, items: GitHistoryItem[]): void {
+    this.ahead = { token, skip, items }
+  }
+
+  /** Rows from `skip` on, or nothing unless they fill a page and show whether another follows. */
+  takeAhead(token: string, skip: number, limit: number): GitHistoryItem[] | undefined {
+    const offset = this.ahead?.token === token ? skip - this.ahead.skip : -1
+    const items = offset >= 0 ? this.ahead?.items.slice(offset, offset + limit + 1) : undefined
+    return items && items.length > limit ? items : undefined
+  }
 
   private prune(now: number): void {
     for (const [token, entry] of this.entries) {

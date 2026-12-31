@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, lstatSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
@@ -82,6 +82,39 @@ function openReadOnlySqlite(databasePath: string): DatabaseSync {
     throw new Error('node:sqlite is unavailable in this Node.js runtime')
   }
   return new sqlite.DatabaseSync(databasePath, { readOnly: true, readBigInts: true })
+}
+
+// The review needs only an aggregate for the selected installed profile. Never read login fields or unlock a keychain here.
+export function countProfilePasswords(directory: string): number | undefined {
+  let total: number | undefined
+  try {
+    for (const name of ['Login Data', 'Login Data For Account']) {
+      const path = join(directory, name)
+      if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) {
+        continue
+      }
+      const db = openReadOnlySqlite(path)
+      try {
+        const row = db
+          .prepare(
+            `SELECT count(*) AS total FROM logins
+             WHERE blacklisted_by_user = 0 AND scheme = 0
+               AND typeof(origin_url) = 'text'
+               AND typeof(password_value) = 'blob' AND length(password_value) > 0`
+          )
+          .get()
+        if (row === undefined) {
+          return undefined
+        }
+        total = (total ?? 0) + Number(row.total)
+      } finally {
+        db.close()
+      }
+    }
+    return total
+  } catch {
+    return undefined
+  }
 }
 
 function readChromiumHosts(sourcePath: string): SourceHost[] {

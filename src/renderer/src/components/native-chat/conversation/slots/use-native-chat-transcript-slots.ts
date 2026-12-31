@@ -204,7 +204,8 @@ export function useNativeChatTranscriptSlots(
     openThoughtId: thinking ? structureRows[newest]!.id : undefined,
     readCurrent: input.readCurrent
   })
-  const { startedAt, shownPauses } = liveStep
+  const { shownPauses } = liveStep
+  const startedAt = liveStep.previousPauseStart ?? liveStep.startedAt
   // A retry started the clock over, so what ended before it stands as a pause of its own.
   const pause = useMemo(() => {
     const sharesClock = ({ id, state }: NativeChatMessage): boolean =>
@@ -213,7 +214,10 @@ export function useNativeChatTranscriptSlots(
       ? liveTail.thoughts.filter((index) => sharesClock(structureRows[index]!))
       : NO_THOUGHTS
   }, [liveTail, shownPauses, startedAt, structureRows])
-  const draws = tailRow === 'activity' && !nativeChatLiveLineYields({ ...line, thinking }, liveTail)
+  const draws =
+    tailRow === 'activity' &&
+    (liveStep.previousPauseStart !== undefined ||
+      !nativeChatLiveLineYields({ ...line, thinking }, liveTail))
   // Their words can grow between saves; nothing else of the transcript is read here.
   const thoughtRows = pause.length > 0 ? messages : NO_ROWS
   const [turnWatch] = useState(createNativeChatTurnWatch)

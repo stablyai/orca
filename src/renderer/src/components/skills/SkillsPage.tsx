@@ -157,13 +157,19 @@ export default function SkillsPage(): React.JSX.Element {
     return () => window.removeEventListener(INSTALLED_AGENT_SKILLS_CHANGED_EVENT, refresh)
   }, [loadSkills])
 
+  const exitSelection = useCallback((): void => {
+    setSelectionMode(null)
+    setSelectedSkillIds(new Set())
+  }, [])
+
   useEffect(() => {
     if (pendingSkillsSharedView) {
+      exitSelection()
       setView('shared')
       setFilters(NO_FILTERS)
       clearPendingSkillsSharedView()
     }
-  }, [clearPendingSkillsSharedView, pendingSkillsSharedView])
+  }, [clearPendingSkillsSharedView, exitSelection, pendingSkillsSharedView])
 
   useEffect(() => {
     if (!pendingSkillShareId) {
@@ -173,11 +179,6 @@ export default function SkillsPage(): React.JSX.Element {
     setInstallOpen(true)
     clearPendingSkillShare()
   }, [clearPendingSkillShare, pendingSkillShareId])
-
-  const exitSelection = useCallback((): void => {
-    setSelectionMode(null)
-    setSelectedSkillIds(new Set())
-  }, [])
 
   const deleteFlow = useSkillDeleteFlow(runtimeTarget, hostLabel, () => {
     exitSelection()
@@ -193,9 +194,10 @@ export default function SkillsPage(): React.JSX.Element {
   }, [])
 
   const openSharedLinks = useCallback((): void => {
+    exitSelection()
     setView('shared')
     setFilters((current) => ({ ...NO_FILTERS, sourceKind: current.sourceKind }))
-  }, [])
+  }, [exitSelection])
 
   useSkillsPageKeyboardNavigation({
     closeSkillsPage,
@@ -258,6 +260,9 @@ export default function SkillsPage(): React.JSX.Element {
   }
   const refresh = view === 'shared' ? ownedShares.refresh : refreshSkills
   const startSelection = (mode: 'share' | 'delete'): void => {
+    if (view === 'shared') {
+      exitSharedLinks()
+    }
     setSelectionMode(mode)
     setSelectedSkillIds(new Set())
   }

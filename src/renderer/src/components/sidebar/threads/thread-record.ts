@@ -11,7 +11,6 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
 import {
   choiceRevision,
   messageFields,
@@ -20,6 +19,7 @@ import {
 } from './snooze/snooze-history'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadTurn } from '#shared/threads/thread-record'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -122,13 +122,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 
 function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
   return {
-    turn:
-      entry?.turnStartedAt ??
-      // A conversation command or background child work keeps the row working without a request turn.
-      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
-          entry.stateStartedAt)
-        : undefined),
+    turn: threadTurn(entry),
     ...(entry?.mirroredSubmission ??
       threadMessageIdentity(
         entry,

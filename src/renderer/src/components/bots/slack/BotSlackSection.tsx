@@ -9,6 +9,7 @@ import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotConnectorPaged } from '@/lib/bots/settings/bot-connector-page'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
 import { BotSlackPostAs } from './BotSlackPostAs'
+import { SlackOwnerRow } from './SlackOwnerRow'
 import { useSlackWhoCanAsk } from './use-slack-who-can-ask'
 
 export function BotSlackSection({
@@ -41,7 +42,11 @@ export function BotSlackSection({
           />
         </p>
       </BotConnectorSection>
-      <BotWhoCanAskInsetList bot={bot} service={people} />
+      <BotWhoCanAskInsetList
+        bot={bot}
+        service={people}
+        ownerRow={slack.needsOwner ? <SlackOwnerRow bot={bot} slack={slack} /> : undefined}
+      />
       <BotConnectorSection>
         <BotSlackPostAs
           bot={bot}

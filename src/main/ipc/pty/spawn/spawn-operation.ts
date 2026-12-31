@@ -22,7 +22,7 @@ import {
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-size-seed'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
+import { forgetSwapAccount, releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
 import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
@@ -157,7 +157,9 @@ async function runTrackedPtySpawn<State extends PtySpawnOperationState>(
     if (!ctx.result.isReattach) {
       Object.assign(ctx.result, savedResumeResult(ctx.resumeAdmission))
     }
+    const replaced = ctx.replacedPaneOwner
     const outcome = await adapter.commit()
+    forgetSwapAccount(replaced)
     const refusal = resumeSpawnRefusal(ctx.resumeAdmission)
     if (outcome.kind === 'registration-exited' || ctx.result.isReattach || refusal) {
       ctx.movedResumeClaim?.settleFailure(false)

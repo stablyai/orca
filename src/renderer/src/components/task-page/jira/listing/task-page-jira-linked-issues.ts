@@ -1,5 +1,6 @@
 import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
 import { parseJiraIssueUrl } from '#shared/jira/jira-issue-url'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import type { LinkedJiraIssueRef } from '@/lib/work-items/jira/jira-issue-workspace-attachment'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
 import { readLinkedTaskIssuesWithLimit } from '../../linked-issues/read-linked-task-issues'
@@ -62,7 +63,7 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
   if (!trimmed) {
     return [...issues]
   }
-  const needle = toComposedSearchQuery(trimmed)
+  const needle = toComposedSearchQuery(foldSearchText(trimmed))
   const link = parseJiraIssueUrl(trimmed)
   return issues.filter((issue) => {
     if (link && issue.key.toUpperCase() === link.issueKey) {
@@ -72,7 +73,7 @@ export function filterLinkedJiraIssues(issues: readonly JiraIssue[], query: stri
       }
     }
     return [issue.key, issue.title, issue.project.name, issue.assignee?.displayName ?? ''].some(
-      (value) => includesComposedSearchText(value.toLowerCase(), needle)
+      (value) => includesComposedSearchText(foldSearchText(value), needle)
     )
   })
 }

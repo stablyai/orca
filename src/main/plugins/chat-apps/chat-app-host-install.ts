@@ -1,0 +1,141 @@
+import { rm } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
+import type { ConnectorPluginRefusal } from '#shared/connector-bot-plugin-contract'
+import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import {
+  installLocalConnectorHost,
+  type InstalledLocalConnectorHost
+} from '../../connector-cloud/local-connector-host-lifecycle'
+import { onPluginRemoving } from '../installation/plugin-removal-events'
+import {
+  ChatAppAccountStore,
+  chatAppAccountsPath,
+  type ChatAppAccount
+} from './chat-app-account-store'
+import { onChatAppPluginsChanged } from './chat-app-plugin-slot'
+import type { ChatAppInboxDeps } from './chat-app-inbox'
+import type { ChatAppOutbox, ChatAppOutboxDeps } from './chat-app-outbox'
+import type {
+  ChatAppConnectionKeeper,
+  ChatAppConnectionKeeperDeps
+} from './chat-app-connection-keeper'
+
+export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnectionKeeper> & {
+  /** Rejects when it could not be written down that the bot's accounts go; then they stay. */
+  forgetBot: (botId: string) => Promise<void>
+  /** What speaks against a login, or null; for while the saved ones cannot be read. */
+  checkLogin: (
+    input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
+    listedAs?: string
+  ) => Promise<ConnectorPluginRefusal | null>
+  /** Something waits in the shared outbox. */
+  repliesFilled: () => void
+  filesTo: ChatAppOutbox['filesTo']
+}
+
+/** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
+export function installChatAppHost(options: {
+  userDataPath: string
+  deps: Pick<
+    ChatAppConnectionKeeperDeps,
+    'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
+  > &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
+    Pick<ChatAppOutboxDeps, 'tellOwner'>
+}): InstalledChatAppHost {
+  const { userDataPath, deps } = options
+  const credentialFilePath = () => chatAppAccountsPath(userDataPath)
+  let running: ChatAppConnectionKeeper | null = null
+  let posts: ChatAppOutbox | null = null
+  const clearPluginData = async (pluginKey: string, account: string): Promise<void> => {
+    const [{ PluginKvStore }, { getPluginsDataDir }] = await Promise.all([
+      import('../storage/plugin-storage-store'),
+      import('../discovery/plugin-discovery')
+    ])
+    const folder = getPluginsDataDir(userDataPath)
+    new PluginKvStore(folder, pluginKey, 'storage.json').deleteWithPrefix(account)
+  }
+  const installed = installLocalConnectorHost<ChatAppConnectionKeeper>({
+    tag: 'chat-apps',
+    isEnabled: () => PLUGIN_CHAT_APPS_ENABLED,
+    hasConfiguredRecords: () => false,
+    credentialFilePath,
+    createService: async () => {
+      // The plugin system stays out of the connectors' own start.
+      const [
+        { ChatAppConnectionKeeper },
+        { ChatAppInbox },
+        { ChatAppOutbox },
+        { ChatAppPresses },
+        { ChatAppQuestions },
+        { ChatAppStateStore, chatAppStatePath },
+        { ChatAppWorkingPosts }
+      ] = await Promise.all([
+        import('./chat-app-connection-keeper'),
+        import('./chat-app-inbox'),
+        import('./chat-app-outbox'),
+        import('./chat-app-presses'),
+        import('./chat-app-questions'),
+        import('./chat-app-state-store'),
+        import('./chat-app-working-posts')
+      ])
+      const statePath = chatAppStatePath(userDataPath)
+      const state = new ChatAppStateStore(statePath)
+      const filesFolder = join(dirname(statePath), 'incoming')
+      // What a crash left behind.
+      await rm(filesFolder, { recursive: true, force: true }).catch(() => undefined)
+      const outbox = new ChatAppOutbox({
+        ...deps,
+        state,
+        drained: (account) => working.clean(account)
+      })
+      posts = outbox
+      const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
+      const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
+      return new ChatAppConnectionKeeper({
+        ...deps,
+        store: new ChatAppAccountStore(credentialFilePath()),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
+        outbox,
+        presses: new ChatAppPresses({ ...deps, outbox, questions, working }),
+        clearPluginData
+      })
+    },
+    onInstance: (keeper) => (running = keeper),
+    onStateChanged: deps.onStateChanged
+  })
+  const forget = async (write: (keeper: ChatAppConnectionKeeper) => Promise<void>) => {
+    try {
+      const started = await installed.ensureStarted({ ifConfigured: true })
+      if (started.status === 'failed') {
+        throw new Error(started.reason)
+      }
+      if (started.status === 'ready') {
+        await write(started.host)
+      }
+    } catch (error) {
+      console.warn('[chat-apps] could not remove accounts', error)
+      throw new Error('The logins of connected chat apps could not be deleted. Try again.', {
+        cause: error
+      })
+    }
+  }
+  const stopRemoving = onPluginRemoving((pluginKey) =>
+    forget((keeper) => keeper.forgetPlugin(pluginKey))
+  )
+  // Open pages ask again when a plugin brings, changes or takes a chat app.
+  const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
+  return {
+    ...installed,
+    forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
+    checkLogin: async (input, listedAs) =>
+      (await import('./chat-app-login-check')).checkChatAppLogin(input, listedAs, clearPluginData),
+    repliesFilled: () => running?.repliesFilled(),
+    filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
+    stop: () => {
+      stopRemoving()
+      stopWatching()
+      installed.stop()
+    }
+  }
+}

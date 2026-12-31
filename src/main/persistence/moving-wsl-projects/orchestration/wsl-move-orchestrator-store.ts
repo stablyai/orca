@@ -119,6 +119,10 @@ const recordSchema = lazyZodSchema(() =>
     state: stateSchema,
     attempts: z.number().int().nonnegative(),
     appVersion: z.string(),
+    oneMoreTryUsed: z
+      .union([z.literal(true), z.literal('cut-off')])
+      .optional()
+      .catch(undefined),
     failing: z
       .object({
         tries: z.number().int().nonnegative(),

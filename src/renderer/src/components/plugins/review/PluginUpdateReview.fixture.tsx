@@ -238,12 +238,16 @@ export const grouped = defineFixture({
   )
 })
 
-const notice = (installed: PluginHostListEntry, version: string): PluginUpdateReviewNotice => ({
+const notice = (
+  installed: PluginHostListEntry,
+  version: string,
+  reason: PluginUpdateReviewNotice['reason'] = 'access'
+): PluginUpdateReviewNotice => ({
   pluginKey: installed.pluginKey,
   name: installed.name,
   publisher: installed.publisher ?? '',
   version,
-  reason: 'access'
+  reason
 })
 
 function toastSetup(): void {
@@ -298,4 +302,42 @@ export const communityHover = defineFixture({
     frame.querySelector<HTMLElement>('[data-plugin-not-official]')?.focus()
     await new Promise((resolve) => setTimeout(resolve, 400))
   }
+})
+
+// Wants nothing new, and is asked about all the same.
+const chatAppNext = preview(
+  mermaidManifest('0.5.0'),
+  { capabilities: [], execution: null, contributions: [], chatApp: true },
+  false
+)
+
+export const chatApp = defineFixture({
+  width: 560,
+  setup,
+  render: () => (
+    <Frame title="Review update to Mermaid Live">
+      <PluginUpdateReview
+        entry={mermaidEntry}
+        preview={chatAppNext}
+        installedManifest={mermaidManifest('0.4.0')}
+      />
+    </Frame>
+  )
+})
+
+export const toastChatApp = defineFixture({
+  width: 420,
+  setup: () => {
+    toastSetup()
+    window.api.plugins.previewMarketplaceUpdate = async () => chatAppNext
+  },
+  render: () => (
+    <div className="p-6">
+      <PluginUpdateReviewToast
+        notices={[notice(installedMermaid, '0.5.0', 'chat-app')]}
+        onResolved={() => undefined}
+        onResize={() => undefined}
+      />
+    </div>
+  )
 })

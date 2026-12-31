@@ -9,7 +9,7 @@ import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   isPermanentRemoteBrowserStreamFailure,
   isRemoteBrowserPageMissingError
-} from './remote-browser-stream-errors'
+} from './stream/remote-browser-stream-errors'
 import type { RemoteBrowserRpcCall } from './remote-browser-page-session'
 
 export type RemoteBrowserJavaScriptDialogAsk = (

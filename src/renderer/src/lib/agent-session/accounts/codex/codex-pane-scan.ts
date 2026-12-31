@@ -8,7 +8,10 @@ import {
   isCodexRestartEligiblePane
 } from './codex-pane-restart-eligibility'
 import { isClientOnlyUnverifiableInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { TerminalProcessInspection as RuntimeTerminalProcessInspection } from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type {
+  TerminalCodexAccount,
+  TerminalProcessInspection as RuntimeTerminalProcessInspection
+} from '../../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import {
   isForeignMachineCodexPtyId,
   resolveCodexPaneSelectionLane
@@ -28,6 +31,8 @@ export type CodexPaneScanResult = {
   notified: boolean
   laneKey: string
   laneSource: 'recorded' | 'derived'
+  /** What the terminal's own server recorded; absent on older servers. */
+  serverAccount?: TerminalCodexAccount
 }
 
 /** Batch main’s recorded spawn lanes; absent old/web preload methods or registry failures must fall back to derivation rather than suppress notices. */
@@ -123,6 +128,7 @@ export async function scanCodexPanes(
         ptyId,
         eligible,
         inconclusive: inspection === null || isClientOnlyUnverifiableInspection(inspection),
+        ...(inspection?.codexAccount ? { serverAccount: inspection.codexAccount } : {}),
         launchedCodex: tab.launchAgent === 'codex',
         notified: false,
         laneKey: lane.laneKey,

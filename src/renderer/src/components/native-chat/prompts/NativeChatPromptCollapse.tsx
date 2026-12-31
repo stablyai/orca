@@ -12,8 +12,14 @@ import { NativeChatInSubagentSheet } from '../subagents/native-chat-subagent-she
 export function usePromptCardColumn(slotInset: string): string {
   const inSheet = useContext(NativeChatInSubagentSheet)
   return cn(
-    'mx-auto w-full max-w-(--chat-content-max-width) pt-2',
-    inSheet ? 'px-[5px]' : slotInset
+    'mx-auto w-full pt-2',
+    // Capped like the message box: the card, not its gutter, is the chat's column width.
+    inSheet
+      ? 'max-w-(--chat-content-max-width) px-[5px]'
+      : cn(
+          'max-w-[calc(var(--chat-content-max-width)+var(--spacing)*6)] sm:max-w-[calc(var(--chat-content-max-width)+var(--spacing)*8)]',
+          slotInset
+        )
   )
 }
 
@@ -82,7 +88,7 @@ export function NativeChatPromptStrip({
     card.kind === 'approval' ? card.approval.title : (card.prompt.questions[0]?.question ?? '')
   return (
     <div className="shrink-0 bg-chat-pane">
-      <div className="mx-auto w-full max-w-(--chat-content-max-width) px-3 pt-2 sm:px-4">
+      <div className="mx-auto w-full max-w-[calc(var(--chat-content-max-width)+var(--spacing)*6)] px-3 pt-2 sm:max-w-[calc(var(--chat-content-max-width)+var(--spacing)*8)] sm:px-4">
         <div
           data-native-chat-prompt-strip="true"
           className="flex items-center gap-2 rounded-lg border border-input bg-card py-1 pr-1.5 pl-3.5 shadow-xs"

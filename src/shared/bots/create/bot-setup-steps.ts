@@ -2,7 +2,7 @@
 // message. Read from the kickoff turn's own journal rows, so a network retry or a failure shows with
 // the agent's words instead of a step that looks done while nothing happens.
 import type { NativeChatMessage } from '../../native-chat/native-chat-types'
-import { agentSessionFailureDetailText } from '../../agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../agent-session/failures/agent-session-start-problem-words'
 import type { AgentSessionAccountKind } from '../../agent-session/failures/agent-session-availability'
 
 export type BotSetupStepState = 'pending' | 'running' | 'done' | 'failed'
@@ -37,7 +37,7 @@ function problemOf(message: NativeChatMessage): Problem | null {
       block.text.trim() !== '' &&
       (block.failure !== undefined || (block.tone !== undefined && PROBLEM_TONES.has(block.tone)))
     ) {
-      return withProviderDetail(block.text, agentSessionFailureDetailText(block.failure))
+      return withProviderDetail(block.text, agentSessionFailureDetails(block.failure))
     }
   }
   return null

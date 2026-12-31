@@ -58,7 +58,12 @@ export function useGitLabPipelineActions(
         }
         finishLoad(
           result.ok
-            ? { loading: false, trace: result.trace, finishedAt: job.finishedAt }
+            ? {
+                loading: false,
+                trace: result.trace,
+                traceHeadCode: result.traceHeadCode,
+                finishedAt: job.finishedAt
+              }
             : { loading: false, error: codeHostErrorText(result) }
         )
       } catch (error) {

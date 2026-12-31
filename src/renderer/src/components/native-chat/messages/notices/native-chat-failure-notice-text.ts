@@ -55,6 +55,7 @@ export function nativeChatFailureNoticeText({
   failure,
   agentName,
   hostAgentName,
+  view,
   hostLabel,
   remoteHost,
   wslDistro,
@@ -64,6 +65,7 @@ export function nativeChatFailureNoticeText({
   failure: AgentSessionFailureFact | undefined
   agentName?: string
   hostAgentName?: string
+  view?: 'chat' | 'group'
   hostLabel: string | null
   remoteHost: boolean
   wslDistro?: string | null
@@ -74,20 +76,22 @@ export function nativeChatFailureNoticeText({
   }
   if (failure) {
     // Reword only text fully described by its fact; other host text may carry command advice.
-    if (REWORDABLE_FAILURE_KINDS.has(failure.kind)) {
+    if (REWORDABLE_FAILURE_KINDS.has(failure.kind) || failure.startProblem) {
       const factWordsName =
         failure.kind === 'sessionRestoredWithHistory' || failure.kind === 'hostDiskFull'
           ? (hostAgentName ?? agentName)
           : agentName
-      const factSurface = FAILURE_SURFACES.find(
-        (surface) =>
-          text === agentSessionFailureSentence(failure, surface, { agentName: factWordsName })
+      // Some hosts record these words without the agent's name.
+      const factSurface = FAILURE_SURFACES.find((surface) =>
+        [factWordsName, undefined].some(
+          (name) => text === agentSessionFailureSentence(failure, surface, { agentName: name })
+        )
       )
       if (factSurface) {
         return agentSessionFailureSentence(
           failure,
           factSurface,
-          { agentName },
+          { agentName, view },
           sayAgentSessionFailureTranslated
         )
       }

@@ -127,8 +127,9 @@ function buildExecutableArgs(
     isCursor,
     targetOptions
   )
-  // Cursor may reuse the last workbench; a new window preserves this workspace target.
-  return isCursor ? ['--new-window', ...targetArgs] : targetArgs
+  // Reusing the last window can leave a WSL project unopened in VS Code.
+  const isWslFolder = targetOptions.targetIsDirectory && targetArgs[0] === '--remote'
+  return isCursor || isWslFolder ? ['--new-window', ...targetArgs] : targetArgs
 }
 
 function buildWslRemoteTargetArgs(

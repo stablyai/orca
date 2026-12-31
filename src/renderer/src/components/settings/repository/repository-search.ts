@@ -16,6 +16,12 @@ import {
 import { getRepositoryFormatterSearchEntry } from './RepositoryFormatterSection'
 import { getRepositoryAgentTrustSearchEntry } from './RepositoryAgentTrustSection'
 import { getRepositoryBrowserProfileSearchEntry } from './RepositoryBrowserProfileSection'
+import {
+  getProjectEnvVarsSearchEntry,
+  getProjectMembersSearchEntry,
+  getProjectSecretProvidersSearchEntry,
+  getProjectSecretsSearchEntry
+} from './project/project-configuration-search-entries'
 import { getRepositoryWorkspaceCleanupSearchEntries } from './workspace-cleanup/repository-workspace-cleanup-search'
 
 type RepositoryPaneSearchOptions = {
@@ -192,6 +198,13 @@ export function getRepositoryPaneSearchEntries(
   add('worktrees', getRepositoryFormatterSearchEntry(t))
   add('agents', parts.agentTrust, parts.browserProfile)
   add('general', parts.jira, parts.displayName, parts.icon)
+  add('members', getProjectMembersSearchEntry(t))
+  add(
+    'secrets',
+    getProjectEnvVarsSearchEntry(t),
+    getProjectSecretsSearchEntry(t),
+    getProjectSecretProvidersSearchEntry(t)
+  )
   add('source-control', parts.github, parts.fork)
   add('hosts', parts.projectRuntime)
   if (!isFolderRepo(repo)) {

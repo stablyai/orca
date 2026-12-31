@@ -2,8 +2,10 @@ package expo.modules.orcamobilewebshell
 
 import android.app.Activity
 import android.graphics.PointF
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.util.DisplayMetrics
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -13,6 +15,7 @@ import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.widget.ImageView
 import expo.modules.splashscreen.SplashScreenManager
+import java.lang.ref.WeakReference
 import kotlin.math.hypot
 
 /** Android's own splash icon size, so the change from one to the other cannot be seen. */
@@ -21,6 +24,7 @@ private const val FADE_MS = 200L
 
 /** JavaScript lifts it sooner; this only bounds a launch whose JavaScript never got that far. */
 private const val LONGEST_MS = 12_000L
+private const val COLD_LAUNCH_LIMIT_MS = 30_000L
 
 /**
  * Stands in for the system splash while a page draws Home. The system one stops the window drawing at all, so
@@ -28,7 +32,7 @@ private const val LONGEST_MS = 12_000L
  */
 internal object MobileWebShellLaunchCover {
   private val main = Handler(Looper.getMainLooper())
-  private var cover: View? = null
+  private var cover: WeakReference<View>? = null
   private var tap: PointF? = null
 
   // Read from the JavaScript thread.
@@ -36,7 +40,7 @@ internal object MobileWebShellLaunchCover {
     private set
 
   /** False when the splash's own resources are missing; the system splash then stays in charge. */
-  fun show(activity: Activity, withPicture: Boolean): Boolean {
+  fun show(activity: Activity, withPicture: Boolean, coldStart: Boolean = false): Boolean {
     val decor = activity.window?.decorView as? ViewGroup ?: return false
     val resources = activity.resources
     val color = resources.getIdentifier("splashscreen_background", "color", activity.packageName)
@@ -65,7 +69,13 @@ internal object MobileWebShellLaunchCover {
     val picture = if (withPicture) MobileWebShellLaunchPicture.take(activity) else null
     if (picture == null) {
       view.addView(
-        ImageView(activity).apply { setImageResource(logo) },
+        ImageView(activity).apply {
+          if (coldStart && resources.displayMetrics.densityDpi > DisplayMetrics.DENSITY_XHIGH) {
+            setImageDrawable(resources.getDrawableForDensity(logo, DisplayMetrics.DENSITY_XHIGH, activity.theme))
+          } else {
+            setImageResource(logo)
+          }
+        },
         FrameLayout.LayoutParams(size, size, Gravity.CENTER)
       )
     } else {
@@ -77,19 +87,26 @@ internal object MobileWebShellLaunchCover {
     isPicture = picture != null
     tap = null
     decor.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-    cover = view
+    val shown = WeakReference<View>(view)
+    cover = shown
+    if (coldStart && Build.VERSION.SDK_INT >= 37) {
+      // The two logos match. Fading the system one over our cover costs a second full-screen layer.
+      activity.splashScreen.setOnExitAnimationListener { it.remove() }
+    }
     SplashScreenManager.hide()
-    main.postDelayed({ if (cover === view) lift() }, LONGEST_MS)
+    main.postDelayed({ if (cover === shown) lift() }, if (coldStart) COLD_LAUNCH_LIMIT_MS else LONGEST_MS)
     return true
   }
 
   /** Answers with where the user last tapped a picture of Home, in dp. */
   fun lift(): Map<String, Float>? {
-    val view = cover ?: return null
+    val shown = cover ?: return null
     cover = null
-    val density = view.resources.displayMetrics.density
-    val tapped = tap?.takeIf { isPicture }?.let { mapOf("x" to it.x / density, "y" to it.y / density) }
+    val picture = isPicture
     isPicture = false
+    val view = shown.get() ?: return null
+    val density = view.resources.displayMetrics.density
+    val tapped = tap?.takeIf { picture }?.let { mapOf("x" to it.x / density, "y" to it.y / density) }
     // A frame later, so what is under it has been drawn at least once where it now is.
     view.postOnAnimation {
       view.animate().alpha(0f).setDuration(FADE_MS).withEndAction {

@@ -37,11 +37,13 @@ export function createRepoAiPersistQueue(options: PersistQueueOptions) {
           const repoUpdate = toSourceControlAiRepoUpdate(next)
           const result = await options.updateRepo(repoIdForWrite, repoUpdate)
           // Successful old-repo writes must not seed the new repo’s local baseline.
-          if (!options.isMounted() || options.getRepoId() !== repoIdForWrite) {
+          if (options.getRepoId() !== repoIdForWrite) {
             return true
           }
           if (result === false) {
-            options.onError('Failed to save Source Control AI settings.')
+            if (options.isMounted()) {
+              options.onError('Failed to save Source Control AI settings.')
+            }
             return false
           }
           const savedValue =

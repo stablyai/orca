@@ -7,21 +7,14 @@ import type { AppState } from '@/store/types'
 import { getGitHubWorkItemRowHostId } from '@/store/github/work-items/work-item-routing'
 import type { GitHubWorkItem } from '../../../../shared/github/work-items/work-item-types'
 
-// Reuse the empty result to avoid allocating on every store write while the picker is closed.
-const NO_DUPLICATE_CANDIDATES: readonly GitHubWorkItem[] = []
-
 export function useGitHubDuplicateIssueCandidates(
-  item: Pick<GitHubWorkItem, 'repoId' | 'number' | 'url' | 'repoHostId'>,
-  pickerOpen: boolean
+  item: Pick<GitHubWorkItem, 'repoId' | 'number' | 'url' | 'repoHostId'>
 ): readonly GitHubWorkItem[] {
   const { repoId, number, url, repoHostId } = item
   const select = useMemo(() => {
     let last: { cache?: AppState['workItemsCache']; repos?: AppState['repos'] } = {}
-    let result = NO_DUPLICATE_CANDIDATES
+    let result: readonly GitHubWorkItem[] = []
     return (s: AppState) => {
-      if (!pickerOpen) {
-        return NO_DUPLICATE_CANDIDATES
-      }
       if (last.cache === s.workItemsCache && last.repos === s.repos) {
         return result
       }
@@ -54,6 +47,6 @@ export function useGitHubDuplicateIssueCandidates(
       result = Array.from(deduped.values()).sort((a, b) => b.number - a.number)
       return result
     }
-  }, [pickerOpen, repoId, number, url, repoHostId])
+  }, [repoId, number, url, repoHostId])
   return useAppStore(useShallow(select))
 }

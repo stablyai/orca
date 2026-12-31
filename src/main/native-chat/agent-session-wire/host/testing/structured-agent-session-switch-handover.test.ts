@@ -143,6 +143,57 @@ describe('send-bound in-chat switching at handover', () => {
     expect(await listDividers(current)).toHaveLength(1)
   })
 
+  it('hands over again only when the accepted switch prompt is removed', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'The project is Marigold.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const switched = await current.workingSend({ targetSelection: { agent: 'codex' } })
+    await current.settleAccepted(switched, 'switched')
+    const fence = current.store.getConversation(SESSION)!.currentFence
+    const journal = current.host.collaboratorsForTests().sessions.get(SESSION)!.journal
+    const later = await current.workingSend({ fence })
+    await current.settleAccepted(later, 'later')
+    await journal.appendTombstone({ provider: 'orca', clientMessageId: later }, { fence })
+    const replacement = await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).not.toContain('Marigold')
+    await current.settleAccepted(replacement, 'replacement')
+    for (const clientMessageId of [replacement, switched]) {
+      await journal.appendTombstone({ provider: 'orca', clientMessageId }, { fence })
+    }
+    await current.workingSend({ fence })
+    expect(dispatchedText(current.dispatch.mock.calls.at(-1)!)).toContain(
+      'The project is Marigold.'
+    )
+  })
+
+  it('gives the new agent a message stopped before the switch once', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Claude inspected auth.ts.', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const sent = current.dispatch.mock.calls.length
+    const stopped = current.send('milk, eggs, bread', undefined, {
+      imagePath: '/private-fixture/list.png'
+    })
+    expect(await stopped.result).toMatchObject({ ok: true })
+    expect(await current.stop()).toMatchObject({ ok: true })
+    await eventually(async () =>
+      expect((await current.submission(stopped.id))?.dispatchState).toBe('rejected')
+    )
+    expect(current.dispatch.mock.calls).toHaveLength(sent)
+
+    const next = current.send('Continue on Codex', undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    })
+    expect(await next.result).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(sent + 1))
+    const text = dispatchedText(current.dispatch.mock.calls[sent]!)
+    expect(text).toContain('Claude inspected auth.ts.')
+    expect(text.split('milk, eggs, bread')).toHaveLength(2)
+    expect(text.split('[image] /private-fixture/list.png')).toHaveLength(2)
+  })
+
   it('5. Send all splits a batch where the target agent changes and switches between runs', async () => {
     const current = await createRig()
     const running = await current.workingSend()

@@ -6,7 +6,6 @@ import type {
   NotificationSettings
 } from '../../shared/notifications/notification-settings-types'
 import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
-import type { ThreadNotification } from '#shared/notifications/thread-snooze'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
@@ -16,7 +15,7 @@ import {
   reserveNotificationCooldown
 } from '#shared/notifications/notification-burst-cooldown'
 import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
-import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { isQuietBotReply } from './notification-chat-facts'
 import {
   alertsOnViewedPrompts,
   isNotificationSourceEnabled
@@ -37,7 +36,7 @@ export type NotificationDeliveryDependencies = {
   setTrayAttention: (attention: boolean) => void
   isNotificationSupported: () => boolean
   dispatchMobileNotification: RuntimeMobileNotificationController['dispatch'] | null
-  isPhoneFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
+  isPhoneFinishSnoozed?: (request: NotificationDispatchRequest) => boolean
   readAuthorizationStatus: () => Promise<
     'authorized' | 'denied' | 'not-determined' | 'unknown' | null
   >
@@ -65,7 +64,8 @@ export type NotificationDeliveryDependencies = {
 
 export type NotificationDeliveryService = {
   dispatch: (
-    request: NotificationDispatchRequest
+    request: NotificationDispatchRequest,
+    phoneSnoozed?: boolean
   ) => NotificationDispatchResult | Promise<NotificationDispatchResult>
 }
 
@@ -123,7 +123,7 @@ export function createNotificationDeliveryService(
   }
 
   return {
-    dispatch: (request) => {
+    dispatch: (request, phoneSnoozed) => {
       if (request.executionHost && request.notificationId) {
         request = {
           ...request,
@@ -146,13 +146,7 @@ export function createNotificationDeliveryService(
       const isBotSession =
         request.source === 'agent-task-complete' &&
         (request.agentBotSession === true || deps.isBotSession?.(request) === true)
-      if (
-        isBotSession &&
-        request.agentState === 'done' &&
-        (request.agentTurnOutcome === undefined || request.agentTurnOutcome === 'success') &&
-        request.agentLastAssistantMessage &&
-        isQuietBotResult(request.agentLastAssistantMessage)
-      ) {
+      if (isQuietBotReply(request, isBotSession)) {
         return { delivered: false, reason: 'quiet-bot-reply' }
       }
       // Desktop gates must not suppress tray attention.
@@ -205,18 +199,7 @@ export function createNotificationDeliveryService(
         !alreadyRead &&
         deps.dispatchMobileNotification &&
         request.source !== 'test' &&
-        !(
-          request.source === 'agent-task-complete' &&
-          request.thread &&
-          request.paneKey &&
-          !request.executionHost &&
-          deps.isPhoneFinishSnoozed?.(request.paneKey, {
-            ...request.thread,
-            state: request.agentState,
-            agent: request.agentType,
-            outcome: request.agentTurnOutcome
-          })
-        ) &&
+        !(phoneSnoozed ?? deps.isPhoneFinishSnoozed?.(request)) &&
         mobileFanout.prepare(dedupeKeyFor(request), request, desktopAllowed, deps.now())
       if (mobile && deps.dispatchMobileNotification) {
         const options = readNotificationOptions()

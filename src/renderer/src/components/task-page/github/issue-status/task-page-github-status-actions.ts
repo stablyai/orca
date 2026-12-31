@@ -7,6 +7,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../../../shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 
 export type TaskPageGitHubCloseAction =
   | { stateReason: Exclude<GitHubIssueCloseReason, 'duplicate'> }
@@ -96,7 +97,7 @@ export function getTaskPageGitHubDuplicateCandidates(
   query: string
 ): GitHubWorkItem[] {
   const trimmed = withoutIssueHash(query)
-  const searchQuery = trimmed ? toComposedSearchQuery(trimmed) : null
+  const searchQuery = trimmed ? toComposedSearchQuery(foldSearchText(trimmed)) : null
   return items.filter((candidate) => {
     if (candidate.type !== 'issue' || candidate.number === currentIssueNumber) {
       return false
@@ -105,7 +106,7 @@ export function getTaskPageGitHubDuplicateCandidates(
       return true
     }
     return (
-      includesComposedSearchText(candidate.title.toLowerCase(), searchQuery) ||
+      includesComposedSearchText(foldSearchText(candidate.title), searchQuery) ||
       String(candidate.number).includes(searchQuery.lower)
     )
   })

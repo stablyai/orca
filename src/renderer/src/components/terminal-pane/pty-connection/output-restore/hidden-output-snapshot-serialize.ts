@@ -47,6 +47,9 @@ export function bindSerializeHiddenOutputSnapshot(
     }
     if (session.canUseMainBufferSnapshot(ptyId)) {
       const snapshot = await window.api.pty.getMainBufferSnapshot(ptyId, opts)
+      if (snapshot?.hostCopyLate) {
+        return { kind: 'retry-worthy', source: 'local' }
+      }
       return snapshot ? { kind: 'snapshot', snapshot } : { kind: 'unavailable' }
     }
     if (

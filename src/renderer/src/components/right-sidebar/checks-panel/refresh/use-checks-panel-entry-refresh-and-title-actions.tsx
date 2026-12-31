@@ -1,8 +1,10 @@
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
 import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
 import React, { useCallback, useEffect, useRef } from 'react'
+import { useDiscoveredPullRequest } from './use-discovered-pull-request'
 import { ENTRY_REFRESH_GRACE_MS, shouldEntryRefresh } from './checks-entry-refresh'
 import { refreshHostedReviewCard } from '@/store/slices/hosted-review/hosted-review-card-refresh'
 import { toast } from 'sonner'
@@ -136,11 +138,22 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     lastEntryKeyRef.current = entryKey
 
     const now = Date.now()
+    let reviewFetchedAt = prFetchedAt
+    if (isGitLabReviewContext) {
+      const card = useAppStore.getState().hostedReviewCache[hostedReviewCacheKey]
+      reviewFetchedAt =
+        activeGitLabReview &&
+        card?.data === activeGitLabReview &&
+        !card.stale &&
+        (linkedGitLabMR === null || linkedGitLabMR === activeGitLabReview.number)
+          ? card.fetchedAt
+          : undefined
+    }
     const stale = shouldEntryRefresh({
-      prFetchedAt,
+      prFetchedAt: reviewFetchedAt,
       checksFetchedAt,
       commentsFetchedAt,
-      prNumber,
+      prNumber: isGitLabReviewContext ? null : prNumber,
       now,
       graceMs: ENTRY_REFRESH_GRACE_MS
     })
@@ -159,6 +172,10 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     handleEntryRefresh({ refreshChecks, refreshComments })
   }, [
     entryKey,
+    activeGitLabReview,
+    hostedReviewCacheKey,
+    isGitLabReviewContext,
+    linkedGitLabMR,
     prFetchedAt,
     checksFetchedAt,
     commentsFetchedAt,
@@ -167,6 +184,8 @@ export function useChecksPanelEntryRefreshAndTitleActions({
     pollIntervalRef,
     prevChecksRef
   ])
+
+  useDiscoveredPullRequest({ workspace, panel, review, eligibility })
 
   const refreshHostedReviewAfterMutation = useCallback(async () => {
     if (!repo || !branch) {

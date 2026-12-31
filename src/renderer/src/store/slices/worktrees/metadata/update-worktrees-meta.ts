@@ -35,11 +35,12 @@ export function createUpdateWorktreesMeta(
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
-      return
+      return { succeeded: [] }
     }
 
     const gitWorktreeUpdates: WorktreeMetaBatchUpdate[] = []
     const folderWorkspaceUpdates: {
+      entry: WorktreeMetaBatchUpdate
       folderWorkspaceId: string
       executionHostId?: ExecutionHostId
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
@@ -50,6 +51,7 @@ export function createUpdateWorktreesMeta(
         const folderUpdates = getFolderWorkspaceMetaUpdates(entry.updates)
         if (Object.keys(folderUpdates).length > 0) {
           folderWorkspaceUpdates.push({
+            entry,
             folderWorkspaceId: scope.folderWorkspaceId,
             executionHostId: entry.executionHostId,
             updates: folderUpdates
@@ -81,11 +83,23 @@ export function createUpdateWorktreesMeta(
       })
     }
 
+    const succeeded: WorktreeMetaBatchUpdate[] = []
     await Promise.all([
-      ...folderWorkspaceUpdates.map(({ folderWorkspaceId, executionHostId, updates }) =>
-        get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
+      ...folderWorkspaceUpdates.map(
+        async ({ entry, folderWorkspaceId, executionHostId, updates }) => {
+          try {
+            if (
+              await get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
+            ) {
+              succeeded.push(entry)
+            }
+          } catch (err) {
+            console.error('Failed to update folder workspace meta:', err)
+          }
+        }
       ),
-      ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
+      ...gitWorktreeUpdates.map(async (entry) => {
+        const { worktreeId, updates, executionHostId } = entry
         try {
           const state = get()
           const ownerHostIds = executionHostId
@@ -111,6 +125,7 @@ export function createUpdateWorktreesMeta(
                   )
                 })
               ))
+          succeeded.push(entry)
         } catch (err) {
           if (isRuntimeSelectorNotFoundError(err)) {
             void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
@@ -121,6 +136,7 @@ export function createUpdateWorktreesMeta(
         }
       })
     ])
+    return { succeeded }
   }
   return (updates) =>
     withPendingSidebarRowWrites(

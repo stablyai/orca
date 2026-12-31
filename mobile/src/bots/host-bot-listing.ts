@@ -127,7 +127,7 @@ export function serverHostDownWord(host: MobileRelayHost, t: Translate): string 
   const health = serverHostHealth(host)
   const word =
     serverHostHealthLabel(host, t) ??
-    (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health))
+    (health === 'disconnected' ? undefined : getHostHealthBadgeLabel(health, t))
   return (
     word ?? (host.relay === 'ready' && health !== 'disconnected' ? undefined : botsOfflineWord(t))
   )

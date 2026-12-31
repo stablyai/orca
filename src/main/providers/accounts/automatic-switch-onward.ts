@@ -130,16 +130,27 @@ export const resolveOnwardHostAccount = (
     ? selectedId
     : undefined
 
-export function isSignedOutContinueBlockedOnHost(
-  settings: AutomaticAccountSwitchSettings,
-  provider: AutomaticAccountSwitchProvider,
-  selectedId: string | null | undefined,
-  authAt: number,
-  signedOutAt: number,
-  failedAccountId: string | undefined,
-  cutId: string,
-  cause: AutomaticSwitchOnwardCause = 'signed-out'
-): boolean {
+type SignedOutContinue = {
+  settings: AutomaticAccountSwitchSettings
+  provider: AutomaticAccountSwitchProvider
+  selectedId: string | null | undefined
+  authAt: number
+  signedOutAt: number
+  failedAccountId: string | undefined
+  cutId: string
+  cause?: AutomaticSwitchOnwardCause
+}
+
+export function isSignedOutContinueBlockedOnHost({
+  settings,
+  provider,
+  selectedId,
+  authAt,
+  signedOutAt,
+  failedAccountId,
+  cutId,
+  cause = 'signed-out'
+}: SignedOutContinue): boolean {
   if (selectedId === undefined) {
     return true
   }
@@ -221,16 +232,16 @@ export function onwardAdapterMethods(
         provider === 'antigravity' && failedId !== undefined
           ? normalizeAntigravityHitAccountId(failedId)
           : failedId
-      return isSignedOutContinueBlockedOnHost(
-        s,
+      return isSignedOutContinueBlockedOnHost({
+        settings: s,
         provider,
-        id,
+        selectedId: id,
         authAt,
         signedOutAt,
-        normalizedFailed,
+        failedAccountId: normalizedFailed,
         cutId,
         cause
-      )
+      })
     }
   }
 }
