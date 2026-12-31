@@ -102,30 +102,25 @@ function HostsPage({ model }: WorkspaceOptionProps) {
 function projectsValue({ model }: WorkspaceOptionProps, t: Translate): string {
   const repos = model.uniqueRepos
   const selected = model.view.filters.filterRepoIds
-  // A filter saved per host holds only some copies, so hosts, not projects, are what it narrows.
-  const selectedHosts = repos.reduce(
-    (count, repo) => count + repo.repoIds.filter((id) => selected.includes(id)).length,
-    0
-  )
-  const totalHosts = repos.reduce((count, repo) => count + repo.repoIds.length, 0)
-  const anyPartial = repos.some((repo) => {
-    const here = repo.repoIds.filter((id) => selected.includes(id)).length
-    return here > 0 && here < repo.repoIds.length
-  })
-  if (anyPartial) {
-    return t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
-      count: selectedHosts,
-      total: totalHosts
-    })
-  }
   const checked =
     selected.length === 0
       ? repos
       : repos.filter((repo) => repo.repoIds.some((id) => selected.includes(id)))
+  // A filter saved per host can touch every project and still hide some copies.
+  const hidesCopies =
+    selected.length > 0 && repos.some((repo) => repo.repoIds.some((id) => !selected.includes(id)))
+  if (hidesCopies && checked.length > 1 && checked.length === repos.length) {
+    return t('hostScreen.workspaceOptionControls.selectedCount', '{{count}} of {{total}}', {
+      count: checked.length,
+      total: repos.length
+    })
+  }
   return checklistValue(
     checked.map((repo) => repo.name),
     repos.length,
-    t('hostScreen.workspaceOptionControls.allProjects', 'All projects'),
+    hidesCopies && repos.length === 1
+      ? repos[0]!.name
+      : t('hostScreen.workspaceOptionControls.allProjects', 'All projects'),
     t
   )
 }
