@@ -1,6 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
+import { createHash } from 'node:crypto'
 import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type {
   TerminalMoveOutcome,
@@ -184,7 +185,13 @@ export async function runTrackedTerminalAccountSwitch(
   }
 }
 
+function continuationId(key: string): string {
+  const digest = createHash('sha256').update('orca:chat-continuation:v1:').update(key).digest('hex')
+  return `v1:${digest.slice(0, 32)}`
+}
+
 export function trackAutomaticAccountSwitchContinued(args: {
+  chatCutKey?: string
   provider: string | undefined
   surface: AutomaticAccountSwitchSurface
   hop: number | undefined
@@ -204,6 +211,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       provider,
       surface: args.surface,
       hop: clampAutomaticSwitchHop(args.hop),
+      ...(args.chatCutKey && { continuation_id: continuationId(args.chatCutKey) }),
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
       ...(args.commandsRunning !== undefined && { commands_running: args.commandsRunning }),
@@ -305,7 +313,7 @@ export class AutomaticSwitchContinuationTracker {
         return
       }
       reported = true
-      this.report(meta, result, commandsRunning)
+      this.report(key, meta, result, commandsRunning)
     }
   }
 
@@ -319,17 +327,19 @@ export class AutomaticSwitchContinuationTracker {
     }
     const meta = this.take(key)
     if (meta) {
-      this.report(meta, result, commandsRunning)
+      this.report(key, meta, result, commandsRunning)
     }
   }
 
   private report(
+    key: string,
     meta: PendingContinuation,
     result: AutomaticAccountSwitchContinuedResult,
     commandsRunning?: boolean
   ) {
     const includeRecover = result === 'turn_started' || result === 'turn_completed'
     trackAutomaticAccountSwitchContinued({
+      chatCutKey: key,
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,

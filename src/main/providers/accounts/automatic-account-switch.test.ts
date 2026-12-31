@@ -1,3 +1,5 @@
+import { switchVerdictCutKey } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-switch-eligibility'
+import { validate } from '../../telemetry/validator'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import * as telemetry from '../../telemetry/client'
 import { AutomaticSwitchLimitReachedDeduper } from '../../telemetry/automatic-account-switch-limit-telemetry'
@@ -213,6 +215,28 @@ function makeCut(homePath: string, turnItemId: string, now: number): AutomaticAc
     }
   }
 }
+
+it('joins an unconfirmed Continue to its replay without combining other switched turns', () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+  function observe(turn: string, result: 'start_unconfirmed' | 'turn_started') {
+    const c = makeCut('/a', turn, NOW)
+    const key = switchVerdictCutKey(c.id, c.cut)
+    const starts = new AutomaticSwitchContinuationTracker(() => NOW)
+    starts.noteMoved(key, c, undefined)
+    starts.takeStartReport(key, false)!(result)
+    const [event, props] = track.mock.calls.at(-1)!
+    expect(event).toBe('automatic_account_switch_continued')
+    expect(validate(event, props).ok).toBe(true)
+    expect(props).toMatchObject({
+      result,
+      continuation_id: expect.stringMatching(/^v1:[0-9a-f]{32}$/)
+    })
+    return props && 'continuation_id' in props && props.continuation_id
+  }
+  const pending = observe('first', 'start_unconfirmed')
+  expect(observe('first', 'turn_started')).toBe(pending)
+  expect(observe('second', 'turn_started')).not.toBe(pending)
+})
 
 it.each(['claude', 'codex', 'antigravity'] as const)(
   'reports a late %s move and start after the source reset',

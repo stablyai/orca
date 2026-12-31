@@ -232,6 +232,11 @@ export const automaticAccountSwitchContinuedSchema = lazyZodSchema(() =>
           ...terminalHoldReasons
         ])
         .optional(),
+      // Count once per chat continuation_id across restarts. Keep start_unconfirmed only until a final result exists.
+      continuation_id: z
+        .string()
+        .regex(/^v1:[0-9a-f]{32}$/)
+        .optional(),
       result: automaticAccountSwitchContinuedResultSchema,
       commands_running: z.boolean().optional(),
       recover_ms_bucket: automaticAccountSwitchRecoverMsBucketSchema.optional()

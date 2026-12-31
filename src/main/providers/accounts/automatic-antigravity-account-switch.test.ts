@@ -279,7 +279,9 @@ async function runModelRefusalFallback(
         hop: 2,
         previous: 'moved'
       })
+      expect(onwardContinued?.continuation_id).not.toBe(events()[0].props.continuation_id)
       expect(onwardContinued).toEqual({
+        continuation_id: expect.any(String),
         commands_running: true,
         provider: 'antigravity',
         surface: 'chat',
