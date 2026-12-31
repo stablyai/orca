@@ -269,6 +269,7 @@ if (preflightReady) {
   void app.whenReady().then(async () => {
     try {
       await wslHostsGateReady
+      if (process.env.ORCA_E2E_SCHEDULE_RUN === "1") {try {await globalThis.runScheduledReplay();app.exit(0)} catch {app.exit(1)};return}
       await initializeMainProcessReady({
         openMainWindow,
         handleMacAppActivation
