@@ -62,12 +62,16 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
 // Strip both user:pass@ and token@ while retaining host/path diagnostics.
 // After user: a raw delimiter still belongs to the password; before it, it ends the authority.
 const URL_USERINFO = /(https?:\/\/)(?:[^\s/?#"<>]+|[^\s/@:?#"<>]*:[^\s/@]+)@/gi
-// Other schemes keep a bare user (ssh://git@host); only user:password@ goes, and the user may hold @.
-// Digits are a port only before a character that ends an address in text (redis://cache:6379,a@b.c);
+// Other schemes keep a bare user (ssh://git@host); only user:password@ goes; the user may hold @.
+// The password may mix @ with # or ?. It goes past the first # or ? to a later @ only when no :
+// or = sits between the @ before that mark and the later @, so a key=value stays whole for the
+// rules that run after this one.
+// Digits are a port only before a character that ends an address in text (redis://c:6379,a@b.c);
 // 12.x or 2024!x is a password. An image tag before @sha256:<hex> stays; @sha256:5432 is a host.
-// The user is a [redacted:x] marker or has no bracket, so no IPv6 host starts one; file:// has a drive.
+// The user is a [redacted:x] marker or has no bracket, so no IPv6 host is one; file:// has a drive.
+// A marker holds no /, which keeps a failed scan from running into the rest of the text.
 const URL_PASSWORD =
-  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[^\]\s]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
+  /(\b(?!file:)[a-z][a-z0-9+.-]{1,31}:\/\/)(?:\[redacted[\w:-]*\]|[^\s/:?#"<>[\]]*):(?!\d{1,5}[,;'`)\]}|&?#\\])(?:(?:[^\s/?#"<>]*@)?[^\s/?#"<>@:=]*[?#][^\s/:="<>]*|[^\s/?#"<>]*|[^\s/@"<>]+)@(?!sha\d+:(?!\d{1,5}(?:[^0-9a-f]|$)))/gi
 
 // Match whole multiline .env values, including Bearer tails, but skip empty values.
 // A quoted value spans lines only if its closing quote ends a line; otherwise stop at the line end.

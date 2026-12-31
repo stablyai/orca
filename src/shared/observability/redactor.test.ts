@@ -459,6 +459,14 @@ describe('redactor — URL userinfo', () => {
     [
       "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log",
       "'redis://cache:6379',alice@corp.com redis://[::1]:6379,alice@corp.com docker://redis:7@sha256:abc file://C:\\logs\\alice@corp.com\\app.log"
+    ],
+    [
+      'redis://u:pa@ss#word@cache:6379 amqp://u:pa@ss?word@rabbit/v smtp://u:pa?s@s#word@mail',
+      'redis://[redacted]@cache:6379 amqp://[redacted]@rabbit/v smtp://[redacted]@mail'
+    ],
+    [
+      'redis://[redacted:openai-key]:pa@ss#word@cache amqp://[REDACTED_SECRET]:s3cret@rabbit ws://[internal]:next@corp.com smtp://u:pw@mail?to=alice@corp.com amqp://u:pw@mq;k=v?x@corp.com',
+      'redis://[redacted]@cache amqp://[redacted]@rabbit ws://[internal]:next@corp.com smtp://[redacted]@mail?to=alice@corp.com amqp://[redacted]@mq;k=v?x@corp.com'
     ]
   ])(
     'redacts user:password in other URL schemes and keeps a bare user, a port or an image tag %#',
