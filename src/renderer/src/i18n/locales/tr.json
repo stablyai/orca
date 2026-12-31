@@ -29774,6 +29774,11 @@
       "updateRuntime": "Çalışma alanı bağlantılarını değiştirmek için uzak çalışma zamanını güncelleyin",
       "updateRuntimeSafely": "Çalışma alanı bağlantılarını güvenle değiştirmek için uzak çalışma zamanını güncelleyin"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
+      "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
+      "pickFound": "Bulunan sonucu kullanmak için seçin."
+    },
     "activity": {
       "active": "Etkin",
       "done": "Tamamlandı",
@@ -29818,11 +29823,6 @@
         "provisionFailed": "Sanal makine oluşturulamadı veya oluşturma işlemi yarıda kesildi. Makineyi yok etmek veya kaydını kaldırmak için Ayarlar’ı açın."
       },
       "suspendFailed": "Sanal makinedeki çalışma alanı askıya alınamadı"
-    },
-    "githubNumberChoice": {
-      "unchecked": "{{repos}} içinde #{{number}} kontrol edilemedi.",
-      "pickOne": "#{{number}} şuralarda var: {{repos}}. Birini seçin.",
-      "pickFound": "Bulunan sonucu kullanmak için seçin."
     }
   },
   "tabHoverCard": {

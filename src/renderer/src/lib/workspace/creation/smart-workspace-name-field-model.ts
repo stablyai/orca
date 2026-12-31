@@ -48,11 +48,11 @@ export type SmartWorkspaceNameFieldProps = {
   linearSourceContext?: TaskSourceContext | null
   githubSourceContext?: TaskSourceContext | null
   jiraSourceContext?: TaskSourceContext | null
-  /** Create found the typed number in several repos, or could not check one of them. */
-  githubNumberChoice?: GitHubNumberChoice | null
   inputRef?: React.RefObject<HTMLInputElement | null>
   inputId?: string
   onPlainEnter?: () => void
+  /** Create found the typed number in several repos, or could not check one of them. */
+  githubNumberChoice?: GitHubNumberChoice | null
   disabled?: boolean
   disabledPlaceholder?: string
   /** The start page's one-line field: short hints and no source tabs. */
@@ -109,6 +109,7 @@ export const RESULT_LIMIT = 12
 
 export type WorkItemSourceSearchProps = Pick<
   SmartWorkspaceNameFieldProps,
+  | 'githubNumberChoice'
   | 'repos'
   | 'selectedRepo'
   | 'repoId'
@@ -125,7 +126,6 @@ export type WorkItemSourceSearchProps = Pick<
   | 'jiraSourceContext'
   | 'githubItemType'
   | 'githubTitleType'
-  | 'githubNumberChoice'
 > & {
   sourceSelected?: boolean
   /** Smart mode lists branches before anything is typed. */

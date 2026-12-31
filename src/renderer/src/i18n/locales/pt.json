@@ -30345,6 +30345,11 @@
       "updateRuntime": "Atualize o runtime remoto para alterar os links do espaço de trabalho",
       "updateRuntimeSafely": "Atualize o runtime remoto para alterar com segurança os links do espaço de trabalho"
     },
+    "githubNumberChoice": {
+      "unchecked": "Não foi possível verificar #{{number}} em {{repos}}.",
+      "pickOne": "#{{number}} existe em {{repos}}. Escolha um.",
+      "pickFound": "Escolha o resultado encontrado para usá-lo."
+    },
     "activity": {
       "active": "Ativo",
       "working": "Trabalhando",
@@ -30389,11 +30394,6 @@
         "provisionFailed": "A VM não foi criada ou a criação foi interrompida. Abra as Configurações para destruí-la ou removê-la."
       },
       "suspendFailed": "Falha ao suspender o espaço de trabalho da VM"
-    },
-    "githubNumberChoice": {
-      "unchecked": "Não foi possível verificar #{{number}} em {{repos}}.",
-      "pickOne": "#{{number}} existe em {{repos}}. Escolha um.",
-      "pickFound": "Escolha o resultado encontrado para usá-lo."
     }
   },
   "tabHoverCard": {

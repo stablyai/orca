@@ -29773,6 +29773,11 @@
       "updateRuntime": "更新遠端執行環境以更改工作區連結",
       "updateRuntimeSafely": "更新遠端執行環境以安全地更改工作區連結"
     },
+    "githubNumberChoice": {
+      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
+      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
+      "pickFound": "請選擇找到的結果以使用它。"
+    },
     "activity": {
       "active": "使用中",
       "done": "完成",
@@ -29817,11 +29822,6 @@
         "provisionFailed": "虛擬機器未建立，或建立過程中斷。請開啟「設定」將其銷毀或移除。"
       },
       "suspendFailed": "無法暫停虛擬機器工作區"
-    },
-    "githubNumberChoice": {
-      "unchecked": "無法在 {{repos}} 中檢查 #{{number}}。",
-      "pickOne": "#{{number}} 存在於 {{repos}} 中。請選擇一個。",
-      "pickFound": "請選擇找到的結果以使用它。"
     }
   },
   "tabHoverCard": {

@@ -29774,6 +29774,11 @@
       "updateRuntime": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs zu ändern",
       "updateRuntimeSafely": "Die entfernte Laufzeitumgebung aktualisieren, um Verknüpfungen des Arbeitsbereichs sicher zu ändern"
     },
+    "githubNumberChoice": {
+      "unchecked": "{{repos}} konnte nicht auf #{{number}} geprüft werden.",
+      "pickOne": "#{{number}} gibt es in {{repos}}. Wähle einen Eintrag aus.",
+      "pickFound": "Wähle den gefundenen Eintrag aus, um ihn zu verwenden."
+    },
     "activity": {
       "active": "Aktiv",
       "done": "Abgeschlossen",
@@ -29818,11 +29823,6 @@
         "provisionFailed": "Die VM wurde nicht erstellt, oder die Erstellung wurde unterbrochen. Öffne die Einstellungen, um sie zu löschen oder zu entfernen."
       },
       "suspendFailed": "VM-Arbeitsbereich konnte nicht angehalten werden"
-    },
-    "githubNumberChoice": {
-      "unchecked": "{{repos}} konnte nicht auf #{{number}} geprüft werden.",
-      "pickOne": "#{{number}} gibt es in {{repos}}. Wähle einen Eintrag aus.",
-      "pickFound": "Wähle den gefundenen Eintrag aus, um ihn zu verwenden."
     }
   },
   "tabHoverCard": {

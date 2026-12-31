@@ -141,6 +141,7 @@ export type NewWorkspaceComposerCardProps = {
   onOpenJiraSettings?: () => void
   smartNameSelection: SmartWorkspaceNameSelection | null
   onClearSmartNameSelection: () => void
+  githubNumberChoice?: SmartWorkspaceNameFieldProps['githubNumberChoice']
   reuseEligibleBranch?: string | null
   canReuseSelectedBranch: boolean
   reuseSelectedBranch: boolean
@@ -151,7 +152,6 @@ export type NewWorkspaceComposerCardProps = {
   onCreateMultipleChange?: (next: boolean) => void
   smartNameGitHubSourceContext?: TaskSourceContext | null
   smartNameJiraSourceContext?: TaskSourceContext | null
-  githubNumberChoice?: SmartWorkspaceNameFieldProps['githubNumberChoice']
   forkPushWarning: string | null
   detectedAgentIds: Set<TuiAgent> | null
   onOpenAgentSettings: (invoker: HTMLButtonElement) => void

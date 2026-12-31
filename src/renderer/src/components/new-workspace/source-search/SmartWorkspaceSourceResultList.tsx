@@ -377,7 +377,7 @@ export function SmartWorkspaceSourceResultList({
                     }
                     showJiraSiteContext={showJiraSiteContext}
                   />
-                  {startPage && !rowDetail ? <RowMeta row={row} /> : null}
+                  {startPage ? <RowMeta row={row} /> : null}
                   {rowDetail ? (
                     <span className="ml-auto max-w-1/2 shrink-0 truncate pl-2 text-xs text-muted-foreground">
                       {rowDetail(row)}

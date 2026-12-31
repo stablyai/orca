@@ -29804,6 +29804,11 @@
       "updateRuntime": "Update the remote runtime to change workspace links",
       "updateRuntimeSafely": "Update the remote runtime to safely change workspace links"
     },
+    "githubNumberChoice": {
+      "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
+      "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
+      "pickFound": "Pick the one that was found to use it."
+    },
     "activity": {
       "active": "Active",
       "working": "Working",
@@ -29848,11 +29853,6 @@
         "provisionFailed": "The VM was not created, or creation was interrupted. Open Settings to destroy or remove it."
       },
       "suspendFailed": "Failed to suspend VM workspace"
-    },
-    "githubNumberChoice": {
-      "unchecked": "Couldn’t check {{repos}} for #{{number}}.",
-      "pickOne": "#{{number}} exists in {{repos}}. Pick one.",
-      "pickFound": "Pick the one that was found to use it."
     }
   },
   "tabHoverCard": {

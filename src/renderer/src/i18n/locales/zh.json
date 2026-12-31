@@ -29773,6 +29773,11 @@
       "updateRuntime": "更新远程运行时以更改工作区关联",
       "updateRuntimeSafely": "更新远程运行时以安全地更改工作区关联"
     },
+    "githubNumberChoice": {
+      "unchecked": "无法在 {{repos}} 中检查 #{{number}}。",
+      "pickOne": "#{{number}} 存在于 {{repos}} 中。请选择一个。",
+      "pickFound": "请选择找到的结果以使用它。"
+    },
     "activity": {
       "active": "当前",
       "working": "工作中",
@@ -29817,11 +29822,6 @@
         "provisionFailed": "虚拟机未创建，或创建过程被中断，请打开设置将其销毁或移除"
       },
       "suspendFailed": "挂起虚拟机工作区失败"
-    },
-    "githubNumberChoice": {
-      "unchecked": "无法在 {{repos}} 中检查 #{{number}}。",
-      "pickOne": "#{{number}} 存在于 {{repos}} 中。请选择一个。",
-      "pickFound": "请选择找到的结果以使用它。"
     }
   },
   "tabHoverCard": {
