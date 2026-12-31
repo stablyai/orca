@@ -100,7 +100,16 @@ it("keeps a bot's last words before a quiet marker, but not a later silent wakeu
   const boundary: AgentJournalItemBody = {
     kind: 'message',
     role: 'system',
-    blocks: [{ type: 'text', text: '', providerFrame: AGENT_SESSION_REPLY_BOUNDARY_FRAME }]
+    blocks: [
+      {
+        type: 'text',
+        text: '',
+        providerFrame: {
+          ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+          payload: { head: '', byteLength: 0, digest: '', truncated: false }
+        }
+      }
+    ]
   }
   const { rows } = projectTurnItems([
     ['turn', null, { kind: 'turn', turnId: '1', state: 'completed', userItemId: 'turn' }],

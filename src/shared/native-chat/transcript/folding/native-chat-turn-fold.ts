@@ -348,12 +348,13 @@ export function nativeChatTurnAnswerRows(
     ) {
       retainAnswer(row.turnKey, answer)
       latest.delete(row.turnKey)
-      if (row.replyBoundary && lastBotWords.has(row.turnKey)) {
+    }
+    if (row.replyBoundary) {
+      if (lastBotWords.delete(row.turnKey)) {
         answeredBeforeWakeup.add(row.turnKey)
       }
+    } else if (row.endsAnswer) {
       lastBotWords.delete(row.turnKey)
-    }
-    if (row.endsAnswer && !row.replyBoundary) {
       answeredBeforeWakeup.delete(row.turnKey)
     }
     if (row.steersTurn) {
