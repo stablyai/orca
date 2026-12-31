@@ -35,6 +35,7 @@ import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
+import { sendOfferedFile } from './offered-files'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
 import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
@@ -235,6 +236,7 @@ export function createConnectorCloud({
           ? handleThreadMute(muteDeps, delivery, record, carriedBefore)
           : null,
       webhookNotice: async (delivery) => webhooks.notice(delivery),
+      fileWanted: (delivery) => sendOfferedFile(delivery),
       prEvent: (delivery) => prWaker.handle(delivery.deliveryId, delivery.event),
       shareResolved: (delivery) =>
         shares.resolveBotShareInvite(runtime.parts.bots.records, delivery),

@@ -20,6 +20,7 @@ import {
   lookAroundConnectorVerbAllowed,
   REPLY_ONLY_REFUSAL
 } from '../../../../bots/bot-look-around-policy'
+import { rememberOfferedFile } from '../../../../connector-cloud/offered-files'
 import { postConnectorAction } from '../../../../connector-cloud/connector-actions'
 import {
   actionGoesToSlack,
@@ -285,6 +286,12 @@ export async function actAsBot(request: ActRequest, context: RpcContext, turn?: 
     await noteBotRequestPost(runtime, sessionId, ref).catch((error: unknown) =>
       console.warn('[bots] could not note a post for a bot request', error)
     )
+  }
+  if (verb === 'reply' && scoped.ok && request.localPath && args.upload) {
+    const { offered } = scoped.result
+    if (typeof offered === 'string') {
+      rememberOfferedFile(offered, { path: request.localPath, size: args.upload.size })
+    }
   }
   if (verb === 'reply' && scoped.ok && verifiedSessionId === sessionId) {
     await noteReplyFiles(request, scoped.result.queued)

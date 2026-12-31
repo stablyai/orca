@@ -167,6 +167,14 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       kind: z.literal('pr_event'),
       event: PrEvent
     }),
+    // Somebody accepted a file a bot of this machine offered (offered-files.ts).
+    z.object({
+      ...DeliveryBase,
+      kind: z.literal('file_wanted'),
+      offerId: z.string().min(1),
+      url: z.string().url(),
+      ticket: z.string().min(1)
+    }),
     // A shared bot's people (connector-share-contract.ts), on the share's own conversation.
     ...SHARE_DELIVERIES,
     // A typed item-ask answer (connector-item-ask-contract.ts), on an isolated Slack delivery key.

@@ -108,7 +108,9 @@ async function replyWithFiles(
     return { ...posted, result: { ...posted.result, posts: posted.result.posts ?? files.length } }
   } catch (error: unknown) {
     if (error instanceof RuntimeClientError && error.code === CONNECTOR_REPLY_CLOUD_FILES) {
-      return postStaged(client, sessionId, await stageReplyFiles(client, sessionId, files), text)
+      const { ids, offered } = await stageReplyFiles(client, sessionId, files)
+      const posted = await postStaged(client, sessionId, ids, text)
+      return offered ? { ...posted, result: { ...posted.result, note: OFFERED } } : posted
     }
     return refusalOf(error)
   }
@@ -126,16 +128,25 @@ async function postStaged(
   return { ...posted, result: { ...posted.result, posts: 1 } }
 }
 
+const OFFERED =
+  'Asked for in the chat, not sent yet: in Microsoft Teams the person accepts a file first. Leave it where it is and unchanged until then.'
+
 /** Each file takes a slot in the thread and goes there from disk; nothing is posted yet. */
 async function stageReplyFiles(
   client: HandlerContext['client'],
   sessionId: string,
   files: readonly LocalFile[]
-): Promise<string[]> {
-  const staged: string[] = []
+): Promise<{ ids: string[]; offered: boolean }> {
+  const ids: string[] = []
+  let offered = false
   for (const file of files) {
     const postId = newPostId()
     const slot = await replyAct(client, sessionId, { ...uploadArgs(file), postId }, file.path)
+    ids.push(postId)
+    if (slot.result.offered) {
+      offered = true
+      continue
+    }
     if (!slot.result.upload) {
       throw new RuntimeClientError(
         'cloud_lacks_direct_files',
@@ -143,9 +154,8 @@ async function stageReplyFiles(
       )
     }
     await uploadFile(slot.result.upload.url, file)
-    staged.push(postId)
   }
-  return staged
+  return { ids, offered }
 }
 
 /** A queued reply asked again under the same postId: the cloud posts nothing more and says how its
@@ -267,7 +277,7 @@ export const BOT_REPLY_HANDLERS: Record<string, CommandHandler> = {
               pages =
                 (await replyWithHtmlPages(
                   text,
-                  (found) => stageReplyFiles(client, sessionId, found),
+                  async (found) => (await stageReplyFiles(client, sessionId, found)).ids,
                   (ids, rest) => postStaged(client, sessionId, ids, rest)
                 )) ?? undefined
               return pages ? undefined : reply(false).catch(refusalOf)
