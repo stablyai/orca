@@ -28926,7 +28926,7 @@
       }
     },
     "toastFallbacks": {
-      "worktreeCreateFailed": "Não foi possível criar a árvore de trabalho.",
+      "worktreeCreateFailed": "Não foi possível criar o worktree.",
       "missingBaseBranchHelp": "Crie um commit inicial (por exemplo, em main) ou selecione uma ramificação existente em Criar a partir de e tente novamente.",
       "baseBranchLookupFailedTitle": "Não foi possível consultar a ramificação base",
       "baseBranchLookupFailedMessage": "O Git falhou ou expirou ao consultar a ramificação base padrão deste repositório.",
@@ -30239,7 +30239,7 @@
       "branches": "Branches"
     },
     "branchChoice": {
-      "title": "Branch para esta árvore de trabalho",
+      "title": "Branch para este worktree",
       "existing": "Branch existente",
       "existingHint": "Novos commits são adicionados a esta branch.",
       "new": "Nova branch",
