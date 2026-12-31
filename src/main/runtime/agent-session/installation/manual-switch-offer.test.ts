@@ -266,3 +266,38 @@ it('turns an automatic pick into a hand pick once, without undoing Move all', ()
     expect(set(moved, 'b', undefined, 'person').hostPick).toEqual(moved.hostPick)
   }
 })
+
+it('releases automatic switching when a confirmed move never settles', async () => {
+  const f = await fixture(false, 'b')
+  const started = Promise.withResolvers<void>()
+  watchSelectionReceipts(f.runtime, f.store, async (_, batch) => {
+    batch.rows.set('one', async () => ({
+      key: 'one',
+      live: true,
+      run: () => {
+        started.resolve()
+        return new Promise<never>(() => {})
+      }
+    }))
+  })
+  try {
+    const offer = await f.list((await f.select('b')).manualSwitchId!)
+    assert(offer.action === 'offer')
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await f.answer(offer.offerId)
+    await started.promise
+    await vi.advanceTimersByTimeAsync(631_000)
+    expect(
+      await manualSwitch(f.runtime, 'desktop', {
+        version: 1,
+        provider: 'codex',
+        accountId: 'b',
+        statusId: offer.offerId
+      })
+    ).toMatchObject({ done: true, skipped: { unconfirmed: 1 } })
+    expect(await f.queue.automaticSwitchIfIdle(async () => 'switched')).toBe('switched')
+  } finally {
+    vi.useRealTimers()
+    rmSync(f.home, { recursive: true, force: true })
+  }
+})
