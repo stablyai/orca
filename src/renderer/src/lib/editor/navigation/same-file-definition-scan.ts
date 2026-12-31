@@ -256,7 +256,9 @@ export async function scanSameFileDefinitions(
         const outOfScope =
           scopeTypes && isLocalToFunctionOutside(node, scopeTypes, lineNumber, column)
         if (javaStaticOwners && javaUser && node.parent?.type === 'variable_declarator') {
-          const body = node.parent.parent?.parent
+          const members = node.parent.parent?.parent
+          // Enum constant bodies also see the fields declared after the constants.
+          const body = members?.type === 'enum_body_declarations' ? members.parent : members
           if (
             body &&
             (javaUser.startIndex < body.startIndex || javaUser.endIndex > body.endIndex)
