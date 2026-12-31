@@ -3,8 +3,8 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
@@ -17,7 +17,7 @@ const store = vi.hoisted((): { removed: string[]; pending: string[] } => ({
   pending: []
 }))
 // Only the store worker is faked; the removal decision runs for real.
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
   removeWslHostEnvironment: async (_path: string, id: string) => void store.removed.push(id),
   setWslHostPendingStop: async (_path: string, id: string) => void store.pending.push(id)
 }))

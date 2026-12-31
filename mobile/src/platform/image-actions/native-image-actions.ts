@@ -7,8 +7,8 @@ import { saveImageToPhotos, shareFile } from '../../../modules/orca-mobile-web-s
 import {
   CLIPBOARD_IMAGE_MAX_SOURCE_BYTES,
   CLIPBOARD_IMAGE_TOO_LARGE_ERROR
-} from '../../../../src/shared/clipboard/clipboard-image'
-import { isKnownRasterImageMimeType } from '../../../../src/shared/file-preview/raster-image-preview-limits'
+} from '#shared/clipboard/clipboard-image'
+import { isKnownRasterImageMimeType } from '#shared/file-preview/raster-image-preview-limits'
 import {
   imageParamsSchema,
   type BridgeImageRunParams

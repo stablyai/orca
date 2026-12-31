@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { compareAppVersions } from '../../../src/shared/app-lifecycle/identity/app-version'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import type { AppUpdateCheckResult, AppUpdateSource } from './app-update-source'
 import { isNewerReleaseVersion } from './app-update-source'
 
@@ -21,14 +21,14 @@ const installableReleaseSchema = z.looseObject({
   assets: z.array(z.looseObject({ name: z.string(), browser_download_url: z.string().optional() }))
 })
 
-export type InstallableRelease = {
+type InstallableRelease = {
   readonly version: string
   readonly pageUrl: string
   readonly apkUrl: string | null
 }
 
 /** Versions named by the tag refs GitHub returns for the prefix. */
-export function parseTagVersions(refs: unknown, tagPrefix: string): string[] {
+function parseTagVersions(refs: unknown, tagPrefix: string): string[] {
   const prefix = `refs/tags/${tagPrefix}`
   return tagRefsSchema
     .parse(refs)

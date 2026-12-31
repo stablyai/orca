@@ -4,9 +4,9 @@ import type { EditorBufferRecord } from './editor-buffer-record'
 export type EditorBufferJoinSide = { record: EditorBufferRecord; draft: string | undefined }
 
 /** No target: rekey. Clean joiner: attach. Dirty joiner/clean target: adopt. Matching dirty draft/baseline/pause: merge; divergent dirty state: detach with own model. */
-export type EditorBufferJoin = 'rekey' | 'attach' | 'adopt' | 'merge' | 'detach'
+type EditorBufferJoin = 'rekey' | 'attach' | 'adopt' | 'merge' | 'detach'
 
-export type EditorBufferJoinOnto = Exclude<EditorBufferJoin, 'rekey'>
+type EditorBufferJoinOnto = Exclude<EditorBufferJoin, 'rekey'>
 
 // Why the draft counts: a clean-flagged tab can still hold a real unsaved draft (Markdown whitespace).
 export function isDirtyEditorBufferSide(side: EditorBufferJoinSide): boolean {

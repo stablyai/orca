@@ -41,7 +41,7 @@ export type ThreadListContent = {
   pending?: readonly PendingCreationRef[]
 }
 
-export type ThreadListCatalog = {
+type ThreadListCatalog = {
   repos: readonly Repo[]
   repoMap: Map<string, Repo>
   projectGroups: readonly ProjectGroup[]

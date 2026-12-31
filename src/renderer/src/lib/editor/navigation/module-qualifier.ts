@@ -63,8 +63,9 @@ function findNamespaceName(statement: Node): string | undefined {
   return statement.descendantsOfType('namespace_import')[0]?.firstNamedChild?.text
 }
 
+/** `import a.b` binds `a`, and `import a.b as c` binds `c`. */
 function bindsPythonName(statement: Node, name: string): boolean {
   return statement
     .childrenForFieldName('name')
-    .some((bound) => (bound?.childForFieldName('alias') ?? bound)?.text === name)
+    .some((bound) => (bound?.childForFieldName('alias') ?? bound?.firstChild)?.text === name)
 }

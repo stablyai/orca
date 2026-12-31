@@ -1,10 +1,10 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getObservedAccountUsage,
   type AccountUsageObservations
-} from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { formatPlanLabel } from '@/lib/provider-accounts/usage-roster-formatting'
-import { isCodexPlanWorkspaceLabel } from '../../../../shared/agent-accounts/codex/codex-plan-workspace-label'
+import { isCodexPlanWorkspaceLabel } from '#shared/agent-accounts/codex/codex-plan-workspace-label'
 
 type AccountSlot = { runtime: 'host' | 'wsl'; wslDistro: string | null }
 

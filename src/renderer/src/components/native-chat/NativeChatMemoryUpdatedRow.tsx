@@ -8,7 +8,7 @@ import {
   botMemoryUpdatedSummary,
   type BotMemoryUpdatedNote,
   type BotMemoryUpdatedRow
-} from '../../../../shared/bots/soul-memory/bot-memory-updated-note'
+} from '#shared/bots/soul-memory/bot-memory-updated-note'
 import { NativeChatEventRow } from './messages/events/NativeChatEventRow'
 
 function ReceiptRow({ row }: { row: BotMemoryUpdatedRow }): React.JSX.Element {

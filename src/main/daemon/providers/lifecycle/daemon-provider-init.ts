@@ -6,6 +6,8 @@ import {
 } from '../../../diagnostics/startup-diagnostics'
 import { getHostDaemonLaunchSignal } from '../../../host/host-shutdown-state'
 import { checkDaemonHealth } from '../../health/daemon-health'
+import { relayRuntimeDirFor } from '../../endpoint/publication/daemon-runtime-dir'
+import { loadDaemonSocketBindRefusal } from '../../endpoint/publication/daemon-unix-socket-path'
 import {
   collectPinnedDaemonVersions,
   recheckPinnedDaemonVersions
@@ -112,6 +114,11 @@ export async function initDaemonPtyProvider(
     return
   }
   const runtimeDir = getRuntimeDir()
+  // An earlier launch may have moved a socket; learn that before resolving any path.
+  await Promise.all([runtimeDir, relayRuntimeDirFor(runtimeDir)].map(loadDaemonSocketBindRefusal))
+  if (isInstallCanceled()) {
+    return
+  }
 
   const newSpawner = new DaemonSpawner({
     runtimeDir,
@@ -130,12 +137,13 @@ export async function initDaemonPtyProvider(
   let committed = false
   let startFailure: { error: unknown } | null = null
   try {
-    const { endpoint } = newSpawner
+    let endpoint = newSpawner.endpoint
     const historyDir = getHistoryDir()
     let handle: DaemonProcessHandle | null = null
     try {
       noteDaemonStartStage('find_running')
-      await newSpawner.ensureRunning(
+      // The launch can move the socket, so read the path it settled on.
+      endpoint = await newSpawner.ensureRunning(
         signal,
         options.manualRestart ? (options.restartOwner ?? null) : undefined
       )
@@ -155,6 +163,7 @@ export async function initDaemonPtyProvider(
       // Overlap temporary and permanent leases so adoption never leaves a gap.
       await newAdapter.establishLifecycleLease()
     } catch (error) {
+      endpoint = newSpawner.endpoint
       if (
         !options.onOnlyOlderDaemonsAdopted ||
         isInstallCanceled() ||
@@ -223,7 +232,8 @@ export async function initDaemonPtyProvider(
               ? () => legacyDaemonMayStillRun(runtimeDir, PROTOCOL_VERSION)
               : undefined,
             probeCurrentDaemonSpawn: async () => {
-              const health = await checkDaemonHealth(endpoint.socketPath, endpoint.tokenPath)
+              const { socketPath, tokenPath } = newSpawner.endpoint
+              const health = await checkDaemonHealth(socketPath, tokenPath)
               if (health === 'unreachable') {
                 return health
               }

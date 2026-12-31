@@ -40,7 +40,7 @@ const MOCK_ENTRIES: BrowserSitePermissionEntry[] = [
 function installMocks(): void {
   window.api.browser.sessionListProfiles = async () => MOCK_PROFILES
   window.api.browser.sitePermissionsList = async () => MOCK_ENTRIES
-  window.api.browser.sitePermissionsSet = async () => MOCK_ENTRIES
+  window.api.browser.sitePermissionsSet = async () => ({ entries: MOCK_ENTRIES, saved: true })
 }
 
 function LocalizedSitePermissions({ locale }: { locale: SupportedUiLocale }): React.JSX.Element {

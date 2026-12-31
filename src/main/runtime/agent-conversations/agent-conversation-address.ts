@@ -124,6 +124,16 @@ function orcaSessionIdOf(text: string): OrcaSessionId | null {
       : null
 }
 
+export function terminalAgentSendRefusal(orcaSessionId: OrcaSessionId): AgentConversationRefusal {
+  return new AgentConversationRefusal(
+    CODES.terminalUnsupported,
+    `Agent ${orcaSessionId} is a terminal agent. Nothing was sent. ` +
+      `For a connected terminal, find \`terminalHandle\` in \`orca agent show ${ORCA_SESSION_ADDRESS_PREFIX}${orcaSessionId} --json\`. ` +
+      'From another Orca terminal, run `orca orchestration send --to <handle> --subject <topic> --body <text>`. ' +
+      'For a paired server, add `--environment <server>` to `agent show` and `--on <server>` to `orchestration send`.'
+  )
+}
+
 function providerIdRefusal(
   given: string,
   orcaSessionIds: readonly string[],

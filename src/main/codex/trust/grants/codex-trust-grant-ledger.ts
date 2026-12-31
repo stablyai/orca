@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import { resolveOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'

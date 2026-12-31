@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { cn } from '@/lib/class-names'
 
 const GestureContext = createContext(false)
-export function useWorkerDockGestureHeld(): boolean {
+function useWorkerDockGestureHeld(): boolean {
   return useContext(GestureContext)
 }
 

@@ -26,7 +26,7 @@ import { invalidateRootsWithReadFailures } from './session-search-antigravity-pr
 const UPDATE_BATCH_SIZE = 500
 const BACKFILL_CHUNK_SIZE = 512
 
-export type AntigravityBackfillStore = Pick<
+type AntigravityBackfillStore = Pick<
   SessionSearchIndexStore,
   'acceptingReads' | 'retentionCutoff' | 'updateAntigravitySessions'
 >
@@ -49,7 +49,7 @@ export type AntigravityBackfillPass = {
 }
 
 /** What one backfill rereads: which rows it owns, what invalidates a root, and the column it writes. */
-export type AntigravityBackfillColumn = {
+type AntigravityBackfillColumn = {
   column: AntigravityColumnUpdate['column']
   includeRow: (row: SessionSearchFileRow) => boolean
   openRoot: (

@@ -4,7 +4,7 @@ import type { createWorktreePurgeOmitters } from './worktree-purge-omitters'
 type WorktreePurgeOmitters = ReturnType<typeof createWorktreePurgeOmitters>
 
 /** The paneKey-keyed sleeping maps after the caller's own omission policy. */
-export type WorktreePurgeSleepingMaps = Pick<
+type WorktreePurgeSleepingMaps = Pick<
   AppState,
   'sleepingAgentSessionsByPaneKey' | 'agentLaunchConfigByPaneKey'
 >

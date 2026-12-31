@@ -5,8 +5,8 @@ import type {
   ConnectorDelivery,
   ConnectorDeliveryResult,
   ConnectorTrigger
-} from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorTurnAutomation } from '../../shared/connector-trigger-event-contract'
+} from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorTurnAutomation } from '#shared/connector-trigger-event-contract'
 import type { TriggerDelivery } from './connector-triggers'
 import type { TurnAutomations } from './connector-turn-automations'
 import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'

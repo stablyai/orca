@@ -1,5 +1,6 @@
 import { useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import { useNavigation, useNavigationContainerRef, useRouter } from 'expo-router'
+import { Platform } from 'react-native'
 import {
   coordinateHostStackNavigation,
   type HostStackRootNavigation,
@@ -73,7 +74,8 @@ export function useOpenHostStackRoute(
         router,
         hostId,
         destination,
-        openInHostDocument,
+        // A page is already that document: it pushes the session on its own stack.
+        openInHostDocument && Platform.OS !== 'web',
         keepPlacement
       )
       armedRef.current = pendingNavigation

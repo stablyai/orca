@@ -68,7 +68,7 @@ type IdentifiedStopOptions = {
   requiredLaunchNonce?: string
 }
 
-export type IdentifiedStopOutcome =
+type IdentifiedStopOutcome =
   /** Signals were sent as far as identity allowed; `killed` means one of them caused the exit. */
   | { kind: 'signalled'; exited: boolean; killed: boolean }
   /** Ownership became doubtful, so the daemon's artifacts must stay. */

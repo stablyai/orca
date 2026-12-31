@@ -1,5 +1,5 @@
 import { diffArrays } from 'diff'
-import { withoutByteOrderMark } from '../../../../../shared/text/byte-order-mark'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 /** Pathological diffs give up rather than stall typing; blame then hides until the next edit. */
 const DIFF_TIMEOUT_MS = 50

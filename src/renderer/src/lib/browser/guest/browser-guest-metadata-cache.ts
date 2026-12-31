@@ -1,7 +1,7 @@
 import { readBrowserGuestId } from './browser-guest-id'
 export { readBrowserGuestId } from './browser-guest-id'
-import { redactBrowserMetadata } from '../../../../../shared/browser/browser-metadata-redaction'
-import type { BrowserGuestMetadata } from '../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 import {
   WAKE_PRESENTATION_HOLD_MS,
   isGuestPresentationPreserved,

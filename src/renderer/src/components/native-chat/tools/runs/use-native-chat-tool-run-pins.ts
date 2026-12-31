@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { nativeChatTranscriptRange } from '../../viewport/virtualization/native-chat-pinned-rows'
 
-export const ROW_KEY_ATTRIBUTE = 'data-native-chat-tool-run-row'
+const ROW_KEY_ATTRIBUTE = 'data-native-chat-tool-run-row'
 /** Clicked/focused rows stay drawn, so their own scroll and local state survive the reader scrolling away. */
 const MAX_INTERACTION_PINS = 24
 

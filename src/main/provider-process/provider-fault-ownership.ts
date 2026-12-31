@@ -21,7 +21,7 @@ import {
   type ProcessRowRead
 } from './provider-process-row-read'
 import type { publishProviderOwnership } from './provider-ownership-journal'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { PROVIDER_OUTPUT_DRAIN_TIMEOUT_MS } from './provider-process-supervisor'
 
 export class ProviderFaultOwnership {

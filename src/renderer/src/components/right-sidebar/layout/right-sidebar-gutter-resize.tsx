@@ -8,7 +8,7 @@ import {
 } from 'react'
 
 /** The grab target's width from the seam's outer edge, in CSS px; the panel's padding keeps 4 px clear after it. */
-export const RIGHT_SIDEBAR_GUTTER_TARGET_PX = 10
+const RIGHT_SIDEBAR_GUTTER_TARGET_PX = 10
 
 type GutterResize = {
   startResize: (event: React.MouseEvent) => void

@@ -11,7 +11,7 @@ import {
   useAppStateViewActive,
   useAppStateValue
 } from '@/store/retained-views/app-state-view'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import type {
   AgentMenuRowsTarget,
   NewTabAgentMenuModel
@@ -20,12 +20,13 @@ import type {
 import { useMemo } from 'react'
 import { readRuntimeStatusesForView } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import * as ExecutionHost from '../../../../../shared/execution-host/execution-host'
-import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
+import { STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY as AVAILABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import * as ExecutionHost from '#shared/execution-host/execution-host'
+import { customAcpAgentIcon } from '#shared/acp/custom-acp-agent-icon'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { useAgentMenuDetection } from './use-agent-menu-detection'
 import { useAgentMenuSettingsSubscription } from './use-agent-menu-settings-subscription'
-import { workspaceKindForWorktreeId } from '../../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import { workspaceKindForWorktreeId } from '#shared/agent-launch/contracts/workspace-launch-kind'
 import {
   customChatMenuAgents,
   resolveMenuChatAgents,
@@ -37,7 +38,7 @@ import { useHostStructuredAgentAvailability } from '@/runtime/native-chat/agent-
 import {
   buildNewTabAgentMenuRows,
   type HostChatAnswer
-} from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
+} from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import { hostChatAnswer } from '@/lib/agent-session/launch/routing/new-tab-agent-menu-rows'
 import {
   readLocalRuntimeCapabilityObservation,
@@ -50,7 +51,6 @@ import { useChatProgramFacts } from '@/lib/agent-session/launch/inventory/host-c
 import { readChatProgram } from '@/lib/agent-session/launch/inventory/host-chat-program'
 import { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 import { useHostAgentMenuSettings } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 
 /** `detectionTarget` is the workspace's agent-inventory host, resolved by the caller. */
@@ -147,7 +147,8 @@ export function useAgentMenuObservation(
   const customChatAgents = customChatMenuAgents(facts.executionHostId, hostStatuses, roster)
   const customCliAgents = (settings?.customCliAgents ?? []).map((entry) => ({
     agent: entry.id,
-    displayName: entry.name
+    displayName: entry.name,
+    icon: customAcpAgentIcon(entry)
   }))
   const inventoryFailed =
     detection.detectedIds === null && (detection.detectionFailed || detection.needsServerUpdate)
@@ -254,14 +255,16 @@ export function useAgentMenuObservation(
     contextKey,
     hostKey,
     selectionFor: (
-      agent: TuiAgent | null,
+      agent: string | null,
       surface?: AgentLaunchSurface,
       preferredSurface?: 'chat'
     ) => {
       // A chat row can open through a host-run chat program; a terminal still needs the CLI.
       const chatRow = rows.some((row) => row.kind === 'chat' && row.agent === agent)
       const cliMissing =
-        target !== null && !inventoryFailed && !!agent && !detection.detectedIds?.includes(agent)
+        target !== null &&
+        !!agent &&
+        (isTuiAgent(agent) ? !inventoryFailed && !detection.detectedIds?.includes(agent) : true)
       const selection = resolveAgentMenuSelection({
         agent,
         surface,

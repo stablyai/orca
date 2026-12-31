@@ -13,7 +13,7 @@ export type DirectPairing = {
 }
 
 const MAX_STALE_RUNTIME_IDS_PER_HOST = 16
-export const STALE_RUNTIME_TTL_MS = 2 * 60_000
+const STALE_RUNTIME_TTL_MS = 2 * 60_000
 const pairingByHost = new Map<string, DirectPairing>()
 const refusedHosts = new Set<string>()
 const offLanHosts = new Set<string>()

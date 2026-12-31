@@ -1,4 +1,4 @@
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 
 export function isRuntimeSelectorNotFoundError(error: unknown): boolean {
   return hasRuntimeRpcErrorCode(error, 'selector_not_found')

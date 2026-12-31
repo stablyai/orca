@@ -47,7 +47,7 @@ import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type AutomationListExternalRowProps = {
+type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
   isSelected: boolean
   relativeNow: number

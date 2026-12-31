@@ -11,7 +11,7 @@ import { isAgentSessionPreSpawnError } from '../agent-session-wire/providers/str
 // Probes and Command lookups establish chat unavailability; live listings cannot replace it.
 
 export const AGENT_MODEL_CATALOG_FAILURE_TTL_MS = 30_000
-export const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
+const AGENT_MODEL_CATALOG_MAX_FAILURE_TTL_MS = 15 * 60_000
 const MAX_TRACKED_FAILURE_BACKOFFS = 256
 
 /** A chat here would be refused the same way, so a read says why instead of listing nothing. */

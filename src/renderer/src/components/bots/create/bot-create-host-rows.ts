@@ -8,7 +8,7 @@ import { botCreateHostBlockedHint, type BotCreateHost } from './bot-create-hosts
 /** `reconnecting` is `reconnect` in progress. */
 export type BotCreateHostAction = 'reconnect' | 'reconnecting' | 'update'
 
-export type BotCreateHostRow = {
+type BotCreateHostRow = {
   host: BotCreateHost
   group: 'ready' | 'unavailable'
   /** OS and other Orca account, or a setup requirement for an SSH-only host. */
@@ -19,7 +19,7 @@ export type BotCreateHostRow = {
   hint: string | null
 }
 
-export type BotCreateHostRowsInput = {
+type BotCreateHostRowsInput = {
   /** Hosts that were ready when the list opened; groups stay put while it is open. Null: now. */
   readyAtOpen: ReadonlySet<ExecutionHostId> | null
   otherAccountOf: (hostId: ExecutionHostId) => string | null

@@ -3,8 +3,8 @@ import { MessageSquare } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { chatTabLabel } from '@/components/tab-bar/model/tab-bar-item-label'
 import { useStructuredChatTabNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
-import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
-import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 
 export function WslMovedChatRow({
   chat,

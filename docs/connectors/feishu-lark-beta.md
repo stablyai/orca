@@ -10,7 +10,7 @@
 
 - An Orca desktop or paired server build with local Feishu / Lark support (on by default; no Orca Cloud sign-in required).
 - A **Feishu (中国大陆)** account with the mobile app installed for QR scanning, or a **Lark (International)** account that can create a Custom App in the Lark Developer Console.
-- At least one group chat (for `@mention` and thread tests) and optionally a teammate to verify `Who can ask`.
+- At least one group chat (for `@mention`, quote and thread tests) and optionally a teammate to verify `Who can ask`.
 
 ### Setup
 
@@ -20,7 +20,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 
 1. Choose **Feishu (中国大陆)** and click **Show QR code**.
 2. Scan the QR code with the Feishu mobile app, or click **Open in browser**, and confirm app creation.
-   - Orca requests group-message access (`im:message.group_msg`) at setup so threads can accept follow-up replies without repeating `@mention`. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
+   - Orca requests group-message access (`im:message.group_msg`) at setup so quotes of an answer and thread replies are heard without repeating `@mention`, and so a new question comes with the last group messages. If your org requires admin approval, click **Copy admin approval link**, send it to an admin, and click **Check again** once approved.
 3. To use an app you create yourself instead, click **Set up manually** and follow the Lark steps below in the Feishu Developer Console.
 
 #### Lark (International): manual setup
@@ -38,11 +38,12 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 ### Core Verification Checklist
 
 1. **Direct message:** Send `Summarize today's deploy` to your newly created app (for example `Scout`). Verify the `👀` reaction, live-updating status card with **Stop**, and final answer card.
-2. **Group `@mention` & threads:** Add the app to a test group and send `@Scout check staging logs`. Confirm a thread opens, then send an unmentioned follow-up inside that thread. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
-3. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
-4. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour, no thread). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
-5. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
-6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+2. **Group `@mention`:** Add the app to a test group and send `@Scout check staging logs`. Confirm the answer is a normal message that quotes yours, then quote that answer without a mention to follow up. A quick question leaves only the answer; after 20 seconds a status card with **Stop** appears. Before that, quoting your question with `stop` stops it.
+3. **Threads:** Mention the app inside a thread, then send an unmentioned follow-up there. The follow-up shows only the reaction until its first step or question, then the status card; a follow-up the assistant stays silent on leaves nothing if it took no step, and a short `Done` line if it did.
+4. **Interactive cards:** Trigger an approval or question prompt and click a button on both desktop and mobile. Confirm the card resolves within 3 seconds, invited **Who can ask** members can answer or approve prompts, and uninvited people are refused.
+5. **Who can ask:** Have an uninvited teammate `@mention` the app (expect one plain-text decline per hour). Add them under **Who can ask** in Orca and confirm their next mention succeeds.
+6. **Long replies:** Trigger a response larger than 24 KB and confirm Orca posts a summary card plus a `reply.md` file attachment.
+7. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
 
 ### Exporting Redacted Diagnostics
 

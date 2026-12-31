@@ -1,4 +1,4 @@
-import type { RuntimeTerminalListResultWithoutPreview } from '../../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { RuntimeTerminalListResultWithoutPreview } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { isRecord } from '#shared/validation/record'
 import { isStringArray } from '#shared/validation/string-array'
 

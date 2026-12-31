@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 
-export type BrowserSessionTabTarget =
+type BrowserSessionTabTarget =
   | { kind: 'unified-browser'; unifiedTabId: string; workspaceId: string; groupId: string }
   | { kind: 'fallback-browser'; workspaceId: string }
 

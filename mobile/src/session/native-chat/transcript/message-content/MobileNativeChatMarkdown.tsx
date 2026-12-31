@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { quoteClaudeInsights } from '../../../../../../src/shared/markdown/claude-insight-quotes'
+import { quoteClaudeInsights } from '#shared/markdown/claude-insight-quotes'
 import { MobileMarkdown } from '../../../../components/markdown/MobileMarkdown'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
 

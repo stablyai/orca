@@ -20,8 +20,8 @@ import {
 } from '@/lib/keyboard/screen-submit-shortcut'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { linearUpdateIssue } from '@/runtime/linear/runtime-linear-issue-client'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import {
   getLinearIssueTextSavePlan,
   type LinearIssueTextField

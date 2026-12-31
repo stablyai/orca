@@ -92,7 +92,7 @@ function webhookStatusLabel(fact: WebhookStatusFact, now: number): string {
 }
 
 /** The plain line for a host that can't act on its hooks now, in the wording other connectors use. */
-export function webhookHostLine(
+function webhookHostLine(
   host: WebhookSummary['host'] | WebhookErrorCode,
   botName: string
 ): string | null {

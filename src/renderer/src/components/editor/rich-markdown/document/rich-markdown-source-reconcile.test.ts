@@ -4,7 +4,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
-import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 
 function createEditor(source: string): Editor {
   const codec = createRichMarkdownEditorCodec()

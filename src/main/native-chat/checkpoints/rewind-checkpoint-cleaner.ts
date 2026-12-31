@@ -1,5 +1,5 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
 import { withWslStopTripwire } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { wslStopTripwireForPath } from '../../wsl/filesystem/wsl-unc-access-gate'

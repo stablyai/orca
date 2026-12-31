@@ -71,6 +71,7 @@ async function runningTurnMailSenders(
 ): Promise<string[] | null> {
   const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
+    caller: 'new-work-sender-mailbox',
     latestTurns: 1,
     turnShape: true,
     anchorsOnly: true

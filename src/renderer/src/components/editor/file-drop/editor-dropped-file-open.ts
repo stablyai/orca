@@ -29,7 +29,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { showDroppedFileOpenFailed } from './editor-file-drop-failure-toast'
 import { openWslHostDropInPlace, shouldUploadRemoteEditorFileDrop } from './editor-file-drop-upload'
 
-export function getEditorFileDropOperationContext(
+function getEditorFileDropOperationContext(
   store: WorktreeRuntimeOwnerState,
   worktreeId: string,
   worktreePath: string | null | undefined,

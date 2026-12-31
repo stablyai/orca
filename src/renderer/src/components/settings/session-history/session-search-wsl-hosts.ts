@@ -7,7 +7,7 @@ import type { RuntimeHostConnectionState } from '#shared/remote-runtime/host-sta
 import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { Translate } from '@/i18n/use-translate'
 
-export type WslHostSessionSearchConnection = {
+type WslHostSessionSearchConnection = {
   state: RuntimeHostConnectionState
   /** Shown while the host is not connected. */
   offlineStatus: string

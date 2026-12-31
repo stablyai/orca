@@ -1,4 +1,5 @@
 import { Terminal } from '@xterm/xterm'
+import { SerializeAddon } from '@xterm/addon-serialize'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
 import { WebglAddon } from '@xterm/addon-webgl'
 import type { TerminalDocumentTerminal } from './document-terminal-shape'
@@ -22,8 +23,14 @@ import terminalNerdFontUrl from '../../../assets/fonts/SymbolsNerdFontMono-Regul
 import { terminalNerdFontCss } from '../fonts/terminal-font-face-css.mjs'
 import { terminalPageFontCss } from '../fonts/terminal-page-font-css'
 import { createTerminalDocument } from './create-terminal-document'
-import { pageTextZoom, unzoomTerminalText, unzoomedTerminalTextStyle } from './terminal-text-unzoom'
+import { registerTerminalRedraw } from './terminal-canvas-redraw'
+import {
+  terminalTextZoom,
+  unzoomTerminalText,
+  unzoomedTerminalTextStyle
+} from './terminal-text-unzoom'
 import type { TerminalWebViewCommand } from '../webview/terminal-webview-messages'
+import type { TerminalScreenRows } from '../webview/terminal-webview-contract'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 
 // Mount the native document factory with page-owned seams and fresh scope so overlapping terminals cannot share state.
@@ -31,6 +38,7 @@ import { errorMessage } from '../../../../src/shared/errors/error-message'
 export type TerminalWebDocument = {
   send: (command: TerminalWebViewCommand & { id: number }) => void
   notifyViewport: () => void
+  screenRows: () => TerminalScreenRows | null
   dispose: () => void
 }
 
@@ -55,7 +63,7 @@ function ensureDocumentStyle() {
 
 // Use the terminal host as overlay containing block; fixed positioning would include the app header.
 function hostFrameStyle(prefix: string) {
-  return `${prefix} { position: relative; }
+  return `${prefix} { position: relative; -webkit-text-size-adjust: 100%; }
 ${prefix} #selection-overlay, ${prefix} #scroll-indicator { position: absolute; }`
 }
 
@@ -99,12 +107,33 @@ export function mountTerminalWebDocument(
       started.send(command)
     },
     notifyViewport: viewport.notify,
+    screenRows: () => serializeScreen(started.shownTerminal()),
     dispose: () => {
       unsubscribeLanguage()
       started.stop()
       host.innerHTML = ''
       host.classList.remove(HOST_CLASS)
     }
+  }
+}
+
+const HIDE_CURSOR = '\u001b[?25l'
+
+/** The rows on screen in their colours, without the modes that would make a repaint of them take input. */
+function serializeScreen(term: TerminalDocumentTerminal | null): TerminalScreenRows | null {
+  if (!term) {
+    return null
+  }
+  const addon = new SerializeAddon()
+  term.loadAddon(addon)
+  try {
+    const data = addon.serialize({ scrollback: 0, excludeModes: true })
+    return data ? { cols: term.cols, rows: term.rows, data: `${data}${HIDE_CURSOR}` } : null
+  } catch {
+    // Read while its screen closes, so a failure must not stop that.
+    return null
+  } finally {
+    addon.dispose()
   }
 }
 
@@ -126,18 +155,25 @@ function startDocumentOrGiveTheHostBack(
 
 type PageViewport = ReturnType<typeof pageViewport>
 
-// Keep the last real box across display:none; showing the same size is visibility, not resize. Use client rects over rounded RN offsets.
+// Keep the last real box across display:none; showing the same size is visibility, not resize.
+// The layout size, not the client rect's: that one shrinks with the session card behind the tabs panel.
 function pageViewport(host: HTMLElement) {
   // RN layout may precede mount; seed from the current host box.
-  const seed = host.getBoundingClientRect()
-  let laidOut = { width: seed.width, height: seed.height }
+  let laidOut = { width: host.offsetWidth, height: host.offsetHeight }
   let onChange: ((change: TerminalViewportChange) => void) | null = null
   return {
     rect: () => {
       const box = host.getBoundingClientRect()
-      const hidden = box.width <= 0
-      const size = hidden ? laidOut : box
-      return { left: box.left, top: box.top, width: size.width, height: size.height, hidden }
+      const { offsetWidth: width, offsetHeight: height } = host
+      const hidden = width <= 0
+      return {
+        left: box.left,
+        top: box.top,
+        ...(hidden ? laidOut : { width, height }),
+        // offsetWidth is rounded, so a difference under a pixel is no transform.
+        scale: hidden || Math.abs(box.width - width) < 1 ? 1 : box.width / width,
+        hidden
+      }
     },
     observe: (change: (change: TerminalViewportChange) => void) => {
       onChange = change
@@ -146,7 +182,7 @@ function pageViewport(host: HTMLElement) {
       }
     },
     notify: () => {
-      const { width, height } = host.getBoundingClientRect()
+      const { offsetWidth: width, offsetHeight: height } = host
       if (width <= 0) {
         return
       }
@@ -208,11 +244,13 @@ function startPageDocument(
 
     createTerminal: (options) => {
       Terminal.strings.promptLabel = translate('session.terminal.inputLabel', 'Terminal input')
-      return unzoomTerminalText(
+      const term = unzoomTerminalText(
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the shape is xterm's own, except that `getCell` takes back the cell xterm allocated and the document declares only the members it reads on one.
         new Terminal(options) as unknown as TerminalDocumentTerminal,
-        pageTextZoom(host.ownerDocument)
+        terminalTextZoom(host.ownerDocument)
       )
+      registerTerminalRedraw(host, term)
+      return term
     },
     createUnicode11Addon: () => new Unicode11Addon(),
     createWebglAddon: () =>

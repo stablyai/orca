@@ -120,7 +120,7 @@ export function backgroundTaskBlocks(
   return blocks.filter(isBackgroundTaskBlock)
 }
 
-export type BackgroundTaskTwinClaims = {
+type BackgroundTaskTwinClaims = {
   /** Frozen-twin text positions consumed by block-rendering surfaces to avoid duplicate sentences. */
   twinTextIndexes: Set<number>
   /** Unpaired block positions and fallback sentences for surfaces without block support. */

@@ -15,7 +15,7 @@ function gradient(axis: 'bottom' | 'right', solidPercent: number, fromStart: boo
 }
 
 /** CSS background-image that fills the cell the way WebGL custom glyphs do. */
-export function backgroundImageForUniformBlockRun(text: string): string | null {
+function backgroundImageForUniformBlockRun(text: string): string | null {
   if (text.length === 0) {
     return null
   }

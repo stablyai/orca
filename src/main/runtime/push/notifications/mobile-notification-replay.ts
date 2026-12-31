@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
+import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { StructuredQuestionRecovery } from './structured-question-recovery'
 import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 
 // Buffer missed mobile notifications; notificationSeq must match live fan-out for client watermarks/dedup.
-export type ReplayableMobileNotification = MobileNotificationEvent & {
+type ReplayableMobileNotification = MobileNotificationEvent & {
   notificationSeq: number
   // Identify the counter lifetime so persisted watermarks survive desktop restarts.
   notificationEpoch: string

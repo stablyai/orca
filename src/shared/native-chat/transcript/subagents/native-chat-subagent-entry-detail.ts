@@ -11,6 +11,7 @@ import {
   type NativeChatSessionOptionSay
 } from '../../input/session-options/native-chat-session-option-labels'
 import type { NativeChatSubagentEntry } from '../../native-chat-types'
+import { MAX_TOOL_PREVIEW_LENGTH } from '../../tools/native-chat-tool-preview-prefix'
 import { normalizeSubagentState } from './native-chat-subagent-summary'
 
 /** While it works: the tool it runs, else what it last said. Once settled: what it said last, its result. */
@@ -35,7 +36,10 @@ export function subagentEntryDetail(entry: NativeChatSubagentEntry): string | nu
 }
 
 /** What the subagent said, without the markdown marks a plain row or preview can't render. */
-export function subagentMessageText(markdown: string): string {
+export function subagentMessageText(
+  markdown: string,
+  firstSentence?: (text: string, restore?: (value: string) => string) => string
+): string {
   const { masked, restore } = maskCode(markdown)
   const unmarked = masked
     // An address with no spaces may hold escaped parentheses or one balanced level, as in
@@ -44,11 +48,24 @@ export function subagentMessageText(markdown: string): string {
     .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+)/gm, '')
     // Line separators keep the breaks, which stripInlineMarkdown would turn into spaces.
     .replace(/\n/g, '\u2028')
-  return restore(stripInlineMarkdown(unmarked).replace(/\u2028/g, '\n')).trim()
+  const plain = stripInlineMarkdown(unmarked).replace(/\u2028/g, '\n')
+  if (!firstSentence) {
+    return restore(plain).trim()
+  }
+  const report = restore(plain, true)
+  const cut = firstSentence(report, restore)
+  const preview = restore(cut).trim()
+  // Do not hide the only sentence end in a long report or one made entirely of code.
+  return cut !== preview && (preview.length > MAX_TOOL_PREVIEW_LENGTH || !/\p{L}/u.test(report))
+    ? firstSentence(preview)
+    : preview
 }
 
 // Code is literal, so each fenced line and span becomes an opaque token the stripping passes cannot touch.
-function maskCode(markdown: string): { masked: string; restore: (value: string) => string } {
+function maskCode(markdown: string): {
+  masked: string
+  restore: (value: string, keepInline?: boolean) => string
+} {
   let sentinelCode = 0xe000
   while (markdown.includes(String.fromCharCode(sentinelCode))) {
     sentinelCode += 1
@@ -70,6 +87,7 @@ function maskCode(markdown: string): { masked: string; restore: (value: string) 
       return fences.consume(unindented) ? '' : fences.insideFence ? mask(line) : line
     })
     .join('\n')
+  const fencedLines = contents.length
   const spans = createMarkdownCodeSpanScanner(text)
   const backtickRuns = /`+/g
   let masked = ''
@@ -87,10 +105,21 @@ function maskCode(markdown: string): { masked: string; restore: (value: string) 
     cursor = end
     backtickRuns.lastIndex = end
   }
+  if (!contents.length) {
+    return { masked: text, restore: (value) => value }
+  }
   const token = new RegExp(`${sentinel}(\\d+)${sentinel}`, 'g')
   return {
     masked: masked + text.slice(cursor),
-    restore: (value) => value.replace(token, (_, at: string) => contents[Number(at)])
+    restore: (value, keepInline) =>
+      value.replace(token, (part, at: string) => {
+        const index = Number(at)
+        const code = contents[index]
+        const inline = keepInline && index >= fencedLines
+        return inline && code.length <= MAX_TOOL_PREVIEW_LENGTH && !code.includes('\n')
+          ? part
+          : code
+      })
   }
 }
 

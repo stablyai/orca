@@ -1,5 +1,5 @@
 import type { UISlice } from './ui-slice-contract'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { agentKindForAgentType } from '../../../lib/agent-status/aggregation/worktree-agent-status'
 import {
   deriveRunningAgentSendTargets,

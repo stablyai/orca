@@ -15,6 +15,9 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
     '{{distro}} stopped while Orca was setting it up. Add it again to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
+  setUpCommandFailed: 'Orca couldn’t finish setting up {{distro}}. Try again.',
+  setUpCommandUnanswered:
+    '{{distro}} didn’t answer in time while Orca was setting it up. Try again.',
   distroListUnavailable:
     'Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.',
   wsl1: '{{distro}} runs WSL 1, which Orca no longer supports. Convert it to WSL 2 in a Windows terminal with: {{command}}',
@@ -43,6 +46,10 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
     other: 'Could not restart the Orca server in {{distro}} after {{count}} attempts'
   },
   serviceUnconfirmed: 'The WSL service did not confirm whether the distro runs.',
+  distroStoppedMeanwhile:
+    '{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.',
+  removeCommandFailed: 'Orca couldn’t confirm that its server in {{distro}} stopped.',
+  removeCommandUnanswered: '{{distro}} didn’t answer in time while Orca was stopping its server.',
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',

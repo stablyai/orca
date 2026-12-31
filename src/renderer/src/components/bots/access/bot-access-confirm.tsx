@@ -15,7 +15,7 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useHostBots } from '@/lib/bot-catalog'
-import { botMemberSource, type Bot } from '../../../../../shared/bot-types'
+import { botMemberSource, type Bot } from '#shared/bot-types'
 import {
   botAccessApproval,
   botAccessGrantFacts,
@@ -24,13 +24,13 @@ import {
   botSharedApproves,
   type BotAccessApproval,
   type BotAccessGrant
-} from '../../../../../shared/bots/access/bot-access-grant'
-import { BOT_ACCESS_COPY } from '../../../../../shared/bots/access/bot-access-copy'
+} from '#shared/bots/access/bot-access-grant'
+import { BOT_ACCESS_COPY } from '#shared/bots/access/bot-access-copy'
 import {
   botAccessConfirm,
   type BotAccessConfirmRow,
   type BotAccessConnector
-} from '../../../../../shared/bots/access/bot-access-reach'
+} from '#shared/bots/access/bot-access-reach'
 import { useBotAccessSignals } from './BotAccessReach'
 import { useBotAccessPlace } from './use-bot-access-place'
 

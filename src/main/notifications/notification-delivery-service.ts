@@ -4,24 +4,24 @@ import type {
   NotificationDispatchRequest,
   NotificationDispatchResult,
   NotificationSettings
-} from '../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import type { RuntimeMobileNotificationController } from '../runtime/push/notifications/runtime-mobile-notification-controller'
 import { buildNotificationOptions, notificationNeedsSlackReplyCheck } from './notification-options'
 import { translateMain } from '../i18n/main-i18n'
 import { PhoneAlertFanout } from '../runtime/push/mobile-push-delivery-policy'
-import { isAgentNeedsInputAlert } from '../../shared/notifications/mobile-push-alert'
+import { isAgentNeedsInputAlert } from '#shared/notifications/mobile-push-alert'
 import {
   notificationSlotKey,
   reserveNotificationCooldown
 } from '#shared/notifications/notification-burst-cooldown'
-import { toHostSessionPaneKey } from '../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import { isQuietBotReply } from './notification-chat-facts'
 import {
   alertsOnViewedPrompts,
   isNotificationSourceEnabled
-} from '../../shared/notifications/notification-source-gate'
-import { notificationDeliveryId } from '../../shared/notifications/notification-delivery-id'
-import { unscopeSharedFolderWorkspaceKey } from '../../shared/workspace/identity/shared-folder-workspace-id'
+} from '#shared/notifications/notification-source-gate'
+import { notificationDeliveryId } from '#shared/notifications/notification-delivery-id'
+import { unscopeSharedFolderWorkspaceKey } from '#shared/workspace/identity/shared-folder-workspace-id'
 
 type NativeNotificationReservation = {
   isCurrent: () => boolean

@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { joinUri } from './generation-cache-uri'
 import type { GenerationFileSystem } from './generation-store-file-system'
-import { parseJsonOrNull } from '../../../../src/shared/json/parse-json-or-null'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const HOST_INDEX_FILE_NAME = 'hosts.json'
 

@@ -1,16 +1,16 @@
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { hasUniqueIndexedRepositoryHost } from '@/lib/workspace/ownership/repository-owner-index'
 import { reviewRepositoryOf } from '@/lib/source-control/review/review-owner'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { compareWorktreeDisplayName } from '../../../../../../shared/worktree/display-name-order'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { compareWorktreeDisplayName } from '#shared/worktree/display-name-order'
 import { getParentPrChecksRefreshIdentity } from './parent-pr-checks-rows'
 import type { ParentPrChecksRefreshOutcome } from './parent-pr-checks-row-types'
 
@@ -50,7 +50,7 @@ export function reviewFetchOwner(repos: readonly Repo[], repo: Repo): ReviewFetc
     : { repoId: repo.id }
 }
 
-export type ParentPrChecksRefreshCandidate = {
+type ParentPrChecksRefreshCandidate = {
   identity: string
   worktree: Worktree
   repo: Repo
@@ -60,7 +60,7 @@ export type ParentPrChecksRefreshCandidate = {
   knownReview: boolean
 }
 
-export type RunLimitedParentPrChecksRefreshesArgs = {
+type RunLimitedParentPrChecksRefreshesArgs = {
   candidates: readonly ParentPrChecksRefreshCandidate[]
   concurrency?: number
   force?: boolean
