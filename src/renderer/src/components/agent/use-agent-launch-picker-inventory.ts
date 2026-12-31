@@ -71,6 +71,10 @@ import {
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 
+function pickerLaunchCwd(context: { launchCwd?: string | null } | undefined): string | undefined {
+  return context?.launchCwd?.trim() || undefined
+}
+
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
@@ -205,6 +209,7 @@ export function useAgentLaunchPickerInventorySource(
           ...(observesHostCatalog ? [registeredAgents, coherentCatalog, canDiscoverEfforts] : []),
           worktreeId,
           selector,
+          permissionScope,
           executionHostId,
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
@@ -216,7 +221,6 @@ export function useAgentLaunchPickerInventorySource(
             agentPermissionOverrides: settings.agentPermissionOverrides,
             agentPermissionProjects: settings.agentPermissionProjects,
             agentPermissionFolders: settings.agentPermissionFolders,
-            permissionScope,
             claudeAccount: selectedClaudeAccount(settings),
             chat:
               seedSource === 'chat' &&
@@ -357,7 +361,8 @@ export function useAgentLaunchPickerInventorySource(
               },
         ...reads,
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
-        support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
+        support: (entry) =>
+          readAgentPickerLaunchSupport(target, selector, entry.agent, pickerLaunchCwd(context))
       },
       { selected: () => selectedRef.current, publish: source.publish }
     )

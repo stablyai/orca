@@ -69,6 +69,8 @@ export async function createRuntimeFolderWorktree(args: {
   startupFollowup?: WorktreeStartupFollowup
   /** What a host-built startup was quoted for, or the repair error it fails with. */
   startupLaunchRuntime?: AgentLaunchRuntime | Error
+  startupAppliedAgentArgs?: string | null
+  startupAppliedExtraAgentArgs?: string
   createdWithAgent?: TuiAgent
   promisedAgentChat?: boolean
   onWorkspaceCreated?: (worktreeId: string) => void
@@ -198,6 +200,8 @@ export async function createRuntimeFolderWorktree(args: {
       startup: args.startup,
       startupFollowup: args.startupFollowup,
       startupLaunchRuntime: args.startupLaunchRuntime,
+      startupAppliedAgentArgs: args.startupAppliedAgentArgs,
+      startupAppliedExtraAgentArgs: args.startupAppliedExtraAgentArgs,
       createdWithAgent: args.createdWithAgent,
       promisedAgentChat: args.promisedAgentChat,
       draftPaste: args.draftPaste,
@@ -224,9 +228,11 @@ export async function createRuntimeFolderWorktree(args: {
         env: args.startup.env,
         ...(args.startup.launchConfig ? { launchConfig: args.startup.launchConfig } : {}),
         appliedSessionOptions: args.startup.sessionOptions,
-        ...(request.startupAgentArgs !== undefined ? { agentArgs: request.startupAgentArgs } : {}),
-        ...(request.startupExtraAgentArgs !== undefined
-          ? { extraAgentArgs: request.startupExtraAgentArgs }
+        ...(args.startupAppliedAgentArgs !== undefined
+          ? { agentArgs: args.startupAppliedAgentArgs }
+          : {}),
+        ...(args.startupAppliedExtraAgentArgs !== undefined
+          ? { extraAgentArgs: args.startupAppliedExtraAgentArgs }
           : {}),
         ...(args.createdWithAgent ? { launchAgent: args.createdWithAgent } : {}),
         ...(launchRuntime instanceof Error

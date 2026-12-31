@@ -114,6 +114,8 @@ export async function buildWorktreeStartupForDraft(
   startup: AttributedWorktreeStartupLaunch
   draftPaste?: WorktreeStartupDraftPaste
   launchRuntime: AgentLaunchRuntime | Error
+  /** Authored per-launch arguments that were actually applied to the planned command. */
+  appliedAgentArgs?: string | null
 } | null> {
   const content = environment.draft.trim()
   if (!content) {
@@ -146,13 +148,19 @@ export async function buildWorktreeStartupForDraft(
     },
     { isRemoteFs: isRemote }
   )
+  const appliesRequestAgentInputs =
+    agent === (environment.originalAgent ?? environment.requestedAgent)
+  const appliedAgentArgs =
+    appliesRequestAgentInputs && environment.agentArgs !== undefined
+      ? environment.agentArgs
+      : undefined
   const resolvedInputs = resolveAgentStartupPlanInputs({
     agent,
     settings: scopedSettings,
     platform,
     shell,
     isRemote,
-    ...(agent === (environment.originalAgent ?? environment.requestedAgent)
+    ...(appliesRequestAgentInputs
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
           sessionOptions: environment.sessionOptions
@@ -185,7 +193,8 @@ export async function buildWorktreeStartupForDraft(
         ...(draftPlan.sessionOptions ? { sessionOptions: draftPlan.sessionOptions } : {}),
         telemetry
       },
-      launchRuntime
+      launchRuntime,
+      ...(appliedAgentArgs !== undefined ? { appliedAgentArgs } : {})
     }
   }
   const startupPlan = buildAgentStartupPlan({
@@ -210,7 +219,8 @@ export async function buildWorktreeStartupForDraft(
       telemetry
     },
     draftPaste: { agent, content },
-    launchRuntime
+    launchRuntime,
+    ...(appliedAgentArgs !== undefined ? { appliedAgentArgs } : {})
   }
 }
 
@@ -232,6 +242,9 @@ export async function buildWorktreeStartupForAgent(
   startup: AttributedWorktreeStartupLaunch
   followup?: WorktreeStartupFollowup
   launchRuntime: AgentLaunchRuntime | Error
+  /** Authored per-launch arguments that were actually applied to the planned command. */
+  appliedAgentArgs?: string | null
+  appliedExtraAgentArgs?: string
 }> {
   const { agent, repo, settings } = environment
   if (!isTuiAgentEnabled(agent, settings.disabledTuiAgents)) {
@@ -321,6 +334,8 @@ export async function buildWorktreeStartupForAgent(
       telemetry: agentStartedTelemetry(agent, environment.launchSource)
     },
     launchRuntime,
+    ...(environment.agentArgs !== undefined ? { appliedAgentArgs: environment.agentArgs } : {}),
+    ...(environment.extraAgentArgs ? { appliedExtraAgentArgs: environment.extraAgentArgs } : {}),
     // A carry-reporting caller delivers the uncarried prompt itself and observes the result.
     ...(startupPlan.followupPrompt && !environment.onPromptCarry
       ? {
@@ -351,12 +366,16 @@ export async function resolveWorktreeCreateAgentStartup(
         startup: WorktreeStartupLaunch
         followup?: WorktreeStartupFollowup
         launchRuntime: AgentLaunchRuntime | Error
+        appliedAgentArgs?: string | null
+        appliedExtraAgentArgs?: string
       }>
     | {
         agent: TuiAgent
         startup: WorktreeStartupLaunch
         followup?: WorktreeStartupFollowup
         launchRuntime: AgentLaunchRuntime | Error
+        appliedAgentArgs?: string | null
+        appliedExtraAgentArgs?: string
       }
 ) {
   if (args.startup || !args.startupAgent) {

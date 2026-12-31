@@ -40,6 +40,23 @@ export function shouldDeferManagedWorktreeStartupForFolderRules(args: {
   )
 }
 
+function resolveAppliedStartupAgentArgs(
+  hasPrebuiltStartup: boolean,
+  agentStartup: { appliedAgentArgs?: string | null; appliedExtraAgentArgs?: string } | null,
+  draftStartup: { appliedAgentArgs?: string | null } | null
+): {
+  effectiveAppliedAgentArgs: string | null | undefined
+  effectiveAppliedExtraAgentArgs: string | undefined
+} {
+  if (hasPrebuiltStartup) {
+    return { effectiveAppliedAgentArgs: undefined, effectiveAppliedExtraAgentArgs: undefined }
+  }
+  return {
+    effectiveAppliedAgentArgs: agentStartup?.appliedAgentArgs ?? draftStartup?.appliedAgentArgs,
+    effectiveAppliedExtraAgentArgs: agentStartup?.appliedExtraAgentArgs
+  }
+}
+
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,
@@ -107,12 +124,18 @@ export async function resolveManagedWorktreeCreateStartup(
       draftStartup?.agent ??
       (requestedAgentEnabled ? requestedAgent : undefined))
   const effectiveDraftPaste = args.startupDraftPaste ?? draftStartup?.draftPaste
+  const appliedArgs = resolveAppliedStartupAgentArgs(
+    Boolean(args.startup),
+    agentStartup,
+    draftStartup
+  )
   return {
     effectiveStartup,
     effectiveStartupFollowup,
     startupLaunchRuntime,
     effectiveCreatedWithAgent,
     effectiveDraftPaste,
+    ...appliedArgs,
     gitBashProbe
   }
 }
@@ -135,6 +158,8 @@ function skippedDeferredStartup(initialStartup: ResolvedManagedWorktreeCreateSta
       startupLaunchRuntime: undefined,
       effectiveCreatedWithAgent: initialStartup.effectiveCreatedWithAgent,
       effectiveDraftPaste: undefined,
+      effectiveAppliedAgentArgs: undefined,
+      effectiveAppliedExtraAgentArgs: undefined,
       gitBashProbe: initialStartup.gitBashProbe
     },
     warning: DISABLED_AGENT_STARTUP_SKIPPED_WARNING

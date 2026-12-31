@@ -89,7 +89,9 @@ export const CreateSupportParams = lazyZodSchema(() =>
     .object({
       worktree: WorktreeIdentifier,
       agent: StructuredAgent,
-      resumeFrom: ResumeWriterAdmission.optional()
+      resumeFrom: ResumeWriterAdmission.optional(),
+      // Optional launch subfolder for canonical host folder-permission seeds; gated on settings.agent-permission.scoped.v1.
+      launchCwd: z.string().trim().min(1).max(4096).optional()
     })
     .strict()
 )

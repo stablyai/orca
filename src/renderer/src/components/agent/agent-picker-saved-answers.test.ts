@@ -10,10 +10,18 @@ import {
   rememberAgentPickerAnswer,
   savedAgentPickerAnswer
 } from './agent-picker-saved-answers'
+import { readAgentPickerLaunchSupport } from './agent-launch-picker-host-reads'
+import { observeAgentPickerAcquisition } from './agent-launch-picker-acquisition'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
+import { AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
 
 const callStructuredAgentSessionMock = vi.hoisted(() => vi.fn())
+const hostSupportsMock = vi.hoisted(() => vi.fn(async () => true))
 vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: callStructuredAgentSessionMock
+}))
+vi.mock('@/runtime/native-chat/host-capabilities/structured-agent-session-host-support', () => ({
+  structuredAgentSessionHostSupports: hostSupportsMock
 }))
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
@@ -44,6 +52,8 @@ async function flushMicrotasks(): Promise<void> {
 
 afterEach(() => {
   callStructuredAgentSessionMock.mockReset()
+  hostSupportsMock.mockReset()
+  hostSupportsMock.mockResolvedValue(true)
   forgetHostModelCatalogSnapshots(LOCAL, undefined, { evictHost: true })
   forgetHostModelCatalogSnapshots(ENV_READD, undefined, { evictHost: true })
 })
@@ -147,4 +157,119 @@ it('uses an account-level modelsDifferByWorkspace catalog only when no workspace
   recordHostModelCatalogSnapshot(LOCAL, 'codex', 'id:wt-1', accountCodex)
   expect(savedAgentPickerAnswer(LOCAL, 'codex', undefined)).toBeUndefined()
   expect(savedAgentPickerAnswer(LOCAL, 'codex', 'id:wt-1')).toEqual(accountCodex)
+})
+
+it('passes trimmed launchCwd in agentSession.createSupport when the host supports scoped permissions', async () => {
+  callStructuredAgentSessionMock.mockResolvedValueOnce({
+    supported: true,
+    seedOptions: { permissionMode: 'ask' }
+  })
+
+  const structured = await readAgentPickerLaunchSupport(
+    ENV_READD,
+    'id:wt-1',
+    'claude',
+    '  /repo/restricted  '
+  )
+  expect(hostSupportsMock).toHaveBeenCalledWith(
+    ENV_READD,
+    AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY
+  )
+  expect(callStructuredAgentSessionMock).toHaveBeenCalledWith(
+    ENV_READD,
+    'agentSession.createSupport',
+    {
+      worktree: 'id:wt-1',
+      agent: 'claude',
+      launchCwd: '/repo/restricted'
+    }
+  )
+  expect(structured).toEqual({ options: {}, permissionMode: 'ask' })
+
+  // Older paired hosts without scoped permissions capability must not receive launchCwd.
+  hostSupportsMock.mockResolvedValueOnce(false)
+  callStructuredAgentSessionMock.mockResolvedValueOnce({
+    supported: true,
+    seedOptions: { permissionMode: 'full-access' }
+  })
+  const legacyStructured = await readAgentPickerLaunchSupport(
+    ENV_READD,
+    'id:wt-1',
+    'claude',
+    '/repo/restricted'
+  )
+  expect(callStructuredAgentSessionMock).toHaveBeenLastCalledWith(
+    ENV_READD,
+    'agentSession.createSupport',
+    {
+      worktree: 'id:wt-1',
+      agent: 'claude'
+    }
+  )
+  expect(legacyStructured).toEqual({ options: {}, permissionMode: 'full-access' })
+})
+
+it('preserves subfolder ask default after host support loads in picker acquisition without colliding across subdirectories', async () => {
+  callStructuredAgentSessionMock.mockImplementation(
+    async (_target: unknown, _method: unknown, params: { launchCwd?: string }) => ({
+      supported: true,
+      seedOptions: {
+        permissionMode: params.launchCwd === '/repo/restricted' ? 'ask' : 'full-access'
+      }
+    })
+  )
+
+  const initialEntry: AgentPickerEntry = {
+    agent: 'claude',
+    label: 'Claude',
+    rows: [{ kind: 'chat', agent: 'claude' }],
+    surfaces: ['chat', 'terminal'],
+    defaultSurface: 'chat',
+    terminal: {},
+    structured: { permissionMode: 'ask', options: {} },
+    structuredDefaultsPending: true,
+    catalog: { origin: 'unknown' },
+    catalogRead: 'unsupported'
+  }
+
+  let restrictedPublished: AgentPickerEntry[] = [initialEntry]
+  const stopRestricted = observeAgentPickerAcquisition(
+    'picker-key:/repo/restricted',
+    [initialEntry],
+    {
+      catalog: async () => undefined,
+      support: (entry) =>
+        readAgentPickerLaunchSupport(ENV_READD, 'id:wt-1', entry.agent, '/repo/restricted')
+    },
+    {
+      selected: () => 'claude',
+      publish: (entries) => {
+        restrictedPublished = entries
+      }
+    }
+  )
+
+  let rootPublished: AgentPickerEntry[] = [initialEntry]
+  const stopRoot = observeAgentPickerAcquisition(
+    'picker-key:/repo',
+    [{ ...initialEntry, structured: { permissionMode: 'full-access', options: {} } }],
+    {
+      catalog: async () => undefined,
+      support: (entry) => readAgentPickerLaunchSupport(ENV_READD, 'id:wt-1', entry.agent, undefined)
+    },
+    {
+      selected: () => 'claude',
+      publish: (entries) => {
+        rootPublished = entries
+      }
+    }
+  )
+
+  await flushMicrotasks()
+  await flushMicrotasks()
+  stopRestricted()
+  stopRoot()
+
+  expect(restrictedPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'ask' })
+  expect(rootPublished[0]?.structured).toEqual({ options: {}, permissionMode: 'full-access' })
 })

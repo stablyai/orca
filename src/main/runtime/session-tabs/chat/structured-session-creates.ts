@@ -8,7 +8,10 @@ import type {
   AgentPermissionScopeOrigin,
   AgentPermissionScopeTarget
 } from '#shared/agent-launch/permissions/agent-permission-scopes'
-import { resolveScopedAgentPermissionOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
+import {
+  resolveHostStartupPermissionCwdAsync,
+  resolveScopedAgentPermissionOnHost
+} from '../../../agent-launch/resolve-scoped-agent-permission'
 import { resolveWorktreeHostRouting } from '../../workspaces/catalog/worktree-launch-host-repo'
 import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -118,29 +121,37 @@ export class StructuredSessionCreates {
       const target = await this.host.workspaces.resolveFileTarget(worktreeSelector)
       const routing = resolveWorktreeHostRouting(store.getRepos(), target.worktree)
       const repo = routing.kind === 'resolved' ? routing.repo : null
+      const isRemoteFs = Boolean(target.worktree.connectionId)
+      const cwd = await resolveHostStartupPermissionCwdAsync(
+        target.worktree.path,
+        overrideCwd,
+        isRemoteFs
+      )
       return {
         scope: {
           projectId: repo?.id,
           projectRootPath: repo?.path,
           projectName: repo?.displayName,
-          cwd: overrideCwd ?? target.worktree.path,
+          cwd,
           platform: process.platform
         },
-        isRemoteFs: Boolean(target.worktree.connectionId)
+        isRemoteFs
       }
     } catch {
       if (worktreeSelector.startsWith('path:')) {
         try {
           const repo = await this.host.workspaces.resolveRepo(worktreeSelector)
+          const isRemoteFs = Boolean(repo.connectionId)
+          const cwd = await resolveHostStartupPermissionCwdAsync(repo.path, overrideCwd, isRemoteFs)
           return {
             scope: {
               projectId: repo.id,
               projectRootPath: repo.path,
               projectName: repo.displayName,
-              cwd: overrideCwd ?? repo.path,
+              cwd,
               platform: process.platform
             },
-            isRemoteFs: Boolean(repo.connectionId)
+            isRemoteFs
           }
         } catch {
           return null

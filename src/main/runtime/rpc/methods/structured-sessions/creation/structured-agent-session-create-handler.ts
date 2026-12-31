@@ -295,13 +295,17 @@ export async function handleStructuredAgentSessionCreateSupport(
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
     void ctx.runtime.parts.host.openAgentSessionRecordStore().catch(() => {})
   }
+  const launchCwd = params.launchCwd?.trim() || undefined
   const resolvedSeed = support.supported
     ? typeof ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedForWorkspace === 'function'
       ? await ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedForWorkspace(
           params.worktree,
           params.agent,
           params.resumeFrom ? 'configured' : 'chat',
-          { resumeFrom: params.resumeFrom !== undefined }
+          {
+            resumeFrom: params.resumeFrom !== undefined,
+            ...(launchCwd ? { overrideCwd: launchCwd } : {})
+          }
         )
       : {
           seedOptions: ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(

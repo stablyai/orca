@@ -24,7 +24,8 @@ import {
 import { YOLO_TUI_AGENT_ENV } from '#shared/agent-launch/permissions/tui-agent-permissions'
 import {
   findAgentExecutableIndex,
-  isAgentExecutableToken
+  isAgentExecutableToken,
+  unwrapAgentCommandSlice
 } from '#shared/agent-launch/startup/agent-executable-args'
 import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import {
@@ -45,6 +46,38 @@ import { resolveScopedAgentPermissionOnHost } from '../../../agent-launch/resolv
 import type { PtySpawnLaunchOptionsInput } from './spawn-options-assembly'
 
 type TokenRange = readonly [start: number, end: number]
+
+const REQUIRED_AGENT_SUBCOMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
+  'claude-agent-teams': ['claude-teams'],
+  rovo: ['rovodev', 'run'],
+  kiro: ['chat']
+}
+
+const SHELL_OPERATOR_TOKENS = new Set(['&&', '||', ';', '|', '&', '>', '>>', '<', '<<'])
+const UNSAFE_UNQUOTED_SHELL_CHARS = /[;&|<>`\n\r]|\$\(/
+const SHELL_COMMAND_STRING_EXECUTABLES = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'dash',
+  'ash',
+  'ksh',
+  'fish',
+  'cmd',
+  'powershell',
+  'pwsh'
+])
+const SHELL_EVAL_FLAGS = new Set(['-c', '/c', '/k', '-command', '-encodedcommand', '-ec'])
+
+/** Thrown when a restrictive folder permission cannot be safely enforced on a custom command shape. */
+class ScopedPermissionEnforcementError extends Error {
+  constructor(agent: TuiAgent, choice: AgentPermissionChoice) {
+    super(
+      `Cannot safely apply folder permission "${choice}" to ${agent} command. Use a direct executable or simple wrapper command override, or choose a permission explicitly for this launch.`
+    )
+    this.name = 'ScopedPermissionEnforcementError'
+  }
+}
 
 function recipeTokensForAgent(agent: TuiAgent): readonly (readonly string[])[] {
   const recipes: (readonly string[])[] = []
@@ -115,94 +148,174 @@ function stripRecipesFromRange(
   return cutTokenRanges(text, parsed.spans, ranges)
 }
 
-function resolveCommandOverrideProtectedEnd(
-  agent: TuiAgent,
-  parsedTokens: readonly string[],
-  executable: number,
-  override: string | undefined,
+function stripTailRecipes(agent: TuiAgent, tail: string, shell: AgentStartupShell): string {
+  return stripRecipesFromRange(agent, withoutFullAccessArgs(agent, tail, shell), shell, 0).trim()
+}
+
+function executableStem(token: string): string {
+  const base = (token.split(/[\\/]/).pop() ?? '').toLowerCase()
+  return base.replace(/\.(exe|cmd|bat|ps1)$/, '')
+}
+
+function isSafeCommandOverride(
+  trimmedOverride: string,
+  parsed: {
+    tokens: readonly string[]
+    spans: readonly { start: number; end: number; divergesFromShell?: boolean }[]
+  },
   shell: AgentStartupShell
-): { protectedEnd: number; matchedOverride: boolean } {
-  const fallback = { protectedEnd: executable + 1, matchedOverride: false }
-  const trimmed = override?.trim()
+): boolean {
+  const { tokens, spans } = parsed
+  if (tokens.length === 0 || tokens.at(-1) === '--') {
+    return false
+  }
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index]!
+    const span = spans[index]!
+    const isPowerShellCallOp = shell === 'powershell' && index === 0 && token === '&'
+    if (span.divergesFromShell && !isPowerShellCallOp) {
+      return false
+    }
+    if (!isPowerShellCallOp && SHELL_OPERATOR_TOKENS.has(token)) {
+      return false
+    }
+    const raw = trimmedOverride.slice(span.start, span.end)
+    const isSingleQuoted = raw.startsWith("'") && raw.endsWith("'") && raw.length >= 2
+    if (!isPowerShellCallOp && !isSingleQuoted && UNSAFE_UNQUOTED_SHELL_CHARS.test(raw)) {
+      return false
+    }
+    if (index > 0 && !/^[ \t]+$/.test(trimmedOverride.slice(spans[index - 1]!.end, span.start))) {
+      return false
+    }
+  }
+  const cmdStart = shell === 'powershell' && tokens[0] === '&' ? 1 : 0
+  const firstToken = tokens[cmdStart]
+  if (firstToken && SHELL_COMMAND_STRING_EXECUTABLES.has(executableStem(firstToken))) {
+    const hasEvalFlag = tokens
+      .slice(cmdStart + 1)
+      .some((arg) => SHELL_EVAL_FLAGS.has(arg.toLowerCase()) || /^-[A-Za-z]*c$/.test(arg))
+    if (hasEvalFlag) {
+      return false
+    }
+  }
+  return true
+}
+
+function matchCommandOverride(
+  command: string,
+  innerSlice: { start: number; end: number },
+  parsed: { tokens: readonly string[] },
+  shell: AgentStartupShell,
+  commandOverride: string | undefined
+): { headEnd: number; wrapperTokens: readonly string[] } | null {
+  const trimmed = commandOverride?.trim()
   if (!trimmed) {
-    return fallback
+    return null
   }
-  const overrideParsed = tokenizeStartupCommand(trimmed, shell)
-  if (!overrideParsed.ok || overrideParsed.tokens.length === 0) {
-    return fallback
+  const overrideSlice = unwrapAgentCommandSlice(trimmed, shell)
+  const overridePrefix = trimmed.slice(0, overrideSlice.start)
+  if (overridePrefix && !command.slice(0, innerSlice.start).endsWith(overridePrefix)) {
+    return null
   }
-  const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-  const overrideExec = findAgentExecutableIndex(overrideParsed.tokens, shell, (token) =>
-    isAgentExecutableToken(token, names)
-  )
-  if (overrideExec === -1) {
-    return fallback
+  const overrideInner = trimmed.slice(overrideSlice.start, overrideSlice.end)
+  const overrideParsed = tokenizeStartupCommand(overrideInner, shell)
+  if (!overrideParsed.ok || !isSafeCommandOverride(overrideInner, overrideParsed, shell)) {
+    return null
   }
-  const overrideTrailing = overrideParsed.tokens.slice(overrideExec + 1)
-  if (executable + 1 + overrideTrailing.length > parsedTokens.length) {
-    return fallback
-  }
-  const matchesTrailing = overrideTrailing.every(
-    (token, offset) => parsedTokens[executable + 1 + offset] === token
-  )
-  if (!matchesTrailing) {
-    return fallback
+  const overrideStart = shell === 'powershell' && overrideParsed.tokens[0] === '&' ? 1 : 0
+  const overrideTokens = overrideParsed.tokens.slice(overrideStart)
+  const cmdStart = shell === 'powershell' && parsed.tokens[0] === '&' ? 1 : 0
+  if (
+    overrideTokens.length === 0 ||
+    cmdStart + overrideTokens.length > parsed.tokens.length ||
+    !overrideTokens.every((token, offset) => parsed.tokens[cmdStart + offset] === token)
+  ) {
+    return null
   }
   return {
-    protectedEnd: executable + 1 + overrideTrailing.length,
-    matchedOverride: overrideTrailing.length > 0 || overrideExec > 0
+    headEnd: cmdStart + overrideTokens.length - 1,
+    wrapperTokens: overrideTokens
   }
 }
 
-function stripOrcaPermissionRecipes(
+function resolveDirectExecutableHead(
   agent: TuiAgent,
-  command: string,
-  shell: AgentStartupShell,
-  preserveCommandOverride?: string
-): string {
-  if (preserveCommandOverride) {
-    const parsed = tokenizeStartupCommand(command, shell)
-    if (parsed.ok) {
-      const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-      const executable = findAgentExecutableIndex(parsed.tokens, shell, (token) =>
-        isAgentExecutableToken(token, names)
-      )
-      if (executable !== -1) {
-        const { protectedEnd, matchedOverride } = resolveCommandOverrideProtectedEnd(
-          agent,
-          parsed.tokens,
-          executable,
-          preserveCommandOverride,
-          shell
-        )
-        if (matchedOverride) {
-          const splitPos = parsed.spans[protectedEnd - 1]!.end
-          const head = command.slice(0, splitPos)
-          const tail = command.slice(splitPos)
-          const cleanedTail = stripRecipesFromRange(
-            agent,
-            withoutFullAccessArgs(agent, tail, shell),
-            shell,
-            0
-          ).trim()
-          return cleanedTail ? `${head} ${cleanedTail}` : head
-        }
-      }
-    }
-  }
-  const withoutFullAccess = withoutFullAccessCommand(agent, command, shell)
-  const parsed = tokenizeStartupCommand(withoutFullAccess, shell)
-  if (!parsed.ok) {
-    return withoutFullAccess
-  }
+  tokens: readonly string[],
+  shell: AgentStartupShell
+): number {
   const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-  const executable = findAgentExecutableIndex(parsed.tokens, shell, (token) =>
+  const executable = findAgentExecutableIndex(tokens, shell, (token) =>
     isAgentExecutableToken(token, names)
   )
   if (executable === -1) {
-    return withoutFullAccess
+    return -1
   }
-  return stripRecipesFromRange(agent, withoutFullAccess, shell, executable + 1)
+  const requiredSubcommand = REQUIRED_AGENT_SUBCOMMANDS[agent]
+  if (!requiredSubcommand) {
+    return executable
+  }
+  const matchesSubcommand = requiredSubcommand.every(
+    (word, offset) => tokens[executable + 1 + offset] === word
+  )
+  if (matchesSubcommand) {
+    return executable + requiredSubcommand.length
+  }
+  // Agent Teams routes `claude-teams` only as the first argument after `orca`.
+  return agent === 'claude-agent-teams' ? -1 : executable
+}
+
+function stripWrapperOverrideTailPermissions(
+  agent: TuiAgent,
+  head: string,
+  wrapperTokens: readonly string[],
+  shell: AgentStartupShell
+): string {
+  const { roles } = analyzeAgentChoiceWords(agent, wrapperTokens)
+  let wrapperBoundary = 0
+  for (let index = 0; index < wrapperTokens.length; index += 1) {
+    if (!roles[index]?.startsWith('value:') && !wrapperTokens[index]!.startsWith('-')) {
+      wrapperBoundary = index
+    }
+  }
+  if (wrapperBoundary >= wrapperTokens.length - 1) {
+    return head
+  }
+  const parsed = tokenizeStartupCommand(head, shell)
+  if (!parsed.ok) {
+    return head
+  }
+  const cmdStart = shell === 'powershell' && parsed.tokens[0] === '&' ? 1 : 0
+  const boundaryTokenIndex = cmdStart + wrapperBoundary
+  if (boundaryTokenIndex >= parsed.spans.length - 1) {
+    return head
+  }
+  const splitPos = parsed.spans[boundaryTokenIndex]!.end
+  const cleanedFlags = stripTailRecipes(agent, head.slice(splitPos), shell)
+  return cleanedFlags ? `${head.slice(0, splitPos)} ${cleanedFlags}` : head.slice(0, splitPos)
+}
+
+function cleanPrefixAssignments(
+  agent: TuiAgent,
+  prefix: string,
+  targetChoice: AgentPermissionChoice,
+  shell: AgentStartupShell
+): string {
+  if (!prefix || targetChoice === 'full-access') {
+    return prefix
+  }
+  const cleaned = withoutFullAccessCommand(agent, prefix.trimEnd(), shell)
+  return cleaned ? `${cleaned} ` : ''
+}
+
+function formatRewrittenCommand(
+  prefix: string,
+  head: string,
+  quotedFlags: string,
+  cleanedTail: string,
+  suffix: string
+): string {
+  const parts = [head, ...(quotedFlags ? [quotedFlags] : []), ...(cleanedTail ? [cleanedTail] : [])]
+  return `${prefix}${parts.join(' ')}${suffix}`
 }
 
 function rewriteCommandPermission(
@@ -212,34 +325,60 @@ function rewriteCommandPermission(
   shell: AgentStartupShell,
   commandOverride?: string
 ): string {
-  const stripped = stripOrcaPermissionRecipes(
-    agent,
-    command,
-    shell,
-    targetChoice === 'own' ? commandOverride : undefined
-  )
+  const slice = unwrapAgentCommandSlice(command, shell)
+  const prefix = cleanPrefixAssignments(agent, command.slice(0, slice.start), targetChoice, shell)
+  const inner = command.slice(slice.start, slice.end)
+  const suffix = command.slice(slice.end)
   const targetRaw = agentPermissionArgs(agent, targetChoice)
-  if (!targetRaw) {
-    return stripped
-  }
-  const parsedTarget = tokenizeStartupCommand(targetRaw, 'posix')
-  if (!parsedTarget.ok || parsedTarget.tokens.length === 0) {
-    return stripped
-  }
-  const parsed = tokenizeStartupCommand(stripped, shell)
+  const parsedTarget = targetRaw ? tokenizeStartupCommand(targetRaw, 'posix') : null
+  const quotedFlags =
+    parsedTarget?.ok && parsedTarget.tokens.length > 0
+      ? parsedTarget.tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
+      : ''
+  const isRestrictive = targetChoice !== 'full-access' && targetChoice !== 'own'
+  const requiresCliBoundary = quotedFlags.length > 0 || recipeTokensForAgent(agent).length > 0
+
+  const parsed = tokenizeStartupCommand(inner, shell)
   if (!parsed.ok) {
-    return stripped
+    if (isRestrictive && requiresCliBoundary) {
+      throw new ScopedPermissionEnforcementError(agent, targetChoice)
+    }
+    return command
   }
-  const names = getTuiAgentDetectCommands(TUI_AGENT_CONFIG[agent])
-  const executable = findAgentExecutableIndex(parsed.tokens, shell, (token) =>
-    isAgentExecutableToken(token, names)
-  )
-  if (executable === -1) {
-    return stripped
+
+  const overrideMatch = matchCommandOverride(command, slice, parsed, shell, commandOverride)
+  const directHead = resolveDirectExecutableHead(agent, parsed.tokens, shell)
+
+  if (targetChoice === 'own' && overrideMatch) {
+    const splitPos = parsed.spans[overrideMatch.headEnd]!.end
+    const head = inner.slice(0, splitPos)
+    const cleanedTail = stripTailRecipes(agent, inner.slice(splitPos), shell)
+    return formatRewrittenCommand(prefix, head, '', cleanedTail, suffix)
   }
-  const insertPos = parsed.spans[executable]!.end
-  const quotedFlags = parsedTarget.tokens.map((token) => quoteStartupArg(token, shell)).join(' ')
-  return `${stripped.slice(0, insertPos)} ${quotedFlags}${stripped.slice(insertPos)}`
+
+  if (directHead !== -1) {
+    const splitPos = parsed.spans[directHead]!.end
+    const head = inner.slice(0, splitPos)
+    const cleanedTail = stripTailRecipes(agent, inner.slice(splitPos), shell)
+    return formatRewrittenCommand(prefix, head, quotedFlags, cleanedTail, suffix)
+  }
+
+  if (overrideMatch) {
+    const splitPos = parsed.spans[overrideMatch.headEnd]!.end
+    const head = stripWrapperOverrideTailPermissions(
+      agent,
+      inner.slice(0, splitPos),
+      overrideMatch.wrapperTokens,
+      shell
+    )
+    const cleanedTail = stripTailRecipes(agent, inner.slice(splitPos), shell)
+    return formatRewrittenCommand(prefix, head, quotedFlags, cleanedTail, suffix)
+  }
+
+  if (isRestrictive && requiresCliBoundary) {
+    throw new ScopedPermissionEnforcementError(agent, targetChoice)
+  }
+  return command
 }
 
 function resolveSpawnRepoMetadata(

@@ -369,4 +369,93 @@ describe('host canonical realpath scoped permission reconciliation on spawn', ()
     expect(strippedInherited.spawnOptions.command).toContain('--permission-mode acceptEdits')
     expect(strippedInherited.spawnOptions.command).toContain("--prefill 'Hi'")
   })
+
+  it('inserts claude-agent-teams permission flags after the claude-teams subcommand', async () => {
+    const restrictedDir = join(sandbox, 'teams-restricted')
+    const trustedDir = join(sandbox, 'teams-trusted')
+    await mkdir(restrictedDir, { recursive: true })
+    await mkdir(trustedDir, { recursive: true })
+
+    const settings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const },
+        [trustedDir]: { default: 'full-access' as const }
+      }
+    }
+
+    const askTeams = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'claude-agent-teams' },
+      cwd: restrictedDir,
+      launchCommand: "orca claude-teams '--dangerously-skip-permissions' --prefill 'Hi'",
+      getSettings: () => settings
+    })
+    expect(askTeams.spawnOptions.command).toMatch(
+      /^orca claude-teams ['"]?--permission-mode['"]? ['"]?default['"]? --prefill 'Hi'$/
+    )
+
+    const fullAccessPathTeams = await assemble({
+      args: { cols: 80, rows: 24, launchAgent: 'claude-agent-teams' },
+      cwd: trustedDir,
+      launchCommand:
+        "/usr/local/bin/orca claude-teams '--permission-mode' 'default' --prefill 'Hi'",
+      getSettings: () => settings
+    })
+    expect(fullAccessPathTeams.spawnOptions.command).toMatch(
+      /^\/usr\/local\/bin\/orca claude-teams ['"]?--dangerously-skip-permissions['"]? --prefill 'Hi'$/
+    )
+  })
+
+  it('preserves resolved permissions for wrapped command overrides and fails closed when restrictive enforcement is unsafe', async () => {
+    const restrictedDir = join(sandbox, 'wrapped-restricted')
+    const trustedDir = join(sandbox, 'wrapped-trusted')
+    await mkdir(restrictedDir, { recursive: true })
+    await mkdir(trustedDir, { recursive: true })
+
+    const wrappedSettings = {
+      ...getDefaultPersistedState(sandbox).settings,
+      agentPermissionDefault: 'full-access' as const,
+      agentPermissionOverrides: {},
+      agentCmdOverrides: { claude: 'npx @anthropic-ai/claude-code' },
+      agentPermissionFolders: {
+        [restrictedDir]: { default: 'ask' as const },
+        [trustedDir]: { default: 'full-access' as const }
+      }
+    }
+
+    const wrappedAsk = await assemble({
+      cwd: restrictedDir,
+      launchCommand:
+        "npx @anthropic-ai/claude-code '--dangerously-skip-permissions' --prefill 'Hi'",
+      getSettings: () => wrappedSettings
+    })
+    expect(wrappedAsk.spawnOptions.command).not.toContain('--dangerously-skip-permissions')
+    expect(wrappedAsk.spawnOptions.command).toMatch(
+      /^npx @anthropic-ai\/claude-code ['"]?--permission-mode['"]? ['"]?default['"]? --prefill 'Hi'$/
+    )
+
+    const wrappedFullAccess = await assemble({
+      cwd: trustedDir,
+      launchCommand: "npx @anthropic-ai/claude-code '--permission-mode' 'default' --prefill 'Hi'",
+      getSettings: () => wrappedSettings
+    })
+    expect(wrappedFullAccess.spawnOptions.command).toMatch(
+      /^npx @anthropic-ai\/claude-code ['"]?--dangerously-skip-permissions['"]? --prefill 'Hi'$/
+    )
+
+    // Unrewritable/ambiguous shell wrapper under a restrictive ask rule must fail closed rather than drop ask.
+    const unsafeWrapperSettings = {
+      ...wrappedSettings,
+      agentCmdOverrides: { claude: "sh -c 'claude'" }
+    }
+    await expect(
+      assemble({
+        cwd: restrictedDir,
+        launchCommand: "sh -c 'claude'",
+        getSettings: () => unsafeWrapperSettings
+      })
+    ).rejects.toThrow(/cannot safely apply folder permission/i)
+  })
 })
