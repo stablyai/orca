@@ -7,8 +7,8 @@ import type { ConnectionState } from '../transport/connection/connection-state'
 import {
   SecretRequestsFrame,
   type SecretRequestCard
-} from '../../../src/shared/secret-requests/secret-request-contract'
-import { HOSTS_BEFORE, isMethodMissing } from '../../../src/shared/older-versions/hosts-before'
+} from '#shared/secret-requests/secret-request-contract'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 const NONE: readonly SecretRequestCard[] = []
 // Why 5 s: a host ends a stream rarely; reopen without hammering it.

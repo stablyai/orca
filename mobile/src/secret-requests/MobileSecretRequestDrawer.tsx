@@ -14,9 +14,9 @@ import { useReachableServerClients } from '../worktree/execution-hosts/use-reach
 import {
   SECRET_VERIFY_TRIES,
   type SecretRequestCard
-} from '../../../src/shared/secret-requests/secret-request-contract'
+} from '#shared/secret-requests/secret-request-contract'
 import { useMobileSecretRequests, type MobileSecretResponse } from './use-mobile-secret-requests'
-import { errorMessage } from '../../../src/shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** The oldest open request on this host or its servers; one put aside stays hidden until it ends. */
 export function MobileSecretRequestLayer({ hostId }: { hostId: string | undefined }) {
