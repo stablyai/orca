@@ -104,11 +104,34 @@ class EditorNavigationHistory {
     state.forward = []
   }
 
+  // Each Back/Forward visit has a distinct identity, even when revisiting the same line.
+  isCurrentVisit(target: Readonly<EditorNavigationLocation>): boolean {
+    return this.byWorktree.get(target.worktreeId)?.current === target
+  }
+
+  replaceCurrentDiffWithSource(
+    target: Readonly<EditorNavigationLocation>,
+    source: OpenFile
+  ): boolean {
+    const state = this.byWorktree.get(target.worktreeId)
+    if (target.mode !== 'diff' || state?.current !== target || source.mode !== 'edit') {
+      return false
+    }
+    state.current = {
+      ...target,
+      filePath: source.filePath,
+      relativePath: source.relativePath,
+      mode: 'edit',
+      diffSide: undefined
+    }
+    return true
+  }
+
   /** Steps backward in the worktree's history, returning the target location to reveal. */
   back(
     worktreeId: string,
     liveCurrent?: EditorNavigationLocation | null
-  ): EditorNavigationLocation | null {
+  ): Readonly<EditorNavigationLocation> | null {
     const state = this.byWorktree.get(worktreeId)
     if (!state) {
       return null
@@ -121,7 +144,7 @@ class EditorNavigationHistory {
         state.forward.shift()
       }
       state.current = { ...target }
-      return { ...target }
+      return state.current
     }
     if (state.back.length === 0) {
       return null
@@ -135,14 +158,14 @@ class EditorNavigationHistory {
       }
     }
     state.current = { ...target }
-    return { ...target }
+    return state.current
   }
 
   /** Steps forward in the worktree's history, returning the target location to reveal. */
   forward(
     worktreeId: string,
     liveCurrent?: EditorNavigationLocation | null
-  ): EditorNavigationLocation | null {
+  ): Readonly<EditorNavigationLocation> | null {
     const state = this.byWorktree.get(worktreeId)
     if (!state || state.forward.length === 0) {
       return null
@@ -156,7 +179,7 @@ class EditorNavigationHistory {
       }
     }
     state.current = { ...target }
-    return { ...target }
+    return state.current
   }
 
   rekeyOpenFiles(byId: ReadonlyMap<string, OpenFile>, rekeys: readonly OpenFilePathRekey[]): void {

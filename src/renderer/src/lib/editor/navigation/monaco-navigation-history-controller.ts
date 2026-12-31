@@ -8,6 +8,11 @@ import { areSameFilePaths } from './definition-candidate-ranking'
 import { getNavigationModelContext } from './monaco-navigation-context'
 import { editorNavigationHistory, type EditorNavigationLocation } from './navigation-history'
 
+type HistoryEditor = Pick<
+  Monaco.editor.ICodeEditor,
+  'getPosition' | 'setPosition' | 'revealPositionInCenterIfOutsideViewport' | 'focus'
+>
+
 type HistoryEditorContext = {
   worktreeId: string
   filePath: string
@@ -242,7 +247,7 @@ export function installEditorNavigationHistoryTracking(
 /** Navigates Back or Forward in the active worktree's editor cursor history. */
 export function navigateEditorHistory(
   direction: 'back' | 'forward',
-  editorInstance: Monaco.editor.ICodeEditor,
+  editorInstance: HistoryEditor,
   context: HistoryEditorContext | null
 ): boolean {
   if (!context?.worktreeId || !context.filePath) {
@@ -275,7 +280,7 @@ export function navigateEditorHistory(
   const sameFile =
     areSameFilePaths(target.filePath, context.filePath) &&
     (target.mode ?? 'edit') === (context.mode ?? 'edit')
-  const restore = (editor: Monaco.editor.ICodeEditor): boolean => {
+  const restore = (editor: HistoryEditor): boolean => {
     editorNavigationHistory.runRestoring(() => {
       const nextPos = { lineNumber: target.line, column: target.column }
       editor.setPosition(nextPos)
@@ -322,29 +327,48 @@ export function navigateEditorHistory(
   const { filePath, relativePath, worktreeId, runtimeEnvironmentId, line, column } = target
   const restoreScope = beginCrossFileRestore(worktreeId, filePath)
   const language = detectLanguage(relativePath)
+  const isCurrentRequest = () => editorNavigationHistory.isCurrentVisit(target)
   const opened = state.openFile(
     { filePath, relativePath, worktreeId, runtimeEnvironmentId, language, mode: 'edit' },
     {
       focusEditor: true,
       suppressActiveRuntimeFallback: runtimeEnvironmentId === null,
       requireSelectionForResult: true
-    }
+    },
+    isCurrentRequest
   )
   const clearRestore = () => clearPendingNavigationRestore(restoreScope)
   const reveal = (fileId: string | undefined): void => {
-    if (!fileId) {
+    if (!fileId || !isCurrentRequest()) {
       return clearRestore()
     }
-    if (lineRevealNeedsSourceView(filePath, language)) {
+    if (target.mode === 'diff') {
+      const source = useAppStore.getState().openFiles.find((file) => file.id === fileId)
+      if (source && source.mode !== 'edit') {
+        return clearRestore()
+      }
+      // Another window may already have taken the file. Keep the visit identity for pending callbacks.
+      if (source) {
+        Object.assign(target, {
+          filePath: source.filePath,
+          relativePath: source.relativePath,
+          mode: 'edit',
+          diffSide: undefined
+        } satisfies Partial<EditorNavigationLocation>)
+        restoreScope.filePath = source.filePath
+      }
+    }
+    if (lineRevealNeedsSourceView(restoreScope.filePath, language)) {
       state.setMarkdownViewMode(fileId, 'source')
     }
     state.setPendingEditorReveal({
       fileId,
-      filePath,
+      filePath: restoreScope.filePath,
       line,
       column,
       matchLength: 0,
       lfPosition: true,
+      canApply: isCurrentRequest,
       onApplied: clearRestore
     })
   }
