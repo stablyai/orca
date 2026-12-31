@@ -279,8 +279,7 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
   {
     test: ZCODE_UNSUPPORTED_RULES,
     key: 'auto.lib.rateLimits.errors.zcodeUnsupportedRules',
-    fallback:
-      'Orca cannot read ZCode Coding Plan credentials with custom provider or model rules. Save a GLM Coding Plan API key in Settings → AI Provider Accounts.'
+    fallback: 'Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below.'
   },
   {
     test: 'ZCode Coding Plan account changed during refresh',

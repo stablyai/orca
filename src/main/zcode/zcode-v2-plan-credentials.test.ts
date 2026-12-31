@@ -302,7 +302,7 @@ describe('external v2 file boundaries', () => {
     const blocked = await fetchZcodeRateLimits({ credentialHost: host })
     expect(blocked.status).toBe('unavailable')
     expect(blocked.error).toBe(
-      'Orca cannot read ZCode Coding Plan credentials with custom provider or model rules. Save a GLM Coding Plan API key in Settings → AI Provider Accounts.'
+      'Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below.'
     )
     expect(fetch).not.toHaveBeenCalled()
 

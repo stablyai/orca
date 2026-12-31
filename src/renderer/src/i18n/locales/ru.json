@@ -5519,7 +5519,7 @@
           "antigravityCliVersionUnreadable": "Данные об использовании Antigravity недоступны: не удалось прочитать версию agy CLI. Обновите agy до версии {{minVersion}} или новее.",
           "antigravityUnifiedSessionCliTooOld": "Для данных об использовании Antigravity в активном едином сеансе нужен agy {{minVersion}} или новее (обнаружен {{detectedVersion}}). Выполните `agy update`, чтобы видеть точную квоту.",
           "zcodeAccountChanged": "Учётная запись ZCode Coding Plan изменилась во время обновления",
-          "zcodeUnsupportedRules": "Orca не может прочитать учётные данные ZCode Coding Plan при пользовательских правилах провайдера или модели. Сохраните API-ключ GLM Coding Plan в разделе «Настройки → Учётные записи ИИ-провайдеров».",
+          "zcodeUnsupportedRules": "Пользовательские правила в ZCode не позволяют Orca прочитать ваш тариф. Сохраните API-ключ тарифа ниже.",
           "copilotCachedGhSignedOut": "Показаны кэшированные данные использования Copilot CLI. Выполните `gh auth login`, чтобы обновить.",
           "copilotCachedGhMissing": "Показаны кэшированные данные использования Copilot CLI. Установите GitHub CLI и войдите в аккаунт, чтобы обновить.",
           "copilotCachedGhMismatch": "Показаны кэшированные данные использования Copilot CLI для @{{copilotLogin}}. В GitHub CLI выполнен вход как @{{ghLogin}}.",

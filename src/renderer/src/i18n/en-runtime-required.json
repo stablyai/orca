@@ -1533,7 +1533,7 @@
           "wslCodexHomeUnavailable": "WSL Codex home unavailable for {{distro}}",
           "wslKimiHomeUnavailable": "WSL Kimi home unavailable for {{distro}}",
           "zcodeAccountChanged": "ZCode Coding Plan account changed during refresh",
-          "zcodeUnsupportedRules": "Orca cannot read ZCode Coding Plan credentials with custom provider or model rules. Save a GLM Coding Plan API key in Settings → AI Provider Accounts."
+          "zcodeUnsupportedRules": "Custom rules in ZCode keep Orca from reading your plan. Save the plan API key below."
         }
       }
     },

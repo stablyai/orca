@@ -7488,7 +7488,7 @@
           "antigravityCliVersionUnreadable": "agy CLI sürümü okunamadığı için Antigravity kullanımı gösterilemiyor. agy'yi {{minVersion}} veya daha yeni bir sürüme güncelleyin.",
           "antigravityUnifiedSessionCliTooOld": "Etkin birleşik oturumda Antigravity kullanımı için agy {{minVersion}} veya daha yeni bir sürüm gerekir (bulunan: {{detectedVersion}}). Doğru kotayı görmek için `agy update` komutunu çalıştırın.",
           "zcodeAccountChanged": "Yenileme sırasında ZCode Coding Plan hesabı değişti",
-          "zcodeUnsupportedRules": "Özel sağlayıcı veya model kuralları nedeniyle Orca, ZCode Coding Plan kimlik bilgilerini okuyamıyor. Ayarlar → AI Sağlayıcı Hesapları bölümünde bir GLM Coding Plan API anahtarı kaydedin."
+          "zcodeUnsupportedRules": "ZCode’daki özel kurallar Orca’nın planınızı okumasını engelliyor. Plan API anahtarını aşağıda kaydedin."
         }
       },
       "codex": {
