@@ -142,6 +142,9 @@ const chatKey = (appId: string, chatId: string): string => `${appId}:${chatId}`
 export const isLarkCardContentRefusal = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230099
 
+export const isLarkMessageTypeRefusal = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === 230054
+
 const isLarkMessageRecalled = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code === 230011
 
@@ -151,10 +154,16 @@ const CONTENT_PATH = /^\/open-apis\/im\/v1\/(?:messages\/[^/]+\/reply|files)$/
 const REFUSED_WORDS_CODES = new Set([230022, 230025, 230028])
 
 /** Lark refuses the words: for good with a code above, or its gateway (`sleep 70` as inline code) with an empty 403. */
-export const isLarkTextRefusal = (error: unknown): boolean =>
+export const isLarkTextRefusal = (error: unknown, plain = false): boolean =>
   error instanceof LarkApiError &&
   ((REFUSED_WORDS_CODES.has(error.code ?? 0) && isLarkPermanentSendFailure(error)) ||
-    (error.httpStatus === 403 && error.apiMessage === '' && CONTENT_PATH.test(error.path)))
+    (error.httpStatus === 403 &&
+      error.apiMessage === '' &&
+      (CONTENT_PATH.test(error.path) ||
+        (plain && error.code === null && error.path === '/open-apis/im/v1/messages'))))
+
+export const isLarkPlainReplyRefusal = (error: unknown): boolean =>
+  isLarkTextRefusal(error) || isLarkMessageTypeRefusal(error)
 
 const isReplyInThreadRejection = (error: unknown): boolean =>
   error instanceof LarkApiError &&
@@ -201,6 +210,8 @@ type LarkSendOptions = {
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
   handlesTextRefusal?: boolean
+  /** Only an opted-in plain send can fall back to a text notice on a 230054. */
+  plain?: true
 }
 
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
@@ -254,7 +265,11 @@ export async function deliverLarkMessage(
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal ? isLarkTextRefusal : undefined
+      options.plain
+        ? isLarkPlainReplyRefusal
+        : options.handlesTextRefusal
+          ? isLarkTextRefusal
+          : undefined
     )
   try {
     return await replyTo(replyToMessageId)

@@ -92,6 +92,7 @@ export const ConnectorActionArgs = lazyZodSchema(() =>
       limit: z.number().int().min(1).max(100).optional(),
       before: z.string().min(1).max(2048).optional(),
       text: z.string().min(1).max(40_000).optional(),
+      plain: z.literal(true).optional(),
       join: z.literal(true).optional(),
       // post (Feishu / Lark): notify the whole group, with a tag Orca puts in front of the text.
       everyone: z.literal(true).optional(),

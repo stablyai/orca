@@ -55,6 +55,7 @@ const ADDED_COLUMNS = [
   ['directed_slack_ref', 'TEXT'],
   ['ack_message_id', 'TEXT'],
   ['acknowledgements', 'INTEGER'],
+  ['lark_plain', 'INTEGER'],
   ['binding_id', 'TEXT']
 ] as const
 

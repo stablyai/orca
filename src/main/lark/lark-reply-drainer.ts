@@ -16,7 +16,12 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
 import { mapLarkActionError } from './lark-action-refs'
-import { resolveLarkDeliveryTarget, type ActiveLarkTurnUi } from './lark-bridge-delivery'
+import {
+  isLarkCardContentRefusal,
+  isLarkTextRefusal,
+  resolveLarkDeliveryTarget,
+  type ActiveLarkTurnUi
+} from './lark-bridge-delivery'
 import { isLarkQuotaExceededError } from './lark-http-transport'
 import { larkReplyAccount } from './lark-message-text'
 import { LarkOutboxRetry } from './lark-outbox-retry'
@@ -141,6 +146,10 @@ export class LarkReplyDrainer {
             runLarkOutboxSend({
               appId,
               send: () => this.sendGroup(client, appId, first, ids, botId),
+              // A plain reply already handled refused words. Its notice still has to arrive.
+              keepOwed: first.fill.larkPlain
+                ? (error) => isLarkTextRefusal(error, true) || isLarkCardContentRefusal(error)
+                : undefined,
               onSendOutcome: this.deps.onSendOutcome,
               cleanup: (refused) => {
                 localPostsSettled(ids, mapLarkActionError(refused, { verb: 'post' }).message)
@@ -154,7 +163,10 @@ export class LarkReplyDrainer {
             return
           }
           hadFailure = true
-          if (isLarkLastingRefusal(error)) {
+          if (
+            isLarkLastingRefusal(error) ||
+            (first.fill.larkPlain && isLarkTextRefusal(error, true))
+          ) {
             this.retry.noteRefused(appId, first.deliveryId)
           } else {
             onlyRefused = false
@@ -210,7 +222,9 @@ export class LarkReplyDrainer {
   ): Promise<boolean> {
     const { externalId } = row.conversation
     const { stateStore, getBotNameForApp } = this.deps
-    const markdown = localReplyText(row.fill, getBotNameForApp(appId))
+    const markdown = row.fill.larkPlain
+      ? (row.fill.prose ?? null)
+      : localReplyText(row.fill, getBotNameForApp(appId))
     const requests = larkRequests(row, deliveryIds)
     // A later word on a request names no message itself, and more may have joined its turn since.
     const asked = deliveryIds.some(isLocalDirectDeliveryId) ? requests.slice(0, 1) : deliveryIds

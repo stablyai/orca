@@ -62,6 +62,7 @@ export async function deliverLarkTurnReply(params: {
   appId: string
   target: LarkDeliveryTarget
   fill: {
+    larkPlain?: true
     outcome: string
     answerDeliveryId: string
     tookMs?: number
@@ -99,7 +100,7 @@ export async function deliverLarkTurnReply(params: {
   const answer =
     outcome === 'no_answer' || isSystemNote(fill) || markdown === null
       ? undefined
-      : await larkMentionText(client, target, markdown)
+      : await larkMentionText(client, target, markdown, fill.larkPlain)
   if (params.worksOn && !claimed) {
     await deliverLarkCard(client, target, buildSettledStatusCard({ kind: 'background' }), replyOpts)
     return
@@ -134,8 +135,12 @@ export async function deliverLarkTurnReply(params: {
   const tookMs = !folded && outcome === 'answered' ? fill.tookMs : undefined
   const words = { ...answer, tookMs, botName }
   const written = { appId, botName, requests: params.requests ?? [] }
-  const sentId = await sendOwnLarkAnswer(written, () =>
-    deliverLarkAnswer(client, target, words, { ...replyOpts, ...legacyInPlace })
+  const sentId = await sendOwnLarkAnswer(written, async () =>
+    deliverLarkAnswer(client, target, words, {
+      ...replyOpts,
+      ...legacyInPlace,
+      plain: fill.larkPlain
+    })
   )
   recordLarkSentReply(sentId, answer.plain)
 }

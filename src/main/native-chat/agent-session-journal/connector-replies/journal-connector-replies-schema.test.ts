@@ -3,8 +3,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import Database from '../../../sqlite/sync-database'
-import { recordJournalConnectorReplies } from './journal-connector-replies'
-import { readJournalConnectorReplies } from './journal-connector-replies-read'
+import {
+  enqueueFilledJournalConnectorReply,
+  recordJournalConnectorReplies
+} from './journal-connector-replies'
+import {
+  readJournalConnectorReplies,
+  readOwedJournalConnectorReplies
+} from './journal-connector-replies-read'
 import { ensureJournalConnectorRepliesSchema } from './journal-connector-replies-schema'
 
 let dir = ''
@@ -38,4 +44,35 @@ it('reads a row an older build left as the older quiet rule, and records new row
   )
   db.close()
   expect(rules).toEqual({ old: null, new: 'trailing' })
+})
+
+it('keeps plain Feishu replies and card replies distinct across restart and duplicate delivery', () => {
+  dir = mkdtempSync(join(tmpdir(), 'orca-lark-replies-'))
+  const path = join(dir, 'journal.db')
+  const row = {
+    account: 'lark:cli_1',
+    sessionId: 'chat-1',
+    conversation: { source: 'lark' as const, externalId: 'cli_1:oc_1' },
+    prose: '**pickup code** 004',
+    filledAt: 10
+  }
+  const db = new Database(path)
+  try {
+    ensureJournalConnectorRepliesSchema(db)
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a', larkPlain: true })
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'a' })
+    enqueueFilledJournalConnectorReply(db, { ...row, deliveryId: 'b' })
+  } finally {
+    db.close()
+  }
+  const reopened = new Database(path)
+  try {
+    const page = readOwedJournalConnectorReplies(reopened, row.account, null, 10)
+    expect(page.map(({ fill }) => [fill?.larkPlain, fill?.prose])).toEqual([
+      [true, row.prose],
+      [undefined, row.prose]
+    ])
+  } finally {
+    reopened.close()
+  }
 })

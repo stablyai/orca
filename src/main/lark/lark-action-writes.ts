@@ -5,7 +5,8 @@ import type {
 } from '#shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
 import { noteConnectorPost } from '../external-conversations/connector-post-note'
-import { replyPreferringThread } from './lark-bridge-delivery'
+import { isLarkPlainReplyRefusal, replyPreferringThread } from './lark-bridge-delivery'
+import { fitsLarkPlainMessage, LARK_PLAIN_LIMIT } from '#shared/connectors/lark-message-size'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -88,7 +89,7 @@ export async function sendLarkToDestination(
   host: LarkActionHost,
   client: LarkRestClient,
   target: ResolvedLarkDeliveryTarget,
-  msgType: 'interactive' | 'file' | 'image',
+  msgType: 'interactive' | 'file' | 'image' | 'text',
   content: Record<string, unknown>,
   uuid: string | undefined,
   signal?: AbortSignal,
@@ -119,7 +120,7 @@ export async function sendLarkToDestination(
     host.bridge?.replyInThreadDisabled,
     target.appId,
     target.chatId,
-    everyone ? isLarkGroupSettingsRefusal : undefined
+    msgType === 'text' ? isLarkPlainReplyRefusal : everyone ? isLarkGroupSettingsRefusal : undefined
   )
 }
 
@@ -167,6 +168,13 @@ export async function handleLarkPost(
   args: ConnectorActionArgs,
   context: LocalActionContext
 ): Promise<ConnectorActionResponse> {
+  if (args.plain && args.everyone) {
+    return {
+      ok: false,
+      refusal: 'invalid_args',
+      message: 'Use --plain or --everyone, not both. Nothing sent.'
+    }
+  }
   const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
   if ('error' in resolved) {
     return { ok: false, refusal: 'not_connected', message: resolved.error }
@@ -176,8 +184,8 @@ export async function handleLarkPost(
   if (wakingRefusal) {
     return wakingRefusal
   }
-  const rawText = args.text?.trim()
-  if (!rawText) {
+  const rawText = args.plain ? args.text : args.text?.trim()
+  if (!rawText?.trim()) {
     return {
       ok: false,
       refusal: 'invalid_args',
@@ -199,7 +207,7 @@ export async function handleLarkPost(
         message: '--everyone works only in a Feishu / Lark group. Nothing sent.'
       }
     }
-    const words = await larkMentionText(client, target, rawText)
+    const words = await larkMentionText(client, target, rawText, args.plain)
     const text = everyone
       ? {
           ...words,
@@ -207,7 +215,10 @@ export async function handleLarkPost(
           plain: `@All ${words.plain}`
         }
       : words
-    const delivery = await prepareAnswerDelivery(text)
+    if (args.plain && !fitsLarkPlainMessage(text.message)) {
+      return { ok: false, refusal: 'invalid_args', message: LARK_PLAIN_LIMIT }
+    }
+    const delivery = args.plain ? { mode: 'text' as const } : await prepareAnswerDelivery(text)
     if (everyone && delivery.mode === 'file_upload') {
       return {
         ok: false,
@@ -220,14 +231,14 @@ export async function handleLarkPost(
     if (aborted) {
       return aborted
     }
-    if (delivery.mode === 'card') {
+    if (delivery.mode === 'card' || delivery.mode === 'text') {
       writeAttempted = true
       const sent = await sendLarkToDestination(
         host,
         client,
         target,
-        'interactive',
-        delivery.card,
+        delivery.mode === 'text' ? 'text' : 'interactive',
+        delivery.mode === 'text' ? { text: text.message } : delivery.card,
         larkActionUuid(args.postId),
         context.signal,
         everyone
