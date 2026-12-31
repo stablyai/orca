@@ -1,3 +1,8 @@
+import type {
+  PluginLinkClick,
+  PluginViewRequestBody
+} from '#shared/plugins/view/plugin-view-protocol'
+import type { PluginDesktopFrameServices } from './workers/host-api/plugin-host-method-bindings'
 import { isDeepStrictEqual } from 'node:util'
 import type { PluginLanguagePackRegistration } from '#shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginFrameTheme } from '#shared/plugins/frames/plugin-frame-bridge'
@@ -14,7 +19,19 @@ export type PluginDesktopSnapshot = {
   languages: PluginLanguagePackRegistration[]
 }
 
+export type PluginWindowAction = { pluginKey: string } & (
+  | { kind: 'view'; key: string; body: PluginViewRequestBody }
+  | {
+      kind: 'confirm'
+      caller?: number
+      subject: Parameters<PluginDesktopFrameServices['confirm']>[1]
+    }
+  | { kind: 'external'; caller: number; url: string; click?: PluginLinkClick; granted: boolean }
+  | { kind: 'save'; caller: number; input: Parameters<PluginDesktopFrameServices['saveFile']>[1] }
+)
+
 export type PluginDesktopAction =
+  | PluginWindowAction
   | { kind: 'snapshot'; snapshot: PluginDesktopSnapshot }
   | { kind: 'clear'; pluginKey: string }
   | {
@@ -31,7 +48,10 @@ export type PluginDesktopRequest =
   | { kind: 'log'; pluginKey: string; level: 'warn' | 'error'; line: string }
 
 export class PluginDesktopState {
-  private approved = new Map<string, PluginDesktopSnapshot['approved'][number]>()
+  private approved = new Map<
+    string,
+    PluginDesktopSnapshot['approved'][number] & { approval: symbol }
+  >()
   private blocked = new Set<string>()
   private runnable = new Set<string>()
   private commands: readonly PluginCommandRegistration[] = []
@@ -41,15 +61,20 @@ export class PluginDesktopState {
     this.approved = new Map(
       snapshot.approved.map((entry) => {
         const key = entry.plugin.pluginKey
-        const prior = this.current && this.approved.get(key)
-        return [
-          key,
+        const prior = this.current ? this.approved.get(key) : undefined
+        const { plugin, revision } = entry
+        if (prior && prior.revision === revision && isDeepStrictEqual(prior.plugin, plugin)) {
+          return [key, prior]
+        }
+        // A dev edit can refresh a frame without interrupting continuous approval of the same plugin.
+        const approval =
           prior &&
-          prior.revision === entry.revision &&
-          isDeepStrictEqual(prior.plugin, entry.plugin)
-            ? prior
-            : entry
-        ]
+          prior.plugin.rootDir === plugin.rootDir &&
+          prior.plugin.contentHash === plugin.contentHash &&
+          isDeepStrictEqual(prior.plugin.manifest, plugin.manifest)
+            ? prior.approval
+            : Symbol()
+        return [key, { plugin, revision, approval }]
       })
     )
     this.blocked = new Set(snapshot.blocked)
@@ -64,6 +89,7 @@ export class PluginDesktopState {
 
   readonly available = () => this.current
   readonly findApprovedPlugin = (key: string) => this.approved.get(key)?.plugin ?? null
+  readonly approval = (key: string) => (this.current ? this.approved.get(key)?.approval : undefined)
   readonly revision = (key: string) => this.approved.get(key)?.revision
   readonly listPluginKeys = () => [...this.approved.keys(), ...this.blocked]
   readonly isKillListed = (key: string) => this.blocked.has(key)
