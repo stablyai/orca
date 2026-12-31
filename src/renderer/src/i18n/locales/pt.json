@@ -6538,7 +6538,8 @@
           "antigravityCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente (versão encontrada: {{detectedVersion}}). Atualize a agy CLI para mostrar a cota na barra de status.",
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
           "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
-          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização"
+          "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização",
+          "zcodeUnsupportedRules": "Com estas regras de provedor ou modelo do ZCode, o Orca não consegue ler automaticamente as credenciais do Coding Plan. Salve uma chave de API do GLM Coding Plan em Configurações > Contas."
         }
       },
       "executionHostFacts": {

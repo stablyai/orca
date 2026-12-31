@@ -1,3 +1,4 @@
+import { hasZcodePlanRuleDiagnostic } from '../../../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
@@ -74,7 +75,11 @@ export function isProviderConfigured(
   // An API-key login with tracking on has today's spend to show in place of plan windows; chats
   // billing Google Cloud have that source to show.
   if (provider.status === 'unavailable') {
-    return Boolean(provider.apiSpend || provider.usageMetadata?.chatBilledMethod)
+    return Boolean(
+      provider.apiSpend ||
+      provider.usageMetadata?.chatBilledMethod ||
+      hasZcodePlanRuleDiagnostic(provider)
+    )
   }
   // A refresh keeps the settled spend, which stays visible while it runs.
   if (provider.status === 'fetching' && !hasUsageData(provider) && !provider.apiSpend) {

@@ -1,3 +1,4 @@
+import { ZCODE_UNSUPPORTED_RULES } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
 import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import {
   readZcodeUsageCredentials,
@@ -84,9 +85,7 @@ export async function fetchZcodeRateLimits(
   }
   const cli = saved ? null : readZcodeUsageCredentials(options)
   if (cli?.status === 'unavailable' && cli.reason === 'unsupported-rules') {
-    return unavailable(
-      'Orca cannot automatically read Coding Plan credentials with these ZCode provider or model rules. Save a GLM Coding Plan API key in Settings > Accounts.'
-    )
+    return unavailable(ZCODE_UNSUPPORTED_RULES)
   }
   if (cli?.status === 'error') {
     return failed(

@@ -1,3 +1,5 @@
+import { hasZcodePlanRuleDiagnostic } from '../../../../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { formatRateLimitUserFacingError } from '../../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { ZCODE_SEARCH_KEYWORDS } from '../accounts-zcode-plan-search'
 import { useRequiredField } from '@/components/ui/field-error'
 import { useState } from 'react'
@@ -151,6 +153,11 @@ export function ZcodePlanAccountsSection({
               site={site}
             />
           )}
+          {!apiKeyConfigured && hasZcodePlanRuleDiagnostic(usage) ? (
+            <p className="text-xs text-muted-foreground">
+              {formatRateLimitUserFacingError(usage?.error, t)}
+            </p>
+          ) : null}
           {staleUsageError ? <p className="text-xs text-destructive">{staleUsageError}</p> : null}
         </div>
         {hostLabel === null ? (

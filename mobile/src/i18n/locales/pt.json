@@ -7658,6 +7658,7 @@
           "antigravityCliVersionUnreadable": "O uso do Antigravity não está disponível porque não foi possível ler a versão da agy CLI. Atualize o agy para {{minVersion}} ou mais recente.",
           "antigravityUnifiedSessionCliTooOld": "O uso do Antigravity requer o agy {{minVersion}} ou mais recente para a sessão unificada ativa (versão encontrada: {{detectedVersion}}). Execute `agy update` para mostrar a cota exata.",
           "zcodeAccountChanged": "A conta do ZCode Coding Plan mudou durante a atualização",
+          "zcodeUnsupportedRules": "Com estas regras de provedor ou modelo do ZCode, o Orca não consegue ler automaticamente as credenciais do Coding Plan. Salve uma chave de API do GLM Coding Plan em Configurações > Contas.",
           "copilotCachedGhSignedOut": "Mostrando o uso em cache do Copilot CLI. Entre com `gh auth login` para atualizar.",
           "copilotCachedGhMissing": "Mostrando o uso em cache do Copilot CLI. Instale o GitHub CLI e entre para atualizar.",
           "copilotCachedGhMismatch": "Mostrando o uso em cache do Copilot CLI para @{{copilotLogin}}. O GitHub CLI está conectado como @{{ghLogin}}.",

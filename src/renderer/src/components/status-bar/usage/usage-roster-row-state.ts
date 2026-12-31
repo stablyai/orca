@@ -1,3 +1,5 @@
+import { hasZcodePlanRuleDiagnostic } from '../../../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -46,6 +48,9 @@ const CONFIRMED_SIGN_OUT_PATTERNS = [
 ]
 
 export function isConfirmedSignedOut(provider: ProviderRateLimits): boolean {
+  if (hasZcodePlanRuleDiagnostic(provider)) {
+    return false
+  }
   if (provider.usageMetadata?.failureKind === 'missing-credentials') {
     return true
   }
@@ -131,7 +136,10 @@ export function getUsageRosterRowState(
       statusLabel: t(
         'auto.components.status.bar.UsageRosterPanel.usageUnavailable',
         'Usage unavailable'
-      )
+      ),
+      ...(hasZcodePlanRuleDiagnostic(provider)
+        ? { detail: formatRateLimitUserFacingError(provider.error, t) }
+        : {})
     }
   }
   return {

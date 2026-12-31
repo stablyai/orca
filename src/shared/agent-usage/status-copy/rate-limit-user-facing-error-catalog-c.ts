@@ -1,3 +1,4 @@
+import { ZCODE_UNSUPPORTED_RULES } from '../rate-limits/zcode-plan-diagnostic'
 import type { RateLimitKnownError } from './rate-limit-user-facing-error-types'
 
 // Why: hosts send these provider sentences verbatim; rate-limit-provider-error-catalog.test.ts pins each one.
@@ -274,6 +275,12 @@ export const KNOWN_RATE_LIMIT_ERRORS_C: RateLimitKnownError[] = [
     fallback:
       'Antigravity usage needs agy {{minVersion}} or newer for the active unified session (found {{detectedVersion}}). Run `agy update` to show accurate quota.',
     vars: (m) => ({ minVersion: m[1] ?? '', detectedVersion: m[2] ?? '' })
+  },
+  {
+    test: ZCODE_UNSUPPORTED_RULES,
+    key: 'auto.lib.rateLimits.errors.zcodeUnsupportedRules',
+    fallback:
+      'Orca cannot automatically read Coding Plan credentials with these ZCode provider or model rules. Save a GLM Coding Plan API key in Settings > Accounts.'
   },
   {
     test: 'ZCode Coding Plan account changed during refresh',
