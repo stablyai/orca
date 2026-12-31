@@ -22,7 +22,7 @@ import {
 import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 
-export type PaintedTerminalReadsHost = Pick<
+type PaintedTerminalReadsHost = Pick<
   TerminalScreensHost,
   'getModel' | 'getLifecycleGeneration' | 'isCurrentGeneration' | 'getOutputSequence' | 'getSize'
 > & {

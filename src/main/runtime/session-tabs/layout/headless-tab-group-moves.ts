@@ -18,7 +18,7 @@ import {
   type RuntimeMobileSessionTabOrder
 } from './mobile-session-tab-order'
 
-export type HeadlessTabMovesHost = {
+type HeadlessTabMovesHost = {
   /** The groups clients see, without tabs hidden from them. */
   publicGroupsOf(
     snapshot: RuntimeMobileSessionTabsSnapshot

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getRepoIdFromWorktreeId } from '../../../../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { readAcrossReconnect } from '../../../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
@@ -9,7 +9,7 @@ import {
 import { isFloatingWorkspaceWorktreeId } from '../../../floating-workspace'
 import { resumeFolderWorkspaceListRead } from '../../../../agent-history/mobile-agent-history-operations'
 import { isMobileFolderNativeChatReadable } from '../../conversation/mobile-native-chat-eligibility'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 
 type ReadabilityState = {
   client: RpcClient | null
