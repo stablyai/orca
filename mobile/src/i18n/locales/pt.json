@@ -108,6 +108,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% restante",
+      "resetsIn": "Redefinição em {{duration}}",
       "balance": "Saldo",
       "balanceBreakdown": "Recarregado: {{toppedUp}} · Concedido: {{granted}}",
       "currencyBalance": "Saldo ({{currency}})",

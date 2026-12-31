@@ -1,7 +1,7 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 
 /** Stable fields needed to identify one checkout occupant. */
-type WorktreeIdentityRef = {
+export type WorktreeIdentityRef = {
   /** Existing repo/path locator; mutable when the folder moves. */
   worktreeId: string
   /** Host that owns execution for this checkout. */
