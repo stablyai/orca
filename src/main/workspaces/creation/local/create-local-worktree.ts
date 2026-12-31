@@ -12,7 +12,7 @@ import { getEffectiveHooksAsync } from '../../../workspace-hooks/hooks'
 import { shouldRunSetupForCreate } from '../../../workspace-hooks/effective-hook-config'
 import { notifyWorktreesChanged } from '../../catalog/worktree-change-notifications'
 import { extendOrcaWorktreeSettle } from '../../catalog/orca-worktree-mutation-echo'
-import { computeWorkspaceRootAsync } from '../../paths/worktree-logic'
+import { resolveCreateWorkspaceRoot } from '../create-workspace-root'
 import { notifyLineageRepos } from '../../catalog/worktree-lineage-change-notification'
 import { composeWorktreeId } from '#shared/worktree/id'
 import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -112,7 +112,7 @@ async function performLocalWorktreeCreate(
     await chooseLocalCreateBase(create)
   const startedBase = await startLocalCreateBase(create, chosenBase)
   const workspaceRoot =
-    taskFolderWorkspaceRoot ?? (await computeWorkspaceRootAsync(repo.path, create.pathSettings))
+    taskFolderWorkspaceRoot ?? (await resolveCreateWorkspaceRoot(repo, create.pathSettings))
 
   // Hook validation is ref-independent and can overlap required tracking-base refresh.
   if ((await getEffectiveHooksAsync(repo))?.scripts.setup) {
