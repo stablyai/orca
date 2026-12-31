@@ -98,8 +98,8 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     | 'startFreshColdRestoreAgentResume'
   >
 
-export function attachMainStartedPane(session: MainPaneAttachSession, restarted = false): void {
-  void reattachMainStartedPane(session, restarted)
+export function attachMainStartedPane(session: MainPaneAttachSession): void {
+  void reattachMainStartedPane(session)
 }
 
 /** Resolves true once the pane is bound to main's terminal. */
