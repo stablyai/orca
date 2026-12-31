@@ -28,7 +28,8 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     if (
       parent.type === 'declaration_list' ||
       parent.type === 'ERROR' ||
-      TYPE_DECLARATION.test(parent.type)
+      TYPE_DECLARATION.test(parent.type) ||
+      startsPattern(parent, user)
     ) {
       break
     }
@@ -43,6 +44,16 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     current = parent
   }
   return null
+}
+
+/** A name that starts a pattern is a type or member; the grammar parses `is limit && b` as one pattern. */
+function startsPattern(parent: Node, user: Node): boolean {
+  const pattern = /^(?:constant_pattern|subpattern)$/.test(parent.type)
+    ? parent
+    : parent.type === 'is_expression'
+      ? parent.childForFieldName('right')
+      : null
+  return pattern?.startIndex === user.startIndex
 }
 
 function isValueName(user: Node): boolean {
