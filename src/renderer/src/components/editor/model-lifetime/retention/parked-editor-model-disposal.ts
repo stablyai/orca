@@ -211,22 +211,23 @@ export function disposeParkedEditorModelsBatch(fileIds: Iterable<string>): void 
   }
 }
 
-const queuedDisposals = new Set<{ fileId: string; onSettled: () => void }>()
+const queuedDisposals = new Set<{ fileIds: readonly string[]; onSettled: () => void }>()
 let parkedBatchTimer: number | null = null
 
 // Wait for the shared disposal sweep before releasing any parked slot's split layout.
 export function scheduleParkedEditorModelDisposal(
-  fileId: string,
+  fileIds: string | readonly string[],
   onSettled: () => void
 ): () => void {
-  const entry = { fileId, onSettled }
+  const normalizedIds = typeof fileIds === 'string' ? [fileIds] : fileIds
+  const entry = { fileIds: normalizedIds, onSettled }
   queuedDisposals.add(entry)
   if (parkedBatchTimer === null) {
     parkedBatchTimer = window.setTimeout(() => {
       parkedBatchTimer = null
       const batch = [...queuedDisposals]
       queuedDisposals.clear()
-      disposeParkedEditorModelsBatch(batch.map((item) => item.fileId))
+      disposeParkedEditorModelsBatch(batch.flatMap((item) => item.fileIds))
       for (const item of batch) {
         item.onSettled()
       }

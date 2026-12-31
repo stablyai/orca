@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { useAppStore } from '@/store/index'
 import type {
@@ -22,6 +22,9 @@ import { useEditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoad
 import { useEditorPanelActiveTabContentLoad } from './useEditorPanelActiveTabContentLoad'
 import { useEditorPanelContentReloadTriggers } from './useEditorPanelContentReloadTriggers'
 import {
+  buildProtectedEditorContentIds,
+  pruneInactiveDiffContents,
+  pruneInactiveFileContents,
   seedCachedDiffContents,
   seedCachedFileContents,
   syncEditorPanelContentCache
@@ -87,8 +90,18 @@ export function useEditorPanelContentState({
     editorViewModeRef.current = editorViewMode
     isVisibleRef.current = isVisible
     activeContentFileIdRef.current = activeContentFileId
-    syncEditorPanelContentCache(fileContents, diffContents, openFiles)
+    syncEditorPanelContentCache(fileContents, diffContents, openFiles, activeContentFileId)
   }, [activeContentFileId, diffContents, editorViewMode, fileContents, isVisible, openFiles])
+
+  useEffect(() => {
+    const protectedIds = buildProtectedEditorContentIds(
+      openFilesRef.current,
+      activeFile?.id,
+      activeContentFileId
+    )
+    setFileContents((prev) => pruneInactiveFileContents(prev, protectedIds))
+    setDiffContents((prev) => pruneInactiveDiffContents(prev, protectedIds))
+  }, [activeContentFileId, activeFile?.id])
 
   const invalidateFileContent = useCallback((fileIds: string[]): void => {
     const uniqueIds = new Set(fileIds)

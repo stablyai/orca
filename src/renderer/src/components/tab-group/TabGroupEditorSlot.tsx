@@ -24,6 +24,9 @@ const EditorPanel = lazy(() => import('../editor/EditorPanel'))
 const HIDDEN_EDITOR_PARK_DELAY_MS = 15_000
 // Keep stateful viewers (media, images, TipTap, CSV) and the most recently hidden Monaco panes warm for 60s.
 const STATEFUL_HIDDEN_EDITOR_PARK_DELAY_MS = 60_000
+// Keep the 4 most-recently-visited background tabs warm inside a visible tab group; dispose older clean detached models.
+const MAX_WARM_BACKGROUND_TABS_PER_SLOT = 4
+const noopSettled = (): void => {}
 
 type HiddenEditor = {
   viewStateId: string
@@ -113,6 +116,8 @@ export function TabGroupEditorSlot({
   // Keep split-layout release blocked until parked Monaco model disposal settles on the next tick.
   const [disposalSettled, setDisposalSettled] = useState(!isVisible)
   const hasMountedEditorRef = useRef(isVisible)
+  const visitedFileIdsRef = useRef<string[]>([])
+  const previousActiveFileIdRef = useRef(activeFileId)
   const slotNodeRef = useRef<HTMLDivElement | null>(null)
   const attachSlotNode = useCallback(
     (node: HTMLDivElement | null) => {
@@ -198,10 +203,36 @@ export function TabGroupEditorSlot({
   }, [activeFileId, activeViewStateId, hasDiffCommentDraft, isDirty, isWarmMru, shouldTrackParking])
 
   useEffect(() => {
+    const previousFileId = previousActiveFileIdRef.current
+    if (previousFileId === activeFileId) {
+      return
+    }
+    previousActiveFileIdRef.current = activeFileId
+    const visited = visitedFileIdsRef.current.filter(
+      (id) => id !== activeFileId && id !== previousFileId
+    )
+    visited.push(previousFileId)
+    const overflowCount = visited.length - MAX_WARM_BACKGROUND_TABS_PER_SLOT
+    const evicted = overflowCount > 0 ? visited.splice(0, overflowCount) : []
+    visitedFileIdsRef.current = visited
+    if (evicted.length === 0) {
+      return
+    }
+    return scheduleParkedEditorModelDisposal(evicted, noopSettled)
+  }, [activeFileId])
+
+  useEffect(() => {
     if (isVisible || !parked || !hasMountedEditorRef.current) {
       return
     }
-    return scheduleParkedEditorModelDisposal(activeFileId, () => setDisposalSettled(true))
+    const fileIds =
+      visitedFileIdsRef.current.length > 0
+        ? [...visitedFileIdsRef.current, activeFileId]
+        : activeFileId
+    return scheduleParkedEditorModelDisposal(fileIds, () => {
+      visitedFileIdsRef.current = []
+      setDisposalSettled(true)
+    })
   }, [activeFileId, isVisible, parked])
 
   if (!isVisible && parked) {
