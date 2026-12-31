@@ -1,5 +1,6 @@
 import { basename, dirname, resolve as resolvePath } from 'node:path'
 import {
+  collapseRuntimePathSlashes,
   isRuntimePathAbsolute,
   relativePathInsideRoot
 } from '../../shared/file-access/cross-platform-path'
@@ -61,9 +62,12 @@ const CWD_RELATIVE_PREFIX = /^\.\.?(?:[\\/]|$)/
 
 /** Worktree-relative paths use `/`; only a Windows shell types `\` as a separator, elsewhere it is a filename character. */
 function withForwardSlashes(relativePath: string, cwd: string): string {
-  return process.platform === 'win32' && !getWslCallerDistro(cwd)
-    ? relativePath.replaceAll('\\', '/')
-    : relativePath
+  const forward =
+    process.platform === 'win32' && !getWslCallerDistro(cwd)
+      ? relativePath.replaceAll('\\', '/')
+      : relativePath
+  // Why: `$DIR/file` with DIR ending in `/` gives `src//file`; the runtime rejects the empty segment.
+  return collapseRuntimePathSlashes(forward)
 }
 
 export async function resolveFilePath(

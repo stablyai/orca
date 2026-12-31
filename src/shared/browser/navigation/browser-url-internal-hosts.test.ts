@@ -138,3 +138,16 @@ describe('a Windows path pasted with the quotes of "Copy as path"', () => {
     expect(normalizeBrowserNavigationUrl('"C:\\Users\\ana\\report.html"')).not.toMatch(/^file:/)
   })
 })
+
+describe('a URL pasted with the quotes or brackets around it', () => {
+  it.each([
+    ['"https://example.com/docs"', 'https://example.com/docs'],
+    ["'http://localhost:3000'", 'http://localhost:3000/'],
+    ['<https://example.com/a?b=1>', 'https://example.com/a?b=1'],
+    ['(https://example.com/wiki/Orca_(film))', 'https://example.com/wiki/Orca_(film)'],
+    ['"https://example.com/?q=(https:)"', 'https://example.com/?q=(https:)'],
+    ['\u201chttps://example.com\u201d', 'https://example.com/']
+  ])('opens typed %s as %s', (typed, expected) => {
+    expect(normalizeBrowserNavigationUrl(typed, 'google')).toBe(expected)
+  })
+})
