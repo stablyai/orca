@@ -32416,6 +32416,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "signedOut": "Sign in to Orca Cloud to connect Slack.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
@@ -35558,12 +35559,6 @@
       "composioKeyCantCreateSessions": "This Composio key can’t create sessions. It needs {{permission}}.",
       "composioKeyNeedsPermission": "This Composio key is missing a permission. It needs {{permission}}.",
       "composioKeyMissingPermission": "This Composio key is missing a permission Orca needs."
-    },
-    "lookAroundEvery": {
-      "every4h": "Every 4 hours, 8 AM to 8 PM",
-      "every2h": "Every 2 hours, 8 AM to 8 PM",
-      "twiceDaily": "Twice a day, 8 AM and 1 PM",
-      "mornings": "Each morning at 8 AM"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",

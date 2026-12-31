@@ -952,7 +952,7 @@
         "fixChecks": "Corrección de comprobaciones fallidas",
         "fixCommitFailure": "Corrección de errores de commit",
         "fixPushFailure": "Corrección de errores de push",
-        "pullRequest": "Detalles de la pull request",
+        "pullRequest": "Detalles del pull request",
         "resolveComments": "Resolución de comentarios de revisión",
         "resolveConflicts": "Resolución de conflictos"
       }
@@ -3567,8 +3567,8 @@
             "postUpdatePrompt": "Usa {{value0}} para publicar una actualización de finalización en la incidencia de Linear vinculada, con los cambios realizados y cómo se verificaron.",
             "moveStateSummary": "Avanza el estado del flujo de trabajo de Linear a medida que progresa el trabajo.",
             "moveStatePrompt": "Usa {{value0}} para mover la incidencia de Linear vinculada a En revisión, ahora que el cambio está listo.",
-            "attachPrSummary": "Vincula la pull request o merge request con la incidencia de Linear al abrirla.",
-            "attachPrPrompt": "Usa {{value0}} para adjuntar esta pull request o merge request a la incidencia de Linear vinculada.",
+            "attachPrSummary": "Vincula el pull request o merge request con la incidencia de Linear al abrirlo.",
+            "attachPrPrompt": "Usa {{value0}} para adjuntar este pull request o merge request a la incidencia de Linear vinculada.",
             "triageFollowupsSummary": "Establece responsable, prioridad o estimación, y crea tickets de seguimiento vinculados a un ticket principal.",
             "triageFollowupsPrompt": "Usa {{value0}} para clasificar la incidencia de Linear vinculada —establece la prioridad y la estimación— y crea un ticket de seguimiento subordinado para la limpieza aplazada."
           }
@@ -24405,9 +24405,9 @@
         "what": {
           "github": {
             "issue_opened": "Issue abierto",
-            "pr_opened": "Pull request abierta",
+            "pr_opened": "Pull request abierto",
             "pr_pushed": "Push",
-            "pr_merged": "Fusionada",
+            "pr_merged": "Fusionado",
             "comment": "Comentario",
             "review_comment": "Comentario de revisión",
             "review": "Revisión",
@@ -24418,8 +24418,8 @@
             "ci_finished": "CI completada",
             "ci_passed": "CI superada",
             "pr_conflicted": "Conflictos",
-            "pr_closed": "Cerrada",
-            "pr_ready": "Lista para revisión",
+            "pr_closed": "Cerrado",
+            "pr_ready": "Listo para revisión",
             "labeled": "Etiquetado",
             "issue_closed": "Issue cerrado",
             "deploy_finished": "Despliegue completado",
@@ -36014,12 +36014,6 @@
       "mcpServerStale": "Este servidor ha cambiado desde que abriste el editor. Vuelve a abrirlo antes de guardar.",
       "agentDisabledWithAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. Agentes disponibles en este host: {{agents}}.",
       "agentDisabledNoAlternatives": "El agente del bot «{{agent}}» está desactivado en Ajustes → Agentes en este host. No hay agentes de bot ejecutables disponibles actualmente en este host."
-    },
-    "lookAroundEvery": {
-      "every4h": "Cada 4 horas, de 8:00 a 20:00",
-      "every2h": "Cada 2 horas, de 8:00 a 20:00",
-      "twiceDaily": "Dos veces al día, a las 8:00 y a las 13:00",
-      "mornings": "Cada mañana a las 8:00"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
