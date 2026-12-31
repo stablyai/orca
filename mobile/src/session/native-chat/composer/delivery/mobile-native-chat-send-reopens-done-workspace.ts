@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../../../src/shared/validation/zod-salvage'
-import { normalizeWorkspaceStatuses } from '../../../../../../src/shared/workspace/status/workspace-statuses'
-import { workspaceStatusAfterChatSend } from '../../../../../../src/shared/workspace/status/workspace-status-reopen-on-send'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
+import { normalizeWorkspaceStatuses } from '#shared/workspace/status/workspace-statuses'
+import { workspaceStatusAfterChatSend } from '#shared/workspace/status/workspace-status-reopen-on-send'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import {
   bindDeferredRpcOperation,
