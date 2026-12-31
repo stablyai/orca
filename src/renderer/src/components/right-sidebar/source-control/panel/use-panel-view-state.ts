@@ -1,4 +1,5 @@
 import { useAppStore } from '@/store'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useSourceControlSectionActive } from './worktree-scope'
 import { useCallback, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { BoundedMap } from '#shared/collections/bounded-map'
@@ -144,21 +145,19 @@ export function useSourceControlPanelViewState({
     [activeWorktreeId, collapsedSections]
   )
 
-  const toggleTreeDir = useCallback(
-    (key: string) => {
-      const next = new Set(collapsedTreeDirs)
-      if (next.has(key)) {
-        next.delete(key)
-      } else {
-        next.add(key)
-      }
-      setCollapsedTreeDirs(next)
-      if (activeWorktreeId) {
-        collapsedTreeDirsByWorktree.set(collapsedTreeDirsKey(activeWorktreeId, owner), next)
-      }
-    },
-    [activeWorktreeId, collapsedTreeDirs, owner]
-  )
+  // A stable toggle lets memoized directory rows skip folds of other folders.
+  const toggleTreeDir = useLatestHandler((key: string) => {
+    const next = new Set(collapsedTreeDirs)
+    if (next.has(key)) {
+      next.delete(key)
+    } else {
+      next.add(key)
+    }
+    setCollapsedTreeDirs(next)
+    if (activeWorktreeId) {
+      collapsedTreeDirsByWorktree.set(collapsedTreeDirsKey(activeWorktreeId, owner), next)
+    }
+  })
 
   return {
     baseRefDialogOpen,
