@@ -1879,7 +1879,16 @@
       "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
       "website": "開啟 {{agent}} 的網站。",
       "pairedTerminal": "在執行此聊天的電腦的終端機中安裝。",
-      "terminalShort": "在終端機中安裝"
+      "terminalShort": "在終端機中安裝",
+      "downloading": "正在下載 {{agent}}",
+      "unpacking": "正在解壓縮 {{agent}}",
+      "checking": "正在檢查下載內容",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "安裝失敗。請再試一次。",
+      "unavailable": "{{agent}} 無法在此主機上使用。",
+      "download": "只需下載一次，共 {{size}} MB。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
+      "downloadNoSize": "只需下載一次。執行此聊天的電腦上，所有 {{agent}} 聊天皆可共用。",
+      "downloadShort": "下載 {{size}} MB"
     }
   },
   "common": {

@@ -1955,7 +1955,16 @@
       "orCheckCommand": "Oder den Befehl unter Einstellungen › Agenten prüfen",
       "website": "Öffnet die Website von {{agent}}.",
       "pairedTerminal": "Wird in einem Terminal auf dem Computer installiert, auf dem dieser Chat läuft.",
-      "terminalShort": "Wird in einem Terminal installiert"
+      "terminalShort": "Wird in einem Terminal installiert",
+      "downloading": "{{agent}} wird heruntergeladen",
+      "unpacking": "{{agent}} wird entpackt",
+      "checking": "Download wird überprüft",
+      "progressOf": "{{done}} von {{total}} MB",
+      "failed": "Installation fehlgeschlagen. Erneut versuchen.",
+      "unavailable": "{{agent}} ist auf diesem Host nicht verfügbar.",
+      "download": "Einmaliger Download von {{size}} MB. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
+      "downloadNoSize": "Einmaliger Download. Alle Chats mit {{agent}} auf dem Computer, auf dem dieser Chat läuft, verwenden ihn gemeinsam.",
+      "downloadShort": "Download von {{size}} MB"
     }
   },
   "common": {

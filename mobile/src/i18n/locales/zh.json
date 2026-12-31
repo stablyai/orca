@@ -1879,7 +1879,16 @@
       "orCheckCommand": "或检查设置 › 智能体中的命令",
       "website": "打开 {{agent}} 的网站。",
       "pairedTerminal": "在运行此聊天的电脑的终端中安装。",
-      "terminalShort": "在终端中安装"
+      "terminalShort": "在终端中安装",
+      "downloading": "正在下载 {{agent}}",
+      "unpacking": "正在解压 {{agent}}",
+      "checking": "正在检查下载内容",
+      "progressOf": "{{done}} / {{total}} MB",
+      "failed": "安装失败，请重试",
+      "unavailable": "{{agent}} 在此主机上不可用",
+      "download": "一次性下载 {{size}} MB，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadNoSize": "一次性下载，由运行此聊天的电脑上的 {{agent}} 聊天共用",
+      "downloadShort": "下载 {{size}} MB"
     }
   },
   "common": {

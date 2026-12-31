@@ -1949,7 +1949,16 @@
       "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
       "website": "{{agent}} のウェブサイトを開きます。",
       "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
-      "terminalShort": "ターミナルでインストールします"
+      "terminalShort": "ターミナルでインストールします",
+      "downloading": "{{agent}} をダウンロード中",
+      "unpacking": "{{agent}} を展開中",
+      "checking": "ダウンロードを確認中",
+      "progressOf": "{{total}} MB 中 {{done}} MB",
+      "failed": "インストールに失敗しました。もう一度お試しください。",
+      "unavailable": "{{agent}} はこのホストでは利用できません。",
+      "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadShort": "{{size}} MB をダウンロード"
     }
   },
   "common": {
