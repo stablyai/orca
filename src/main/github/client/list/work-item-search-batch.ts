@@ -27,6 +27,8 @@ type Envelope = z.infer<typeof envelopeSchema>
 export type WorkItemSearchType = 'ISSUE' | 'ISSUE_ADVANCED'
 type SearchRequest = {
   search: string
+  /** Search answers a repository the account can't see with zero results; naming it rejects instead. */
+  repository?: { owner: string; repo: string }
   searchType?: WorkItemSearchType
   first: number
   after?: string
@@ -50,7 +52,14 @@ const MAX_BATCH = 10
 // Leave room for Windows argv escaping and the gh executable path.
 const MAX_BATCH_QUERY_CHARS = 12_000
 const pending = new Map<string, PendingSearch[]>()
-type SearchResponse<T> = { at: number; value: T }
+type SearchEnd = { at: number; count?: number }
+type SearchResponse<T> = { at: number; value: T; end?: SearchEnd }
+const activeReads = new Map<string, number>()
+const searchEnds = new BoundedMap<string, SearchEnd>({
+  maxEntries: 512,
+  maxBytes: 1024 * 1024,
+  sizeOf: (_, key) => Buffer.byteLength(key) + 16
+})
 const inFlight: CoalescedProbes<SearchResponse<unknown>> = new Map()
 const countCarriers = new Map<string, { value: Promise<unknown>; noCache?: boolean }>()
 const responses = new BoundedMap<string, { at: number; value: unknown }>({
@@ -73,6 +82,7 @@ function rememberResponse(key: string, response: SearchResponse<unknown>): void 
   evictExpired = setTimeout(() => {
     evictExpired = undefined
     responses.clear()
+    searchEnds.clear()
   }, WORK_ITEM_SEARCH_CACHE_MS)
   evictExpired.unref()
 }
@@ -103,6 +113,50 @@ function countFromResponse(value: unknown): { issueCount: number } | undefined {
 
 function countKey(scope: string, search: string, searchType?: WorkItemSearchType): string {
   return responseKey(scope, { search, searchType, first: 1, selection: 'issueCount' })
+}
+
+export function workItemSearchEnded(
+  scope: string,
+  search: string,
+  searchType: WorkItemSearchType | undefined,
+  offset: number
+): boolean {
+  const key = countKey(scope, search, searchType)
+  const end = searchEnds.get(key)
+  if (end?.count === undefined || offset < end.count) {
+    return false
+  }
+  const age = Date.now() - end.at
+  const count = countFromResponse(responses.peek(key)?.value)
+  if (age < 0 || age >= WORK_ITEM_SEARCH_CACHE_MS || count?.issueCount !== end.count) {
+    searchEnds.delete(key)
+    return false
+  }
+  return true
+}
+
+async function readSearch(request: SearchRequest, environment: NodeJS.ProcessEnv, scope: string) {
+  const key = countKey(scope, request.countSearch ?? request.search, request.searchType)
+  const active = activeReads.get(key) ?? 0
+  activeReads.set(key, active + 1)
+  // A retry can reverse both send and reply order. Only an uncontested read can prove an end.
+  const end: SearchEnd = { at: Date.now() }
+  if (active === 0 && request.countSearch) {
+    searchEnds.set(key, end)
+  } else {
+    searchEnds.delete(key)
+  }
+  try {
+    const value = await enqueueSearch(request, environment, scope)
+    return { value, end }
+  } finally {
+    const remaining = (activeReads.get(key) ?? 1) - 1
+    if (remaining) {
+      activeReads.set(key, remaining)
+    } else {
+      activeReads.delete(key)
+    }
+  }
 }
 
 function rememberCount(
@@ -138,14 +192,17 @@ export function requestWorkItemSearch<T>(request: SearchRequest): Promise<Search
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Coalescing uses the complete selection key; callers validate the selected response.
   return runCoalescedProbe(inFlight, `${key}:${Boolean(request.noCache)}`, async (ownsKey) => {
-    const carried = await carrier?.value.then(countFromResponse, () => undefined)
-    const value = carried ?? (await enqueueSearch(request, environment, scope))
-    const response = { at: Date.now(), value }
+    const carried = carrier && (await carrier.value.then(countFromResponse, () => undefined))
+    const read = carried ? { value: carried } : await readSearch(request, environment, scope)
+    const response = { at: Date.now(), value: read.value }
     if (ownsKey()) {
       if (!request.noCache && request.cacheResults !== false) {
         rememberResponse(key, response)
       }
       rememberCount(scope, request, response)
+      if ('end' in read) {
+        return { ...response, end: read.end }
+      }
     }
     return response
   }) as Promise<SearchResponse<T>>
@@ -228,7 +285,10 @@ function flushSearches(key: string): void {
 
 function searchSelection(request: SearchRequest, index: number): string {
   const after = request.after ? `, after: ${JSON.stringify(request.after)}` : ''
-  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }`
+  const repository = request.repository
+    ? ` o${index}: repository(owner: ${JSON.stringify(request.repository.owner)}, name: ${JSON.stringify(request.repository.repo)}) { id }`
+    : ''
+  return `r${index}: search(type: ${request.searchType ?? 'ISSUE'}, query: ${JSON.stringify(request.search)}, first: ${request.first}${after}) { ${request.selection} }${repository}`
 }
 
 async function executeSearches(batch: PendingSearch[]): Promise<void> {
@@ -291,10 +351,14 @@ async function executeSearches(batch: PendingSearch[]): Promise<void> {
           reader.reject(new Error('GitHub search response missing count'))
         }
       }
-      if (errors?.length || value === undefined || value === null) {
+      const failures = [
+        ...(errors ?? []),
+        ...(envelope.errors?.filter(({ path }) => path?.[0] === `o${index}`) ?? [])
+      ]
+      if (failures.length || value === undefined || value === null) {
         entry.reject(
           new Error(
-            errors?.map((error) => error.message).join('; ') ||
+            failures.map((error) => error.message).join('; ') ||
               'GitHub search response missing data'
           )
         )

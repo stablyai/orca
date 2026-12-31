@@ -1,4 +1,4 @@
-import { probeRecoveredStartupCwdDirectory } from '../../../ipc/pty/host-env/startup-cwd-directory-exists'
+import { probeRecoveredStartupCwdDirectory } from '../../../pty/host-env/startup-cwd-directory-exists'
 import { isUnsafeAgentStartupCwd } from '../../../providers/working-directory/default-cwd'
 
 /** The recovered folder, unless it is proven missing or unsafe for the pane's agent. */

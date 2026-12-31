@@ -1,18 +1,18 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
-import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import type { OrcadManagedStopRequest } from '#shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { isWindowsRemoteHost, joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   ORCAD_PID_FILENAME,
-  POSIX_NO_SUCH_PROCESS_CASE,
+  posixPidStateShellFunction,
   posixProcessArgsShellFunction
 } from '../install/orcad-remote-host-support'
 import {
@@ -34,17 +34,19 @@ import {
   orcadSlotDir,
   resolveOrcadSlotIdentity,
   slotProvenStopped,
-  stopOrcadSlot,
-  stopOrcadSlotKillingStuckBun,
-  ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
 } from './orcad-recovery-slot'
 import {
+  ORCAD_SLOT_STOP_WAIT_SECONDS,
+  stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun
+} from './orcad-slot-stop'
+import {
   recoverOrcadIncumbent,
   type OrcadIncumbentRecoveryOptions
 } from './orcad-incumbent-recovery'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
 
 /** A stopped incumbent this update never relaunches needs no build hash; an unreadable one must not block it (#52171). */
@@ -189,10 +191,17 @@ export async function restoreAfterRejectedCandidate(
     launchOwnership?: OrcadLaunchOwnership
     /** Spawned POSIX PID so rejection cleanup never stops a later launch in the same slot. */
     launchSpawnedPid?: number | null
+    onIncumbentServing?: () => void
   }
 ): Promise<string> {
-  const { launchedDir, leaveIncumbentStopped, launchOwnership, launchSpawnedPid, ...restore } =
-    input
+  const {
+    launchedDir,
+    leaveIncumbentStopped,
+    launchOwnership,
+    launchSpawnedPid,
+    onIncumbentServing,
+    ...restore
+  } = input
   if (launchOwnership === 'reused') {
     lock.retain()
     return (
@@ -224,7 +233,7 @@ export async function restoreAfterRejectedCandidate(
           `if [ -e ${lockDir} ]; then echo UNKNOWN; exit 0; fi; ` +
           `orcad_ldir=${slotDir}; orcad_pid=${pidFile}; orcad_launcher=${launcher}; orcad_server=${server}; orcad_standalone=${standalone}; orcad_legacy_rt=${quotePosixShell(options.nodePath ?? '')}; ` +
           `${posixProcessArgsShellFunction()} ` +
-          `orcad_pid_state() { orcad_pe=$(LC_ALL=C kill -0 "$1" 2>&1) || { case "$orcad_pe" in ${POSIX_NO_SUCH_PROCESS_CASE}) return 1;; *) return 2;; esac; }; orcad_st=$(ps -o stat= -p "$1" 2>/dev/null) && [ -n "$orcad_st" ] || orcad_st=$(cat "/proc/$1/stat" 2>/dev/null) && orcad_st=\${orcad_st##*") "}; case "$orcad_st" in Z*) return 1;; esac; return 0; }; ` +
+          `${posixPidStateShellFunction()} ` +
           `${posixSlotServerArgsMatchShellFunction()} ${posixSlotLivePidShellFunction()} ` +
           'orcad_slot_live_pid; case $? in 1) ;; 0) echo LIVE; exit 0 ;; *) echo UNKNOWN; exit 0 ;; esac; ' +
           'orcad_bp=$(cat "$orcad_pid" 2>/dev/null); ' +
@@ -286,6 +295,9 @@ export async function restoreAfterRejectedCandidate(
     lock,
     restore
   )
+  if (failure === null && input.incumbent && !leaveIncumbentStopped) {
+    onIncumbentServing?.()
+  }
   return (
     failure ??
     (input.incumbent && leaveIncumbentStopped

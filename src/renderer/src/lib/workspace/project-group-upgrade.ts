@@ -1,5 +1,5 @@
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { transitionLaunchDrafts } from '@/components/native-chat/drafts/native-chat-launch-draft-transition'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { transitionLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-transition'
 import {
   buildLocalFolderUpgradeRenameState,
   hasRemoteFolderTwin
@@ -7,7 +7,7 @@ import {
 import { withRenamedPreviewOwners } from '@/store/slices/editor/file-ids/markdown-preview-owner-rename'
 import { useAppStore } from '@/store'
 
-export type MultiRepoProjectUpgradeResult = {
+type MultiRepoProjectUpgradeResult = {
   upgraded: boolean
   projectId?: string
   repoId?: string

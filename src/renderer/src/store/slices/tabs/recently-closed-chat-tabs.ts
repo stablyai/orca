@@ -11,7 +11,7 @@ import {
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { isTabClosePending } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import type { AppState } from '../../types'
-import type { RecentlyClosedTabPosition } from './recently-closed-tab-position'
+import { survivingTabIndex, type RecentlyClosedTabPosition } from './recently-closed-tab-position'
 
 /** Names a saved conversation on its host; reopening shows that chat again and never starts a new one. */
 export type ClosedChatTabSnapshot = {
@@ -28,7 +28,7 @@ const NOTHING_TO_RECORD = (): void => {}
 export function closedChatRecording(
   get: () => AppState,
   tab: Tab,
-  closedByUser: boolean
+  closedByUser: boolean | 'archive'
 ): () => void {
   if (!closedByUser || tab.contentType !== 'agent-session') {
     return NOTHING_TO_RECORD
@@ -43,7 +43,13 @@ export function closedChatRecording(
   ) {
     return NOTHING_TO_RECORD
   }
-  const position = positionOncePendingClosesLand(get(), tab)
+  const group = get().groupsByWorktree[worktreeId]?.find((entry) => entry.id === tab.groupId)
+  const order = group?.tabOrder.filter((id) => !isTabClosePending(id))
+  const groupIndex = order?.indexOf(tab.id) ?? -1
+  const position: RecentlyClosedTabPosition | undefined =
+    group && groupIndex >= 0
+      ? { groupId: group.id, groupIndex, ...(tab.isPinned ? { isPinned: true } : {}) }
+      : undefined
   const chat: ClosedChatTabSnapshot = {
     sessionId,
     executionHostId: executionHostIdForStructuredTarget(target),
@@ -51,17 +57,16 @@ export function closedChatRecording(
     ...(tab.color ? { color: tab.color } : {}),
     ...(position ? { position } : {})
   }
-  return () => get().recordClosedChatTab(worktreeId, chat)
-}
-
-/** A bulk close asks for every tab before main drops the first; place each as if the earlier ones had gone. */
-function positionOncePendingClosesLand(
-  state: Pick<AppState, 'groupsByWorktree'>,
-  tab: Tab
-): RecentlyClosedTabPosition | undefined {
-  const group = state.groupsByWorktree[tab.worktreeId]?.find((entry) => entry.id === tab.groupId)
-  const groupIndex = group?.tabOrder.filter((id) => !isTabClosePending(id)).indexOf(tab.id) ?? -1
-  return group && groupIndex >= 0
-    ? { groupId: group.id, groupIndex, ...(tab.isPinned ? { isPinned: true } : {}) }
-    : undefined
+  if (closedByUser !== 'archive' || !position) {
+    return () => get().recordClosedChatTab(worktreeId, chat)
+  }
+  return () => {
+    const current = get().groupsByWorktree[worktreeId]?.find(
+      (entry) => entry.id === position.groupId
+    )
+    get().recordClosedChatTab(worktreeId, {
+      ...chat,
+      position: { ...position, groupIndex: survivingTabIndex(order, current?.tabOrder, groupIndex) }
+    })
+  }
 }

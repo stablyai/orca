@@ -1,7 +1,7 @@
 // What a folded group of bot updates says on its one row: who it is from, how many, and whether any
 // run didn't finish. Read from the members alone, so the row never mounts them.
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AutomationResultNote } from '../../../../../../src/shared/bots/bot-automation-result-note'
+import type { AutomationResultNote } from '../../../../../../src/shared/bots/automations/bot-automation-result-note'
 import {
   automationRunMark,
   type AutomationRowMark
@@ -11,7 +11,7 @@ import type { Translate } from '../../../../i18n/mobile-i18n'
 import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
 import { isUnfinishedRun, type MobileBotUpdateGroup } from './mobile-bot-update-groups'
 
-export type MobileBotUpdateSummary =
+type MobileBotUpdateSummary =
   | {
       kind: 'automation'
       name: string
@@ -28,7 +28,7 @@ export function mobileBotAutomationResult(row: NativeChatMessage): AutomationRes
 }
 
 /** Every event a row stands for: a merged row holds a burst of mail. */
-export function mobileBotUpdateCount(group: MobileBotUpdateGroup): number {
+function mobileBotUpdateCount(group: MobileBotUpdateGroup): number {
   return group.updates.reduce((n, row) => n + 1 + (row.mergedEvents?.length ?? 0), 0)
 }
 
@@ -56,6 +56,6 @@ export function mobileBotUpdateSummary(
       unfinished
     }
   }
-  const name = group.source?.startsWith('agent:') ? nativeChatBotUpdateLine(newest, t).sender : null
+  const name = group.source ? nativeChatBotUpdateLine(newest, t).sender : null
   return name ? { kind: 'agent', name, count } : { kind: 'mixed', count, unfinished }
 }

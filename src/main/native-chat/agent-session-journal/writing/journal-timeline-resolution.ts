@@ -1,18 +1,19 @@
+import * as replay from '../../../codex/structured/journal/codex-kept-replay'
 import * as helperTool from '../../../codex/structured/journal/codex-kept-tool'
 import { isDeepStrictEqual } from 'node:util'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { spelledProviderTimelineItemKey } from '../../../../shared/agent-session/journal/provider-timeline-item-key'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { spelledProviderTimelineItemKey } from '#shared/agent-session/journal/provider-timeline-item-key'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 export type JournalResolvedItem = {
   identity: AgentJournalItemIdentity
   body: AgentJournalItemBody
@@ -33,9 +34,9 @@ import {
   type AgentJournalFailureVoice
 } from '../../agent-session-timeline/agent-journal-turn-failure-revision'
 import { resolveClaudeBackgroundTaskIdentity } from '../../../claude/background-tasks/claude-background-task-identity'
-import { isBackgroundTaskBlock } from '../../../../shared/native-chat/native-chat-types'
-import { nativeChatToolSavedImages } from '../../../../shared/native-chat/tools/native-chat-tool-viewed-images'
-import { backgroundTaskJournalBody } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { isBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
+import { nativeChatToolSavedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
+import { backgroundTaskJournalBody } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import {
   resolveCodexGoalIdentity,
   type CodexGoalRowChoice
@@ -56,6 +57,7 @@ type TimelineItemResolution =
       keepsSavedCall?: true
     }
   | helperTool.CodexHelperToolWrite
+  | replay.KeptSnapshotItem
   | { kind: 'literal'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
   /** Written only over its own row still there: a late addition that a rewind since may have cut. */
   | { kind: 'literal-if-present'; identity: AgentJournalItemIdentity; body: AgentJournalItemBody }
@@ -154,6 +156,8 @@ function resolveTimelineItem(
   reservedBytes: number
 ): JournalTimelineItemResult {
   switch (resolution.kind) {
+    case 'codex-kept-item':
+      return resolved(replay.resolveKeptSnapshotItem(view, resolution))
     case 'codex-kept-tool':
       return helperTool.resolveCodexHelperTool(view, resolution, reservedBytes)
     case 'literal':
@@ -161,9 +165,7 @@ function resolveTimelineItem(
     case 'literal-if-present':
       return resolved(view.item(agentJournalItemKey(resolution.identity)) ? resolution : null)
     case 'literal-if-absent':
-      return view.item(resolution.absentItemId)
-        ? nothing
-        : resolved({ identity: resolution.identity, body: resolution.body })
+      return resolved(view.item(resolution.absentItemId) ? null : resolution)
     case 'missing-mcp-app':
       return resolved(timeline.resolveMissingMcpApp(view, resolution))
     case 'approval-subject':

@@ -3,12 +3,12 @@ import type {
   HostedReviewBranchCacheIdentity,
   HostedReviewBranchCacheOptions
 } from './hosted-review-branch-cache-types'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   HostedReviewForBranchOutcome,
   HostedReviewInfo
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
-import { cachedHostedReviewOutcome } from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { cachedHostedReviewOutcome } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { isActiveBranch, noteActiveClaim } from './hosted-review-active-branch-claims'
 import {
   lookupCapacityRefusal,
@@ -38,7 +38,7 @@ import {
   noteFailure
 } from './hosted-review-lookup-backoff'
 import { observeProviderRead } from './hosted-review-provider-read'
-import { scaleReviewRefreshInterval } from '../../shared/source-control/hosted-review/review-refresh-policy'
+import { scaleReviewRefreshInterval } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   ACTIVE_REFRESH_INTERVAL_MS,
   HOSTED_REVIEW_LOOKUP_DEADLINE_MS,
@@ -73,10 +73,12 @@ export function hostedReviewBranchCacheKey(identity: HostedReviewBranchCacheIden
   ].join(KEY_SEPARATOR)
 }
 
-// Only merged and GitLab closed visibility depend on HEAD; commits must not defeat negative-cache pacing.
-function isHeadSensitive(entry: CacheEntry): boolean {
-  const review = entry.review
-  return review?.state === 'merged' || (review?.provider === 'gitlab' && review.state === 'closed')
+// Only these depend on HEAD; commits must not defeat negative-cache pacing.
+function isHeadSensitive({ review }: CacheEntry): boolean {
+  return (
+    review?.state === 'merged' ||
+    (review?.state === 'closed' && (review.provider === 'github' || review.provider === 'gitlab'))
+  )
 }
 
 function refreshIntervalMs(entry: CacheEntry, active: boolean): number {

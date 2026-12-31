@@ -1,5 +1,5 @@
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
-import { emitNativeChatToggled } from '@/components/native-chat/telemetry/native-chat-telemetry'
+import { emitNativeChatToggled } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
 import type { TabsSlice } from './tabs-slice-contract'

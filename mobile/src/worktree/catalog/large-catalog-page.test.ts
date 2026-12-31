@@ -79,7 +79,7 @@ function inventedRows(count: number): Record<string, unknown>[] {
 async function startDesktop(list: { rows: Record<string, unknown>[] }) {
   const userDataPath = mkdtempSync(join(tmpdir(), 'orca-phone-page-catalog-'))
   const runtime = new OrcaRuntimeService()
-  vi.spyOn(runtime, 'getWorktreePs').mockImplementation(async (limit = 200) => ({
+  vi.spyOn(runtime.parts.overview, 'getWorktreePs').mockImplementation(async (limit = 200) => ({
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: rows are opaque to every hop under test; only their size and ids matter here.
     worktrees: list.rows.slice(0, limit) as never,
     totalCount: list.rows.length,

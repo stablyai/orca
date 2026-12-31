@@ -1,6 +1,7 @@
 import React from 'react'
 import { MessageSquare } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { Collapse } from '@/components/ui/collapse'
 import {
   SendNotesButton,
   SendNotesSlot
@@ -46,6 +47,7 @@ export function PRCommentsList(
     onOpenLocation
   } = props
   const {
+    reviewKey,
     presentation,
     commentFilter,
     setCommentFilter,
@@ -53,6 +55,7 @@ export function PRCommentsList(
     setDisplayMode,
     replyingCommentId,
     setReplyingCommentId,
+    startReply,
     isAddingComment,
     botAuthorOverrides,
     commentCounts,
@@ -139,14 +142,6 @@ export function PRCommentsList(
           />
         )}
         {showLoading && <CommentsAudienceLoading presentation={presentation} />}
-        {comments.length >= 100 && (
-          <div className="mt-1.5 text-[10px] text-muted-foreground">
-            {t(
-              'auto.components.right.sidebar.checks.panel.content.751f7c6e5c',
-              'Showing first 100 comments per source'
-            )}
-          </div>
-        )}
       </div>
 
       {emptyReadError && (
@@ -188,6 +183,7 @@ export function PRCommentsList(
               ) : null}
               {triageGroups.conversation.map(renderCommentGroup)}
               <ResolvedCommentGroupsSection
+                reviewKey={reviewKey}
                 imageUploadAddress={props.imageUploadAddress}
                 editImageUploadAddress={props.editImageUploadAddress}
                 groups={triageGroups.resolved}
@@ -198,7 +194,7 @@ export function PRCommentsList(
                 replyDisabledReason={commentsDisabledReason}
                 presentation={presentation}
                 onResolve={onResolve}
-                onStartReply={setReplyingCommentId}
+                onStartReply={startReply}
                 onCancelReply={(commentId) =>
                   setReplyingCommentId((current) => (current === commentId ? null : current))
                 }
@@ -213,7 +209,11 @@ export function PRCommentsList(
         </div>
       )}
       {/* One place, so a list that empties or fills keeps the typed text. */}
-      {onAddComment && isAddingComment && renderAddCommentComposer(comments.length === 0)}
+      {onAddComment && (
+        <Collapse open={isAddingComment}>
+          {renderAddCommentComposer(comments.length === 0)}
+        </Collapse>
+      )}
     </div>
   )
 }

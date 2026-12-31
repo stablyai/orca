@@ -1,15 +1,16 @@
 import type { Dispatch, SetStateAction } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { FeatureInteractionId } from '../../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState
-} from '../../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
+import { readCodexAccountsIfSwitched } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { INLINE_ACTION_CLASS_NAMES } from '@/components/ui/sonner'
+import * as signInRetry from '@/lib/provider-accounts/sign-in-retry-toast'
 import {
   markLiveCodexSessionsForRestart,
   resolveCodexRestartPromptAccountLabel
@@ -17,6 +18,7 @@ import {
 import {
   getProviderAccountActiveIdForView,
   getProviderAccountRuntime,
+  getProviderAccountSelectionForView,
   type ProviderAccountRuntimeView
 } from '../../provider-accounts/provider-account-visibility'
 import type {
@@ -63,20 +65,35 @@ export function createRetryTarget(key: string) {
   }
 }
 
-function showRetry(provider: Provider, owner: RuntimeClientTarget, error: unknown, run: Retry) {
-  const key = getProviderAccountsOwnerKey(owner)
-  const title =
-    provider === 'codex'
-      ? errors.getCodexAccountErrorDescription(error)
-      : errors.getClaudeAccountErrorDescription(error)
-  toast.error(title, {
-    duration: 10_000,
-    classNames: INLINE_ACTION_CLASS_NAMES,
-    action: {
-      label: translate('auto.store.slices.runtime.status.tryAgain', 'Try again'),
-      onClick: () => [...mounted].findLast((pane) => pane.key === key)?.retry(provider, run)
+const latestAction = new WeakMap<ActionSetter, symbol>()
+
+function beginAction(
+  provider: Provider,
+  owner: RuntimeClientTarget,
+  action: ProviderAccountAction,
+  set: ActionSetter
+) {
+  const token = Symbol()
+  latestAction.set(set, token)
+  set(action)
+  const signsIn = action === 'adding' || action.startsWith('reauth:')
+  const attempt = signsIn ? signInRetry.beginSignInAttempt(provider) : 0
+  return {
+    finish: () => void (latestAction.get(set) === token && set('idle')),
+    retry: (error: unknown, run: Retry) => {
+      const key = getProviderAccountsOwnerKey(owner)
+      const title =
+        provider === 'codex'
+          ? errors.getCodexAccountErrorDescription(error)
+          : errors.getClaudeAccountErrorDescription(error)
+      // Rechecked when a queued retry finally runs.
+      const guarded: Retry = (runners) =>
+        signInRetry.isLatestSignInAttempt(provider, attempt) ? run(runners) : Promise.resolve()
+      signInRetry.showSignInClosedEarlyToast(provider, attempt, title, () =>
+        [...mounted].findLast((pane) => pane.key === key)?.retry(provider, guarded)
+      )
     }
-  })
+  }
 }
 
 type SharedActionContext = {
@@ -125,16 +142,20 @@ export function createCodexAccountActionRunner(
     await syncCodexAccounts(next)
     context.recordFeatureInteraction('codex-account-switching')
     const changed = runtimes.flatMap((runtime) => {
-      const previousActiveAccountId = getProviderAccountActiveIdForView(before, runtime)
-      const nextActiveAccountId = getProviderAccountActiveIdForView(next, runtime)
+      const previousSelection = getProviderAccountSelectionForView(before, runtime)
+      const nextSelection = getProviderAccountSelectionForView(next, runtime)
+      const previousActiveAccountId = previousSelection ?? null
+      const nextActiveAccountId = nextSelection ?? null
       const shouldPromptRestart =
         action === 'adding' ||
-        (action.startsWith('select:') && previousActiveAccountId !== nextActiveAccountId) ||
+        (action.startsWith('select:') && previousSelection !== nextSelection) ||
         (action.startsWith('reauth:') &&
           nextActiveAccountId !== null &&
           action === `reauth:${nextActiveAccountId}`) ||
-        (action.startsWith('remove:') && previousActiveAccountId !== nextActiveAccountId)
-      return shouldPromptRestart ? [{ runtime, previousActiveAccountId, nextActiveAccountId }] : []
+        (action.startsWith('remove:') && previousSelection !== nextSelection)
+      return shouldPromptRestart
+        ? [{ runtime, previousSelection, previousActiveAccountId, nextActiveAccountId }]
+        : []
     })
     // One prompt per action: several lanes share one owner's panes, so per-lane calls would rescan and overwrite.
     const shown = changed.at(-1)
@@ -153,12 +174,15 @@ export function createCodexAccountActionRunner(
     const addedAccount = newAccounts.length === 1 ? newAccounts[0] : undefined
     // Lanes leaving different accounts share one prompt, so name each and claim no single launch ID.
     const previousIds = Array.from(new Set(changed.map((lane) => lane.previousActiveAccountId)))
-    const mixedPrevious = previousIds.length > 1
+    const mixedPrevious =
+      previousIds.length > 1 || changed.some((lane) => lane.previousSelection === undefined)
     void markLiveCodexSessionsForRestart({
       previousAccountLabel: Array.from(
         new Set(previousIds.map((id) => resolveCodexRestartPromptAccountLabel(before.accounts, id)))
       ).join(', '),
       nextAccountLabel: resolveCodexRestartPromptAccountLabel(next.accounts, nextActiveAccountId),
+      resolvePreviousAccountLabel: (launchAccountId) =>
+        resolveCodexRestartPromptAccountLabel(before.accounts, launchAccountId, next.accounts),
       // Emails can repeat; use IDs to detect returning to the launch account.
       ...(mixedPrevious ? {} : { previousAccountId: previousActiveAccountId ?? null }),
       nextAccountId: nextActiveAccountId ?? null,
@@ -170,19 +194,41 @@ export function createCodexAccountActionRunner(
     })
   }
 
-  // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
-  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    context.setCodexAction(action)
-    const before = current
+  const applyFailedCodexSelect = async (
+    action: ProviderAccountAction,
+    before: CodexRateLimitAccountsState,
+    failure: unknown,
+    runtimes: readonly ProviderAccountRuntimeView[]
+  ): Promise<void> => {
     try {
-      await applyCodexResult(action, before, await operation(), toRuntimeList(actionRuntime))
-    } catch (failure) {
+      const next = await readCodexAccountsIfSwitched(accountOwner, failure, (accounts) =>
+        runtimes.some(
+          (runtime) =>
+            getProviderAccountSelectionForView(before, runtime) !==
+            getProviderAccountSelectionForView(accounts, runtime)
+        )
+      )
+      await applyCodexResult(action, before, next, runtimes)
+    } catch {
       // Lanes that applied before a later one failed still need their roster and restart prompts.
       if (failure instanceof PartialAccountUpdateError) {
-        // The original failure still gets its toast if applying the partial result fails too.
-        await applyCodexResult(action, before, failure.applied, failure.appliedLanes).catch(
-          () => {}
-        )
+        await applyCodexResult(action, before, failure.applied, failure.appliedLanes)
+      }
+    }
+  }
+
+  // Remote Windows combines host/WSL rows; compare the selected row’s runtime slot, not the forced host view.
+  return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
+    const started = beginAction('codex', accountOwner, action, context.setCodexAction)
+    const before = current
+    const runtimes = toRuntimeList(actionRuntime)
+    let failedSelect: Promise<void> | undefined
+    try {
+      await applyCodexResult(action, before, await operation(), runtimes)
+    } catch (failure) {
+      if (action.startsWith('select:')) {
+        // Not awaited here: an unreachable host must not hold back the toast.
+        failedSelect = applyFailedCodexSelect(action, before, failure, runtimes).catch(() => {})
       }
       const error = failure instanceof PartialAccountUpdateError ? failure.cause : failure
       // Explicit cancellation and superseding logins are user actions, not failures.
@@ -190,9 +236,7 @@ export function createCodexAccountActionRunner(
         return
       }
       if (errors.isCodexSignInClosedEarly(error)) {
-        return showRetry('codex', accountOwner, error, (pane) =>
-          pane.codex(action, operation, actionRuntime)
-        )
+        return started.retry(error, (pane) => pane.codex(action, operation, actionRuntime))
       }
       toast.error(
         isRemoteAccountScope && action === 'adding'
@@ -208,7 +252,8 @@ export function createCodexAccountActionRunner(
         { description: errors.getCodexAccountErrorDescription(error) }
       )
     } finally {
-      context.setCodexAction('idle')
+      await failedSelect
+      started.finish()
     }
   }
 }
@@ -235,7 +280,7 @@ export function createClaudeAccountActionRunner(
   }
 
   return async (action, operation, actionRuntime = accountRuntime): Promise<void> => {
-    context.setClaudeAction(action)
+    const started = beginAction('claude', accountOwner, action, context.setClaudeAction)
     const before = current
     const previousActiveAccountId = getProviderAccountActiveIdForView(before, actionRuntime)
     try {
@@ -285,9 +330,7 @@ export function createClaudeAccountActionRunner(
         return
       }
       if (errors.isClaudeSignInClosedEarly(error)) {
-        return showRetry('claude', accountOwner, error, (pane) =>
-          pane.claude(action, operation, actionRuntime)
-        )
+        return started.retry(error, (pane) => pane.claude(action, operation, actionRuntime))
       }
       toast.error(
         translate(
@@ -297,7 +340,7 @@ export function createClaudeAccountActionRunner(
         { description: errors.getClaudeAccountErrorDescription(error) }
       )
     } finally {
-      context.setClaudeAction('idle')
+      started.finish()
     }
   }
 }

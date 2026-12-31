@@ -3,11 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { HEADLESS_RUNTIME_WINDOW_ID } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   partialRuntimeStore,
   storeFolderWorkspace
@@ -23,7 +23,7 @@ const AGY = 'pty-agy'
 
 class AgyTerminalTestRuntime extends OrcaRuntimeService {
   pruneDisconnectedPty(ptyId: string): void {
-    this.dropDisconnectedPtyRecord(ptyId)
+    this.parts.pruning['dropDisconnectedPtyRecord'](ptyId)
   }
 }
 
@@ -31,7 +31,7 @@ let folder: string
 const createdRuntimes: OrcaRuntimeService[] = []
 afterEach(() => {
   for (const runtime of createdRuntimes.splice(0)) {
-    runtime.onPtyExit(AGY, 0)
+    runtime.parts.exits.onPtyExit(AGY, 0)
   }
   AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   vi.restoreAllMocks()
@@ -103,8 +103,12 @@ async function runtimeWithAgyTerminal(
       getFolderWorkspaces: () => [workspace],
       getFolderWorkspace: () => workspace,
       getWorkspaceSession: () => session,
-      setWorkspaceSession: (next: WorkspaceSessionState) => {
-        session = next
+      parts: {
+        sessionSnapshots: {
+          setWorkspaceSession: (next: WorkspaceSessionState) => {
+            session = next
+          }
+        }
       },
       ...(options.settings
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the switch reads only its own setting.
@@ -115,7 +119,7 @@ async function runtimeWithAgyTerminal(
   const runtime = new AgyTerminalTestRuntime(store)
   createdRuntimes.push(runtime)
   const events: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     stopAndWait: async (ptyId: string) => {
@@ -124,20 +128,23 @@ async function runtimeWithAgyTerminal(
       return true
     },
     getForegroundProcess: async () => 'agy',
+    confirmForegroundProcess: async () => 'agy',
     getSize: () => size
   })
   // The relaunch itself is the terminal service's; this records what it was asked to start.
   const relaunch: { createRuntimeOwnedMobileSessionTerminal: CreateTerminal } =
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the protected method exists on every runtime; the spy replaces it.
-    runtime as unknown as { createRuntimeOwnedMobileSessionTerminal: CreateTerminal }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the restart reads only these fields of the answer.
+    runtime.parts.mobileTerminals as unknown as {
+      createRuntimeOwnedMobileSessionTerminal: CreateTerminal
+    }
   vi.spyOn(relaunch, 'createRuntimeOwnedMobileSessionTerminal').mockImplementation(
     async (_worktreeId, _active, _origin, launch) => {
       events.push(`launch ${launch.command}`)
       return { tab: { status: 'ready', ptyId: 'pty-agy-next' } }
     }
   )
-  const restarts = vi.spyOn(runtime, 'restartAgentPaneInPlace')
-  await runtime.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
+  const restarts = vi.spyOn(runtime.parts.restarts, 'restartAgentPaneInPlace')
+  await runtime.parts.graph.syncWindowGraph(HEADLESS_RUNTIME_WINDOW_ID, { tabs: [], leaves: [] })
   registerBoundPty(
     runtime,
     AGY,
@@ -148,9 +155,7 @@ async function runtimeWithAgyTerminal(
   )
   if (!conversation) {
     // An agy Orca launched, before any hook named its conversation.
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the PTY record map is the runtime's own; only its launch agent is set.
-    const records = runtime as unknown as { ptysById: Map<string, { launchAgent: string }> }
-    records.ptysById.get(AGY)!.launchAgent = 'antigravity'
+    runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
   }
   const sleeping = session.sleepingAgentSessionsByPaneKey!
   return { runtime, events, restarts, sleeping }
@@ -176,13 +181,15 @@ it('never restarts under Keep', async () => {
   })
   selectHostAccount('next')
 
-  expect(await runtime.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })).toEqual({})
+  expect(
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({ from: 'prev', to: 'next' })
+  ).toEqual({})
   await settled()
   expect({ restarts: restarts.mock.calls.length, events }).toEqual({ restarts: 0, events: [] })
 })
 
 function stopAtUsageLimit(runtime: OrcaRuntimeService): void {
-  vi.spyOn(runtime, 'getAgentStatusRowsForPane').mockReturnValue([
+  vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([
     makeRow({
       paneKey: `${TAB}:${LEAF}`,
       agentType: 'antigravity',
@@ -204,20 +211,22 @@ it.each([
   'stops a limited terminal recovery left behind only with no unsent text in its prompt (%s)',
   async (screen, stops) => {
     const { runtime, events, restarts } = await runtimeWithAgyTerminal({}, { cols: 120, rows: 40 })
-    runtime['ptysById'].get(AGY)!.launchAgent = 'antigravity'
-    runtime.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
+    runtime.parts.records.ptysById.get(AGY)!.launchAgent = 'antigravity'
+    runtime.parts.usageLimits.noteAntigravityTerminalLaunched(AGY, 'prev', 'conv')
     stopAtUsageLimit(runtime)
-    const terminal = runtime.getAutomaticSwitchRuntime().adapters.get('antigravity')!.terminal!
+    const terminal = runtime.parts.usageLimits
+      .getAutomaticSwitchRuntime()
+      .adapters.get('antigravity')!.terminal!
     const recovery = Promise.withResolvers<void>()
     selectHostAccount('next')
-    await runtime.onAntigravityAccountSwitched({
+    await runtime.parts.usageLimits.onAntigravityAccountSwitched({
       from: 'prev',
       to: 'next',
       runningSessions: 'restart',
       recoverLimited: { terminal, done: recovery.promise }
     })
     const fixture = join(__dirname, `../../__fixtures__/antigravity-1-4-11-${screen}.txt`)
-    runtime.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
+    runtime.parts.ingestion.onPtyData(AGY, readFileSync(fixture, 'utf8'), 1)
     recovery.resolve()
 
     await vi.waitFor(() => expect(restarts).toHaveBeenCalledTimes(1))
@@ -225,3 +234,30 @@ it.each([
     expect(events.filter((event) => !event.startsWith('launch'))).toEqual(stops)
   }
 )
+
+it.each([
+  ['agy', true],
+  ['vim', false]
+])('uses confirmed foreground %s when the quick read reports bash', async (foreground, inFront) => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => 'bash',
+    confirmForegroundProcess: async () => foreground
+  })
+  const moves = runtime.parts.usageLimits.antigravityPaneMoves
+  expect(await moves.isInFront(AGY, 'initial')).toBe(inFront)
+})
+
+it('excludes a saved agy conversation from the window restart list after suspension', async () => {
+  const { runtime } = await runtimeWithAgyTerminal()
+  runtime.parts.ptyHost.ptyController!.confirmForegroundProcess = async () => 'bash'
+  selectHostAccount('next')
+  const reply = await runtime.parts.usageLimits.onAntigravityAccountSwitched({
+    from: 'prev',
+    to: 'next',
+    movesRunningSessions: true
+  })
+  expect(reply.runningTerminals?.terminals).toEqual([])
+})

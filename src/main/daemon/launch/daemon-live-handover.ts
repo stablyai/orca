@@ -12,8 +12,7 @@ import {
   confirmHandoverIncumbentExited,
   describeHandoverDeclineReason,
   liveHandoverDeclineReason,
-  logKeepingRunningDaemon,
-  type LiveHandoverAttemptResult
+  logKeepingRunningDaemon
 } from './daemon-live-handover-gate'
 import * as adoption from './daemon-endpoint-adoption'
 import {
@@ -23,25 +22,18 @@ import {
   requestHandoverImport,
   sameProtocolIncumbentDeclineReason,
   stagingEndpointsFor,
+  trackExportDeclined,
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import type { DaemonProcessHandle } from './daemon-spawner'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'
+import { errorMessage } from '#shared/errors/error-message'
 
-export { liveHandoverDeclineReason, type LiveHandoverAttemptResult }
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
 
 const INCUMBENT_EXIT_DRAIN_WAIT_MS = 2_500
 const timeouts = { connectTimeoutMs: 5_000, rpcTimeoutMs: 15_000 }
-
-export type SameProtocolHandoverAttemptFn = (options?: {
-  incumbentIdentity?: DaemonEndpointIdentity
-  incumbentPid?: number
-  incumbentClient?: DaemonClient
-  onIncumbentRetiring?: () => void
-}) => Promise<LiveHandoverAttemptResult>
 
 export function createSameProtocolHandoverAttempt(
   params: Omit<
@@ -77,7 +69,7 @@ export function createSameProtocolHandoverAttempt(
   }
 }
 
-export type StagedDaemonLaunchFn = (
+type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
   stagingTokenPath: string,
   stagingPidPath: string,
@@ -227,9 +219,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (!exported?.ok) {
       exportDirty = false
       logKeepingRunningDaemon(describeHandoverDeclineReason(exported?.reason))
-      if (exported?.reason === 'session_export_incomplete') {
-        trackHandover('fallback_node', 'export_incomplete')
-      }
+      trackExportDeclined(exported?.reason)
       await abortStaged()
       return null
     }

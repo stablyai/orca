@@ -1,9 +1,10 @@
+import type { BackendPort } from '#shared/backend/backend-port-rpc-core'
 import {
   BACKEND_PORT_DELIVERY,
   BACKEND_PORT_REQUEST,
   type BackendConnectionPurpose,
   type BackendPortDelivery
-} from '../../shared/backend/backend-service-constants'
+} from '#shared/backend/backend-service-constants'
 
 export class BackendPortAcquisitionError extends Error {
   constructor(
@@ -129,4 +130,27 @@ export function acquireBackendPort(options: {
       finishReject(error instanceof Error ? error : new Error(String(error)))
     })
   })
+}
+
+export function adaptRendererPort(port: MessagePort): BackendPort {
+  return {
+    postMessage: (message, transfer) =>
+      transfer ? port.postMessage(message, [transfer]) : port.postMessage(message),
+    onMessage(listener) {
+      const receive = (event: MessageEvent): void => {
+        for (const unexpected of event.ports ?? []) {
+          unexpected.close()
+        }
+        listener(event.data)
+      }
+      port.addEventListener('message', receive)
+      port.start()
+      return () => port.removeEventListener('message', receive)
+    },
+    onClose(listener) {
+      port.addEventListener('close', listener)
+      return () => port.removeEventListener('close', listener)
+    },
+    close: () => port.close()
+  }
 }

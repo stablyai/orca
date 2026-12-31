@@ -1,5 +1,5 @@
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { resolveLocalGitUsernameDetailed } from '../../git/repositories/git-username'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { outsideWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
@@ -10,11 +10,15 @@ import { isLocalGitRuntimeRouterInstalled } from '../../git/command-runner/host-
 
 type RepoUsernameStore = ProjectRuntimeResolutionStore & {
   getRepos(): Repo[]
-  // Repo ids can repeat across hosts.
-  setResolvedRepoGitUsername(
-    target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
-    username: string
-  ): boolean
+  parts: {
+    projects: {
+      // Repo ids can repeat across hosts.
+      setResolvedRepoGitUsername(
+        target: Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>,
+        username: string
+      ): boolean
+    }
+  }
 }
 
 type EnrichmentOptions = {
@@ -85,7 +89,7 @@ async function enrichRepoGitUsernamesInBackground(
     if (!authoritative && !username) {
       continue
     }
-    if (store.setResolvedRepoGitUsername(repo, username)) {
+    if (store.parts.projects.setResolvedRepoGitUsername(repo, username)) {
       changed = true
     }
   }

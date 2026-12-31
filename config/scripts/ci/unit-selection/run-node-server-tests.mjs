@@ -38,6 +38,7 @@ const runtimePath = artifact
   : await ensurePinnedNodeExecutable({ target })
 // Require lane-declared packaged runtime inputs; their tests must fail on absence instead of silently skipping.
 const env = {
+  ORCA_ALLOW_RAW_VITEST: '1',
   ...process.env,
   ORCA_BACKGROUND_LAUNCH: '1',
   ORCA_PINNED_NODE: runtimePath,

@@ -1,5 +1,5 @@
 import { agentSessionForkSourceFailureWords } from '../../../../../../shared/agent-session/failures/agent-session-fork-source-failure-words'
-import { sayAgentSessionFailureTranslated } from '../notices/agent-session-failure-words-text'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
@@ -27,7 +27,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 
-export type NativeChatForkRequest = {
+type NativeChatForkRequest = {
   agent: TuiAgent
   worktreeId: string
   target: RuntimeClientTarget
@@ -65,7 +65,7 @@ function executionHostIdFor(target: RuntimeClientTarget): ExecutionHostId {
 export type NativeChatSideChatRequest = { question?: string }
 
 /** Whether a side question reached the fork; `unconfirmed` may have. */
-export type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
+type NativeChatSideQuestionDelivery = 'sent' | 'failed' | 'unconfirmed'
 
 /** The chat a fork opened (or may have opened), and, for a side question, whether it went out. */
 export type NativeChatForkOutcome = {

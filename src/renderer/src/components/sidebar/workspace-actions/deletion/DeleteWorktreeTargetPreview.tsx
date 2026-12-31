@@ -1,8 +1,8 @@
 // @protected-copy
 import { useId, type JSX } from 'react'
 import { ScrollArea } from '@/components/ui/scroll-area'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { DeleteWorktreeDirtyChangeHint } from './DeleteWorktreeDirtyChangeHint'
 import { DeleteWorktreeLocalFilesHint } from './DeleteWorktreeLocalFilesHint'
 import type { DeleteWorktreeLocalFilesState } from './use-delete-worktree-at-risk-local-files'
@@ -11,13 +11,13 @@ import type {
   DeleteWorktreeDirtyChangePreview
 } from './delete-worktree-dirty-change-counts'
 import type { AppState } from '@/store/types'
-import { getDeleteStateForWorktreeHost } from './worktree-delete-state-host-match'
+import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown/worktree-delete-state-host-match'
 import { getWorktreeDeleteErrorToShow } from './worktree-delete-error-display'
 import {
   getExecutionHostLabel,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { DialogDisclosure, DialogWarning } from '@/components/ui/dialog-parts'

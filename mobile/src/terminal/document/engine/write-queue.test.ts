@@ -35,7 +35,6 @@ function createStubTerminal(
     },
     write,
     open: noop,
-    scrollToLine: noop,
     clear: noop,
     reset: noop,
     selectAll: noop,

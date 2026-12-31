@@ -10,7 +10,7 @@ import { isTerminalPanePasteTargetCurrent } from '../paste/terminal-paste-target
 import { pasteTextIntoTerminalPane } from '../paste/terminal-pane-paste-dispatch'
 import { formatTerminalPasteExecutionError } from '../paste/terminal-paste-errors'
 import { recordTerminalUserInputForLeaf } from '../terminal-input-activity'
-import type { TerminalPaneContextController } from '../../controller/use-terminal-pane-context-actions'
+import type { TerminalPaneGroups } from '../../controller/terminal-pane-groups'
 import { isTerminalMiddleClickActivation } from '../../links/gestures/terminal-link-activation'
 import { isTerminalLinkAtMouseEvent } from '../../links/http/terminal-url-link-hit-testing'
 
@@ -19,15 +19,15 @@ function terminalForcesSelectionForClick(event: React.MouseEvent): boolean {
 }
 
 export function useTerminalPrimarySelectionActions({
-  managerRef,
-  paneTransportsRef,
-  setTerminalError,
-  settingsRef,
-  tabId
-}: Pick<
-  TerminalPaneContextController,
-  'managerRef' | 'paneTransportsRef' | 'setTerminalError' | 'settingsRef' | 'tabId'
->) {
+  tabSurface,
+  paneHost,
+  errors,
+  preferences
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'errors' | 'preferences'>) {
+  const { tabId } = tabSurface
+  const { managerRef, paneTransportsRef } = paneHost
+  const { setTerminalError } = errors
+  const { settingsRef } = preferences
   const terminalShouldHandleMiddleClick = useCallback(
     (target: EventTarget | null): target is Node => {
       if (!(target instanceof Element)) {

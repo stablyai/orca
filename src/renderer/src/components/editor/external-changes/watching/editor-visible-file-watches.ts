@@ -1,27 +1,24 @@
 import type {
   FileChangedPayload,
   FileWatchSnapshot as Snapshot
-} from '../../../../../../shared/file-watch/file-watch-types'
-import type {
-  FsChangedPayload,
-  FsChangeEvent
-} from '../../../../../../shared/file-watch/filesystem-change-event'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-watch/file-watch-types'
+import type { FsChangedPayload, FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { AppState } from '@/store/types'
-import type { EditorExternalWatchTarget } from './editor-external-watch-targets'
+import type { EditorExternalWatchTarget } from '@/lib/editor/external-changes/watching/editor-external-watch-targets'
 import { readFileForEchoVerification } from './editor-external-watch-disk-verification'
-import { watchHostFile } from './editor-host-file-watch'
+import { watchHostFile } from '@/lib/editor/external-changes/watching/editor-host-file-watch'
 import {
   forgetUnavailableFileWatch,
   markFileWatchUnavailable
 } from './editor-visible-file-watch-pause'
-import type { VisibleFileWatchTarget } from './editor-visible-file-watch-targets'
+import type { VisibleFileWatchTarget } from '@/lib/editor/external-changes/watching/editor-visible-file-watch-targets'
 
-export const VISIBLE_FILE_WATCH_DELAY_MS = 250
+const VISIBLE_FILE_WATCH_DELAY_MS = 250
 
 type WatchTargets = ReadonlyMap<string, VisibleFileWatchTarget>
 type WatchSource = 'answer' | 'event'

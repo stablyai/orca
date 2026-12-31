@@ -11,7 +11,7 @@ import '../attempt-outcome-projection'
 import {
   createOrcaSessionId,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import { bindWorkerTerminal, keepPaneOpen, paneAutoCloseState } from './worker-bound-terminals'
 import {
   closeStoppedWorkerTerminals,
@@ -36,7 +36,7 @@ describe('terminals bound to a worker', () => {
     runningSetups.clear()
     directory = mkdtempSync(join(tmpdir(), 'orca-worker-bound-terminals-'))
     db = new OrchestrationDb(join(directory, 'orchestration.db'))
-    runId = db.createRun({
+    runId = db.runs.createRun({
       objective: 'bound',
       coordinatorHandle: null,
       coordinatorPaneKey: null
@@ -53,8 +53,8 @@ describe('terminals bound to a worker', () => {
     creatorDispatchId?: string,
     chat = false
   ) {
-    const task = db.createTask({ runId, spec: 'work' })
-    const { dispatch } = db.createStartingWorkerDispatch({
+    const task = db.tasks.createTask({ runId, spec: 'work' })
+    const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
       creator: { kind: 'session', orcaSessionId: creatorChat },
       maxDepth: Number.MAX_SAFE_INTEGER,
       taskId: task.id,
@@ -72,7 +72,7 @@ describe('terminals bound to a worker', () => {
     const agentPaneKey = chat
       ? mintStructuredWorkerPaneKey(session)
       : `tab_${dispatch.id}:leaf-agent-${dispatch.id}`
-    db.prepareStartingWorkerAuthority({
+    db.workerAuthority.prepareStartingWorkerAuthority({
       dispatchId: dispatch.id,
       handle: agentHandle,
       paneKey: agentPaneKey,
@@ -122,16 +122,22 @@ describe('terminals bound to a worker', () => {
         panes.delete(handle)
       },
       runtime: {
-        ...setupTerminals,
-        getExistingOrchestrationDb: () => db,
-        getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
-        getTerminalHandleForPaneKey: (paneKey: string) =>
-          [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null,
-        closeTerminal: async (handle: string) => {
-          closed.push(handle)
-          panes.delete(handle)
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
-          return {} as never
+        parts: {
+          records: {
+            getTerminalPaneKey: (handle: string) => panes.get(handle) ?? null,
+            getTerminalHandleForPaneKey: (paneKey: string) =>
+              [...panes].find(([, pane]) => pane === paneKey)?.[0] ?? null
+          },
+          orchestration: { getExistingOrchestrationDb: () => db },
+          workers: setupTerminals,
+          tabClose: {
+            closeTerminal: async (handle: string) => {
+              closed.push(handle)
+              panes.delete(handle)
+              // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the code under test never reads the close receipt.
+              return {} as never
+            }
+          }
         }
       }
     }
@@ -141,15 +147,15 @@ describe('terminals bound to a worker', () => {
     const worker = startWorker(botChat, 'running')
     runningSetups.add(worker.setup.terminalHandle)
     // It shows no closes-soon countdown while it runs, since the worker's close leaves it open.
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
     const { runtime, closed } = host(worker)
     await closeStoppedWorkerTerminals(runtime, db, worker.dispatchId)
     expect(closed).toEqual([worker.tab.terminalHandle])
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
 
     // Finishing later does not close it with a worker that is gone.
     runningSetups.clear()
-    db.updateWorkerSetupEvidence({
+    db.workerStages.updateWorkerSetupEvidence({
       dispatchId: worker.dispatchId,
       setupState: 'succeeded',
       effects: []
@@ -176,8 +182,14 @@ describe('terminals bound to a worker', () => {
       }
     })
 
+    // With auto-close off the worker is still told apart from a terminal that only closes with it.
+    db.workerAutoReleaseEnabled = () => false
+    expect(paneAutoCloseState(db, setupTerminals, worker.agentPaneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
+    db.workerAutoReleaseEnabled = undefined
+
     keepPaneOpen(db, worker.setup.paneKey)
-    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeNull()
+    expect(paneAutoCloseState(db, setupTerminals, worker.setup.paneKey)).toBeUndefined()
     expect(paneAutoCloseState(db, setupTerminals, worker.agentPaneKey)).toEqual({
       kept: false,
       closesAt: null
@@ -192,12 +204,17 @@ describe('terminals bound to a worker', () => {
     const worker = startWorker(botChat)
     const { runtime, closed } = host(worker)
     const failing = {
-      ...runtime,
-      getTerminalPaneKey: (handle: string) => {
-        if (handle === worker.tab.terminalHandle) {
-          throw new Error('lookup failed')
+      parts: {
+        ...runtime.parts,
+        records: {
+          ...runtime.parts.records,
+          getTerminalPaneKey: (handle: string) => {
+            if (handle === worker.tab.terminalHandle) {
+              throw new Error('lookup failed')
+            }
+            return runtime.parts.records.getTerminalPaneKey(handle)
+          }
         }
-        return runtime.getTerminalPaneKey(handle)
       }
     }
     await expect(closeWorkerBoundTerminals(failing, db, worker.dispatchId)).resolves.toBeUndefined()
@@ -211,11 +228,16 @@ describe('terminals bound to a worker', () => {
     const { runtime, closed } = host(worker)
     await closeWorkerBoundTerminals(
       {
-        ...runtime,
-        getTerminalPaneKey: (handle) =>
-          handle === worker.tab.terminalHandle
-            ? 'tab_other:leaf-other'
-            : runtime.getTerminalPaneKey(handle)
+        parts: {
+          ...runtime.parts,
+          records: {
+            ...runtime.parts.records,
+            getTerminalPaneKey: (handle) =>
+              handle === worker.tab.terminalHandle
+                ? 'tab_other:leaf-other'
+                : runtime.parts.records.getTerminalPaneKey(handle)
+          }
+        }
       },
       db,
       worker.dispatchId

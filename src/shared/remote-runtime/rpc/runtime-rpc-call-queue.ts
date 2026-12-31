@@ -2,6 +2,7 @@ import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
   isBackgroundRuntimeMethod,
+  isBotItemShowRuntimeMethod,
   isTerminalAttachRuntimeMethod,
   limitedRead,
   type LimitedRead,
@@ -13,9 +14,10 @@ import { REMOTE_RUNTIME_MAX_PREPARED_RPC_BYTES } from '../remote-runtime-memory-
 const DEFAULT_REMOTE_RUNTIME_CALL_CONCURRENCY = 8
 const DEFAULT_REMOTE_RUNTIME_BACKGROUND_CALL_CONCURRENCY = 2
 const REMOTE_RUNTIME_BULK_READ_CONCURRENCY = 2
+const REMOTE_RUNTIME_CHAT_IMAGE_CONCURRENCY = 4
 export const REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY = 4
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
-export const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
+const RUNTIME_RPC_MAX_QUEUED_CALLS_PER_SELECTOR = 256
+const RUNTIME_RPC_MAX_QUEUED_CALLS_TOTAL = 2_048
 export const RUNTIME_RPC_QUEUE_OVERLOAD_CODE = 'runtime_rpc_queue_overloaded'
 
 export class RuntimeRpcCallQueueOverloadError extends Error {
@@ -49,8 +51,6 @@ type RuntimeCallQueue = {
   background: (QueuedRuntimeCall<unknown> | undefined)[]
   backgroundHead: number
 }
-
-export { isBackgroundRuntimeMethod }
 
 export function isTimedPRRead(method: string, params: unknown): boolean {
   return (
@@ -87,13 +87,18 @@ export class RuntimeRpcCallQueuePool {
     run: () => Promise<T>,
     retainedBytes = 0,
     signal?: AbortSignal,
-    params?: unknown
+    params?: unknown,
+    chatImage = false
   ): Promise<T> {
     if (signal?.aborted) {
       return Promise.reject(abortSignalReason(signal))
     }
     // Same concurrency bound, counted apart from the selector's other calls; global caps still apply.
     const bulkRead = isBulkReadRuntimeMethod(method)
+    // Stalled chat pictures must not hold back a download, a media range or a file.
+    const bulkReads = chatImage
+      ? REMOTE_RUNTIME_CHAT_IMAGE_CONCURRENCY
+      : REMOTE_RUNTIME_BULK_READ_CONCURRENCY
     // Chunked uploads are bulk traffic: cap in-flight writes and keep foreground RPC slots free.
     const bulkWrite = method === 'agentSessionAttachment.uploadAppend'
     const timedPR = isTimedPRRead(method, params)
@@ -104,13 +109,15 @@ export class RuntimeRpcCallQueuePool {
         ? `${selector}\u0000stream-control`
         : isTerminalAttachRuntimeMethod(method)
           ? `${selector}\u0000terminal-attach`
-          : bulkRead
-            ? `${selector}\u0000bulk-read`
-            : bulkWrite
-              ? `${selector}\u0000bulk-write`
-              : timedPR
-                ? timedKey
-                : selector
+          : isBotItemShowRuntimeMethod(method)
+            ? `${selector}\u0000bot-item-show`
+            : bulkRead
+              ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
+              : bulkWrite
+                ? `${selector}\u0000bulk-write`
+                : timedPR
+                  ? timedKey
+                  : selector
     const read = limitedRead(method)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)
@@ -145,7 +152,7 @@ export class RuntimeRpcCallQueuePool {
       timedPR
         ? Math.min(this.concurrency, 2)
         : bulkRead
-          ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_READ_CONCURRENCY)
+          ? Math.min(this.concurrency, bulkReads)
           : bulkWrite
             ? Math.min(this.concurrency, REMOTE_RUNTIME_BULK_WRITE_CONCURRENCY)
             : this.concurrency

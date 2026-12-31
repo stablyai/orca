@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { JsonlRpcRecord } from '../../jsonl-rpc/peer'
 
 import { piRpcModelSchema } from './options/rpc-model-schema'
@@ -22,7 +22,7 @@ export function piRpcIdle(state: PiRpcState): boolean {
   return !state.isStreaming && !state.isCompacting && (state.pendingMessageCount ?? 0) === 0
 }
 
-export const piRpcContentSchema = lazyZodSchema(() =>
+const piRpcContentSchema = lazyZodSchema(() =>
   z.looseObject({
     type: z.string(),
     text: z.string().optional(),
@@ -37,7 +37,7 @@ export const piRpcUsageSchema = lazyZodSchema(() =>
     cacheWrite: z.number().nonnegative()
   })
 )
-export const piRpcMessageSchema = lazyZodSchema(() =>
+const piRpcMessageSchema = lazyZodSchema(() =>
   z.looseObject({
     role: z.string(),
     content: z.union([z.string(), z.array(piRpcContentSchema)]),
@@ -115,7 +115,6 @@ export const piRpcToolEventSchema = lazyZodSchema(() =>
     isError: z.boolean().optional()
   })
 )
-export type PiRpcToolEvent = z.infer<typeof piRpcToolEventSchema>
 
 export const piRpcPromptReplySchema = lazyZodSchema(() =>
   z.object({

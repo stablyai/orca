@@ -5,7 +5,7 @@ import { noHostsMatchLabel } from '@/components/host-picker/host-picker-copy'
 import RunTargetCombobox from '@/components/new-workspace/run-target/RunTargetCombobox'
 import { openManageHostsSettings } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
 import type { RunTargetHostOption } from '@/components/new-workspace/run-target/run-target-options'
-import { connectRuntimeHostAndReloadProjects } from '@/components/status-bar/host-connections/runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import type { Translate } from '@/i18n/use-translate'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -17,8 +17,8 @@ import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { wslHostEnvironmentLabel } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/execution-host/execution-host'
+import { wslHostEnvironmentLabel } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { appStoreActions } from '@/store/actions'
 
 const PENGUIN = <LinuxPenguinIcon className="size-3.5 shrink-0 text-muted-foreground" />

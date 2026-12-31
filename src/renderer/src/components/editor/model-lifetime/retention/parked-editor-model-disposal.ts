@@ -21,7 +21,7 @@ import {
 import {
   hasEditorFrameFlush,
   hasPendingEditorBufferChange
-} from '../../save/flush/editor-pending-flush'
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 import { getEditorModelOwnerKey } from '@/lib/editor/monaco/editor-model-owner'
 import {
   toEditorModelUriWith,
@@ -209,10 +209,6 @@ export function disposeParkedEditorModelsBatch(fileIds: Iterable<string>): void 
       }
     )
   }
-}
-
-export function disposeParkedEditorModels(fileId: string): void {
-  disposeParkedEditorModelsBatch([fileId])
 }
 
 const queuedDisposals = new Set<{ fileId: string; onSettled: () => void }>()

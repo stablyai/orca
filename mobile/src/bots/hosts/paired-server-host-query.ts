@@ -3,19 +3,19 @@ import { sha256 } from '@noble/hashes/sha256'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   botMentionServer,
   resolveCrossHostMentionSources,
   type CrossHostMentionSource
-} from '../../../../src/shared/bots/bot-mention-targets'
+} from '#shared/bots/chats/bot-mention-targets'
 import {
   pairedServerKeyOf,
   resolvePairedServerClients,
   type PairedServerHostRead
-} from '../../../../src/shared/bots/paired-server-host-match'
-import * as hsStore from '../../../../src/shared/bots/paired-server-host-store'
-import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
+} from '#shared/bots/hosts/paired-server-host-match'
+import * as hsStore from '#shared/bots/hosts/paired-server-host-store'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import type { HostCatalogEntry } from '../../host-catalog/host-profile'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import { readViewBase } from '../../query/host-read-client'

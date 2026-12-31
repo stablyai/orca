@@ -1,31 +1,24 @@
 import { randomUUID } from 'node:crypto'
 import { chmod, lstat, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { posix, resolve, win32 } from 'node:path'
-import '../../filesystem/atomic-file-publication'
-import { renameFileWithWindowsRetryAsync } from '../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { runSerializedForClaudeConfig, underClaudeConfigLock } from './claude-global-config-lock'
 import { createClaudeGlobalConfig } from './claude-global-config-creation'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 export {
   claudeGlobalConfigCandidates,
   resolveClaudeGlobalConfigFile,
-  shouldPreferLegacyClaudeConfig,
-  type ClaudeConfigFileStat
+  shouldPreferLegacyClaudeConfig
 } from './claude-folder-trust-file-async'
 
 export type ClaudeTrustPathStyle = 'posix' | 'win32'
 
-export type ClaudeFolderTrustOutcome =
-  | 'granted'
-  | 'unchanged'
-  | 'missing-config'
-  | 'locked'
-  | 'unreadable'
+type ClaudeFolderTrustOutcome = 'granted' | 'unchanged' | 'missing-config' | 'locked' | 'unreadable'
 
 function pathApi(style: ClaudeTrustPathStyle): typeof posix {
   return style === 'win32' ? win32 : posix
@@ -37,12 +30,12 @@ export function toClaudeTrustKey(folderPath: string, style: ClaudeTrustPathStyle
   return style === 'win32' ? normalized.replaceAll('\\', '/') : normalized
 }
 
-export type ClaudeGlobalConfigChange =
+type ClaudeGlobalConfigChange =
   | { kind: 'unchanged' }
   | { kind: 'refuse' }
   | { kind: 'changed'; config: Record<string, unknown> }
 
-export function applyClaudeFolderTrust(
+function applyClaudeFolderTrust(
   config: Record<string, unknown>,
   folderKeys: readonly string[]
 ): ClaudeGlobalConfigChange {
@@ -160,9 +153,7 @@ export async function grantClaudeFolderTrust(args: {
   return outcome === 'updated' ? 'granted' : outcome
 }
 
-export type ClaudeGlobalConfigUpdateOutcome =
-  | Exclude<ClaudeFolderTrustOutcome, 'granted'>
-  | 'updated'
+type ClaudeGlobalConfigUpdateOutcome = Exclude<ClaudeFolderTrustOutcome, 'granted'> | 'updated'
 
 /** Keep change pure: it runs before locking and again against the latest config under the lock. */
 export function updateClaudeGlobalConfig(

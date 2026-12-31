@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import { ambiguousWorkspaceOwnerMessage } from '@/lib/workspace/ownership/duplicate-paired-servers'
 import { createIpcPtyTransport } from '../../pty-transport/ipc/pty-transport'
 import { createRemoteRuntimePtyTransport } from '../../pty-transport/remote-runtime/remote-runtime-pty-transport'
-import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
 import { createUnresolvedOwnerPtyTransport } from '../../pty-transport/host-ownership/unresolved-owner-pty-transport'
 import { recordTerminalTabParkedOnUnresolvedHost } from '@/components/terminal-pane/mounting/parked-terminal-host-hydration'
 import {
@@ -11,14 +11,14 @@ import {
 } from '../pane-transport-options'
 import { createUnservedSshRowTransport } from './unserved-ssh-pane-connect'
 import { createLegacyRelayBridgeTransport } from '../../pty-transport/legacy-relay/legacy-relay-bridge-transport'
-import { legacyRelayBridgePtyIdForPane } from '../../pty-transport/legacy-relay/legacy-relay-bridge-panes'
+import { legacyRelayBridgePtyIdForPane } from '@/store/terminals/pty/legacy-relay-bridge-panes'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { PaneConnectionContext } from '../pane-connection-context'
 import { installPanePredictiveEcho } from '../predictive-echo/pane-predictive-echo-controller'
 import type { PtyTransport, IpcPtyTransportOptions } from '../../pty-transport/pty-transport-types'
-import type { AgentLaunchPreferences } from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import type { AgentLaunchPreferences } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export type PaneTransportBootstrap = {
   legacyRelayBridgePtyId: string | null

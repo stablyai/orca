@@ -1,3 +1,4 @@
+import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import {
   throwIfAiVaultScanCancelled,
   waitForAiVaultScan
@@ -7,8 +8,7 @@ import {
   wslGatedReadFile
 } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import { createInterface } from 'node:readline'
-import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
@@ -28,7 +28,7 @@ import {
   extractContentText,
   normalizeTitleText
 } from '../../parsing/session-scanner-text-normalization'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../../parsing/session-json-object'
 import { numberValue } from '../../parsing/session-scanner-token-values'
 
@@ -101,7 +101,7 @@ async function consumeKimiWireTranscript(
   }
 
   const input = openTranscriptReadStream(wirePath, { encoding: 'utf-8' }, 'scan', signal)
-  const lines = createInterface({ input, crlfDelay: Infinity })
+  const lines = readTranscriptLines(input)
   try {
     for await (const line of lines) {
       await waitForAiVaultScan(accumulator.messages.drain?.() ?? Promise.resolve(), signal)
@@ -137,8 +137,7 @@ async function consumeKimiWireTranscript(
       throw error
     }
   } finally {
-    // readline.close() leaves its input open; destroy the gated stream after read failures too.
-    lines.close()
+    // Destroy the gated stream after read failures too.
     input.destroy()
   }
   flushAssistant()

@@ -3,9 +3,10 @@
  * the journal, the moved-chat record, the environment registry and the catalogs hosts last answered
  * themselves: it never asks a host or wakes a distro.
  */
-import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { StorePartsPick } from '../../loading-store/store-parts'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
 import { listHostRepoCatalogSnapshots } from '../../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import {
   readWslDistroRegistrations,
@@ -24,20 +25,20 @@ import {
   type WslMovedRowPurgeHost,
   type WslMovedRowPurgeInput
 } from './wsl-move-moved-row-purge'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import type { WslMoveRowRef } from './wsl-move-retained-source'
 import { noteWslMovedRowPurgeOutcome } from './wsl-moved-row-purge-outcome'
 
 export type WslMovedRowPurgeStore = Pick<
   Store,
-  | 'getRepos'
-  | 'getFolderWorkspaces'
-  | 'getHostRepoCatalogSnapshots'
-  | 'purgeWslMovedRows'
-  | 'flushPendingOrThrowAsync'
-> & { getSettings(): { telemetry?: { installId?: string } } }
+  'getRepos' | 'getFolderWorkspaces' | 'flushPendingOrThrowAsync'
+> &
+  StorePartsPick<{
+    hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots'
+    projects: 'purgeWslMovedRows'
+  }> & { getSettings(): { telemetry?: { installId?: string } } }
 
-export type WslMovedRowPurgePassOptions = {
+type WslMovedRowPurgePassOptions = {
   userDataPath: string
   store: WslMovedRowPurgeStore
   flushTimeoutMs: number
@@ -109,7 +110,7 @@ async function purgeWslMovedRows({
     ...wslMovedRowPurgeDistroState(records),
     now: now().getTime()
   })
-  if (refs.length === 0 || store.purgeWslMovedRows(refs) === 0) {
+  if (refs.length === 0 || store.parts.projects.purgeWslMovedRows(refs) === 0) {
     noteWslMovedRowPurgeOutcome('none')
     return []
   }
@@ -120,7 +121,8 @@ async function purgeWslMovedRows({
     })
   } finally {
     // The rows left memory either way; derived projects and every window's catalog re-read.
-    const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
+    const { notifyReposChanged } =
+      await import('../../../runtime/events/repos-changed-notification')
     notifyReposChanged(null)
   }
   noteWslMovedRowPurgeOutcome('purged')
@@ -131,13 +133,13 @@ async function purgeWslMovedRows({
 /** Saved WSL hosts (not gated off) with the catalog each last answered itself; never asked. */
 export async function wslMovedRowPurgeHosts(
   userDataPath: string,
-  store: Pick<WslMovedRowPurgeStore, 'getHostRepoCatalogSnapshots'>,
+  store: StorePartsPick<{ hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' }>,
   isCurrentDistro: (distro: string, distroId: string) => boolean
 ): Promise<WslMovedRowPurgeHost[]> {
   const environments = (await listEnvironments(userDataPath)).filter(
     (environment) => isWslHostRuntimeEnvironment(environment) && !isGatedOffWslHost(environment)
   )
-  const snapshots = listHostRepoCatalogSnapshots(store, environments)
+  const snapshots = listHostRepoCatalogSnapshots(store.parts.hostRepoCatalogSnapshots, environments)
   return environments.flatMap((environment) => {
     const snapshot = snapshots[environment.id]
     if (!snapshot || !isWslHostRuntimeEnvironment(environment)) {
@@ -194,7 +196,7 @@ function isRegisteredAs(
     (registration) => registration.distro.toLowerCase() === distro.trim().toLowerCase()
   )
   return (
-    wslMovedDistroVerdict(registrations, distro, distroId) === 'present' &&
+    wslMovedDistroVerdict(registrations, distro, [distroId]) === 'present' &&
     named.length === 1 &&
     named[0].id === distroId
   )

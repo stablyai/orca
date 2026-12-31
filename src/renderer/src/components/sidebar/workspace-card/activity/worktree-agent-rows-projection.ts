@@ -4,8 +4,8 @@ import { structuredAgentSessionOwnerInputs } from '@/runtime/native-chat/session
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { applyAgentRowLineage } from '@/lib/agent-status/presentation/agent-row-lineage'
 import type { AppState } from '@/store/types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { reuseArrayIfEqual } from './worktree-agent-row-selectors'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { reuseArrayIfEqual } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import {
   agentRowFields,
   createWorktreeAgentHostOwnership,
@@ -31,7 +31,7 @@ function reuseUnchangedRows(previous: DashboardAgentRow[], next: DashboardAgentR
 }
 
 /** The row model shared by mounted cards and hidden-workspace summaries. */
-export function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: ExecutionHostId) {
+function createWorktreeAgentRowsSelector(worktreeId: string, hostId?: ExecutionHostId) {
   const ownership = hostId ? createWorktreeAgentHostOwnership(worktreeId, hostId) : null
   let previous: DashboardAgentRow[] | undefined
   let result = EMPTY_AGENT_ROWS

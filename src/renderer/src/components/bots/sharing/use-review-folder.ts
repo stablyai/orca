@@ -1,9 +1,13 @@
-import type { FolderReview } from '../bot-folder-attention'
+import type { FolderReview } from '../folders/bot-folder-attention'
 import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { useAppStateView, type AppStateView } from '@/store/retained-views/app-state-view'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { appStoreActions } from '@/store/actions'
+
+/** What the reviewed decisions belong to; a bot's own review ends without a toast. */
+export type ReviewScope = 'folder' | 'pinned' | 'bot'
 
 export function useReviewFolder(onOpen: () => void) {
   const view = useAppStateView()
@@ -11,11 +15,11 @@ export function useReviewFolder(onOpen: () => void) {
   const active = useRef<AbortController | null>(null)
   const last = useRef<string | null>(null)
   useEffect(() => () => active.current?.abort(), [])
-  return async (review: FolderReview, pinned = false) => {
+  return async (review: FolderReview, scope: ReviewScope = 'folder') => {
     active.current?.abort()
     const request = new AbortController()
     active.current = request
-    const key = await reviewDecisions(review, view, onOpen, t, request, pinned, last.current)
+    const key = await reviewDecisions(review, view, onOpen, t, request, scope, last.current)
     if (active.current !== request) {
       return
     }
@@ -32,7 +36,7 @@ async function reviewDecisions(
   onOpen: () => void,
   t: Translate,
   request: AbortController,
-  pinned: boolean,
+  scope: ReviewScope,
   last: string | null
 ): Promise<string | null | undefined> {
   const { signal } = request
@@ -44,7 +48,7 @@ async function reviewDecisions(
     if (signal.aborted) {
       return
     }
-    const { decisions, incomplete } = await folderDecisions(review, view, signal)
+    const { decisions, incomplete } = await folderDecisions(review, view, signal, scope === 'bot')
     if (signal.aborted) {
       return
     }
@@ -57,22 +61,26 @@ async function reviewDecisions(
     if (opened) {
       onOpen()
     }
-    if (incomplete || !next || !opened || next === decisions.at(-1)) {
+    if (incomplete || !next || !opened || (scope !== 'bot' && next === decisions.at(-1))) {
+      const state = view.getState()
       toast.info(
         incomplete
           ? t('bots.folders.incomplete', 'Some pending decisions could not be loaded.')
           : next && !opened
             ? t('bots.folders.openFailed', 'Could not open this decision.')
             : next
-              ? pinned
+              ? scope === 'pinned'
                 ? t('bots.pins.last', 'Last pending decision')
                 : t('bots.folders.last', 'Last decision in this folder')
               : t('bots.folders.unavailable', 'No pending decisions available.'),
         {
-          action: {
-            label: t('bots.folders.activity', 'View activity'),
-            onClick: () => appStoreActions.setSidebarBody('agents')
-          }
+          action:
+            state.settings?.experimentalUnifiedSidebar !== true || selectActivityInboxEnabled(state)
+              ? {
+                  label: t('bots.folders.activity', 'View activity'),
+                  onClick: () => appStoreActions.setSidebarBody('agents')
+                }
+              : undefined
         }
       )
     }

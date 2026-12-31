@@ -1,6 +1,6 @@
 import type { Cookie, Session } from 'electron'
 import type { CdpCookie } from '../browser-cdp-cookie'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   cdpCookieScopeKey,
   cookieScopeKey,

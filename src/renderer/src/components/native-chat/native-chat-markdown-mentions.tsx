@@ -1,19 +1,20 @@
 import { createContext, useContext, type ComponentPropsWithoutRef, type ReactNode } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import type { CommentMarkdownExtension } from '@/components/comment-markdown/CommentMarkdown'
-import { botGroupMentionSegments } from '../../../../shared/bots/bot-group-mention-segments'
+import { botGroupMentionSegments } from '#shared/bots/groups/bot-group-mention-segments'
 import {
   BOT_CHAT_MENTION_PREFIX,
   botChatIdLabel,
   botMentionLabel,
   botMentionTokens
-} from '../../../../shared/bots/bot-mention-context'
-import { BOT_ADDRESS_PREFIX } from '../../../../shared/bot-roster'
+} from '#shared/bots/turns/bot-mention-context'
+import { BOT_ADDRESS_PREFIX } from '#shared/bot-roster'
 import {
-  SLACK_MENTION_HREF,
-  type SlackPeople
-} from '../../../../shared/connectors/slack-message-markup'
-import { showSlackMentionTokens } from '../../../../shared/connectors/slack-mention-tokens'
+  showSlackBold,
+  showSlackCodeEscapes,
+  SLACK_MENTION_HREF
+} from '#shared/connectors/slack-message-markup'
+import { showSlackMentionTokens, type ChatPeople } from '#shared/connectors/slack-mention-tokens'
 
 /** Room member names whose `@Name` mentions render as chips in this chat's messages. */
 export const NativeChatMentionNamesContext = createContext<readonly string[] | null>(null)
@@ -40,8 +41,8 @@ export const NativeChatBotChatTitleContext = createContext<
   ((botId: string, chatId: string) => ReactNode) | null
 >(null)
 
-/** The Slack people this chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
-export const NativeChatSlackPeopleContext = createContext<SlackPeople | null>(null)
+/** The people this chat knows; with them, `<@U…>` tokens in its text draw as names. */
+export const NativeChatSlackPeopleContext = createContext<ChatPeople | null>(null)
 
 /** Whether `@everyone` is a chip too: a group's, never a bot's own chat. */
 export const NativeChatMentionEveryoneContext = createContext(true)
@@ -182,17 +183,25 @@ function BotChatMentionChip({
   )
 }
 
-/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's drawn mentions too; with
- *  `slackPeople`, Slack's mention tokens. */
+/** Chips room members' `@Name`s; with `slackMentions`, a Slack message's mentions, code and bold too;
+ *  with `slackPeople`, Slack's mention tokens. */
 export function createNativeChatMentionExtension(
   names: readonly string[],
   everyone = true,
   slackMentions = false,
-  slackPeople: SlackPeople | null = null
+  slackPeople: ChatPeople | null = null
 ): Pick<CommentMarkdownExtension, 'remarkPlugins' | 'sanitizeAttributes' | 'components'> {
   return {
     remarkPlugins: [
       () => (tree: MarkdownNode, file: { value: unknown }) => {
+        if (slackMentions) {
+          showSlackCodeEscapes(tree)
+          const source = String(file.value)
+          showSlackBold(
+            tree,
+            ({ position }: MarkdownNode) => source[position?.start?.offset ?? -1] === '*'
+          )
+        }
         if (slackPeople) {
           showSlackMentionTokens(tree, slackPeople, mentionNode)
         }

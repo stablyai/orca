@@ -1,37 +1,37 @@
 import type {
   MobileTerminalCreateOptions,
   OwnedMobileTerminalCreateOptions
-} from './mobile-terminal-create'
+} from './mobile-terminal-create-options'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 import type {
   RuntimeMobileSessionCreateTerminalResult,
   RuntimeMobileSessionTabsSnapshot
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   prepareStructuredChatCliFork,
   isStructuredChatCliForkSourceCurrent
 } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
-import type { AiVaultSessionResumePreparation } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { AiVaultSessionResumePreparation } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '#shared/agent-launch/startup/agent-launch-runtime'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
 import { deterministicAgentSessionUuid } from './runtime-agent-launch-resolution'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
-import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '../../../../shared/execution-host/project-runtime-repair-message'
+import { PROJECT_RUNTIME_REPAIR_REQUIRED_CODE } from '#shared/execution-host/project-runtime-repair-message'
 import { OrchestrationError } from '../../orchestration/orchestration-error'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { resolveSessionTabRow } from '#shared/workspace-layout/old-client/old-client-session-tab-rows'
 
 export function resolveSavedChatForkAnchor(
   session: WorkspaceSessionState | null,
@@ -219,7 +219,7 @@ export class MobileChatForkCreation {
       }
       try {
         const notifier = this.host.getNotifier()
-        if (!notifier?.revealTerminalSession) {
+        if (!notifier) {
           throw new Error('runtime_unavailable')
         }
         const revealed = await notifier.revealTerminalSession(worktreeId, {

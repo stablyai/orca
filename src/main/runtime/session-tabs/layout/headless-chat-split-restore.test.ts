@@ -3,14 +3,14 @@
 // saved layouts written by older builds still load cleanly.
 import { afterEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
-import { loadWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { personWorkspaceKey } from '../../../../shared/workspace/identity/person-workspace-key'
-import { TEAMMATE_HOMES_SESSION_PARTITION } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { projectSessionTabs } from '#shared/workspace-layout/old-client/old-client-session-tabs-projection'
+import { loadWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
+import { TEAMMATE_HOMES_SESSION_PARTITION } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { ownerWindowProbe } from '../../../bots/team-share/owner-window-probe.test-support'
 import {
   rig,
@@ -68,7 +68,7 @@ describe('headless chat split save and host restart restore', () => {
       const probe = ownerWindowProbe(r.runtime, r.profile, r.home, {
         ownerPtyIds: [ownersTerminal.ptyId]
       })
-      r.runtime['publishHeldWorktrees']()
+      r.runtime.parts.resume['sleptAgentControls'].sleepingMail.heldWorktrees.publish()
       await chatTabCommandsSettled()
       probe.relays.length = 0
 

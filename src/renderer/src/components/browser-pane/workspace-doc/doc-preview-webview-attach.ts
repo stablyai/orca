@@ -1,13 +1,13 @@
-import { DOC_PREVIEW_PARTITION } from '../../../../../shared/document-preview/doc-preview-scheme'
+import { DOC_PREVIEW_PARTITION } from '#shared/document-preview/doc-preview-scheme'
 import { publishNativeChatVisualGuestTheme } from '@/components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
-import { ORCA_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '../../../../../shared/browser/guest-lifecycle/browser-guest-web-preferences'
+import { ORCA_BROWSER_PAGE_GUEST_WEB_PREFERENCES_ATTRIBUTE } from '#shared/browser/guest-lifecycle/browser-guest-web-preferences'
 import {
   moveFocusToRendererBeforeWebviewDetach,
   registerPersistentWebview,
   unregisterPersistentWebview,
   webviewRegistry
-} from '@/components/browser-pane/host-guest/webview-registry'
-import { reportBrowserGuestVisibility } from '../host-guest/browser-guest-activity'
+} from '@/lib/browser/guest/webview-registry'
+import { reportBrowserGuestVisibility } from '@/lib/browser/guest/browser-guest-activity'
 import { enableBrowserPinchZoom } from '@/components/browser-pane/host-guest/viewport/browser-pinch-zoom'
 import { isPageDocumentNavigationStart } from '@/components/browser-pane/host-guest/lifecycle/browser-page-webview-navigation-handlers'
 
@@ -19,7 +19,11 @@ export function attachDocPreviewWebview({
   onLoadStarted,
   onLoadStopped,
   onLoadFailed,
+  onRenderProcessGone,
   onNavigated,
+  onDocumentCommitted,
+  onInPageNavigated,
+  onMainFrameHttpStatus,
   onTitleUpdated,
   onViewportMessage
 }: {
@@ -27,10 +31,15 @@ export function attachDocPreviewWebview({
   container: HTMLDivElement
   url: string
   ariaLabel: string
-  onLoadStarted: () => void
+  onLoadStarted: (url: string) => void
   onLoadStopped: () => void
   onLoadFailed: (event: Electron.DidFailLoadEvent) => void
+  onRenderProcessGone: () => void
   onNavigated: () => void
+  /** Main-frame document commits only; subframe loads and fragment changes keep the document. */
+  onDocumentCommitted: (event: Electron.DidNavigateEvent) => void
+  onInPageNavigated?: (event: Electron.DidNavigateInPageEvent) => void
+  onMainFrameHttpStatus?: (httpResponseCode: number, url: string) => void
   onTitleUpdated: (event: Electron.PageTitleUpdatedEvent) => void
   onViewportMessage: (event: { message?: string }) => void
 }): { webview: Electron.WebviewTag; detach: () => void; reload: () => void } {
@@ -47,7 +56,18 @@ export function attachDocPreviewWebview({
   // Why not did-start-loading: it also fires for iframe loads, so lazy frames would re-cover the page.
   const onNavigationStarted = (event: Electron.DidStartNavigationEvent): void => {
     if (isPageDocumentNavigationStart(event)) {
-      onLoadStarted()
+      onLoadStarted(event.url)
+    }
+  }
+  const onFrameNavigated = (event: Electron.DidFrameNavigateEvent): void => {
+    if (event.isMainFrame && typeof event.httpResponseCode === 'number') {
+      onMainFrameHttpStatus?.(event.httpResponseCode, event.url)
+    }
+  }
+  const onInPageNavigate = (event: Electron.DidNavigateInPageEvent): void => {
+    onNavigated()
+    if (event.isMainFrame === true) {
+      onInPageNavigated?.(event)
     }
   }
   // A remote grant can finish while hidden, before getWebContentsId is available.
@@ -56,9 +76,12 @@ export function attachDocPreviewWebview({
   webview.addEventListener('did-start-navigation', onNavigationStarted)
   webview.addEventListener('did-stop-loading', onLoadStopped)
   webview.addEventListener('did-fail-load', onLoadFailed)
+  webview.addEventListener('render-process-gone', onRenderProcessGone)
   // Track both sibling-document navigation and fragment history for Back/Forward.
   webview.addEventListener('did-navigate', onNavigated)
-  webview.addEventListener('did-navigate-in-page', onNavigated)
+  webview.addEventListener('did-navigate-in-page', onInPageNavigate)
+  webview.addEventListener('did-navigate', onDocumentCommitted)
+  webview.addEventListener('did-frame-navigate', onFrameNavigated)
   // Let document titles name the tab while keeping the internal grant origin hidden.
   webview.addEventListener('page-title-updated', onTitleUpdated)
   webview.addEventListener('console-message', onViewportMessage)
@@ -76,8 +99,11 @@ export function attachDocPreviewWebview({
       webview.removeEventListener('did-start-navigation', onNavigationStarted)
       webview.removeEventListener('did-stop-loading', onLoadStopped)
       webview.removeEventListener('did-fail-load', onLoadFailed)
+      webview.removeEventListener('render-process-gone', onRenderProcessGone)
       webview.removeEventListener('did-navigate', onNavigated)
-      webview.removeEventListener('did-navigate-in-page', onNavigated)
+      webview.removeEventListener('did-navigate-in-page', onInPageNavigate)
+      webview.removeEventListener('did-navigate', onDocumentCommitted)
+      webview.removeEventListener('did-frame-navigate', onFrameNavigated)
       webview.removeEventListener('page-title-updated', onTitleUpdated)
       webview.removeEventListener('console-message', onViewportMessage)
       moveFocusToRendererBeforeWebviewDetach(webview)

@@ -18,7 +18,7 @@ import {
   EXPLORER_QUERY_INPUT_CLASS
 } from '../panel/explorer-query-field-class'
 
-export type SearchQueryRowProps = {
+type SearchQueryRowProps = {
   inputRef: React.Ref<HTMLInputElement>
   query: string
   loading: boolean

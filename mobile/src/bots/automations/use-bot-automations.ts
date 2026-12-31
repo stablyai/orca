@@ -1,12 +1,18 @@
 import { useCallback, useState } from 'react'
-import type { BotAutomationRow } from '../../../../src/shared/bots/bot-automation-rows'
-import type { BotAutomationView } from '../../../../src/shared/bots/bot-activity-schema'
+import type { BotAutomationRow } from '#shared/bots/automations/bot-automation-rows'
+import type { BotAutomationView } from '#shared/bots/work/bot-activity-schema'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import { automationOutcomeUnknownMessage } from '../../automations/automation-error'
 import { automationDeleteWrite } from '../../automations/automation-operations'
 import { automationRunNow, automationSetEnabled } from './bot-automation-operations'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Row = BotAutomationRow<BotAutomationView>
+
+// The row stays busy while it waits.
+const RUN_RECONNECT_WAIT_MS = 30_000
 
 /** The bot's Automations as its host lists them with Activity, plus Run Now, Pause/Resume and Delete,
  *  and its waits with Cancel (a delete too). */
@@ -63,7 +69,8 @@ export function useBotAutomations({
         )
         setSaved((previous) => new Map(previous).set(automation.id, automation))
       } catch (error) {
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error ? error.message : t('bots.saveFailed', 'Couldn’t save'),
           1800
         )
@@ -81,12 +88,21 @@ export function useBotAutomations({
       }
       mark(id, true)
       try {
-        automationRunNow.interpret(
-          await automationRunNow.request(client, { id }, { failWhenDisconnected: true })
+        const { reply } = await sendRememberedWrite(
+          client,
+          { method: automationRunNow.operation.method, reconnectWaitMs: RUN_RECONNECT_WAIT_MS },
+          (host, clientWriteId) =>
+            automationRunNow.request(host, { id, clientWriteId }, { failWhenDisconnected: true })
         )
+        automationRunNow.interpret(reply)
         showToast(t('bots.automations.runQueued', 'Automation run queued.'))
       } catch (error) {
-        showToast(
+        if (isWriteUnconfirmed(error)) {
+          showToast(automationOutcomeUnknownMessage(t), 4000)
+          return
+        }
+        failToast(
+          showToast,
           error instanceof Error
             ? error.message
             : t('bots.automations.runFailed', 'Couldn’t start the run'),
@@ -113,7 +129,8 @@ export function useBotAutomations({
           setDeleted((previous) => new Set(previous).add(id))
         }
       } catch (error) {
-        showToast(
+        failToast(
+          showToast,
           error instanceof Error ? error.message : t('bots.saveFailed', 'Couldn’t save'),
           1800
         )

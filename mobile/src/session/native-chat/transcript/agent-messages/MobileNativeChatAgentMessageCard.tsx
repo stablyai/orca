@@ -3,29 +3,29 @@ import { mobileNativeChatWithoutLeadingName } from '../tool-results/mobile-nativ
 import { memo, useContext, useMemo } from 'react'
 import { View } from 'react-native'
 import { ListTodo } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   botItemMailOwner,
   isBotItemMailSource,
   resolveBotItemOwnerName
-} from '../../../../../../src/shared/bots/bot-item-owner'
+} from '#shared/bots/items/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
-} from '../../../../../../src/shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
   agentMessageCanCopy,
   agentMessageSenderCanOpen,
   agentMessageHeadingNamesRecipient
-} from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
   foldedMailSenderLabel
-} from '../../../../../../src/shared/agent-session/view/messages/folded-mail-card'
-import { mailSenderKey } from '../../../../../../src/shared/agent-session/view/messages/mail-message-sender'
-import { agentMessagePreviewLine } from '../../../../../../src/shared/agent-session/view/messages/agent-message-preview-line'
+} from '#shared/agent-session/view/messages/folded-mail-card'
+import { mailSenderKey } from '#shared/agent-session/view/messages/mail-message-sender'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
 import { MobileAgentMessageSenderMark } from './MobileAgentMessageSenderMark'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'

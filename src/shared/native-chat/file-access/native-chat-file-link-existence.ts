@@ -3,7 +3,7 @@ import type { FileLinkExists } from './native-chat-file-link-tree'
 import { readRecentPathAnswer, writeRecentPathAnswer } from '../../file-links/recent-path-answers'
 
 // Why: a host that could not answer is retried a few times, then waits for the next recheck.
-export const UNVERIFIABLE_RETRY_DELAYS_MS = [2_000, 10_000, 30_000] as const
+const UNVERIFIABLE_RETRY_DELAYS_MS = [2_000, 10_000, 30_000] as const
 // Why: each refresh re-renders the whole message, and a long one's answers come in many batches.
 const REFRESH_COALESCE_MS = 50
 
@@ -15,7 +15,7 @@ export type NativeChatFileLinkSnapshot = {
   peek: FileLinkExists
 }
 
-export type NativeChatFileLinkWatcher = {
+type NativeChatFileLinkWatcher = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => NativeChatFileLinkSnapshot
 }
@@ -31,12 +31,12 @@ export type NativeChatFileLinkExistence = {
 }
 
 /** What a detected path needs: `linked` without asking, `plain` never asked, or a host answer for `key`. */
-export type NativeChatFileLinkLookup<Target> =
+type NativeChatFileLinkLookup<Target> =
   | { kind: 'linked' }
   | { kind: 'plain' }
   | { kind: 'ask'; key: string; target: Target }
 
-export type NativeChatFileLinkHostAccess<Target> = {
+type NativeChatFileLinkHostAccess<Target> = {
   lookup: (link: ParsedTerminalFileLink) => NativeChatFileLinkLookup<Target>
   /** Rejects when the host cannot answer, so an outage is never taken as a missing file. */
   ask: (target: Target) => Promise<boolean>
@@ -44,6 +44,9 @@ export type NativeChatFileLinkHostAccess<Target> = {
 
 /** The generation is the recheck an answer was asked in; older answers still show but are re-asked. */
 type Answer = { exists: boolean; generation: number }
+
+/** Paths that failed together, retried together so the host gets them in one batch again. */
+type RetryGroup = { keys: Set<string>; timer: ReturnType<typeof setTimeout> }
 
 type WatcherState<Target> = {
   /** Paths this message has an answer for, or asked about, with the answer its render used. */
@@ -61,7 +64,9 @@ export function createNativeChatFileLinkChecker<Target>(
   /** Generation each outstanding request was sent in. */
   const inFlight = new Map<string, number>()
   /** Paths the host could not answer in this generation, with their pending retry. */
-  const failures = new Map<string, { attempt: number; timer?: ReturnType<typeof setTimeout> }>()
+  const failures = new Map<string, { attempt: number; retryGroup?: RetryGroup }>()
+  /** By attempt, the group still taking paths: only those that fail in the same microtask run. */
+  const openRetryGroups = new Map<number, RetryGroup>()
   /** Subscribed messages per path; their answers stay live beyond the unobserved cache limit. */
   const holders = new Map<
     string,
@@ -90,8 +95,11 @@ export function createNativeChatFileLinkChecker<Target>(
     holders.get(key)?.answer ?? answers.get(key)
 
   const clearFailure = (key: string): void => {
-    clearTimeout(failures.get(key)?.timer)
+    const group = failures.get(key)?.retryGroup
     failures.delete(key)
+    if (group?.keys.delete(key) && group.keys.size === 0) {
+      clearTimeout(group.timer)
+    }
   }
 
   const settle = (key: string, sentIn: number, exists: boolean): void => {
@@ -119,6 +127,20 @@ export function createNativeChatFileLinkChecker<Target>(
     }
   }
 
+  const joinRetryGroup = (key: string, attempt: number, delay: number): RetryGroup => {
+    const open = openRetryGroups.get(attempt)
+    // An open group left empty was cancelled with its timer.
+    if (open?.keys.size) {
+      open.keys.add(key)
+      return open
+    }
+    const keys = new Set([key])
+    const group = { keys, timer: setTimeout(() => keys.forEach(retry), delay) }
+    openRetryGroups.set(attempt, group)
+    queueMicrotask(() => openRetryGroups.delete(attempt))
+    return group
+  }
+
   const fail = (key: string, sentIn: number): void => {
     if (inFlight.get(key) === sentIn) {
       inFlight.delete(key)
@@ -129,10 +151,10 @@ export function createNativeChatFileLinkChecker<Target>(
     }
     const attempt = (failures.get(key)?.attempt ?? -1) + 1
     const delay = UNVERIFIABLE_RETRY_DELAYS_MS[attempt]
-    clearTimeout(failures.get(key)?.timer)
+    clearFailure(key)
     failures.set(key, {
       attempt,
-      timer: delay === undefined ? undefined : setTimeout(() => retry(key), delay)
+      retryGroup: delay === undefined ? undefined : joinRetryGroup(key, attempt, delay)
     })
   }
 
@@ -149,12 +171,7 @@ export function createNativeChatFileLinkChecker<Target>(
   }
 
   const retry = (key: string): void => {
-    const failure = failures.get(key)
     const held = holders.get(key)
-    if (!failure) {
-      return
-    }
-    failure.timer = undefined
     if (held) {
       send(key, held.target)
     } else {
@@ -270,10 +287,9 @@ export function createNativeChatFileLinkChecker<Target>(
     },
     recheck: () => {
       generation += 1
-      for (const { timer } of failures.values()) {
-        clearTimeout(timer)
+      for (const key of failures.keys()) {
+        clearFailure(key)
       }
-      failures.clear()
       // Why: messages keep showing their answers; only those whose answer changes re-render.
       for (const [key, { target }] of holders) {
         send(key, target)

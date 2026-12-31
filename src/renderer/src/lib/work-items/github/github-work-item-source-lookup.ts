@@ -1,20 +1,23 @@
-import { GITHUB_IDLE_PREVIEW_CAPABILITY as IDLE_PREVIEW } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { peekRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import {
+  assertPrefetchHost,
+  assertPrefetchWanted,
+  readPreviewAnswer
+} from './github-prefetch-not-started'
 import {
   capturePRCheckContract,
   type PRCheckContract
 } from '../../source-control/checks/pr-check-observation-contract'
 import { runtimeStatusSubscriptionsFor } from '@/store/slices/runtime-status/views/runtime-status-subscriptions'
-import { acceptPRCheckObservation } from '../../../../../shared/github/checks/complete-pr-check-owner'
-import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
+import { acceptPRCheckObservation } from '#shared/github/checks/complete-pr-check-owner'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { getWorkItemRepo } from '../work-item-repo-row'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
+} from '#shared/github/work-items/work-item-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { callGitHubTargetOperation } from './github-work-item-target-request'
 import {
@@ -22,7 +25,7 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError,
   requireGitHubWorkItemTargetDetails
-} from '../../../../../shared/github/work-items/work-item-target'
+} from '#shared/github/work-items/work-item-target'
 import {
   getGitHubRuntimeRepoId,
   getGitHubSourceRuntimeHost,
@@ -52,6 +55,8 @@ type GitHubWorkItemByOwnerRepoLookupArgs = GitHubWorkItemLookupArgs & {
   /** One light call for hover cards; older hosts ignore it. */
   preview?: boolean
   speculative?: AbortSignal
+  /** For callers that use neither merge settings nor the stack; older hosts ignore it. */
+  omitMergeSettings?: boolean
   accepts?: () => boolean
   rpcOptions?: Parameters<typeof callRuntimeRpc>[3]
 }
@@ -144,19 +149,16 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           args.sourceContext
         ))
       : null
-  if (args.speculative?.aborted || args.accepts?.() === false) {
+  if (args.accepts?.() === false) {
     return null
   }
-  if (args.speculative && target.kind === 'environment') {
-    const id = contract?.sourceRpcOptions.expectedEnvironmentRuntimeId
-    if (!id || !peekRuntimeEnvironmentCapability(target.environmentId, IDLE_PREVIEW, id)) {
-      return null
-    }
-  }
+  assertPrefetchHost(args.speculative, target, contract?.sourceRpcOptions)
   const speculative = args.speculative ? true : undefined
-  const item =
+  const contractOptions = args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions
+  const item = await readPreviewAnswer<Omit<GitHubWorkItem, 'repoId'> | null>(
+    args.speculative,
     target.kind === 'environment'
-      ? await callRuntimeRpc(
+      ? callRuntimeRpc(
           target,
           'github.workItemByOwnerRepo',
           {
@@ -166,26 +168,25 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
             ...(args.host ? { host: args.host } : {}),
             number: args.number,
             type: args.type,
-            ...(args.preview ? { preview: true, speculative } : {})
+            ...(args.preview ? { preview: true, speculative } : {}),
+            ...(args.omitMergeSettings ? { omitMergeSettings: true } : {})
           },
           {
             timeoutMs: 30_000,
-            ...(args.checkContract ? contract?.rpcOptions : contract?.sourceRpcOptions),
+            ...contractOptions,
             ...args.rpcOptions,
             ...(args.speculative ? { background: true } : {}),
             beforeSend: () => {
-              const contractOptions = args.checkContract
-                ? contract?.rpcOptions
-                : contract?.sourceRpcOptions
               contractOptions?.beforeSend?.()
               args.rpcOptions?.beforeSend?.()
-              if (args.speculative?.aborted || args.accepts?.() === false) {
+              assertPrefetchWanted(args.speculative)
+              if (args.accepts?.() === false) {
                 throw new Error('Task source changed.')
               }
             }
           }
         )
-      : await window.api.gh.workItemByOwnerRepo({
+      : window.api.gh.workItemByOwnerRepo({
           repoPath: args.repoPath,
           repoId: args.repoId,
           sourceContext: args.sourceContext,
@@ -195,8 +196,10 @@ export async function lookupGitHubWorkItemByOwnerRepoForSource(
           number: args.number,
           type: args.type,
           ...(args.preview ? { preview: true, speculative } : {}),
+          ...(args.omitMergeSettings ? { omitMergeSettings: true } : {}),
           ...(args.wakeWslDistro ? { wakeWslDistro: true } : {})
         })
+  )
   if (args.accepts?.() === false) {
     return null
   }
@@ -243,7 +246,7 @@ export async function lookupGitHubWorkItemDetailsForSource(
       : null
   let result: GitHubWorkItemDetails | null
   try {
-    result = await callGitHubTargetOperation<GitHubWorkItemDetails | null>({
+    result = await callGitHubTargetOperation({
       target:
         args.target ??
         (runtimeHost

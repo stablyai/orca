@@ -1,6 +1,6 @@
-import type { ParsedTaskQuery } from '../../../../../../shared/work-items/task-query'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { applyTaskPageGitHubListOps } from './task-page-github-work-item-mutation-patches'
 import {
   familiesFromPendingOp,
@@ -18,10 +18,10 @@ import {
   setConfirmedListSnapshot,
   setLastConfirmedClientValue,
   isTaskPageGitHubMutationQueryKeyCurrent
-} from './task-page-github-work-item-mutation-registry'
-import { markTaskPageGitHubFamiliesDirty } from '../refresh/task-page-github-work-item-quiet-state'
-import { taskPageGitHubItemKey } from './task-page-github-work-item-mutation-keys'
-import type { TaskPageGitHubMutationKey } from './task-page-github-work-item-registry-types'
+} from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { markTaskPageGitHubFamiliesDirty } from '@/store/github/task-records/task-page-github-work-item-quiet-state'
+import { taskPageGitHubItemKey } from '@/store/github/task-records/task-page-github-work-item-mutation-keys'
+import type { TaskPageGitHubMutationKey } from '@/store/github/task-records/task-page-github-work-item-registry-types'
 import type { TaskPageGitHubPatchWorkItem } from './task-page-github-work-item-mutation-types'
 function applyServerEntityIfPresent(
   key: TaskPageGitHubMutationKey,

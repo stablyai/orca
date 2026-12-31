@@ -11,7 +11,6 @@ import {
 import { Alert } from 'react-native'
 import { useRouter } from 'expo-router'
 import { PickerModal } from '../../components/sheets/PickerModal'
-import { hostPickerOptions } from '../../host-catalog/selection/use-connected-host-picker'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { NewWorkspaceLoadingDrawer } from '../../new-workspace/NewWorkspaceLoadingDrawer'
@@ -26,13 +25,14 @@ import {
   botLinkUnreachableLine,
   botLinkUpdateNeededLine
 } from './bot-link-copy'
+import { botLinkPickerOptions } from './bot-link-picker-options'
 import {
   redeemOnFirstHost,
   resolveAccessRequestNotHere,
   resolveBotLink,
   type BotLinkMatch,
   type BotLinkResolution
-} from '../../../../src/shared/bots/bot-link-resolution'
+} from '../../../../src/shared/bots/links/bot-link-resolution'
 import { withLinkedItem, type BotLinkTarget } from './bot-link-target'
 import { useOpenBotHome } from '../chats/use-open-bot-home'
 import { liveBotMatch, type BotLinkComputerAnswer } from './bot-link-host-reads'
@@ -353,17 +353,7 @@ function BotLinkResolver({
     <PickerModal
       title={t('bots.link.openOn', 'Open {{name}} On', { name: choices[0].bot.name })}
       visible={pickerOpen}
-      options={choices.flatMap((choice) => {
-        const computer = computers.get(choice.hostId)
-        const paired = computer && hostsById.get(computer.pairedHostId)
-        if (!computer || !paired) {
-          return []
-        }
-        // A relayed server says which paired computer reaches it.
-        return computer.serverLabel
-          ? [{ value: choice.hostId, label: computer.serverLabel, subtitle: paired.name }]
-          : hostPickerOptions(t, [paired]).map((option) => ({ ...option, value: choice.hostId }))
-      })}
+      options={botLinkPickerOptions(t, choices, computers, hostsById)}
       selected=""
       onSelect={(hostId) => {
         pickedRef.current = choices.find((choice) => choice.hostId === hostId) ?? null

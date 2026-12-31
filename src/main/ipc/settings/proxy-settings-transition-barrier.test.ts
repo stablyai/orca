@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { IpcMainInvokeEvent, Session } from 'electron'
-import { PROXY_ENV_KEYS } from '../../../shared/network/network-proxy'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import { PROXY_ENV_KEYS } from '#shared/network/network-proxy'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../../persistence/loading-store/store'
 
 type BeforeRequestListener = (
@@ -224,7 +224,7 @@ describe('settings:set proxy transition barrier', () => {
     vi.doMock('../../workspaces/creation/worktree-root-preparation', () => ({
       prepareLocalWorktreeRootsForRepos: vi.fn(async () => {})
     }))
-    vi.doMock('../worktrees/creation/worktree-base-directory-watcher', () => ({
+    vi.doMock('../../workspaces/watchers/base-directory/worktree-base-directory-watcher', () => ({
       scheduleCurrentWorktreeBaseDirectoryWatcherSync: vi.fn()
     }))
   })

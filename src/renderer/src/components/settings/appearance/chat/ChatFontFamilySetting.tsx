@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { resolveNativeChatAppearanceSettings } from '../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { resolveNativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -27,7 +27,7 @@ export function ChatFontFamilySetting({
   forceVisible
 }: {
   settings: GlobalSettings
-  onChange: (fontFamily: string) => void
+  onChange: (fontFamily: string) => void | Promise<void>
   fontSuggestions?: string[]
   onRequestFontSuggestions?: () => void
   forceVisible?: boolean

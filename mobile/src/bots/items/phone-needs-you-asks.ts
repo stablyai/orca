@@ -3,16 +3,20 @@
 // agents waiting to message it, and the connectors that need a sign-in or fix, as one ask.
 import { useMemo } from 'react'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
-import { accessRequestPerson } from '../../../../src/shared/bots/bot-access-request'
-import type { BotChatTreeChat, BotChatTreeWorker } from '../../../../src/shared/bots/bot-chat-tree'
+import { accessRequestPerson } from '../../../../src/shared/bots/access/bot-access-request'
+import type {
+  BotChatTreeChat,
+  BotChatTreeWorker
+} from '../../../../src/shared/bots/chat-tree/bot-chat-tree'
 import {
   botItemsByDispatch,
-  botItemsNeedingOwner
+  botItemsNeedingOwner,
+  type BotItemGroups
 } from '../../../../src/shared/bots/bot-item-groups'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+import type { BotItem } from '../../../../src/shared/bots/items/bot-items'
 import type { PairedServerAskCard } from '../../../../src/shared/rpc-contract/paired-server-asks-params'
 import type { ConnectorPage } from '../connectors/connector-pages'
-import { botNeedsYouCount } from '../../../../src/shared/bots/bot-now'
+import { botNeedsYouCount } from '../../../../src/shared/bots/needs-you/bot-now'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   pairedServerAskerName,
@@ -24,12 +28,16 @@ import {
   type PhoneConnectorNeed
 } from '../connectors/phone-connector-needs'
 import type { RouteBot } from '../panel/use-route-bot'
-import { botOthersWorkScope, type BotOthersWork } from '../../../../src/shared/bots/bot-others-work'
+import {
+  botOthersWorkScope,
+  type BotOthersWork
+} from '../../../../src/shared/bots/sharing/bot-others-work'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
 import {
-  afterNeedsYouAnswers,
+  flushNeedsYouAnswers,
+  isNeedsYouAskHidden,
   useNeedsYouUnanswered,
   type NeedsYouWorkerTarget
 } from './needs-you-held-answers'
@@ -63,7 +71,7 @@ export type PhoneAsk = {
 }
 
 /** What the activity read says of a worker: its dot and the tool its permission prompt asks for. */
-export type PhoneWorkerAsk = {
+type PhoneWorkerAsk = {
   dot: string
   tool?: { name: string; input: string | null }
   /** The activity row's time: when its state began, or for a worker a chat recorded, when it started;
@@ -73,7 +81,7 @@ export type PhoneWorkerAsk = {
 
 /** Approvals first, then the rest: chats and their workers in the tree's order (needs-you first, then
  *  newest), then access requests, then the connectors' one ask. */
-export function phoneNeedsYouAsks(
+function phoneNeedsYouAsks(
   chats: readonly BotChatTreeChat[],
   workerAsk: (dispatchId: string) => PhoneWorkerAsk | null,
   itemOf: (dispatchId: string) => Pick<BotItem, 'title' | 'number'> | null,
@@ -184,12 +192,9 @@ export type PhoneAskOpeners = {
   connector?: (page: ConnectorPage) => void
 }
 
-/** Opens what the ask asked once the answers held here have gone, so it never asks one again. */
+/** Opens what the ask asked; the answers held here go now, as their Undo is out of sight. */
 export function openPhoneAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
-  afterNeedsYouAnswers(() => openAsk(ask, openers))
-}
-
-function openAsk(ask: PhoneAsk, openers: PhoneAskOpeners): void {
+  void flushNeedsYouAnswers()
   if (!ask.open) {
     return
   }
@@ -221,13 +226,22 @@ export const needsYouAskWorker = (ask: PhoneAsk): NeedsYouWorkerTarget | null =>
 export const needsYouItemKey = (item: BotItem): string =>
   `item:${item.uid}@${item.question?.eventId ?? ''}`
 
+/** The groups less the items answered here, for a walk that starts now. */
+export function unansweredNow(groups: BotItemGroups): BotItemGroups {
+  return {
+    ...groups,
+    needs_you: groups.needs_you.filter((item) => !isNeedsYouAskHidden(needsYouItemKey(item), null))
+  }
+}
+
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
 const NO_ITEMS: readonly BotItem[] = []
 const NO_PAIRED_ASKS: readonly PairedServerAskCard[] = []
 // The panel lists the cards; they are answered in the Home chat.
 const ignoreAnswerError = (): void => {}
 
-/** Every ask the phone reads, and the tab's count: those asks plus `itemCount`. */
+/** Every ask the phone reads, answered ones while their line shows, and the tab's count: those still
+ *  waiting plus `itemCount`. */
 export function usePhoneNeedsYouAsks({
   client,
   chats,
@@ -273,10 +287,11 @@ export function usePhoneNeedsYouAsks({
       pairedAsks
     )
   }, [chats, workers, items, chatPrompt, connectors, accessRequests, pairedAsks])
-  // Answered here: gone from the list and its count until the reads move on or a newer approval opens.
-  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
+  // Answered here: off the count at once, and off the list until the reads move on or a newer approval opens.
+  const asks = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker, true)
+  const waiting = useNeedsYouUnanswered(all, needsYouAskKey, needsYouAskWorker)
   const scope = useMemo(() => botOthersWorkScope(others), [others])
-  const own = asks.filter((ask) => !isOthersAsk(ask, scope)).length
+  const own = waiting.filter((ask) => !isOthersAsk(ask, scope)).length
   return { asks, count: botNeedsYouCount(own, itemCount) }
 }
 

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AgentStartupPlan } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { planStartupWithPromptCandidate } from '../../../../../../../shared/agent-launch/startup/startup-line-prompt-carry'
-import { tokenizeStartupCommand } from '../../../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { buildWindowsDispatchBriefPointer } from '../../../../../../../shared/orchestration/workers/dispatch-brief-pointer'
+import type { AgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { planStartupWithPromptCandidate } from '#shared/agent-launch/startup/startup-line-prompt-carry'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { buildWindowsDispatchBriefPointer } from '#shared/orchestration/workers/dispatch-brief-pointer'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import { cancelWorkerStartWait } from './readiness/worker-start-waits'
 

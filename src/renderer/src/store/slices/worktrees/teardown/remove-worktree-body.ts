@@ -1,7 +1,7 @@
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
-import { differentCheckoutAtPathError } from '../../../../../../shared/worktree/removal/removal'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -32,6 +32,7 @@ import {
 } from '../listing/runtime-worktree-rpc-errors'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
@@ -46,11 +47,9 @@ import {
   resolveArchiveDisposition
 } from '@/diagnostics/telemetry/workflow-outcomes'
 import type { CompleteWorktreeRemoval } from './remove-worktree'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
-
-export type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree'
 
 export function createCompleteWorktreeRemoval(
   set: AppStoreSet,
@@ -216,6 +215,8 @@ export function createCompleteWorktreeRemoval(
     setOut({ phase: 'local_cleanup' })
 
     if (samePairing()) {
+      const nested = options?.approvedNestedWorktrees
+      forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }

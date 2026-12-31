@@ -1,17 +1,14 @@
-import type { BundledSkillOp } from '../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillOp } from '#shared/skills/bundled/bundled-skill-plan'
 import {
   normalizeRuntimePathForComparison,
   resolveRuntimePath
-} from '../../../../shared/file-access/cross-platform-path'
-import type {
-  DiscoveredSkill,
-  SkillDiscoverySource
-} from '../../../../shared/skills/discovery/skills'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/file-access/cross-platform-path'
+import type { DiscoveredSkill, SkillDiscoverySource } from '#shared/skills/discovery/skills'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { agentReadsSkill } from './agent-skill-coverage'
 import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
-import { TUI_AGENT_AUTO_PICK_ORDER } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
+import { TUI_AGENT_AUTO_PICK_ORDER } from '#shared/agent-launch/catalog/tui-agent-selection'
 
 export type OrchestrationSkillAgentStatus = {
   agent: TuiAgent
@@ -47,6 +44,22 @@ export function agentHasOrchestrationSkill(
   return skills.some(
     (skill) => isOrchestrationSkill(skill) && agentReadsSkill(agent, skill, sources)
   )
+}
+
+/** The global install plan covers the shared folder. Codex also reads its own home. */
+export function codexHomeOrchestrationSkill(
+  skills: readonly DiscoveredSkill[],
+  sources: readonly SkillDiscoverySource[]
+): 'ready' | 'missing' | 'unknown' {
+  const homes = sources.filter(
+    (source) =>
+      source.owner === 'codex' && source.sourceKind === 'home' && source.readers !== 'borrowers'
+  )
+  const readable = homes.filter((source) => source.exists && !source.skippedReason)
+  if (agentHasOrchestrationSkill('codex', skills, readable)) {
+    return 'ready'
+  }
+  return homes.some((source) => source.skippedReason === 'unavailable') ? 'unknown' : 'missing'
 }
 
 export function sortOrchestrationAgents(agents: readonly TuiAgent[]): TuiAgent[] {

@@ -1,15 +1,16 @@
-import type { OrchestrationDb } from '../orchestration-db'
+import type Database from '../../../../sqlite/sync-database'
+import { tableColumns } from './schema-column-probes'
 
-export function migrateRoleMailboxDeliveryV34(this: OrchestrationDb, current: number): void {
+export function migrateRoleMailboxDeliveryV34(db: Database.Database, current: number): void {
   if (current >= 34) {
     return
   }
 
-  const mailboxColumn = (
-    this.db.pragma('table_info(deliveries)') as { name: string; notnull: number }[]
-  ).find((column) => column.name === 'mailbox_handle')
+  const mailboxColumn = tableColumns(db, 'deliveries').find(
+    (column) => column.name === 'mailbox_handle'
+  )
   if (mailboxColumn?.notnull === 1) {
-    this.db.exec(`
+    db.exec(`
       DROP INDEX IF EXISTS idx_deliveries_one_outstanding;
       CREATE UNIQUE INDEX idx_deliveries_one_outstanding
         ON deliveries(mailbox_handle) WHERE status = 'outstanding' AND mailbox_handle != '';
@@ -22,7 +23,7 @@ export function migrateRoleMailboxDeliveryV34(this: OrchestrationDb, current: nu
   const mailboxExpression = mailboxColumn
     ? "COALESCE(mailbox_handle, 'run:' || run_id)"
     : "'run:' || run_id"
-  this.db.exec(`
+  db.exec(`
     CREATE TABLE deliveries_new (
       id                    TEXT PRIMARY KEY,
       run_id                TEXT NOT NULL,

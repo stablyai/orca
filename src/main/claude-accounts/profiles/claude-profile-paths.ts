@@ -4,14 +4,14 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import {
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/agent-accounts/claude/claude-profile-routing'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { ClaudeProfileSurfaceError } from './claude-profile-report'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Caller-relative `executionHostId` routes calls but must not be persisted. */
 export type ClaudeProfileTarget =
@@ -164,10 +164,12 @@ export function prepareClaudeProfileDirectory(
     }
     missingHome = true
   }
-  if (missingHome && marker !== null) {
-    unlinkSync(markerPath)
+  if (missingHome) {
+    if (marker !== null) {
+      unlinkSync(markerPath)
+    }
+    mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   }
-  mkdirSync(profile.home, { recursive: true, mode: 0o700 })
   return () => {
     if (marker === null || missingHome) {
       writeFileAtomically(markerPath, `${record}\n`, { mode: 0o600 })
@@ -276,6 +278,16 @@ export function readUserClaudeConfigDirAsSet(
     return userDir?.trim() ? userDir : undefined
   }
   return configDir
+}
+
+export function claudeProfileHomeAccountId(dataRoot: string, dir: string): string | undefined {
+  const norm = (s: string) => (process.platform === 'win32' ? resolve(s).toLowerCase() : resolve(s))
+  const rel =
+    isAbsolute(dataRoot) && isAbsolute(dir)
+      ? relative(norm(join(dataRoot, 'claude-profiles')), norm(dir))
+      : ''
+  const [id, leaf, extra] = rel && !isAbsolute(rel) ? rel.split(sep) : []
+  return id && id !== '.' && id !== '..' && leaf === 'home' && extra === undefined ? id : undefined
 }
 
 export function resolveClaudeDefaultHome(userHome: string, userConfigDir?: string): string {

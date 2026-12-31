@@ -1,14 +1,14 @@
 // Types, single-owner resolution, and repo/bot-level + budgeted PR-state ConnectorTrigger builder.
 import { createHash } from 'node:crypto'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import { hasAutomationSchedule } from '../../../shared/automation-event-triggers'
-import { GITHUB2_EVENT_KINDS } from '../../../shared/automation-github-triggers'
-import type { Bot } from '../../../shared/bot-types'
-import { parseGitHubPrRefOrLink } from '../../../shared/bots/bot-items'
+import type { Automation } from '#shared/automations/automation-definition'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { GITHUB2_EVENT_KINDS } from '#shared/automation-github-triggers'
+import type { Bot } from '#shared/bot-types'
+import { parseGitHubPrRefOrLink } from '#shared/bots/items/bot-items'
 import {
   CONNECTOR_CLIENT_LIMITS,
   type ConnectorTrigger
-} from '../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 
 export const PR_WATCH_MAX_CI_CONFLICT_CYCLES = 3
 export const PR_WATCH_MAX_COMMENT_ONLY_WAKES = 10

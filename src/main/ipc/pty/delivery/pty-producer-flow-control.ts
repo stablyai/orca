@@ -1,13 +1,13 @@
 // Pause producer reads to backpressure flooding shells; separate high/low watermarks prevent flush-time flapping.
 
-import { LongPauseLogLimiter } from '../../../../shared/terminal/pty/flow-control/long-pause-log-limiter'
+import { LongPauseLogLimiter } from '#shared/terminal/pty/flow-control/long-pause-log-limiter'
 
-export const PRODUCER_FLOW_HIGH_WATERMARK_CHARS = 256 * 1024
-export const PRODUCER_FLOW_LOW_WATERMARK_CHARS = 32 * 1024
+const PRODUCER_FLOW_HIGH_WATERMARK_CHARS = 256 * 1024
+const PRODUCER_FLOW_LOW_WATERMARK_CHARS = 32 * 1024
 // Reassert sustained backpressure after the daemon's lost-resume failsafe auto-resumes reads.
 export const PRODUCER_PAUSE_REASSERT_INTERVAL_MS = 5_000
 
-export type ProducerFlowControlTransport = {
+type ProducerFlowControlTransport = {
   pauseProducer: (id: string) => void
   resumeProducer: (id: string) => void
 }

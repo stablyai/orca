@@ -1,11 +1,11 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { BotGroupItemsScope } from '../../../src/shared/bots/bot-group-items-scope'
+import type { BotGroupItemsScope } from '#shared/bots/groups/bot-group-items-scope'
 import {
   normalizeBotGroupItemsEverywhere,
   withBotGroupItemsScope
-} from '../../../src/shared/bots/bot-group-items-scope-choice'
-import { botHostKey } from '../../../src/shared/bots/bot-host-key'
-import { createListenerSet } from '../../../src/shared/collections/listener-set'
+} from '#shared/bots/groups/bot-group-items-scope-choice'
+import { botHostKey } from '#shared/bots/hosts/bot-host-key'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { createStoredSetting } from '../storage/create-stored-setting'
 import { persistMirrored } from '../storage/mirrored-storage-keys'
 

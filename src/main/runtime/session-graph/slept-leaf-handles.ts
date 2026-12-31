@@ -12,7 +12,7 @@ import {
   processlessLeavesById
 } from './incremental-window-graph-leaves'
 
-export type SleptLeafHandlesHost = {
+type SleptLeafHandlesHost = {
   readonly identity: TerminalIdentitySource
   readonly runtimeId: string
   /** The hook status rows of one pane. */
@@ -22,7 +22,7 @@ export type SleptLeafHandlesHost = {
   savedPaneOf(paneKey: string): { handle: string; ptyId: string } | null
   latestDispatchOf(
     paneKey: string
-  ): ReturnType<OrchestrationDb['getLatestDispatchForTerminal']> | undefined
+  ): ReturnType<OrchestrationDb['dispatchLookup']['getLatestDispatchForTerminal']> | undefined
   adoptFirstPty(leafKey: string, ptyId: string | null, ptyGeneration: number): boolean
   readonly lineCursors: {
     continueHandle(handle: string, ptyId: string): void
@@ -138,21 +138,37 @@ export class SleptLeafHandles {
     return adopted
   }
 
-  /** The disconnected process Agent Sleep stopped that this pane's handle still names. A handle
-   *  stays on a stopped process under a processless pane only because it slept, so the resume's own
-   *  status row, which can supersede the sleep's before the graph shows the resume, keeps it slept. */
+  /** The disconnected process Agent Sleep stopped that this pane's handle still names. A finished
+   *  command also leaves a processless pane, so the resume race keeps the old processless shortcut
+   *  only when a sleep row, saved pane, or wake attempt still names that stopped process. */
   private sleptBoundPtyId(
     leaf: Pick<RuntimeLeafRecord, 'tabId' | 'leafId'>,
     handle: string,
     leafPtyId: string | null
   ) {
     const ptyId = this.identity.handles.get(handle)?.ptyId
-    return ptyId &&
-      isTerminalLeafId(leaf.leafId) &&
-      this.identity.ptys.get(ptyId)?.connected !== true &&
-      (leafPtyId === null || this.isAgentSleepStop(makePaneKey(leaf.tabId, leaf.leafId), ptyId))
-      ? ptyId
-      : null
+    if (
+      !ptyId ||
+      !isTerminalLeafId(leaf.leafId) ||
+      this.identity.ptys.get(ptyId)?.connected === true
+    ) {
+      return null
+    }
+    const paneKey = makePaneKey(leaf.tabId, leaf.leafId)
+    if (this.isAgentSleepStop(paneKey, ptyId)) {
+      return ptyId
+    }
+    // Resume can publish a newer status row before the graph shows the new process.
+    if (leafPtyId === null && this.hasSleepResumeEvidence(paneKey, ptyId)) {
+      return ptyId
+    }
+    return null
+  }
+
+  private hasSleepResumeEvidence(paneKey: string, ptyId: string): boolean {
+    return (
+      this.host.savedPaneOf(paneKey)?.ptyId === ptyId || this.host.sleepRecordOf(paneKey) !== null
+    )
   }
 
   /** A slept pane's handle names its stopped process while the pane shows none: the pane's own, not stale. */

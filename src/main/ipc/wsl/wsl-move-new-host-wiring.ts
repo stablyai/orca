@@ -1,14 +1,8 @@
 /** Production ports for a replaced distro: the moved distros to check at startup, and the Move to a new host. */
-import {
-  WSL_MOVE_CUTOVER_PHASES,
-  wslMoveJournalKey
-} from '../../../shared/wsl-move/wsl-move-cutover'
-import { editorFileKey } from '../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WslMoveOrchestratorRecord } from '../../../shared/wsl-move/wsl-move-orchestrator-types'
-import {
-  wslMovedProjectKey,
-  type WslMovedProject
-} from '../../../shared/wsl-move/wsl-moved-project'
+import type { StorePartsPick } from '../../persistence/loading-store/store-parts'
+import { WSL_MOVE_CUTOVER_PHASES, wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMovedProjectKey, type WslMovedProject } from '#shared/wsl-move/wsl-moved-project'
 import { currentWslMoveOrchestrator } from './wsl-move-orchestrator-start'
 import { readWslMoveOrchestratorRecords } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
 import { scanWslMoveCutovers } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
@@ -20,7 +14,7 @@ import { wslMoveRowKey } from '../../persistence/moving-wsl-projects/cutover-rec
 import type { Store } from '../../persistence/loading-store/store'
 import { forgetOtherDistrosHostRepoCatalog } from '../../host-repo-catalog-snapshot/host-repo-catalog-snapshot-recorder'
 import { isLocalWslMoveRow } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { setWslHostDistroId } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { setWslHostDistroId } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
 import { readWslDistroRegistrations } from '../../wsl/discovery/wsl-distro-registry-id'
 import { readWslFoldersPresent } from './wsl-move-new-host-folders'
 import { runWslMoveHostAutomationsExclusive } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-host-automations-lock'
@@ -30,7 +24,7 @@ import {
 } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-undo-host-automations'
 import { readWslMoveNewHostWhenReady } from './wsl-move-new-host-ready'
 import { readWslDistroRunningState } from '../../wsl/discovery/wsl-background-distro-gate'
-import { isNoBootRefusal } from '../../wsl/orcad/wsl-orcad-connection-errors'
+import { isNoBootRefusal } from '../../wsl/orcad/connection/wsl-orcad-connection-errors'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-environment-id'
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
@@ -40,6 +34,7 @@ import {
   reloadWslMoveWindowsNow,
   unlockWslMoveWindows
 } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
+import { unsavedFilesReloadLoses } from '../../persistence/moving-wsl-projects/terminal-state/wsl-move-unsaved-text'
 
 const COMMITTED_FROM = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')
 
@@ -99,11 +94,12 @@ type NewHostStore = Pick<
   | 'getFolderWorkspaces'
   | 'listAutomations'
   | 'updateAutomations'
-  | 'advanceAutomationNextRuns'
   | 'flushPendingOrThrowAsync'
-  | 'getHostRepoCatalogSnapshots'
-  | 'setHostRepoCatalogSnapshot'
->
+> &
+  StorePartsPick<{
+    automations: 'advanceAutomationNextRuns'
+    hostRepoCatalogSnapshots: 'getHostRepoCatalogSnapshots' | 'setHostRepoCatalogSnapshot'
+  }>
 
 /**
  * A re-take is starting: the automations its dropped moves turned off here turn back on, so the
@@ -142,7 +138,7 @@ export function wslMoveAutomationsHere(store: NewHostStore): WslMoveHostAutomati
     },
     advanceHere: (ids) => {
       if (ids.length > 0) {
-        store.advanceAutomationNextRuns(new Set(ids))
+        store.parts.automations.advanceAutomationNextRuns(new Set(ids))
       }
     },
     flushHere: () => store.flushPendingOrThrowAsync()
@@ -173,7 +169,7 @@ export function releaseWslMovesForNewHostNow(
             throw error
           }
           const host = await driverDeps().connectHost(distro)
-          return host
+          return host && host !== 'no-answer'
             ? { environmentId: host.environmentId, holding: await host.readHolding() }
             : null
         },
@@ -186,7 +182,11 @@ export function releaseWslMovesForNewHostNow(
     adoptDistroGuid: async (environmentId, distroGuid) => {
       await setWslHostDistroId(userDataPath, environmentId, distroGuid)
       // An earlier Connect may already have saved the new distro's own lists; those stay.
-      forgetOtherDistrosHostRepoCatalog(store, environmentId, distroGuid)
+      forgetOtherDistrosHostRepoCatalog(
+        store.parts.hostRepoCatalogSnapshots,
+        environmentId,
+        distroGuid
+      )
     },
     localRowKeys: () =>
       new Set([
@@ -201,26 +201,13 @@ export function releaseWslMovesForNewHostNow(
       ]),
     lockWindow: async () => {
       const { saved, unsavedFiles } = await lockWslMoveWindows('give-back')
-      if (!saved || isWslMoveWindowWriteHeld()) {
+      // A later window save can remove an earlier draft, so the store has the last word.
+      if (
+        !saved ||
+        isWslMoveWindowWriteHeld() ||
+        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+      ) {
         throw new Error('window_not_saved')
-      }
-      // A later window save can remove an earlier draft. Each surviving slot covers one claim.
-      const stored = store.getWorkspaceSession().openFilesByWorktree
-      const drafts = new Map<string, Set<string>>()
-      for (const { worktreeId, fileKey, inSession } of unsavedFiles) {
-        let keys = drafts.get(worktreeId)
-        if (!keys) {
-          keys = new Set()
-          for (const row of stored?.[worktreeId] ?? []) {
-            if (row.dirtyDraftContent !== undefined) {
-              keys.add(editorFileKey(row))
-            }
-          }
-          drafts.set(worktreeId, keys)
-        }
-        if (!inSession || !keys.delete(fileKey)) {
-          throw new Error('window_not_saved')
-        }
       }
     },
     unlockWindow: unlockWslMoveWindows,

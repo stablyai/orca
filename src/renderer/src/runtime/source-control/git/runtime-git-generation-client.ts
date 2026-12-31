@@ -1,5 +1,6 @@
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
-import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '../../../../../shared/text-generation/text-generation-client-timeout'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { TEXT_GENERATION_CLIENT_TIMEOUT_MS } from '#shared/text-generation/text-generation-client-timeout'
 import { localizeTextGenerationResult } from '@/lib/text-generation/text-generation-error-copy'
 import { antigravityGenerationCompatibilityError } from './antigravity-generation-compatibility'
 import {
@@ -13,7 +14,7 @@ import {
 import type {
   RuntimeGenerateCommitMessageResult,
   RuntimeGeneratePullRequestFieldsResult
-} from '../../../../../shared/rpc-contract/source-control/git-rpc-results'
+} from '#shared/rpc-contract/source-control/git-rpc-results'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -55,7 +56,7 @@ export async function generateRuntimeCommitMessage(
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
   }
-  const result = await callRuntimeRpc<RuntimeGenerateCommitMessageResult>(
+  const result = await callRuntimeRpc<RpcResultByMethod['git.generateCommitMessage']>(
     target,
     'git.generateCommitMessage',
     rpcParams,
@@ -126,7 +127,7 @@ export async function generateRuntimePullRequestFields(
   if (compatibilityError) {
     return { success: false, error: compatibilityError }
   }
-  const result = await callRuntimeRpc<RuntimeGeneratePullRequestFieldsResult>(
+  const result = await callRuntimeRpc<RpcResultByMethod['git.generatePullRequestFields']>(
     target,
     'git.generatePullRequestFields',
     rpcParams,

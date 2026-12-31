@@ -8,6 +8,7 @@ import {
   PTY_ID,
   temporaryDirectories
 } from '../../mailbox/terminal-pointer/orchestration-mailbox-notification-test-harness'
+import { retainTerminalResourceInTransaction } from '../../db/worker-terminal/worker-terminal-retain'
 
 const INCARNATION = 'mailbox-incarnation'
 const ENDED = `${PTY_ID}:${INCARNATION}`
@@ -16,7 +17,7 @@ let db: OrchestrationDb
 let runId: string
 beforeEach(() => {
   db = createDatabase('orca-external-exit-')
-  runId = db.createRun({
+  runId = db.runs.createRun({
     objective: 'external exit',
     coordinatorHandle: 'term_coord',
     coordinatorPaneKey: 'tab:coord'
@@ -35,8 +36,8 @@ function worker(
   processIncarnation: string,
   ownership: 'external' | 'owned' = 'external'
 ): string {
-  const task = db.createTask({ runId, spec: 'work' })
-  const { dispatch } = db.createStartingWorkerDispatch({
+  const task = db.tasks.createTask({ runId, spec: 'work' })
+  const { dispatch } = db.workerStarts.createStartingWorkerDispatch({
     creator: { kind: 'system' },
     maxDepth: 100,
     taskId: task.id,
@@ -45,7 +46,7 @@ function worker(
   db.db
     .prepare('UPDATE worker_dispatches SET state = ? WHERE dispatch_id = ?')
     .run(state, dispatch.id)
-  db.createWorkerTerminalResourceStatement({
+  db.workerTerminals.createWorkerTerminalResourceStatement({
     dispatchId: dispatch.id,
     worktreeId: '/workspace',
     terminalHandle,
@@ -58,13 +59,14 @@ function worker(
 }
 
 const releaseState = (dispatchId: string) =>
-  db.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
+  db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)?.release_state
 
 it('releases only settled external rows of the exact ended process, keeping output findable', async () => {
   const first = worker('succeeded', 'term_a', ENDED)
   const second = worker('succeeded', 'term_a', ENDED)
   const kept = {
     successor: worker('succeeded', 'term_a', 'pty-8:successor'),
+    mismatchedPty: worker('succeeded', 'term_a', `pty-other:${INCARNATION}`),
     owned: worker('succeeded', 'term_b', ENDED, 'owned'),
     chat: worker('succeeded', 'structworker_chat', ENDED),
     active: worker('ready', 'term_a', ENDED)
@@ -72,13 +74,37 @@ it('releases only settled external rows of the exact ended process, keeping outp
   const { runtime } = await createRuntime(db)
   await driveToLiveIdle(runtime)
 
-  await runtime.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
+  await runtime.parts.exits.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
 
   expect([first, second].map(releaseState)).toEqual(['released', 'released'])
-  expect(Object.values(kept).map(releaseState)).toEqual(Array(4).fill('not_requested'))
+  expect(Object.values(kept).map(releaseState)).toEqual(Array(5).fill('not_requested'))
   // Without a saved reference, worker-read refuses a released worker outright.
-  expect(db.getWorkerTerminalArchive(first)).toBeDefined()
-  expect(db.requestWorkerTerminalRelease(first)).toMatchObject({ disposition: 'already_released' })
+  expect(db.terminalArchives.getWorkerTerminalArchive(first)).toBeDefined()
+  expect(db.terminalReleases.requestWorkerTerminalRelease(first)).toMatchObject({
+    disposition: 'already_released'
+  })
+})
+
+it('releases a settled external terminal kept open after its exact process exits', async () => {
+  const dispatchId = worker('succeeded', 'term_kept', ENDED)
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)!
+  db.db.exec('BEGIN IMMEDIATE')
+  retainTerminalResourceInTransaction(db, resource.id, dispatchId)
+  db.db.exec('COMMIT')
+  expect(db.workerTerminals.getWorkerTerminalResource(resource.id)).toMatchObject({
+    ownership_state: 'external',
+    release_state: 'retained',
+    retained_reason: 'user_requested'
+  })
+
+  const { runtime } = await createRuntime(db)
+  await driveToLiveIdle(runtime)
+  await runtime.parts.exits.onPtyExit(PTY_ID, 0, INCARNATION, { providerExitObserved: true })
+
+  expect(releaseState(dispatchId)).toBe('released')
+  expect(db.terminalArchives.getWorkerTerminalArchive(dispatchId)?.content).toContain(
+    'session_not_reported'
+  )
 })
 
 it.each([
@@ -92,10 +118,10 @@ it.each([
   const { runtime } = await createRuntime(db)
   await driveToLiveIdle(runtime)
   if ('stop' in exit) {
-    runtime.intentionalPtyStops.mark(PTY_ID, exit.stop, INCARNATION)
+    runtime.parts.records.intentionalPtyStops.mark(PTY_ID, exit.stop, INCARNATION)
   }
 
-  await runtime.onPtyExit(
+  await runtime.parts.exits.onPtyExit(
     PTY_ID,
     'code' in exit ? exit.code : 0,
     INCARNATION,

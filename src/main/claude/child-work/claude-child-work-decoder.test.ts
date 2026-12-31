@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClaudeChildWorkDecoder } from './claude-child-work-decoder'
 import { CLAUDE_CHILD_WAKE_LEASE_MS } from './claude-child-wake-lease'
-import type { AgentChildWorkEvidence } from '../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+import type { AgentChildWorkEvidence } from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 
 const NOW = 1_700_000_000_000
 

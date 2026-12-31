@@ -1,4 +1,4 @@
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { isHostAnsweredSnapshotRetryCause } from '@/runtime/hosted-terminals/snapshots/remote-terminal-snapshot-outcome'
 import { readE2eHiddenSnapshotOverride } from '../instrumentation/e2e-terminal-pty-harness'
 import type { PtyBufferSnapshot } from '../../pty-transport/pty-transport-types'
@@ -13,11 +13,11 @@ export type HiddenOutputSnapshotResult =
 
 /** Why 'host': on a modern remote transport the only reject is the request timeout — the frame went out and the host stayed silent. Elsewhere local main answered nothing. */
 export function classifyHiddenOutputSnapshotReject(
-  session: Pick<ConnectPanePtySession, 'hiddenOutputRestoreLegacyPtyId' | 'transport'>,
+  session: Pick<ConnectPanePtySession, 'hiddenRestore' | 'transport'>,
   ptyId: string
 ): HiddenOutputSnapshotResult {
   return !isRemoteRuntimePtyId(ptyId) ||
-    session.hiddenOutputRestoreLegacyPtyId === ptyId ||
+    session.hiddenRestore.isLegacyHost(ptyId) ||
     typeof session.transport.serializeBufferOutcome !== 'function'
     ? { kind: 'unavailable' }
     : { kind: 'retry-worthy', source: 'host' }
@@ -31,10 +31,7 @@ export type HiddenOutputSnapshotSerialize = {
 }
 
 type HiddenOutputSnapshotSerializeSession = HiddenOutputSnapshotSerialize &
-  Pick<
-    ConnectPanePtySession,
-    'canUseMainBufferSnapshot' | 'transport' | 'hiddenOutputRestoreLegacyPtyId'
-  >
+  Pick<ConnectPanePtySession, 'canUseMainBufferSnapshot' | 'transport' | 'hiddenRestore'>
 
 export function bindSerializeHiddenOutputSnapshot(
   session: HiddenOutputSnapshotSerializeSession
@@ -50,6 +47,9 @@ export function bindSerializeHiddenOutputSnapshot(
     }
     if (session.canUseMainBufferSnapshot(ptyId)) {
       const snapshot = await window.api.pty.getMainBufferSnapshot(ptyId, opts)
+      if (snapshot?.hostCopyLate) {
+        return { kind: 'retry-worthy', source: 'local' }
+      }
       return snapshot ? { kind: 'snapshot', snapshot } : { kind: 'unavailable' }
     }
     if (
@@ -59,7 +59,7 @@ export function bindSerializeHiddenOutputSnapshot(
       return { kind: 'unavailable' }
     }
     if (
-      session.hiddenOutputRestoreLegacyPtyId === ptyId ||
+      session.hiddenRestore.isLegacyHost(ptyId) ||
       typeof session.transport.serializeBufferOutcome !== 'function'
     ) {
       const snapshot = await session.transport.serializeBuffer({ ...opts, repaintsPane: true })

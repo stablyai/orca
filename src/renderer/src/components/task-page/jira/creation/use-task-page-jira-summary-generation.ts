@@ -1,48 +1,38 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import {
   taskProviderErrorMessage,
   taskProviderErrorText
 } from '@/lib/work-items/task-provider-error-copy'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   generateRuntimeJiraIssueSummary,
   cancelRuntimeJiraIssueSummary
 } from '@/runtime/jira/runtime-jira-summary-generation-client'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { JiraIssueSummaryGenerationRequest } from '../../../../../../shared/jira/jira-issue-summary-generation'
-import { getTaskSourceCacheScope } from '../../../../../../shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraIssueSummaryGenerationRequest } from '#shared/jira/jira-issue-summary-generation'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import { translate } from '@/i18n/i18n'
-import type { TaskPageJiraIssueCreationModel } from './use-task-page-jira-issue-creation'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-type SummaryGenerationModel = Pick<
-  TaskPageJiraIssueCreationModel,
-  | 'accountBackedTaskSourceHostId'
-  | 'jiraTaskSourceContext'
-  | 'newJiraIssueOpen'
-  | 'newJiraIssueTitle'
-  | 'newJiraIssueBody'
-  | 'newJiraIssueSubmitting'
-  | 'newJiraIssueTargetProject'
-  | 'newJiraIssueTargetType'
-  | 'providerRuntimeContextKey'
-  | 'setNewJiraIssueTitle'
->
-
-export function useTaskPageJiraSummaryGeneration<T extends SummaryGenerationModel>(model: T) {
+export function useTaskPageJiraSummaryGeneration(
+  groups: Pick<
+    TaskPageGroups,
+    'providerStatus' | 'sourceHosts' | 'newJiraIssue' | 'newJiraIssueTarget'
+  >
+) {
+  const { providerRuntimeContextKey } = groups.providerStatus
+  const { accountBackedTaskSourceHostId, jiraTaskSourceContext } = groups.sourceHosts
   const {
-    accountBackedTaskSourceHostId,
-    jiraTaskSourceContext,
     newJiraIssueOpen,
     newJiraIssueTitle,
     newJiraIssueBody,
     newJiraIssueSubmitting,
-    newJiraIssueTargetProject,
-    newJiraIssueTargetType,
-    setNewJiraIssueTitle,
-    providerRuntimeContextKey
-  } = model
+    setNewJiraIssueTitle
+  } = groups.newJiraIssue
+  const { newJiraIssueTargetProject, newJiraIssueTargetType } = groups.newJiraIssueTarget
   const ownerHostId = jiraTaskSourceContext?.hostId ?? accountBackedTaskSourceHostId
   const target = useMemo(() => ipcOrRuntimeTargetForHostId(ownerHostId), [ownerHostId])
   const newJiraIssueSummaryAvailable = !isWebClientLocation()
@@ -188,12 +178,11 @@ export function useTaskPageJiraSummaryGeneration<T extends SummaryGenerationMode
         setGenerationError({
           draftKey,
           message:
-            error instanceof Error
-              ? taskProviderErrorText(error.message)
-              : translate(
-                  'components.jiraIssueTitleField.failed',
-                  'Failed to generate a summary from the description.'
-                )
+            taskProviderErrorText(readIpcErrorDetail(error)) ||
+            translate(
+              'components.jiraIssueTitleField.failed',
+              'Failed to generate a summary from the description.'
+            )
         })
       }
     } finally {
@@ -218,15 +207,12 @@ export function useTaskPageJiraSummaryGeneration<T extends SummaryGenerationMode
     setNewJiraIssueTitle
   ])
 
-  return Object.assign(model, {
+  return {
     newJiraIssueSummaryAvailable,
     newJiraIssueSummaryGenerating,
     newJiraIssueSummaryError,
     handleGenerateNewJiraIssueSummary,
     handleNewJiraIssueTitleChange,
     handleCancelNewJiraIssueSummaryGeneration
-  })
+  }
 }
-
-export type TaskPageJiraSummaryGenerationModel = TaskPageJiraIssueCreationModel &
-  ReturnType<typeof useTaskPageJiraSummaryGeneration>

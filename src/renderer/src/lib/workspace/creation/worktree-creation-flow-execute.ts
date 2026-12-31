@@ -33,9 +33,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import { isDirectUserPairedRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { isDirectUserPairedRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { dispatchWorktreeCreationInOwnerWindow } from '@/lib/workspace/creation/worktree-creation-cross-window-launch'
 import { launchCreatedWorktreeInWindow } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import type { UISlice } from '@/store/slices/ui/ui-slice-contract'
@@ -120,6 +120,7 @@ export async function executeWorktreeCreation(
         ...(preparedRequest.parentWorktreeId
           ? { parentWorktreeId: preparedRequest.parentWorktreeId }
           : {}),
+        submittedActiveWorkspace: preparedRequest.submittedActiveWorkspace,
         ...(preparedRequest.note ? { note: preparedRequest.note } : {})
       }
     })
@@ -192,8 +193,9 @@ export async function executeWorktreeCreation(
     const windowStartup = windowStartupAfterCreate(creationId, launchRequest, result)
     const setupIsOnlySurface = launchRequest.setupOnly === true && result.setup !== undefined
     const defaultTabs = setupIsOnlySurface ? undefined : result.defaultTabs
+    let launched = true
     if (!backendSpawned && !result.hostPlannedStartup) {
-      await dispatchWorktreeCreationInOwnerWindow({
+      launched = await dispatchWorktreeCreationInOwnerWindow({
         creationId,
         request: launchRequest,
         result,
@@ -216,7 +218,8 @@ export async function executeWorktreeCreation(
       backendSpawned,
       hostPlannedStartup: result.hostPlannedStartup === true,
       focusOnCompletion: false,
-      ownedElsewhere: true
+      ownedElsewhere: true,
+      keepsStartPageDraft: !launched
     })
     return
   }

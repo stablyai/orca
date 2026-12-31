@@ -1,7 +1,7 @@
 import {
   openWithoutRefusedCodexServers,
   withoutCodexMcpConflicts
-} from '../../../bots/bot-tools-codex-conflicts'
+} from '../../../bots/tools/bot-tools-codex-conflicts'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { openCodexThread, type CodexOpenedThread } from '../threads/codex-structured-thread-open'

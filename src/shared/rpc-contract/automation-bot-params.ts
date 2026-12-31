@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AUTOMATION_EVENT_KINDS } from '../automation-event-triggers'
 import { WEBHOOK_WHERE_OPS } from '../connector-webhook-contract'
 import { requiredString } from './rpc-param-primitives'
-import { BotAgentSetupSchema } from '../bots/bot-agent-setup'
+import { BotAgentSetupSchema } from '../bots/settings/bot-agent-setup'
 
 const createResultPlaceRef = () => ({
   ref: z.string().min(1).optional(),
@@ -83,6 +83,27 @@ export const AutomationEventTriggers = lazyZodSchema(() => {
             event: z.enum(AUTOMATION_EVENT_KINDS.linear),
             // Linear projects by name, id or ref; absent listens in every project.
             project: z.array(FilterText).optional()
+          })
+          .strict(),
+        z
+          .object({
+            ...EventTriggerFields,
+            source: z.literal('lark'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.lark)
+          })
+          .strict(),
+        z
+          .object({
+            ...EventTriggerFields,
+            source: z.literal('telegram'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.telegram)
+          })
+          .strict(),
+        z
+          .object({
+            ...EventTriggerFields,
+            source: z.literal('teams'),
+            event: z.enum(AUTOMATION_EVENT_KINDS.teams)
           })
           .strict(),
         // Checked on this host only; the store checks sizes and minutes.

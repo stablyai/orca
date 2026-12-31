@@ -1,10 +1,10 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isReopenedChatTabId,
   structuredAgentSessionHostTabId
-} from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+} from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { closeStructuredAgentSession } from '../requests/structured-agent-session-close'
 import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
@@ -54,6 +54,7 @@ export function retireStructuredAgentSessionTab(args: {
   sessionId: string
   hostTabId?: string
   provisional?: boolean
+  pinConfirmed?: boolean
   onError?: (error: unknown) => void
 }): Promise<boolean> {
   retireStructuredAgentSessionReadOwner(args.sessionId, args.target)
@@ -79,7 +80,8 @@ export function retireStructuredAgentSessionTab(args: {
       callRuntimeRpc<unknown>(args.target, 'session.tabs.close', {
         worktree: toRuntimeWorktreeSelector(args.worktreeId),
         tabId: hostTabId,
-        reason: 'user'
+        reason: 'user',
+        ...(args.pinConfirmed ? { pinConfirmed: true } : {})
       })
     )
   const run = async (): Promise<boolean> => {

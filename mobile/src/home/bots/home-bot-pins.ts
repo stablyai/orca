@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeComputerEntry } from './home-computer-record'
 
@@ -120,8 +120,8 @@ export function homeBotPlaces(
 }
 
 /** Adds a pin, opening the section when no other pin is listed in it. */
-export function withPin(pins: Pins, key: string, listed: Listed, at = pins.keys.length): Pins {
-  const keys = [...pins.keys.slice(0, at), key, ...pins.keys.slice(at)]
+export function withPin(pins: Pins, key: string, listed: Listed): Pins {
+  const keys = [...pins.keys, key]
   const folded = pins.folded && pins.keys.some((pin) => listed.has(pin))
   return pins.keys.includes(key) ? pins : { keys, folded }
 }

@@ -6,8 +6,8 @@ import { cn } from '@/lib/class-names'
 import { Input } from '@/components/ui/input'
 import { PopoverContent } from '@/components/ui/popover'
 
-import type { GitHubAssignableUser } from '../../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   ReviewerPickerList,
   ReviewerPickerRowContent
@@ -86,11 +86,15 @@ export function TaskPageGitHubReviewerPicker({
           aria-label={t('auto.components.TaskPage.0b9b04f4b5', 'Type or choose a user')}
           aria-autocomplete="list"
           onKeyDown={(event) =>
-            handleReviewerPickerKeyDown(event, rows, {
-              onSelect: (reviewer) => void requestReviewer(reviewer),
-              onSubmitInput: () => void handleRequestReview(),
-              onClose: () => handleReviewerPickerOpenChange(false)
-            })
+            handleReviewerPickerKeyDown(
+              event,
+              { ...rows, loading: reviewerMetadataLoading },
+              {
+                onSelect: (reviewer) => void requestReviewer(reviewer),
+                onSubmitInput: () => void handleRequestReview(),
+                onClose: () => handleReviewerPickerOpenChange(false)
+              }
+            )
           }
         />
         {reviewerField.hint}
@@ -111,15 +115,15 @@ export function TaskPageGitHubReviewerPicker({
         error={reviewerMetadataError}
         hasReviewerMetadata={hasReviewerMetadata}
         selectedReviewerLogins={selectedReviewerLogins}
-        renderRow={(reviewer, { suggested, selected, active, index }) => (
+        renderRow={(reviewer, { suggested, selected, active, highlightProps }) => (
           <button
             type="button"
+            {...highlightProps}
             className={cn(
               'flex min-h-10 w-full items-center gap-2 border-b border-border/50 px-3 py-2 text-left text-[13px] outline-none last:border-b-0 hover:bg-accent/70',
               active && 'bg-accent text-accent-foreground',
               selected && 'font-medium'
             )}
-            onMouseEnter={() => rows.setActiveReviewerIndex(index)}
             onMouseDown={(event) => {
               event.preventDefault()
               void requestReviewer(reviewer)

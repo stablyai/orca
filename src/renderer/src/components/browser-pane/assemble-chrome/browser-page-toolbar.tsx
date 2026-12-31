@@ -1,4 +1,5 @@
-import { issueBrowserGuestNavigation } from '../host-guest/metadata/browser-guest-metadata-cache'
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
+import { issueBrowserGuestNavigation } from '@/lib/browser/guest/browser-guest-metadata-cache'
 import { withSharedVisualImages } from '@/components/native-chat/media/visuals/native-chat-visual-share'
 import { useLocalBrowserPageSiteDisplaySource } from './toolbar/browser-page-site-display-source'
 import { applyBrowserViewportPreset } from './viewport/browser-viewport-preset-apply'
@@ -109,7 +110,7 @@ export function BrowserPageToolbar({
   runReloadTrigger: (trigger: BrowserReloadTrigger) => void
   addressBarValue: string
   setAddressBarValue: Dispatch<SetStateAction<string>>
-  submitAddressBar: () => void
+  submitAddressBar: () => boolean
   navigateToUrl: (url: string) => void
   addressBarInputRef: RefObject<HTMLInputElement | null>
   dismissAddressBarSuggestionsRef: RefObject<(() => void) | null>
@@ -175,7 +176,9 @@ export function BrowserPageToolbar({
           }
         },
         reload: () => runReloadTrigger('button'),
-        navigate: navigateToUrl
+        navigate: navigateToUrl,
+        webviewRef,
+        focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
       }}
       addressSlot={
         <BrowserAddressBar

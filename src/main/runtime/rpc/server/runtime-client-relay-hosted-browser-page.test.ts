@@ -20,6 +20,7 @@ const pageMethod = (name: string) =>
     name,
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: z.looseObject({ page: z.string(), worktree: z.string().optional() }),
     handler: (params) => handler(params)
   })
@@ -45,10 +46,10 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
     methods,
     userDataPath: mkdtempSync(join(tmpdir(), 'runtime-client-relay-hosted-'))
   })
-  server['loadPairingIdentity']()
+  server['parts'].identity.load()
   const forward = vi.fn()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these members of the relay.
-  server['mobileDesktopRelay'] = {
+  vi.spyOn(server['parts'].serverRelay, 'relay', 'get').mockReturnValue({
     runtimeHosts: {
       owns: async (environmentId: string) =>
         options.ownsWslHost !== false && environmentId === 'wsl-ubuntu'
@@ -63,8 +64,8 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
       ),
     forwardClientCapabilities: () => {},
     phonesChanged: () => {}
-  } as never
-  const laptop = server['deviceRegistry']!.addDevice('Laptop', 'runtime')
+  } as never)
+  const laptop = server['parts'].identity.deviceRegistry!.addDevice('Laptop', 'runtime')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.
   const socket = {
     connectionId: `socket-${laptop.deviceId}`,
@@ -75,7 +76,7 @@ function desktop(options: { ownsWslHost?: boolean } = {}) {
   } as unknown as AuthenticatedMobileSocket
   const call = async (page: string, method = 'browser.mouseClick') => {
     const replies: { ok: boolean; result?: unknown; error?: { code: string } }[] = []
-    await server['handleWebSocketMessage'](
+    await server['parts'].webSocketRequests.handle(
       JSON.stringify({
         id: `call-${page}`,
         method,

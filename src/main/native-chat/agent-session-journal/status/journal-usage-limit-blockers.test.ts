@@ -17,19 +17,26 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentJournalItemBody } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { queueUsageLimitApplies } from '../../../../renderer/src/components/native-chat/queue/structured-agent-session-queue-request'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalItemBody,
+  AgentJournalSubmission
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
 
 const at = 1_799_000_000_000
 const reset = at + 60_000
 
-function roundTrip(failure: AgentSessionFailureFact, expected: object) {
+function roundTrip(
+  failure: AgentSessionFailureFact,
+  expected: object | undefined,
+  order: ('limit' | AgentJournalSubmission)[] = ['limit']
+) {
   const db = new Database(':memory:')
   const target = { sessionId: 'chat', epoch: 'epoch' }
   try {
     migrateJournalDomainSchema(db)
-    db.exec(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
-      VALUES('chat','workspace','epoch',2,1)`)
-    const bodies: AgentJournalItemBody[] = [
+    const limit: [AgentJournalItemBody, AgentJournalItemBody] = [
       { kind: 'turn', turnId: 't', state: 'completed', outcome: 'failure', completedAt: at },
       {
         kind: 'status',
@@ -41,15 +48,35 @@ function roundTrip(failure: AgentSessionFailureFact, expected: object) {
         })
       }
     ]
+    const rows: { itemId: string; body: AgentJournalItemBody }[] = []
+    const submissions: AgentJournalSubmission[] = []
+    for (const entry of order) {
+      if (entry === 'limit') {
+        rows.push({ itemId: 'turn', body: limit[0] }, { itemId: 'notice', body: limit[1] })
+      } else {
+        submissions.push(entry)
+        rows.push({
+          itemId: agentJournalSubmissionKey(entry.clientMessageId),
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: entry.clientMessageId }]
+          }
+        })
+      }
+    }
+    db.prepare(`INSERT INTO journal_chat_state(session_id,workspace_id,epoch,last_sequence,highest_fence)
+      VALUES('chat','workspace','epoch',?,1)`).run(rows.length)
     runJournalTransaction(db, () =>
-      bodies.forEach((body, index) => {
+      rows.forEach(({ itemId, body }, index) => {
         writeJournalDomainCurrentItem(db, target, {
           item: {
-            itemId: index ? 'notice' : 'turn',
+            itemId,
             sequence: index + 1,
             revision: 1,
             observedAt: at,
-            turnScope: index ? { kind: 'turn', turnItemId: 'turn' } : { kind: 'thread' },
+            turnScope:
+              body.kind === 'status' ? { kind: 'turn', turnItemId: 'turn' } : { kind: 'thread' },
             body
           },
           hidden: false,
@@ -59,19 +86,24 @@ function roundTrip(failure: AgentSessionFailureFact, expected: object) {
     )
     const full = readJournalDomainItems(db, target, {
       kind: 'items-by-kind',
-      kinds: ['turn', 'status'],
+      kinds: ['turn', 'status', 'message'],
       afterOrdinal: -1,
-      limit: 10
+      limit: rows.length
     })
     expect(full.kind).toBe('items-by-kind')
     if (full.kind !== 'items-by-kind') {
       return
     }
-    const cut = { turnItemId: 'turn', turnEndedAt: at, ...expected }
-    expect(latestNativeChatUsageLimitCut(full.items, [])).toEqual(cut)
-    expect(latestUnresolvedNativeChatUsageLimitCut(full.items, [])).toEqual(cut)
-    const state = new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
-    expect(readJournalSqlUsageLimitCut(state)).toEqual({ ...cut, chain: 0, fence: 1 })
+    const strict = latestNativeChatUsageLimitCut(full.items, submissions)
+    const unresolved = latestUnresolvedNativeChatUsageLimitCut(full.items, submissions)
+    if (expected) {
+      const cut = { turnItemId: 'turn', turnEndedAt: at, ...expected }
+      expect(strict).toEqual(cut)
+      expect(unresolved).toEqual(cut)
+      const state = new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch'))
+      expect(readJournalSqlUsageLimitCut(state)).toEqual({ ...cut, chain: 0, fence: 1 })
+    }
+    return queueUsageLimitApplies(strict, unresolved, full.items, submissions, undefined, 'claude')
   } finally {
     db.close()
   }
@@ -118,4 +150,44 @@ it('round-trips Claude scoped and shared rejections independently of arrival ord
     const row = limits.result({}, at, true, { cause: 'quota' }, undefined, attempt)
     roundTrip(readAgentSessionFailureFact(row?.failure)!, expected)
   }
+})
+
+it('only looks past pending switches when an unanswered send races the queue limit', () => {
+  const pending: AgentJournalSubmission = {
+    clientMessageId: 'same',
+    fence: 1,
+    payloadFingerprint: 'input',
+    dispatchState: 'pending',
+    providerItemId: null,
+    reason: null,
+    submittedAt: at,
+    resolvedAt: null,
+    handoverRecorded: true,
+    targetSelection: { agent: 'claude' }
+  }
+  const switching: AgentJournalSubmission = {
+    ...pending,
+    clientMessageId: 'switch',
+    targetSelection: { agent: 'codex' }
+  }
+  const unknown: AgentJournalSubmission = { ...pending, dispatchState: 'unknown', handedOverAt: at }
+  const returned: AgentJournalSubmission = {
+    ...pending,
+    clientMessageId: 'returned',
+    dispatchState: 'rejected',
+    queuedMessageId: 'card'
+  }
+  const holds = (...order: ('limit' | AgentJournalSubmission)[]) =>
+    roundTrip({ kind: 'usageLimitReached', usageLimit: { resetsAt: reset } }, undefined, order)
+
+  expect(holds('limit')).toBe(true)
+  expect(holds('limit', pending)).toBe(false)
+  expect(holds('limit', { ...pending, targetSelection: undefined })).toBe(false)
+  expect(holds('limit', { ...switching, handedOverAt: at })).toBe(false)
+  expect(holds('limit', switching, pending)).toBe(false)
+  expect(holds('limit', unknown)).toBe(false)
+  expect(holds('limit', switching)).toBe(true)
+  expect(holds(unknown, 'limit', switching)).toBe(true)
+  expect(holds('limit', unknown, switching)).toBe(false)
+  expect(holds(unknown, 'limit', returned, switching)).toBe(true)
 })

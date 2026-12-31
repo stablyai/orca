@@ -35,8 +35,8 @@ import { openBotSessionLink } from './bot-session-link-open'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { waitForRpcClientReconnected } from '../../transport/rpc/rpc-client-reconnect-wait'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { resolveBotLink } from '../../../../src/shared/bots/bot-link-resolution'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { resolveBotLink } from '#shared/bots/links/bot-link-resolution'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 
 export function BotSessionLinkResolver({
   link,

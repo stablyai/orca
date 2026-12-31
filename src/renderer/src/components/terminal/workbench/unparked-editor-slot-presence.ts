@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 // Tracks live (unparked or still disposing) editor slots per worktree so split-layout release waits for safe parking.
 const unparkedCountByWorktree = new Map<string, number>()
@@ -29,7 +30,7 @@ export function hasUnparkedEditorSlot(worktreeId: string): boolean {
   return unparkedCountByWorktree.has(worktreeId)
 }
 
-export function markEditorSlotUnparked(worktreeId: string): () => void {
+function markEditorSlotUnparked(worktreeId: string): () => void {
   const becameActive = !unparkedCountByWorktree.has(worktreeId)
   unparkedCountByWorktree.set(worktreeId, (unparkedCountByWorktree.get(worktreeId) ?? 0) + 1)
   if (becameActive) {
@@ -53,12 +54,10 @@ export function markEditorSlotUnparked(worktreeId: string): () => void {
   }
 }
 
-const NOOP_SUBSCRIBE = (): (() => void) => () => {}
-
 /** Subscribes only while enabled so active workspaces never rerender on slot transitions. */
 export function useHasUnparkedEditorSlot(worktreeId: string, enabled: boolean): boolean {
   const subscribeWorktree = useCallback(
-    (listener: () => void) => (enabled ? subscribe(worktreeId, listener) : NOOP_SUBSCRIBE()),
+    (listener: () => void) => (enabled ? subscribe(worktreeId, listener) : subscribeToNothing()),
     [enabled, worktreeId]
   )
   return useSyncExternalStore(subscribeWorktree, () =>

@@ -1,5 +1,5 @@
 import { warnIfZCodeCannotOpenSession } from '@/store/terminals/tabs/creation/zcode-missing-tui-notice'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { clearWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
 import { singlePaneLayoutSnapshot } from '../../layout/terminal-single-pane-layout'
 import { buildOrphanTerminalCompanionCleanupPatch } from '../../retirement/terminal-orphan-cleanup'
@@ -9,11 +9,11 @@ import {
   updateGroup
 } from '../../../slices/tabs/tab-group-state'
 import { pushRecentTabId, sanitizeRecentTabIds } from '../../../slices/tabs/tab-selection-history'
-import { dedupeTabOrder } from '../../../../../../shared/workspace-layout/tab-groups/tab-order'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { dedupeTabOrder } from '#shared/workspace-layout/tab-groups/tab-order'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { emptySplitGroup, splitGroupEntries } from '../../../slices/tabs/tabs-group-actions'
 import { ownsGlobalSelection } from '../../../workspaces/selection/global-selection-owner'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   recordCreatedTerminalTabInLayoutOwner,
   terminalTabCreateCommand
@@ -32,7 +32,7 @@ import {
   resolveAnchoredTabOrder,
   type ReservedTerminalTabIds
 } from './terminal-tab-draft'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalSlice } from '../../terminal-state'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 

@@ -5,21 +5,21 @@ import { readHostBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
 import { sharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
 import { rememberSharedBotOpen } from '@/lib/shared-bot-pending-open'
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
-import { mascotAvatar, type BotMascotId } from '../../../../../shared/bot-avatar'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
 import type {
   SharedBotHostsState,
   SharedBotHostView,
   SharedBotRequestView
-} from '../../../../../shared/bots/shared-bot-hosts'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
-import { SidebarBotsSection } from '../SidebarBotsSection'
+import { SidebarBotsSection } from '../sidebar/SidebarBotsSection'
 import { SharedBotPendingPage } from './SharedBotPendingPage'
-import { BotChatsTab } from '../BotChatsPanel'
+import { BotChatsTab } from '../chats/BotChatsPanel'
 
 function ownBot(id: string, name: string, mascot: BotMascotId, createdAt: number): Bot {
   return {

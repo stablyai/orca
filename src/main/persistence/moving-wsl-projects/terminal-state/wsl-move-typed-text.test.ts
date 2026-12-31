@@ -5,8 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const handlers = vi.hoisted(() => new Map<string, (...args: unknown[]) => unknown>())
-vi.mock('electron', async (original) => ({
-  ...(await original<object>()),
+vi.mock('electron', () => ({
   ipcMain: {
     handle: (channel: string, handler: (...args: unknown[]) => unknown) =>
       handlers.set(channel, handler)
@@ -17,27 +16,26 @@ import { ipcMain } from 'electron'
 import { registerSessionHandlers } from '../../../ipc/session'
 import { createRendererShutdownCheckpointService } from '../../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
+import { RemoteServerLayoutManager } from '../../../runtime/workspace-layout/remote-server-layout-client'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type {
   PersistedOpenFile,
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
-import { editorFileKey } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { EDITOR_DRAFT_FIELDS } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { windowViewRecordOf } from '../../../../shared/workspace-layout/persistence/window-view-record'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { editorFileKey } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { EDITOR_DRAFT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { windowViewRecordOf } from '#shared/workspace-layout/persistence/window-view-record'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'
 import { seedWslMoveCutover } from '../../__fixtures__/wsl-mover/wsl-move-journal-seeding'
 import type { Store } from '../../loading-store/store'
 import { closeTestStores, createStore, testState } from '../../persistence-test-harness'
 import { writeWslMoveCutover } from '../cutover-recovery/wsl-move-cutover-journal'
 import { releaseWslMovesForNewHost } from '../cutover-recovery/wsl-move-new-host-release'
-import {
-  runWslMoveDesktopRewritePass,
-  setWslMoveSavedTextKeeper
-} from '../desktop-state/wsl-move-desktop-rewrite'
+import { runWslMoveDesktopRewritePass } from '../desktop-state/wsl-move-desktop-rewrite'
+import { setWslMoveSavedTextKeeper } from '../desktop-state/wsl-move-rewrite-step'
 import {
   keepWslMoveUnsavedEdits,
   readKeptWslMoveUnsavedEdits
@@ -114,7 +112,14 @@ beforeEach(async () => {
   testState.dir = root
   store = await createStore()
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a window save reads no other runtime part here.
-  registerSessionHandlers(store, {} as OrcaRuntimeService, ipcMain)
+  const runtime = {
+    parts: {
+      layout: { remoteServerLayouts: new RemoteServerLayoutManager(() => ({ kind: 'all' })) },
+      resume: { shutdownReconnectFactsFor: (session: unknown) => session },
+      window: { windowOwnership: undefined }
+    }
+  } as unknown as OrcaRuntimeService
+  registerSessionHandlers(store, runtime, ipcMain)
   setWslMoveReloadableWindows(() => [
     {
       isDestroyed: () => false,
@@ -126,21 +131,22 @@ beforeEach(async () => {
       unsavedFiles: async () => [],
       unlock: () => {},
       allowUnload: () => () => {},
+      onPageLeft: () => () => {},
       onLoadedOrGone: (listener) => {
         queueMicrotask(listener)
         return () => {}
       }
     }
   ])
-  store.setWorkspaceSession(
+  store.parts.sessionSnapshots.setWorkspaceSession(
     session(file(MOVING, 'a.md', 'old'), file(MOVING, 'b.md'), file(STAYING, 'c.md', 'old'))
   )
 })
-afterEach(() => {
+afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
   resetWslMoveDesktopRewriteStoresForTests()
   loadWslMoveFence(join(root, 'none'))
-  closeTestStores()
+  await closeTestStores()
   rmSync(root, { recursive: true, force: true })
 })
 
@@ -226,7 +232,7 @@ it('never hands a file over as saved because a window saved without its text aft
 })
 
 it('keeps the text and visit of a project given back from its old host', async () => {
-  store.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
+  store.parts.sessionSnapshots.patchWorkspaceSession({ lastVisitedAtByWorktreeId: { [MOVING]: 5 } })
   seedMove('retained')
   onLock = saveChatsOnlyPage
   const release = await releaseWslMovesForNewHost(root, 'Ubuntu', {
@@ -257,7 +263,7 @@ it('takes the last text of a page from before the commit, ahead of a late rewrit
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: true,
+    windowState: () => store.getWorkspaceSession(),
     run: () => {
       seeded = draftsOf(MOVING)
     },
@@ -289,7 +295,7 @@ it('carries text typed after the commit request to the host in place of what the
   registerWslMoveDesktopRewriteStore({
     id: 'host-session-seed',
     side: 'main',
-    windowState: true,
+    windowState: () => store.getWorkspaceSession(),
     run: () => {
       staged = onDisk()
     },

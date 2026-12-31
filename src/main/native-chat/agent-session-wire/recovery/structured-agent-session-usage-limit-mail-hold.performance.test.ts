@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { countIo, expectIoAtScale } from '../../../../shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { start } from './structured-agent-session-host-background'
 import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
@@ -14,6 +14,7 @@ type MockSession = {
       mailRelease?: { turnItemId: string; current: () => boolean }
       readonly releasedMailTurn: string | undefined
       waitingCount: () => number
+      pauses: () => Promise<{ reason: string }[]>
     }
   }
 }
@@ -83,7 +84,8 @@ function createMailHoldSweepHarness(
                 }
                 return this.mailRelease?.turnItemId
               },
-              waitingCount: () => (emptySet.has(id) ? 0 : 1)
+              waitingCount: () => (emptySet.has(id) ? 0 : 1),
+              pauses: async () => []
             }
           }
         }
@@ -103,7 +105,8 @@ function createMailHoldSweepHarness(
                 }
                 return this.mailRelease?.turnItemId
               },
-              waitingCount: () => (emptySet.has(id) ? 0 : 1)
+              waitingCount: () => (emptySet.has(id) ? 0 : 1),
+              pauses: async () => []
             }
           }
         }
@@ -170,9 +173,11 @@ function createMailHoldSweepHarness(
   const host = {
     conversation: openConversation,
     send: async () => ({ ok: true as const }),
-    wakeQueuedMessages: (id: string) => {
-      wakes.push(id)
-      busy.add(id)
+    queued: {
+      refresh: (id: string) => {
+        wakes.push(id)
+        busy.add(id)
+      }
     }
   }
 
@@ -187,7 +192,10 @@ function createMailHoldSweepHarness(
         reobserveTurnEnd: async () => {}
       },
       conversationDelivery: { hasPendingWake: (id: string) => busy.has(id) },
-      runtimeState: { hasDeliveryWork: () => false }
+      runtimeState: {
+        hasDeliveryWork: () => false,
+        hasDirectActivity: (id: string) => busy.has(id)
+      }
     }
   )
 

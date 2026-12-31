@@ -1,3 +1,7 @@
+import type {
+  WorkerFollowUpReceipt,
+  WorkerStartReceipt
+} from '#shared/orchestration/workers/orchestration-worker-start-result'
 import {
   planSemanticWorkerFollowUp,
   workerFollowUpArguments
@@ -5,7 +9,8 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
-import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
+import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots/items/worker-origin'
+import { callerMailProvenance } from '../../../../orchestration/db/messages/message-orca-provenance'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
   carryWorkerResumeSession,
@@ -41,7 +46,7 @@ export type WorkerFollowUpPlan =
 
 export type WorkerFollowUpOutcome =
   | { kind: 'steer'; dispatchId: string }
-  | { kind: 'started'; receipt: Record<string, unknown> }
+  | { kind: 'started'; receipt: WorkerFollowUpReceipt }
 
 export type FollowUpContext = Pick<
   RpcContext,
@@ -58,11 +63,11 @@ export function planWorkerFollowUp(
   const type = typeof params === 'string' ? params : (params.type ?? 'status')
   return planSemanticWorkerFollowUp(
     dispatchId,
-    db.getDispatchContextById(dispatchId),
+    db.dispatches.getDispatchContextById(dispatchId),
     () => resolveWorkerLineage(db, dispatchId),
     type,
-    (id) => Boolean(db.getFederatedDispatch(id)),
-    (id) => Boolean(db.getWorkerDispatch(id))
+    (id) => Boolean(db.federatedDispatches.getFederatedDispatch(id)),
+    (id) => Boolean(db.workerDispatches.getWorkerDispatch(id))
   )
 }
 
@@ -71,9 +76,11 @@ export async function startWorkerFollowUp(args: {
   db: OrchestrationDb
   plan: Extract<WorkerFollowUpPlan, { kind: 'start' }>
   from: string
-  message: { subject: string; body?: string | undefined }
+  message: { subject: string; body?: string | undefined; payload?: string }
   /** The Dispatch whose unread mail this follow-up's Task tells it to check. */
   takesMailOf?: string
+  /** The Dispatch whose answered question starts this follow-up, checked again in the claim. */
+  answersDispatch?: string
   /** `send --item <n>`: the follow-up is for that item, kept on its Dispatch as `worker-start --item`. */
   forItem?: string
   /** `send --for <message id>`: the question this follow-up is started to answer. */
@@ -84,18 +91,20 @@ export async function startWorkerFollowUp(args: {
   if (args.forItem !== undefined) {
     await assertSameItem(ctx, db, args.plan, args.forItem)
   }
-  const { subject, body } = args.message
+  const { subject, body, payload } = args.message
+  const spec = body || subject
+  const cleanPayload = payload && callerMailProvenance({ from: args.from, payload })
   let delivery: WorkerFollowUpDelivery = 'follow_up'
   let reopening = false
   let freshInstead = false
   let releasedShellOf: string | undefined
-  let receipt: unknown
+  let receipt: WorkerStartReceipt
   try {
     receipt = await startWorker(
       {
         from: args.from,
         run: latest.run_id,
-        spec: body || subject,
+        spec: cleanPayload ? `${spec}\n[Payload: ${cleanPayload}]` : spec,
         taskTitle: subject,
         ...(args.forItem !== undefined
           ? { origin: `${BOT_ITEM_ORIGIN_PREFIX}${args.forItem}` }
@@ -130,7 +139,8 @@ export async function startWorkerFollowUp(args: {
           }
         },
         ...(ctx.orchestrationMutation ? { acceptedBy: ctx.orchestrationMutation } : {}),
-        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {})
+        ...(args.takesMailOf ? { takesMailOf: args.takesMailOf } : {}),
+        ...(args.answersDispatch ? { answersDispatch: args.answersDispatch } : {})
       }
     )
   } catch (error) {
@@ -140,8 +150,9 @@ export async function startWorkerFollowUp(args: {
     }
     throw releasedShellOf ? afterShellRelease(error, releasedShellOf) : error
   }
-  const started = {
-    ...(receipt && typeof receipt === 'object' ? receipt : {}),
+  const started: WorkerFollowUpReceipt = {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: startWorker always answers a receipt.
+    ...(receipt && typeof receipt === 'object' ? receipt : ({} as WorkerStartReceipt)),
     delivery: freshInstead ? 'started_fresh' : delivery,
     followUpOf: latest.id
   }
@@ -157,7 +168,7 @@ export async function startWorkerFollowUp(args: {
     // placement, because closing the leftover shell clears it on the live row.
     const keptOpen = workerKeepOpenReason(resource)
     if (keptOpen) {
-      db.retainWorkerTerminalResource(started.dispatchId, keptOpen)
+      db.terminalArchives.retainWorkerTerminalResource(started.dispatchId, keptOpen)
     }
   }
   return { kind: 'started', receipt: started }

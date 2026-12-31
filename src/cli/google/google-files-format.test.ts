@@ -1,4 +1,7 @@
+import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { RuntimeClient } from '../runtime/client'
+import { GOOGLE_FILES_HANDLERS } from './google-files'
 import { formatDriveList, formatDriveRead, formatSheetsRead } from './google-files-format'
 
 const sheetsView = {
@@ -76,4 +79,35 @@ it('keeps the next-rows line whole, so a tab name cannot close the fence or forg
       .split('\n')
       .at(-1)
   ).toContain('cannot be printed safely')
+})
+
+it('sends an unquoted long ID with its exact digits, so upsert cannot match another row', async () => {
+  const client = new RuntimeClient(tmpdir(), 1_000, null, null)
+  const call = vi.spyOn(client, 'call').mockRejectedValue(new Error('sent'))
+  const flags = new Map([
+    ['ref', 'sheet-1'],
+    ['key', 'SKU'],
+    [
+      'values',
+      `[[9007199254740993,7],[-9007199254740993,1.5],
+        [9007199254740993.0,1e21],[9.007199254740993e15,9007199254740993.5],
+        [-900719925474099300E-2,0.012345678901234560],[9.00719925474099301e+18,1e300]]`
+    ]
+  ])
+  await expect(
+    GOOGLE_FILES_HANDLERS['sheets upsert']({ flags, client, cwd: tmpdir(), json: true })
+  ).rejects.toThrow('sent')
+  expect(call).toHaveBeenCalledWith(
+    'google.sheets.upsert',
+    expect.objectContaining({
+      values: [
+        ['9007199254740993', 7],
+        ['-9007199254740993', 1.5],
+        ['9007199254740993', 1e21],
+        ['9007199254740993', 9007199254740994],
+        ['-9007199254740993', 0.01234567890123456],
+        ['9007199254740993010', 1e300]
+      ]
+    })
+  )
 })

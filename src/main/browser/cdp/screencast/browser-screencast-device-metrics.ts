@@ -6,6 +6,7 @@ import {
   type Owner
 } from '../debugger/guest-cdp-input-scale'
 import type { Debugger, WebContents } from 'electron'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   DEBUGGER_COMMAND_TIMEOUT_MS,
   runDebuggerCommandWithTimeout,
@@ -27,7 +28,23 @@ import {
   screencastHostViewportSize
 } from './browser-screencast-guest-view-limit'
 
-export type BrowserScreencastDeviceMetricsApplyOptions = {
+const MOBILE_VIEWPORT_WORLD_ID = 1_214
+
+// Chromium defaults to a 980px layout without a viewport tag. Keep the pane width without editing the page.
+async function needsPaneWidth(webContents: WebContents): Promise<boolean> {
+  if (!/^(?:https?|file):/.test(webContents.getURL())) {
+    return false
+  }
+  const result = await webContents.executeJavaScriptInIsolatedWorld(MOBILE_VIEWPORT_WORLD_ID, [
+    {
+      code: `document.contentType === 'text/html' && document.readyState !== 'loading' &&
+        !document.querySelector('meta[name="viewport" i]')`
+    }
+  ])
+  return result === true
+}
+
+type BrowserScreencastDeviceMetricsApplyOptions = {
   deadlineAt?: number
   isCancelled?: () => boolean
 }
@@ -57,12 +74,14 @@ type AppliedDeviceMetrics = {
   height: number
   deviceScaleFactor: number
   mobile: boolean
+  fitMobileViewport?: boolean
 }
 
 export function createBrowserScreencastDeviceMetrics(
   webContents: WebContents,
   dbg: Debugger,
-  options: BrowserScreencastOptions
+  options: BrowserScreencastOptions,
+  onViewportDetected: () => void
 ): BrowserScreencastDeviceMetrics {
   const owner: Owner = {
     recover: function recover(isCurrent, sharedReset) {
@@ -92,6 +111,7 @@ export function createBrowserScreencastDeviceMetrics(
   let appliedEpoch = -1
   let metricsGeneration = 0
   let navigationInvalidationEpoch = 0
+  let paneWidthProbe: Promise<boolean> | null = null
 
   const clearAppliedMetrics = (): void => {
     metricsGeneration++
@@ -103,6 +123,7 @@ export function createBrowserScreencastDeviceMetrics(
   }
   const invalidateForNavigation = (): void => {
     navigationInvalidationEpoch++
+    paneWidthProbe = null
     clearAppliedMetrics()
   }
   const onStartNavigation = (
@@ -198,7 +219,8 @@ export function createBrowserScreencastDeviceMetrics(
       appliedMetrics.height === viewportHeight &&
       appliedMetrics.hostDeviceScaleFactor === (options.readHostDeviceScaleFactor?.() ?? 1) &&
       appliedMetrics.deviceScaleFactor === deviceScaleFactor &&
-      appliedMetrics.mobile === mobile
+      appliedMetrics.mobile === mobile &&
+      appliedMetrics.fitMobileViewport === viewport.fitMobileViewport
     )
   }
 
@@ -218,11 +240,17 @@ export function createBrowserScreencastDeviceMetrics(
     }
     const deviceScaleFactor = positiveNumber(options.deviceScaleFactor) ?? 1
     const mobile = options.mobile === true
+    const fitMobileViewport = options.fitMobileViewport
+    const localNavigationEpoch = navigationInvalidationEpoch
+    const probe =
+      mobile && fitMobileViewport ? (paneWidthProbe ??= needsPaneWidth(webContents)) : null
+    const fitPane = probe ? await withTimeout<boolean | null>(probe, 100, null) : false
+    const emulateMobile = mobile && !fitPane
     const captureSettled = await waitForOffscreenCaptureBeforeViewportChange(
       webContents,
       opts?.deadlineAt
     )
-    if (opts?.isCancelled?.()) {
+    if (opts?.isCancelled?.() || localNavigationEpoch !== navigationInvalidationEpoch) {
       return false
     }
     if (!captureSettled) {
@@ -236,7 +264,6 @@ export function createBrowserScreencastDeviceMetrics(
     const viewport = { viewportWidth, viewportHeight, deviceScaleFactor, mobile }
     const hostViewportScale = screencastHostViewportScale(viewport, hostDeviceScaleFactor)
     const hostViewportSize = screencastHostViewportSize(viewport, hostDeviceScaleFactor)!
-    const localNavigationEpoch = navigationInvalidationEpoch
     const localGeneration = metricsGeneration
     const epochBefore = readGuestDeviceMetricsEpoch(webContents)
     // Navigation can drop emulation; restore client viewport metrics before fallback captures.
@@ -249,7 +276,7 @@ export function createBrowserScreencastDeviceMetrics(
             width: viewportWidth,
             height: viewportHeight,
             deviceScaleFactor,
-            mobile,
+            mobile: emulateMobile,
             // Scale the view without pinning its viewport to the document origin.
             scale: hostViewportScale
           },
@@ -259,7 +286,7 @@ export function createBrowserScreencastDeviceMetrics(
         ),
       commandTimeoutMs
     )
-    mobileEmulated = mobile
+    mobileEmulated = emulateMobile
     const epochAfter = readGuestDeviceMetricsEpoch(webContents)
     const noConcurrentWriter = epochAfter === epochBefore + 1
     const noNavigationInvalidation =
@@ -281,7 +308,24 @@ export function createBrowserScreencastDeviceMetrics(
         width: viewportWidth,
         height: viewportHeight,
         deviceScaleFactor,
-        mobile
+        mobile,
+        fitMobileViewport
+      }
+      if (probe && fitPane === null) {
+        // Start streaming on time. A late result can only refit this document and request.
+        const provisional = appliedMetrics
+        void probe
+          .then((fit) => {
+            if (fit && appliedMetrics === provisional && !opts?.isCancelled?.()) {
+              invalidate()
+              onViewportDetected()
+            }
+          })
+          .catch(() => {
+            if (paneWidthProbe === probe) {
+              paneWidthProbe = null
+            }
+          })
       }
     }
     return confirmed

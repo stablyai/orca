@@ -1,4 +1,4 @@
-import type { NewTabAgentMenuModel } from '../../agent/launch-menu/new-tab-agent-menu-model'
+import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { AgentPickerEntry } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentPickerInventorySource } from '../../agent/agent-picker-inventory-source'
 import type { TabAgentLaunchOption } from '../create-entry/tab-agent-launch-options'

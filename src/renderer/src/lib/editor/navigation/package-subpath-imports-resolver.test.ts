@@ -24,6 +24,7 @@ describe('package.json #subpath imports resolution', () => {
             default: './src/fallback.js'
           },
           '#utils/*': ['./src/utils/*.js', './src/shared/*'],
+          '#/*': './src/*',
           '#internal/*': './src/internal/*.ts',
           '#internal/secret': null,
           '#escape/*': './src/*',
@@ -40,6 +41,9 @@ describe('package.json #subpath imports resolution', () => {
     )
     expect(buildPackageSubpathCandidates('#utils/format', config)).toContain(
       'packages/web/src/shared/format.ts'
+    )
+    expect(buildPackageSubpathCandidates('#/lib/format', config)[0]).toBe(
+      'packages/web/src/lib/format.ts'
     )
     // Explicit `null` exclusion shadows the broader `#internal/*` wildcard rule.
     expect(buildPackageSubpathCandidates('#internal/secret', config)).toEqual([])

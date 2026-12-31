@@ -2,7 +2,7 @@ import type {
   PluginChromeRegion,
   PluginViewReply,
   PluginViewRequest
-} from '../../../../../shared/plugins/view/plugin-view-protocol'
+} from '#shared/plugins/view/plugin-view-protocol'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import { nextPaintedFrames, waitForColorScheme } from './plugin-view-panel-settle'
 

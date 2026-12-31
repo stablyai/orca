@@ -1,5 +1,5 @@
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { SPLIT_RATIO_TOLERANCE } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import { SPLIT_RATIO_TOLERANCE } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import type { PaneManagerHost } from '../pane-manager-host'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { disposeDivider, disposeDividersIn } from './pane-divider'

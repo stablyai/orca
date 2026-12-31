@@ -7,19 +7,16 @@ import {
 import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { subscribeSharedClientEvents } from '../../../../transport/connection/shared-client-events'
-import { toSafeDisplayLine } from '../../../../../../src/shared/text/display-text-safety'
+import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { useOptionalHostProtocolGates } from '../../../../components/host-connection/host-protocol-gates-context'
-import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../../src/shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   PairedServerAskList,
   type PairedServerAskCard,
   type PairedServerAskDecideParams
-} from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
-import {
-  readBotChangeScope,
-  botChangeConcerns
-} from '../../../../../../src/shared/bots/bot-change-scope'
-import { errorMessage } from '../../../../../../src/shared/errors/error-message'
+} from '#shared/rpc-contract/paired-server-asks-params'
+import { readBotChangeScope, botChangeConcerns } from '#shared/bots/core/bot-change-scope'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type MobilePairedServerDecision = z.infer<typeof PairedServerAskDecideParams>['decision']
 

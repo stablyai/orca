@@ -1,7 +1,4 @@
-import {
-  getExecutionHostLabel,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getExecutionHostLabel, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { NewWorkspaceProjectOption } from './new-workspace-project-options'
 import { translate } from '@/i18n/i18n'
 
@@ -10,7 +7,7 @@ export type ProjectSetupDirectory = {
   hostId: ExecutionHostId
 }
 
-export type ProjectOptionDraft = Extract<NewWorkspaceProjectOption, { kind: 'project' }> & {
+type ProjectOptionDraft = Extract<NewWorkspaceProjectOption, { kind: 'project' }> & {
   detailSource: 'provider' | 'generic'
 }
 

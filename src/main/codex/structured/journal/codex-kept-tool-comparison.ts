@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
-import type { AgentJournalToolCallItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { readRecord } from '../../app-server/codex-item-field-readers'
 import * as payload from '../../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import * as cut from '../../../native-chat/agent-session-journal/output/journal-tool-output-cap'
@@ -10,7 +10,10 @@ export function isCommand(call: AgentJournalToolCallItem): boolean {
 }
 
 // Old rows omit the turn ID. A sparse snapshot can also omit command classification and output.
-function matchesOldCall(saved: AgentJournalToolCallItem, incoming: AgentJournalToolCallItem) {
+export function matchesOldCall(
+  saved: AgentJournalToolCallItem,
+  incoming: AgentJournalToolCallItem
+) {
   const prior = readRecord(saved.input)
   const next = readRecord(incoming.input)
   const same = saved.name === incoming.name

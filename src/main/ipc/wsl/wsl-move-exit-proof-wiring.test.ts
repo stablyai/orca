@@ -2,17 +2,20 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { Store } from '../../persistence/loading-store/store'
 
 const app = vi.hoisted(() => {
   const state: {
     daemon: object[] | null
+    hasDaemon: boolean
     inProcess: object[]
     other: string | null
     historyDir: string
   } = {
     other: null,
     daemon: [],
+    hasDaemon: true,
     inProcess: [],
     historyDir: ''
   }
@@ -22,14 +25,20 @@ vi.mock('../../daemon/launch/daemon-launch-paths', () => ({
   getDaemonHistoryDirPath: () => app.historyDir
 }))
 vi.mock('../../daemon/providers/lifecycle/daemon-provider-state', () => ({
-  getDaemonProvider: () => ({}),
+  getDaemonProvider: () => (app.hasDaemon ? {} : null),
+  isDeferredDaemonInitPending: () => !app.hasDaemon,
+  ensureDaemonPtyProviderInitialized: async () => {
+    throw new Error('the daemon did not start')
+  },
   listLiveDaemonSessions: async () => app.daemon,
-  listInProcessFallbackTerminals: async () => app.inProcess
+  listInProcessFallbackTerminals: async () => app.inProcess,
+  listInProcessTerminals: async () => app.inProcess
 }))
 vi.mock('../../daemon/providers/lifecycle/unlisted-live-daemon', () => ({
   findUnlistedLiveDaemon: async () => app.other
 }))
-const { proveWslMoveExitedInApp } = await import('./wsl-move-exit-proof-wiring')
+const { listWslMoveLiveSessions, proveWslMoveExitedInApp, wslMoveTerminalName } =
+  await import('./wsl-move-exit-proof-wiring')
 
 const FLOATING = 'global-floating-terminal@@a1'
 const INSIDE = 'W:\\me\\app\\src'
@@ -39,6 +48,7 @@ const OTHER_PROJECT = 'repo-2::C:\\code\\other'
 beforeEach(() => {
   Object.assign(app, {
     daemon: [],
+    hasDaemon: true,
     inProcess: [],
     other: null,
     historyDir: mkdtempSync(join(tmpdir(), 'wsl-move-exit-proof-'))
@@ -113,15 +123,25 @@ function prove(keys: string[] = [], isScopeFenced = () => true) {
     ]),
     sessionIds: new Set<string>()
   }
-  return proveWslMoveExitedInApp(store, scope, isScopeFenced)
+  return proveWslMoveExitedInApp(
+    store,
+    scope,
+    (sessionId) => wslMoveTerminalName(store.getWorkspaceSession(), sessionId, () => 'Side window'),
+    isScopeFenced
+  )
 }
 
 const silentShell = { sessionId: FLOATING, isAlive: true, cwd: null }
 
 it.each([
   ['started and was last saved outside', OUTSIDE, OUTSIDE, { verdict: 'exited' }],
-  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
-  ['was last saved inside', OUTSIDE, INSIDE, { verdict: 'live', terminalNames: ['Notes'] }],
+  ['started inside', INSIDE, OUTSIDE, { verdict: 'live', terminalNames: ['Notes (Side window)'] }],
+  [
+    'was last saved inside',
+    OUTSIDE,
+    INSIDE,
+    { verdict: 'live', terminalNames: ['Notes (Side window)'] }
+  ],
   [
     'has a saved folder that cannot be read',
     OUTSIDE,
@@ -179,4 +199,51 @@ it('refuses while a daemon the listing leaves out is running', async () => {
     pauseReason: 'exit_other_daemon',
     otherDaemon: 'newer'
   })
+})
+
+it('lists the running terminals a pause of the workspace could end', async () => {
+  const moved = 'repo-1::\\\\wsl.localhost\\Ubuntu\\home\\me\\app'
+  const alias = 'repo-1::\\\\wsl$\\ubuntu\\home\\me\\app'
+  const leaf = '0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11'
+  const tab = {
+    id: 'tab-1',
+    ptyId: null,
+    worktreeId: moved,
+    title: 'bash',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+  const session = {
+    ...getDefaultWorkspaceSession(),
+    tabsByWorktree: { [moved]: [tab] },
+    terminalLayoutsByTabId: {
+      'tab-1': {
+        root: null,
+        activeLeafId: leaf,
+        expandedLeafId: null,
+        ptyIdsByLeafId: { [leaf]: `local|${OTHER_PROJECT}@@shown` }
+      }
+    }
+  }
+  const scope = { workspaceIds: [moved], workspaceKeys: new Set([moved]) }
+  app.daemon = [
+    { sessionId: `${alias}@@own`, isAlive: true },
+    { sessionId: `${moved}@@ended`, isAlive: false },
+    { sessionId: `${OTHER_PROJECT}@@shown`, isAlive: true },
+    { sessionId: `${OTHER_PROJECT}@@other`, isAlive: true }
+  ]
+  app.inProcess = [{ id: '7', cwd: '', worktreeId: moved }]
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toEqual([
+    `${alias}@@own`,
+    `${OTHER_PROJECT}@@shown`,
+    '7'
+  ])
+  app.daemon = null
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toBeNull()
+
+  app.hasDaemon = false
+  await expect(listWslMoveLiveSessions(session, scope, 'pause-only')).resolves.toEqual(['7'])
+  await expect(listWslMoveLiveSessions(session, scope, 'move')).resolves.toBeNull()
 })

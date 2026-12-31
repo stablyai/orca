@@ -21,16 +21,16 @@ import {
 import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
+} from '#shared/execution-host/execution-host'
+import type { HostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
-import { refuseOpenInGroupRequest } from './terminal-file-open-in-group-toast'
+import { refuseOpenInGroupRequest } from '@/lib/files/open/terminal-file-open-in-group-toast'
 import { isExplicitEditorScopeKept, openLinkedFileInEditor } from './terminal-file-link-editor-open'
 import { resolveLinkedFileEditorTarget } from '../../host-files/terminal-file-editor-target'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
-import { htmlPageDestination, isHtmlFilePath } from './local-html-file-destinations'
+import { htmlPageDestination, isHtmlFilePath } from '@/lib/files/open/local-html-file-destinations'
 import { openDetectedFolder } from './terminal-folder-open'
 import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import {
@@ -122,6 +122,9 @@ export function openDetectedFilePath(
     if (refuseStoppedWslHostFile(fileContext, mappedFilePath, Boolean(deps.onOpenFailure))) {
       return
     }
+    if (deps.wakeHost) {
+      await deps.wakeHost()
+    }
     if (deps.confineTo) {
       statResult = await statConfinedFile(deps.confineTo, mappedFilePath, isCurrentRequest, deps)
       if (!statResult) {
@@ -186,7 +189,13 @@ export function openDetectedFilePath(
     if (opensWithSystemDefault && canOpenWithSystemDefault && !statResult.isDirectory) {
       // Shift+Cmd/Ctrl follows URL-link behavior and OS file associations without new editor settings.
       const location = line === null ? undefined : { line, column: column ?? undefined }
-      if (await window.api.shell.openFilePath(mappedFilePath, LOCAL_EXECUTION_HOST_ID, location)) {
+      const opened = await window.api.shell.openFilePath(
+        mappedFilePath,
+        LOCAL_EXECUTION_HOST_ID,
+        location,
+        pageDestination === 'system' ? deps.htmlHash : undefined
+      )
+      if (opened || !isCurrentRequest()) {
         return
       }
     }
@@ -241,6 +250,7 @@ export function openDetectedFilePath(
       if (
         openTerminalHtmlFileInBrowser({
           filePath: mappedFilePath,
+          htmlHash: deps.htmlHash,
           worktreeId,
           placementWorkspaceId: deps.worktreeId,
           clientLocal,

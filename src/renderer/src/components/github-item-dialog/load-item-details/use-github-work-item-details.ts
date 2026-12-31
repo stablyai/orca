@@ -1,8 +1,8 @@
-import { projectPRCheckOwner } from '../../../../../shared/github/checks/complete-pr-check-owner'
+import { projectPRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { useGitHubItemTargetContext } from './github-work-item-target-context'
-import { matchesGitHubWorkItemTarget } from '../../../../../shared/github/work-items/work-item-target'
+import { useGitHubItemTargetContext } from './use-github-item-target-identity'
+import { matchesGitHubWorkItemTarget } from '#shared/github/work-items/work-item-target'
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useGitHubTaskItems } from '@/lib/work-items/github/useGitHubTaskItems'
 import { useGitHubTaskRefresh } from './use-github-task-refresh'
@@ -11,11 +11,11 @@ import {
   normalizeItemDialogTab,
   type ItemDialogTab
 } from '@/components/github/github-work-item-identity'
-import type { PRComment } from '../../../../../shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import type { GitHubWorkItemDetailsArgs } from './github-item-dialog-types'
 import {
   subscribeWorkItemDetailsCache,

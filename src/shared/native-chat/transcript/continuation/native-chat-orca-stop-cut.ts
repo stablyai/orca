@@ -7,7 +7,11 @@ import {
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../agent-session/journal/agent-session-journal-types'
+import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnLifecycle } from '../../../agent-session/journal/agent-journal-turn-lifecycle'
 import {
   agentJournalCardReturnedItemIds,
@@ -58,6 +62,22 @@ export type NativeChatOrcaStopCut = {
   cause: AgentSessionOrcaStopCause
 }
 
+export function refusedUsageLimitContinue(
+  send: Pick<AgentJournalSubmission, 'origin' | 'dispatchState' | 'handoverRecorded' | 'rejection'>
+): boolean {
+  // Only a host continuation positively refused before delivery can leave the old cut open.
+  if (send.origin !== 'host' || send.dispatchState !== 'rejected' || !send.handoverRecorded) {
+    return false
+  }
+  const failure = readWholeAgentSessionFailureFact(send.rejection)
+  return (
+    (failure?.kind === 'notDelivered' || failure?.kind === 'accountSwitchInProgress') &&
+    failure.neverReachedAgent === true &&
+    failure.refusal?.code === 'agent_session_operation_invalid' &&
+    failure.refusal.details?.reason === 'continuationSuperseded'
+  )
+}
+
 /** Latest root turn only if no later request or in-flight send exists; steers, conversation commands and sends a queued card took back do not count as new requests.
  *  When `ignoreUnconfirmedPending` is true, pending/unknown write-ahead submissions do not supersede
  *  the turn until confirmed accepted or a newer turn appears in the journal. */
@@ -69,7 +89,9 @@ export function latestNativeChatTurnSinceRequest(
   /** Each row the scan passes before it reaches the turn, newest first. */
   onPassed?: (item: AgentJournalRenderItem) => void,
   options?: {
+    onUnloadedRequest?: () => void
     ignoreUnconfirmedPending?: boolean
+    usageLimitOfRow?: (row: AgentJournalRenderItem) => unknown
     /** A conversation command (e.g. /compact) counts as a request and its turn as the latest
      *  turn; only steers are skipped. */
     countCommandTurns?: boolean
@@ -86,13 +108,16 @@ export function latestNativeChatTurnSinceRequest(
   }
   const commandTurns = options?.countCommandTurns ? null : commandTurnsOf(items, bodyOf)
   const ignoredSubmissionIds = agentJournalCardReturnedItemIds(submissions)
-  if (ignoreUnconfirmedPending) {
-    for (const submission of submissions) {
-      if (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown') {
-        ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
-      }
+  for (const submission of submissions) {
+    if (
+      refusedUsageLimitContinue(submission) ||
+      (ignoreUnconfirmedPending &&
+        (submission.dispatchState === 'pending' || submission.dispatchState === 'unknown'))
+    ) {
+      ignoredSubmissionIds.add(agentJournalSubmissionKey(submission.clientMessageId))
     }
   }
+  let skipReports: boolean | undefined
   let workedTurns: ReturnType<typeof workedTurnsAfter> | undefined
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
@@ -116,8 +141,16 @@ export function latestNativeChatTurnSinceRequest(
     if (!turn) {
       continue
     }
-    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    // A background report answers its task, leaving the person's request open.
     if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      if (turn.originCallIds?.length && options?.usageLimitOfRow) {
+        skipReports ??=
+          hasLimitSinceRequest(items, ignoredSubmissionIds, options.usageLimitOfRow) ??
+          !!options.onUnloadedRequest
+        if (skipReports) {
+          continue
+        }
+      }
       workedTurns ??= workedTurnsAfter(items)
       if (!workedTurns.has(item.itemId, index)) {
         continue
@@ -125,6 +158,7 @@ export function latestNativeChatTurnSinceRequest(
     }
     return turnWithVerdict(item, turn)
   }
+  options?.onUnloadedRequest?.()
   // No request or turn row in the tail, so every loaded row is newer than the host's latest turn.
   // Its command entry is off the tail too, so only its turn id can mark it as a command turn.
   const unloaded = options?.latestTurn
@@ -139,6 +173,29 @@ export function latestNativeChatTurnSinceRequest(
     { itemId, revision: 0, sequence: 0, observedAt, body: { kind: 'turn', ...turn } },
     turn
   )
+}
+
+function hasLimitSinceRequest(
+  items: readonly AgentJournalRenderItem[],
+  ignored: ReadonlySet<string>,
+  usageLimitOfRow: (row: AgentJournalRenderItem) => unknown
+) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const row = items[i]!
+    if (row.body.kind === 'status' && usageLimitOfRow(row)) {
+      return true
+    }
+    if (
+      row.body.kind === 'message' &&
+      row.body.role === 'user' &&
+      !row.body.command &&
+      isRootAgentJournalItem(row) &&
+      !ignored.has(row.itemId)
+    ) {
+      return false
+    }
+  }
+  return undefined
 }
 
 /** Turns with agent work in the rows after a turn row, which hold its rows. Built only once the

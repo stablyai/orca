@@ -1,17 +1,13 @@
 // Show server frame status=held in the existing newer-build banner. Reopen asks server main; desktop starts nothing and subsequent cleared/bound frames show recovery.
 
-import type { NewerDaemonReopenResult } from '../../../../../shared/terminal/daemon/newer-daemon-hold'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { showServerHeldPanes } from '@/components/terminal-pane/session-restore/newer-daemon/newer-daemon-hold-state'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { showServerHeldPanes } from '@/store/terminals/ownership/newer-daemon-hold-state'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 
 /** A held pane under the server's own ids. */
-export type ServerHeldPane = { worktreeId: string; tabId: string; leafId: string }
+type ServerHeldPane = { worktreeId: string; tabId: string; leafId: string }
 
 // Why generous: the server stops its newer build's terminal service, then starts each pane.
 const REOPEN_TIMEOUT_MS = 60_000
@@ -55,7 +51,7 @@ export function showServerLayoutHeldPanes(
     environmentId,
     held.map(({ paneKey }) => paneKey),
     () =>
-      callRuntimeRpc<NewerDaemonReopenResult>(
+      callRuntimeRpc(
         { kind: 'environment', environmentId },
         'layout.reopenHeldPanes',
         { panes },

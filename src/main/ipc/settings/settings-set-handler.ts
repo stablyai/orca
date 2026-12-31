@@ -9,7 +9,8 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
-import { sanitizeFloatingWorkspaceDirectorySetting } from '../worktrees/floating-workspace-directory'
+import { acceptWorkspaceDirectory } from '../../persistence/applying-settings/workspace-directory-installation'
+import { sanitizeFloatingWorkspaceDirectorySetting } from '../../workspaces/paths/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
 import { normalizeAppIconId } from '../../../shared/app-lifecycle/identity/app-icon'
 import { normalizeUiLanguage } from '../../../shared/i18n/ui-language'
@@ -72,6 +73,12 @@ export async function handleSettingsSet(
   delete sanitizedArgs.automaticAccountSwitchHandledCuts
   delete sanitizedArgs.automaticAccountSwitchFloors
   delete sanitizedArgs.automaticAccountSwitchHistory
+  if (
+    sanitizedArgs.workspaceDir !== undefined &&
+    !(await acceptWorkspaceDirectory(sanitizedArgs.workspaceDir, store.getSettings().workspaceDir))
+  ) {
+    delete sanitizedArgs.workspaceDir
+  }
   const changesCli =
     'agentCliUpdateMode' in sanitizedArgs || 'checkAgentCliUpdates' in sanitizedArgs
   const saveConsent = changesCli ? prepareAgentCliConsent(store, sanitizedArgs) : undefined

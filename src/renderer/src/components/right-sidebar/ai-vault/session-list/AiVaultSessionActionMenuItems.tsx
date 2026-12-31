@@ -13,7 +13,7 @@ import { ContextMenuItem, ContextMenuSeparator } from '@/components/ui/context-m
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultSessionSurfaceSwitchMenuItems } from './AiVaultSessionSurfaceSwitchMenuItems'
-import { isAiVaultFolderWorkspaceId } from './ai-vault-session-worktree-affordances'
+import { isAiVaultFolderWorkspaceId } from '@/lib/agent-session/resume/history/ai-vault-session-worktree-affordances'
 
 export function SessionActionMenuItems({
   menuKind = 'dropdown',

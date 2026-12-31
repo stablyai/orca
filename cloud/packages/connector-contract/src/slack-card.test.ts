@@ -10,7 +10,6 @@ function minimalCard(overrides: Partial<SlackCard> = {}): SlackCard {
 }
 
 describe('validateSlackCard', () => {
-
   it('rejects non-public and reserved image URLs', () => {
     for (const url of [
       'http://assets.stably.ai/a.png',

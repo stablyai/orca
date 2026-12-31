@@ -1,5 +1,5 @@
-import { RelayHomeCellUnavailableError } from '../assignment/assignment-store.js'
-import type { AssignmentUnavailableCause } from '../observability/relay-observability.js'
+import { RelayHomeCellUnavailableError } from '../assignment/placement/cell-liveness.js'
+import type { AssignmentUnavailableCause } from '../observability/relay-runtime-observer.js'
 
 // A release holds the row for about one lock timeout, so one second is enough.
 export const ASSIGNMENT_ROW_BUSY_RETRY_AFTER_SECONDS = 1

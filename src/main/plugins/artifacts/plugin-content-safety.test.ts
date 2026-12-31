@@ -3,11 +3,8 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { disposeWatcherProcess } from '../../ipc/filesystem/watcher-process/parcel-watcher-process'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+import { disposeWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 

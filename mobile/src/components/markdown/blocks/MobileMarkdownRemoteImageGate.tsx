@@ -1,11 +1,11 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { Check, Copy, ExternalLink, Image as ImageIcon } from 'lucide-react-native'
+import { ExternalLink, Image as ImageIcon } from 'lucide-react-native'
 import {
   approveRemoteChatImageUrl,
   isApprovedRemoteChatImageUrl,
   type RemoteChatImageUrl
-} from '../../../../../src/shared/native-chat/media/remote-chat-image-url'
+} from '#shared/native-chat/media/remote-chat-image-url'
 import { MarkdownLinkHandlerContext } from '../links/markdown-link-handler'
 import { MarkdownTableContext } from './MobileMarkdownEdgeFadeScroll'
 import { useClipboardWriter } from '../../../platform/clipboard/clipboard'
@@ -13,6 +13,7 @@ import { pressedStyle, radii } from '../../../theme/mobile-theme'
 import { themedStyles, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { CopyIcon } from '../../code-presentation/CopyIcon'
 
 export function MobileMarkdownRemoteImageGate({
   remote,
@@ -124,11 +125,13 @@ export function MobileMarkdownRemoteImageGate({
         style={({ pressed }) => [styles.copyButton, pressed && pressedStyle]}
         onPress={handleCopy}
       >
-        {copied ? (
-          <Check size={14} color={colors.textPrimary} strokeWidth={2} />
-        ) : (
-          <Copy size={14} color={colors.textSecondary} strokeWidth={2} />
-        )}
+        <CopyIcon
+          copied={copied}
+          copiedColor={colors.textPrimary}
+          size={14}
+          color={colors.textSecondary}
+          strokeWidth={2}
+        />
       </Pressable>
     </View>
   )

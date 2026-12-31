@@ -1,5 +1,5 @@
 // What an importing bot may read of another app's files: names on the never-read list are refused. Lines
-// that look like they hold a secret are left out by redactBotText (shared/bots/bot-text-scan).
+// that look like they hold a secret are left out by redactBotText (shared/bots/sharing/bot-text-scan).
 
 /** Files and folders that hold keys, logins or chat history in OpenClaw, Hermes and OpenBot. */
 const NEVER_READ_NAME =

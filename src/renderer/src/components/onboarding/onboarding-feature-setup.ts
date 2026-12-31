@@ -1,7 +1,4 @@
-import type {
-  ComputerUsePermissionSetupResult,
-  ComputerUsePermissionStatusResult
-} from '../../../../shared/computer/computer-use-permissions-types'
+import type { OnboardingFeatureSetupDeps } from './onboarding-feature-setup-deps'
 import {
   COMPUTER_USE_SKILL_NAME,
   ORCA_LINEAR_SKILL_NAME,
@@ -19,8 +16,8 @@ import {
   ORCHESTRATION_ENABLED_STORAGE_KEY,
   ORCHESTRATION_SETUP_DISMISSED_STORAGE_KEY,
   notifyOrchestrationSetupStateChanged
-} from '@/components/orchestration/setup/orchestration-setup-state'
-import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
+} from '@/lib/skills/orchestration-setup-state'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type { BundledSkillInstallState } from '@/hooks/skills/installation/use-bundled-skill-install'
 
 export type OnboardingFeatureSetupId =
@@ -38,7 +35,7 @@ export const DEFAULT_ONBOARDING_FEATURE_SETUP_SELECTION: OnboardingFeatureSetupS
   linearTickets: false
 }
 
-export const ONBOARDING_FEATURE_SETUP_IDS: readonly OnboardingFeatureSetupId[] = [
+const ONBOARDING_FEATURE_SETUP_IDS: readonly OnboardingFeatureSetupId[] = [
   'browserUse',
   'computerUse',
   'orchestration',
@@ -52,7 +49,7 @@ const FEATURE_SKILL_NAMES: Record<OnboardingFeatureSetupId, string> = {
   linearTickets: ORCA_LINEAR_SKILL_NAME
 }
 
-export type OnboardingFeatureSetupWarning = {
+type OnboardingFeatureSetupWarning = {
   featureId: OnboardingFeatureSetupId | 'skills'
   message: string
 }
@@ -63,15 +60,6 @@ export type OnboardingFeatureSetupResult = {
   skillNames: string[]
   computerUsePermissionsOpened: boolean
   warnings: OnboardingFeatureSetupWarning[]
-}
-
-export type OnboardingFeatureSetupDeps = {
-  getComputerUsePermissionStatus: () => Promise<ComputerUsePermissionStatusResult>
-  openComputerUsePermissionSetup: () => Promise<ComputerUsePermissionSetupResult>
-  setStorageItem: (key: string, value: string) => void
-  removeStorageItem: (key: string) => void
-  notifyOrchestrationStateChanged: () => void
-  setBrowserUseEnabled: (enabled: boolean) => Promise<void>
 }
 
 export function hasSelectedOnboardingFeatureSetup(
@@ -146,7 +134,7 @@ export function onboardingFeatureSetupRunTelemetry(
   }
 }
 
-export function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
+function createOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps {
   const e2eDeps = getE2EOnboardingFeatureSetupDeps()
   if (e2eDeps) {
     return e2eDeps
@@ -167,10 +155,7 @@ function getE2EOnboardingFeatureSetupDeps(): OnboardingFeatureSetupDeps | null {
   if (!e2eConfig.enabled || typeof window === 'undefined') {
     return null
   }
-  return (
-    (window as unknown as { __onboardingFeatureSetupDeps?: OnboardingFeatureSetupDeps })
-      .__onboardingFeatureSetupDeps ?? null
-  )
+  return window.__onboardingFeatureSetupDeps ?? null
 }
 
 export async function runOnboardingFeatureSetup(

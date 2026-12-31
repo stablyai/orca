@@ -11,7 +11,7 @@ const { fetchMock, resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
 
 vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: fetchMock }) }))
 
-vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
+vi.mock('#shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync
 }))
 vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () => ({
@@ -20,7 +20,7 @@ vi.mock('../runtime/agent-session/launch/structured-agent-launch-support', () =>
 vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
-vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+vi.mock('../agent-acp/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 // The host's package managers are not part of these cases.
 vi.mock('./agent-cli-system-package', () => ({
   systemPackageFor: async () => null,
@@ -28,7 +28,7 @@ vi.mock('./agent-cli-system-package', () => ({
 }))
 
 import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
-import { findOwnAgentCli } from './agent-cli-own-install'
+import { findOwnAgentCli, launchedAgentCliOwner } from './agent-cli-own-install'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 
 // Volta's shims as volta-core writes them: a .cmd script on Windows, a link to volta-shim elsewhere.
@@ -104,3 +104,55 @@ describe('a Volta shim on PATH', () => {
     )
   })
 })
+
+it.skipIf(process.platform === 'win32')(
+  'leaves a nested ChatGPT-bundled Codex CLI on PATH with its app',
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-bundle-')))
+    try {
+      const binary = join(
+        home,
+        'ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex'
+      )
+      await mkdir(dirname(binary), { recursive: true })
+      await writeFile(binary, '')
+      await symlink(binary, join(home, 'codex'))
+      fetchMock.mockReset()
+      invalidateAgentCliReleaseCache()
+      resolveCliCommandAsync.mockResolvedValue(join(home, 'codex'))
+      const cli = await findOwnAgentCli('codex', {})
+      expect
+        .soft(cli && updatePlan('codex', cli, '0.180.0-alpha.5.1'))
+        .toEqual({ runnable: false, command: 'https://chatgpt.com/codex' })
+      expect
+        .soft(cli && (await latestReleaseFor('codex', cli, '0.180.0-alpha.5.1')))
+        .toBe('0.180.0-alpha.5.1')
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "never takes Orca's copy behind a PATH link, or a version manager's shim, for the user's own",
+  async () => {
+    const home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-owner-')))
+    const orca = join(tmpdir(), 'orca-profile', 'agent-runtimes', `owner-test-${process.pid}`)
+    try {
+      await mkdir(join(home, 'shims'))
+      await mkdir(orca, { recursive: true })
+      for (const file of [join(orca, 'claude'), join(home, 'own'), join(home, 'shims/claude')]) {
+        await writeFile(file, '')
+      }
+      await symlink(join(orca, 'claude'), join(home, 'claude'))
+      const owner = (command: string) => launchedAgentCliOwner({ command })
+      expect(await owner(join(home, 'claude'))).toBe('orca')
+      expect(await owner(join(home, 'shims/claude'))).toBe('unknown')
+      expect(await owner(join(home, 'own'))).toBe('own')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+      await rm(orca, { recursive: true, force: true })
+    }
+  }
+)
