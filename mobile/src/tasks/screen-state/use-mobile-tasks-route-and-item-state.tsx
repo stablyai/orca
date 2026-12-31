@@ -91,6 +91,7 @@ export function useMobileTasksRouteAndItemState() {
     normalizeVisibleTaskProviders(undefined)
   )
   const [linearConnected, setLinearConnected] = useState(false)
+  const [linearNeedsReconnect, setLinearNeedsReconnect] = useState(false)
   const [jiraConnection, setJiraConnection] = useMobileJiraConnectionState(client, connState)
   const jiraStatusRequestIdRef = useRef(0)
   const [githubMode, setGithubMode] = useState<'items' | 'project'>('items')
@@ -178,9 +179,18 @@ export function useMobileTasksRouteAndItemState() {
   const [showFilterSheet, setShowFilterSheet] = useState(false)
   const [showCreateTask, setShowCreateTask] = useState(false)
   const [showCreateTargetPicker, setShowCreateTargetPicker] = useState(false)
-  const { createTitle, setCreateTitle, createBody, setCreateBody } =
+  const { createDraftRepoId, setCreateDraftRepoId, ...createDraft } =
     useTaskCreateDraft(showCreateTask)
-  const [createRepoId, setCreateRepoId] = useState<string | null>(null)
+  const [pickedCreateRepoId, setCreateRepoId] = useState<string | null>(null)
+  // Kept text goes to the repository it was typed for, not to the first one after Tasks opens again.
+  const createRepoId = createDraftRepoId || pickedCreateRepoId
+  const keepCreateRepoId = useCallback(
+    (repoId: string | null) => {
+      setCreateRepoId(repoId)
+      setCreateDraftRepoId(repoId ?? '')
+    },
+    [setCreateDraftRepoId]
+  )
   const [createTeamId, setCreateTeamId] = useState<string | null>(null)
   const [creatingTask, setCreatingTask] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -195,9 +205,14 @@ export function useMobileTasksRouteAndItemState() {
   const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
   // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+    (
+      update: SetStateAction<string>,
+      item?: ActionableTaskItem,
+      action?: SideAction,
+      wanted?: string
+    ) => {
       if (item) {
-        failItem(item, typeof update === 'function' ? update('') : update, action)
+        failItem(item, typeof update === 'function' ? update('') : update, action, wanted)
       } else {
         setListError(update)
       }
@@ -258,6 +273,8 @@ export function useMobileTasksRouteAndItemState() {
     setVisibleProviders,
     linearConnected,
     setLinearConnected,
+    linearNeedsReconnect,
+    setLinearNeedsReconnect,
     jiraConnection,
     setJiraConnection,
     jiraStatusRequestIdRef,
@@ -332,12 +349,10 @@ export function useMobileTasksRouteAndItemState() {
     setShowCreateTask,
     showCreateTargetPicker,
     setShowCreateTargetPicker,
-    createTitle,
-    setCreateTitle,
-    createBody,
-    setCreateBody,
+    ...createDraft,
     createRepoId,
     setCreateRepoId,
+    keepCreateRepoId,
     createTeamId,
     setCreateTeamId,
     linearTeams,

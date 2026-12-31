@@ -11,7 +11,11 @@ import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retr
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
 import { lstatBigInt } from '../asar-transparent-fs'
 import { fileStatSignature } from '../file-stat-signature'
-import { followLocalFileSymlinks, runLocalEditorWrite } from './local-disk-write-precondition'
+import {
+  followLocalFileSymlinks,
+  pathSignature,
+  runLocalEditorWrite
+} from './local-disk-write-precondition'
 import {
   assertLocalWriteTargetIsRegularFile,
   openLocalRegularFile
@@ -19,7 +23,8 @@ import {
 
 async function byteWriteConflict(
   filePath: string,
-  { expectedSha256, allowMissing }: FileBytesWritePrecondition
+  { expectedSha256, allowMissing }: FileBytesWritePrecondition,
+  signatureAtPath = async (_path: string, opened: string): Promise<string> => opened
 ): Promise<'changed' | 'missing' | null> {
   if (expectedSha256 === undefined) {
     return null
@@ -29,7 +34,8 @@ async function byteWriteConflict(
     const hash = createHash('sha256')
     let signature: string
     try {
-      signature = fileStatSignature(await handle.stat({ bigint: true }))
+      const opened = fileStatSignature(await handle.stat({ bigint: true }))
+      signature = await signatureAtPath(filePath, opened)
       for await (const chunk of handle.createReadStream({ autoClose: false })) {
         hash.update(chunk)
       }
@@ -45,6 +51,14 @@ async function byteWriteConflict(
     }
     throw error
   }
+}
+
+export async function localFileHasSavedBytes(
+  path: string,
+  expectedSha256: string
+): Promise<boolean> {
+  const target = await realpath(windowsFsPath(path))
+  return (await byteWriteConflict(target, { expectedSha256 }, pathSignature)) === null
 }
 
 /** A dangling link's target when its folder exists; otherwise the requested path. */

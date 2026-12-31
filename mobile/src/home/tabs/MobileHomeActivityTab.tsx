@@ -28,6 +28,7 @@ import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import { botPlaceClient, useOpenBotHome } from '../../bots/chats/use-open-bot-home'
 import { TransientToast, useTransientToast } from '../../components/feedback/TransientToast'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { RowBoundary } from '../../components/feedback/RowBoundary'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { ListMoves } from '../../components/motion/ListMoves'
@@ -208,15 +209,17 @@ export function MobileHomeActivityTab(props: {
   const hostById = useMemo(() => new Map(hosts.map((host) => [host.id, host])), [hosts])
   const renderItem = useCallback(
     ({ item }: { item: ActivityEntry }) => (
-      <MobileActivityRow
-        entry={item}
-        project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
-        host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
-        nameDesktop={nameDesktop}
-        handlers={agentHandlers}
-        onOpenBot={openBotEntry}
-        onClearItem={clearItem}
-      />
+      <RowBoundary of={[item]}>
+        <MobileActivityRow
+          entry={item}
+          project={item.kind === 'agent' && !item.row.entry.bot ? projectOf(item.row) : null}
+          host={item.kind === 'agent' ? (hostById.get(item.row.hostId) ?? null) : null}
+          nameDesktop={nameDesktop}
+          handlers={agentHandlers}
+          onOpenBot={openBotEntry}
+          onClearItem={clearItem}
+        />
+      </RowBoundary>
     ),
     [agentHandlers, clearItem, hostById, nameDesktop, openBotEntry, projectOf]
   )

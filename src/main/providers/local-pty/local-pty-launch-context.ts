@@ -61,9 +61,7 @@ export function normalizeLocalCallerSessionId(
   return !requested || (!allowNumeric && isLocalCounterPtyId(requested)) ? null : requested
 }
 
-export function normalizeForegroundProcessName(
-  processName: string | null | undefined
-): string | null {
+function normalizeForegroundProcessName(processName: string | null | undefined): string | null {
   const trimmed = processName?.trim().replace(/^["']|["']$/g, '') ?? ''
   return !trimmed || trimmed === 'xterm-256color' ? null : trimmed.split(/[\\/]/).pop() || null
 }

@@ -109,6 +109,14 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       args: z.object({ key: z.enum(APPEARANCE_MENU_KEYS) })
     }),
     z.object({
+      call: z.literal('verifyLocalEditorSave'),
+      args: z.object({
+        path: z.string().min(1),
+        userFile: z.boolean(),
+        sha256: z.string().regex(/^[0-9a-f]{64}$/)
+      })
+    }),
+    z.object({
       call: z.literal('setPluginShortcuts'),
       args: BackendPluginShortcutsSchema
     }),
@@ -154,6 +162,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({
       call: z.literal('openBotDeepLink'),
       args: z.object({

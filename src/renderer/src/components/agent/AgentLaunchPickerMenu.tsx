@@ -20,6 +20,11 @@ import { useTranslate } from '@/i18n/use-translate'
 import { retireAgentPickerDrafts } from './AgentLaunchSetupButton'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
@@ -65,7 +70,7 @@ function filterCustomAgentMenuRows(
   if (mode === 'select' || model?.state !== 'settled') {
     return []
   }
-  const normalizedQuery = query.trim().toLowerCase()
+  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   return model.rows.filter((row) => {
     if (
       (row.kind !== 'chat' && row.kind !== 'chat-unavailable' && row.kind !== 'terminal') ||
@@ -73,11 +78,14 @@ function filterCustomAgentMenuRows(
     ) {
       return false
     }
-    if (!normalizedQuery) {
+    if (!searchQuery.lower) {
       return true
     }
-    const label = rowLabel(row, t).toLowerCase()
-    return label.includes(normalizedQuery) || row.agent.toLowerCase().includes(normalizedQuery)
+    const label = foldSearchText(rowLabel(row, t))
+    return (
+      includesComposedSearchText(label, searchQuery) ||
+      includesComposedSearchText(foldSearchText(row.agent), searchQuery)
+    )
   })
 }
 

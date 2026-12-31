@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Text, View } from 'react-native'
 import { GitMerge } from 'lucide-react-native'
@@ -128,6 +128,16 @@ function PrMergeSheet({ tab, request }: { tab: MobilePrTab; request: PrTabSheetR
   // While it merges and as it closes, the sheet keeps the PR as it was tapped, so success never reads as "already merged".
   const [merging, setMerging] = useState<PRInfo | null>(null)
   const queryClient = useQueryClient()
+  // Its reply was lost, and the pull request read since says it went through.
+  const landed = submitted && merging === null && data?.pr.state === 'merged'
+  const { actions, closeSheetIf } = tab
+  const { clearError } = actions
+  useEffect(() => {
+    if (landed) {
+      clearError()
+      closeSheetIf(request)
+    }
+  }, [clearError, closeSheetIf, landed, request])
   if (!data) {
     return null
   }

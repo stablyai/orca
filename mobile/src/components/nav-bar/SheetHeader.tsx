@@ -23,12 +23,14 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useLargeSystemText } from '../../theme/use-large-system-text'
+import { useDrawerPageBack } from '../bottom-drawer/bottom-drawer-modal-host-scope'
 import {
   NAV_BAR_BUTTON_SIZE,
   NavBarButton,
   NavBarButtonGroup,
   NavBarButtonOnSheetContext
 } from './NavBarButton'
+import { SheetBarGround } from './SheetBarGround'
 import {
   HeaderAction,
   sheetHeaderActionStylesSheet,
@@ -55,9 +57,9 @@ type SheetHeaderProps = {
   subtitleLeading?: ReactNode
   /** Tapping the title block, e.g. to scroll the page back to its top. */
   onTitlePress?: () => void
-  /** "Cancel" or "Reset"; omit for a plain list sheet. */
-  leading?: SheetTextAction
-  /** A back chevron instead of a leading text action, on a page pushed inside the sheet. */
+  /** "Cancel" or "Reset"; omit for a plain list sheet. `takesBack` when it leaves a page pushed inside the sheet. */
+  leading?: SheetTextAction & { takesBack?: boolean }
+  /** A back chevron instead of a leading text action, on a page pushed inside the sheet. It takes the system's Back too. */
   onBack?: { label: string; onPress: () => void; size?: number; disabled?: boolean }
   /** One NavBarButton in the leading slot, for a sheet with no back or text action there. */
   leadingButton?: ReactNode
@@ -96,6 +98,8 @@ export function SheetHeader({
   const t = useMobileTranslation()
   useSheetPageTop(typeof title === 'string' ? title : (titleAccessibilityLabel ?? ''))
   const bar = useContext(SheetPageBarContext)
+  const back = leading?.symbol === 'back' || leading?.takesBack ? leading : onBack
+  useDrawerPageBack(back ? () => !back.disabled && back.onPress() : null)
   const hasTextAction = [leading, trailing].some((action) => action && !action.symbol)
   const largeText = useLargeSystemText()
   const { crowded, ruler } = useCrowdedActions({
@@ -121,11 +125,13 @@ export function SheetHeader({
         style={
           bar && [
             styles.bar,
+            !bar.onGlass && styles.barSolid,
             PINNED,
             { marginHorizontal: -bar.inset, paddingHorizontal: bar.inset }
           ]
         }
       >
+        {bar?.onGlass ? <SheetBarGround /> : null}
         {stacked ? (
           <View style={styles.heading}>
             <Text
@@ -326,7 +332,8 @@ const PINNED: StyleProp<ViewStyle> = Platform.select({
 })
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  bar: { zIndex: 1, backgroundColor: colors.sheetSurface },
+  bar: { zIndex: 1 },
+  barSolid: { backgroundColor: colors.sheetSurface },
   divider: {
     position: 'absolute',
     left: 0,
