@@ -2,6 +2,7 @@
 import {
   createAgyHarness,
   root,
+  startAgyChat,
   tracked
 } from './automatic-antigravity-account-switch.test-support'
 import { expect, it, vi } from 'vitest'
@@ -33,7 +34,6 @@ import { validate } from '../../telemetry/validator'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 import { onwardAdapterMethods } from './automatic-switch-onward'
 import { recordAgySourceCooldowns } from './automatic-switch-source-recording'
-import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
 import {
   DESTINATION,
   RESET,
@@ -438,65 +438,7 @@ async function continueOnA(pick?: number | 'room' | 'full' | 'before') {
   })
   AGY_HOST_SELECTION.note(h.vault())
   const { home } = await h.makeCut(THREAD, 'a', MODEL, end)
-  const baseAgents = claudeAndCodexDeclared()
-  const agents = new StructuredAgentRegistry([
-    ...baseAgents.registrations(),
-    {
-      definition: acpStructuredAgentDefinition(ANTIGRAVITY_LAUNCH_SPEC),
-      adapter: baseAgents.registration('codex')!.adapter
-    }
-  ])
-  const selectedId = () => h.vault().selectedAccountId ?? undefined
-  const delivered: { id: string; account: string | undefined }[] = []
-  const adapter: AutomaticSwitchAdapter = {
-    provider: 'antigravity',
-    label: 'Antigravity',
-    after: () => automaticAccountSwitchAfter(h.settings(), 'antigravity'),
-    idle: () => true,
-    stateKey: () => selectedId() ?? '',
-    targetHold: switchTargetHold('antigravity', h.settings, () => h.rateLimits),
-    ...onwardAdapterMethods('antigravity', h.settings, selectedId),
-    switch: (request) => h.switchRequest(request, now)
-  }
-  const rig = await createQueuedMessageTestRig({
-    restartable: true,
-    reportsModel: MODEL,
-    accountKey: () => selectedId() ?? '',
-    acquiredAccountHome: () => home,
-    now: () => now,
-    attach: {
-      agent: 'antigravity',
-      provider: 'antigravity',
-      accountHome: home,
-      options: { model: MODEL },
-      providerHandle: undefined
-    },
-    hostDeps: { agents, launchAccountHome: async () => home },
-    wrapAdapter: (scripted) => ({
-      ...scripted,
-      acquire: async (input) => {
-        const res = await scripted.acquire(input)
-        const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
-        return res.link
-          ? { ...res, link: { ...res.link, handle: { ...res.link.handle, resumeCursor: cursor } } }
-          : res
-      },
-      dispatch: async (input) => {
-        delivered.push({ id: input.clientMessageId, account: selectedId() })
-        return scripted.dispatch(input)
-      }
-    }),
-    usageLimitAutoContinue: {
-      accountWitness: () => selectedId() ?? '',
-      launchAccountId: () => selectedId(),
-      isAccountSwitchingEnabled: () => true,
-      isEnabled: () => true,
-      isAutomaticAccountSwitchingOn: () => h.settings().automaticAccountSwitching === true,
-      isWorkspaceAsleep: () => false,
-      subscribe: () => () => {},
-      automaticSwitchAdapters: new Map([['antigravity', adapter]])
-    }
-  })
+  const { rig, delivered } = await startAgyChat(h, home, () => now)
   try {
     const { host, store } = rig
     await eventually(() =>

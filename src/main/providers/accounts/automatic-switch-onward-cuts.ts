@@ -49,7 +49,11 @@ export function buildOnwardSwitchCut(
   }
   const quota = (cut.signedOut.cause ?? 'signed-out') !== 'signed-out'
   const fence = failedContinueFence(record, cut)
-  const { accountId: failed, home } = usageLimitCutLaunch(record, fence)
+  const { accountId: failed, home } = usageLimitCutLaunch(
+    record,
+    fence,
+    cut.signedOut.launchAccount
+  )
   if (quota && failed === undefined) {
     return undefined
   }
