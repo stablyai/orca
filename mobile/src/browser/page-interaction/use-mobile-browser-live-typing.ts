@@ -91,6 +91,9 @@ export function useMobileBrowserLiveTyping({
   // The hidden field's own text, including an IME word not yet picked (and so not sent).
   const fieldRef = useRef('')
 
+  // Letters were lost, so a Backspace meant for them would delete what the page had before.
+  const typingLostRef = useRef(false)
+
   const resetMirror = useCallback(() => {
     sentRef.current = ''
     fieldRef.current = ''
@@ -101,9 +104,9 @@ export function useMobileBrowserLiveTyping({
   useEffect(
     () =>
       pageInput.onTypingLost(() => {
-        // The field no longer matches the page; stop so a later Backspace can't delete what was there before.
+        // The field no longer matches the page. The keyboard stays, for what is typed next.
         resetMirror()
-        inputRef.current?.blur()
+        typingLostRef.current = true
       }),
     [pageInput, resetMirror]
   )
@@ -121,17 +124,20 @@ export function useMobileBrowserLiveTyping({
   const apply = useCallback(
     (next: string, composing: boolean) => {
       fieldRef.current = next
+      typingLostRef.current &&= next === ''
       setValue(next)
       // An IME's word goes to the page once picked, not letter by letter.
       if (composing) {
         return
       }
-      send(liveTypingSteps(sentRef.current, next))
+      const steps = liveTypingSteps(sentRef.current, next)
       if (next.length > MIRROR_RESET_LENGTH) {
         resetMirror()
-        return
+      } else {
+        sentRef.current = next
       }
-      sentRef.current = next
+      // Last: a refused send empties the field again.
+      send(steps)
     },
     [resetMirror, send]
   )
@@ -145,7 +151,11 @@ export function useMobileBrowserLiveTyping({
   // An empty field has nothing for Backspace to change, so the key itself goes to the page.
   const onKeyPress = useCallback(
     (event: TextInputKeyPressEvent) => {
-      if (event.nativeEvent.key === 'Backspace' && fieldRef.current === '') {
+      if (
+        event.nativeEvent.key === 'Backspace' &&
+        fieldRef.current === '' &&
+        !typingLostRef.current
+      ) {
         send([{ key: 'Backspace' }])
       }
     },
@@ -207,6 +217,7 @@ export function useMobileBrowserLiveTyping({
 
   const onFocus = useCallback(() => {
     resetMirror()
+    typingLostRef.current = false
     setFocused(true)
   }, [resetMirror])
   const onBlur = useCallback(() => {
