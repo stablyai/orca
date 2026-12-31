@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
-import type { Bot } from '../../../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { sortBotsBySidebarOrder } from '../../../../../../shared/bots/workspaces/bot-homes'
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import type { Bot } from '#shared/bot-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import { saveBotOrder } from './bot-order-save'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
 

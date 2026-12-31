@@ -99,7 +99,7 @@ export function useJiraIssueWorkspaceActions({
   return { handleSaveTitle, handleSaveLabels, actionItems }
 }
 
-export function buildJiraBranchName(
+function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
@@ -130,7 +130,7 @@ export async function copyJiraTextToClipboard(
   }
 }
 
-export function getJiraIssueWorkspaceActions(
+function getJiraIssueWorkspaceActions(
   issue: JiraIssue,
   t: Translate = translate
 ): JiraIssueWorkspaceAction[] {

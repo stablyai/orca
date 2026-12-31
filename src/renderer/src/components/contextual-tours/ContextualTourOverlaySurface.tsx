@@ -12,12 +12,13 @@ import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
-import type {
-  ContextualTourId,
-  ContextualTourStepPlacement,
-  ContextualTourStepControl,
-  ContextualTourStepAction
-} from '../../../../shared/feature-education/contextual-tours/contextual-tours'
+import {
+  getContextualTour,
+  type ContextualTourId,
+  type ContextualTourStepPlacement,
+  type ContextualTourStepControl,
+  type ContextualTourStepAction
+} from '#shared/feature-education/contextual-tours/contextual-tours'
 import { ContextualTourArrow } from './ContextualTourArrow'
 import { ContextualTourControl } from './ContextualTourControl'
 import { usePendingWorkspaceView } from './sidebar-view-choice'
@@ -267,6 +268,7 @@ export function ContextualTourOverlaySurface({
       aria-live="polite"
       aria-label={renderState.title}
       data-contextual-tour-panel={activeTourId}
+      data-focus-behavior={getContextualTour(activeTourId).preserveFocus ? 'passive' : undefined}
       data-placement={floatingPosition?.panelPlacement ?? undefined}
       role="dialog"
       tabIndex={-1}

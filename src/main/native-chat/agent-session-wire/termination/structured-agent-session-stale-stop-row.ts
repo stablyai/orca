@@ -11,7 +11,7 @@ import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/ag
 import type { AgentSessionReplacedRuntime } from '../../../runtime/agent-session/ownership/agent-session-replaced-runtime'
 import { hostDiskFullStopRowBody, orcaStopRowBody } from './structured-agent-session-orca-stop-row'
 
-export type StaleCut = { by: 'death' } | { by: 'replaced'; fence: number } | null
+type StaleCut = { by: 'death' } | { by: 'replaced'; fence: number } | null
 
 export function isUnverifiableTurn(item: AgentJournalRenderItem): boolean {
   return readAgentJournalTurn(item.body)?.state === 'unverifiable'

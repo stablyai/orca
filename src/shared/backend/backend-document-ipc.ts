@@ -1,4 +1,6 @@
+import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 // Direct: small reads, status, streams. Changes and large content: main.
+import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
 import { backendRoleMessages } from './backend-service-constants'
 import type {
   BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS,
@@ -13,7 +15,20 @@ export const BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD = 'runtime-control.notify'
 export const BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD = 'runtime-ipc.invoke'
 export const BACKEND_RUNTIME_UNAVAILABLE_CODE = 'backend_unavailable'
 
+export const BACKEND_RUNTIME_CALL_METHOD = 'runtime-call.dispatch'
+export const BACKEND_RUNTIME_SUBSCRIBE_METHOD = 'runtime-subscribe.start'
+
+export function backendRuntimeUnavailableResponse(id: string, message: string): RuntimeRpcFailure {
+  return {
+    id,
+    ok: false,
+    error: { code: BACKEND_RUNTIME_UNAVAILABLE_CODE, message },
+    _meta: { runtimeId: null }
+  }
+}
+
 const invokes = new Set<string>([
+  ...BACKEND_EMULATOR_INVOKES,
   'git:status',
   'git:cancelStatus',
   'git:submoduleStatus',
@@ -48,12 +63,18 @@ const invokes = new Set<string>([
   'nativeChat:resolveGrokTranscriptPath',
   'nativeChat:conversationNameFailureOutput'
 ] satisfies (
+  | (typeof BACKEND_EMULATOR_INVOKES)[number]
   | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
 )[])
 
 // Keep file and folder watches with their replies on main so a port change cannot reorder deletions.
-const pushes = new Set<string>(['fs:localLogTailChanged', 'nativeChat:appended'] satisfies (
+const pushes = new Set<string>([
+  ...BACKEND_EMULATOR_PUSHES,
+  'fs:localLogTailChanged',
+  'nativeChat:appended'
+] satisfies (
+  | (typeof BACKEND_EMULATOR_PUSHES)[number]
   | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]
 )[])

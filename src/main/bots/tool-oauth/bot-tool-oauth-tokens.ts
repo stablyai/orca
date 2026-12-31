@@ -1,7 +1,7 @@
 // A sign-in's access token: refreshed silently (never a browser, never a registration), once per
 // credential at a time, and committed only over the revision it started from.
 import type { OAuthTokens } from '@modelcontextprotocol/sdk/shared/auth.js'
-import type { BotToolSignInStatus } from '../../../shared/bot-tool-sign-in'
+import type { BotToolSignInStatus } from '#shared/bot-tool-sign-in'
 import {
   commitBotToolOAuth,
   readBotToolOAuth,

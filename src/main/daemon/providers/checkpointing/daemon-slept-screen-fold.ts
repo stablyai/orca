@@ -20,7 +20,7 @@ import {
   rebaseLiveOnReplay,
   replayPendingRecords
 } from './daemon-durable-history-snapshot'
-import { restoreSegments } from './daemon-history-row-join'
+import { restoreSegments, writeMissingOutputNote } from './daemon-history-row-join'
 import { lastSavedTake } from './daemon-take-output'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
@@ -177,8 +177,13 @@ export async function foldOnSleptScreen(
     const follows = drained !== undefined && take.seq === slept.seq + 1
     // The live screen holds what is missing before the kept output, so that joins with it.
     const keptBeforeLive = follows && slept.missesOutput ? (slept.records ?? []) : null
-    if (slept.records && !keptBeforeLive && !(await replayPendingRecords(replay, slept.records))) {
-      return null
+    if (slept.records && !keptBeforeLive) {
+      if (slept.missesOutput && !(await writeMissingOutputNote(emulator, replay, slept.cols))) {
+        return null
+      }
+      if (!(await replayPendingRecords(replay, slept.records))) {
+        return null
+      }
     }
     if (follows && !keptBeforeLive) {
       const folded = await rebaseLiveOnReplay(

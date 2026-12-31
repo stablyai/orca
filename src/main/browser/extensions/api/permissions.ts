@@ -4,7 +4,7 @@ import { forgetBrowserExtensionInsertedCssInSession } from './scripting-active-t
 import { emitBrowserExtensionPrivacyTransition } from './privacy'
 import { hasBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   emitBrowserExtensionEvent,
   getBrowserExtensionProfileIdForSession

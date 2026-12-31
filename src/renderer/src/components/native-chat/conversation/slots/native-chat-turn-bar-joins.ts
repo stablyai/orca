@@ -1,6 +1,6 @@
 // A turn's bar heads the block below it. Its work rows and a compaction row (which closes the turn
 // and draws its own short rules) sit the small gap under it; anything else keeps the block gap.
-import { isNativeChatCompactionBoundary } from '../../../../../../shared/native-chat/native-chat-context-usage'
+import { isNativeChatCompactionBoundary } from '#shared/native-chat/native-chat-context-usage'
 import {
   type NativeChatRowTypography,
   nativeChatMetricsDrawOnlyWork,

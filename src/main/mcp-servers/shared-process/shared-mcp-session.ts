@@ -15,8 +15,8 @@ import type {
 } from '@modelcontextprotocol/sdk/types.js'
 import { cut } from './shared-mcp-http-answers'
 import { abortAll, agentSessionPeer, jsonRpcRequestIds, type McpPeer } from './shared-mcp-peer'
-import { normalizeMcpToolsListResultAsync } from '../../../shared/mcp-servers/mcp-antigravity-schema'
-import { toolsListRequestIds } from '../../../shared/mcp-servers/mcp-tools-list-jsonrpc'
+import { normalizeMcpToolsListResultAsync } from '#shared/mcp-servers/mcp-antigravity-schema'
+import { toolsListRequestIds } from '#shared/mcp-servers/mcp-tools-list-jsonrpc'
 
 /** An agent that keeps no event stream open counts as gone after this long without a request. */
 const SESSION_IDLE_MS = 15 * 60_000

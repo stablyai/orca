@@ -18,7 +18,7 @@ export type ZcodeSessionMcpServer =
 const toPairs = (record: Readonly<Record<string, string>> | undefined): KeyValuePair[] =>
   Object.entries(record ?? {}).map(([name, value]) => ({ name, value }))
 
-export function zcodeSessionMcpServer(server: BotToolServer): ZcodeSessionMcpServer {
+function zcodeSessionMcpServer(server: BotToolServer): ZcodeSessionMcpServer {
   return 'url' in server
     ? {
         type: server.transport ?? 'http',

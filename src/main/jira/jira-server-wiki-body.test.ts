@@ -171,8 +171,8 @@ it('follows a short Jira Cloud search page up to the requested issue limit', asy
   ])
 })
 
-it('keeps the Jira Cloud issues already found when a later page fails', async () => {
-  getClients.mockResolvedValueOnce([
+it('keeps the Jira Cloud issues already found when a later page fails, unless the read is strict', async () => {
+  getClients.mockResolvedValue([
     { site: { id: 'cloud', authType: 'cloud', siteUrl: 'https://team.atlassian.net' } }
   ])
   jiraRequest.mockImplementation(async (_client, _path, { body }) => {
@@ -184,6 +184,9 @@ it('keeps the Jira Cloud issues already found when a later page fails', async ()
   expect((await searchIssues('project = A', 2)).map((issue) => issue.url)).toEqual([
     'https://team.atlassian.net/browse/A-1'
   ])
+  await expect(searchIssues('project = A', 2, 'cloud', undefined, true)).rejects.toThrow(
+    'Too many requests'
+  )
 })
 
 it('keeps the first Jira Cloud page of every site when a later page never answers', async () => {

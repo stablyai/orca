@@ -34,7 +34,7 @@ function itemInlineMarkdown(
 }
 
 // Remove checkbox label/nested lists on clone only: live checkbox must remain, nested lists serialize at own indentation.
-export function listItemText(item: Element, isTask = false, wrapOffset?: () => number): string {
+function listItemText(item: Element, isTask = false, wrapOffset?: () => number): string {
   const clone = item.cloneNode(true)
   // `cloneNode` is typed as returning a `Node`; an element's deep copy is an element.
   if (!(clone instanceof Element)) {
@@ -217,7 +217,7 @@ function listItemBlockMarkdown(
 }
 
 /** An item's own lists, and any that Enter or a paste left right after it under the outer list. */
-export function directNestedLists(item: Element): Element[] {
+function directNestedLists(item: Element): Element[] {
   const lists = Array.from(item.querySelectorAll('ul, ol')).filter(
     (list) =>
       list.closest('ul > li, ol > li, blockquote, table') === item &&

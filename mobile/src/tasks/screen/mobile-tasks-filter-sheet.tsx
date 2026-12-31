@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -25,10 +26,10 @@ function FilterSheetContent({
   onClose: () => void
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const tr = useMobileTranslation()
+  const t = useMobileTranslation()
   const { provider, tasksView } = model
   const done = {
-    label: tr('tasks.filterSheet.done', 'Done'),
+    label: t('tasks.filterSheet.done', 'Done'),
     onPress: onClose
   }
   const page = pager.page ? (
@@ -37,9 +38,9 @@ function FilterSheetContent({
   const main = (
     <>
       <SheetHeader
-        title={tr('tasks.filterSheet.title', 'Filter')}
+        title={t('tasks.filterSheet.title', 'Filter & display')}
         leading={{
-          label: tr('tasks.filterSheet.reset', 'Reset'),
+          label: t('tasks.filterSheet.reset', 'Reset'),
           onPress: () => resetMobileTasksFilters(model),
           disabled: mobileTasksFilterCount(model) === 0
         }}
@@ -78,13 +79,25 @@ export function MobileTasksFilterSheet({
     leaveProject()
     model.setShowFilterSheet(false)
   }
-  const back = pager.page ? onBack : null
+  const sources = model.connectedSources.length
+  const sourcesRef = useRef(sources)
+  // A source that just connected shows ticked among the others.
+  useEffect(() => {
+    if (sources > sourcesRef.current && pager.page === 'connect') {
+      pager.close()
+    }
+    sourcesRef.current = sources
+  }, [pager, sources])
+  // Linear's and Jira's forms open over this sheet.
+  const covered = model.showLinearConnect || model.showJiraConnect
+  const back = pager.page && !covered ? onBack : null
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBottomDrawerModalHostBackClaim(back)
   useBackClaim(back)
   return (
     <BottomDrawer
       visible={model.taskUiReady && model.showFilterSheet}
+      interactive={!covered}
       onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}
       onAfterClose={pager.forget}
