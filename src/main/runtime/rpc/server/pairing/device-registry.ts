@@ -72,6 +72,11 @@ export class DeviceRegistry {
     this.notices.setListener(listener)
   }
 
+  /** Fires when a mobile push registration is added, renewed, removed, or dropped. */
+  onPushRegistrationsChanged(listener: () => void): () => void {
+    return this.notices.addPushRegistrationsListener(listener)
+  }
+
   // Pairing offers
   addDevice: Offers['addDevice'] = (...args) => this.offers.addDevice(...args)
   getOrCreatePendingDevice: Offers['getOrCreatePendingDevice'] = (...args) =>
