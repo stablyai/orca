@@ -17,6 +17,9 @@ type Props = {
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
+/** A slow download must not hold back a restart the user asked for. */
+const RESTART_WAIT_MS = 60_000
+
 export function BunAotRuntimeExperimentalSetting({
   settings,
   updateSettings
@@ -176,7 +179,10 @@ export function BunAotRuntimeExperimentalSetting({
     try {
       if (effectiveEnabled) {
         // Resolves once the terminal daemon's runtime is here too, so this restart applies all of it.
-        await runtimeApi.install().catch(() => null)
+        await Promise.race([
+          runtimeApi.install().catch(() => null),
+          new Promise((resolve) => setTimeout(resolve, RESTART_WAIT_MS))
+        ])
       }
       await window.api.app.relaunch()
     } catch {

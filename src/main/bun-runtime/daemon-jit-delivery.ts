@@ -7,6 +7,7 @@ import {
   isMacDaemonJitUsable,
   onMacDaemonJitUsable
 } from '../daemon/executable-host/macos/macos-daemon-jit-usability'
+import { noteMacDaemonJitUse } from '../daemon/executable-host/macos/macos-stable-daemon-launch'
 import { releaseAssetPolicyChannelForAppVersion } from '../remote-policies/release-asset-policy-live-update'
 import {
   hasBunAotDisabledAfterFailureMarker,
@@ -46,6 +47,10 @@ let deliverNow: (() => Promise<void>) | null = null
 
 /** Fetches this version's file without the quiet delay, for a restart the user is about to make. */
 export async function deliverDaemonJitNow(): Promise<void> {
+  // Normally the first terminal shows that this Mac can use it, and the user may not have opened one yet.
+  if (daemonJitHelper()) {
+    noteMacDaemonJitUse({ macosLoginSessionWatch: true })
+  }
   // A start with the setting off begins delivery only later.
   if (!deliverNow && getAppEnvironment().isPackaged()) {
     startDaemonJitDelivery()

@@ -210,6 +210,9 @@ export function startBunAotBootHousekeeping(options: {
   }
 }
 
+/** A restart right after opting in must see that choice before it asks for the file. */
+let pendingOptIn: Promise<void> = Promise.resolve()
+
 export function bindBunAotSettingsAndManagerSync(options: {
   store: Store
   state: EarlyBunAotSafetyState
@@ -231,11 +234,13 @@ export function bindBunAotSettingsAndManagerSync(options: {
         lifecycle.resetCircuitBreaker()
         // Queue the durable clear immediately so it orders before any later failure write.
         const clearPromise = manager.clearFailureCircuitBreaker()
-        void Promise.allSettled([clearPromise, options.hydrateCachedPolicy()]).finally(() => {
-          void options.syncMarker()
-          manager.notifyRolloutStateChanged()
-          void options.onOptedIn()
-        })
+        pendingOptIn = Promise.allSettled([clearPromise, options.hydrateCachedPolicy()])
+          .then(() => {
+            void options.syncMarker()
+            manager.notifyRolloutStateChanged()
+            return options.onOptedIn()
+          })
+          .catch(() => {})
         return
       }
       if (!options.isEnabled()) {
@@ -307,7 +312,7 @@ export function createBunAotIpcActions(options: {
       if (status.state === 'ready') {
         const waited = new AbortController()
         await Promise.race([
-          deliverDaemonJitNow(),
+          pendingOptIn.then(deliverDaemonJitNow),
           delay(DAEMON_JIT_WAIT_MS, undefined, { signal: waited.signal }).catch(() => {})
         ])
         waited.abort()
