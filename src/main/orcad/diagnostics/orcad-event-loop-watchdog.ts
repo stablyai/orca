@@ -70,7 +70,12 @@ setInterval(() => {
 }, data.checkIntervalMs)
 `
 
-export type OrcadEventLoopWatchdog = { stop: () => void; worker: Worker }
+export type OrcadEventLoopWatchdog = {
+  stop: () => void
+  worker: Worker
+  beatIntervalMs: number
+  onBeat?: () => void
+}
 
 export function startOrcadEventLoopWatchdog(options: {
   supervised: boolean
@@ -117,16 +122,23 @@ export function startOrcadEventLoopWatchdog(options: {
   })
   worker.on('error', (error) => console.warn('[orcad] event loop watchdog failed', error))
   worker.unref()
-  const timer = setInterval(
-    () => Atomics.add(beats, 0, 1),
-    options.timings?.beatIntervalMs ?? BEAT_INTERVAL_MS
-  )
+  const beatIntervalMs = options.timings?.beatIntervalMs ?? BEAT_INTERVAL_MS
+  const timer = setInterval(() => {
+    Atomics.add(beats, 0, 1)
+    try {
+      watchdog.onBeat?.()
+    } catch {
+      // Optional diagnostics must never interrupt the heartbeat.
+    }
+  }, beatIntervalMs)
   timer.unref()
-  return {
+  const watchdog: OrcadEventLoopWatchdog = {
     worker,
+    beatIntervalMs,
     stop: () => {
       clearInterval(timer)
       void worker.terminate()
     }
   }
+  return watchdog
 }

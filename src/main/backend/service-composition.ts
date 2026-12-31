@@ -1,5 +1,8 @@
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { startOrcadEventLoopWatchdog } from '../orcad/diagnostics/orcad-event-loop-watchdog'
+import {
+  startOrcadEventLoopWatchdog,
+  type OrcadEventLoopWatchdog
+} from '../orcad/diagnostics/orcad-event-loop-watchdog'
 
 export type BackendServiceCleanup = (state: {
   failed: boolean
@@ -47,11 +50,15 @@ export async function activateBackendServices<T>(options: {
   supervised: boolean
   watchdog?: boolean
   registerCleanup: (cleanup: BackendServiceCleanup) => void
-  activate: (registerCleanup: (cleanup: BackendServiceCleanup) => void) => Promise<T>
+  activate: (
+    registerCleanup: (cleanup: BackendServiceCleanup) => void,
+    watchdog: OrcadEventLoopWatchdog | null
+  ) => Promise<T>
 }): Promise<T> {
+  let watchdog: OrcadEventLoopWatchdog | null = null
   if (options.watchdog !== false) {
-    const watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
+    watchdog = startOrcadEventLoopWatchdog({ supervised: options.supervised })
     options.registerCleanup(() => watchdog?.stop())
   }
-  return options.activate(options.registerCleanup)
+  return options.activate(options.registerCleanup, watchdog)
 }
