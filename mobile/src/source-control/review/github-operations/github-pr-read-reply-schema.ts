@@ -28,7 +28,8 @@ import {
   prReviewList,
   prStringList,
   prText,
-  prUserList
+  prUserList,
+  signedImageUrls
 } from './github-pr-entity-reply-schema'
 
 export { hostedReviewForBranchSchema }
@@ -237,6 +238,7 @@ export const githubWorkItemDetailsSchema = z
   .looseObject({
     item: workItemSchema,
     body: prText('body'),
+    bodyImageUrls: signedImageUrls('bodyImageUrls'),
     bodyUnavailable: prFlag('bodyUnavailable'),
     comments: prCommentList('comments'),
     commentsLoaded: prFlag('commentsLoaded'),
@@ -257,6 +259,7 @@ export const githubWorkItemDetailsSchema = z
       : {
           item: details.item,
           body: details.body ?? '',
+          ...(details.bodyImageUrls ? { bodyImageUrls: details.bodyImageUrls } : {}),
           ...(details.bodyUnavailable === true ? { bodyUnavailable: true } : {}),
           comments: details.comments ?? [],
           ...(details.commentsLoaded === false ? { commentsLoaded: false } : {}),
