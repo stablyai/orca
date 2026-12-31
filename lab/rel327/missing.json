@@ -1,38 +1,22 @@
 {
- "atOnce": 4,
- "rule": "rule-card-2.txt, rule-lines.txt (traffic only)",
+ "atOnce": 2,
+ "rule": "rule-lines-2.txt, trial",
  "jobs": [
   {
    "arch": "x64",
    "mode": "node-faults",
    "from": "fresh",
-   "part": "5",
-   "build": 52645166686,
-   "version": "1.4.328-hourly.202612291900"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "5",
-   "build": 52645166686,
-   "version": "1.4.328-hourly.202612291900"
+   "part": "N0",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
   },
   {
    "arch": "x64",
-   "mode": "node-faults",
+   "mode": "bun-faults",
    "from": "fresh",
-   "part": "8",
-   "build": 52619075513,
-   "version": "1.4.328-hourly.202612291200"
-  },
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "9",
-   "build": 52632893047,
-   "version": "1.4.328-hourly.202612291701"
+   "part": "B0",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
   }
  ]
 }
