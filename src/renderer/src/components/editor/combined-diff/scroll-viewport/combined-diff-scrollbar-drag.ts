@@ -18,8 +18,13 @@ export function beginCombinedDiffScrollbarDrag({
   ownerWindow = window
 }: CombinedDiffScrollbarDragOptions): CombinedDiffScrollbarDragCleanup {
   let cleaned = false
-  const cleanup = (): void => {
-    if (cleaned) {
+  const handlePointerMove = (event: PointerEvent): void => {
+    if (event.pointerId === pointerId) {
+      onPointerMove(event)
+    }
+  }
+  const cleanup = (event?: PointerEvent): void => {
+    if (cleaned || (event && event.pointerId !== pointerId)) {
       return
     }
     cleaned = true
@@ -30,7 +35,7 @@ export function beginCombinedDiffScrollbarDrag({
     } catch {
       // Best effort: unmount cleanup can run after Chromium has already dropped capture.
     }
-    ownerWindow.removeEventListener('pointermove', onPointerMove)
+    ownerWindow.removeEventListener('pointermove', handlePointerMove)
     ownerWindow.removeEventListener('pointerup', cleanup)
     ownerWindow.removeEventListener('pointercancel', cleanup)
     track.removeEventListener('lostpointercapture', cleanup)
@@ -38,7 +43,7 @@ export function beginCombinedDiffScrollbarDrag({
   }
 
   track.setPointerCapture(pointerId)
-  ownerWindow.addEventListener('pointermove', onPointerMove)
+  ownerWindow.addEventListener('pointermove', handlePointerMove)
   ownerWindow.addEventListener('pointerup', cleanup)
   ownerWindow.addEventListener('pointercancel', cleanup)
   track.addEventListener('lostpointercapture', cleanup)
