@@ -312,6 +312,8 @@ SILENT  Added before any run. The PR that lets one confirmation restart a termin
           Row U is not a state users can have (read from the code and tags, no run): the record is daemon-v<protocol>.pid; protocol 75 began in v1.4.314, the nonce in v1.4.147
           (protocol 24). v1.4.314 to v1.4.327 all write it, the service refuses to start with a record path but no nonce, and the app's own repair copies it from the
           service's hello, which is rejected without one. The start time is the service's own clock, never empty. A service from before v1.4.147 has another file.
+          Run 52899220726 (both chips, shared build's code: BASE main 5da4c884706, FIX c1734fdfd63): every row passed but U, 4 of 4 on BASE and FIX alike, so each chip counts
+          4 FAILED. S, one question: arm64 8.7 to 8.8 s Node, 13.8 to 14.0 s Bun (BASE two questions, 45.7 and 51.1 s); Intel 8.8 to 9.4 s Node, 14.2 to 14.7 s Bun (BASE 46.2 and 54.1 s).
           Panes, box and pictures are checked apart in a signed full build of the PR, on Node only because no Bun file can be built for it before a merge.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
