@@ -37,7 +37,7 @@ export type JournalSqlLifecycleReadResult =
   | { kind: 'outgrown-child'; child: JournalOutgrownChild }
   | { kind: 'execution-output-matches'; matchedIndices: readonly number[] }
 
-/** Once per reattached child, which then keeps its own marks: this reads every status row. */
+/** Once per reattached child, which then keeps its own marks: this reads every status row and rejected send. */
 function readSavedRefusals(
   db: Database.Database,
   prefix: readonly [string, string],
@@ -45,11 +45,15 @@ function readSavedRefusals(
 ) {
   return wanted && launchFence < fence
     ? db
-        .prepare(`SELECT DISTINCT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
+        .prepare(`SELECT model FROM (
+      SELECT json_extract(payload_json,'$.body.failure.cliTooOld.model') AS model
       FROM journal_items INDEXED BY journal_items_kind
       WHERE session_id=? AND epoch=? AND hidden=0 AND kind='status' AND root=1
-        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ? AND json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude'`)
-        .all(...prefix, launchFence, fence)
+        AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
+      UNION SELECT json_extract(payload_json,'$.rejection.cliTooOld.model')
+      FROM journal_submission_attempts WHERE session_id=? AND epoch=? AND current=1
+        AND dispatch_state='rejected' AND dispatch_fence BETWEEN ? AND ?) WHERE model IS NOT NULL`)
+        .all(...prefix, launchFence, fence, ...prefix, launchFence, fence)
     : []
 }
 
@@ -165,7 +169,7 @@ export function readJournalDomainLifecycle(
         WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
           AND COALESCE(execution_owner,owner_fence) BETWEEN ? AND ?
           AND (json_extract(payload_json,'$.body.failure.kind')='usageLimitReached'
-            OR json_extract(payload_json,'$.body.failure.cliTooOld.agent')='claude')
+            OR json_extract(payload_json,'$.body.failure.cliTooOld.model') IS NOT NULL)
         LIMIT 1`)
       .get(...prefix, ...prefix, limitedTurnItem.itemId, launchFence, fence)
   const refusedModels =
