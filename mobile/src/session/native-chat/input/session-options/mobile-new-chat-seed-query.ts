@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { defineHostQuery, useHostQuery } from '../../../../query/host-query'
+import { settingsSignal } from '../../../../query/settings-query-signal'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { callAgentSession } from '../../agent-session/mobile-structured-agent-session-rpc'
 
@@ -11,8 +12,14 @@ const newChatSeedQuery = defineHostQuery({
       (await callAgentSession(client, 'agentSession.createSupport', { agent, worktree }))
         .seedOptions
     ) ?? null,
-  // Picks in any chat change it, on this phone or not.
-  staleTime: 0
+  staleTime: 0,
+  // Settings, a pick in any chat, or another Claude account can change it while the page is open.
+  signal: settingsSignal([
+    'agentLaunchChoices',
+    'nativeChatSessionOptions',
+    'activeClaudeManagedAccountId',
+    'activeClaudeManagedAccountIdsByRuntime'
+  ])
 })
 
 /** The options a new chat starts with when nothing is picked: those in Settings, else the last picked. */
