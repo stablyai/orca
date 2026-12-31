@@ -1,6 +1,6 @@
 /** Where each PTY's escape parser stands between accepted payloads, so deliveries that start inside an escape are marked for the renderer. */
 import { advanceTerminalEscapeBoundary } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
-import type { PreScannedEscapeBoundary } from '../../../runtime/terminal/output/pty-escape-tails'
+import type { PreScannedEscapeBoundary } from '../../runtime/terminal/output/pty-escape-tails'
 import {
   ensureHiddenDeliveryRecord,
   hiddenDeliveryRecords,
