@@ -113,6 +113,8 @@ export class TerminalTextSends {
       const options: RuntimeTerminalWriteOptions = {
         inputKind: 'driving',
         inputSource: 'desktop',
+        onWrite: (id, typed) =>
+          this.deps.records.terminalRunFacts.noteTypedBy(id, typed, { by: 'host' }),
         requireWriteSettlement: isDesktopCoreOwnerBackend() ? true : undefined
       }
       const writer = options.requireWriteSettlement

@@ -161,6 +161,12 @@ export async function sendTerminalStreamInput(
       inputSource,
       arrivedAt: args.arrivedAt,
       ...settlement,
+      onWrite: (writtenPtyId, data) => {
+        const typedBy = args.isQueryReply ? undefined : args.typedBy?.()
+        if (typedBy) {
+          runtime.parts.records.terminalRunFacts.noteTypedBy(writtenPtyId, data, typedBy)
+        }
+      },
       ...(clientId
         ? {
             reserveWrite: (writePtyId: string) => {
@@ -169,16 +175,10 @@ export async function sendTerminalStreamInput(
                 throw new Error('mobile_input_floor_unavailable')
               }
               floorClaim.current = claim
-            }
+            },
+            afterWrite: () => commitMobileInputFloorClaim(floorClaim)
           }
-        : {}),
-      afterWrite: async (writtenPtyId) => {
-        const typedBy = args.isQueryReply ? undefined : args.typedBy?.()
-        if (typedBy) {
-          runtime.parts.records.terminalRunFacts.noteTypedBy(writtenPtyId, args.text, typedBy)
-        }
-        await commitMobileInputFloorClaim(floorClaim)
-      }
+        : {})
     })
     const outcome = streamInputOutcome(result)
     if (outcome === 'rejected') {
@@ -272,7 +272,7 @@ function noteDesktopBridgeTerminalInput(
 }
 
 export function terminalSendAfterWrite(
-  runtime: OrcaRuntimeService,
+  runtime: RuntimeKey,
   params: {
     terminal: string
     inputKind?: string
@@ -281,10 +281,8 @@ export function terminalSendAfterWrite(
     text?: string
   },
   mobileFloorClientId: string | null,
-  mobileFloorClaim: MobileInputFloorClaimHolder,
-  sentBy: AgentJournalTypedBy | undefined
-): ((ptyId: string) => Promise<void>) | undefined {
-  const typedBy = params.inputKind === 'query-reply' ? undefined : sentBy
+  mobileFloorClaim: MobileInputFloorClaimHolder
+): (() => Promise<void>) | undefined {
   const peerKey =
     isDesktopBrowserBridgeHostEnabled() && params.inputKind !== 'query-reply'
       ? getActiveRpcDesktopBridgeRequester()?.peerKey
@@ -295,14 +293,10 @@ export function terminalSendAfterWrite(
       params.interrupt === true ||
       (typeof params.text === 'string' && isPersonTypedTerminalInput(params.text)))
   const shouldCommitFloor = params.inputKind !== 'query-reply' && Boolean(mobileFloorClientId)
-  if (!shouldPin && !shouldCommitFloor && !typedBy) {
+  if (!shouldPin && !shouldCommitFloor) {
     return undefined
   }
-  return async (ptyId) => {
-    if (typedBy) {
-      const typed = params.enter === true || params.interrupt === true ? '\r' : (params.text ?? '')
-      runtime.parts.records.terminalRunFacts.noteTypedBy(ptyId, typed, typedBy)
-    }
+  return async () => {
     if (shouldPin && peerKey) {
       noteDesktopBrowserBridgeInputRequester(
         runtime,

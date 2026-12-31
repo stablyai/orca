@@ -224,11 +224,12 @@ export const TERMINAL_SEND_METHODS = [
           runtime,
           params,
           mobileFloorClientId,
-          mobileFloorClaim,
-          inputSource === 'programmatic'
+          mobileFloorClaim
+        )
+        const typedBy =
+          inputSource === 'programmatic' || params.inputKind === 'query-reply'
             ? undefined
             : typedByOf({ runtime, caller, callerScope, clientKind, deviceSelf })
-        )
         let result
         let acceptedPromptCheckpoint: { send: RuntimeTerminalSend } | undefined
         try {
@@ -274,6 +275,12 @@ export const TERMINAL_SEND_METHODS = [
                     : {}),
                   ...(params.clientWriteId ? { finishOnceTyping: true as const } : {}),
                   ...(reserveWrite ? { reserveWrite } : {}),
+                  ...(typedBy
+                    ? {
+                        onWrite: (ptyId: string, data: string) =>
+                          runtime.parts.records.terminalRunFacts.noteTypedBy(ptyId, data, typedBy)
+                      }
+                    : {}),
                   ...(afterWrite ? { afterWrite } : {})
                 }
               )

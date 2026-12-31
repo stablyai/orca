@@ -12,6 +12,7 @@ export const AGENT_HOOK_RUNTIME_ENV_KEYS = [
   'ORCA_AGENT_HOOK_ENV',
   'ORCA_AGENT_HOOK_VERSION',
   'ORCA_AGENT_HOOK_TRANSPORT',
+  'ORCA_AGENT_HOOK_PROMPT_CONTEXT',
   'ORCA_AGENT_HOOK_ENDPOINT',
   CLAUDE_HOOK_PLUGIN_DIR_ENV,
   // Remove the reverted inherited path still present in older PTYs (#2778).

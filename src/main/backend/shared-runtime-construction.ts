@@ -152,7 +152,9 @@ export function bindSharedRuntimeAgentHooks(
       const ptyId = records.getLivePtyIdForPaneKey(paneKey)
       const typedBy = ptyId ? records.terminalRunFacts.readTypedBy(ptyId) : undefined
       if (typedBy?.by === 'device') {
-        return typedBy.phone ?? typedBy.computer ?? host.pairedDeviceName(typedBy.deviceId)
+        const named = typedBy.phone ?? typedBy.computer
+        // A teammate's device is on file under the teammate's own name, which is no device's.
+        return named ?? (typedBy.own === false ? null : host.pairedDeviceName(typedBy.deviceId))
       }
       return typedBy?.by === 'host' ? host.readMachineName() : null
     }

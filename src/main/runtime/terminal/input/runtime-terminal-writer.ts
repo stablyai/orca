@@ -25,6 +25,8 @@ export type RuntimeTerminalWriteOptions = {
   arrivedAt?: number
   beforeWrite?: (ptyId: string, data?: string) => void | Promise<void>
   reserveWrite?: (ptyId: string) => void
+  /** Runs as the bytes go out, so nothing written later can come before it. */
+  onWrite?: (ptyId: string, data: string) => void
   afterWrite?: (ptyId: string) => void | Promise<void>
   suffixFailureError?: string
   requireWriteSettlement?: true
@@ -200,13 +202,16 @@ export class RuntimeTerminalWriter {
       if (!this.write(ptyId, data, options.inputKind)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
+      options.onWrite?.(ptyId, data)
       return undefined
     }
     if (!this.writeWithSettlement) {
       return writeRefused('provider_cannot_settle')
     }
     try {
-      return await this.writeWithSettlement(ptyId, data, options.inputKind)
+      const settlement = this.writeWithSettlement(ptyId, data, options.inputKind)
+      options.onWrite?.(ptyId, data)
+      return await settlement
     } catch {
       return writeUnverifiable('provider_threw_after_handoff', true)
     }
