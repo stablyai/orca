@@ -14,6 +14,9 @@ import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-pers
 import { reopensFocusedInputWhenKeyboardHidden } from '../../terminal/keyboard/terminal-live-input-keyboard-reopen'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { MOTION_ROLES } from '../../components/motion/motion-roles'
+import { useShownAfter } from '../../components/motion/use-shown-after'
 import { MobileBrowserBottomBar } from './MobileBrowserBottomBar'
 import { useNewBrowserTabAddressFocus } from './new-browser-tab-address-focus'
 import { MobileBrowserJavaScriptDialog } from './MobileBrowserJavaScriptDialog'
@@ -52,6 +55,7 @@ type MobileBrowserPaneViewProps = {
   browserViewMode: MobileBrowserViewMode
   busy: boolean
   certificateTrustSupported: boolean
+  connected: boolean
   controlsDisabled: boolean
   dialog: BrowserDialogState | null
   pagePrompt: MobileBrowserPagePromptState | null
@@ -105,6 +109,7 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     browserViewMode,
     busy,
     certificateTrustSupported,
+    connected,
     controlsDisabled,
     dialog,
     pagePrompt,
@@ -155,6 +160,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
     certificateTrustSupported,
     onProceedCertificate: proceedCertificate
   })
+  // Keyed on received pixels, not ready status: ready streams may send no frames, and a page kept
+  // from the last visit needs no spinner over it.
+  const spinning = useShownAfter(
+    connected && (busy || (!renderedFrameSource && !error && !streamStopped)),
+    MOTION_ROLES.contentSwap.spinnerDelayMs
+  )
   const menuGroups = useMobileBrowserPageMenu({
     url: tab.url,
     canGoForward: tab.canGoForward,
@@ -234,11 +245,12 @@ export function MobileBrowserPaneView(props: MobileBrowserPaneViewProps) {
             showProceedUnsafe={bare}
           />
         ) : null}
-        {!renderedFrameSource || busy || error || streamStopped ? (
+        {spinning || error || streamStopped ? (
           <View pointerEvents={streamStopped ? 'box-none' : 'none'} style={styles.overlay}>
-            {/* Key busy indicator on received pixels, not ready status: ready streams may send no frames. */}
-            {busy || (!renderedFrameSource && !error && !streamStopped) ? (
-              <ActivityIndicator size="small" color={colors.textSecondary} />
+            {spinning ? (
+              <ArrivalFade animate>
+                <ActivityIndicator size="small" color={colors.textSecondary} />
+              </ArrivalFade>
             ) : null}
             {streamStopped ? (
               <View style={styles.streamStopped}>

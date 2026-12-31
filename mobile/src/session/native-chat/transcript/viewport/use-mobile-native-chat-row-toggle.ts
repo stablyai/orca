@@ -1,4 +1,5 @@
 import { useCallback, type RefObject } from 'react'
+import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import type { MobileNativeChatTailViewport } from './mobile-native-chat-tail-viewport'
 import type { MobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
 import type { MobileNativeChatListHandle } from './use-mobile-native-chat-tail-follow'
@@ -17,7 +18,7 @@ export function useMobileNativeChatRowToggle(args: {
   setFollowing: (next: boolean) => void
   releaseFollow: () => void
 }): {
-  onRowToggle: (opening: boolean) => void
+  onRowToggle: MobileNativeChatRowToggle
   onLaidOut: () => void
   detachedByOpenRow: () => boolean
 } {
@@ -40,8 +41,12 @@ export function useMobileNativeChatRowToggle(args: {
     }
   }, [followIfAtEnd, toggledRowRef])
 
-  const onRowToggle = useCallback(
-    (opening: boolean) => {
+  const onRowToggle = useCallback<MobileNativeChatRowToggle>(
+    (opening, atEnd = false) => {
+      listRef.current?.markRows?.()
+      if (opening && atEnd && followingRef.current) {
+        return
+      }
       if (opening) {
         const onlyByOpenRow = followingRef.current || detachedByOpenRowRef.current
         releaseFollow()

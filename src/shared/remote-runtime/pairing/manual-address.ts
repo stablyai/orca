@@ -12,7 +12,7 @@ const MIN_PORT = 1
 const MAX_PORT = 65535
 const ERROR_MESSAGE = 'Enter an IPv4/IPv6 address, hostname, or HTTP(S)/WebSocket URL'
 
-export type ParseManualAddressResult = { ok: true; address: string } | { ok: false; error: string }
+type ParseManualAddressResult = { ok: true; address: string } | { ok: false; error: string }
 
 export function parseManualNetworkAddress(input: string): ParseManualAddressResult {
   const trimmed = input.trim()

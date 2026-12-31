@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import { wslMoveFailureReason } from './wsl-move-failing-tries'
 import { wslMoveOfflineStatus } from './wsl-move-offline-status'
 import { wslMoveOrchestratorLine } from './wsl-move-orchestrator-copy'

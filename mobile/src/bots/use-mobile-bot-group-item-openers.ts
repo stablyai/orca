@@ -1,13 +1,13 @@
 // Where a group's Items rows lead: a member's chat (this group's room in place, its Home, or that chat
 // once its host has the tab ready, else Home, as a card's link does) and a worker where its host finds it.
 import { useCallback, useEffect, useMemo } from 'react'
-import { chatPaneKey } from '../../../src/shared/agent-session/view/structured-agent-session-projection'
-import { findBotGroupRoomOfSession, type BotGroup } from '../../../src/shared/bots/groups/bot-group'
-import type { BotChatTreeWorker } from '../../../src/shared/bots/chat-tree/bot-chat-tree'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { findBotGroupRoomOfSession, type BotGroup } from '#shared/bots/groups/bot-group'
+import type { BotChatTreeWorker } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteHandoff } from '../navigation/route-handoff'
 import type { MobileGroupRoomTarget } from '../session/native-chat/agent-session/mobile-group-member-room'
@@ -22,6 +22,7 @@ import { openBotItemFile, type OpenBotItemFileOptions } from './items/bot-item-f
 import { openBotItemWorker } from './items/bot-item-worker-open'
 import { useOptionalRpcClientContext } from '../transport/connection/rpc-client-context-contract'
 import { useOpenBotHome } from './chats/use-open-bot-home'
+import { failToast } from '../components/feedback/fail-toast'
 
 export function useMobileBotGroupItemOpeners({
   client,
@@ -124,7 +125,7 @@ export function useMobileBotGroupItemOpeners({
           }
         },
         current,
-        showToast
+        showToast: (message) => failToast(showToast, message)
       })
     },
     file: (
@@ -142,7 +143,7 @@ export function useMobileBotGroupItemOpeners({
         worktreeId: botHomeWorktreeId(bot),
         shareViewer: bot.shareViewer,
         t,
-        toast: showToast,
+        toast: (message) => failToast(showToast, message),
         onRequestClose: onClose,
         current,
         ...options

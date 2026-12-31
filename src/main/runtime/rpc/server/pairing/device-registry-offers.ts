@@ -1,5 +1,5 @@
-import type { DeviceScope } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { RuntimePairingReach } from '../../../../../shared/remote-runtime/pairing/runtime-pairing-reach'
+import type { DeviceScope } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimePairingReach } from '#shared/remote-runtime/pairing/runtime-pairing-reach'
 import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import { mintTokenDevice } from './device-credential'
 import type { DeviceEntry, PendingOfferOptions, TokenDeviceEntry } from './device-entry'

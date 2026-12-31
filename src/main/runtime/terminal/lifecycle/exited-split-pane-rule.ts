@@ -7,8 +7,8 @@ import {
   isProvenProcessExit,
   UNVERIFIED_PROCESS_EXIT_CODE,
   type TerminalExitCause
-} from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { shouldKeepProvenExitedPane } from '../../../../shared/workspace-layout/commands/exited-pane-retention'
+} from '#shared/terminal/pty/lifecycle/terminal-exit-cause'
+import { shouldKeepProvenExitedPane } from '#shared/workspace-layout/commands/exited-pane-retention'
 
 export type ExitedSplitPaneFacts = {
   exitCode: number

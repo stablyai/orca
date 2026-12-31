@@ -99,7 +99,7 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
-export type SetProjectSecretBindingArgs =
+type SetProjectSecretBindingArgs =
   | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
   | {
       projectId: string
@@ -190,7 +190,7 @@ export type ProjectGroupsApi = {
   updateMany: (args: {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
-  delete: (args: { groupId: string }) => Promise<boolean>
+  delete: (args: { groupId: string; workspacesDeletedFirst?: boolean }) => Promise<boolean>
   upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
     upgraded: boolean
     projectId?: string

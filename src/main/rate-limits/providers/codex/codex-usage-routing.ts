@@ -1,7 +1,6 @@
 import { join, win32 } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { readNodeFileWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -9,23 +8,17 @@ import {
   supplementBackendMetadata,
   tryReadSystemDefaultCodexViaRpc
 } from './codex-app-server-spawn'
-import { getCodexHomePath, readCodexBackendFile } from './codex-backend-auth'
+import { getCodexHomePath, readCodexConfigText } from './codex-backend-auth'
 import { readCodexBackendOnlyUsage } from './codex-backend-only-usage'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { codexUnavailable } from './codex-rate-limit-unavailable'
 
 const CONFIG_TIMEOUT_MS = 1_500
-const MAX_CONFIG_BYTES = 256 * 1024
 
 async function configNeedsRpc(path: string, signal: AbortSignal): Promise<boolean> {
   try {
-    const text = await readCodexBackendFile(path, signal, async (file) => {
-      const { buffer } = await readNodeFileWithinLimit(file, MAX_CONFIG_BYTES, {
-        regularFileOnly: true
-      })
-      return buffer.toString('utf8')
-    })
+    const text = await readCodexConfigText(path, signal)
     const config = parseToml(text.replace(/^\uFEFF/, ''), {
       maxDepth: 32,
       unsafeKeyBehaviour: 'drop'

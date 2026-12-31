@@ -13,7 +13,7 @@ import {
   githubProjectHost,
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity
-} from '../../../../src/shared/github/projects/project-identity'
+} from '#shared/github/projects/project-identity'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {

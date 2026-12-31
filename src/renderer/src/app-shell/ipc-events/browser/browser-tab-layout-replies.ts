@@ -7,7 +7,7 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { appStoreActions } from '@/store/actions'
 import type { AppState } from '@/store/types'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 /** The code main answers when its layout refused the tab, as a paired desktop reads it. */
 const REFUSED_CODE = 'browser_tab_not_found'

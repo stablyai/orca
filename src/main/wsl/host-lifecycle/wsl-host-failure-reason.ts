@@ -5,11 +5,17 @@ import type {
 } from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-reason'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
 import { hostServerFailureCode } from '../../ssh/host-server/ssh-host-server-connect-events'
-import { execHangOf, isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
+import {
+  EXEC_SLEPT_LATE_MS,
+  execHangOf,
+  isSshCommandExitError
+} from '../../ssh/remote-exec/remote-exec-command'
 import {
   WslDistroNotRegisteredError,
   WslDistroVersion1Error
 } from '../discovery/wsl-distro-unsupported'
+import { outsideWslUserAct } from '../discovery/wsl-user-act-scope'
+import type { WslOrcadConnectIntent } from '../orcad/connection/wsl-orcad-connection-status'
 import { isWslHostFailureExitCode } from '../execution/wsl-process-failure'
 import { notedWslHostFailure } from './wsl-host-failure-note'
 
@@ -17,6 +23,7 @@ const BY_NAME = new Map<string, WslHostFailureReason>([
   ['WslDistroNotRunningError', 'distro_stopped'],
   ['WslDistroConfirmedStoppedError', 'distro_stopped'],
   ['WslDistroStoppedInSetUpError', 'distro_stopped'],
+  ['WslDistroStoppedMeanwhileError', 'distro_stopped'],
   ['WslDistroUnverifiableConnectError', 'wsl_not_ready'],
   ['WslDistroNotInstalledError', 'distro_missing'],
   ['WslDistroReplacedError', 'distro_replaced'],
@@ -85,8 +92,33 @@ export function wslHostHangOf(error: unknown): { hang?: WslHostHang } {
   return {}
 }
 
+/** The PC slept or Orca was frozen while a command waited: its time limit says nothing about WSL. */
+export function sleptDuringWslHostSetUp(hang: WslHostHang | undefined): boolean {
+  return hang !== undefined && hang.timer !== 'on_time'
+}
+
+/** The user's own set-up, cut off by a sleep, once more; the distro may have stopped, so without booting it. */
+export async function askAgainAfterSleep<T>(
+  connect: (attempt: Pick<WslOrcadConnectIntent, 'noBoot' | 'triedAgainAfter'>) => Promise<T>
+): Promise<T> {
+  try {
+    return await connect({ triedAgainAfter: isSleptFailure })
+  } catch (error) {
+    if (!isSleptFailure(error)) {
+      throw error
+    }
+    // A user act's scope would let its commands start the distro.
+    return outsideWslUserAct(() => connect({ noBoot: true }))
+  }
+}
+
+/** A failure that a sleep explains: it neither counts nor holds the bridge online. */
+export function isSleptFailure(error: unknown): boolean {
+  return sleptDuringWslHostSetUp(wslHostHangOf(error).hang)
+}
+
 function hangTimer(lateMs: number): WslHostHang['timer'] {
-  if (lateMs < 5_000) {
+  if (lateMs < EXEC_SLEPT_LATE_MS) {
     return 'on_time'
   }
   if (lateMs < 60_000) {

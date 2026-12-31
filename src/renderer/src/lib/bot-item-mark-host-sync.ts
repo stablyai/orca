@@ -10,7 +10,7 @@ import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   addBotItemMarkPrunes,
   botItemMarkCalls,
@@ -29,8 +29,8 @@ import {
   botItemMarkKeysByBot,
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
-} from '../../../shared/bots/items/bot-item-activity-marks'
-import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
+} from '#shared/bots/items/bot-item-activity-marks'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>

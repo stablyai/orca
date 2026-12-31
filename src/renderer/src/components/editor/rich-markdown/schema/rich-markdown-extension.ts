@@ -7,7 +7,7 @@ import { separateLinkedImages } from '../links/rich-markdown-linked-image'
 import { keepInlineHtmlInsideLinks } from '../links/rich-markdown-linked-html'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 
-export const RichMarkdownExtension = Markdown.extend({
+const RichMarkdownExtension = Markdown.extend({
   onBeforeCreate(event) {
     this.parent?.(event)
     // Empty Markdown must initialize without routing through the HTML DOM parser.
