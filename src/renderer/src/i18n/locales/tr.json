@@ -176,7 +176,6 @@
         "distroListUnavailable": "Windows, yüklü WSL dağıtımlarının listesini Orca’ya vermedi. Biraz sonra yeniden deneyin.",
         "wsl1": "{{distro}}, Orca'nın artık desteklemediği WSL 1'i kullanıyor. Windows terminalinde şu komutla WSL 2'ye dönüştürün: {{command}}",
         "notRegistered": "{{distro}} yüklü bir WSL dağıtımı değil. Yüklü dağıtımları görmek için Windows terminalinde {{command}} komutunu çalıştırın veya dağıtımı yeniden yükleyip tekrar deneyin.",
-        "sshManaged": "{{distro}} içinde zaten “{{server}}” için Orca sunucusu çalışıyor ve bu bilgisayar ona SSH üzerinden bağlanıyor. Önce bu sunucuyu kaldırın; WSL ana makinesine taşıma henüz desteklenmiyor.",
         "nodeDownload": "Orca, {{distro}} ana makinesi için Node.js indiremedi. Ağınızı veya proxy'nizi kontrol edin ya da bir Node.js indirme yansısı ayarlayın.",
         "nodeDownloadMirrorTried": "Orca, {{distro}} ana makinesi için Node.js indiremedi; Node.js indirme yansınızdan da indiremedi. Ağınızı veya proxy'nizi ve yansı ayarını kontrol edin.",
         "diskFull": "{{distro}} içinde Orca sunucusu için yeterli boş disk alanı yok. {{distro}} içinde yer açıp yeniden deneyin.",
@@ -3710,6 +3709,8 @@
         "valuePlaceholder": "Değer",
         "emptyPlain": "Boş",
         "editValue": "Değeri düzenle",
+        "windowsPathIgnored": "Linux ve macOS bu Windows yolunu yok sayar.",
+        "ownFolderInstead": "Oradaki ajanlar normalde o bilgisayarın kendi klasörünü veya Orca’da seçilen hesabı kullanır.",
         "remove": "Ortam değişkenini kaldır",
         "removeShort": "Değişkeni kaldır",
         "importEmpty": ".env metninde geçerli KEY=VALUE çifti bulunamadı.",
@@ -4588,7 +4589,7 @@
               "3de6371df3": "Ajan başlatma komutu oluşturulamadı.",
               "67e103dd60": "Çalışma alanı oluşturuldu ancak etkinleştirilemedi.",
               "19c7683acf": "Seçilen ajan kullanılamıyor. Çalışma alanının ajan ayarlarını kontrol edin ve tekrar deneyin.",
-              "8bc45efdbc": "Çekme isteği okunamadı. Açabildiğinizden emin olun ve tekrar deneyin.",
+              "8bc45efdbc": "Pull request okunamadı. Açabildiğinizden emin olun ve tekrar deneyin.",
               "agent": {
                 "ceeeb509b5": "Ajanın başlaması çok uzun sürdü. Çalışma alanı hazır; ajan boşta olduğunda {{value0}} öğesini yapıştırın."
               }
@@ -6564,7 +6565,7 @@
         },
         "gitlabLoadFailed": "GitLab iş kayıtları yüklenemedi. Yeniden denemek için sayfayı yenileyin.",
         "gitlabSearchIssues": "GitLab sorunlarını veya #123 ara",
-        "gitlabSearchMrs": "GitLab birleştirme isteklerini ara",
+        "gitlabSearchMrs": "GitLab merge request'lerini ara",
         "blockedBadge": "Engellendi",
         "blockedByOpenIssues_one": "{{count}} açık sorun tarafından engelleniyor",
         "blockedByOpenIssues_other": "{{count}} açık sorun tarafından engelleniyor"
@@ -19330,7 +19331,7 @@
               "empty": {
                 "hint": {
                   "42997fb707": "Bir ad oluşturmak veya bir kaynak bulmak için yazmaya başlayın.",
-                  "b2bc38e7d7": "GitHub’daki çekme isteklerini ve iş kayıtlarını aramak için yazmaya başlayın.",
+                  "b2bc38e7d7": "GitHub PR'larını ve sorunlarını aramak için yazmaya başlayın.",
                   "b1418294ea": "GitLab merge request'lerini ve sorunlarını aramak için yazmaya başlayın.",
                   "80e7791c93": "Eşleşen branch yok.",
                   "b4e65d98a6": "Linear’daki iş kayıtlarını aramak için yazmaya başlayın.",
@@ -32675,7 +32676,7 @@
         "supabase": "Veritabanlarını sorgulayın ve projeleri yönetin",
         "neon": "SQL çalıştırın ve Postgres branch'lerini yönetin",
         "netlify": "Siteleri dağıtın ve derlemelerini kontrol edin",
-        "gitlab": "Sorunları ve birleştirme isteklerini okuyun ve güncelleyin",
+        "gitlab": "Sorunları ve merge request'leri okuyun ve güncelleyin",
         "context7": "Kod kitaplıkları için güncel belgeler ve örnekler",
         "atlassian": "Jira sorunları ve Confluence sayfaları",
         "notion": "Sayfaları arayın, okuyun ve düzenleyin",
