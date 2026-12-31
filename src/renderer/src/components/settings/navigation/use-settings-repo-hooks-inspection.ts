@@ -7,7 +7,7 @@ import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { isPairedRuntimeHostId } from '@/runtime/repo-hooks/remote-orca-hook-trust'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 
-export type SettingsRepoHooksEntry = {
+type SettingsRepoHooksEntry = {
   hasHooks: boolean
   hooks: OrcaHooks | null
   mayNeedUpdate: boolean

@@ -5,13 +5,13 @@ import { triggerError } from '../../../../platform/haptics/haptics'
 import { openExternalLink as openMobilePrUrl } from '../../../../platform/external-links/external-link'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { canEditPRTitle } from './pr-title-edit'
-import { resolveGitHubPRMergeMethods } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-methods'
-import { resolveGitHubPRMergeState } from '../../../../../../src/shared/github/pull-requests/merge/pull-request-merge-state'
+import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
+import { resolveGitHubPRMergeState } from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import {
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_DRAFT_RUNTIME_CAPABILITY,
   MOBILE_GITHUB_MARK_PR_READY_RUNTIME_CAPABILITY
-} from '../../../../../../src/shared/source-control/runtime/source-control-runtime-capabilities'
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import { useRouteCapability } from '../../../../worktree/execution-hosts/use-workspace-client'
 import type { MobilePrTab } from '../use-mobile-pr-tab'
 

@@ -68,7 +68,8 @@ export async function resolveLocalizedExtensionName(
   rawName: string,
   profileDir: string,
   extensionPath: unknown,
-  defaultLocale: unknown
+  defaultLocale: unknown,
+  signal?: AbortSignal
 ): Promise<string | undefined> {
   const match = /^__MSG_(.+)__$/.exec(rawName.trim())
   if (!match || typeof extensionPath !== 'string') {
@@ -93,10 +94,12 @@ export async function resolveLocalizedExtensionName(
   localeSet.add('en_US')
 
   for (const locale of localeSet) {
+    signal?.throwIfAborted()
     const messageFile = join(extensionRoot, '_locales', locale, 'messages.json')
     if (!(await isRealpathContained(extensionsDir, messageFile))) {
       continue
     }
+    signal?.throwIfAborted()
     const messages = await readProfileJson(messageFile, MAX_MESSAGES_BYTES)
     if (!messages) {
       continue
@@ -169,11 +172,13 @@ export async function readExtensionSettingsMap(
 export async function classifyChromiumProfileExtensions(
   settings: Record<string, Record<string, unknown>>,
   profileDir?: string,
-  mode: 'import' | 'preview' | 'extensionNames' = 'import'
+  mode: 'import' | 'preview' | 'extensionNames' = 'import',
+  signal?: AbortSignal
 ): Promise<DiscoveredChromiumExtension[]> {
   const results: DiscoveredChromiumExtension[] = []
 
   for (const [id, entry] of Object.entries(settings)) {
+    signal?.throwIfAborted()
     if (isChromiumExtensionDisabled(entry)) {
       continue
     }
@@ -231,7 +236,8 @@ export async function classifyChromiumProfileExtensions(
             rawName,
             profileDir,
             entry.path,
-            manifest.default_locale
+            manifest.default_locale,
+            signal
           )) ?? rawName)
         : rawName
 

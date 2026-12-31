@@ -1,14 +1,14 @@
 import {
   filterAiVaultSessions,
   groupAiVaultSessions
-} from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
+} from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import type {
   AiVaultAgent,
   AiVaultScope,
   AiVaultSession,
   AiVaultSessionKind,
   AiVaultSort
-} from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 
 export type MobileAgentHistorySection = {
   key: string
@@ -28,15 +28,13 @@ export function buildMobileAgentHistorySections(
     scopeFilterPaths: readonly string[]
   }
 ): MobileAgentHistorySection[] {
-  // Until worktree.ps supplies prefixes, leave scoped tabs unfiltered rather than flash empty; memo reruns when paths arrive.
-  const narrowByPath = options.scope !== 'all' && options.scopeFilterPaths.length > 0
   const filtered = filterAiVaultSessions(sessions, {
     query: options.query,
     agents: options.agents,
-    scope: narrowByPath ? 'workspace' : 'all',
+    scope: options.scope === 'all' ? 'all' : 'workspace',
     sessionKind: options.sessionKind,
     sort: options.sort,
-    activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
+    activeWorktreePaths: options.scopeFilterPaths,
     hideEmptySessions: true
   })
 

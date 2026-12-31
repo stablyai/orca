@@ -7,11 +7,11 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   formatQualifiedWindowClaimLabel,
   formatWorkspaceWindowClaimLabel
-} from '../../../shared/window-ownership/window-claim-title-format'
+} from '#shared/window-ownership/window-claim-title-format'
 import {
   workspaceIdentityOf,
   type BotWindowClaim,
@@ -19,23 +19,17 @@ import {
   type WindowClaim,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  folderWorkspaceKey,
-  parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import {
-  getWorktreePathBasenameFromId,
-  splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/window-ownership/window-claims'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey, parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreePathBasenameFromId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
 
-export type DescribeWindowClaimTitleOptions = {
+type DescribeWindowClaimTitleOptions = {
   readonly floatingTerminalLabel?: string
 }
 

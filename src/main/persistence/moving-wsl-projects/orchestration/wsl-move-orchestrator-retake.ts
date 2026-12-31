@@ -74,7 +74,7 @@ export function withWslMoveOwnWaitDropped(
 }
 
 /** The automation ids `previous` held for a re-take that `next` no longer holds. */
-export function droppedWslMoveRetakeAutomations(
+function droppedWslMoveRetakeAutomations(
   previous: WslMoveOrchestratorRecord | undefined,
   next: WslMoveOrchestratorRecord
 ): string[] {

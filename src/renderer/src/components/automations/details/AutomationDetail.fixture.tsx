@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import { automationRunFailure } from '../../../../../shared/automations/history/automation-run-failure-copy'
+import { automationRunFailure } from '#shared/automations/history/automation-run-failure-copy'
 import { AutomationDetail } from './AutomationDetail'
 import { stubBots } from '../../../component-fixtures/fixture-bots'
 import {

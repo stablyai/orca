@@ -1,6 +1,6 @@
 import remend, { INCOMPLETE_IMAGE_PLACEHOLDER, type RemendOptions } from 'remend'
-import { markdownMathCloser } from '../../../../../src/shared/markdown/markdown-math-rules'
-import { maskCodexFileCitations } from '../../../../../src/shared/native-chat/file-access/codex-file-citation'
+import { markdownMathCloser } from '#shared/markdown/markdown-math-rules'
+import { maskCodexFileCitations } from '#shared/native-chat/file-access/codex-file-citation'
 import type { Token } from '../blocks/mobile-markdown-code-nodes'
 import type { MathEnv } from '../math/mobile-markdown-math'
 import { mathClosed, UNCLOSED_MATH } from '../math/mobile-markdown-math-nodes'
