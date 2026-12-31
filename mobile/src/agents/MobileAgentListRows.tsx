@@ -15,6 +15,7 @@ import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { hostBotsKey } from '../bots/core/host-bots-read'
 import { RowBoundary } from '../components/feedback/RowBoundary'
+import { LitRow } from '../components/list/LitRow'
 import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
@@ -397,7 +398,6 @@ function AgentListRowContent(props: AgentListRowProps) {
             style={[
               homeListStyles.row,
               props.simple ? { backgroundColor: colors.groupedPage } : styles.row,
-              beside && { backgroundColor: colors.bgPanel },
               row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT }
             ]}
             onPress={guardPress(open)}
@@ -406,6 +406,7 @@ function AgentListRowContent(props: AgentListRowProps) {
           >
             {({ pressed }) => (
               <>
+                {beside ? <LitRow /> : null}
                 {pressed && !dragged ? <PressWash /> : null}
                 {rowContent}
               </>

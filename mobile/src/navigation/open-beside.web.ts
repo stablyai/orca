@@ -104,15 +104,9 @@ export function useOpenOverHome(): (() => void) | null {
   return beside ? open : null
 }
 
-/** A workspace row is lit for the one beside the list, or with nothing there for the computer's active one. */
-export function useIsRowLit(
-  hostId: string | undefined,
-  targetId: string,
-  active: boolean
-): boolean {
-  const beside = useIsBeside(hostId, targetId)
-  return useSyncExternalStore(listeners.subscribe, () => shown === null) ? active : beside
-}
+/** Nothing stands beside the list, so its rows may mark the computer's own active workspace. */
+export const useNothingBeside = (): boolean =>
+  useSyncExternalStore(listeners.subscribe, () => shown === null)
 
 /** Whether this row's screen is the one beside the list. */
 export function useIsBeside(

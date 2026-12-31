@@ -3,6 +3,7 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
+import { LitRow } from '../../components/list/LitRow'
 import { botHomeWorktreeId } from '../../bots/core/host-bots-read'
 import { useIsBeside } from '../../navigation/open-beside'
 import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
@@ -94,10 +95,10 @@ function HomeBotListRowComponent(props: {
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
-          beside && styles.beside,
           pressed && styles.pressed
         ]}
       >
+        {beside ? <LitRow /> : null}
         <MobileHomeBotFace row={row} state={state} size="row" stopped={limitText !== null} />
         <View style={styles.text}>
           <View style={styles.titleLine}>
@@ -159,7 +160,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     paddingVertical: spacing.sm,
     minHeight: 62
   },
-  beside: { backgroundColor: colors.bgPanel },
   pressed: { backgroundColor: colors.translucentFill },
   text: { flex: 1, minWidth: 0 },
   // Over the ask's touch area, so the name always opens the bot.

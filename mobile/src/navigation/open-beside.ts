@@ -9,11 +9,7 @@ export function useShowBeside(
   _paneKey: string | undefined
 ): void {}
 
-export const useIsRowLit = (
-  _hostId: string | undefined,
-  _targetId: string,
-  active: boolean
-): boolean => active
+export const useNothingBeside = (): boolean => true
 
 export function useIsBeside(
   _hostId: string | undefined,
