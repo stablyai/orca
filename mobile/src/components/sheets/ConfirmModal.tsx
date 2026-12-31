@@ -151,10 +151,8 @@ export function useDiscardQuestion({
       cancelLabel={t('automations.mobile.keepEditing', 'Keep editing')}
       destructive
       confirmInSheet={{ ready: true, busy: false }}
-      onConfirm={() => {
-        setDiscard(null)
-        discard.run()
-      }}
+      // It stays up as the sheet leaves, and goes with the text.
+      onConfirm={discard.run}
       onCancel={keep}
     />
   ) : null

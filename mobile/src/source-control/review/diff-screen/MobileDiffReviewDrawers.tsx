@@ -32,16 +32,17 @@ type NoteEditing = { busy: boolean; setBusy: (busy: boolean) => void; onCancel: 
 
 export function MobileDiffReviewDrawers({ controller }: Props) {
   const t = useMobileTranslation()
-  // Jump to file stays full height through its close, after the request has cleared.
-  const [lastKind, setLastKind] = useState<ReviewSheet['kind'] | null>(null)
-  if (controller.sheet && controller.sheet.kind !== lastKind) {
-    setLastKind(controller.sheet.kind)
+  // A sheet stays as it was through its close, after the request has cleared: its height, and its question.
+  const [lastSheet, setLastSheet] = useState(controller.sheet)
+  if (controller.sheet && controller.sheet !== lastSheet) {
+    setLastSheet(controller.sheet)
   }
-  const filesSheet = (controller.sheet?.kind ?? lastKind) === 'files'
+  const sheet = controller.sheet ?? lastSheet
+  const filesSheet = sheet?.kind === 'files'
   const hasUnsavedEdit =
-    controller.sheet?.kind === 'composer' &&
-    controller.sheet.composer.mode === 'edit' &&
-    controller.composerBody !== controller.sheet.composer.comment.body
+    sheet?.kind === 'composer' &&
+    sheet.composer.mode === 'edit' &&
+    controller.composerBody !== sheet.composer.comment.body
   // Kept here: the question takes the editor's place, and a save can still be on its way.
   const [noteBusy, setNoteBusy] = useState(false)
   const guard = useDiscardQuestion({
