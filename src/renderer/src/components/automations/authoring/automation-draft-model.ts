@@ -106,7 +106,7 @@ export function getDraftExtraAgentArgsError(
   return parsed.ok ? null : extraAgentArgsErrorText(parsed)
 }
 
-/** Reuse can't carry extras; the field offers a switch instead of flipping it silently. */
+/** Reused terminals can't carry extras; the field offers a switch instead of flipping it silently. */
 export function draftExtraAgentArgsNeedFreshSession(
   draft: Pick<
     AutomationDraft,
@@ -119,14 +119,13 @@ export function draftExtraAgentArgsNeedFreshSession(
     | 'agentArgs'
   >
 ): boolean | undefined {
-  if (!isTuiAgent(draft.agentId)) {
+  if (draft.surface === 'chat' || !isTuiAgent(draft.agentId)) {
     return false
   }
-  const views = automationLaunchInputs(draft.agentId, draft)
-  const choices = draft.surface === 'chat' ? views.chatSessionOptions : views.sessionOptions
+  const { sessionOptions } = automationLaunchInputs(draft.agentId, draft)
   const consumed =
-    Object.keys(choices ?? {}).length > 0 ||
-    (draft.surface !== 'chat' &&
-      (Boolean(draft.agentArgs) || hasExtraAgentArgs(draft.extraAgentArgs)))
+    Object.keys(sessionOptions ?? {}).length > 0 ||
+    Boolean(draft.agentArgs) ||
+    hasExtraAgentArgs(draft.extraAgentArgs)
   return consumed && draft.workspaceMode === 'existing' && draft.reuseSession
 }

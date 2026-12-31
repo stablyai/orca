@@ -62,7 +62,7 @@ const { automationRunErrorText } = await vi.importActual<{
 
 /** A reused chat whose host admits the prompt once `journal` frees, in the host's order: the queued
  *  mutation's check, the journal's own work, the check inside the admission write, its commit. */
-function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>) {
+function reusedChatHost(journal: Promise<unknown> | (() => void), afterCommit: Promise<unknown>) {
   const committed: string[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: chat reuse calls only send and revealSession on the host
   const host = {
@@ -71,7 +71,7 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
       params: { beforeRun?: () => void; admitting?: () => void; admitted?: () => void }
     ) => {
       params.beforeRun?.()
-      await journal
+      await (typeof journal === 'function' ? journal() : journal)
       params.admitting?.()
       committed.push('prompt')
       params.admitted?.()
@@ -84,9 +84,10 @@ function reusedChatHost(journal: Promise<unknown>, afterCommit: Promise<unknown>
   return committed
 }
 
-async function reusedChatService(locked = false) {
+async function reusedChatService(locked = false, model?: string) {
+  const record = { provider: 'claude', options: { model } }
   const { store, automation } = await storeWith({
-    launchSetupPatch: { surface: 'chat' },
+    launchSetupPatch: { surface: 'chat', ...(model ? { choices: { model } } : {}) },
     reuseSession: true
   })
   const previous: AutomationRun = {
@@ -110,7 +111,7 @@ async function reusedChatService(locked = false) {
       host: {
         openAgentSessionRecordStore: async () => ({
           readOnly: false,
-          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable' }),
+          selectWritableRecord: () => ({ kind: locked ? 'unreadable' : 'writable', record }),
           chatMove: () => (locked ? { state: 'locked' } : undefined),
           isSessionUnreadable: () => false,
           getConversation: () => ({
@@ -131,7 +132,7 @@ async function reusedChatService(locked = false) {
     chatDispatcher: (request) =>
       launchAutomationChatAgent(runtime, { ...request, runs: [previous] })
   })
-  return { store, automation, service }
+  return { store, automation, service, record }
 }
 
 describe('a launch counts as taken once its agent has the prompt', () => {
@@ -207,6 +208,24 @@ describe('a launch counts as taken once its agent has the prompt', () => {
       expect(automationRunErrorText(failed, translate)).toBe(
         spanish.automations.runFailures.chatMoveInProgress
       )
+    } finally {
+      service.stop()
+    }
+  })
+
+  it('withholds the prompt if the selected model changes while the journal is busy', async () => {
+    const { store, automation, service, record } = await reusedChatService(false, 'opus')
+    const committed = reusedChatHost(() => {
+      record.options.model = 'sonnet'
+    }, Promise.resolve())
+    try {
+      const run = await service.runNow(automation.id)
+      await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        expect(saved?.errorCode).toBe('destinationChanged')
+      })
+      expect(record.options.model).toBe('sonnet')
+      expect(committed).toEqual([])
     } finally {
       service.stop()
     }
