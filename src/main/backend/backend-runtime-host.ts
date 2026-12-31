@@ -46,8 +46,7 @@ import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { attachBackendBrowserRows } from './backend-browser-rows'
+import { attachBackendBrowserRows, type BrowserPageRow } from './backend-browser-rows'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { createBackendRuntimeControl } from './backend-runtime-control'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
@@ -198,7 +197,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   })
   const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
+  const liveBrowserPages = new Map<string, BrowserPageRow>()
   let browserHost: RuntimeBrowserCommandHost | undefined
   setRuntimeBrowserCommandsFactory(
     (host) => {
