@@ -1,6 +1,6 @@
 // The top of a group's Items tab, in a bot header's shape: the group's own picture (its sidebar row's
 // faces) opening its member list, its name, a counts-only line, then the filter, gear and more.
-import { Suspense, useState } from 'react'
+import { Suspense, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { ChevronDown, MessageSquare, MoreHorizontal, Settings, Trash2, Users } from 'lucide-react'
 import { toast } from 'sonner'
@@ -375,22 +375,36 @@ export function BotGroupFilterChips({
   selected?: { bots: readonly Bot[]; onRemove: (id: string) => void }
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const chips = useRef<HTMLDivElement>(null)
+  const restoreFocus = (): void => {
+    // Keep panel shortcuts available when the focused remove button is about to unmount.
+    const row = chips.current
+    if (row?.contains(row.ownerDocument.activeElement)) {
+      row.closest<HTMLElement>('[data-bot-items-scroller]')?.focus({ preventScroll: true })
+    }
+  }
   if (!onReturnToGroup && !selected?.bots.length) {
     return null
   }
   return (
-    <div className="flex flex-wrap gap-1 px-2">
+    <div ref={chips} className="flex flex-wrap gap-1 px-2">
       {onReturnToGroup ? (
         <BotItemsFilterChip
           name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
-          onRemove={onReturnToGroup}
+          onRemove={() => {
+            restoreFocus()
+            onReturnToGroup()
+          }}
         />
       ) : null}
       {selected?.bots.map((bot) => (
         <BotItemsFilterChip
           key={botRefKey(bot)}
           name={bot.name}
-          onRemove={() => selected.onRemove(bot.id)}
+          onRemove={() => {
+            restoreFocus()
+            selected.onRemove(bot.id)
+          }}
         />
       ))}
     </div>
