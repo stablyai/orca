@@ -3601,8 +3601,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque utilizan cifrado vinculado a la aplicación. Puedes importar cookies de un archivo con «Archivo de cookies…».",
-              "undecryptableAppBoundMixed": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque usan cifrado vinculado a la aplicación. No fue posible descifrar {{value1}} más por otro motivo. Puedes importar cookies de un archivo con «Archivo de cookies…».",
+              "undecryptableAppBound": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque utilizan cifrado vinculado a la aplicación. Puedes importar cookies de un archivo con «Archivo exportado».",
+              "undecryptableAppBoundMixed": "Orca no puede descifrar {{value0}} de las cookies de este navegador porque usan cifrado vinculado a la aplicación. No fue posible descifrar {{value1}} más por otro motivo. Puedes importar cookies de un archivo con «Archivo exportado».",
               "undecryptableKeyring_one": "No se ha podido descifrar {{value0}} cookie porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
               "undecryptableKeyring_other": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
               "undecryptableKeyring_many": "No se han podido descifrar {{value0}} cookies porque el llavero del sistema no estaba disponible. Desbloquea tu llavero de inicio de sesión (o instala un proveedor de Secret Service como gnome-keyring) y vuelve a importar.",
@@ -3630,7 +3630,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Las cookies de Google no se han importado. Abre una pestaña del navegador en el espacio de trabajo {{value0}} con este perfil y, a continuación, inicia sesión en Google.",
               "secretToolMissing": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque secret-tool no está instalado. Instala libsecret-tools (o el equivalente de tu distribución) y vuelve a importar.",
               "cookieKeyLocked": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque el acceso al llavero del sistema estaba bloqueado o se denegó. Desbloquea tu llavero de inicio de sesión, permite el acceso si se te solicita y vuelve a importar.",
-              "cookieKeyUnavailable": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque no se pudo leer la clave de cifrado de cookies. Vuelve a intentar la importación, importa las cookies con «Archivo de cookies…» o inicia sesión directamente en Orca.",
+              "cookieKeyUnavailable": "Orca no pudo leer {{count}} de las cookies cifradas de {{browser}} porque no se pudo leer la clave de cifrado de cookies. Vuelve a intentar la importación, importa las cookies con «Archivo exportado» o inicia sesión directamente en Orca.",
               "otherUndecryptableCookies_one": "{{count}} cookie más no se pudo descifrar por otro motivo.",
               "otherUndecryptableCookies_other": "Otras {{count}} cookies no se pudieron descifrar por otro motivo.",
               "otherUndecryptableCookies_many": "Otras {{count}} cookies no se pudieron descifrar por otro motivo."
@@ -10512,7 +10512,7 @@
           "5195f0b9ef": "Muestra errores y sugerencias ortográficas en el editor enriquecido.",
           "9b18de6eea": "Ajusta las líneas largas en editores de archivos en lugar de requerir desplazamiento horizontal.",
           "94a479cef3": "Muestra las diferencias de espacios en blanco iniciales y finales en las diferencias.",
-          "collapseUnchangedDescription": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. Ver todos los cambios siempre contrae las líneas sin cambios.",
+          "collapseUnchangedDescription": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. «Ver todo» siempre contrae las líneas sin cambios.",
           "a37865966c": "Guardar archivos automáticamente",
           "8b3f8e6b83": "Notas Markdown de revisión",
           "89ba15b474": "Retraso de guardado automático",
@@ -12757,7 +12757,7 @@
             "explorer": "explorador",
             "italic": "cursiva, itálico",
             "browsing": "navegación",
-            "collapseUnchangedDesc": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. Ver todos los cambios siempre contrae las líneas sin cambios.",
+            "collapseUnchangedDesc": "Muestra los cambios con las líneas que los rodean. Expande las líneas ocultas según necesites. «Ver todo» siempre contrae las líneas sin cambios.",
             "collapseUnchangedKw": "colapsar",
             "hideUnchangedKw": "ocultar sin cambios",
             "foldKw": "plegar, doblar",
@@ -29761,9 +29761,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "No se pudieron comprobar los secretos requeridos en este host",
-      "missingTitle": "{{count}} secreto(s) requerido(s) sin vincular",
-      "failedTitle": "{{count}} secreto(s) requerido(s) no se pudieron resolver",
-      "attentionTitle": "{{count}} secreto(s) requerido(s) requieren atención",
+      "missingTitle_one": "{{count}} secreto requerido sin vincular",
+      "missingTitle_many": "{{count}} secretos requeridos sin vincular",
+      "missingTitle_other": "{{count}} secretos requeridos sin vincular",
+      "failedTitle_one": "{{count}} secreto requerido no se pudo resolver",
+      "failedTitle_many": "{{count}} secretos requeridos no se pudieron resolver",
+      "failedTitle_other": "{{count}} secretos requeridos no se pudieron resolver",
+      "attentionTitle_one": "{{count}} secreto requerido requiere atención",
+      "attentionTitle_many": "{{count}} secretos requeridos requieren atención",
+      "attentionTitle_other": "{{count}} secretos requeridos requieren atención",
       "configure": "Configurar"
     }
   },
@@ -35962,7 +35968,7 @@
       "groupBotGone": "Un bot seleccionado ya no está disponible.",
       "groupLocalOnly": "Por ahora los grupos solo admiten bots en este host local.",
       "groupChanged": "El grupo cambió. Vuelve a abrir este cuadro de diálogo e inténtalo de nuevo.",
-      "groupReplierGone": "Elige un miembro actual en Respuestas de la sala.",
+      "groupReplierGone": "Elige un miembro actual en «Respuestas:».",
       "groupEmptyBeforeThread": "Todos los bots han salido de este grupo. Añade un bot antes de iniciar un hilo.",
       "groupNeedsLocalBot": "Este grupo necesita al menos un bot en este equipo.",
       "groupNameTaken": "{{name}} ya está en este grupo. Los miembros necesitan nombres distintos para que las menciones no sean ambiguas.",

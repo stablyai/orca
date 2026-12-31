@@ -207,7 +207,7 @@
         "agentCannotGenerateBranchName": "O agente \"{{agent}}\" não suporta nomes de branches da IA de Controle de Versão. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "agentCannotGenerateChatName": "O agente \"{{agent}}\" não suporta nomes dos chats. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "noModelForAgent": "Nenhum modelo está disponível para {{label}}.",
-        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git → Mensagens de commit com IA.",
+        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git e revisão → Padrões da IA de Controle de Versão.",
         "planAgentUnsupported": "O agente \"{{agent}}\" não suporta mensagens de commit com IA.",
         "planModelUnavailable": "O modelo \"{{model}}\" não está disponível para {{label}}.",
         "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",
@@ -376,9 +376,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Não foi possível verificar os segredos obrigatórios neste host",
-      "missingTitle": "{{count}} segredo(s) obrigatório(s) sem vínculo",
-      "failedTitle": "{{count}} segredo(s) obrigatório(s) falharam ao resolver",
-      "attentionTitle": "{{count}} segredo(s) obrigatório(s) precisam de atenção",
+      "missingTitle_one": "{{count}} segredo obrigatório sem vínculo",
+      "missingTitle_many": "{{count}} segredos obrigatórios sem vínculo",
+      "missingTitle_other": "{{count}} segredos obrigatórios sem vínculo",
+      "failedTitle_one": "{{count}} segredo obrigatório falhou ao resolver",
+      "failedTitle_many": "{{count}} segredos obrigatórios falharam ao resolver",
+      "failedTitle_other": "{{count}} segredos obrigatórios falharam ao resolver",
+      "attentionTitle_one": "{{count}} segredo obrigatório precisa de atenção",
+      "attentionTitle_many": "{{count}} segredos obrigatórios precisam de atenção",
+      "attentionTitle_other": "{{count}} segredos obrigatórios precisam de atenção",
       "configure": "Configurar"
     }
   },
@@ -6157,8 +6163,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
-              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
+              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
               "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
@@ -6186,7 +6192,7 @@
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
               "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao chaveiro do sistema estava bloqueado ou foi negado. Desbloqueie seu chaveiro de login, permita o acesso se solicitado e importe novamente.",
-              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo de cookies…” ou faça login diretamente no Orca.",
+              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo exportado” ou faça login diretamente no Orca.",
               "otherUndecryptableCookies_one": "Mais {{count}} cookie não pôde ser descriptografado por outro motivo.",
               "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
               "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
@@ -7851,7 +7857,7 @@
             "4497e2e2bb": "Mostre erros de ortografia e sugestões no editor de texto rico.",
             "005be5c699": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
             "editorFontFamilyDesc": "Aplica-se a editores, diffs e código Markdown. Deixe em branco para usar a fonte do terminal.",
-            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
             "collapseUnchangedKw": "recolher",
             "hideUnchangedKw": "ocultar inalterado",
             "foldKw": "recolher",
@@ -10176,7 +10182,7 @@
           "3f6892f307": "Ativado",
           "5195f0b9ef": "Mostre erros de ortografia e sugestões no editor de texto rico.",
           "9b18de6eea": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
-          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
           "markdownDefaultViewDesc": "Clique com o botão direito no seletor de visualização de uma aba Markdown para mudar a visualização inicial.",
           "a37865966c": "Salvar arquivos automaticamente",
           "8b3f8e6b83": "Notas de Revisão em Markdown",
@@ -32571,12 +32577,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} está controlando uma aba do navegador",
-    "description": "Agentes neste host SSH podem abrir e usar abas do navegador Orca nos espaços de trabalho dele. As abas que ele controla mostram o nome dele. Você pode alterar isso em Configurações > SSH.",
+    "description": "Agentes neste host SSH podem abrir e usar abas do navegador Orca nos espaços de trabalho dele. As abas que ele controla mostram o nome dele. Você pode alterar isso em Configurações > Hosts remotos > Hosts SSH.",
     "stop": "Parar",
     "disallow": "Não permitir",
     "stopped": "{{host}} parou de controlar abas do navegador até o Orca reiniciar.",
-    "disallowed": "{{host}} não pode mais controlar abas do navegador. Ative novamente em Configurações > SSH.",
-    "failed": "Não foi possível parar {{host}}. Desative o controle do navegador em Configurações > SSH."
+    "disallowed": "{{host}} não pode mais controlar abas do navegador. Ative novamente em Configurações > Hosts remotos > Hosts SSH.",
+    "failed": "Não foi possível parar {{host}}. Desative o controle do navegador em Configurações > Hosts remotos > Hosts SSH."
   },
   "macosUpdateRequirement": {
     "title": "As atualizações do Orca agora exigem o macOS {{macos}}",
@@ -35509,7 +35515,7 @@
       "groupBotGone": "Um bot selecionado não está mais disponível.",
       "groupLocalOnly": "Por enquanto, os grupos só aceitam bots neste host local.",
       "groupChanged": "O grupo mudou. Abra esta caixa de diálogo de novo e tente novamente.",
-      "groupReplierGone": "Escolha um membro atual em Respostas da sala.",
+      "groupReplierGone": "Escolha um membro atual em “Respostas:”.",
       "groupEmptyBeforeThread": "Todos os bots saíram deste grupo. Adicione um bot antes de iniciar uma thread.",
       "groupNeedsLocalBot": "Este grupo precisa de pelo menos um bot neste computador.",
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",
@@ -36333,11 +36339,11 @@
       "connection": {
         "installedBy": "instalado por {{name}}",
         "yourDefaultHere": "Seu padrão aqui: {{name}}",
-        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Discord.",
+        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Bots › Discord.",
         "removeTeammateNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui.",
         "removeLastNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. O Orca desconectará {{server}} da sua conta e permanecerá no Discord se outra conta do Orca ainda usar o servidor.",
         "removeConfirm": "Remover",
-        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Discord.",
+        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Bots › Discord.",
         "finishSetup": "Concluir configuração",
         "unlinked": "Vincule sua conta do Discord para que o Orca possa responder em {{server}}.",
         "notInstalled": "O Orca não está instalado em {{server}}.",
@@ -36371,7 +36377,7 @@
         "yourDefaultHere": "Seu bot padrão neste servidor",
         "serverDefaultLabel": "Seu bot padrão em {{server}}",
         "linkFromApp": "Vincule o Discord pelo Orca em um computador pareado com {{host}}.",
-        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Contas › Contas vinculadas para vincular sua conta."
+        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Conta do Orca › Contas vinculadas para vincular sua conta."
       },
       "signOut": {
         "title": "Sair do Discord como @{{username}}?",
