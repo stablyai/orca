@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { BrowserError } from '../../browser-error'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 import {
   BROWSER_WAIT_DEFAULT_TIMEOUT_MS,
@@ -9,8 +8,6 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-e
 
 // Lets agent-browser report its own wait timeout before Orca kills the process.
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
-
-const LOAD_STATES = ['load', 'domcontentloaded', 'networkidle']
 
 /**
  * agent-browser looks again and again until the expression is truthy, which every function and every
@@ -58,13 +55,6 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   }
   const { selector, text, url, load, fn, state } = options
   assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
-  if (load && !LOAD_STATES.includes(load)) {
-    // agent-browser answers at once for a state that it does not know.
-    throw new BrowserError(
-      'invalid_argument',
-      `Unknown load state "${load}". Use ${LOAD_STATES.join(', ')}.`
-    )
-  }
   const args = ['wait']
   if (options.selector) {
     args.push(options.selector)
