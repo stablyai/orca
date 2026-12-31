@@ -4,14 +4,14 @@
 import type {
   ConnectorConversation,
   ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   isSlackChannelThread,
   parseSlackPlace,
   slackPlaceOfRef,
   type SlackConversationLike,
   type SlackPlace
-} from '../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import {
   isLeaveThreadCloudSource,
   type LeaveThreadCloudSource

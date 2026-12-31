@@ -1,9 +1,9 @@
-import { getCommandTokenPathBasename } from '../../../shared/shell/command-resolution/command-token-scanner'
+import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
 
 const OPENCODE_EXECUTABLE = /^opencode2?(\.(exe|cmd))?$/i
 const MODEL_FLAGS = ['--model', '-m']

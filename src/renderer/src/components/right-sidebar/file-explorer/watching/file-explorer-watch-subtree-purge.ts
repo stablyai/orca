@@ -1,4 +1,4 @@
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { ProcessFileExplorerFsPayloadArgs } from './file-explorer-watch-reconcile'
 import {
   clearRemovedFileExplorerTargets,

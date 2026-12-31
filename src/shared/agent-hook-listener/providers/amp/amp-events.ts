@@ -90,7 +90,7 @@ export function normalizeAmpEvent(
   return normalized
 }
 
-export function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unknown>): string {
+function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unknown>): string {
   const threadId = readBoundedString(
     hookPayload,
     ['threadId', 'threadID', 'thread_id'],
@@ -100,7 +100,7 @@ export function getAmpCacheKey(paneKey: string, hookPayload: Record<string, unkn
   return threadId ? `${paneKey}\0amp:${threadId}` : paneKey
 }
 
-export function pruneAmpThreadCacheKeys(
+function pruneAmpThreadCacheKeys(
   state: HookListenerState,
   paneKey: string,
   currentCacheKey: string

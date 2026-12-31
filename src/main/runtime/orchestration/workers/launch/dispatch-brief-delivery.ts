@@ -32,7 +32,7 @@ export function shouldUseWindowsDispatchBriefPointer(args: {
   return args.runsOnNativeWindows === true
 }
 
-export function resolveBriefPointerCliCommand(
+function resolveBriefPointerCliCommand(
   cliTarget: Pick<OrchestrationCliTarget, 'cliCommand'>,
   devMode: boolean | undefined
 ): OrcaCliName {

@@ -9,7 +9,7 @@ import {
 } from '@/lib/browser/navigation/browser-address-bar-edit-session'
 
 /** The suggestion-list state a resumed edit reopens in. */
-export type BrowserAddressBarResumedChrome = {
+type BrowserAddressBarResumedChrome = {
   addressAtFocus: string | null | undefined
   suggestionsOpen: boolean
   preview: BrowserAddressBarPreview | null

@@ -1,10 +1,10 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { PLUGIN_HOST_API } from '../../../../shared/plugins/workers/plugin-host-api'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { PLUGIN_HOST_API } from '#shared/plugins/workers/plugin-host-api'
 import {
   PLUGIN_WORKSPACE_LIST_LIMIT,
   pluginWorkspaceId
-} from '../../../../shared/plugins/workers/plugin-host-api-workspace-methods'
+} from '#shared/plugins/workers/plugin-host-api-workspace-methods'
 import {
   bind,
   type BoundPluginHostMethod,
@@ -17,8 +17,8 @@ import {
 } from './plugin-host-runtime-call'
 import { resolvePluginProject } from './plugin-host-project-target'
 import { PluginHostCallError } from './plugin-host-call-scope'
-import { buildWorkspaceRunContext } from '../../../../shared/work-items/task-source-context'
-import { botGroupRoomSeatOfTarget } from '../../../../shared/bots/groups/bot-group'
+import { buildWorkspaceRunContext } from '#shared/work-items/task-source-context'
+import { botGroupRoomSeatOfTarget } from '#shared/bots/groups/bot-group'
 import {
   automationAnswer,
   automationRunsElevated,

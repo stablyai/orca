@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import type { WslMoveLeftOutProject } from './wsl-move-left-out-project'
 import { WslMoveLeftOutProjectActions } from './WslMoveLeftOutProjectActions'
 import { WslMoveOutsideFolderList } from './WslMoveOutsideFolderList'
-import type { WslMoveOutsideFolders } from '../../../../shared/wsl-move/wsl-move-repo-folders'
+import type { WslMoveOutsideFolders } from '#shared/wsl-move/wsl-move-repo-folders'
 import { runWslWorktreeRepairClick } from './wsl-worktree-repair-feedback'
 
 export type WslMoveNotMovingLine = {

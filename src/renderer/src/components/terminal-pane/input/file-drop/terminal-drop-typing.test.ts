@@ -147,6 +147,27 @@ it('never writes into a draft typed during the upload, even after a later drop p
   )
 })
 
+it('pastes once the text typed during the upload was sent, but not into a new draft', async () => {
+  const { sent, drop, transport } = openRemotePane()
+  const input = connectInput(transport)
+  const finishSent = drop('a.txt')
+  await input('h')
+  await input('\r')
+  await finishSent()
+  expect(sent).toEqual(['/drops/a.txt '])
+
+  const finishDraft = drop('b.txt')
+  await input('\r')
+  await input('h')
+  await finishDraft()
+  const finishMultiline = drop('c.txt')
+  await input('\u001b[200~two\\\u001b[201~')
+  await input('\u001b[<0;3;3M')
+  await input('\r')
+  await finishMultiline()
+  expect(sent).toEqual(['/drops/a.txt '])
+})
+
 it('stops before the next path once the user types behind one held by a reconnect', async () => {
   const { sent, drop, transport } = openRemotePane()
   const reconnected = Promise.withResolvers<boolean>()

@@ -41,7 +41,7 @@ export type BotNow<Connector = never, Request = never> = {
   working: number
 }
 
-export type BotNowInput<Connector, Request> = {
+type BotNowInput<Connector, Request> = {
   /** `automations` lists every automation, so a failed run never scrolls out like a capped feed row. */
   activity: Pick<BotActivity, 'workers' | 'inProgress' | 'automations'>
   /** The Home chat's own status; Activity lists only the work around it. */
@@ -85,7 +85,7 @@ export function botActivityRowWaitsOnOwner(dot: AgentDotState | null): boolean {
 
 const CHAT_KEY = 'chat'
 
-export function botNow<Connector = never, Request = never>({
+function botNow<Connector = never, Request = never>({
   activity,
   chatState,
   connectors = [],

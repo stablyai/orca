@@ -1,14 +1,14 @@
 // Where an agent's automation run's prompt goes: a new conversation in the agent's home, a Home Chat, or a chat it names.
 import { randomUUID } from 'node:crypto'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import type { BotConversationActsFor } from '../../runtime/orchestration/db/bot-requests/bot-conversation-acts-for-store'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   dispatchRejectedByTransientStartFailure,
   wireRefusalIsTransientStartFailure
-} from '../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
+} from '#shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { AutomationRetryableStartError } from '../../automations/launch/automation-launch'
 import type {
   BotAutomationSessions,
@@ -24,8 +24,8 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { chatIsIdle, stopChat } from '../../external-conversations/external-conversation-chat'
 import { botChatTakingMail } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 import { botChatGone } from '../../runtime/integrations/automations/runtime-automation-target'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { botHomes } from '../../../shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomes } from '#shared/bots/chats/bot-home-of'
 import { sendBotGroupAutomationRun } from '../groups/bot-group-automation-run'
 import { runtimeBotGroups } from '../groups/bot-group-runtime'
 import { automationHome } from '../access/bot-conversation-acts-for'

@@ -5,7 +5,7 @@ import { useAppStore } from '@/store/index'
 import {
   isAgentChatPermissionMode,
   newChatPermissionModeForSettings
-} from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { nativeChatPermissionModeLabel } from '@/lib/agent-session/options/native-chat-permission-mode-labels'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 

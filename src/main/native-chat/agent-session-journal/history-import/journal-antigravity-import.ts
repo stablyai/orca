@@ -11,7 +11,7 @@ import type { JournalPayloadLimits } from '../item-lifecycle/journal-payload-bou
 import { readLegacyImportTranscript } from './journal-legacy-transcript-stream'
 import type { RecordIdImportResult } from './journal-record-id-import'
 import { replacementItem } from './journal-replacement-items'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const preparedImports = new Map<
   string,

@@ -24,7 +24,7 @@ export function encodeDeviceProofMessage(
   return message
 }
 
-export function decodeCanonicalBase64(value: unknown, byteLength: number): Uint8Array | null {
+function decodeCanonicalBase64(value: unknown, byteLength: number): Uint8Array | null {
   if (typeof value !== 'string' || value.length === 0 || value.length > 256) {
     return null
   }

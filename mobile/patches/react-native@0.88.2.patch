@@ -237,3 +237,126 @@ index 2eccf43..b5dfad2 100644
              break;
            case 'blob':
              data = BlobManager.createFromOptions(ev.data);
+diff --git a/React/Fabric/RCTScheduler.mm b/React/Fabric/RCTScheduler.mm
+--- a/React/Fabric/RCTScheduler.mm
++++ b/React/Fabric/RCTScheduler.mm
+@@ -23,11 +23,16 @@
+ using namespace facebook::react;
+
+-class SchedulerDelegateProxy : public SchedulerDelegate {
++class SchedulerDelegateProxy : public SchedulerDelegate, public std::enable_shared_from_this<SchedulerDelegateProxy> {
+  public:
+-  SchedulerDelegateProxy(void *scheduler) : scheduler_(scheduler) {}
++  SchedulerDelegateProxy(RCTScheduler *scheduler) : scheduler_(scheduler) {}
++
++  std::shared_ptr<SchedulerDelegate> delegateForRenderingUpdate() override
++  {
++    return shared_from_this();
++  }
+
+   void schedulerDidFinishTransaction(const std::shared_ptr<const MountingCoordinator> &mountingCoordinator) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidFinishTransaction:mountingCoordinator];
+   }
+@@ -35,5 +40,5 @@
+   void schedulerShouldRenderTransactions(const std::shared_ptr<const MountingCoordinator> &mountingCoordinator) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerShouldRenderTransactions:mountingCoordinator];
+   }
+@@ -41,5 +46,5 @@
+   void schedulerShouldMergeReactRevision(SurfaceId surfaceId) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerShouldMergeReactRevision:surfaceId];
+   }
+@@ -56,5 +61,5 @@
+       const folly::dynamic &args) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidDispatchCommand:shadowView commandName:commandName args:args];
+   }
+@@ -63,5 +68,5 @@
+       override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSetIsJSResponder:isJSResponder
+                                 blockNativeResponder:blockNativeResponder
+@@ -71,5 +76,5 @@
+   void schedulerDidSendAccessibilityEvent(const ShadowView &shadowView, const std::string &eventType) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSendAccessibilityEvent:shadowView eventType:eventType];
+   }
+@@ -77,5 +82,5 @@
+   void schedulerShouldSynchronouslyUpdateViewOnUIThread(facebook::react::Tag tag, const folly::dynamic &props) override
+   {
+-    RCTScheduler *scheduler = (__bridge RCTScheduler *)scheduler_;
++    RCTScheduler *scheduler = scheduler_;
+     [scheduler.delegate schedulerDidSynchronouslyUpdateViewOnUIThread:tag props:props];
+   }
+@@ -106,5 +111,6 @@
+
+  private:
+-  void *scheduler_;
++  // A queued update can outlive RCTScheduler. Drop it when its owner is gone.
++  __weak RCTScheduler *scheduler_;
+ };
+
+@@ -189,5 +195,5 @@
+   std::unique_ptr<Scheduler> _scheduler;
+   std::shared_ptr<LayoutAnimationDriver> _animationDriver;
+-  std::unique_ptr<SchedulerDelegateProxy> _delegateProxy;
++  std::shared_ptr<SchedulerDelegateProxy> _delegateProxy;
+   std::shared_ptr<LayoutAnimationDelegateProxy> _layoutAnimationDelegateProxy;
+   std::unique_ptr<const PlatformRunLoopObserver> _uiRunLoopObserver;
+@@ -197,5 +203,5 @@
+ {
+   if (self = [super init]) {
+-    _delegateProxy = std::make_unique<SchedulerDelegateProxy>((__bridge void *)self);
++    _delegateProxy = std::make_shared<SchedulerDelegateProxy>(self);
+
+     if (ReactNativeFeatureFlags::enableLayoutAnimationsOnIOS()) {
+diff --git a/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h b/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
+--- a/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
++++ b/ReactCommon/react/renderer/scheduler/SchedulerDelegate.h
+@@ -23,4 +23,15 @@
+ class SchedulerDelegate {
+  public:
++#ifdef __APPLE__
++  // iOS overrides this to keep the proxy alive until the runtime drains the update.
++  virtual std::shared_ptr<SchedulerDelegate> delegateForRenderingUpdate() {
++    return {std::shared_ptr<void>{}, this};
++  }
++#else
++  SchedulerDelegate *delegateForRenderingUpdate() {
++    return this;
++  }
++#endif
++
+   /*
+    * Called right after Scheduler computed (and laid out) a new updated version
+diff --git a/ReactCommon/react/renderer/scheduler/Scheduler.cpp b/ReactCommon/react/renderer/scheduler/Scheduler.cpp
+--- a/ReactCommon/react/renderer/scheduler/Scheduler.cpp
++++ b/ReactCommon/react/renderer/scheduler/Scheduler.cpp
+@@ -304,5 +304,5 @@
+       runtimeScheduler_->scheduleRenderingUpdate(
+           surfaceId,
+-          [delegate = delegate_,
++          [delegate = delegate_->delegateForRenderingUpdate(),
+            mountingCoordinator = std::move(mountingCoordinator)]() {
+             delegate->schedulerShouldRenderTransactions(mountingCoordinator);
+@@ -330,5 +330,5 @@
+     runtimeScheduler_->scheduleRenderingUpdate(
+         shadowNode->getSurfaceId(),
+-        [delegate = delegate_,
++        [delegate = delegate_->delegateForRenderingUpdate(),
+          shadowView = std::move(shadowView),
+          commandName,

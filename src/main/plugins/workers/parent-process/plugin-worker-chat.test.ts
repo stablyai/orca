@@ -1,140 +1,28 @@
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { pluginError, pluginFailure } from '#shared/plugins/frames/plugin-protocol'
-import { createPluginWorkerRuntime } from '../child-runtime/plugin-host-runtime'
-import { startPluginWorker } from './plugin-host-process'
-import type { PluginChatListener } from './plugin-worker-chat-connections'
+import {
+  EXIT_DELAY_MS,
+  ME,
+  POST,
+  message,
+  settle,
+  start,
+  startWorker,
+  worker,
+  type PluginChat,
+  type PluginConnect,
+  type PluginSignIn,
+  type WorkerApi
+} from './plugin-worker-chat.test-fixture'
 
-const EXIT_DELAY_MS = 200
-
-// Both real halves of the channel, joined in this process; only the process itself is fake.
-class FakeWorkerProcess extends EventEmitter {
-  // Above any real pid, so ending its process group reaches nothing.
-  pid = 2 ** 31 - 2
-  connected = true
-  stdout = new PassThrough()
-  stderr = new PassThrough()
-  private readonly runtime = createPluginWorkerRuntime({
-    send: (message) => {
-      const copy = structuredClone(message)
-      queueMicrotask(() => this.connected && this.emit('message', copy))
-    },
-    importModule: async () => ({ default: worker.activate, deactivate: worker.deactivate }),
-    exit: (code) => this.leave(code)
-  })
-  // A real process still runs for a while after it was told to end.
-  kill = vi.fn(() => {
-    setTimeout(() => this.leave(null), EXIT_DELAY_MS)
-    return true
-  })
-  sent: { kind: string; id: number }[] = []
-  send(message: { kind: string; id: number }): boolean {
-    const copy = structuredClone(message)
-    this.sent.push(copy)
-    queueMicrotask(() => void this.runtime.handleMessage(copy))
-    return true
-  }
-  private leave(code: number | null): void {
-    if (this.connected) {
-      this.connected = false
-      this.emit('exit', code)
-    }
-  }
-}
-
-type WorkerApi = {
-  chat: { register(id: string, app: { connect: PluginConnect }): void }
-  host: { call(method: string, params: unknown): Promise<unknown> }
-}
-
-const worker = vi.hoisted(() => {
-  const state: {
-    process: FakeWorkerProcess | null
-    activate: (orca: WorkerApi) => void
-    deactivate: () => unknown
-  } = { process: null, activate: () => undefined, deactivate: () => undefined }
-  return state
+vi.mock('node:child_process', async () => {
+  const { forkWorker } = await import('./plugin-worker-chat.test-fixture')
+  return { fork: forkWorker }
 })
-
-vi.mock('node:child_process', () => ({
-  fork: () => {
-    const process = new FakeWorkerProcess()
-    worker.process = process
-    return process
-  }
-}))
 
 vi.mock('../../../pty/process-retirement/windows-process-tree-kill', () => ({
   terminateWindowsProcessTree: async () => true
 }))
-
-type PluginChat = {
-  received: (message: unknown) => Promise<void>
-  status: (report: unknown) => Promise<void>
-}
-type PluginConnect = (input: { chat: PluginChat; signal: AbortSignal }) => unknown
-
-const ME = { me: { id: 'scout' }, limits: { text: { max: 4000 } } }
-const POST = { id: '7c1f', chat: 'ops', text: 'Hello Maya' }
-const message = (id: string, chat = 'ops') => ({
-  id,
-  chat: { id: chat, kind: 'group' },
-  sender: { id: 'maya' },
-  text: `question ${id}`,
-  addressed: 'me'
-})
-
-async function startWorker(activate: (orca: WorkerApi) => void, holdsConnection: boolean) {
-  worker.activate = activate
-  const hostCalls: string[] = []
-  const lines: string[] = []
-  const handle = await startPluginWorker({
-    pluginId: 'acme.my-app',
-    rootDir: '/plugins/acme.my-app',
-    mainEntry: 'main.js',
-    entryPath: '/app/plugin-host-entry.js',
-    grantedCapabilities: [],
-    holdsConnection,
-    executeHostCall: async (method) => {
-      hostCalls.push(method)
-      return { ok: true, value: null }
-    },
-    log: (_level, line) => lines.push(line)
-  })
-  return { handle, hostCalls, lines }
-}
-
-async function start(connect: PluginConnect, token = 'xoxo-secret') {
-  const { handle, lines } = await startWorker(
-    (orca) => orca.chat.register('my-app', { connect }),
-    true
-  )
-  const events: string[] = []
-  const listener: PluginChatListener = {
-    received: async (incoming) => void events.push(incoming.id),
-    refused: ({ chat, why }) => void events.push(`refused ${why} in ${chat}`),
-    status: (report) => void events.push(report.state),
-    ended: (reason) => void events.push(`ended: ${reason}`)
-  }
-  return {
-    handle,
-    events,
-    lines,
-    listener,
-    connect: (signal?: AbortSignal) =>
-      handle.chat!.connect({
-        app: 'my-app',
-        account: 'account-1',
-        login: { token },
-        secretKeys: ['token'],
-        signal,
-        listener
-      })
-  }
-}
-
-const settle = () => vi.advanceTimersByTimeAsync(0)
 
 describe('orca.chat between Orca and a plugin', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -150,6 +38,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({ kind: 'delivered', id: 'p1' }),
       () => undefined,
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
+      () => new Promise(() => undefined),
       () => new Promise(() => undefined)
     ]
     const { connect, events, lines } = await start(() => ({
@@ -171,12 +60,68 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(await connection.send(POST)).toEqual({ kind: 'unknown' })
     expect(lines.join('\n')).not.toContain('xoxo-secret')
 
+    // It must not cut off an answer that goes out meanwhile.
+    const small = connection.send({ ...POST, working: true })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(await small).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
     // A stuck plugin would lose every other post the same way.
     expect(events).toEqual(['ended: a post got no answer'])
     expect(await connection.send(POST)).toEqual({ kind: 'later' })
+  })
+
+  it('ends a download with the time limit of its caller, and tells the plugin', async () => {
+    let given!: AbortSignal
+    const { connect, events, handle } = await start(() => ({
+      ...ME,
+      send: () => new Promise(() => undefined),
+      close: () => undefined,
+      download: (_file: unknown, signal: AbortSignal) => {
+        given = signal
+        return new Promise(() => undefined)
+      }
+    }))
+    const connection = await connect()
+    const over = new AbortController()
+    const file = { id: 'f1', at: { chat: 'room', message: 'm1' }, path: '/nowhere', maxBytes: 1 }
+    const said = connection.download(file, over.signal)
+    const sent = connection.send({ ...POST, files: [{ name: 'a.png', path: '/nowhere' }] })
+    // An update waits for posts, and all answers with it, but not for a file.
+    const release = await handle.chat!.holdPosts()
+    release()
+    await vi.advanceTimersByTimeAsync(5_000)
+    over.abort()
+    expect(await said).toEqual({ kind: 'unknown' })
+    expect(given.aborted).toBe(true)
+    // A file has more time than a post, and does not end the line under an answer.
+    await vi.advanceTimersByTimeAsync(115_000)
+    expect(await sent).toEqual({ kind: 'unknown' })
+    expect(events).toEqual([])
+  })
+
+  it('leaves out an earlier message it cannot read, and lets no update wait for the others', async () => {
+    const said = Promise.withResolvers<unknown>()
+    const { connect, handle } = await start(() => ({
+      ...ME,
+      send: () => undefined,
+      close: () => undefined,
+      history: () => said.promise
+    }))
+    const connection = await connect()
+    const from = { chat: 'room', before: 'm9' }
+    const told = connection.history({ ...from, limit: 20 }, new AbortController().signal)
+    const release = await handle.chat!.holdPosts()
+    release()
+    const chat = { id: 'room', kind: 'group' }
+    const message = { id: 'm1', chat, sender: { id: 'maya' }, addressed: 'nobody', forwarded: [] }
+    said.resolve({
+      kind: 'done',
+      messages: [{ ...message, text: 7 }, { ...message, text: 'a'.repeat(3_000) }, null]
+    })
+    expect(await told).toMatchObject({ kind: 'done', messages: [{ text: 'a'.repeat(2_000) }] })
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.
@@ -217,25 +162,195 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(events).toEqual(['a1', 'b1', 'a2', 'ended: a message could not be taken: disk full'])
   })
 
+  // Else answers to one person go out while the sign that others read there waits for its turn.
+  it('tells at once that a chat is a group, also from a message that waits or is refused', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      chat = input.chat
+      return { ...ME, send: () => undefined, close: () => undefined }
+    })
+    const slow = Promise.withResolvers<void>()
+    const [taken, grown]: unknown[][] = [[], []]
+    listener.received = async ({ id }) => {
+      taken!.push(id)
+      await slow.promise
+    }
+    listener.moved = () => slow.promise
+    listener.grew = async ({ id }, hasGrown) => void grown!.push([id, hasGrown])
+    const connection = await connect()
+    connection.start()
+    const direct = (id: string) => ({ ...message(id), chat: { id: 'ops', kind: 'direct' } })
+    const all = [chat.received(direct('m1')), chat.received(message('m2'))]
+    await settle()
+    const before = [
+      ['ops', false],
+      ['ops', true]
+    ]
+    expect([taken, grown]).toEqual([['m1'], before])
+    // The bad one never gets a turn.
+    const bad = { id: 'design', kind: 'supergroup', name: 7 }
+    await expect(chat.received({ ...message('m3'), chat: bad })).rejects.toThrow()
+    all.push(chat.chatChanged({ what: 'moved', from: 'a', chat: { id: 'b', kind: 'group' } }))
+    all.push(chat.chatChanged({ what: 'grown', chat: { id: 'two', kind: 'group' } }))
+    await settle()
+    expect(grown!.slice(2)).toEqual([
+      ['design', false],
+      ['a', false],
+      ['b', false],
+      ['two', true]
+    ])
+    slow.resolve()
+    await Promise.all(all)
+    // Again in its turn: a first login has no account before it starts.
+    expect(grown!.slice(6)).toEqual([['two', true]])
+  })
+
+  // Else what is for one person goes to a group.
+  const two = { id: 'two', kind: 'group', name: 7 }
+  type Meanwhile = {
+    chat: PluginChat
+    to: Awaited<ReturnType<Awaited<ReturnType<typeof start>>['connect']>>
+  }
+  it.each<[string, (now: Meanwhile, signal: AbortSignal) => unknown]>([
+    ['a message', ({ chat }) => void chat.received(message('m1', 'two'))],
+    [
+      'a refused message',
+      ({ chat }) => chat.received({ ...message('m1'), chat: two }).catch(() => 0)
+    ],
+    ['word that it grew', ({ chat }) => void chat.chatChanged({ what: 'grown', chat: two })],
+    [
+      'word that the bot joined it',
+      ({ chat }) => void chat.chatChanged({ what: 'joined', chat: two })
+    ],
+    [
+      'word of its new id',
+      ({ chat }) => void chat.chatChanged({ what: 'moved', from: 'a', chat: two })
+    ],
+    [
+      'word of its old id',
+      ({ chat }) =>
+        void chat.chatChanged({ what: 'moved', from: 'two', chat: { id: 'b', kind: 'group' } })
+    ],
+    ['a search', ({ to }, signal) => to.find({ text: 'x', want: 'groups' }, signal)],
+    ['earlier messages', ({ to }, signal) => to.history({ chat: 'ops', limit: 5 }, signal)],
+    ['a post that finds its new id', ({ to }) => void to.send(POST)],
+    [
+      'a change that finds its new id',
+      ({ to }) => void to.edit({ chat: 'ops', message: 'm' }, { text: 'x', buttons: [] })
+    ]
+  ])('opens no direct chat in a group that it knows from %s', async (_what, meanwhile) => {
+    let chat!: PluginChat
+    const opened = Promise.withResolvers<unknown>()
+    const moved = () => ({ kind: 'moved', to: 'two' })
+    const { connect } = await start((input) => {
+      chat = input.chat
+      return {
+        ...ME,
+        send: moved,
+        edit: moved,
+        close: () => undefined,
+        openDirect: () => opened.promise,
+        find: () => ({ kind: 'done', chats: [two] }),
+        history: () => ({ kind: 'done', messages: [message('m0', 'two')] })
+      }
+    })
+    const connection = await connect()
+    connection.start()
+    const { signal } = new AbortController()
+    const asked = connection.openDirect({ person: 'maya' }, signal)
+    await meanwhile({ chat, to: connection }, signal)
+    await settle()
+    opened.resolve({ kind: 'done', chat: 'two' })
+    expect(await asked).toMatchObject({ kind: 'never', why: 'refused' })
+  })
+
+  // Else the answer to a message from before goes to whoever joined.
+  it('says before each message that waited that its chat is a group by now', async () => {
+    const said: unknown[] = []
+    const { connect, listener } = await start(({ chat }) => {
+      const direct = { id: 'two', kind: 'direct' }
+      void chat.received({ ...message('m1'), chat: direct })
+      void chat
+        .received({ ...message('m2'), chat: { ...direct, kind: 'group', name: 7 } })
+        .catch(() => 0)
+      return { ...ME, send: () => undefined, close: () => undefined }
+    })
+    const connection = await connect()
+    await settle()
+    // What it said until now was about an account that Orca did not know yet.
+    listener.grew = async ({ id }, hasGrown) => void said.push([id, hasGrown])
+    listener.received = async ({ id }) => void said.push(id)
+    connection.start()
+    await settle()
+    expect(said).toEqual([['two', false], ['two', true], 'm1'])
+  })
+
   it('keeps the order of messages that are not ready yet, and passes none after one that fails', async () => {
     const [slow, broken] = [Promise.withResolvers<unknown>(), Promise.withResolvers<unknown>()]
     let taken: Promise<unknown>[] = []
     const world = await start(({ chat }) => {
-      taken = [slow.promise, message('m2'), broken.promise, message('m4')].map(chat.received)
+      taken = [chat.received(slow.promise)]
+      // What comes with the new id of a chat must find it known.
+      const big = { id: 'big', kind: 'group' }
+      taken.push(chat.chatChanged({ what: 'moved', from: 'ops', chat: big }))
+      taken.push(...[message('m2', 'big'), broken.promise, message('m4')].map(chat.received))
       return { ...ME, send: vi.fn(), close: async () => undefined }
     })
     ;(await world.connect()).start()
     slow.resolve(message('m1'))
-    await expect.poll(() => world.events).toEqual(['m1', 'm2'])
+    await expect.poll(() => world.events).toEqual(['m1', 'ops is big', 'm2'])
     broken.reject(new Error('who wrote it could not be read'))
     const results = await Promise.allSettled(taken)
     expect(results.map(({ status }) => status)).toEqual([
       'fulfilled',
       'fulfilled',
+      'fulfilled',
       'rejected',
       'rejected'
     ])
-    expect(world.events).toEqual(['m1', 'm2', 'disconnected'])
+    expect(world.events).toEqual(['m1', 'ops is big', 'm2', 'disconnected'])
+  })
+
+  it('hears of a new id from the answer to a post, also while a message is not ready', async () => {
+    const world = await start(async ({ chat }) => {
+      void chat.received(new Promise(() => undefined))
+      const moved = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send: moved, edit: moved, close: async () => undefined }
+    })
+    const connection = await world.connect()
+    connection.start()
+    expect(await connection.send(POST)).toEqual({ kind: 'moved', to: 'big' })
+    expect(world.events).toEqual(['ops is big'])
+    const at = { chat: 'ops', message: '7' }
+    expect(await connection.edit(at, { text: 'Hi', buttons: [] })).toEqual({
+      kind: 'never',
+      why: 'gone'
+    })
+  })
+
+  // Else the new id counts as another group, and the move is refused for good.
+  it('takes no message with a new id before that id is written down', async () => {
+    let chat: PluginChat | null = null
+    const world = await start((input) => {
+      chat = input.chat
+      const send = async () => ({ kind: 'moved', to: 'big' })
+      return { ...ME, send, close: async () => undefined }
+    })
+    const [writing, written] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+    world.listener.moved = async (_from, to) => {
+      writing.resolve()
+      await written.promise
+      world.events.push(`${to} is written down`)
+    }
+    const connection = await world.connect()
+    connection.start()
+    const sent = connection.send(POST)
+    await writing.promise
+    const taken = chat!.received(message('m1', 'big'))
+    await settle()
+    written.resolve()
+    await Promise.all([sent, taken])
+    expect(world.events).toEqual(['big is written down', 'm1'])
   })
 
   it('holds messages until Orca knows the bot, and answers a status at once', async () => {
@@ -368,8 +483,9 @@ describe('orca.chat between Orca and a plugin', () => {
       () => ({
         ...ME,
         send: () => {
-          const address = new URL('https://chat.example.com/send')
+          const address = new URL('https://chat.example.com')
           address.password = token
+          address.pathname = `/bot${token}/send`
           address.searchParams.set('key', token)
           throw new Error(`${address.href} ${encodeURIComponent(token)} ${token}`)
         },
@@ -379,7 +495,7 @@ describe('orca.chat between Orca and a plugin', () => {
     )
     await (await connect()).send(POST)
     expect(lines).toEqual([
-      'my-app: send failed: https://:[hidden]@chat.example.com/send?key=[hidden] [hidden] [hidden]'
+      'my-app: send failed: https://:[hidden]@chat.example.com/bot[hidden]/send?key=[hidden] [hidden] [hidden]'
     ])
   })
 
@@ -469,6 +585,32 @@ describe('orca.chat between Orca and a plugin', () => {
   })
 
   // A message or a sign-out that lands on the wrong account speaks for somebody else.
+  it('answers a press only for an open connection, and lets no message hold it up', async () => {
+    let chat!: PluginChat
+    const { connect, listener } = await start((input) => {
+      ;({ chat } = input)
+      return { ...ME, send: () => ({ kind: 'done' }), close: () => undefined }
+    })
+    const connection = await connect()
+    const press = { id: 'k1', at: { chat: 'ops', message: 'p1' }, button: 'a-0', sender: ME.me }
+    const early = vi.fn()
+    void chat.pressed(press).then(early)
+    await settle()
+    expect(early).not.toHaveBeenCalled()
+    listener.received = () => new Promise(() => {})
+    void chat.received(message('q1'))
+    connection.start()
+    await settle()
+    expect(early).toHaveBeenCalledWith({ note: 'pressed a-0' })
+    await expect(chat.pressed({ ...press, sender: {} })).rejects.toThrow()
+    listener.pressed = async () => {
+      throw new Error('no')
+    }
+    await expect(chat.pressed(press)).rejects.toThrow('no')
+    void connection.close()
+    await expect(chat.pressed(press)).rejects.toThrow('closed')
+  })
+
   it('keeps the calls of orca.chat out of reach of orca.host.call', async () => {
     let orcaApi!: WorkerApi
     const { handle, hostCalls } = await startWorker((orca) => {
@@ -545,5 +687,90 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(seen).toEqual([false])
     expect(handle.chat).toBeUndefined()
     expect(hostCalls).toEqual(['chat.received'])
+  })
+
+  async function signIn(plugin: PluginSignIn, signal = new AbortController().signal) {
+    const { handle } = await startWorker(
+      (orca) => orca.chat.register('my-app', { connect: () => ME, signIn: plugin }),
+      true
+    )
+    const shown: unknown[] = []
+    const asked: string[] = []
+    const answers = [{ password: 'hunter-22' }]
+    const result = handle.chat!.signIn({
+      app: 'my-app',
+      name: 'Scout',
+      fields: { token: 'xoxo-secret' },
+      secrets: ['xoxo-secret', 'xy7', 'wrong/..'],
+      signal,
+      show: (step) => shown.push(step),
+      ask: async (fields) => {
+        asked.push(...fields.map(({ title }) => title))
+        return answers.pop() ?? new Promise(() => undefined)
+      }
+    })
+    return { handle, shown, asked, result }
+  }
+
+  // The window is the only place where a login could be seen by whoever looks on.
+  it('keeps what was typed for a sign-in out of every text, and opens only web pages', async () => {
+    const seen: unknown[] = []
+    const { handle, shown, asked, result } = await signIn(async ({ fields, show, ask }) => {
+      show({ text: `Trying ${fields.token}`, link: 'https://chat.example.com/a' })
+      // A code or a link cannot be masked, so these are not shown at all.
+      await expect(show({ code: fields.token })).rejects.toThrow('secret')
+      const link = `https://chat.example.com/${fields.token}`
+      await expect(show({ link })).rejects.toThrow('secret')
+      for (const shown of [{ link: 'https://chat.example.com/botxy7/in' }, { qr: 'pin:xy78' }]) {
+        await expect(show(shown)).rejects.toThrow('secret')
+      }
+      await expect(show({ code: 'AB-xy7' })).rejects.toThrow('secret')
+      show({ code: 'AXY-xy78' })
+      const title = `Password for ${fields.token}`
+      const { values } = await ask({ fields: [{ key: 'password', title, secret: true }] })
+      const { password } = values
+      for (const link of ['file:///etc/hosts', 'my-app://open']) {
+        expect(() => show({ link })).toThrow()
+      }
+      seen.push(password)
+      throw new Error(`no access with ${password} and ${fields.token}`)
+    })
+    expect(handle.chat!.signIns).toEqual(['my-app'])
+    await expect(result).rejects.toThrow('no access with [hidden] and [hidden]')
+    expect(seen).toEqual(['hunter-22'])
+    expect(asked).toEqual(['Password for [hidden]'])
+    expect(shown).toEqual([
+      { text: 'Trying [hidden]', link: 'https://chat.example.com/a' },
+      { code: 'AXY-xy78' }
+    ])
+
+    const wrong = await signIn(() => ({ login: { token: 7, secret: 'abc-secret' } }))
+    await expect(wrong.result).rejects.toThrow(/^signIn\(\) must return a login[^:]*$/)
+  })
+
+  it('ends a question and the sign-in with the window, and takes what comes first', async () => {
+    const window = new AbortController()
+    const ends: string[] = []
+    const closed = await signIn(async ({ ask, signal }) => {
+      await ask({})
+      signal.addEventListener('abort', () => ends.push('signal'))
+      await ask({}).catch(() => ends.push('question'))
+      return { login: { token: 'late' } }
+    }, window.signal)
+    closed.result.catch(() => undefined)
+    await settle()
+    window.abort()
+    await expect(closed.result).rejects.toMatchObject({ code: 'cancelled' })
+    await settle()
+    expect(ends.toSorted()).toEqual(['question', 'signal'])
+
+    let open: Promise<unknown> | undefined
+    const scanned = await signIn(async ({ ask }) => {
+      await ask({})
+      open = ask({}).catch(() => 'ended')
+      return { login: { token: 'scanned' }, owner: { id: 'maya', mail: 'x' } }
+    })
+    expect(await scanned.result).toEqual({ login: { token: 'scanned' }, owner: { id: 'maya' } })
+    expect(await open).toBe('ended')
   })
 })

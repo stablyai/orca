@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useWorkerDockOwnerActions } from './use-worker-dock-owner-actions'
-import {
-  WorkerDockAcknowledge,
-  WorkerDockStop
-} from '../../../../../../../shared/orchestration/dock/worker-dock'
-import type { AgentSessionBackgroundTask } from '../../../../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
+import { WorkerDockAcknowledge, WorkerDockStop } from '#shared/orchestration/dock/worker-dock'
+import type { AgentSessionBackgroundTask } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
 import { workerDockFixturePane } from './worker-dock-pane-fixture'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'

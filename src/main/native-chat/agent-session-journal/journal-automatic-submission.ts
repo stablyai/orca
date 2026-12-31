@@ -33,7 +33,7 @@ export type JournalAutomaticSelection = {
 }
 
 /** The queued card a host guard passed; a guarded claim takes only this card. */
-export type JournalAutomaticAdmission = { messageId: string; fingerprint: string }
+type JournalAutomaticAdmission = { messageId: string; fingerprint: string }
 
 /** A host's guard on the card a claim would take, asked within the claim's lane; false refuses it. */
 export type JournalAutomaticAdmit = (

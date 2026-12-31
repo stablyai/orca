@@ -12,17 +12,17 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { formatContextTokenCount } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
+import { formatContextTokenCount } from '#shared/native-chat/native-chat-context-usage-summary'
 import {
   normalizeSubagentState,
   subagentWorkStartedAt
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import {
   subagentEntryRunsOn,
   subagentRoleLabel
-} from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
-import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+} from '#shared/native-chat/transcript/subagents/native-chat-subagent-entry-detail'
+import type { NativeChatSubagentEntry } from '#shared/native-chat/native-chat-types'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
 import { sayNativeChatSessionOptionTranslated as sayOption } from '../session/options/controls/native-chat-session-option-labels-text'
 import { SubagentElapsed } from './NativeChatSubagentRun'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'

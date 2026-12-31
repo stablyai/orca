@@ -8,7 +8,8 @@ import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginService } from '../plugin-service'
 import type { ChatAppConnectionKeeper } from './chat-app-connection-keeper'
-import type { ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
+import { noPresses } from './chat-app-accounts.test-fixture'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
 
 // Real processes start here in skipped time, which on a busy computer would run out first.
@@ -92,7 +93,8 @@ class World {
       bot: () => undefined,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: sending reads and deletes rows only.
       journal: async () => this.waiting.journal as never,
-      tellOwner: (notice) => this.told.push(notice)
+      tellOwner: (notice) => this.told.push(notice),
+      drained: async () => undefined
     })
     this.outboxClose = () => {
       outbox.close()
@@ -113,11 +115,15 @@ class World {
           await this.onMessage()
           this.messages.push(id)
         },
+        moved: async () => true,
+        grew: async () => undefined,
         people: async () => [],
         forget: async () => undefined,
+        leave: async () => undefined,
         close: () => undefined
       },
       outbox,
+      presses: noPresses,
       clearPluginData: () => undefined,
       onStateChanged: () => notices.changed({ kinds: ['settings'] })
     })
@@ -137,7 +143,7 @@ class World {
         version,
         main: 'main.mjs',
         engines: { orca: `>=${PLUGIN_CHAT_APPS_SINCE}` },
-        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 1, fields }] }
+        contributes: { chatApps: [{ id: 'my-app', name: 'My App', chatApi: 'trial-2', fields }] }
       },
       { 'main.mjs': source }
     )
@@ -508,14 +514,14 @@ describe('a chat app that misbehaves on purpose', () => {
   beforeEach(async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
     vi.resetModules()
-    vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '1')
+    vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'main')
     world = new World()
     await world.start()
   })
   afterEach(async () => {
     await world.end()
     vi.useRealTimers()
-    vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
   })
 
   it.each(TABLE)('$does: Orca $orca', async ({ trick, see }) => {
