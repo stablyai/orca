@@ -4,6 +4,7 @@ import {
 } from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
+import { acceptSavedBrowserTabs } from '../../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, session, shell, webContents } from 'electron'
@@ -351,6 +352,10 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
+    return null
+  }
+  if (parsed.op === 'savedBrowserTabs') {
+    acceptSavedBrowserTabs(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {

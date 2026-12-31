@@ -282,6 +282,9 @@ async function checkKeyboard(ctx, { keyboardInset, ...size }) {
   await showPrompt(ctx, APPROVALS[1].body)
   await page.getByRole('button', { name: /^Expand: / }).click()
   await card(page).waitFor()
+  // Sooner, a press where the folded line was counts as the second half of the tap that opened it.
+  await twoFrames(page)
+  await page.waitForTimeout(400)
   await assertLimit(page, `${label}, plan`, 0.6)
   await assertWhole(
     page.getByTestId('native-chat-composer'),
