@@ -31,6 +31,7 @@ type Meta = readonly [src: number, inst: string, ep: string]
 type Peer = { hostId: string; client: RpcClient; connected: boolean }
 type StagedBot = PhoneBot | KeptMentionBot
 export type StagedHost = {
+  hostKey: string
   sig: string
   meta: Meta
   bots: readonly StagedBot[]
@@ -39,6 +40,10 @@ export type StagedHost = {
   mentionBots: readonly MentionBot[]
   slice: Slice
   restored?: true
+}
+type RemoteCollisionHost = {
+  hostKey: string
+  bots: readonly StagedBot[]
 }
 type Staged = Map<string, StagedHost>
 const NO_P: PMap = new Map()
@@ -50,22 +55,29 @@ export const EMPTY_CROSS_HOST: {
   bots: readonly MentionBot[]
   slices: readonly Slice[]
   entries: readonly StagedHost[]
-} = { scopeKey: '', bots: [], slices: [], entries: [] }
-type ScopeState = {
+  roster: readonly RemoteCollisionHost[]
+} = { scopeKey: '', bots: [], slices: [], entries: [], roster: [] }
+export type ScopeState = {
   scopeKey: string
   staged: Staged
   byKey: Map<string, Target>
   clients: readonly Target[]
   clientsFp: string | null
   published: typeof EMPTY_CROSS_HOST
+  revocationGen: number
+  restoredChecked: Map<string, string>
+  restoreInFlight: Promise<void> | null
 }
-export const emptyScope = (scopeKey: string): ScopeState => ({
+export const emptyScope = (scopeKey: string, revocationGen = 0): ScopeState => ({
   scopeKey,
   staged: new Map(),
   byKey: new Map(),
   clients: [],
   clientsFp: null,
-  published: EMPTY_CROSS_HOST
+  published: EMPTY_CROSS_HOST,
+  revocationGen,
+  restoredChecked: new Map(),
+  restoreInFlight: null
 })
 const dropHost = (s: Staged, k: string) => (s.delete(k), pCache.delete(k))
 const addAll = (set: Set<string> | undefined, ks?: Keys, on?: (k: string) => void) =>
@@ -132,7 +144,17 @@ function projectHost(
     return { ...row, avatar: av, own: false, ...pObj, ...extra }
   })
   const slice = { ...scope, byId: new Map(mentionBots.map((m) => [m.id, m])) }
-  return { sig, meta, bots, purposes, t, mentionBots, slice, ...(restored ? { restored } : {}) }
+  return {
+    hostKey: s.hostKey,
+    sig,
+    meta,
+    bots,
+    purposes,
+    t,
+    mentionBots,
+    slice,
+    ...(restored ? { restored } : {})
+  }
 }
 export const reprojectScope = (st: ReturnType<typeof emptyScope>, t: Translate) =>
   [...st.staged].reduce((ch, [k, p]) => {

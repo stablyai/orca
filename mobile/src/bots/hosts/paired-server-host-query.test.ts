@@ -269,7 +269,7 @@ function makeHookRpcCtx(
     releaseAndCloseIfUnused: noop,
     closeIfUnused: noop,
     forceReconnect: async () => {},
-    redialsRefused: false,
+    redialsRefused: true,
     refreshHostClient: noop,
     forgetHostClient: noop,
     disconnectHostClient: noop,

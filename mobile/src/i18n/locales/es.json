@@ -2129,10 +2129,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "Usa un restablecimiento obtenido para la cuenta activa de Codex",
       "earnedReset": "Restablecimiento de los límites de uso de Codex obtenido",
-      "resetting": "Restableciendo…",
+      "resetting": "Usando…",
       "resettingLabel": "Restableciendo los límites de uso de Codex",
       "scopedHint": "Usa un restablecimiento obtenido para {{scopeLabel}}",
-      "useReset": "Usar restablecimiento",
+      "useReset": "Usar",
       "useResetLabel": "Usar un restablecimiento de los límites de uso de Codex"
     },
     "customKeyModal": {
@@ -10055,6 +10055,7 @@
       "nothingToReport": "Nada que informar",
       "mentionOwnChats": "Tus otros chats",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionChatsLoadFailed": "No se pudieron cargar los chats"
     },
     "tabs": {

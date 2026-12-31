@@ -18235,6 +18235,14 @@
           "pairedDescription": "重新配对之前，它无法连接。",
           "removed": "手机已移除",
           "notRemoved": "无法移除手机"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca 无法连接 Relay 服务。请检查网络连接或 DNS，或使用局域网",
+          "timeout": "Relay 服务未及时响应。请检查网络连接，或使用局域网",
+          "proxy": "Orca 无法应用你的代理设置，因此未连接 Relay。请检查代理设置，或使用局域网",
+          "serverError": "Relay 服务返回错误（HTTP {{status}}）。请稍后重试，或使用局域网",
+          "connectionClosed": "Orca 与 Relay 服务的连接已关闭。请稍后重试，或使用局域网",
+          "unknown": "Orca Relay 当前未连接。请稍后重试，或使用局域网"
         }
       },
       "gitlab": {
@@ -33600,6 +33608,7 @@
       "emptySubtitle": "向 {{name}} 提出任何问题。它会在各个聊天之间记住重要的事",
       "nothingToReport": "没有需要汇报的内容",
       "mentionPaused": "已暂停",
+      "mentionNameOnHost": "{{host}} 上的 {{name}}",
       "mentionUnreachable": "无法联系",
       "mentionPlaceholder": "有问题尽管问，@ 或 /",
       "mentionLabel": "提及的 bot：{{name}}",

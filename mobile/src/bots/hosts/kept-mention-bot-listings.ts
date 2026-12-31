@@ -8,7 +8,10 @@ import {
   DEVICE_STORE_MAX_VALUE_LENGTH,
   encodeDeviceStoreValue
 } from '../../device-store/device-store-value-codec'
-import { keptServerBotStore as deviceStore } from './kept-server-bot-store'
+import { readPageComputers } from '../../mobile-web-shell/bridge/app-page/page-computers'
+import { readPageHostProfile } from '../../mobile-web-shell/bridge/page-lifecycle/page-host-profile'
+import { readPageDeviceStore } from '../../mobile-web-shell/bridge/page-storage/page-device-store'
+import { keptServerBotStore, type KeptServerBotStore } from './kept-server-bot-store'
 import {
   keptBotsGeneration,
   keptBotsRevoked,
@@ -18,8 +21,10 @@ import {
   subscribeKeptBotsFence
 } from './kept-server-bot-listings'
 
-const MENTION_LISTING_KEY_PREFIX = 'bots.mentionListing.v1|'
-const SERVER_LISTING_KEY_PREFIX = 'bots.serverListing.v1|'
+const MENTION_KEY_PREFIX = 'bots.mentionListing.v1|'
+const SERVER_KEY_PREFIX = 'bots.serverListing.v1|'
+const READ_UNAVAILABLE = { status: 'unavailable' } as const
+const WRITE_UNAVAILABLE = { written: false, refusal: 'unavailable' } as const
 
 export type KeptMentionBot = { id: string; name: string; paused: boolean }
 
@@ -38,130 +43,172 @@ const serverListingFallbackSchema = z.looseObject({
 })
 
 export const mentionListingStoreKey = (execHostId: ExecutionHostId): string =>
-  `${MENTION_LISTING_KEY_PREFIX}${execHostId}`
+  `${MENTION_KEY_PREFIX}${execHostId}`
 
-const encodeKeptMention = (record: string | null): string | null => {
-  const value = record === null ? null : encodeDeviceStoreValue(record, 0)
-  return value !== null && value.length > DEVICE_STORE_MAX_VALUE_LENGTH ? null : value
+const pageStore = (hostId: string) =>
+  readPageComputers()?.storeOf(hostId) ??
+  (readPageComputers() === null && readPageHostProfile()?.id === hostId
+    ? readPageDeviceStore()
+    : null)
+
+const pageMentionStore: KeptServerBotStore = {
+  async read(hostId, table, keys) {
+    const c = readPageComputers()
+    const store = c ? (c.storeOf(hostId) ?? (await c.openStore(hostId))) : pageStore(hostId)
+    return store ? store.read(table, keys) : READ_UNAVAILABLE
+  },
+  async write(hostId, table, ops) {
+    const store = pageStore(hostId)
+    if (!store) {
+      return WRITE_UNAVAILABLE
+    }
+    const res = await store.write(table, ops)
+    return res.written
+      ? res
+      : { written: false, refusal: res.refusal === 'bad-key' ? 'unavailable' : res.refusal }
+  }
 }
 
-type DirtyEntry = { value: string | null; generation: number }
-const stored = new Map<string, string | null>()
+const mentionDeviceStore = (): Promise<KeptServerBotStore | null> =>
+  readPageComputers() !== null || readPageDeviceStore() !== null
+    ? Promise.resolve(pageMentionStore)
+    : keptServerBotStore()
+
+const encodeKeptMention = (record: string): string | null => {
+  const value = encodeDeviceStoreValue(record, 0)
+  return value.length > DEVICE_STORE_MAX_VALUE_LENGTH ? null : value
+}
+
+type PendingOp =
+  | { kind: 'keep'; installationId: string; bots: readonly KeptMentionBot[]; generation: number }
+  | { kind: 'delete'; generation: number }
+
+const lastKept = new Map<string, { bots: readonly KeptMentionBot[]; installationId: string }>()
 const storedInst = new Map<string, string | null>()
+const revokedCleaned = new Set<string>()
 const knownExecs = new Map<string, Set<ExecutionHostId>>()
-const dirty = new Map<string, Map<ExecutionHostId, DirtyEntry>>()
+const pending = new Map<string, Map<ExecutionHostId, PendingOp>>()
 const scheduled = new Set<string>()
-const writeChains = new Map<string, Promise<void>>()
+const flushing = new Map<string, Promise<void>>()
 const hostGenerations = new Map<string, number>()
 
 const noteKnown = (pairedHostId: string, generation: number): Set<ExecutionHostId> => {
   hostGenerations.set(pairedHostId, generation)
   let set = knownExecs.get(pairedHostId)
-  if (!set) {
-    set = new Set()
-    knownExecs.set(pairedHostId, set)
-  }
-  return set
+  void (!set && knownExecs.set(pairedHostId, (set = new Set())))
+  return set!
 }
 
 subscribeKeptBotsFence(() => {
   for (const [pairedHostId, generation] of hostGenerations) {
     if (keptBotsRevoked(pairedHostId) || keptBotsGeneration(pairedHostId) !== generation) {
       const prefix = `${pairedHostId}\n`
-      for (const key of [...stored.keys(), ...storedInst.keys()]) {
+      for (const key of [...lastKept.keys(), ...storedInst.keys(), ...revokedCleaned]) {
         if (key.startsWith(prefix)) {
-          stored.delete(key)
+          lastKept.delete(key)
           storedInst.delete(key)
+          revokedCleaned.delete(key)
         }
       }
       knownExecs.delete(pairedHostId)
-      dirty.delete(pairedHostId)
+      pending.delete(pairedHostId)
       scheduled.delete(pairedHostId)
       hostGenerations.delete(pairedHostId)
     }
   }
 })
 
-function flushMentionHost(pairedHostId: string): void {
+function startFlush(pairedHostId: string): Promise<void> {
   scheduled.delete(pairedHostId)
-  const batch = dirty.get(pairedHostId)
-  if (!batch?.size) {
-    return
+  const active = flushing.get(pairedHostId)
+  if (active) {
+    return active
   }
-  dirty.delete(pairedHostId)
-  const prev = writeChains.get(pairedHostId) ?? Promise.resolve()
-  const settled = prev
-    .then(async () => {
-      const ops = [...batch].flatMap(([exec, { value, generation }]) => {
-        const at = keptSlot(pairedHostId, exec)
-        return !keptBotsUsable(pairedHostId, generation) ||
-          (stored.has(at) && stored.get(at) === value)
-          ? []
-          : [
-              {
-                exec,
-                key: mentionListingStoreKey(exec),
-                value: encodeKeptMention(value),
-                raw: value,
-                generation
-              }
-            ]
-      })
-      const store = ops.length ? await deviceStore().catch(() => null) : null
-      const usable = store ? ops.filter((op) => keptBotsUsable(pairedHostId, op.generation)) : []
+  if (!pending.get(pairedHostId)?.size) {
+    return Promise.resolve()
+  }
+  const run = (async () => {
+    while (true) {
+      const batch = pending.get(pairedHostId)
+      if (!batch?.size) {
+        break
+      }
+      pending.delete(pairedHostId)
+      const entries = [...batch].filter(([, op]) => keptBotsUsable(pairedHostId, op.generation))
+      const store = entries.length ? await mentionDeviceStore().catch(() => null) : null
+      const usable = store
+        ? entries.filter(([, op]) => keptBotsUsable(pairedHostId, op.generation))
+        : []
       if (!store || !usable.length) {
-        return
+        continue
+      }
+      const keys = usable.map(([exec]) => mentionListingStoreKey(exec))
+      const current = await store.read(pairedHostId, 'cache', keys).catch(() => null)
+      if (current?.status !== 'ok' || current.values.length !== keys.length) {
+        usable.forEach(([exec]) => lastKept.delete(keptSlot(pairedHostId, exec)))
+        continue
+      }
+      const writeOps: { exec: ExecutionHostId; key: string; value: string | null }[] = []
+      for (let i = 0; i < usable.length; i += 1) {
+        const [exec, op] = usable[i]!
+        // Defer superseded keys to the next loop pass so newer updates never get clobbered.
+        if (!keptBotsUsable(pairedHostId, op.generation) || pending.get(pairedHostId)?.has(exec)) {
+          continue
+        }
+        const existing = current.values[i] ?? null
+        if (op.kind === 'delete') {
+          void (existing !== null && writeOps.push({ exec, key: keys[i]!, value: null }))
+          continue
+        }
+        const rows = op.bots.flatMap((b) =>
+          b.id ? [{ id: b.id, name: b.name, paused: b.paused }] : []
+        )
+        const nextRaw = JSON.stringify({ v: 1, installationId: op.installationId, bots: rows })
+        if (keptRecordOf(existing) === nextRaw) {
+          continue
+        }
+        const encoded = encodeKeptMention(nextRaw)
+        void (
+          (encoded !== null || existing !== null) &&
+          writeOps.push({ exec, key: keys[i]!, value: encoded })
+        )
+      }
+      if (!writeOps.length) {
+        continue
       }
       const res = await store
         .write(
           pairedHostId,
           'cache',
-          usable.map(({ key, value }) => ({ key, value }))
+          writeOps.map(({ key, value }) => ({ key, value }))
         )
         .catch(() => ({ written: false as const, refusal: 'unavailable' as const }))
-      for (const op of usable) {
-        const at = keptSlot(pairedHostId, op.exec)
-        if (res.written && keptBotsUsable(pairedHostId, op.generation)) {
-          stored.set(at, op.raw)
-        } else if (!res.written) {
-          stored.delete(at)
-        }
-      }
-    })
-    .finally(() => {
-      if (writeChains.get(pairedHostId) === settled) {
-        writeChains.delete(pairedHostId)
-      }
-    })
-  writeChains.set(pairedHostId, settled)
+      void (
+        !res.written && writeOps.forEach((op) => lastKept.delete(keptSlot(pairedHostId, op.exec)))
+      )
+    }
+  })().finally(() => {
+    void (flushing.get(pairedHostId) === run && flushing.delete(pairedHostId))
+    if (pending.get(pairedHostId)?.size && !scheduled.has(pairedHostId)) {
+      scheduled.add(pairedHostId)
+      queueMicrotask(() => void startFlush(pairedHostId))
+    }
+  })
+  flushing.set(pairedHostId, run)
+  return run
 }
 
-function queueMentionWrite(
-  pairedHostId: string,
-  exec: ExecutionHostId,
-  value: string | null,
-  installationId: string | null,
-  generation: number
-): void {
-  const at = keptSlot(pairedHostId, exec)
-  const hostDirty = dirty.get(pairedHostId)
-  if (!hostDirty?.has(exec) && stored.has(at) && stored.get(at) === value) {
-    storedInst.set(at, installationId)
-    return
-  }
-  const map = hostDirty ?? new Map<ExecutionHostId, DirtyEntry>()
-  if (!hostDirty) {
-    dirty.set(pairedHostId, map)
-  }
-  map.set(exec, { value, generation })
-  storedInst.set(at, installationId)
-  if (!scheduled.has(pairedHostId)) {
+function enqueueOp(pairedHostId: string, exec: ExecutionHostId, op: PendingOp): void {
+  let map = pending.get(pairedHostId)
+  void (!map && pending.set(pairedHostId, (map = new Map())))
+  map!.set(exec, op)
+  if (!flushing.has(pairedHostId) && !scheduled.has(pairedHostId)) {
     scheduled.add(pairedHostId)
-    queueMicrotask(() => flushMentionHost(pairedHostId))
+    queueMicrotask(() => void startFlush(pairedHostId))
   }
 }
 
-/** Persists a confirmed complete verified outbound server bot list, or deletes the key when empty. */
+/** Persists a confirmed complete verified outbound server bot list (including confirmed empty). */
 export function keepMentionBotListing(
   pairedHostId: string,
   exec: ExecutionHostId,
@@ -173,11 +220,16 @@ export function keepMentionBotListing(
   if (!pairedHostId || !exec || !inst || !keptBotsUsable(pairedHostId, generation)) {
     return
   }
+  const at = keptSlot(pairedHostId, exec)
+  const prev = lastKept.get(at)
+  if (prev && prev.bots === bots && prev.installationId === inst) {
+    return
+  }
+  lastKept.set(at, { bots, installationId: inst })
+  storedInst.set(at, inst)
+  revokedCleaned.delete(at)
   noteKnown(pairedHostId, generation).add(exec)
-  const rows = bots.flatMap((b) => (b.id ? [{ id: b.id, name: b.name, paused: b.paused }] : []))
-  const raw = rows.length ? JSON.stringify({ v: 1, installationId: inst, bots: rows }) : null
-  const value = raw !== null && encodeKeptMention(raw) === null ? null : raw
-  queueMentionWrite(pairedHostId, exec, value, value ? inst : null, generation)
+  enqueueOp(pairedHostId, exec, { kind: 'keep', installationId: inst, bots, generation })
 }
 
 /** Drops per-environment mention keys on confirmed removal, revocation, or re-pair from live relay hosts. */
@@ -191,34 +243,30 @@ export function reconcileMentionListingsWithRelayHosts(
   }
   const liveByExec = new Map<ExecutionHostId, string | null>()
   for (const h of relayHosts) {
-    if (botMentionServer(h.hostId)) {
-      liveByExec.set(h.hostId, h.installationId?.trim() || null)
-    }
+    void (botMentionServer(h.hostId) && liveByExec.set(h.hostId, h.installationId?.trim() || null))
   }
   const known = noteKnown(pairedHostId, generation)
+  const dropKey = (exec: ExecutionHostId, at: string) => (
+    storedInst.delete(at),
+    lastKept.delete(at),
+    enqueueOp(pairedHostId, exec, { kind: 'delete', generation })
+  )
   for (const exec of known) {
     if (!liveByExec.has(exec)) {
-      known.delete(exec)
-      queueMentionWrite(pairedHostId, exec, null, null, generation)
-    } else {
-      const liveInst = liveByExec.get(exec)!
-      const prevInst = storedInst.get(keptSlot(pairedHostId, exec))
-      if (prevInst && (!liveInst || prevInst !== liveInst)) {
-        queueMentionWrite(pairedHostId, exec, null, null, generation)
-      }
+      const at = keptSlot(pairedHostId, exec)
+      void (known.delete(exec), revokedCleaned.delete(at), dropKey(exec, at))
     }
   }
-  for (const exec of liveByExec.keys()) {
+  for (const [exec, liveInst] of liveByExec) {
     known.add(exec)
-  }
-}
-
-function parseMentionRecord(raw: string, installationId: string): readonly KeptMentionBot[] | null {
-  try {
-    const parsed = mentionRecordSchema.safeParse(JSON.parse(raw))
-    return parsed.success && parsed.data.installationId === installationId ? parsed.data.bots : null
-  } catch {
-    return null
+    const at = keptSlot(pairedHostId, exec)
+    if (liveInst === null) {
+      void (!revokedCleaned.has(at) && (revokedCleaned.add(at), dropKey(exec, at)))
+    } else {
+      revokedCleaned.delete(at)
+      const prevInst = storedInst.get(at)
+      void (prevInst && prevInst !== liveInst && dropKey(exec, at))
+    }
   }
 }
 
@@ -243,7 +291,7 @@ function parseServerListingFallback(
   }
 }
 
-/** Single batched cold read of per-env mention keys with read-only fallback to serverListing keys. */
+/** Two-pass batched cold read: mention keys first, serverListing read-only fallback only on misses. */
 export async function readKeptMentionBotListings(
   pairedHostId: string,
   targets: readonly { exec: ExecutionHostId; installationId: string }[]
@@ -252,64 +300,84 @@ export async function readKeptMentionBotListings(
   byExec: Map<ExecutionHostId, readonly KeptMentionBot[]>
 }> {
   const byExec = new Map<ExecutionHostId, readonly KeptMentionBot[]>()
-  if (!pairedHostId || targets.length === 0) {
+  if (!pairedHostId || !targets.length) {
     return { status: 'ok', byExec }
   }
   const generation = keptBotsGeneration(pairedHostId)
   if (!keptBotsUsable(pairedHostId, generation)) {
     return { status: 'unavailable', byExec }
   }
-  if (dirty.get(pairedHostId)?.size) {
-    flushMentionHost(pairedHostId)
-  }
-  await writeChains.get(pairedHostId)?.catch(() => undefined)
+  void (pending.get(pairedHostId)?.size && startFlush(pairedHostId))
+  await flushing.get(pairedHostId)?.catch(() => undefined)
   const store = keptBotsUsable(pairedHostId, generation)
-    ? await deviceStore().catch(() => null)
+    ? await mentionDeviceStore().catch(() => null)
     : null
   if (!store || !keptBotsUsable(pairedHostId, generation)) {
     return { status: 'unavailable', byExec }
   }
-  const keys = [
-    ...targets.map((t) => mentionListingStoreKey(t.exec)),
-    ...targets.map((t) => `${SERVER_LISTING_KEY_PREFIX}${t.exec}`)
-  ]
-  const read = await store.read(pairedHostId, 'cache', keys).catch(() => null)
+  const mentionKeys = targets.map((t) => mentionListingStoreKey(t.exec))
+  const pass1 = await store.read(pairedHostId, 'cache', mentionKeys).catch(() => null)
   if (
-    read?.status !== 'ok' ||
-    read.values.length !== keys.length ||
+    pass1?.status !== 'ok' ||
+    pass1.values.length !== mentionKeys.length ||
     !keptBotsUsable(pairedHostId, generation)
   ) {
     return { status: 'unavailable', byExec }
   }
   const known = noteKnown(pairedHostId, generation)
+  const misses: { exec: ExecutionHostId; installationId: string }[] = []
   for (let i = 0; i < targets.length; i += 1) {
     const t = targets[i]!
     const at = keptSlot(pairedHostId, t.exec)
     known.add(t.exec)
-    const mentionRaw = keptRecordOf(read.values[i])
-    if (mentionRaw !== null) {
-      const bots = parseMentionRecord(mentionRaw, t.installationId)
-      if (bots !== null) {
-        if (!stored.has(at)) {
-          stored.set(at, mentionRaw)
-        }
-        storedInst.set(at, t.installationId)
-        if (bots.length > 0) {
-          byExec.set(t.exec, bots)
-        }
-        continue
-      }
-    } else if (!stored.has(at)) {
-      stored.set(at, null)
+    const rawEncoded = pass1.values[i]
+    if (rawEncoded == null) {
+      misses.push(t)
+      continue
     }
-    const serverRaw = keptRecordOf(read.values[targets.length + i])
+    const mentionRaw = keptRecordOf(rawEncoded)
+    let parsed: z.output<typeof mentionRecordSchema> | null = null
+    if (mentionRaw !== null) {
+      try {
+        const res = mentionRecordSchema.safeParse(JSON.parse(mentionRaw))
+        parsed = res.success ? res.data : null
+      } catch {
+        parsed = null
+      }
+    }
+    if (!parsed) {
+      continue
+    }
+    if (parsed.installationId !== t.installationId) {
+      storedInst.delete(at)
+      lastKept.delete(at)
+      enqueueOp(pairedHostId, t.exec, { kind: 'delete', generation })
+      misses.push(t)
+      continue
+    }
+    storedInst.set(at, t.installationId)
+    void (parsed.bots.length && byExec.set(t.exec, parsed.bots))
+  }
+  if (!misses.length) {
+    return { status: 'ok', byExec }
+  }
+  const serverKeys = misses.map((t) => `${SERVER_KEY_PREFIX}${t.exec}`)
+  const pass2 = await store.read(pairedHostId, 'cache', serverKeys).catch(() => null)
+  if (
+    pass2?.status !== 'ok' ||
+    pass2.values.length !== serverKeys.length ||
+    !keptBotsUsable(pairedHostId, generation)
+  ) {
+    return { status: 'unavailable', byExec }
+  }
+  for (let i = 0; i < misses.length; i += 1) {
+    const t = misses[i]!
+    const serverRaw = keptRecordOf(pass2.values[i])
     const fallback =
       serverRaw !== null ? parseServerListingFallback(serverRaw, t.exec, t.installationId) : null
     if (fallback !== null) {
-      storedInst.set(at, t.installationId)
-      if (fallback.length > 0) {
-        byExec.set(t.exec, fallback)
-      }
+      storedInst.set(keptSlot(pairedHostId, t.exec), t.installationId)
+      void (fallback.length && byExec.set(t.exec, fallback))
     }
   }
   return { status: 'ok', byExec }

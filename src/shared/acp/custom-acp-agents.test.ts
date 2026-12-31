@@ -101,6 +101,7 @@ describe('custom-acp-agents', () => {
     expect(customAcpAgentIdFromName('Junie')).toBe('junie')
     expect(customAcpAgentIdFromName('fast-agent')).toBe('fast-agent')
     expect(customAcpAgentIdFromName('Gemini CLI')).toBe('gemini-cli')
+    expect(customAcpAgentIdFromName('Éditeur Größe')).toBe('editeur-grosse')
     // Reserved built-in TuiAgent ids suffix `-acp` instead of shadowing the built-in.
     expect(customAcpAgentIdFromName('Mistral Vibe')).toBe('mistral-vibe-acp')
     expect(customAcpAgentIdFromName('Mistral Vibe', ['mistral-vibe-acp'])).toBe(

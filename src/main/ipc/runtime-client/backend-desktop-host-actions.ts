@@ -15,7 +15,7 @@ import {
   publishPairingNotification,
   publishUnpairedDeviceAuthFailure
 } from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
+import { publishDesktopRelayStatusDetail } from '../../startup/cloud-startup/main-process-relay-status'
 import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
@@ -169,7 +169,7 @@ function handleMobileHostAction(
   const { action } = parsed
   switch (action.kind) {
     case 'status':
-      return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
+      return publishDesktopRelayStatusDetail(action)
     case 'pairing':
       return publishPairingNotification(action.notification)
     case 'refused':
