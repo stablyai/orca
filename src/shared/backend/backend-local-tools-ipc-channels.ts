@@ -26,8 +26,12 @@ export const AVATAR_GENERATION_IPC_CHANNELS = [
 export const BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS = [
   ...PREFLIGHT_IPC_CHANNELS,
   ...AGENT_CLI_AUTO_UPDATE_IPC_CHANNELS,
+  'agentCliAutoUpdate:receipts',
   ...AVATAR_GENERATION_IPC_CHANNELS,
   WSL_CONFIRM_UNREGISTERED_DISTRO_CHANNEL
 ] as const
 
-export const BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS = ['agentCliAutoUpdate:changed'] as const
+export const BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS = [
+  'agentCliAutoUpdate:changed',
+  'agentCliAutoUpdate:receiptsChanged'
+] as const

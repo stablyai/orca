@@ -3,6 +3,8 @@ import {
   BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   PREFLIGHT_IPC_CHANNELS
 } from '#shared/backend/backend-local-tools-ipc-channels'
+import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
+import { createDesktopReceipts } from '../ipc/settings/desktop-cli-receipts'
 import type { AgentHookIpcRegistrar } from '../ipc/agent-hooks/agent-hooks'
 import { registerAgentCliAutoUpdate } from '../ipc/settings/agent-cli-auto-update'
 import { registerWslDistroUnregisteredHandler } from '../ipc/wsl/wsl-distro-unregistered-handler'
@@ -37,12 +39,19 @@ export function registerBackendLocalToolsIpcHandlers(
   })
   registerWslDistroUnregisteredHandler(registrar)
   const disposeAgentCliAutoUpdate = registerAgentCliAutoUpdate(runtime, store, registrar)
+  const receipts = createDesktopReceipts(runtime, () =>
+    broadcastToAllWindows('agentCliAutoUpdate:receiptsChanged', null)
+  )
+  registrar.handle('agentCliAutoUpdate:receipts', (_event, action, id, parent) =>
+    receipts.handle(action, id, parent)
+  )
 
   return () => {
     if (disposed) {
       return
     }
     disposed = true
+    receipts.dispose()
     disposeAgentCliAutoUpdate()
     for (const channel of BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS) {
       registrar.removeHandler?.(channel)

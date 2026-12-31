@@ -429,6 +429,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'agentCliAutoUpdate:receiptsChanged' ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
