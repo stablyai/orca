@@ -46,6 +46,7 @@ import {
   useMobileNativeChatDictationFailed
 } from './dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerCollapse } from './field/use-mobile-native-chat-composer-collapse'
+import { useMobileNativeChatComposerRail } from './field/use-mobile-native-chat-composer-rail'
 import { useMobileNativeChatSteerChordPreview } from './field/use-mobile-native-chat-steer-chord-preview'
 import { useMobileNativeChatComposerGoalMode } from './commands/use-mobile-native-chat-composer-goal-mode'
 import { useMobileNativeChatOrcaCommands } from './commands/use-mobile-native-chat-orca-commands'
@@ -283,6 +284,7 @@ export function MobileNativeChatComposer({
     pickerState[0] == null &&
     !mobileNativeChatContextNearLimit(modes.context.usage)
   const collapse = useMobileNativeChatComposerCollapse(collapsed)
+  const rail = useMobileNativeChatComposerRail(focused && !editSession)
   const fieldPlaceholder =
     goal.placeholder ?? placeholder ?? t('chat.composer.askAnything', 'Ask anything')
   const followUp = goal.sendFollowUp(sendFollowUp)
@@ -390,6 +392,7 @@ export function MobileNativeChatComposer({
                   menu={menu}
                   plan={modes.plan}
                   onGoal={modes.onGoal}
+                  rail={rail.add}
                 />
                 {collapsed ? null : (
                   <MobileNativeChatComposerModeRow
@@ -414,7 +417,7 @@ export function MobileNativeChatComposer({
               ) : (
                 <MobileNativeChatComposerSendSlot
                   {...{ value, draftScopeKey, attachmentCount, followUp, canSend, sending, stop }}
-                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord }}
+                  {...{ mic, micLive, sendDisabled, steerChord, steerHead: headChord, rail }}
                   attaching={isAttaching || filesUploading || micLive}
                   onSend={(intent, keepFocus) => void handleSend(intent, keepFocus)}
                   onWidth={collapse.onSlotWidth}

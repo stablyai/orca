@@ -286,7 +286,7 @@ export async function resolveSymbolDefinitions(
       symbolName: request.symbolName,
       family: grammar.family,
       importStatementsText: sameFile?.importStatementsText ?? null,
-      reexportAtCursor,
+      reexportAtCursor: sameFile?.aliasedImport ?? reexportAtCursor,
       passive: request.passive,
       cacheScopeKey,
       signal: request.signal,

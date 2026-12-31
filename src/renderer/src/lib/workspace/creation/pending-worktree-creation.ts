@@ -66,6 +66,7 @@ export type WorktreeCreationRequest = {
     sourceRepoId: string
     recipeId: string
     projectId: string
+    preferChat?: boolean
     checkoutMode?: 'orca-worktree' | 'provisioned-root'
     approvedRecipeHash?: string
   }

@@ -19,6 +19,8 @@ import { useKeyboardPersistingTaps } from '../../../../platform/keyboard/keyboar
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../../../components/nav-bar/SheetHeader'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { useRailButtonStyle } from '../../../../components/nav-bar/NavBarButton'
+import { NavRailButton } from '../../../../components/nav-bar/NavRailButton'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import type { MobilePickedFileSource } from '../../../../platform/media-picking/media-picker-contract'
 import {
@@ -39,6 +41,38 @@ type AddSheet = {
   skillCount: number
 }
 
+type AttachPressProps = {
+  label: string
+  isAttaching: boolean
+  disabled: boolean
+  onPress: () => void
+}
+
+function AttachPress({ label, isAttaching, disabled, onPress }: AttachPressProps) {
+  const inputStyles = useThemedStyles(inputStylesSheet)
+  const colors = useMobileColors()
+  const inRail = useRailButtonStyle()
+  // The tap itself must not take the focus: what had it is read as the button is pressed.
+  const keepsFocus = useKeyboardPersistingTaps('always')
+  return (
+    <Pressable
+      ref={keepsFocus}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => [inRail ?? inputStyles.controlButton, pressed && inputStyles.pressed]}
+      onPress={onPress}
+      disabled={isAttaching || disabled}
+      hitSlop={COMPOSER_CONTROL_HIT_SLOP}
+    >
+      {isAttaching ? (
+        <ActivityIndicator size="small" color={colors.textSecondary} />
+      ) : (
+        <Plus size={inRail ? 22 : 19} color={colors.textPrimary} strokeWidth={2} />
+      )}
+    </Pressable>
+  )
+}
+
 /** The composer's + button: the add-to-message sheet, or the photo library when photos are all it can add. */
 export function MobileNativeChatComposerAttachButton({
   onAttachImage,
@@ -49,7 +83,8 @@ export function MobileNativeChatComposerAttachButton({
   field,
   menu,
   plan,
-  onGoal
+  onGoal,
+  rail = false
 }: {
   onAttachImage: (() => void) | undefined
   /** Files from the Files app or videos from the photo library, streamed to the host. */
@@ -64,13 +99,11 @@ export function MobileNativeChatComposerAttachButton({
   plan?: MobileNativeChatPlanSwitch
   /** Enters goal mode; absent while it is on or where the chat has none. */
   onGoal?: (() => void) | undefined
+  /** The button stands in the side strip; its sheet stays here, open while the button moves. */
+  rail?: boolean
 }): React.JSX.Element | null {
-  const inputStyles = useThemedStyles(inputStylesSheet)
-  const colors = useMobileColors()
   const t = useMobileTranslation()
   const [attachOpen, setAttachOpen] = useState(false)
-  // The tap itself must not take the focus: what had it is read as the button is pressed.
-  const keepsFocus = useKeyboardPersistingTaps('always')
   const hadFocus = useRef(false)
   const sheet = structured ? menu : undefined
   // With only photos to add, the + opens the library at once.
@@ -84,27 +117,21 @@ export function MobileNativeChatComposerAttachButton({
     Keyboard.dismiss()
     open()
   }
+  const button = (
+    <AttachPress
+      label={
+        opensSheet
+          ? t('chat.composer.addToMessage', 'Add to message')
+          : t('chat.composer.attachImage', 'Attach image')
+      }
+      isAttaching={isAttaching}
+      disabled={disabled}
+      onPress={attachPress}
+    />
+  )
   return (
     <>
-      <Pressable
-        ref={keepsFocus}
-        accessibilityRole="button"
-        accessibilityLabel={
-          opensSheet
-            ? t('chat.composer.addToMessage', 'Add to message')
-            : t('chat.composer.attachImage', 'Attach image')
-        }
-        style={({ pressed }) => [inputStyles.controlButton, pressed && inputStyles.pressed]}
-        onPress={attachPress}
-        disabled={isAttaching || disabled}
-        hitSlop={COMPOSER_CONTROL_HIT_SLOP}
-      >
-        {isAttaching ? (
-          <ActivityIndicator size="small" color={colors.textSecondary} />
-        ) : (
-          <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
-        )}
-      </Pressable>
+      {rail ? <NavRailButton slot="add">{button}</NavRailButton> : button}
       {opensSheet ? (
         <AddToMessageSheet
           visible={attachOpen}
