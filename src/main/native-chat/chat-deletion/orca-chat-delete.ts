@@ -3,7 +3,7 @@
 // its journal rows page out in the background. Workers it started, memory, items, connector threads
 // and the agent's own transcript stay.
 import { dropMcpAppModelContext } from '../mcp-apps/mcp-app-model-context'
-import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { isOrcaSessionId } from '../../../shared/agent-session/identity/orca-session-address'
 import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
@@ -308,7 +308,7 @@ async function writableChatHost(runtime: OrcaRuntimeService): Promise<ChatHost |
 export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
   const host = await writableChatHost(runtime)
   if (!host) {
-    throw new InvalidArgumentError("Orca can't open its chats right now, so nothing was deleted.")
+    throw new BotFailureError('deleteChatsUnavailable')
   }
   const { store } = host.deps
   const reader = readAgentSessionRecordStore()
@@ -359,9 +359,7 @@ export async function deleteBotChats(
 ): Promise<void> {
   for (const chat of chats) {
     if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
-      throw new InvalidArgumentError(
-        "One of its chats couldn't be deleted. Delete the bot again to finish."
-      )
+      throw new BotFailureError('deleteUnfinished')
     }
     settleDeletedChat(runtime, chat.records)
     retireDeletedChat(runtime, host, chat.records)

@@ -19,6 +19,7 @@ import { releaseDeletedBotLinks } from './home-release'
 import { forgetDeletedBotTools } from '../tools/bots-tools'
 import { dropUnreadBotRequests } from '../../orchestration/messaging/bot-request-outcome'
 import type { BotToolServer } from '#shared/bot-tools'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotDeleted, BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { botShareUsable } from '#shared/bots/sharing/bot-team-shares'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
@@ -35,7 +36,6 @@ import {
   deleteBotChats,
   readBotChats
 } from '../../../../../native-chat/chat-deletion/orca-chat-delete'
-import { InvalidArgumentError } from '../../../rpc-argument-errors'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
 
 const MAX_CONCURRENT_WORKER_STOPS = 4
@@ -213,9 +213,7 @@ export async function readBotDeletePlan(
       collectBotSessionIds(bot)
     )
   ) {
-    throw new InvalidArgumentError(
-      "A worker it didn't start is still running in its folder. Stop the worker, then delete the bot."
-    )
+    throw new BotFailureError('deleteWorkerRunning')
   }
   return {
     shared: (bot.shares ?? []).some((share) => share.kind === 'account' && botShareUsable(share)),

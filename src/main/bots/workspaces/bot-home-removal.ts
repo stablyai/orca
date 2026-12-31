@@ -4,6 +4,7 @@ import { lstat, realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
@@ -12,7 +13,6 @@ import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { collapseHomePath } from '#shared/skills/bundled/bundled-skill-locations'
 import { splitWorktreeId } from '#shared/worktree/id'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
-import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from './bot-home'
@@ -102,9 +102,9 @@ export async function moveBotFolderToTrash(runtime: OrcaRuntimeService, bot: Bot
       return
     }
     console.warn('[bots] could not move a deleted bot folder to the Trash', error)
-    const trash = process.platform === 'win32' ? 'the Recycle Bin' : 'the Trash'
-    throw new InvalidArgumentError(
-      `Couldn't move ${collapseHomePath(path, homedir())} to ${trash}. The bot and its chats are still here.`
+    throw new BotFailureError(
+      process.platform === 'win32' ? 'deleteRecycleBinFailed' : 'deleteTrashFailed',
+      { path: collapseHomePath(path, homedir()) }
     )
   }
 }
