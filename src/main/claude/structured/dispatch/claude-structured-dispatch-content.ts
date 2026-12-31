@@ -21,6 +21,7 @@ import {
 import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
+import { rewriteClaudeWireCommandText } from '../../command-catalog/claude-slash-command-descriptors'
 import type { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
 
 export class ClaudeDispatchContentError extends Error {
@@ -221,6 +222,19 @@ export function rejectClaudeBuiltinReset(
       agentSessionFailureFact('commandUnavailable')
     )
   }
+}
+
+/** Rewrites normalized slash commands (e.g. MCP prompts) to the wire spelling Claude executes. */
+export function withClaudeWireCommand(
+  content: unknown[],
+  commands: ClaudeSlashCommandCatalog
+): unknown[] {
+  const last = claudeRecord(content.at(-1))
+  if (last?.type !== 'text' || typeof last.text !== 'string') {
+    return content
+  }
+  const rewritten = rewriteClaudeWireCommandText(last.text, (name) => commands.wireCommand(name))
+  return rewritten === last.text ? content : [...content.slice(0, -1), { ...last, text: rewritten }]
 }
 
 /** Bound waiter metadata for large images; replay uses this digest only when identity cannot match. */
