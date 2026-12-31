@@ -161,9 +161,8 @@ export async function withStaleOrcadActivationRecoveryLock<T>(
     relayGcClaim: false,
     allowStaleTakeover: true,
     waitTimeoutMs: 0,
-    ...(isLinuxSshLockHost(options.conn, options.host)
-      ? { probeExitedHolder: true, waitToConfirmExitedHolder: true }
-      : {}),
+    probeExitedHolder: isLinuxSshLockHost(options.conn, options.host),
+    waitToConfirmExitedHolder: true,
     owner: { fileName: ORCAD_FENCE_OWNER_FILENAME, token },
     exitedOwner: exitedOwnLockProof(options, {
       baseDir: orcadRemoteBaseDir(options.host, options.remoteHome),

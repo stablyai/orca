@@ -1,4 +1,5 @@
-import type { RemoteInstallTransport } from './remote-install-transport'
+import { once } from 'node:events'
+import type { RemoteCommandChannel, RemoteInstallTransport } from './remote-install-transport'
 import { isSshOrcadHostTarget, type OrcadHostTransport } from './orcad-host-transport'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
@@ -16,10 +17,17 @@ import {
 } from './remote-install-lock-holder-commands'
 
 const HOLDER_ANSWER_TIMEOUT_MS = 15_000
+const HOLDER_PROBE_READY = 'HOLDER_PROBE_READY'
 const UNMARK_ATTEMPTS = 2
-const activeSshHolders = new WeakMap<object, Set<object>>()
-export const hasActiveSshInstallLockHolder = (conn: object): boolean =>
-  Boolean(activeSshHolders.get(conn)?.size)
+
+async function closeChannel(channel: RemoteCommandChannel, closed: boolean): Promise<void> {
+  const done =
+    !closed && once(channel, 'close', { signal: AbortSignal.timeout(1_000) }).catch(() => {})
+  channel.resume()
+  channel.stderr.resume()
+  channel.close()
+  await done
+}
 
 /** The distro never confirmed an abandoned holder's mark was cleared, so installing is unsafe. */
 class InstallLockUnmarkError extends Error {
@@ -105,39 +113,62 @@ export async function startInstallLockHolder(
     return { holder: null, fenceable: false }
   }
   if (ssh) {
-    let refused: unknown
-    const ok = await execCommand(conn, ':', {
-      wrapCommand: true,
-      signal,
-      onStderr: (stderr) => {
-        if (isSshSessionLimitError(new Error(stderr))) {
-          refused = stderr.trim()
+    // Require two extra sessions beside the holder so MaxSessions 1-2 keep today's rules.
+    const timeout = AbortSignal.timeout(HOLDER_ANSWER_TIMEOUT_MS)
+    const probeSignal = signal ? AbortSignal.any([signal, timeout]) : timeout
+    const probeCmd = `echo ${HOLDER_PROBE_READY}; IFS= read -r _`
+    const spare = await conn.exec(probeCmd, { signal: probeSignal }).catch(() => null)
+    let ok = false
+    if (spare) {
+      let spareClosed = false
+      let out = ''
+      let refused = false
+      const watchLimit = (onHit?: () => void) => {
+        let err = ''
+        return (c: Buffer | string): void => {
+          refused ||= isSshSessionLimitError(new Error((err += c.toString())))
+          onHit?.()
         }
       }
-    }).then(
-      () => !closed && !refused,
-      (error) => {
-        refused = error
-        return false
-      }
-    )
-    if (!ok) {
-      if (refused) {
-        console.warn(
-          '[ssh] Second channel refused beside lock holder; keeping an unbacked lock',
-          refused
-        )
-      }
-      close()
-      if (!closed) {
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 1_000)
-          channel.once('close', () => {
-            clearTimeout(timer)
-            resolve()
+      try {
+        const ready = await new Promise<boolean>((resolve) => {
+          const check = (): void => {
+            const stop = refused || spareClosed || closed || probeSignal.aborted
+            const found = !stop && out.split(/\r?\n/u).includes(HOLDER_PROBE_READY)
+            if (stop || found) {
+              notify = () => {}
+              probeSignal.removeEventListener('abort', check)
+              resolve(found)
+            }
+          }
+          const onSpareClose = (): void => {
+            spareClosed = true
+            check()
+          }
+          spare.on('close', onSpareClose).on('error', onSpareClose)
+          spare.on('data', (c: Buffer | string) => {
+            out += c.toString()
+            check()
           })
+          spare.stderr.on('data', watchLimit(check))
+          notify = check
+          probeSignal.addEventListener('abort', check, { once: true })
+          check()
         })
+        if (ready) {
+          const opts = { wrapCommand: true, signal: probeSignal, onStderr: watchLimit() }
+          const ran = await execCommand(conn, ':', opts).then(
+            () => true,
+            () => false
+          )
+          ok = ran && !closed && !spareClosed && !refused
+        }
+      } finally {
+        await closeChannel(spare, spareClosed)
       }
+    }
+    if (!ok) {
+      await closeChannel(channel, closed)
       signal?.throwIfAborted()
       return { holder: null, fenceable: false }
     }
@@ -169,13 +200,8 @@ export async function startInstallLockHolder(
   }
   channel.off('data', onData)
   channel.resume()
-  const active = ssh && !closed ? (activeSshHolders.get(conn) ?? new Set()) : null
-  if (active) {
-    activeSshHolders.set(conn, active.add(channel))
-  }
   const lost = new Promise<void>((resolve) => {
     const settle = (): void => {
-      active?.delete(channel)
       if (!released) {
         resolve()
       }
@@ -192,7 +218,6 @@ export async function startInstallLockHolder(
       release: () => {
         if (!released) {
           released = true
-          active?.delete(channel)
           channel.close()
         }
       }
@@ -205,7 +230,7 @@ export function isLinuxSshLockHost(conn: OrcadHostTransport, host: RemoteHostPla
   return host.os === 'linux' && Boolean(target && isSshOrcadHostTarget(target))
 }
 
-/** Linux SSH: back the lock only when a second channel works; on holder loss, unmark and keep running. */
+/** Linux SSH: back the lock only when two extra channels work; on holder loss, unmark and keep running. */
 export async function startSshInstallLockHolder(
   target: {
     conn: OrcadHostTransport & { readonly canRunConcurrentExecCommands?: () => boolean }
@@ -215,21 +240,14 @@ export async function startSshInstallLockHolder(
   lockDir: string,
   owner: InstallLockOwnerFile
 ): Promise<InstallLockHolder | null> {
-  if (
-    !isLinuxSshLockHost(target.conn, target.host) ||
-    target.conn.canRunConcurrentExecCommands?.() === false
-  ) {
+  const { conn, host, signal } = target
+  if (!isLinuxSshLockHost(conn, host) || conn.canRunConcurrentExecCommands?.() === false) {
     return null
   }
-  const { holder } = await startInstallLockHolder(target.conn, lockDir, owner, target.signal, true)
-  if (!holder) {
-    return null
-  }
-  void holder.lost.then(() =>
-    execCommand(target.conn, installLockHolderUnmarkCommand(lockDir, owner), {
-      wrapCommand: true,
-      signal: target.signal
-    }).catch((error: unknown) =>
+  const { holder } = await startInstallLockHolder(conn, lockDir, owner, signal, true)
+  const unmark = installLockHolderUnmarkCommand(lockDir, owner)
+  void holder?.lost.then(() =>
+    execCommand(conn, unmark, { wrapCommand: true, signal }).catch((error: unknown) =>
       console.warn('[ssh] Could not clear mark after install lock holder exited', error)
     )
   )

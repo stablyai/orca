@@ -141,9 +141,7 @@ export async function installOrcadBundle(
             options.onInstallLockWait?.(wait)
           }
         }
-      : isLinuxSshLockHost(options.conn, options.host)
-        ? { probeExitedHolder: true }
-        : {})
+      : { probeExitedHolder: isLinuxSshLockHost(options.conn, options.host) })
   }
   // A lost remote acquisition reply can still leave a lock with our token.
   let preserveInstallLock = !cleanupConn

@@ -457,68 +457,65 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     expect(existsSync(lockDir)).toBe(false)
   })
 
-  it('falls back to today rules when a second channel is refused, concurrent exec is disabled, or flock is absent', async () => {
-    const runFallback = async (prefix: string, transport: ShTransportHandle) => {
+  it('falls back to today rules on MaxSessions 1-2, non-concurrent, or no flock, and uses holder on MaxSessions 3', async () => {
+    const runWithLimit = async (
+      prefix: string,
+      transport: ShTransportHandle,
+      expectHeld: boolean,
+      conn: OrcadHostTransport = transport.conn
+    ) => {
       const remoteHome = makeTempDir(prefix)
       const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
       const out = await withOrcadActivationLock(
-        { conn: transport.conn, host: LINUX_HOST, remoteHome },
+        { conn, host: LINUX_HOST, remoteHome },
         async () => {
           const holderFile = join(lockDir, INSTALL_LOCK_HOLDER_FILENAME)
-          expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe('')
-          return (
-            await execOrcadRemote({ conn: transport.conn, host: LINUX_HOST, remoteHome }, 'echo OK')
-          ).trim()
+          expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe(
+            expectHeld ? 'held' : ''
+          )
+          expect(
+            [...transport.openChannels].some((e) => e.command.includes('orca-install-lock-holder'))
+          ).toBe(expectHeld)
+          return (await execOrcadRemote({ conn, host: LINUX_HOST, remoteHome }, 'echo OK')).trim()
         },
         () => {
           throw new Error(`${prefix} should acquire lock`)
         }
       )
       expect(out).toBe('OK')
+      await vi.waitFor(() => expect(transport.openChannels.size).toBe(0))
     }
 
-    await runFallback('orca-ssh-max1-', createShSshTransport({ maxSessions: 1 }))
+    await runWithLimit('orca-ssh-max1-', createShSshTransport({ maxSessions: 1 }), false)
+    await runWithLimit('orca-ssh-max2-', createShSshTransport({ maxSessions: 2 }), false)
+    await runWithLimit('orca-ssh-max3-', createShSshTransport({ maxSessions: 3 }), true)
 
     const noConcurrent = createShSshTransport({ canRunConcurrentExecCommands: false })
-    await runFallback('orca-ssh-no-concurrent-', noConcurrent)
+    await runWithLimit('orca-ssh-no-concurrent-', noConcurrent, false)
     expect(noConcurrent.commands.some((c) => c.includes('orca-install-lock-holder'))).toBe(false)
 
-    await runFallback(
+    await runWithLimit(
       'orca-ssh-no-flock-',
-      createShSshTransport({ env: { ...process.env, PATH: makePathWithoutFlock() } })
+      createShSshTransport({ env: { ...process.env, PATH: makePathWithoutFlock() } }),
+      false
     )
-  })
 
-  it('treats a system ssh shared-session refusal hidden behind a second login as a refusal', async () => {
-    const remoteHome = makeTempDir('orca-ssh-sys-max1-')
-    const lockDir = orcadActivationFenceLockDir(LINUX_HOST, remoteHome)
-    const base = createShSshTransport()
-    const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
-      ...base.conn,
-      usesSystemSshTransport: () => true,
-      exec: async (command, opts) => {
-        const cmd =
-          base.openChannels.size > 0
-            ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
-            : command
-        return base.conn.exec(cmd, opts)
+    // System SSH hides shared-session refusal behind a second login and prints the error on stderr.
+    for (const limit of [1, 2]) {
+      const base = createShSshTransport()
+      const conn: OrcadHostTransport & { canRunConcurrentExecCommands(): boolean } = {
+        ...base.conn,
+        usesSystemSshTransport: () => true,
+        exec: async (command, opts) =>
+          base.conn.exec(
+            base.openChannels.size >= limit
+              ? `printf 'mux_client_request_session: session request failed: Session open refused by peer\\n' >&2; ${command}`
+              : command,
+            opts
+          )
       }
+      await runWithLimit(`orca-ssh-sys-max${limit}-`, base, false, conn)
     }
-    const result = await withOrcadActivationLock(
-      { conn, host: LINUX_HOST, remoteHome },
-      async () => {
-        const holderFile = join(lockDir, INSTALL_LOCK_HOLDER_FILENAME)
-        expect(existsSync(holderFile) ? readFileSync(holderFile, 'utf8') : '').toBe('')
-        expect(
-          [...base.openChannels].some((e) => e.command.includes('orca-install-lock-holder'))
-        ).toBe(false)
-        return (await execOrcadRemote({ conn, host: LINUX_HOST, remoteHome }, 'echo OK')).trim()
-      },
-      () => {
-        throw new Error('should acquire lock')
-      }
-    )
-    expect(result).toBe('OK')
   })
 
   it('uploads only changed files during an update on a two-session server', async () => {
@@ -562,6 +559,9 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
         if (transport.openChannels.size >= 2) {
           throw Object.assign(new Error('Channel open failure: open failed'), { reason: 2 })
         }
+        expect(
+          [...transport.openChannels].some((e) => e.command.includes('orca-install-lock-holder'))
+        ).toBe(false)
         const slot: ChannelEntry = { command: 'sftp' }
         transport.openChannels.add(slot)
         try {

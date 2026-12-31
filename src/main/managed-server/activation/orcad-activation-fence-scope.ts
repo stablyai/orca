@@ -39,14 +39,13 @@ export function posixOrcadFenceOwnedTest(fence: OrcadFence): string {
 
 export function posixOrcadFenceGuard(fence: OrcadFence, options?: { lock?: boolean }): string {
   const displaced = `{ echo ${ORCAD_FENCE_LOST_MARKER}; exit ${ORCAD_FENCE_LOST_EXIT}; }`
-  if (fence.flockBacked && options?.lock !== false) {
-    return installLockFenceStatement(
-      fence.lockDir,
-      { fileName: ORCAD_FENCE_OWNER_FILENAME, token: fence.token },
-      displaced
-    )
-  }
-  return `${posixOrcadFenceOwnedTest(fence)} || ${displaced};`
+  return fence.flockBacked && options?.lock !== false
+    ? installLockFenceStatement(
+        fence.lockDir,
+        { fileName: ORCAD_FENCE_OWNER_FILENAME, token: fence.token },
+        displaced
+      )
+    : `${posixOrcadFenceOwnedTest(fence)} || ${displaced};`
 }
 
 /** Use exit status and stdout; error messages quote commands containing the marker even when no guard failed. */
