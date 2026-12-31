@@ -53,7 +53,6 @@ import {
   isDeferredDaemonInitPending as isDeferredInitPending,
   startDeferredDaemonProviderForManualRestart as startManualRestartDeferred
 } from './daemon-provider-lazy-init'
-import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { runDeferredEmptyProof } from './daemon-provider-lazy-fences'
 
 export {
@@ -172,12 +171,6 @@ export function getDaemonEndpointFacts() {
 /** Read the daemon's build from its record: it may outlive the app version now running. */
 export const readDaemonPidRecord = (): ParsedDaemonPid | null =>
   readDaemonPidRecordAt(getDaemonEndpointFacts()?.pidPath ?? null)
-
-export async function mayHaveUnadoptedDaemon(): Promise<boolean> {
-  return hasLiveOrUnprovenDaemonInDir(getDaemonRuntimeDirPath(), {
-    listedProtocols: adapter ? askedDaemonProtocols(adapter) : undefined
-  })
-}
 
 export const getDaemonProvider = (): DaemonProvider | null => adapter
 

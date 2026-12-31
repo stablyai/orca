@@ -26,7 +26,7 @@ async function readDirOrMissing(dir: string): Promise<string[] | 'missing' | 'er
  */
 export async function hasLiveOrUnprovenDaemonInDir(
   runtimeDir: string,
-  options: { checkCurrentSocket?: boolean; listedProtocols?: ReadonlySet<number> } = {}
+  options: { checkCurrentSocket?: boolean } = {}
 ): Promise<boolean> {
   const uid = process.getuid?.()
   const dirs = [runtimeDir, ...(uid === undefined ? [] : [shortDaemonSocketDir(runtimeDir, uid)])]
@@ -58,9 +58,6 @@ export async function hasLiveOrUnprovenDaemonInDir(
         versions.add(version)
       }
     }
-  }
-  for (const version of options.listedProtocols ?? []) {
-    versions.delete(version)
   }
   if (versions.size === 0) {
     return false

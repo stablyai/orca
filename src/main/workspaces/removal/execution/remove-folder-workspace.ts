@@ -1,4 +1,3 @@
-import { verifyLocalTerminalInventory } from '../../../runtime/workspaces/removal/local-terminal-inventory'
 import { assertWslBridgePathOnline } from '../../../wsl/host-lifecycle/wsl-bridge-offline'
 import type { Repo } from '#shared/repository/repo-types'
 import {
@@ -7,6 +6,7 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { providerForRemoval } from '../../../runtime/workspaces/removal/provider-for-removal'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { withWorktreeRemoveStageSpan } from '../../../observability/instrumentation'
 import { preservedBranchCleanupScopeKey } from '#shared/git/branches/preserved-branch-cleanup'
@@ -91,13 +91,6 @@ export async function removeFolderWorkspace(
     await withWorktreeRemoveStageSpan('pty_sweep', 'folder', async () => {
       // Fence by resolved repo ownership; same-ID metadata can describe another host's workspace.
       const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
-      if (!externalHost) {
-        await verifyLocalTerminalInventory(
-          runtime.parts.ptyHost,
-          args.worktreeId,
-          args.allowUnverifiedPtyStop
-        )
-      }
       await killAllProcessesForWorktree(args.worktreeId, {
         runtime,
         resolvedWorktreeId: args.worktreeId,
@@ -105,7 +98,7 @@ export async function removeFolderWorkspace(
         ...(ownerHost?.kind === 'runtime'
           ? { resolvedRuntimeEnvironmentId: ownerHost.environmentId }
           : {}),
-        localProvider: getLocalPtyProvider(),
+        localProvider: await providerForRemoval(!externalHost && runtime, getLocalPtyProvider),
         onPtyStopped: clearProviderPtyState,
         // PTY inventories cannot see structured sessions; close them before forgetting the workspace.
         closeStructuredSessions: teardownStops('folder-removal', 'structured-chat'),

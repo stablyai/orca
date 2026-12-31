@@ -1,4 +1,4 @@
-import { verifyLocalTerminalInventory } from './local-terminal-inventory'
+import { providerForRemoval } from './provider-for-removal'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { RemovalPtyStopOptions } from '../catalog/runtime-worktree-selection'
 import { killAllProcessesForWorktree, type WorktreeTeardownRuntime } from './lazy-worktree-teardown'
@@ -43,15 +43,10 @@ export class WorktreeRemovalPtyStop {
   ): Promise<void> {
     const { connectionId, allowUnverifiedStop, beforePtyStop, afterPtyStop, beforeCallerStop } =
       options
-    if (!connectionId) {
-      await verifyLocalTerminalInventory(
-        this.host.runtime.parts.ptyHost,
-        worktreeId,
-        allowUnverifiedStop
-      )
-    }
     // This process has no SSH PTY provider and cannot stop that host's terminals.
-    const provider = connectionId ? null : this.host.getLocalProvider()
+    const provider = connectionId
+      ? null
+      : await providerForRemoval(this.host.runtime, () => this.host.getLocalProvider())
     if (!provider) {
       throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
     }

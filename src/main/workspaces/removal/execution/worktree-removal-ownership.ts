@@ -1,8 +1,8 @@
-import { verifyLocalTerminalInventory } from '../../../runtime/workspaces/removal/local-terminal-inventory'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RuntimeBrowserPart } from '../../../runtime/browser/runtime-browser-part'
 import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { clearProviderPtyState } from '../../../ipc/pty/provider/state-cleanup'
+import { providerForRemoval } from '../../../runtime/workspaces/removal/provider-for-removal'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import type { Store } from '../../../persistence/loading-store/store'
 import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -29,12 +29,11 @@ export async function stopPtysForDestructiveWorktreeRemoval(
   if (connectionId) {
     throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
   }
-  await verifyLocalTerminalInventory(runtime.parts.ptyHost, worktreeId, allowUnverifiedStop)
   const teardownResult = await killAllProcessesForWorktree(worktreeId, {
     runtime,
     // Path-derived IDs repeat across hosts; exact ownership prevents ambiguous selectors or cross-host sweeps.
     resolvedWorktreeId: worktreeId,
-    localProvider: getLocalPtyProvider(),
+    localProvider: await providerForRemoval(runtime, getLocalPtyProvider),
     onPtyStopped: clearProviderPtyState,
     requirePhysicalStop: true,
     // Only explicit Force Delete may waive PTY-stop proof; ordinary force confirmation must remain strict.
