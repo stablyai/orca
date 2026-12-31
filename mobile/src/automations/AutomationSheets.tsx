@@ -6,7 +6,7 @@ import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
-import { BotResultsSheet, type BotResultsAsked } from './BotAutomationResults'
+import { BotResultsSheet, type BotResultsList } from './BotAutomationResults'
 
 type AutomationSheet =
   | {
@@ -17,7 +17,7 @@ type AutomationSheet =
       onSelect: (value: string) => void
       searchable?: boolean
     }
-  | ({ kind: 'results' } & BotResultsAsked)
+  | { kind: 'results'; list: BotResultsList }
   | {
       kind: 'text'
       title: string
@@ -59,7 +59,7 @@ export function useAutomationSheet() {
       />
       {/* Filled, as rows that arrive would push a sheet of their own height up under a finger. */}
       <BottomDrawer visible={results !== null} onClose={() => close(results)} fillAvailable>
-        {results ? <BotResultsSheet asked={results} onClose={() => close(results)} /> : null}
+        {results ? <BotResultsSheet list={results.list} onClose={() => close(results)} /> : null}
       </BottomDrawer>
       <TextInputModal
         visible={text !== null}

@@ -183,7 +183,7 @@ export function BotAutomationTargetRows(props: {
       ? [
           {
             value: 'owner' as const,
-            label: botResultsPlace('owner'),
+            label: t('automations.results.ownerDm', 'Your DM'),
             renderIcon: icon(MessageSquare)
           }
         ]

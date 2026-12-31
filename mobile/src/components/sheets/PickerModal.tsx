@@ -23,6 +23,8 @@ export type PickerOption<T extends string = string> = {
   value: T
   label: string
   subtitle?: string
+  /** What a screen reader says, where an icon tells the row from another. */
+  spokenLabel?: string
   disabled?: boolean
   renderIcon?: (selected: boolean) => ReactNode
   /** Draws the label in the face it stands for. */
@@ -34,6 +36,7 @@ export type PickerOption<T extends string = string> = {
 }
 
 type PickerSection<T extends string> = {
+  key?: string
   title?: string
   options: PickerOption<T>[]
   note?: string | null
@@ -212,7 +215,7 @@ export function PickerModalContent<T extends string = string>({
       {loading ? <WaitSpinner style={styles.status} /> : null}
       {live ? null : failure}
       {sections.map((section, index) => (
-        <View key={section.options[0]?.value ?? 'note'}>
+        <View key={section.key ?? section.options[0]?.value}>
           {section.title !== undefined && section.options.length > 0 ? (
             <SectionHeader title={section.title} first={index === 0} />
           ) : null}
@@ -232,6 +235,7 @@ export function PickerModalContent<T extends string = string>({
                       )
                     }
                     subtitle={opt.subtitle}
+                    accessibilityLabel={opt.spokenLabel}
                     leading={opt.renderIcon?.(isSelected)}
                     selected={isSelected}
                     disabled={opt.disabled}

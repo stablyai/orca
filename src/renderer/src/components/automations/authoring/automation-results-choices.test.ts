@@ -159,6 +159,26 @@ it('calls a place gone only by an answer about it, once its computer can answer'
   expect(result.current).toMatchObject({ saved: undefined, failed: true })
 })
 
+it('checks the saved place an editor reads only after it opened', async () => {
+  const { result, rerender } = renderHook(
+    (saved: string) =>
+      useBotResultPlaces({
+        botId: 'bot-1',
+        canList: true,
+        hostId: LOCAL_EXECUTION_HOST_ID,
+        search: '',
+        saved
+      }),
+    { initialProps: '' }
+  )
+  await pass(0)
+  expect(waiting).toEqual([])
+  rerender('slack:T1:C2')
+  await pass(0)
+  await waiting.shift()!.answer({ places: [], saved: { gone: true } })
+  expect(result.current.saved).toEqual({ gone: true })
+})
+
 it('drops the answers of another computer that has the same bot', async () => {
   const { result, rerender } = renderHook(
     (hostId: ExecutionHostId) =>

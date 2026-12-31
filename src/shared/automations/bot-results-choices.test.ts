@@ -8,7 +8,7 @@ const listed = Array.from({ length: 5 }, (_, at): BotResultPlace => ({
   app: 'telegram',
   name: `Group ${at}`
 }))
-const view = (channel: string, query: string) =>
+const view = (channel: string, query: string, places = listed) =>
   botResultsView({
     target: { botId: 'bot-1', runsIn: 'new', resultsTo: { channel, ref: channel, label: 'Mine' } },
     bot: { name: 'Harbor', linear: null },
@@ -22,7 +22,7 @@ const view = (channel: string, query: string) =>
       failed: false,
       searching: false,
       searchFailed: false,
-      listed,
+      listed: places,
       found: [],
       typedOnly: false,
       failedApps: [],
@@ -39,7 +39,7 @@ const view = (channel: string, query: string) =>
     t: englishTranslate
   })
 const ids = ({ sections }: ReturnType<typeof view>) =>
-  sections.find(({ key }) => key === 'joined')?.rows.map(({ id }) => id)
+  sections.filter(({ key }) => key !== 'places').flatMap(({ rows }) => rows.map(({ id }) => id))
 
 it('never hides the saved place or a searched one behind the most rows it lists', () => {
   const cut = view('telegram:9:-4', '')
@@ -47,9 +47,20 @@ it('never hides the saved place or a searched one behind the most rows it lists'
   expect(cut.selectedId).toBe('place:telegram:9:-4')
   expect(cut.sections.find(({ key }) => key === 'joined')?.note).toContain('Not all channels')
   expect(ids(view('telegram:9:-0', ''))).toEqual(['place:telegram:9:-0', 'place:telegram:9:-1'])
-  expect(ids(view('telegram:9:-0', 'Group 3'))).toEqual(['place:telegram:9:-3'])
+  expect(ids(view('telegram:9:-0', 'Group 3'))).toEqual(['place:telegram:9:-3', 'typed-channel'])
   // A place no list has stays as saved: picking it again changes nothing.
   const [first] = view('telegram:9:-77', '').sections.find(({ key }) => key === 'joined')!.rows
   expect(first).toMatchObject({ id: 'place:telegram:9:-77', title: 'Mine' })
   expect(first).not.toHaveProperty('to')
+})
+
+it('lists a saved place once, and no more than the most, where the bot joins only when it posts', () => {
+  const joins = listed.map((place) => ({ ...place, ref: `${place.ref}9`, joins: true as const }))
+  expect(ids(view('telegram:9:-49', '', [...listed, ...joins]))).toEqual([
+    'place:telegram:9:-0',
+    'place:telegram:9:-1',
+    'place:telegram:9:-49',
+    'place:telegram:9:-09',
+    'place:telegram:9:-19'
+  ])
 })

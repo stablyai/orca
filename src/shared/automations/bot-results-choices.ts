@@ -217,6 +217,12 @@ function channelRows(
   }
 }
 
+/** The first `most` rows, and the saved one if it is among the rest. */
+function capped(rows: ResultsRow[], most: number, savedRow: ResultsRow | null): ResultsRow[] {
+  const saved = rows.slice(most).filter(({ id }) => id === savedRow?.id)
+  return [...saved, ...rows.slice(0, most)]
+}
+
 /** What the typed text itself can mean: a Linear issue, or a channel no list has. */
 function typedRows(
   typed: string,
@@ -361,7 +367,7 @@ export function botResultsView({
   asksIssue: boolean
   /** matchingPlaces, with the app's own order. */
   match: MatchPlaces
-  /** The most channels to list at once, for an app that draws every row; the rest are found by typing. */
+  /** The most channels to list at once under a heading, for an app that draws every row; the rest are found by typing. */
   most?: number
   t: CopyTranslate
 }) {
@@ -374,12 +380,10 @@ export function botResultsView({
   const issueLabel = t('automations.botTarget.linearIssueLabel', 'Linear issue')
 
   const plain = plainRows(resultsTo, name, { threadReady, offersIssue, issueLabel }, t)
-  const { savedRow, gone, joined: all, others } = channelRows(places, resultsTo, typed, match)
-  const joined = all.slice(0, most)
-  const isCut = joined.length < all.length
-  if (isCut && savedRow && !typed && !joined.some(({ id }) => id === savedRow.id)) {
-    joined.unshift(savedRow)
-  }
+  const { savedRow, gone, ...fitting } = channelRows(places, resultsTo, typed, match)
+  const joined = capped(fitting.joined, most, savedRow)
+  const others = capped(fitting.others, most, savedRow)
+  const isCut = joined.length < fitting.joined.length || others.length < fitting.others.length
   const typedText = typedRows(typed, issue, { asksIssue, offersIssue, mayType, issueLabel }, t)
   const searchQuery = toComposedSearchQuery(foldSearchText(typed))
   const first = plain.filter(({ title }) =>
