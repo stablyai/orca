@@ -57,16 +57,16 @@ export const WSL_HOST_STATUS_DETAIL_COPY = {
   peerCheckFailed:
     'Orca couldn’t ask the WSL host whether another Orca on this computer still uses it: {{detail}}',
   restartChatsRunning: {
-    one: 'Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it only stops when idle, as set in “Stop idle agents after”.',
+    one: 'Nothing was ended: this host still has {{count}} running chat. Close it first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”.',
     other:
-      'Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it only stops when idle, as set in “Stop idle agents after”.'
+      'Nothing was ended: this host still has {{count}} running chats. Close them first, then try again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”.'
   },
   restartCountUnanswered:
     'Nothing was ended: Orca’s server didn’t say what runs on this host. Try again in a moment.',
   removeChatsRunning: {
-    one: 'Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Connect the host, close the chat, then remove it again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it only stops when idle, as set in “Stop idle agents after”.',
+    one: 'Orca didn’t remove the host and ended nothing: it still has {{count}} running chat. Connect the host, close the chat, then remove it again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”.',
     other:
-      'Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Connect the host, close the chats, then remove it again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it only stops when idle, as set in “Stop idle agents after”.'
+      'Orca didn’t remove the host and ended nothing: it still has {{count}} running chats. Connect the host, close the chats, then remove it again. Closed chats stay in history. A bot’s chat keeps running when its tab is closed; it stops when idle, as set in “Stop idle agents after”.'
   },
   removalUnrecorded: 'Orca couldn’t record what this Remove left running: {{detail}}',
   serverIdentityReset:
