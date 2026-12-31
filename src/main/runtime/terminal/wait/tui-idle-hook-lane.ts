@@ -130,7 +130,12 @@ export function readTuiIdleHookTurn(read: TuiIdleHookTurnRead): TuiIdleHookTurn 
     return null
   }
   const state = hookLeadTurnState(row)
-  const predatesInput = row.receivedAt < (read.lastInputAt ?? -1)
+  // Replaying a Qoder question after its answer renews receipt, not the question.
+  const reportedAt =
+    read.agent === 'qoder' || read.agent === 'qoder-cn'
+      ? (row.evidenceObservedAt ?? row.receivedAt)
+      : row.receivedAt
+  const predatesInput = reportedAt < (read.lastInputAt ?? -1)
   if (state === null || (state === 'done' && predatesInput)) {
     return null
   }
