@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { ProjectMember } from '../../../../../shared/project/project-types'
-import { REPO_SEARCH_REFS_MAX_LIMIT } from '../../../../../shared/git/refs/repo-search-limits'
+import type { ProjectMember } from '#shared/project/project-types'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '#shared/git/refs/repo-search-limits'
 import { findUnknownMemberBaseBranches } from './member-base-branch-validation'
 
 const members: ProjectMember[] = [

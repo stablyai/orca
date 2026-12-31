@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { searchRuntimeRepoBaseRefs } from '@/runtime/source-control/references/runtime-repo-client'
 import { findUnknownMemberBaseBranches } from './member-base-branch-validation'

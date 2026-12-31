@@ -1,7 +1,7 @@
-import type { ProjectMember } from '../../../../../shared/project/project-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { branchRefLabel } from '../../../../../shared/git/refs/branch-ref-label'
-import { REPO_SEARCH_REFS_MAX_LIMIT } from '../../../../../shared/git/refs/repo-search-limits'
+import type { ProjectMember } from '#shared/project/project-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '#shared/git/refs/repo-search-limits'
 
 type MemberRefSearch = (
   hostId: ExecutionHostId,
