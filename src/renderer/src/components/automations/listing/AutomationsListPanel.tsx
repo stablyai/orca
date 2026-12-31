@@ -174,10 +174,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     repoMap,
     hostLabelById
   })
-  const rowKeys = React.useMemo(
-    () => orderedItems.filter((item) => item.kind === 'local').map((item) => item.id),
-    [orderedItems]
-  )
+  const rowKeys = React.useMemo(() => orderedItems.map((item) => item.id), [orderedItems])
   const visibleItems = React.useMemo(
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
