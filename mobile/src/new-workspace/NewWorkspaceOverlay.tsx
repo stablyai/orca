@@ -57,9 +57,13 @@ export function NewWorkspaceOverlay({
   const { loaded, hosts, start, offline } = useLauncherMachines(offered, resume)
   const [picked, setPicked] = useState<string | null>(null)
   const hostId = picked ?? start
-  // Where each computer was to start, for coming back to it.
-  const places = useRef(new Map<string, string>())
-  const shownPlace = useRef('')
+  const place = useMemo(() => {
+    const places = new Map<string, string>()
+    return {
+      last: (id: string) => places.get(id) ?? '',
+      onShown: (id: string, shown: string) => void places.set(id, shown)
+    }
+  }, [])
   const shownProject = useRef<string | null>(null)
   const [carried, setCarried] = useState<string | null>(null)
   const shownSource = useRef<ComposerSourceState | null>(null)
@@ -89,7 +93,6 @@ export function NewWorkspaceOverlay({
       }
       setSwitching(true)
       try {
-        places.current.set(hostId, shownPlace.current)
         const moved = await moveLauncherDraft(
           hostId,
           next,
@@ -98,7 +101,7 @@ export function NewWorkspaceOverlay({
               name: titleOf(hosts, id)
             }),
           shownProject.current,
-          places.current.get(next)
+          place.last(next)
         )
         if (moved === false) {
           Alert.alert(
@@ -117,7 +120,7 @@ export function NewWorkspaceOverlay({
         setSwitching(false)
       }
     },
-    [hostId, hosts, switching, t]
+    [hostId, hosts, place, switching, t]
   )
   const machine = useMemo(() => {
     const options = hostPickerOptions(
@@ -164,14 +167,6 @@ export function NewWorkspaceOverlay({
       }
     }),
     [carriedSource]
-  )
-  const place = useMemo(
-    () => ({
-      onShown: (shown: string) => {
-        shownPlace.current = shown
-      }
-    }),
-    []
   )
   const frame = useMemo<LauncherFrame>(
     () => ({ position, machine, project, source, place }),

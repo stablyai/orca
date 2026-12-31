@@ -34,22 +34,27 @@ export function useHoldTaps(): () => void {
 }
 
 /** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
- *  `covered` still counts everything up to where it stood, by height over the sheet's foot. */
+ *  `covered` still counts everything up to where it stood. */
 export function useShrinkingSheet() {
-  const last = useRef({ height: 0, stood: 0, shrankAt: -Infinity })
+  const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
   return useMemo(() => {
     const isRecent = () => performance.now() - last.current.shrankAt < SECOND_TAP_MS
     return {
-      onHeight: (height: number) => {
+      onSize: ({ width, height }: { width: number; height: number }) => {
         const { current } = last
         if (height < current.height) {
           // It eases down in many steps, all from the same place.
           current.stood = isRecent() ? Math.max(current.stood, current.height) : current.height
           current.shrankAt = performance.now()
         }
+        current.width = width
         current.height = height
       },
-      covered: (overFoot: number) => isRecent() && overFoot <= last.current.stood
+      covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
+        isRecent() &&
+        Math.abs(fromCenter) <= last.current.width / 2 &&
+        overFoot >= 0 &&
+        overFoot <= last.current.stood
     }
   }, [])
 }

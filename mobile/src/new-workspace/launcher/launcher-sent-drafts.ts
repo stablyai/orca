@@ -112,7 +112,8 @@ function putBack(
   if (what === 'all') {
     updateDurableDraftField(key, 'note', before(sent.note), hostId)
   }
-  return { placed: !sent.place || readDurableDraftFields(key).place === sent.place }
+  const { project, place } = readDurableDraftFields(key)
+  return { placed: !sent.place || (project === sent.project && place === sent.place) }
 }
 
 /** Takes the text out of the launcher so it can't be sent twice, keeping a copy until the create answers. */

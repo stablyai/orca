@@ -163,7 +163,7 @@ export function MountedBottomDrawer({
   // A React layout inset, as translation alone can cross the status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
-  const { height: screenHeight } = useWindowDimensions()
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions()
   const sheetHeight = useSharedValue(screenHeight)
   const shrinking = useShrinkingSheet()
   const insets = useWindowSafeAreaInsets()
@@ -451,7 +451,13 @@ export function MountedBottomDrawer({
               style={styles.backdropPressable}
               onPress={({ nativeEvent }) => {
                 const foot = fillAvailable ? 0 : keyboardOffset.value + SHEET_FLOAT_GAP
-                if (!shrinking.covered(stageHeight - foot - nativeEvent.pageY)) {
+                const { pageX, pageY } = nativeEvent
+                if (
+                  !shrinking.covered({
+                    fromCenter: pageX - screenWidth / 2,
+                    overFoot: stageHeight - foot - pageY
+                  })
+                ) {
                   dismiss()
                 }
               }}
@@ -499,7 +505,7 @@ export function MountedBottomDrawer({
                 ]}
                 onLayout={(event) => {
                   sheetHeight.value = event.nativeEvent.layout.height
-                  shrinking.onHeight(event.nativeEvent.layout.height)
+                  shrinking.onSize(event.nativeEvent.layout)
                 }}
               >
                 <HoldTapsContext.Provider value={tapHold.hold}>{body}</HoldTapsContext.Provider>

@@ -67,8 +67,10 @@ export function useLauncher(args: {
   const onPlaceShown = useLauncherFrame()?.place.onShown
   useLayoutEffect(() => {
     shownPlace.current = shown
-    onPlaceShown?.(shown)
-  }, [shown, shownPlace, onPlaceShown])
+    if (hostId) {
+      onPlaceShown?.(hostId, shown)
+    }
+  }, [hostId, shown, shownPlace, onPlaceShown])
   const { setPicked } = args.catalog
   const draftKey = args.draft.task.key
   // A recovered text goes back to its own place, even if the last visit is in the same repo.

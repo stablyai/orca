@@ -153,7 +153,7 @@ function press(label: string): Promise<void> {
   while (node && String(node.type) !== 'Pressable') {
     node = node.parent
   }
-  return settle(() => node?.props.onPress({ nativeEvent: { pageY: 0 } }))
+  return settle(() => node?.props.onPress({ nativeEvent: { pageX: 0, pageY: 0 } }))
 }
 const drag = (distance: number) =>
   settle(() => {

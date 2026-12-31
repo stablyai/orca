@@ -26,7 +26,7 @@ export async function moveLauncherDraft(
   to: string,
   filesStayedOn: (hostId: string) => string,
   project: string | null,
-  /** Where it was to start when it was last there. */
+  /** Where the other computer was last to start. */
   place = ''
 ): Promise<false | { project: string | null }> {
   if (from === to) {
