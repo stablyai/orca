@@ -7,8 +7,8 @@ import {
   PLUGIN_SYSTEM_DISABLED_CODE,
   PluginApprovalRequiredError,
   PluginCliError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import type { PluginConsentRequest } from '../../../shared/plugins/approval/plugin-consent-request'
+} from '#shared/plugins/approval/plugin-cli-approval'
+import type { PluginConsentRequest } from '#shared/plugins/approval/plugin-consent-request'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
 import { approvePluginFromCli, type PluginCliApprovalService } from '../cli/plugin-cli-approval'
 import { isInvalidDiscoveredPlugin, type DiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -23,7 +23,7 @@ export type PluginDevFolderService = PluginCliApprovalService & {
   getDiscovered: () => readonly DiscoveredPlugin[]
 }
 
-export type PluginDevFolderWrites = {
+type PluginDevFolderWrites = {
   setDevPluginPaths: (paths: string[]) => void
   applyConsent: (request: PluginConsentRequest) => Promise<void>
 }

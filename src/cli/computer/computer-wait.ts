@@ -25,11 +25,11 @@ export type ComputerWaitCondition =
 
 type ComputerTreeWaitCondition = Exclude<ComputerWaitCondition, { kind: 'window-title' }>
 
-export type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
+type ComputerWaitSummary = ComputerWaitCondition & { elapsedMs: number }
 
-export type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
+type ComputerWaitSnapshotResult = ComputerSnapshotResult & { wait: ComputerWaitSummary }
 
-export type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
+type ComputerWaitWindowsResult = ComputerListWindowsResult & { wait: ComputerWaitSummary }
 
 const POLL_INTERVAL_MS = 250
 // Why: a read started near the deadline still gets long enough to answer for a large window.

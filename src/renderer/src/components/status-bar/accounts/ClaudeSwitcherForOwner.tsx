@@ -13,6 +13,7 @@ import {
   claudeRemoteWslDefaultUnavailableMessage,
   selectClaudeProviderAccount
 } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -21,6 +22,7 @@ import {
 } from '@/runtime/hosts/capabilities/windows-terminal-capabilities'
 import {
   claudeRowUsageId,
+  findLiveUsage,
   getStatusBarPreferredWslDistro,
   shouldIncludeSettingsWslRuntime,
   toCodexStatusRuntimeTarget,
@@ -38,11 +40,13 @@ import {
 import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
+import { formatDetailWithPlan } from '@/lib/provider-accounts/usage-roster-formatting'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
+import { hasAccountLimits, LiveAccountUsage, UnlistedAccountUsage } from './AccountUsageList'
 import { AccountSwitchSection, AccountSwitchSignedOutHeading } from './AccountSwitchList'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { ProviderDetailsMenu } from '../usage/ProviderDetailsMenu'
-import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
+import { claudeInactiveUsageId } from '#shared/agent-accounts/claude/claude-system-default-usage'
 import { claudeSwitcherScope } from './claude-switcher-scope'
 import { getOwnerAccountRows } from './owner-account-rows'
 import {
@@ -233,8 +237,9 @@ export function ClaudeSwitcherForOwner({
   const selectedGroup = chatOnHost
     ? switchGroups.find((group) => group.runtimeTarget.runtime === 'host')
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
-  const activeTarget = selectedGroup?.targets.find((target) => target.active)
-  const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
+  const targets = selectedGroup?.targets ?? []
+  const activeTarget = targets.find((target) => target.active)
+  const live = claude && !chatAction ? findLiveUsage(rosterKnown ? targets : [], claude) : undefined
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -250,16 +255,53 @@ export function ClaudeSwitcherForOwner({
     return runtimeTarget.kind === 'local' ? accountControl.button : null
   }
 
-  const rows = (selectedGroup?.targets ?? []).map((target) => ({
-    // Why: accounts.selectClaude takes no runtime, so clearing a remote WSL slot would clear the host's.
-    target:
-      hasActiveRuntimeEnvironment && target.id === null && target.runtimeTarget.runtime === 'wsl'
-        ? { ...target, disabled: true, detail: claudeRemoteWslDefaultUnavailableMessage() }
-        : target,
-    inactiveUsage: inactiveClaudeAccounts.find((a) => a.accountId === claudeRowUsageId(target)),
-    // Why local only: the hidden sign-in runs on this device, not a remote server.
-    signInId: target.needsSignIn && !hasActiveRuntimeEnvironment ? target.id : null
-  }))
+  const failure =
+    claude?.usageMetadata?.authFailureAccount ?? claude?.usageMetadata?.attemptedAccount
+  const activeFailure = failure
+    ? activeTarget &&
+      isSameUsageSlot(failure, { accountId: activeTarget.id, ...activeTarget.runtimeTarget })
+    : live?.target?.active
+  const activeSignIn = claudeAccountCardSignIn({
+    compact: !chatAction,
+    claude: chatAction || activeFailure ? claude : null,
+    target: chatAction && hasActiveRuntimeEnvironment ? undefined : activeTarget,
+    signingInId,
+    disabled: isSwitching,
+    // Why: the hidden sign-in runs on this device; a server's login runs from its Settings section.
+    onSignIn: (accountId) => {
+      if (hasActiveRuntimeEnvironment) {
+        setOpen(false)
+        openAccountSettings()
+      } else {
+        void handleSignIn(accountId)
+      }
+    }
+  })
+  const cached = new Map(
+    (open ? inactiveClaudeAccounts : []).map((entry) => [entry.accountId, entry])
+  )
+  const rows = (open ? targets : []).map((target) => {
+    const usageId = claudeRowUsageId(target)
+    const inactiveUsage = usageId ? cached.get(usageId) : undefined
+    const reading = live?.target === target ? live.limits : inactiveUsage?.rateLimits
+    const hideUsage =
+      (target.needsSignIn && !target.usableAccountId) ||
+      (!chatAction && target.active && Boolean(activeSignIn))
+    const showLimits = !hideUsage && live && reading && !isClaudeAccountNotChecked(reading)
+    return {
+      reading,
+      showLimits,
+      hideUsage,
+      // Why: accounts.selectClaude takes no runtime, so clearing a remote WSL slot would clear the host's.
+      target:
+        hasActiveRuntimeEnvironment && target.id === null && target.runtimeTarget.runtime === 'wsl'
+          ? { ...target, disabled: true, detail: claudeRemoteWslDefaultUnavailableMessage() }
+          : target,
+      inactiveUsage,
+      // Why local only: the hidden sign-in runs on this device, not a remote server.
+      signInId: target.needsSignIn && !hasActiveRuntimeEnvironment ? target.id : null
+    }
+  })
   const signedOutRows = rows.filter((row) => row.target.needsSignIn && !row.target.usableAccountId)
   const signedOutRowSet = new Set(signedOutRows)
   // Why not the hook: this runs after an early return, so it must stay a plain call.
@@ -267,16 +309,17 @@ export function ClaudeSwitcherForOwner({
     'auto.components.status.bar.tooltip.claude.waiting.label',
     'Updates when Claude runs'
   )
-  // Why: `claude` and the rows come from the same owner snapshot, so its active row is the reading's account.
-  const liveActiveUsage = chatAction ? null : claude
   const renderRow = ({
     target,
     inactiveUsage,
+    reading,
+    showLimits,
+    hideUsage,
     signInId
   }: (typeof rows)[number]): React.JSX.Element => (
     <AccountSwitchRowItem
       label={target.label}
-      detail={target.detail ?? target.hint}
+      detail={formatDetailWithPlan(target.detail ?? target.hint, chatAction ? null : reading)}
       active={target.active}
       paused={
         owner.wslHostDistro === null &&
@@ -290,30 +333,29 @@ export function ClaudeSwitcherForOwner({
         claudeInactiveUsageId(target) &&
         !hasActiveRuntimeEnvironment &&
         !inactiveUsage?.isFetching &&
-        inactiveUsage?.rateLimits &&
-        isClaudeAccountNotChecked(inactiveUsage.rateLimits)
+        reading &&
+        isClaudeAccountNotChecked(reading)
           ? notCheckedDescription
           : undefined
       }
       disabled={
         isSwitching ||
         signingInId !== null ||
-        target.active ||
-        (signInId === null && target.disabled)
+        // Current: only the account list lets the keyboard reach it, to read its limits.
+        (target.active ? Boolean(chatAction) : signInId === null && target.disabled)
       }
       onSelect={(event) => {
         event.preventDefault()
-        if (target.active) {
-          return
-        }
-        if (signInId) {
-          void handleSignIn(signInId)
-        } else if (!target.active) {
-          void handleSelectAccount(target.id, target.runtimeTarget)
+        if (!target.active) {
+          void (signInId
+            ? handleSignIn(signInId)
+            : handleSelectAccount(target.id, target.runtimeTarget))
         }
       }}
       action={
-        signInId ? (
+        !chatAction && target.active && activeSignIn ? (
+          activeSignIn
+        ) : signInId ? (
           <InlineUsageSignInAction
             accountLabel={target.label}
             isSigningIn={signingInId === signInId}
@@ -323,15 +365,44 @@ export function ClaudeSwitcherForOwner({
         ) : undefined
       }
     >
-      {target.needsSignIn && !target.usableAccountId
-        ? null
-        : renderClaudeRowUsage(target, inactiveUsage, liveActiveUsage, hasActiveRuntimeEnvironment)}
+      {hideUsage ? null : showLimits && reading ? (
+        <LiveAccountUsage
+          limits={reading}
+          fetching={
+            reading === live?.limits ? reading.status === 'fetching' : inactiveUsage?.isFetching
+          }
+        />
+      ) : (
+        renderClaudeRowUsage(
+          target,
+          inactiveUsage,
+          live?.target === target ? live.limits : null,
+          hasActiveRuntimeEnvironment
+        )
+      )}
     </AccountSwitchRowItem>
   )
 
   return (
     <ProviderDetailsMenu
       provider={claude}
+      variant={chatAction ? 'account' : 'limits'}
+      hasSavedLimits={
+        rosterKnown && rows.some((row) => row.showLimits && hasAccountLimits(row.reading))
+      }
+      accountLabel={
+        chatAction && rosterKnown && !hasActiveRuntimeEnvironment ? activeTarget?.label : undefined
+      }
+      accountStatus={
+        chatAction
+          ? (activeSignIn ??
+            (activeTarget?.needsSignIn ? (
+              <div role="status" className="font-medium">
+                {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
+              </div>
+            ) : undefined))
+          : undefined
+      }
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
       triggerContent={triggerContent}
@@ -340,30 +411,6 @@ export function ClaudeSwitcherForOwner({
         'auto.components.status.bar.StatusBar.3dd7ddfae1',
         'Open Claude details and account switcher'
       )}
-      variant="account"
-      accountStatus={
-        claudeAccountCardSignIn({
-          claude,
-          target: panelShowsActiveAccount ? activeTarget : undefined,
-          signingInId,
-          disabled: isSwitching,
-          onSignIn: (accountId) => {
-            // Why: the hidden sign-in runs on this device; a server's login runs from its Settings section.
-            if (hasActiveRuntimeEnvironment) {
-              setOpen(false)
-              openAccountSettings()
-            } else {
-              void handleSignIn(accountId)
-            }
-          }
-        }) ??
-        (activeTarget?.needsSignIn ? (
-          <div role="status" className="font-medium">
-            {t('auto.components.status.bar.StatusBar.signedOutAccounts', 'Signed out')}
-          </div>
-        ) : undefined)
-      }
-      accountLabel={panelShowsActiveAccount && rosterKnown ? activeTarget?.label : undefined}
       topContent={
         // Why: runtime selection refreshes this desktop's own usage, so a remote owner has none here.
         chatAction || hasActiveRuntimeEnvironment || wslHostDistro !== null ? undefined : (
@@ -378,23 +425,28 @@ export function ClaudeSwitcherForOwner({
       open={open}
       onOpenChange={handleOpenChange}
     >
-      {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      {rosterKnown ? (
-        <AccountSwitchSection
-          heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
-          targets={selectedGroup?.targets ?? []}
-          panelShowsActiveAccount={panelShowsActiveAccount}
-          onOpenSettings={openAccountSettings}
-        >
-          {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}
-          {signedOutRows.length > 0 ? (
-            <>
-              <AccountSwitchSignedOutHeading />
-              {signedOutRows.map(renderRow)}
-            </>
-          ) : null}
-        </AccountSwitchSection>
-      ) : null}
+      <AccountSwitchSection
+        readings={
+          live && [
+            live.target ? null : live.limits,
+            ...rows.map((row) => (rosterKnown && row.showLimits ? row.reading : null))
+          ]
+        }
+        unlisted={live && !live.target && <UnlistedAccountUsage limits={live.limits} />}
+        rosterKnown={rosterKnown}
+        onlyActiveAccount={
+          rows.length === 1 && rows[0].target.active && !(chatAction && hasActiveRuntimeEnvironment)
+        }
+        onOpenSettings={openAccountSettings}
+      >
+        {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}
+        {signedOutRows.length > 0 ? (
+          <>
+            <AccountSwitchSignedOutHeading />
+            {signedOutRows.map(renderRow)}
+          </>
+        ) : null}
+      </AccountSwitchSection>
     </ProviderDetailsMenu>
   )
 }

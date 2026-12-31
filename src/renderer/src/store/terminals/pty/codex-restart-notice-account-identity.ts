@@ -2,7 +2,7 @@ import type { AccountRestartAgent, CodexRestartNotice } from '../terminal-contra
 
 /** One side of a Codex restart notice: the account's id when the caller knows
  *  it (`null` is the system default), plus the label shown in the prompt. */
-export type CodexRestartNoticeAccount = {
+type CodexRestartNoticeAccount = {
   id?: string | null
   label: string
 }

@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import {
   buildSmartWorkspaceSourceRows,
   getSmartWorkspaceEmptyHint,
   isBlockingJiraUrlIntent,
   type SmartNameMode,
   type SmartWorkspaceSourceRow
-} from '../../../../src/shared/new-workspace/smart-workspace-source-results'
-import type { JiraIssue, JiraSite, JiraSiteSelection } from '../../../../src/shared/jira/jira-types'
+} from '#shared/new-workspace/smart-workspace-source-results'
+import type { JiraIssue, JiraSite, JiraSiteSelection } from '#shared/jira/jira-types'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
 import { fanOutSmartSearch, type SmartFanOutResult } from './smart-source-fan-out'
 import { lookupJiraIssueByUrl } from '../../tasks/providers/jira/jira-mobile-url-lookup'
 import type { MrStateFilter } from './mobile-composer-source-types'
@@ -26,7 +28,7 @@ import {
 const DEBOUNCE_MS = 200
 const RESULT_LIMIT = 36
 
-export type SmartCrossRepoPrompt = {
+type SmartCrossRepoPrompt = {
   link: {
     slug: { owner: string; repo: string; host?: string }
     number: number
@@ -35,7 +37,7 @@ export type SmartCrossRepoPrompt = {
   matchingRepo: PasteRepoCandidate
 }
 
-export type UseSmartWorkspaceSourceArgs = {
+type UseSmartWorkspaceSourceArgs = {
   client: RpcClient | null
   enabled: boolean
   mode: SmartNameMode
@@ -66,9 +68,10 @@ type PasteResolved = {
   github: GitHubWorkItem | null
   gitlab: GitLabWorkItem | null
   jira: JiraIssue | null
+  jiraFailed: boolean
 }
 
-const EMPTY_PASTE: PasteResolved = { github: null, gitlab: null, jira: null }
+const EMPTY_PASTE: PasteResolved = { github: null, gitlab: null, jira: null, jiraFailed: false }
 
 type SearchResult = PasteLookup & {
   client: RpcClient
@@ -95,6 +98,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
     jiraSites,
     repos
   } = args
+  const t = useMobileTranslation()
   const [result, setResult] = useState<SearchResult | null>(null)
   const [loading, setLoading] = useState(false)
   const intent = useMemo(() => resolvePasteIntent(query), [query])
@@ -182,7 +186,7 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
         githubUrlIntent: !paste.github && intent?.kind === 'github-link' ? intent.link : null,
         gitlabAvailable,
         gitlabItems: paste.gitlab ? [paste.gitlab] : fan.gitlabItems,
-        gitlabUrlIntent: !paste.gitlab && intent?.kind === 'gitlab-link' ? intent.link : null,
+        gitlabUrlIntent: paste.gitlab ? null : parseGitLabIssueOrMRLink(query),
         jiraIntent: isBlockingJiraUrlIntent(mode, query),
         jiraIssue: paste.jira,
         jiraIssues: fan.jiraIssues,
@@ -203,10 +207,21 @@ export function useSmartWorkspaceSource(args: UseSmartWorkspaceSourceArgs) {
 
   return {
     rows,
+    /** The rows still answer the search before this one. */
+    rowsPending: queryResult === null,
     loading,
-    error: fan.error,
+    error: paste.jiraFailed
+      ? t(
+          'newWorkspace.errors.jiraLinkFailed',
+          "Couldn't load this Jira link. Clear the field and paste it again."
+        )
+      : fan.error,
     needsGitHubRemote: fan.needsGitHubRemote,
-    emptyHint: getSmartWorkspaceEmptyHint(mode),
+    // A link Jira was asked about is a finished search, so "start typing" would be wrong.
+    emptyHint:
+      jiraAvailable && isBlockingJiraUrlIntent(mode, query)
+        ? null
+        : getSmartWorkspaceEmptyHint(mode),
     crossRepoPrompt: queryResult?.crossRepoPrompt ?? null,
     dismissCrossRepoPrompt
   }
@@ -300,7 +315,7 @@ async function runSmartSearch(args: {
     try {
       paste.jira = await lookupJiraIssueByUrl(client, query, args.jiraSites)
     } catch {
-      // Unresolvable links may show the empty state.
+      paste.jiraFailed = true
     }
     return { fan: EMPTY_FAN, paste, crossRepoPrompt: null }
   }

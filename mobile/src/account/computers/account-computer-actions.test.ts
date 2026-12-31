@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { getHostListActionSheetActions } from '../../host-list-action-sheet-actions'
 import { translate } from '../../i18n/mobile-i18n'
+import { forgetLastPush } from '../../navigation/repeated-push'
 import type { HomeComputer } from './account-computers'
 import type { PhoneComputersState } from './phone-computers'
 
@@ -15,6 +16,10 @@ type App = {
   computers: PhoneComputersState
   path: 'lan' | 'relay'
   rejected: boolean
+  refusedByRelay: boolean
+  connected: boolean
+  tellState: () => void
+  renewal: AbortSignal | undefined
   opened: string[]
   stored: HostProfile[]
   redialed: string[]
@@ -25,9 +30,13 @@ type App = {
 const fresh = vi.hoisted(() => (): App => ({
   signInKey: 'me',
   account: { account: { email: 'alex@example.com' } },
-  computers: { list: null, problem: null },
+  computers: { list: null, known: null, problem: null },
   path: 'lan',
   rejected: false,
+  refusedByRelay: false,
+  connected: false,
+  tellState: () => {},
+  renewal: undefined,
   opened: [],
   stored: [],
   redialed: [],
@@ -53,6 +62,7 @@ vi.mock('expo-router', async () => {
   return {
     useRouter: () => router,
     useIsFocused: () => true,
+    useLocalSearchParams: () => ({ hostId: 'host-1' }),
     useFocusEffect: (effect: () => () => void) => useEffect(effect, [effect])
   }
 })
@@ -67,7 +77,7 @@ vi.mock('../screens/use-leave-for-home', () => ({
 }))
 vi.mock('../../host-route-exit', () => ({ leaveHostRoute: () => {} }))
 vi.mock('../../host-catalog/host-store', () => ({
-  loadHostCatalog: async () => [],
+  loadHostCatalog: async () => app.now.stored,
   loadHosts: async () => app.now.stored,
   peekHosts: () => null
 }))
@@ -86,7 +96,12 @@ vi.mock('../../diagnostics/connection/connection-revival-signal', () => ({
 vi.mock('../../transport/connection/client-context', () => {
   const clients = {
     isPairingRejected: () => app.now.rejected,
-    getState: () => 'auth-failed',
+    getRelayHostReachability: () => (app.now.refusedByRelay ? 'credential-refused' : 'connecting'),
+    getState: () => (app.now.connected ? 'connected' : 'auth-failed'),
+    subscribeHostState: (_id: string, listener: () => void) => (
+      (app.now.tellState = listener),
+      () => {}
+    ),
     getActivePath: () => app.now.path,
     forceReconnect: async (id: string) => void app.now.redialed.push(id)
   }
@@ -103,7 +118,11 @@ vi.mock('./phone-computers', () => ({
     subscribe: () => () => {},
     getState: () => app.now.computers,
     refresh: async () => {},
-    open: ({ name }: { name: string }) => (app.now.opened.push(name), new Promise(() => {}))
+    open: ({ name }: { name: string }, signal: AbortSignal) => {
+      app.now.opened.push(name)
+      app.now.renewal = signal
+      return new Promise(() => {})
+    }
   }
 }))
 
@@ -122,6 +141,7 @@ const list = (...computers: ReturnType<typeof listed>[]): PhoneComputersState =>
     complete: true,
     settled: true
   },
+  known: null,
   problem: null
 })
 const scanned: HomeComputer = {
@@ -241,7 +261,7 @@ it.each([
 
 it('pairs anew on Reconnect only a computer from the sign-in that refuses the phone', async () => {
   const { useHomeReconnect } = await import('../../home/use-home-computer-actions')
-  let reconnect: ReturnType<typeof useHomeReconnect> = null
+  let reconnect: ReturnType<typeof useHomeReconnect> | null = null
   const Home = ({ host }: { host: HomeComputer }) => ((reconnect = useHomeReconnect([host])), null)
   const tap = async (host: HomeComputer) => {
     await draw(Home, { host })
@@ -258,6 +278,32 @@ it('pairs anew on Reconnect only a computer from the sign-in that refuses the ph
   expect(app.now.pushed).toEqual([
     { pathname: '/open-computer', params: { key: 'studio', renew: '1' } }
   ])
+  // Removed on the computer, a phone away from it hears only the relay's refusal.
+  Object.assign(app.now, { rejected: false, refusedByRelay: true })
+  // A later tap, not the second half of a double tap.
+  forgetLastPush()
+  await tap({ ...scanned, openedBy: 'me' })
+  expect(app.now.redialed).toHaveLength(2)
+  expect(app.now.pushed).toHaveLength(2)
+})
+
+it('gives the page back, and ends the renewal, once the computer lets the phone in after all', async () => {
+  const { withRenewal } = await import('../screens/with-renewal')
+  const Host = () => null
+  const Page = withRenewal(Host)
+  Object.assign(app.now, {
+    path: 'relay',
+    refusedByRelay: true,
+    stored: [{ ...paired, openedBy: 'me' }],
+    computers: list(listed('studio', 'Studio Mac'))
+  })
+  await draw(Page, {})
+  expect(app.now.opened).toEqual(['Studio Mac'])
+  expect(drawn?.root.findAllByType(Host)).toHaveLength(0)
+  Object.assign(app.now, { refusedByRelay: false, connected: true })
+  await act(async () => app.now.tellState())
+  expect(drawn?.root.findAllByType(Host)).toHaveLength(1)
+  expect(app.now.renewal?.aborted).toBe(true)
 })
 
 it('lets the sheet go before Reconnect only where that may open a page', () => {

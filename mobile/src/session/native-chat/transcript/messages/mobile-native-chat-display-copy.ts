@@ -1,6 +1,6 @@
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { agentMessageTranscriptText } from '../../../../../../src/shared/agent-session/view/messages/agent-message-display-text'
-import { nativeChatMessageCopyText } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-copy-text'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { agentMessageTranscriptText } from '#shared/agent-session/view/messages/agent-message-display-text'
+import { nativeChatMessageCopyText } from '#shared/native-chat/transcript/messages/native-chat-message-copy-text'
 
 export function mobileNativeChatDisplayCopyText(
   message: NativeChatMessage,

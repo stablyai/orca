@@ -5,14 +5,14 @@ import {
   desktopOnlyBrowserHandovers,
   type DesktopTabHandover
 } from './server-layout-browser-handover'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { readBrowserClientHostId } from '../../browser/client-hosting/browser-client-host-identity'
 import type { AppState } from '@/store/types'
 import { editorTabContent } from '@/store/slices/editor/tabs/editor-tab-open-through-layout-owner'
 import { isEditorTabContentType } from '@/store/slices/editor/tabs/editor-tab-content-type'
-import { isRowlessEditorView } from '../../../../../shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import { isRowlessEditorView } from '#shared/workspace-layout/published-layout/session-tabs-rowless-tabs'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import { sendToServerMain, type WindowLayoutCommand } from '../commands/layout-apply-send'
 import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'

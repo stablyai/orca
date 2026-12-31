@@ -7,12 +7,12 @@ import {
   getClientErrorCode,
   isPaneRemintUnavailableError
 } from '../../runtime/connection/client-error-code'
-import { hasStructuredSessionMarker } from '../../../shared/agent-launch/environment/structured-session-marker'
-import { readCallerPaneKey } from '../../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { hasStructuredSessionMarker } from '#shared/agent-launch/environment/structured-session-marker'
+import { readCallerPaneKey } from '#shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import {
   injectedSessionAddress,
   readInjectedAgentSessionId
-} from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { sessionAddressForHost } from './session-caller-flags'
 
 /** undefined delegates caller identity to the injected session; the host resolves /clear addresses. */
@@ -56,26 +56,8 @@ export async function resolveOrchestrationTerminalHandle(
 // terminal.show requires a PTY; resolveIdentity also recognizes structured workers without panes.
 async function isLiveTerminalHandle(handle: string, client: RuntimeClient): Promise<boolean> {
   try {
-    const response = await client.call('terminal.resolveIdentity', { terminal: handle })
-    const live = response.result?.identity?.live
-    // An unrecognised shape is an older host answering something else, not a dead handle.
-    return typeof live === 'boolean' ? live : await showResolvesTerminalHandle(handle, client)
-  } catch (err) {
-    if (isStaleTerminalIdentityError(err)) {
-      return false
-    }
-    if (getClientErrorCode(err) === 'method_not_found') {
-      // Hosts without the identity probe also predate structured workers, so terminal.show is sufficient.
-      return await showResolvesTerminalHandle(handle, client)
-    }
-    throw err
-  }
-}
-
-async function showResolvesTerminalHandle(handle: string, client: RuntimeClient): Promise<boolean> {
-  try {
-    await client.call('terminal.show', { terminal: handle })
-    return true
+    const { result } = await client.call('terminal.resolveIdentity', { terminal: handle })
+    return result.identity.live
   } catch (err) {
     if (isStaleTerminalIdentityError(err)) {
       return false

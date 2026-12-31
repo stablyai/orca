@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import type * as TranscribeCpp from 'transcribe-cpp'
-import { appendDictationText } from '../../shared/speech/dictation/dictation-transcript-spacing'
+import { appendDictationText } from '#shared/speech/dictation/dictation-transcript-spacing'
 import { resampleToRate } from './stt-audio-resample'
 import { joinAudio, OFFLINE_DECODE_CHUNK_SECONDS } from './stt-offline-audio-chunker'
 import { type LiveDecode, warmUpLiveDecode } from './stt-live-decode'

@@ -1,9 +1,20 @@
-import { mkdir, mkdtemp, open, readFile, realpath, symlink, writeFile } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
-import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
+import type { Repo } from '#shared/repository/repo-types'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
 import { listWorktreesStrict } from '../../../git/worktrees/catalog/worktree-listing'
 import { partialRuntimeStore } from '../../construction/test-context/runtime-store-partial-fixture'
@@ -195,6 +206,69 @@ it.each([
   }
 )
 
+it("keeps a file that a phone's delete sheet did not show, before and after the archive script fails", async () => {
+  const { scratch, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    const withScript: Repo = {
+      ...repo,
+      hookSettings: {
+        mode: 'auto',
+        scripts: { setup: '', archive: 'echo ran>> archive.log\nexit 1' }
+      }
+    }
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getProjectHostSetups: () => [],
+      getRepos: () => [withScript],
+      getRepo: (id) => (id === repo.id ? withScript : undefined)
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    const phoneDelete = (waiver: { allowFailedArchiveHook?: true } = {}) =>
+      rpc.dispatch({
+        id: 'rm',
+        authToken: 'test',
+        method: 'worktree.rm',
+        params: {
+          worktree: `id:${repo.id}::${canonicalPath}`,
+          force: true,
+          keepUncommittedChanges: true,
+          runHooks: true,
+          waitForBackgroundRemoval: true,
+          ...waiver
+        }
+      })
+    const unseen = join(path, 'unseen.txt')
+    const refusedOver = (rows: string) => ({
+      ok: false,
+      error: { message: expect.stringMatching(new RegExp(`changes\\.\\n.*\\n${rows}$`)) }
+    })
+    await writeFile(unseen, 'work')
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
+    expect((await readdir(path)).sort()).toEqual(['.git', 'unseen.txt'])
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject({
+      ok: false,
+      error: { code: 'worktree_archive_hook_failed' }
+    })
+    await writeFile(unseen, 'work')
+    const deleteAnyway = () => phoneDelete({ allowFailedArchiveHook: true })
+    expect(await deleteAnyway()).toMatchObject(refusedOver('\\?\\? unseen\\.txt'))
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s*$/)
+
+    await rm(unseen)
+    expect(await phoneDelete()).toMatchObject(refusedOver('\\?\\? archive\\.log'))
+    // This runtime has no terminal controller, so a delete past the check stops there, after the script.
+    await deleteAnyway()
+    expect(await readFile(join(path, 'archive.log'), 'utf8')).toMatch(/^ran\s+ran\s*$/)
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('refuses a nested child replaced with the same branch and HEAD after approval', async () => {
   const { scratch, repoPath, path, canonicalPath, repo, git } = await initReplacementFixture()
   try {
@@ -256,6 +330,42 @@ it('refuses a nested child replaced with the same branch and HEAD after approval
   }
 })
 
+it('refuses a worktree.rm whose approved archive script is no longer in orca.yaml', async () => {
+  const { scratch, repoPath, path, canonicalPath, repo } = await initReplacementFixture()
+  try {
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo changed\n')
+    const store = partialRuntimeStore({
+      getProjects: () => [],
+      getRepos: () => [repo],
+      getRepo: (id) => (id === repo.id ? repo : undefined)
+    })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: WORKTREE_METHODS
+    })
+    const reply = await rpc.dispatch({
+      id: 'rm',
+      authToken: 'test',
+      method: 'worktree.rm',
+      params: {
+        worktree: `path:${canonicalPath}`,
+        force: true,
+        runHooks: true,
+        // sha256 of "echo approved"
+        approvedArchiveHash: '3cd400b72ce0ef0b7e5756c88d48b6add3e9c2bdc48ee9bed4cd07ba5417101a',
+        waitForBackgroundRemoval: true
+      }
+    })
+    expect(reply).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining('orca.yaml changed after you approved it') }
+    })
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
+  } finally {
+    await removeTree(scratch)
+  }
+})
+
 it('asks beforePtyStop last, right before the first PTY stop, and keeps the checkout when it refuses', async () => {
   const { scratch, path, canonicalPath, repo, repoPath } = await initReplacementFixture()
   const recordsDir = join(scratch, 'records')
@@ -312,6 +422,20 @@ it('asks beforePtyStop last, right before the first PTY stop, and keeps the chec
     expect(branch.code).toBe(0)
 
     sessions = []
+    // A tab moved away during the stops still works in this checkout.
+    const movedAway = new Error('tab moved away')
+    await expect(
+      runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {
+        waitForBackgroundRemoval: true,
+        beforePtyStop: async () => {},
+        afterPtyStop: async () => {
+          order.push('refuse-late')
+          throw movedAway
+        }
+      })
+    ).rejects.toBe(movedAway)
+    expect(order.splice(2)).toEqual(['teardown-list', 'refuse-late'])
+    expect(await readFile(join(path, '.git'), 'utf8')).toContain('gitdir:')
     // Cleanup's real veto: the pending removal must not hide the worktree's row, or no workspace is ever idle.
     let evidence: WorkspaceCleanupRemovalEvidence | null | undefined
     await runtime.parts.workspaces.removeManagedWorktree(`path:${canonicalPath}`, {

@@ -7,12 +7,16 @@ export type EnrichedAgentHookEventPayload = AgentHookEventPayload & {
   paneSleep?: { ptyId: string; incarnationId?: string }
   /** Live acknowledgement of the matching renderer retirement; never cached. */
   authorityRestartId?: string
+  /** Live Claude /clear boundary; published only, never stored, persisted, or sent over IPC. */
+  sessionCleared?: true
   receivedAt: number
   /** Persisted evidence age survives replay; absent values fall back to receivedAt, which tracks delivery order. */
   evidenceObservedAt?: number
   stateStartedAt: number
   /** Server-stamped main-agent turn start; absent until a live boundary establishes it. */
   turnStartedAt?: number
+  /** Last explicit main-agent submission, retained through autonomous turns. */
+  personSentAt?: number
   /** Runtime provenance and ordering, including hook/OSC precedence. */
   observation?: AgentStatusObservation
   /** Hydrated work remains unconfirmed until reconciled; this marker is never persisted. */

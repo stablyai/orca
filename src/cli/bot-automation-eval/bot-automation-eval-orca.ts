@@ -1,15 +1,15 @@
 // The `orca` a benchmarked bot runs: the real CLI (help, parsing, validation, output) against a
 // recorded stand-in host, so nothing reaches a real Orca.
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { randomBytes, randomUUID } from 'node:crypto'
 import {
   EVENT_ONLY_SCHEDULE,
   isWebhookTrigger,
   type AutomationEventTrigger
-} from '../../shared/automation-event-triggers'
-import { webhookRuleId } from '../../shared/connector-webhook-contract'
-import { nextAutomationOccurrenceAfter } from '../../shared/automations/scheduling/automation-schedule-occurrences'
+} from '#shared/automation-event-triggers'
+import { webhookRuleId } from '#shared/connector-webhook-contract'
+import { nextAutomationOccurrenceAfter } from '#shared/automations/scheduling/automation-schedule-occurrences'
 import { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
@@ -37,8 +37,8 @@ import {
   googleOfferReply,
   connectorOfferReply,
   type ConnectorOfferSource
-} from '../../shared/bots/connectors/bot-connector-offer'
-import { googleBotConnectState } from '../../shared/google/google-bot-connect-state'
+} from '#shared/bots/connectors/bot-connector-offer'
+import { googleBotConnectState } from '#shared/google/google-bot-connect-state'
 
 const statePath = process.env.ORCA_EVAL_STATE ?? ''
 const logPath = process.env.ORCA_EVAL_LOG ?? ''

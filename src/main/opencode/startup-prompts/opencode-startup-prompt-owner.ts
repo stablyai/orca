@@ -82,7 +82,7 @@ function acceptedPromptSpawnResult(
   return 'kind' in result ? (result.kind === 'registration-exited' ? null : result.result) : result
 }
 
-export function bindOpenCodeStartupPromptOwner(options: {
+function bindOpenCodeStartupPromptOwner(options: {
   env: Record<string, string> | undefined
   result: PtySpawnResult
   runtime: OpenCodePromptRuntime | undefined

@@ -1,5 +1,6 @@
 import { createCmdJOpenSession } from '@/lib/workspace/search/palette/cmd-j-open-session'
 import type { UISlice } from './ui-slice-contract'
+import { isWorkspaceCreationTip } from './ui-slice-contextual-tour-progression'
 import { deleteNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-removal'
 import { sameNativeChatComposerDraftContent } from '@/store/native-chat/drafts/native-chat-composer-draft-comparison'
 import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
@@ -95,6 +96,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
   return {
     activeModal: 'none',
     modalData: {},
+    hookQuestionOverComposer: null,
     startPages: NO_START_PAGES,
     openStartPage: (data = {}) => {
       const state = get()
@@ -200,17 +202,37 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       })
     },
     openModal: (modal, data = {}) => {
+      const state = get()
+      const opensComposer = modal === 'new-workspace-composer' && !data.directSetup
+      const opensStartPage = opensComposer && state.settings?.experimentalUnifiedSidebar === true
+      // New and its shortcut must finish the same tip before the composer suppresses it.
+      if (
+        opensComposer &&
+        (data.telemetrySource === 'sidebar' || data.telemetrySource === 'shortcut') &&
+        isWorkspaceCreationTip(state)
+      ) {
+        state.completeContextualTour()
+        if (
+          !opensStartPage &&
+          data.lockProject !== true &&
+          state.repos.length > 0 &&
+          !state.contextualToursSeenIds.includes('workspace-creation')
+        ) {
+          data = { ...data, contextualTourSource: 'workspace_creation_modal' }
+        }
+      }
       if (modal === 'add-repo' || modal === 'create-worktree') {
         get().recordFeatureInteraction?.('workspace-creation')
       }
-      const evicted = get().modalData
-      if (
-        modal === 'new-workspace-composer' &&
-        get().settings?.experimentalUnifiedSidebar === true &&
-        !data.directSetup
-      ) {
-        const state = get()
-        visit(state, openStartPage(state.startPages, data, state), true)
+      const { modalData: evicted, hookQuestionOverComposer: evictedQuestion } = get()
+      if (evictedQuestion) {
+        set({ hookQuestionOverComposer: null })
+        settleEvictedModalData(evictedQuestion)
+      }
+      if (opensStartPage) {
+        // A modal focus hint must not distinguish otherwise identical start-page drafts.
+        const { restoreBrowserFocus: _focus, ...pageData } = data
+        visit(state, openStartPage(state.startPages, pageData, state), true)
         settleEvictedModalData(evicted)
         return
       }
@@ -225,6 +247,26 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       const evicted = get().modalData
       set({ activeModal: 'none', modalData: {} })
       settleEvictedModalData(evicted)
+    },
+    askHookQuestion: (question) => {
+      const { activeModal, openModal } = get()
+      // While its chunk loads there is no text to keep, and it would mount over the question.
+      if (
+        activeModal === 'new-workspace-composer' &&
+        document.querySelector('[role="dialog"] [data-workspace-composer-root]')
+      ) {
+        set({ hookQuestionOverComposer: question })
+      } else {
+        openModal('confirm-orca-yaml-hooks', question)
+      }
+    },
+    closeHookQuestion: () => {
+      const { activeModal, closeModal, hookQuestionOverComposer } = get()
+      if (hookQuestionOverComposer) {
+        set({ hookQuestionOverComposer: null })
+      } else if (activeModal === 'confirm-orca-yaml-hooks') {
+        closeModal()
+      }
     }
   }
 }

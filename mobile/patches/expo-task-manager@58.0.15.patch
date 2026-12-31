@@ -1,0 +1,12 @@
+diff --git a/ios/TaskManagerModule.swift b/ios/TaskManagerModule.swift
+index 6322978baef5784d4ea185ed670a610895a2aa2c..9c97f9c9825bc56839577cc5aebe3d54d8e8dea5 100644
+--- a/ios/TaskManagerModule.swift
++++ b/ios/TaskManagerModule.swift
+@@ -43,6 +43,7 @@ public final class TaskManagerModule: Module, EXTaskManagerInterface {
+     AsyncFunction("notifyTaskFinishedAsync") { (taskName: TaskName, response: [String: Any]) in
+       EXTaskService.shared.notifyTask(withName: taskName, forAppId: appId, didFinishWithResponse: response)
+     }
++    .runOnQueue(.main)
+
+     AsyncFunction("isTaskRegisteredAsync") { (taskName: TaskName) in
+       return hasRegisteredTask(withName: taskName)

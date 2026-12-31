@@ -180,6 +180,12 @@ export function useEditorPanelContentState({
   )
   const reloadContent = useCallback(
     (file: OpenFile, options?: ReloadContentOptions): void => {
+      if (options?.retryChanges) {
+        if (diffContentsRef.current[file.id]?.loadError) {
+          reloadDiff(file, options)
+        }
+        return
+      }
       if (file.mode === 'diff') {
         reloadDiff(file, options)
         return

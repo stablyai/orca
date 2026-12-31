@@ -11,7 +11,7 @@ import {
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { useCompleteShortcodesOnLoad } from '@/components/workspace-emoji/emoji-replacement-input'
-import type { StandardEmojiShortcodeEntry } from '../../../../../shared/text/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
 import type { SmartWorkspaceNameFieldProps } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { useWorkItemSourceSearch } from '../source-search/use-work-item-source-search'
 import { useSmartWorkspaceFieldFocusControls } from './use-smart-workspace-field-focus-controls'
@@ -22,8 +22,8 @@ import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { taskSourceRelayedWslHost } from '../../../../../shared/work-items/task-source-relayed-wsl-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { taskSourceRelayedWslHost } from '#shared/work-items/task-source-relayed-wsl-host'
 
 export function useSmartWorkspaceNameFieldController(props: SmartWorkspaceNameFieldProps) {
   const t = useTranslate()

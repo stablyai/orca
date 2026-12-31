@@ -7,25 +7,25 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
-import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
-import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { agentRowDisplayDotState as getAgentDotState } from '#shared/agent-row-dot-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
-import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
-import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
+import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
-import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
+import type { ProgramStatusPresentation } from '#shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { RowDoneButton } from '../../threads/unified/RowDoneButton'
@@ -87,16 +87,6 @@ export function getCompactAgentSecondary(
   return formatAgentTypeLabel(agent.agentType)
 }
 
-/** When the row's short age counts from: when it finished, else when it started. */
-export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number | null {
-  const doneAt = lastEnteredDoneAt(agent)
-  if (doneAt !== null) {
-    return doneAt
-  }
-  const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? startedAt : null
-}
-
 function CompactAgentTime({
   at,
   highlighted,
@@ -143,8 +133,9 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
-  /** Unified sidebar only, and only while the thread can be archived. */
+  /** Unified sidebar only. */
   onArchive?: (paneKey: string) => void
+  archiveRunning?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -164,7 +155,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   hideIdentityIcon = false,
   cacheTimerActive = true,
   isUnvisited = false,
-  onArchive
+  onArchive,
+  archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
@@ -215,7 +207,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}`
     : undefined
   const model = agent.entry.model?.trim() ?? ''
-  const at = getCompactAgentTimestamp(agent)
+  const at = agentRowTimeAt(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
@@ -237,7 +229,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   const archiveBeforeBadges =
     archive && hasChildDisclosure ? (
       <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
-        <RowDoneButton onArchive={archive} />
+        <RowDoneButton running={archiveRunning} onArchive={archive} />
       </span>
     ) : null
 
@@ -353,7 +345,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           timestamp={timestamp}
         />
       ) : archive ? (
-        <RowDoneButton onArchive={archive} time={timestamp} />
+        <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
         timestamp
       )}

@@ -17,12 +17,12 @@ import { listWslHostDistros } from './wsl-host-distro-list'
 import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import { readWslDistroOrcadPublicKey } from './wsl-host-ssh-orcad-conflict'
-import { WslOrcadConnectionManager } from '../orcad/wsl-orcad-connection'
+import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
 import { connectWslHostLiveness } from './wsl-host-liveness-connect'
 import type {
   WslOrcadConnection,
   WslOrcadConnectionDependencies
-} from '../orcad/wsl-orcad-connection-types'
+} from '../orcad/connection/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId, deployAndLaunchWslOrcad } from '../orcad/wsl-orcad-deploy'
 import { followWslServerSelection } from '../orcad/wsl-orcad-bun-preparation'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
@@ -33,11 +33,11 @@ import {
   wslHostRuntimeStopSteps,
   type WslHostRuntimeAccess
 } from './wsl-host-server-stop'
-import { createWslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-wiring'
-import type { WslOrcadLivenessSupervisor } from '../orcad/wsl-orcad-liveness-supervisor'
-import { confirmsRunning } from '../orcad/wsl-orcad-liveness-evidence'
-import { requireConfirmedRunning } from '../orcad/wsl-orcad-connection-errors'
-import { whileBackgroundFenced } from '../orcad/wsl-orcad-connect-stop-fence'
+import { createWslOrcadLivenessSupervisor } from '../orcad/liveness/wsl-orcad-liveness-wiring'
+import type { WslOrcadLivenessSupervisor } from '../orcad/liveness/wsl-orcad-liveness-supervisor'
+import { confirmsRunning } from '../orcad/liveness/wsl-orcad-liveness-evidence'
+import { requireConfirmedRunning } from '../orcad/connection/wsl-orcad-connection-errors'
+import { whileBackgroundFenced } from '../orcad/connection/wsl-orcad-connect-stop-fence'
 import { gateTransportOnBackgroundStops } from '../orcad/wsl-orcad-background-stop-fences'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { noteWslHostFailure } from './wsl-host-failure-note'
@@ -274,7 +274,7 @@ export function createWslHostConnector(options: {
         ? 'available'
         : coldReachability(distro, environmentId),
     disconnect: (distro) => liveness.stop(distro),
-    stopServer: async (distro, environmentId) => {
+    stopServer: async (distro, environmentId, stopOptions) => {
       const reachability = await coldReachability(distro, environmentId)
       if (reachability === 'unavailable') {
         return {
@@ -292,8 +292,12 @@ export function createWslHostConnector(options: {
       const target = targetFor(distro)
       return stopWslHostServer({
         ...wslHostRuntimeStopSteps(options.runtime, environmentId),
+        refuseFirstFor: stopOptions?.toRestart ? 'restart' : 'remove',
         closeBridge: () => liveness.stop(distro),
-        decommission: decommissionWslHostOrcad(target, createWslOrcadHostTransport({ target }))
+        decommission: decommissionWslHostOrcad(
+          target,
+          createWslOrcadHostTransport({ target, outsideSetUp: true })
+        )
       })
     },
     resolveDistroName: (distro, distroId) => resolveWslDistroName(distro, distroId),

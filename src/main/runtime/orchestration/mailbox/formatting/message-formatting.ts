@@ -75,13 +75,13 @@ function pairedSenderOf(
 const BANNER_WIDTH = 60
 const SEPARATOR = '─'.repeat(BANNER_WIDTH)
 
-export type MessageFormattingAuthority =
+type MessageFormattingAuthority =
   | 'current'
   | 'legacy_compatibility'
   | 'legacy_recovery_replay'
   | 'legacy_read_only'
 
-export type MessageFormattingOptions = {
+type MessageFormattingOptions = {
   authority?: MessageFormattingAuthority
   /** Recorded links distinguish peer mail from local messages with similar sender labels; a bot
    *  request's own record names a paired sender. */

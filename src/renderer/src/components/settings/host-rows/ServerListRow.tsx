@@ -7,7 +7,7 @@ import { Button } from '../../ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from '../../ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip'
 
-export type ServerRowStatusTone = 'success' | 'warning' | 'destructive' | 'muted'
+type ServerRowStatusTone = 'success' | 'warning' | 'destructive' | 'muted'
 
 export type ServerRowStatus = {
   label: string
@@ -42,7 +42,7 @@ export function ServerRowTag({ children }: { children: React.ReactNode }): React
   return <span className="shrink-0 text-xs text-muted-foreground">{children}</span>
 }
 
-export function ServerRowStatusLabel({ status }: { status: ServerRowStatus }): React.JSX.Element {
+function ServerRowStatusLabel({ status }: { status: ServerRowStatus }): React.JSX.Element {
   return (
     <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
       {status.busy ? (

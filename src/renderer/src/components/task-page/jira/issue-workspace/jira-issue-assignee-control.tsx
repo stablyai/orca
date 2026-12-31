@@ -4,15 +4,15 @@ import { JiraUserPicker } from '@/components/task-page/jira/issue-workspace/jira
 import { getJiraSelfUser } from '@/components/task-page/jira/project-selection/jira-self-user'
 import { useJiraSourceConnection } from '@/components/new-workspace/source-search/use-jira-source-connection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { compareBaseSensitivityLocaleText } from '../../../../../../shared/i18n/locale-text-collators'
+import { compareBaseSensitivityLocaleText } from '#shared/i18n/locale-text-collators'
 import { jiraListAssignableUsersForTarget } from '@/runtime/jira/runtime-jira-user-fields-client'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { JiraIssue, JiraIssueUpdate, JiraUser } from '../../../../../../shared/jira/jira-types'
+} from '#shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { JiraIssue, JiraIssueUpdate, JiraUser } from '#shared/jira/jira-types'
 
 export function JiraIssueAssigneeControl({
   issue,

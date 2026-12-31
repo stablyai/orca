@@ -1,7 +1,7 @@
 import { NOTE_TARGETS } from './review-migration-scenario'
 import { translate } from '@/i18n/i18n'
 
-export type TerminalPhaseContext = {
+type TerminalPhaseContext = {
   term: HTMLDivElement
   diffScroll: HTMLDivElement
   wait: (ms: number) => Promise<void>

@@ -1,14 +1,17 @@
+import { hash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import {
   evaluatesDuringRender,
   isFunctionLike,
   parseSource,
   reactFunctionKind
 } from '../../../localization/reactive-translate/render-path-translate.mjs'
+import { analysisSignature } from '../../clone-result-cache/analysis-signature.mjs'
+import { openCloneResultCache } from '../../clone-result-cache/clone-result-cache.mjs'
 import {
   isProductTypeScriptPath,
   readTrackedSourcesMatching,
@@ -30,6 +33,11 @@ const COPYING_STATICS = new Set(
 const EXTENSIONS = ['.ts', '.tsx', '/index.ts', '/index.tsx']
 const USE_STATE = /^(?:React\.)?useState$/
 const MAX_CALL_DEPTH = 3
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 function unwrap(node) {
   let current = node
@@ -111,7 +119,14 @@ function returnedExpressions(fn) {
   return found
 }
 
+const importedName = (element) => element && (element.propertyName ?? element.name).text
+
+/** `return null` skips the usual `value && value !== last` guard, so it cannot settle the other returns. */
+const isNullish = (node) =>
+  node.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(node) && node.text === 'undefined')
+
 export function createFreshValueCheck(readSource) {
+  ensureTypeScript()
   const modules = new Map()
   function moduleOf(file) {
     if (!modules.has(file)) {
@@ -121,23 +136,49 @@ export function createFreshValueCheck(readSource) {
     }
     return modules.get(file)
   }
+  // A parameter or local of the same name hides the import.
+  function isLocallyBound(identifier) {
+    const binds = (name) =>
+      ts.isIdentifier(name)
+        ? name.text === identifier.text
+        : name.elements.some((element) => element.name && binds(element.name))
+    for (let node = identifier.parent; node && !ts.isSourceFile(node); node = node.parent) {
+      const names = [
+        ...(node.parameters ?? []),
+        ...(ts.isBlock(node) ? node.statements : [])
+          .filter(ts.isVariableStatement)
+          .flatMap((statement) => [...statement.declarationList.declarations])
+      ]
+      if (names.some((declaration) => binds(declaration.name))) {
+        return true
+      }
+    }
+    return false
+  }
   function calledFunction(call, file) {
-    if (!ts.isIdentifier(call.expression)) {
+    const callee = call.expression
+    const namespace =
+      ts.isPropertyAccessExpression(callee) && ts.isIdentifier(callee.expression)
+        ? callee.expression.text
+        : null
+    if (namespace ? isLocallyBound(callee.expression) : !ts.isIdentifier(callee)) {
       return null
     }
-    const name = call.expression.text
+    const name = namespace ? callee.name.text : callee.text
     const module = moduleOf(file)
-    const local = module?.functions.get(name)
+    const local = namespace ? null : module?.functions.get(name)
     if (local) {
       return { fn: local, file }
     }
     for (const item of module?.sf.statements ?? []) {
       const bindings = ts.isImportDeclaration(item) && item.importClause?.namedBindings
-      const match =
-        bindings &&
-        ts.isNamedImports(bindings) &&
-        bindings.elements.find((element) => element.name.text === name)
-      if (!match) {
+      const imported = !bindings
+        ? null
+        : namespace
+          ? ts.isNamespaceImport(bindings) && bindings.name.text === namespace && name
+          : ts.isNamedImports(bindings) &&
+            importedName(bindings.elements.find((element) => element.name.text === name))
+      if (!imported) {
         continue
       }
       const specifier = item.moduleSpecifier.text
@@ -146,11 +187,13 @@ export function createFreshValueCheck(readSource) {
             file.startsWith('mobile/') ? 'mobile/src' : 'src/renderer/src',
             specifier.slice(2)
           )
-        : specifier.startsWith('.')
-          ? path.posix.join(path.posix.dirname(file), specifier)
-          : null
+        : specifier.startsWith('#shared/')
+          ? path.posix.join('src', specifier.slice(1))
+          : specifier.startsWith('.')
+            ? path.posix.join(path.posix.dirname(file), specifier)
+            : null
       const target = base && EXTENSIONS.map((ext) => base + ext).find((rel) => moduleOf(rel))
-      const fn = target && moduleOf(target).functions.get((match.propertyName ?? match.name).text)
+      const fn = target && moduleOf(target).functions.get(imported)
       return fn ? { fn, file: target } : null
     }
     return null
@@ -181,7 +224,9 @@ export function createFreshValueCheck(readSource) {
       return true
     }
     const target = depth < MAX_CALL_DEPTH ? calledFunction(node, file) : null
-    const results = target ? returnedExpressions(target.fn) : []
+    const results = target
+      ? returnedExpressions(target.fn).filter((result) => !isNullish(unwrap(result)))
+      : []
     return (
       results.length > 0 &&
       results.every((result) => isFresh(result, target.fn, target.file, key, depth + 1))
@@ -255,6 +300,7 @@ function stateRoot(node) {
 }
 
 export function freshComparisonWrites(file, check) {
+  ensureTypeScript()
   const module = check.moduleOf(file)
   const found = []
   if (!module) {
@@ -326,7 +372,7 @@ export function freshComparisonWrites(file, check) {
         states.set(setter.name.getText(), state.name.getText())
       }
     }
-    if (owner && ts.isIfStatement(node)) {
+    if (owner && states.size > 0 && ts.isIfStatement(node)) {
       inspect(node, owner, states)
     }
     ts.forEachChild(node, (child) => visit(child, owner, states))
@@ -342,14 +388,67 @@ export function findFreshComparisonWrites(root) {
     ['useState'],
     isProductTypeScriptPath
   )
-  const check = createFreshValueCheck((rel) => {
-    try {
-      return sources.get(rel) ?? fs.readFileSync(path.join(root, rel), 'utf8')
-    } catch {
-      return null
-    }
+  const passes = openCloneResultCache(root, {
+    name: 'render-write-passes',
+    disableVariable: 'ORCA_RENDER_WRITE_CACHE',
+    signature: () => analysisSignature(import.meta.filename, ['typescript-api']),
+    maxEntries: 10_000
   })
-  return [...sources.keys()].flatMap((file) => freshComparisonWrites(file, check))
+  const dependencyText = new Map()
+  const dependencyDigest = new Map()
+  const readDependency = (rel) => {
+    if (!dependencyText.has(rel)) {
+      if (sources.has(rel)) {
+        dependencyText.set(rel, sources.get(rel))
+      } else {
+        try {
+          dependencyText.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'))
+        } catch {
+          dependencyText.set(rel, null)
+        }
+      }
+    }
+    return dependencyText.get(rel)
+  }
+  const digestDependency = (rel) => {
+    if (!dependencyDigest.has(rel)) {
+      const text = readDependency(rel)
+      dependencyDigest.set(rel, text === null ? null : hash('sha256', text, 'base64url'))
+    }
+    return dependencyDigest.get(rel)
+  }
+  const isCachedPass = (entry) =>
+    entry === true ||
+    (Array.isArray(entry) && entry.every(([rel, digest]) => digestDependency(rel) === digest))
+  const found = []
+  for (const [file, source] of sources) {
+    if (!source.includes('!==')) {
+      continue
+    }
+    const key = hash('sha256', `${file}\0${source}`, 'base64url')
+    if (isCachedPass(passes.get(key))) {
+      continue
+    }
+    const dependencies = new Map()
+    const check = createFreshValueCheck((rel) => {
+      if (rel === file) {
+        return source
+      }
+      const text = readDependency(rel)
+      if (!dependencies.has(rel)) {
+        dependencies.set(rel, digestDependency(rel))
+      }
+      return text
+    })
+    const writes = freshComparisonWrites(file, check)
+    if (writes.length === 0) {
+      // Missing candidate paths store null, so creating a shadowed helper invalidates the entry.
+      passes.set(key, dependencies.size === 0 ? true : [...dependencies])
+    }
+    found.push(...writes)
+  }
+  passes.save()
+  return found
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

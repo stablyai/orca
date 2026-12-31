@@ -3,7 +3,7 @@ import {
   createWsOutboundBackpressureQueue,
   type WsOutboundBackpressureQueue,
   type WsOutboundOverflowEvidence
-} from '../../../../../shared/network/websocket/ws-outbound-backpressure-queue'
+} from '#shared/network/websocket/ws-outbound-backpressure-queue'
 import { laneSocketOf } from '../relay-link-lane-socket'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import {
@@ -14,7 +14,7 @@ import {
   REMOTE_RUNTIME_E2EE_V2_FRAME_OVERHEAD_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_BINARY_FRAME_BYTES,
   REMOTE_RUNTIME_MAX_OUTBOUND_JSON_BYTES
-} from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
+} from '#shared/remote-runtime/remote-runtime-memory-limits'
 import type {
   MobileE2EEOutboundMemoryBudget,
   MobileE2EEOutboundSocketMemory

@@ -4,31 +4,28 @@ import { callRuntimeRpc, type RuntimeRpcCallOptions } from '@/runtime/rpc/calls/
 import { callRememberedRuntimeWrite } from '@/runtime/rpc/calls/remembered-runtime-write'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   Automation,
   AutomationCreateInput,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
-import type {
-  AutomationRun,
-  AutomationRunsPage
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/automation-definition'
+import type { AutomationRun, AutomationRunsPage } from '#shared/automations/history/automation-run'
 import type {
   AutomationListResult,
   AutomationListScopeSelector
-} from '../../../../../shared/automations/ownership/automation-list-scope'
-import { validateAutomationListResponse } from '../../../../../shared/automations/ownership/automation-list-response'
+} from '#shared/automations/ownership/automation-list-scope'
+import { validateAutomationListResponse } from '#shared/automations/ownership/automation-list-response'
 import type {
   AutomationAuthorityRef,
   AutomationOwnerRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
+} from '#shared/automations/ownership/automation-owner-ref'
 /** The one classifier every client shares; re-exported so call sites keep importing it from here. */
 
 import type {
   AutomationDestination,
   AutomationOwnerPrecondition
-} from '../../../../../shared/automations/ownership/automation-owner-precondition'
+} from '#shared/automations/ownership/automation-owner-precondition'
 import {
   toRuntimeAutomationCreateInput,
   toRuntimeAutomationUpdateInput
@@ -45,7 +42,7 @@ import {
 import {
   AUTOMATION_LIST_HOST_SCOPE_RUNTIME_CAPABILITY,
   AUTOMATION_LIST_HOST_SCOPE_UPDATE_REQUIRED_MESSAGE
-} from '../../../../../shared/automations/automation-runtime-capabilities'
+} from '#shared/automations/automation-runtime-capabilities'
 
 export class AutomationListResponseError extends Error {
   readonly code = 'invalid_response'
@@ -96,7 +93,7 @@ export function ownerPrecondition(owner: AutomationOwnerRef): AutomationOwnerPre
 }
 
 /** `Arm` picks the replies the params allow; it cannot name one the method does not give. */
-async function callAuthority<
+export async function callAuthority<
   Method extends Extract<TypedReplyMethod, `automation.${string}`>,
   Arm = RpcResultByMethod[Method]
 >(

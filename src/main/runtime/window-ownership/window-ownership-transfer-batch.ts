@@ -2,7 +2,7 @@ import {
   assignWindowClaims,
   deduplicateBatchWorkspaceClaims,
   sharedParentWindowKeyOfClaims
-} from '../../../shared/window-ownership/window-claim-batch-mutations'
+} from '#shared/window-ownership/window-claim-batch-mutations'
 import {
   isFloatingTerminalWindowClaim,
   workspaceIdentityOf,
@@ -10,14 +10,14 @@ import {
   type WindowClaim,
   type WorkspaceIdentity,
   type WorkspaceWindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceOwnerDiff } from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import type { WorkspaceOwnerDiff } from '#shared/window-ownership/window-owner-resolution'
 import type {
   ClaimOptions,
   ClaimRefusalCode,
   ClaimResult,
   ClaimTarget
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import { waitForInitialRowsBounded } from './window-ownership-initial-rows'
 import type { WindowOwnershipState } from './window-ownership-state'

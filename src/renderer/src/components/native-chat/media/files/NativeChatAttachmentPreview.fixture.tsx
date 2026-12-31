@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { holdBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachment-files'
-import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
+import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '#shared/agent-session/agent-session-attachments'
 import { stageNativeChatDraftFile } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { NativeChatImageViewer } from '../images/NativeChatImageAttachments'
 import { NativeChatAttachmentPreview } from './NativeChatAttachmentPreview'

@@ -8,7 +8,7 @@ import {
 } from '../../../codex/history/journal-views/codex-history-projection'
 import { codexDelegatedPrompt } from '../../../codex/structured/items/codex-delegated-prompt'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import { createNewestItemWindow } from './journal-newest-item-window'
 import {
@@ -137,7 +137,7 @@ export function createCodexHistoryCollector(
     }
     store(key, row, turn.root, -Infinity, false, 'root')
   }
-  const recover = createCodexViewedImageRecovery()
+  const recover = createCodexViewedImageRecovery(sessionId)
   const findImage = (id: string) => {
     const body = window.get(`${segment}:${id}`)?.body
     return body?.kind === 'message'

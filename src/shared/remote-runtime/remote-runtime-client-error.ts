@@ -1,5 +1,13 @@
 export type RemoteRuntimePairingStage = 'connect' | 'host-identity' | 'access-grant' | 'runtime'
 
+/** How a call's own socket failed without a close frame. */
+export type RemoteRuntimeSocketFailure =
+  | 'connect_timeout'
+  | 'connect_refused'
+  | 'connect_dropped'
+  | 'connection_lost'
+  | 'host_silent'
+
 /** Separate error type from ws/tweetnacl imports: mobile’s transitive type graph has no Node-only dependencies installed. */
 export class RemoteRuntimeClientError extends Error {
   readonly code: string
@@ -7,6 +15,7 @@ export class RemoteRuntimeClientError extends Error {
   readonly data?: unknown
   readonly pairingStage?: RemoteRuntimePairingStage
   readonly closeCode?: number
+  readonly socketFailure?: RemoteRuntimeSocketFailure
 
   constructor(
     code: string,
@@ -15,6 +24,7 @@ export class RemoteRuntimeClientError extends Error {
       data?: unknown
       pairingStage?: RemoteRuntimePairingStage
       closeCode?: number
+      socketFailure?: RemoteRuntimeSocketFailure
     }
   ) {
     super(message)
@@ -23,6 +33,7 @@ export class RemoteRuntimeClientError extends Error {
     this.data = details?.data
     this.pairingStage = details?.pairingStage
     this.closeCode = details?.closeCode
+    this.socketFailure = details?.socketFailure
   }
 }
 
@@ -40,6 +51,7 @@ export function withRemoteRuntimeRequestUnsent(error: Error): Error {
   return new RemoteRuntimeClientError(error.code, error.message, {
     pairingStage: error.pairingStage,
     closeCode: error.closeCode,
+    socketFailure: error.socketFailure,
     data
   })
 }

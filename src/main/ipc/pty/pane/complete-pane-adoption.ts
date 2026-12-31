@@ -18,7 +18,7 @@ import {
   persistAdmittedStablePaneBinding
 } from './stable-owner'
 import { attemptStablePaneAttach } from './stable-pane-attach'
-import { PaneOwnerContentionError } from './pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import { admitPtySpawnOwnership, registerPersistedPtySpawn } from './spawn-registration'
 import {
   assertSpawnReplyWasLive,
@@ -30,11 +30,12 @@ import { ensureWslHookRelayForReattach } from '../../../agent-hooks/wsl-relay/ws
 import { wslLocalPtyPresence } from '../../../agent-hooks/wsl-relay/wsl-local-pty-presence'
 import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
-import { ptySizes } from '../delivery/visibility-state'
+import { matchEarlyAttachOutput } from '../spawn/early-attach-output'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import {
   resolveCommittedPtySize,
   reflowHeadlessTerminalToCommittedGrid
-} from '../delivery/attached-pty-size'
+} from '../../../pty/delivery/attached-pty-size'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
   pendingByPaneKey,
@@ -110,6 +111,11 @@ export async function completePaneAdoption(
           beforeAttach
         )
       : undefined
+    const earlyOutput = matchEarlyAttachOutput(result, {
+      beforeSpawn: beforeAttach,
+      beforeMatch: beforeReconcile,
+      matched: snapshotSeq
+    })
     ensureWslHookRelayForReattach(result, args.connectionId)
     if (result.wslDistro && !args.connectionId) {
       wslLocalPtyPresence.noteLive(result.id, result.wslDistro)
@@ -185,7 +191,7 @@ export async function completePaneAdoption(
         ? snapshotSeq + providerSnapshotLead(result.providerSequence)
         : undefined)
     const response = {
-      ...provenSpawnResponse(result, provedSnapshotSeq),
+      ...provenSpawnResponse(result, provedSnapshotSeq, earlyOutput),
       ...(effectiveShellOverride ? { effectiveShellOverride } : {})
     }
     if (rejected) {
@@ -262,6 +268,7 @@ export async function completePaneAdoption(
       materialized: true as const
     }
   } finally {
+    runtime?.parts.screens.headlessRetention.attachScreens.delete(owner.ptyId)
     runtime?.parts.registry.cancelPendingPtyRegistration(owner.ptyId, incarnationId, claim)
   }
 }

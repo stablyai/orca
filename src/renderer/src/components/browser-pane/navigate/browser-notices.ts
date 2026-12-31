@@ -1,10 +1,10 @@
 import type {
   BrowserPermissionDeniedEvent,
   BrowserPopupEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { isChromiumCertificateErrorCode } from '../../../../../shared/browser/certificate-trust/browser-certificate-errors'
-import { browserCertificateFailureReason } from '../../../../../shared/browser/certificate-trust/browser-certificate-failure-match'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
+import { isChromiumCertificateErrorCode } from '#shared/browser/certificate-trust/browser-certificate-errors'
+import { browserCertificateFailureReason } from '#shared/browser/certificate-trust/browser-certificate-failure-match'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
@@ -13,7 +13,7 @@ import {
   formatBrowserLoadFailureText,
   type BrowserLoadFailureCopyId,
   type BrowserLoadFailureDescription
-} from '../../../../../shared/browser/navigation/browser-load-failure'
+} from '#shared/browser/navigation/browser-load-failure'
 
 type BrowserLoadErrorLike = BrowserLoadError | null
 

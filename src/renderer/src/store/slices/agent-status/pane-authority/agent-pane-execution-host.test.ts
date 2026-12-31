@@ -8,6 +8,16 @@ import {
   makeSnapshot,
   resetWebSessionTabsSyncTestState
 } from '@/runtime/web-session-tabs-sync/testing/web-session-tabs-sync.test-fixture'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { stampBotHost } from '@/lib/bot-catalog-snapshot'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
+import { projectStatus } from '@/components/native-chat/session/status/structured-agent-session-status-projection'
+import {
+  botSessionStandIn,
+  projectBotSessions
+} from '@/components/bots/chats/bot-background-session-stand-in'
 
 const NOW = 1_700_000_000_000
 const ENV = 'env-1'
@@ -66,4 +76,51 @@ describe('getAgentPaneExecutionHost', () => {
       expect(rows.map((row) => row.paneKey)).toEqual([`web-terminal-worker:${LEAF}`])
     }
   )
+
+  it('keeps a paired server bot worker row without a tab', () => {
+    setPureClientServerEnvironment(ENV, () => true)
+    const store = createTestStore()
+    const hostId = `runtime:${ENV}` as const
+    const bot = stampBotHost(
+      hostId,
+      makeTestBot({ id: 'bot-remote', folderWorkspaceId: 'bot-home', agent: 'claude' })
+    )
+    const sessionId = 'bot-worker'
+    const summary: AgentSessionStatusSummary = {
+      sessionId,
+      workspaceId: `folder:${bot.folderWorkspaceId}`,
+      agent: 'claude',
+      status: 'working',
+      latestPrompt: 'fix the build',
+      updatedAt: NOW,
+      hostExecutionOwned: true
+    }
+    const place = botSessionStandIn(
+      [bot],
+      [],
+      {},
+      { snapshot: { claims: [], ownerByWorkspace: {} }, windowKey: MAIN_WINDOW_KEY },
+      hostId
+    )
+    const [tab] = projectBotSessions(new Map([[sessionId, summary]]), place, hostId)
+    expect(tab.executionHostId).toBe(hostId)
+    seedStore(store, {
+      worktreesByRepo: {
+        repo1: [
+          makeWorktree({
+            id: tab.worktreeId,
+            repoId: 'repo1',
+            path: '/shared/bot-home',
+            hostId
+          })
+        ]
+      }
+    })
+    store.getState().transactAgentStatuses((transaction) => {
+      projectStatus(transaction, tab, summary, 'live', null)
+    })
+    const paneKey = chatPaneKey(sessionId)
+    const rows = getSharedWorktreeAgentRowsSelector(tab.worktreeId, hostId)(store.getState())
+    expect(rows.map((row) => row.paneKey)).toEqual([paneKey])
+  })
 })

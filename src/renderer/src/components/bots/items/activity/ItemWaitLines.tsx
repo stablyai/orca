@@ -1,16 +1,10 @@
 // An item's Activity lines for its linked automations: "<agent> set wait <name>", and how each ended
 // with a link to the chat its run woke. Never what the run did: that chat says so.
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { automationWaitLabel } from '../../../../../../shared/automations/automation-wait-label'
-import {
-  itemWaitEndedText,
-  itemWaitSetText
-} from '../../../../../../shared/automations/item-wait-copy'
-import type {
-  ItemWaitEnded,
-  ItemWaitFacts
-} from '../../../../../../shared/automations/item-wait-events'
+import type { Bot } from '#shared/bot-types'
+import { automationWaitLabel } from '#shared/automations/automation-wait-label'
+import { itemWaitEndedText, itemWaitSetText } from '#shared/automations/item-wait-copy'
+import type { ItemWaitEnded, ItemWaitFacts } from '#shared/automations/item-wait-events'
 import { sayAutomationRun } from '../../../native-chat/automation-run/automation-run-wording'
 import { openBotSession } from '../../chats/bot-session-open'
 import { useBotItemLinkOpened } from '../links/bot-item-link-opened'

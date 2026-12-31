@@ -6,6 +6,7 @@ import { BOT_MCP_APPS } from '../../../../src/shared/bots/connectors/bot-mcp-app
 import {
   botToolProblemOwnWords,
   botToolProblemText,
+  maySetUpBotTools,
   type BotToolProblem
 } from '../../../../src/shared/bot-tools'
 import { botToolSignInFace } from '../../../../src/shared/bots/tools/bot-tool-sign-in-face'
@@ -277,13 +278,15 @@ export function MobileBotToolPage(props: {
               onPress={() => setSigningIn(true)}
             />
           ) : null}
-          <ListRow
-            key="edit"
-            title={t('bots.tools.edit', 'Edit')}
-            navigates
-            disabled={locked}
-            onPress={props.onEdit}
-          />
+          {maySetUpBotTools(bot) ? (
+            <ListRow
+              key="edit"
+              title={t('bots.tools.edit', 'Edit')}
+              navigates
+              disabled={locked}
+              onPress={props.onEdit}
+            />
+          ) : null}
           <ListRow
             key="remove"
             title={t('bots.tools.removeNamed', 'Remove {{app}}', { app: name })}

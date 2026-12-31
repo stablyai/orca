@@ -6,7 +6,7 @@ export function bindingOf(pane: { ptyId?: string; ptyGeneration?: number }): str
 }
 
 /** A bind the fact waits for: to `ptyId`, at a generation above `afterGeneration` when given. */
-export type AwaitedBind = { ptyId: string; afterGeneration?: number }
+type AwaitedBind = { ptyId: string; afterGeneration?: number }
 
 function isAwaitedBind(binding: string, { ptyId, afterGeneration }: AwaitedBind): boolean {
   const prefix = `${ptyId}#`

@@ -3,7 +3,7 @@ import { readFileSync, rmSync } from 'node:fs'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /** A JSON file an older build may have written, before its rows moved into SQLite. */
-export type LegacyJsonSource =
+type LegacyJsonSource =
   | { kind: 'absent' }
   /** Present but not readable now (permissions, a Windows lock): neither absent nor imported. */
   | { kind: 'unreadable'; error: unknown }
