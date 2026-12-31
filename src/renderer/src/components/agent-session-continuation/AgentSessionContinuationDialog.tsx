@@ -3,6 +3,7 @@ import { agentsOfferedForLaunch } from '@/lib/agent-session/launch/inventory/hos
 import { worktreeLaunchWorkspace } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import { useComposerAgentPreferences } from '@/components/new-workspace/composer/use-composer-agent-preferences'
 import {
@@ -327,9 +328,10 @@ export function AgentSessionContinuationDialog({
             value={currentPick?.draft}
             defaultAgent={agentPreferences.defaultTuiAgent ?? null}
             onSetDefault={agentPreferences.onSetDefaultAgent}
-            onPick={(agent, draft, entry) =>
+            onPick={(agent, picked, entry) => {
+              const draft = picked && entry ? withShownTerminalEffort(entry, picked) : picked
               setPick({ request, agent, surface: draft?.surface, draft, entry })
-            }
+            }}
           />
           {agentStatus ? <p className="text-xs text-muted-foreground">{agentStatus}</p> : null}
           {detectionFailed && !preparing && !detecting ? (

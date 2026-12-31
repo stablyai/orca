@@ -276,7 +276,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.sm,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.bgRaised
   },
   retryText: { color: colors.textPrimary, fontSize: typography.bodySize, fontWeight: '600' }

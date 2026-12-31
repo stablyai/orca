@@ -4,7 +4,10 @@ import {
   followMove
 } from './structured-agent-session-usage-limit-account-cache'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
-import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
+import type {
+  ContinueStartReport,
+  UsageLimitContinueDeps
+} from './structured-agent-session-usage-limit-continue-deps'
 import { AgentSessionPreDispatchError } from '../operations/structured-agent-session-operation-settlement'
 import {
   atQuota,
@@ -71,7 +74,7 @@ export async function sendUsageLimitContinue(args: {
   cut: UsageLimitContinueSendCut
   selected?: () => boolean
   switched?: boolean
-  onAccepted?: () => void
+  onAccepted?: () => void | ContinueStartReport
   onTerminalFailure?: (reason: 'superseded' | 'failed') => Promise<void> | void
   onResetGate?: (outcome: ResetContinueGate) => void
 }): Promise<void> {
@@ -133,16 +136,23 @@ export async function sendUsageLimitContinue(args: {
       throw new RestartContinuationSupersededError()
     }
     // Delivery retires the spent child before dispatch. Recheck after the asynchronous admission gates.
-    const stopsBackgroundCommands = (current: HostUsageLimitCut) =>
-      (current.retryStoppedCommands === true &&
-        (!deps.hasLiveAgent?.(id) ||
-          (current.fence !== undefined &&
-            launchFence !== undefined &&
-            launchFence > current.fence))) ||
-      (supported &&
-        atQuota(current) &&
-        holds.movesAccount(id, current) &&
-        deps.hasRunningCommands?.(id) === true)
+    const stopsBackgroundCommands = (current: HostUsageLimitCut) => {
+      // Repeat the original message even when the first attempt already stopped the commands.
+      if (current.retryUnsent) {
+        return current.retryStoppedCommands === true
+      }
+      return (
+        (current.retryStoppedCommands === true &&
+          (!deps.hasLiveAgent?.(id) ||
+            (current.fence !== undefined &&
+              launchFence !== undefined &&
+              launchFence > current.fence))) ||
+        (supported &&
+          atQuota(current) &&
+          holds.movesAccount(id, current) &&
+          deps.hasRunningCommands?.(id) === true)
+      )
+    }
     const stopsCommands = stopsBackgroundCommands(cut)
     const mutation = await usageLimitContinueMutation({
       stopsCommands,
@@ -177,13 +187,13 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
-      // Only a proven stale refusal can reopen this cut after acceptance.
+      // The journal decides whether a rejected continuation reopens this cut.
       if (targetAccount) {
         attempts.set(id, { ...attempt, targeted: true })
       }
       reportGate('sent')
-      onAccepted?.()
-      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId)
+      const report = onAccepted?.()
+      void deps.resumeStoppedGoal?.(id, mutation.envelope.clientOperationId, report || undefined)
       return
     }
     if (result.refusal.details?.reason === 'continuationSuperseded') {

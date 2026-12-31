@@ -5,7 +5,7 @@ import type { BrowserPasswordStore } from '../../browser-passwords/browser-passw
 import { browserPasswordVaultFor } from '../../browser-passwords/browser-password-vault-access'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
 
-export type BrowserPasswordsVaultRequest = {
+type BrowserPasswordsVaultRequest = {
   args: Record<string, unknown>
   browserProfileId: string
   vault: BrowserPasswordStore

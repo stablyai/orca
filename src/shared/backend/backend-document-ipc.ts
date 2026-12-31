@@ -1,3 +1,4 @@
+import { SSH_TERMINAL_OUTPUT } from './backend-ssh-ipc-channels'
 import { BACKEND_EMULATOR_INVOKES, BACKEND_EMULATOR_PUSHES } from './backend-emulator-ipc-channels'
 // Direct: small reads, status, streams. Changes and large content: main.
 import type { RuntimeRpcFailure } from '../remote-runtime/rpc/runtime-rpc-envelope'
@@ -112,10 +113,12 @@ const invokes = new Set<string>([
 const pushes = new Set<string>([
   ...SPEECH_PUSH_CHANNELS,
   ...BACKEND_EMULATOR_PUSHES,
+  ...SSH_TERMINAL_OUTPUT,
   'fs:localLogTailChanged',
   'nativeChat:appended'
 ] satisfies (
   | (typeof BACKEND_EMULATOR_PUSHES)[number]
+  | (typeof SSH_TERMINAL_OUTPUT)[number]
   | (typeof SPEECH_PUSH_CHANNELS)[number]
   | (typeof BACKEND_FILESYSTEM_HOST_SEND_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS)[number]

@@ -50,7 +50,7 @@ export type DesktopWindowHostDeps = {
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
-export type DesktopWindowHostWindowPort = Omit<WindowOwnershipWindowPort, 'openWindow'> & {
+type DesktopWindowHostWindowPort = Omit<WindowOwnershipWindowPort, 'openWindow'> & {
   openWindow(request: OpenOwnedWindowRequest, titleOverride?: string | null): boolean
 }
 

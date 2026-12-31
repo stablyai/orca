@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import { View, Text } from 'react-native'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
-import { getUiIntlLocale } from '../../i18n/ui-intl-locale'
 import { gitLabTodoTargetLabel } from './mobile-tasks-item-mapping'
 import { GITHUB_REACTION_EMOJI } from '#shared/github/comments/reaction-emoji'
 import type { DetailCommentGroup } from '../mobile-tasks-view-state-types'
@@ -77,21 +76,6 @@ export function commentAuthor(comment: DetailComment, t?: Translate): string {
     comment.user?.displayName ??
     (t ? t('pullRequest.prCheckDetailContent.unknown', 'unknown') : 'unknown')
   )
-}
-
-export function commentDate(value: string | undefined): string {
-  if (!value) {
-    return ''
-  }
-  const time = Date.parse(value)
-  return Number.isFinite(time)
-    ? new Date(time).toLocaleDateString(getUiIntlLocale(), {
-        year: 'numeric',
-        // A named month: 'en' alone would show day-first readers an ambiguous 4/7/2026.
-        month: 'short',
-        day: 'numeric'
-      })
-    : ''
 }
 
 export function commentSourceLabel(comment: DetailComment, t: Translate = translate): string {

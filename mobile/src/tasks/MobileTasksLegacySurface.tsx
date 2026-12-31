@@ -24,7 +24,6 @@ import { stylesSheet } from './mobile-tasks-legacy-styles'
 import {
   getHostedReviewMergeMethodLabel,
   getHostedMergeConfirmMessage,
-  getProjectGitHubMergeConfirmMessage,
   getHostedStateConfirmTitle,
   getHostedStateConfirmLabel
 } from './hosted-review/mobile-tasks-hosted-review'
@@ -48,7 +47,6 @@ import type { WorkspaceCreation } from './workspace-creation/use-workspace-creat
 import { WorkspaceCreationSheets } from './workspace-creation/workspace-creation-sheets'
 import type { ProjectBoard } from './project-board/use-project-board'
 import type { ProjectRowOwner } from './project-board/project-row-sheet-model'
-import { renderMobileTasksProjectDetailDrawer } from './project-board/mobile-tasks-project-detail-drawer'
 import { renderMobileTasksProjectMissingRepoDrawer } from './project-board/mobile-tasks-missing-repo-drawer'
 import { MobileTasksItemDetailPush } from './item-detail/mobile-tasks-item-detail-push'
 import { resolveGitHubPRMergeMethods } from '#shared/github/pull-requests/merge/pull-request-merge-methods'
@@ -68,15 +66,17 @@ export function MobileTasksLegacySurface({
 }) {
   // Kept while only this surface renders again, so the bars and list are not drawn anew.
   const boardScreen = useMemo(() => ({ ...screen, ...projectBoard }), [screen, projectBoard])
-  const projectRowSheet = { ...boardScreen, ...projectRow }
   const colorScheme = useMobileColorScheme()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
   const [tabLists] = useState(newTaskTabLists)
-  const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
-  const sendToBot = useSendTaskToBot(screen, projectRow)
+  const addProject = useMobileTasksAddProject(
+    { ...boardScreen, ...projectRow },
+    workspaceCreation.form.target
+  )
+  const sendToBot = useSendTaskToBot(screen)
   const {
     error,
     githubMode,
@@ -85,31 +85,29 @@ export function MobileTasksLegacySurface({
     listsGitHub,
     loading,
     mergeHostedReview,
-    mergeMethodProjectRow,
     mergeMethodTaskItem,
     pendingHostedMerge,
     pendingHostedStateChange,
-    pendingProjectGitHubMerge,
     provider,
     retryGitHubIssueSourceFetch,
     retryingGithubSourceRepoPaths,
-    setMergeMethodProjectRow,
     setMergeMethodTaskItem,
     setPendingHostedMerge,
     setPendingHostedStateChange,
-    setPendingProjectGitHubMerge,
     taskUiReady,
     tasksView,
     toggleHostedState
   } = screen
   const { githubProjectTable } = projectBoard
-  const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
     <View style={styles.container}>
       <MobileTasksItemDetailPush
         model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
+        draft={projectRow.projectRowItem}
+        projectTitle={githubProjectTable?.project.title}
+        onDraftLeft={projectRow.closeProjectRow}
       >
         <SafeAreaView style={styles.container} edges={['top']}>
           {renderMobileTasksChrome(boardScreen, tabLists)}
@@ -210,8 +208,7 @@ export function MobileTasksLegacySurface({
 
           {renderMobileTasksListSurface(
             boardScreen,
-            setProjectRowItem,
-            colorScheme,
+            projectRow.setProjectRowItem,
             bottomBarHeight,
             tabLists
           )}
@@ -248,36 +245,8 @@ export function MobileTasksLegacySurface({
 
         {renderMobileTasksProjectMissingRepoDrawer(screen, projectRow, addProject)}
 
-        {renderMobileTasksProjectDetailDrawer(
-          projectRowSheet,
-          workspaceCreation.creatingKey,
-          sendToBot
-        )}
-
         {sendToBot.drawer}
 
-        <ActionSheetModal
-          visible={taskUiReady && mergeMethodProjectRow != null}
-          title={t('tasks.legacySurface.mergeMethodTitle', 'Merge method')}
-          message={t(
-            'tasks.legacySurface.pullRequestMergeMessage',
-            'Choose how this pull request should be merged.'
-          )}
-          actions={
-            mergeMethodProjectRow
-              ? resolveGitHubPRMergeMethods(mergeMethodProjectRow.mergeMethodSettings).methods.map(
-                  (method) => ({
-                    label: getHostedReviewMergeMethodLabel(t, method),
-                    icon: GitBranch,
-                    onPress: () => {
-                      setPendingProjectGitHubMerge({ ...mergeMethodProjectRow, method })
-                    }
-                  })
-                )
-              : []
-          }
-          onClose={() => setMergeMethodProjectRow(null)}
-        />
         <ActionSheetModal
           visible={taskUiReady && mergeMethodTaskItem != null}
           title={t('tasks.legacySurface.mergeMethodTitle', 'Merge method')}
@@ -296,8 +265,7 @@ export function MobileTasksLegacySurface({
             mergeMethodTaskItem
               ? (mergeMethodTaskItem.item.provider === 'gitlab'
                   ? (['merge', 'squash', 'rebase'] as const)
-                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.item.source.mergeMethodSettings)
-                      .methods
+                  : resolveGitHubPRMergeMethods(mergeMethodTaskItem.mergeMethodSettings).methods
                 ).map((method) => ({
                   label:
                     mergeMethodTaskItem.item.provider === 'gitlab' && method === 'merge'
@@ -340,31 +308,6 @@ export function MobileTasksLegacySurface({
           onCancel={() => setPendingHostedMerge(null)}
         />
         <ConfirmModal
-          visible={taskUiReady && pendingProjectGitHubMerge != null}
-          title={t('tasks.legacySurface.mergePullRequestTitle', 'Merge Pull Request')}
-          message={
-            pendingProjectGitHubMerge
-              ? getProjectGitHubMergeConfirmMessage(t, pendingProjectGitHubMerge)
-              : undefined
-          }
-          confirmLabel={
-            pendingProjectGitHubMerge
-              ? getHostedReviewMergeMethodLabel(t, pendingProjectGitHubMerge.method)
-              : t('tasks.legacySurface.mergeAction', 'Merge')
-          }
-          onConfirm={() => {
-            if (!taskUiReady || !pendingProjectGitHubMerge) {
-              return
-            }
-            void mergeProjectGitHubPullRequest(
-              pendingProjectGitHubMerge.row,
-              pendingProjectGitHubMerge.method,
-              pendingProjectGitHubMerge.headSha
-            )
-          }}
-          onCancel={() => setPendingProjectGitHubMerge(null)}
-        />
-        <ConfirmModal
           visible={taskUiReady && pendingHostedStateChange != null}
           title={
             pendingHostedStateChange
@@ -381,13 +324,7 @@ export function MobileTasksLegacySurface({
             if (!taskUiReady || !pendingHostedStateChange) {
               return
             }
-            if (pendingHostedStateChange.source === 'task') {
-              void toggleHostedState(pendingHostedStateChange.item)
-              return
-            }
-            void mutateProjectRowIssueOrPr(pendingHostedStateChange.row, {
-              state: pendingHostedStateChange.nextState
-            })
+            void toggleHostedState(pendingHostedStateChange.item)
           }}
           onCancel={() => setPendingHostedStateChange(null)}
         />
