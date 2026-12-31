@@ -11985,7 +11985,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Parear um celular",
-          "overview": "Gere um código QR e depois escaneie-o no Orca Mobile em Parear Desktop.",
+          "generateAndScan": "Gere um código QR e depois escaneie-o no Orca Mobile.",
           "step1Title": "Conexão",
           "step2Title": "Endereço deste computador",
           "step2LocalDescription": "O celular precisa conseguir alcançar este endereço via Tailscale ou Wi-Fi.",
@@ -21323,7 +21323,7 @@
           "androidHelp": {
             "guide": "Guia de instalação"
           },
-          "openAppAndScan": "Abra o Orca Mobile, toque em <strong>Parear Desktop</strong> e escaneie o código."
+          "scanWithApp": "Abra o Orca Mobile e escaneie este código."
         },
         "WindowsFirewallNotice": {
           "repair-success": "O Firewall do Windows agora permite o Orca Mobile em redes privadas",

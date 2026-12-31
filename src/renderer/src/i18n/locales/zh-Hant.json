@@ -15423,7 +15423,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "配對手機",
-          "overview": "產生 QR Code，然後在 Orca Mobile 的「配對電腦」中掃描。",
+          "generateAndScan": "產生 QR Code，然後在 Orca Mobile 中掃描。",
           "step1Title": "連線方式",
           "step2Title": "此電腦的位址",
           "step2LocalDescription": "手機必須能透過 Tailscale 或 Wi‑Fi 存取此位址。",
@@ -19399,7 +19399,7 @@
           "androidHelp": {
             "guide": "安裝指南"
           },
-          "openAppAndScan": "開啟 Orca Mobile，點選 <strong>配對電腦</strong>，然後掃描 QR 碼。"
+          "scanWithApp": "開啟 Orca Mobile，然後掃描此 QR 碼。"
         },
         "MobilePage": {
           "e17393c6a3": "手機預覽",

@@ -15089,7 +15089,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Jumeler un téléphone",
-          "overview": "Générez un QR code, puis scannez-le dans Orca Mobile sous Appairer un ordinateur.",
+          "generateAndScan": "Générez un QR code, puis scannez-le dans Orca Mobile.",
           "step1Title": "Connexion",
           "step2Title": "Adresse de cet ordinateur",
           "step2LocalDescription": "Le téléphone doit pouvoir joindre cette adresse via Tailscale ou le Wi‑Fi.",
@@ -19135,7 +19135,7 @@
           "androidHelp": {
             "guide": "Guide d'installation"
           },
-          "openAppAndScan": "Ouvrez Orca Mobile, appuyez sur <strong>Appairer un ordinateur</strong> et scannez le code."
+          "scanWithApp": "Ouvrez Orca Mobile et scannez ce code."
         },
         "MobilePage": {
           "e17393c6a3": "Aperçu du téléphone",

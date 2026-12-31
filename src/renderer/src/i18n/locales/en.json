@@ -15438,7 +15438,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Pair a phone",
-          "overview": "Generate a QR code, then scan it in Orca Mobile under Pair Desktop.",
+          "generateAndScan": "Generate a QR code, then scan it in Orca Mobile.",
           "step1Title": "Connection",
           "step2Title": "This computer’s address",
           "step2LocalDescription": "The phone must be able to reach this address on Tailscale or Wi‑Fi.",
@@ -19414,7 +19414,7 @@
           "androidHelp": {
             "guide": "Install guide"
           },
-          "openAppAndScan": "Open Orca Mobile, tap <strong>Pair Desktop</strong>, and scan the code."
+          "scanWithApp": "Open Orca Mobile and scan this code."
         },
         "MobilePage": {
           "e17393c6a3": "Phone preview",
@@ -19461,7 +19461,7 @@
             "005afbad3d": "now",
             "04a94cadee": "40 worktrees · 5 active",
             "b5308d5e2c": "M1 Mini",
-            "aefd110ea5": "Pair a desktop",
+            "aefd110ea5": "Pair a computer",
             "d08ee9c466": "New workspace",
             "aa44b4a6b2": "Browse your issues and reviews",
             "eda5c8d01b": "Automations",
