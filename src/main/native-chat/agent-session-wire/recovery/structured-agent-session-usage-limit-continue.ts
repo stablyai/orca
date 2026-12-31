@@ -30,6 +30,7 @@ import {
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
+  cancelsCut,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
@@ -310,6 +311,9 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
     if (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId) {
       return 'superseded'
+    }
+    if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
+      return undefined
     }
     if (verdict === 'held') {
       return 'held'
