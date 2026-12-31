@@ -28261,7 +28261,7 @@
         "kimiSessionIdRequired": "Kimi'nin istem modunda devam edebilmesi için bir oturum kimliği gerekiyor. Metin oluşturma tarifini veya CLI argümanlarını düzeltip yeniden deneyin.",
         "kimiConflictingOptions": "Kimi çakışan seçenekler aldı: {{option}} ile {{otherOption}}. Yeniden denemeden önce metin oluşturma tarifini veya CLI argümanlarını düzeltin.",
         "kimiAgentChangeOnResume": "Kimi bir oturumu sürdürürken ajanı değiştiremez. Ajanı değiştiren ayarı kaldırın veya metin oluşturma tarifinde ya da CLI argümanlarında yeni bir oturum başlatın.",
-        "kimiResponseBlocked": "Kimi'nin yanıtı engellendiği için döndürülemedi. Yeniden denemeden önce istemi veya model yapılandırmasını inceleyin.",
+        "kimiResponseBlocked": "Kimi'nin yanıtı engellendiği için döndürülemedi. Yeniden denemeden önce istemi veya model yapılandırmasını düzenleyin.",
         "kimiAuthFailed": "Kimi'de kimlik doğrulanamadı. Çalıştırma sunucusunda oturum açın veya sağlayıcı kimlik bilgilerini düzeltin, ardından yeniden deneyin.",
         "kimiConnectionFailed": "Kimi'nin sağlayıcısına bağlanılamadı. Çalıştırma sunucusundaki ağı kontrol edip yeniden deneyin.",
         "kimiProviderLimited": "Kimi sağlayıcı sınırına ulaştı veya sağlayıcı meşgul. Yeniden denemeden önce bekleyin veya istek sıklığını azaltın.",
