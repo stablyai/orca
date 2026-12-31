@@ -1,17 +1,14 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import { worktreeLineageRevision } from './worktree-lineage-revision'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { DiffCommentBaseMutation } from '../../../../shared/file-review/diff-comment-mutation'
-import { displayNameUpdatePinsLabel } from '../../../../shared/worktree/metadata/display-name-provenance'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { DiffCommentBaseMutation } from '#shared/file-review/diff-comment-mutation'
+import { displayNameUpdatePinsLabel } from '#shared/worktree/metadata/display-name-provenance'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { stripOrcaProvenanceMetaUpdates } from '../../../workspaces/removal/worktree-removal-safety'
-import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
-import {
-  isWorkspaceKey,
-  worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { isWorkspaceKey, worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { broadcastToFullWindowsOrFallback } from '../../../host/full-window-broadcast-port'
-import type { WorktreeUnreadChange } from '../../../../shared/worktree/metadata/worktree-unread-change'
+import type { WorktreeUnreadChange } from '#shared/worktree/metadata/worktree-unread-change'
 import type { WorktreeDiffCommentsChange } from '#shared/worktree/metadata/worktree-diff-comments-change'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
@@ -23,7 +20,7 @@ import { readBranchRenameFailureOutputForDisplay } from '../../../agent-hooks/fi
 import { normalizeLinkedWorkItemFields } from '../ipc-context-schemas'
 import { isRemovedFolderWorkspaceInstance } from '../../../workspaces/catalog/folder-workspace-meta-presence'
 import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-worktree-meta'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
   isWslMoveSourceHost,

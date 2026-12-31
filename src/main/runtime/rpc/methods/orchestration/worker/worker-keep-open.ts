@@ -13,8 +13,8 @@ import { resolveStructuredWorkerIdentityForSession } from '../../../../orchestra
 import {
   OrchestrationWorkerKeepOpenParams,
   OrchestrationWorkerSubjectParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-params'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+} from '#shared/rpc-contract/orchestration/orchestration-worker-release-params'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const ORCHESTRATION_WORKER_KEEP_OPEN_METHODS = [
   defineOrchestrationMethod({

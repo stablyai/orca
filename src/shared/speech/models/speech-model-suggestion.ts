@@ -1,7 +1,7 @@
 import { isOfferedSpeechModel } from './speech-model-retirement'
 import type { SpeechModelManifest } from '../speech-types'
 
-export type SpeechModelSuggestionOptions = {
+type SpeechModelSuggestionOptions = {
   selectedModelId?: string
   dictationLanguage?: string
   uiLanguage?: string

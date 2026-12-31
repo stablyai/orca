@@ -46,8 +46,12 @@ export function pullRequestCreateProviders(code: string) {
   )
 }
 
-function createCount(code: string): number {
-  return CREATE_RUNS.reduce((count, { run }) => count + [...code.matchAll(run)].length, 0)
+function createCounts(code: string): Record<Provider, number> {
+  const counts = { github: 0, gitlab: 0 }
+  for (const { provider, run } of CREATE_RUNS) {
+    counts[provider] += code.match(run)?.length ?? 0
+  }
+  return counts
 }
 
 /** The commands a script runs, without the text it carries. */
@@ -165,11 +169,20 @@ function parseChangeRequestUrl(url: string): NativeChatOpenedPullRequest | null 
     : null
 }
 
-export function* changeRequestsInOutput(text: string): Generator<NativeChatOpenedPullRequest> {
-  for (const [, url = ''] of text.matchAll(URL_LINE)) {
+// gh pr create prints the existing URL on its own line, just like a successful create.
+export const GH_EXISTING_PR = /^a pull request for branch "\S+" into branch "\S+" already exists:$/u
+const PR_OUTPUT = new RegExp(
+  String.raw`(?:(${GH_EXISTING_PR.source})[\r\n\u2028\u2029]+)?${URL_LINE.source}`,
+  'gmu'
+)
+
+type ChangeRequestLine = NativeChatOpenedPullRequest & { existing?: string }
+
+export function* changeRequestsInOutput(text: string): Generator<ChangeRequestLine> {
+  for (const [, duplicate, url = ''] of text.matchAll(PR_OUTPUT)) {
     const parsed = parseChangeRequestUrl(url)
     if (parsed) {
-      yield parsed
+      yield duplicate && parsed.provider === 'github' ? { ...parsed, existing: duplicate } : parsed
     }
   }
 }
@@ -188,8 +201,8 @@ export function pullRequestsOpenedBy(
     return []
   }
   const code = shellCode(script)
-  const creates = createCount(code)
-  if (creates === 0) {
+  const remaining = createCounts(code)
+  if (!remaining.github && !remaining.gitlab) {
     return []
   }
   const { code: bodyless, bodies } = shellHeredocs(script)
@@ -197,7 +210,7 @@ export function pullRequestsOpenedBy(
   for (const { start, end } of shellSegmentRanges(bodyless)) {
     const segment = bodyless.slice(start, end)
     const command = shellCode(segment)
-    if (createCount(command) > 0) {
+    if (pullRequestCreateProviders(command).size > 0) {
       continue
     }
     if (LISTS_CHANGE_REQUESTS.test(command)) {
@@ -212,21 +225,31 @@ export function pullRequestsOpenedBy(
     }
   }
   const otherScript = otherCommands.join('\n')
-  const creators = pullRequestCreateProviders(code)
-  const opened = new Map<string, NativeChatOpenedPullRequest>()
+  const results = new Map<string, NativeChatOpenedPullRequest>()
+  const existing = new Set<string>()
   for (const parsed of changeRequestsInOutput(output)) {
     // Only the host whose create command ran can have printed a new change request.
-    if (!creators.has(parsed.provider)) {
+    if (!remaining[parsed.provider]) {
       continue
     }
     const named = new RegExp(`(?:^|(?<=[\\s#/=("']))${parsed.number}(?=$|[\\s);&|/"'])`, 'u')
-    // Quoted text in the other commands counts, as in `printf '.../pull/12'`.
-    if (named.test(otherScript)) {
+    // A lookup can name a real duplicate. A pasted diagnostic also names its branch message.
+    if (named.test(otherScript) && (!parsed.existing || otherScript.includes(parsed.existing))) {
       continue
     }
-    opened.set(nativeChatOpenedPullRequestKey(parsed), parsed)
+    // A duplicate accounts for a create attempt even when a later command prints its URL again.
+    const key = nativeChatOpenedPullRequestKey(parsed)
+    if (parsed.existing) {
+      existing.add(key)
+      remaining.github--
+    } else if (!existing.has(key) && !results.has(key)) {
+      results.set(key, parsed)
+    }
   }
-  return opened.size > creates ? [] : [...opened.values()]
+  // When every create reported a duplicate, earlier URLs were lookups.
+  const opened = [...results.values()].filter((pr) => remaining[pr.provider] > 0)
+  const github = opened.filter((pr) => pr.provider === 'github').length
+  return github > remaining.github || opened.length - github > remaining.gitlab ? [] : opened
 }
 
 // Commands after which a pull request's title, counts or state may have changed.
@@ -368,7 +391,11 @@ export function nativeChatRowRunsPullRequestCreate(message: NativeChatMessage): 
       return false
     }
     const script = nativeChatToolCallScript(block.name, block.input)
-    return !!script && isPullRequestCreateScript(script) && createCount(shellCode(script)) > 0
+    return (
+      !!script &&
+      isPullRequestCreateScript(script) &&
+      pullRequestCreateProviders(shellCode(script)).size > 0
+    )
   })
 }
 

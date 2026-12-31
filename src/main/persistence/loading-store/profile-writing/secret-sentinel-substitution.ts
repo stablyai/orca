@@ -23,7 +23,7 @@ const textOutput: SecretSubstitutionOutput<string> = {
   concat: (chunks) => chunks.join('')
 }
 
-export type TextSecretSentinelSubstituter = {
+type TextSecretSentinelSubstituter = {
   apply: (
     serialized: string,
     hashPrefix?: string,

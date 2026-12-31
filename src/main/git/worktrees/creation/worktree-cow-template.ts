@@ -60,7 +60,7 @@ const TEMPLATE_CLEAN_INDEX_GIT_ARGS = [
 ] as const
 
 /** True when CoW worktree seeding is possible on this host, filesystem, and repo configuration. */
-export async function isCowWorktreeEligible(
+async function isCowWorktreeEligible(
   repoPath: string,
   workspaceRoot: string,
   options: GitWorktreeExecOptions = {}

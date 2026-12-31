@@ -3,7 +3,7 @@
 import { COMPOSIO_CURATED_APPS } from '../../../../../shared/composio/composio-curated-apps'
 import { hasBotAppBrand } from './BotAppBrandLogo'
 
-export type BotAppLogoSource = { kind: 'brand'; id: string } | { kind: 'composio'; slug: string }
+type BotAppLogoSource = { kind: 'brand'; id: string } | { kind: 'composio'; slug: string }
 
 const normalize = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]/g, '')
 
