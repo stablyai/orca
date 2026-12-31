@@ -59,10 +59,15 @@ function getHeadlineSections(p: ProviderRateLimits, t: Translate): StatusBarUsag
 
 function getCompactSessionAndWeeklySections(
   p: ProviderRateLimits,
-  t: Translate
+  t: Translate,
+  now: number
 ): StatusBarUsageSection[] | null {
   // Why: bucket providers keep their pool headline; only plain 5h + weekly plans stack both.
   if (p.buckets?.length || !p.session || !p.weekly) {
+    return null
+  }
+  // Why: an exhausted monthly window blocks the account, so fall back to the headline that shows it.
+  if (p.monthly && getBlockingWindow(getStackedWindows(p), now) === p.monthly) {
     return null
   }
   const label = (window: RateLimitWindow) => formatHeadlineWindowLabel(p, window, t) ?? ''
@@ -215,7 +220,7 @@ export function getStatusBarUsageSections(
   }
   if (mode === 'compact') {
     return (
-      (pairSessionAndWeekly ? getCompactSessionAndWeeklySections(p, t) : null) ??
+      (pairSessionAndWeekly ? getCompactSessionAndWeeklySections(p, t, now) : null) ??
       getHeadlineSections(p, t)
     )
   }
