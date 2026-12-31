@@ -64,8 +64,8 @@ function project(
       next = deadline
     }
     const record = deadline <= now ? completed(row, deadline) : row
-    // An unreachable protected pane can appear done without persisting that choice.
-    if (record !== row && completionDeadline(row) <= now) {
+    // An unreachable protected pane or a chat still marked unused can appear done without persisting that choice.
+    if (record !== row && !row.unused && completionDeadline(row) <= now) {
       updates.push(record)
     }
     const repo =

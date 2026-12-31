@@ -459,12 +459,6 @@ import {
 } from './browser/browser-screencast-params'
 import { BrowserOpenUrlParams, BrowserTabCreateParams } from './browser/browser-tab-create-params'
 import { ChatMoveCheckParams } from './chat-move/chat-move-check'
-import {
-  ChatMoveCreateParams,
-  ChatMoveFinishParams,
-  ChatMoveIdentity,
-  ChatMoveLockParams
-} from './chat-move/chat-move-params'
 import { ChatMoveTransferParams } from './chat-move/chat-move-transfer'
 import {
   ClaimLegacyJournalRetirementParams,
@@ -977,11 +971,11 @@ import {
 } from './projects/project-runtime-params'
 import {
   ProjectGroupCreate,
+  ProjectGroupDelete,
   ProjectGroupHooksCheck,
   ProjectGroupImportNested,
   ProjectGroupMoveProject,
   ProjectGroupScanNested,
-  ProjectGroupSelector,
   ProjectGroupUpdate,
   ProjectGroupUpdateMany,
   RepoBaseRefDefault,
@@ -1926,12 +1920,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'browser.viewport': Viewport,
   'browser.wait': Wait,
   'browser.zoom': PageZoom,
-  'chatMove.cancel': ChatMoveIdentity,
   'chatMove.check': ChatMoveCheckParams,
-  'chatMove.create': ChatMoveCreateParams,
-  'chatMove.decision': ChatMoveIdentity,
-  'chatMove.finish': ChatMoveFinishParams,
-  'chatMove.lock': ChatMoveLockParams,
   'chatMove.transfer': ChatMoveTransferParams,
   'clientWrite.answer': ClientWriteAnswer,
   'clipboard.abortImageUpload': AbortImageUpload,
@@ -2253,6 +2242,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'hostedReview.detectProvider': HostedReviewDetectProvider,
   'hostedReview.forBranch': HostedReviewForBranch,
   'hostedReview.getCreationEligibility': HostedReviewCreationEligibility,
+  'hostedReview.labelCandidates': HostedReviewProperties,
   'hostedReview.properties': HostedReviewProperties,
   'jira.addIssueComment': IssueCommentOfJiraParams,
   'jira.attachmentImage': AttachmentImage,
@@ -2540,7 +2530,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'project.update': ProjectUpdate,
   'projectGroup.checkHooks': ProjectGroupHooksCheck,
   'projectGroup.create': ProjectGroupCreate,
-  'projectGroup.delete': ProjectGroupSelector,
+  'projectGroup.delete': ProjectGroupDelete,
   'projectGroup.importNested': ProjectGroupImportNested,
   'projectGroup.list': null,
   'projectGroup.moveProject': ProjectGroupMoveProject,

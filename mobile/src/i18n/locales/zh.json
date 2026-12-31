@@ -237,6 +237,7 @@
       "keyRow": "按键行",
       "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
       "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
+      "leaveAppNeedsNewerOrca": "更改此设置需要更高版本。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -1876,13 +1877,15 @@
       "denied": "你的电脑未授予 Orca 此权限",
       "exists": "已存在同名项目",
       "missing": "此内容已不在你的电脑上",
-      "diskFull": "你的电脑磁盘已满"
+      "diskFull": "你的电脑磁盘已满",
+      "needsUpdate": "请更新电脑上的 Orca 以使用此功能"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
       "waiting": "正在等待你的电脑",
       "reconnect": "重新连接",
-      "nothingChanged": "无法连接到你的电脑。未做任何更改"
+      "nothingChanged": "无法连接到你的电脑。未做任何更改",
+      "mayHaveGoneThrough": "连接已断开。操作可能已经完成，请先确认再重试。"
     },
     "noMatch": {
       "title": "无匹配结果",
@@ -3713,6 +3716,7 @@
     "sent": {
       "ready": "已就绪",
       "unconfirmed": "无法确认工作区是否已创建",
+      "unconfirmedStart": "无法确认是否已开始",
       "title": "新建的工作区",
       "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
       "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
@@ -6152,7 +6156,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -10137,7 +10141,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",

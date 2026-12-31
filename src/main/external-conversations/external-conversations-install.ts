@@ -36,7 +36,11 @@ import { conversationReplyFill, journalAskedByOwner } from './external-conversat
 import { usageLimitReplyPause } from './external-conversation-reply-pause'
 import { liveEmptyTurnRetry } from './external-conversation-reply-empty-retry'
 import { ConnectorReplyRecovery } from './external-conversation-reply-recovery'
-import { endRestartCutTurns, heldTurnEnds } from './external-conversation-restart-cuts'
+import {
+  endRestartCutTurns,
+  heldTurnEnds,
+  restoreSlackPause
+} from './external-conversation-restart-cuts'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { threadActsFor } from '#shared/bots/access/bot-acts-for'
 import {
@@ -131,6 +135,8 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
+    const flush = () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const lines = leaveLines({
       store,
       cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
@@ -140,13 +146,13 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      flush: () =>
-        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      flush
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
+      flush,
       repliesFilled: () => wakeReplyDrainers(runtime),
       watched: () => {
         mirror?.flushHeld()
@@ -202,7 +208,7 @@ export function installExternalConversations(
           ?.has(CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE) === true
     })
     mirror = made(seam.signal)
-    replyOutbox = connectorReplyOutbox(store, runtime, seam.signal)
+    replyOutbox = connectorReplyOutbox(store, runtime, seam.signal, restartCuts.tell)
     endRestartCutTurns(
       store,
       runtime.parts.chats.structuredAgentSessionLaunchContinuation,
@@ -236,7 +242,8 @@ function connectorReplyOutbox(
       chats: { structuredAgentSessionLaunchContinuation: { continued: Promise<unknown> } }
     }
   },
-  signal: AbortSignal
+  signal: AbortSignal,
+  tell: Parameters<typeof restoreSlackPause>[1]
 ) {
   const journal = () => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
   const filled = () => wakeReplyDrainers(runtime)
@@ -267,6 +274,7 @@ function connectorReplyOutbox(
     fillTurn: fill,
     filled,
     usageLimitDisposition,
+    restorePause: restoreSlackPause(store, tell, signal),
     retrySending: retry.sending,
     // This start's own continuations of restart cuts claim first; whatever they left closes then.
     continuationsSettled: runtime.parts.chats.structuredAgentSessionLaunchContinuation.continued
