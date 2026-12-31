@@ -1,4 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import {
+  getBranchPrefixIssue,
+  isCustomBranchPrefixTooLong
+} from '#shared/git/branches/branch-prefix'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
@@ -69,6 +73,10 @@ export function BranchPrefixSetting({
   )
   const localHostPlatform = isWebClientLocation() ? null : getRendererAppPlatform()
   const hostPlatform = onServer ? remoteHostPlatform : localHostPlatform
+  const prefixIssue =
+    getBranchPrefixIssue(inputValue, hostPlatform) ??
+    (!usesGitUsername && isCustomBranchPrefixTooLong(inputValue) ? 'too-long' : null)
+  const errorId = `${inputId}-error`
 
   return (
     <SearchableSetting
@@ -116,6 +124,8 @@ export function BranchPrefixSetting({
       {showInput && (
         <Input
           id={inputId}
+          aria-invalid={prefixIssue !== null}
+          aria-describedby={prefixIssue ? errorId : undefined}
           value={inputValue}
           onChange={(e) => {
             const next = e.target.value
@@ -141,8 +151,8 @@ export function BranchPrefixSetting({
       {showInput && (
         <BranchPrefixFeedback
           rawPrefix={inputValue}
-          isGitUsername={usesGitUsername}
-          hostPlatform={hostPlatform}
+          issue={prefixIssue}
+          errorId={errorId}
         />
       )}
     </SearchableSetting>
