@@ -9,6 +9,8 @@ export function readJournalDomainHistoryAskers(
   prefix: readonly [string, string]
 ): AgentSessionHistoryPage['askers'] {
   // `name` comes from a person's newest named row; a row without a plain id is skipped.
+  // Well inside what a phone's frame keeps for all of a page's details; the latest people come first.
+  let room = 16 * 1024
   return db
     .prepare(`SELECT source, id, name, MAX(iif(name IS NULL, -1, ordinal)) AS latest FROM (
         SELECT ordinal, asker->>'source' AS source,
@@ -17,11 +19,12 @@ export function readJournalDomainHistoryAskers(
         FROM (SELECT ordinal, iif(json_valid(payload_json), payload_json->'$.body.asker', NULL) AS asker
           FROM journal_items INDEXED BY journal_items_user_message
           WHERE ${where} AND kind='message' AND message_role='user' ORDER BY ordinal DESC LIMIT 500))
-      WHERE source IN ('slack','lark','discord','teams','plugin') AND length(id) BETWEEN 1 AND 128
+      WHERE source IN ('slack','lark','discord','teams','plugin') AND length(id) BETWEEN 1 AND 512
       GROUP BY source, id ORDER BY latest DESC LIMIT 50`)
     .all(...prefix)
     .map(({ source, id, name }) => ({
       id: connectorTaggedId(String(source), String(id)),
       ...(name === null ? {} : { name: String(name) })
     }))
+    .filter((person) => (room -= Buffer.byteLength(JSON.stringify(person))) >= 0)
 }

@@ -15,9 +15,9 @@ const MENTION_TOKEN = new RegExp(`<(${SLACK_BODY})>`, 'g')
 // In a Teams chat only: anywhere else such an id in a tag is ordinary text.
 const TEAMS_TOKEN = new RegExp(`<(${TEAMS_TAG})>`, 'g')
 const EITHER_TOKEN = new RegExp(`<(${SLACK_BODY}|${TEAMS_TAG})>`, 'g')
-/** Any app's tags, for a line whose chat isn't known. Code and link addresses match too, to be skipped. */
+/** Any app's tags, for a line whose chat isn't known. Code (closed or a fence still open) and link addresses match too, to be skipped. */
 export const TAG_OUTSIDE_CODE = new RegExp(
-  String.raw`<(${SLACK_BODY}|${TEAMS_TAG})>|${PLUGIN_TAG.source}|(?<ticks>\x60+)[\s\S]*?[^\x60]\k<ticks>(?!\x60)|\]\([^)\s]*\)`,
+  String.raw`<(${SLACK_BODY}|${TEAMS_TAG})>|${PLUGIN_TAG.source}|(?<fence>(?<!\x60)\x60+(?!\x60)|(?<!~)~{3,}(?!~))[\s\S]*?(?<!\x60)\k<fence>(?!\x60)|(?:\x60{3}|~{3})[\s\S]*|\]\([^()\s]*\)`,
   'g'
 )
 // The apps whose bots write `<@id>`.
