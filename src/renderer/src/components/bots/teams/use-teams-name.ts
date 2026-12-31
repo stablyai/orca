@@ -1,4 +1,4 @@
-// Whether Teams still shows a bot's old name: asked when its page or list opens and on a rename, never in a loop.
+// Whether Teams still shows a bot's old name, or has it without files: asked when its page or list opens and on a rename, never in a loop.
 import { useContext, useEffect, useState } from 'react'
 import { botTeamsCalls } from '@/lib/bot-connector-host-calls'
 import { BotConnectorPageShown, BotConnectorRowKey } from '@/lib/bots/settings/bot-connector-page'
@@ -29,10 +29,14 @@ export function useTeamsName(
   bot: Bot,
   companyId: string,
   asking: boolean
-): { shown: TeamsNameShown; read: () => void } {
+): { shown: TeamsNameShown; filesNeedUpdate: boolean; read: () => void } {
   const { hostId, id: botId, name } = bot
   const key = wasOldKey(bot, companyId)
-  const [answer, setAnswer] = useState<{ of: string; shown: TeamsNameShown } | null>(null)
+  const [answer, setAnswer] = useState<{
+    of: string
+    shown: TeamsNameShown
+    filesNeedUpdate: boolean
+  } | null>(null)
   const of = `${key} ${name}`
   // The card stays mounted: each time its list or its own page opens it asks again, and never behind another's.
   const page = useContext(BotConnectorPageShown)
@@ -46,16 +50,19 @@ export function useTeamsName(
     void askOfTeams(hostId, () => botTeamsCalls(hostId).name({ botId, companyId })).then(
       (result) => {
         if (!gone && result.ok) {
-          setAnswer({ of, shown: noteName(key, result.value.current) })
+          const { current, filesNeedUpdate = false } = result.value
+          setAnswer({ of, shown: noteName(key, current), filesNeedUpdate })
         }
       }
     )
     return () => void (gone = true)
   }, [seen, hostId, botId, companyId, key, of, onPage])
+  const now = asking && answer?.of === of ? answer : null
   return {
-    shown: asking && answer?.of === of ? answer.shown : null,
+    shown: now?.shown ?? null,
+    filesNeedUpdate: now?.filesNeedUpdate ?? false,
     read: () => {
-      setAnswer(null)
+      setAnswer(answer && { ...answer, shown: null })
       try {
         localStorage.removeItem(key)
       } catch {
