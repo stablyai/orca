@@ -122,18 +122,18 @@ export function readKeptTaskHydration(
   }
 }
 
-// The connection each computer's read ahead went out on.
-const aheadConnections = new WeakMap<RpcClient, number | null>()
+// The connection each computer's read ahead went out on, by when it connected.
+const aheadConnections = new Map<string, number | null>()
 
 setScreenReadAhead('tasks', async (queryClient, host) => {
-  aheadConnections.set(host.client, host.client.getLastConnectedAt())
+  aheadConnections.set(host.hostId, host.client.getLastConnectedAt())
   await prefetchHostQuery(queryClient, taskHydrationQuery, host, TASKS_TARGET, NO_INPUT)
   await prefetchHostQuery(queryClient, taskJiraStatusQuery, host, TASKS_TARGET, NO_INPUT)
 })
 
 export function readTaskHydration(queryClient: QueryClient, hostId: string, client: RpcClient) {
-  const isAhead = aheadConnections.get(client) === client.getLastConnectedAt()
-  aheadConnections.delete(client)
+  const isAhead = aheadConnections.get(hostId) === client.getLastConnectedAt()
+  aheadConnections.delete(hostId)
   return readHostQueryLive(
     queryClient,
     taskHydrationQuery,
