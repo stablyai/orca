@@ -44,6 +44,17 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
   }
   return (
     <TabsContent value="files" className="mt-0 space-y-3">
+      {details?.filesIncomplete ? (
+        <p
+          role="status"
+          className="rounded-md border border-border bg-muted/50 px-3 py-2 text-sm text-foreground"
+        >
+          {t(
+            'gitlab.filesIncomplete',
+            'This file list may be incomplete. Check the merge request in GitLab.'
+          )}
+        </p>
+      ) : null}
       {loading && !details ? (
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
@@ -144,7 +155,7 @@ export function GitLabFilesTab({ item, state, reviewActions }: Props) {
             ))}
           </div>
         </>
-      ) : details && details.files === undefined ? (
+      ) : details?.filesIncomplete ? null : details && details.files === undefined ? (
         <p className="text-sm text-muted-foreground">
           {t('auto.components.GitHubItemDialog.filesUnavailable', "Couldn't load changed files.")}
         </p>

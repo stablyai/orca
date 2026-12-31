@@ -1,7 +1,11 @@
 import type { GitLabMRFile } from '#shared/gitlab/gitlab-types'
 import { encodedProject } from '../projects/project-path-encoding'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
-import { parseGlabJsonList, type GlabApiResponse } from '../requests/glab-api-response'
+import {
+  parseGlabJsonList,
+  parseGlabPaginationHeader,
+  type GlabApiResponse
+} from '../requests/glab-api-response'
 import { glabApiWithHeaders } from '../requests/glab-request-admission'
 import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import type { ProjectRef } from '../projects/project-ref-parser'
@@ -92,7 +96,8 @@ export async function fetchMRFiles(
   iid: number,
   connectionId?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<GitLabMRFile[]> {
+): Promise<{ files: GitLabMRFile[]; filesIncomplete?: boolean }> {
+  let incomplete = false
   const read = (endpoint: string, signal?: AbortSignal): Promise<GlabApiResponse> =>
     glabApiWithHeaders(
       [
@@ -103,6 +108,8 @@ export async function fetchMRFiles(
     )
   const readDiffs = async (pageSize: number): Promise<RawMRFile[]> => {
     const files: RawMRFile[] = []
+    let total = 0
+    let totalPages = 0
     const extraFilesSignal = AbortSignal.timeout(MR_EXTRA_FILES_BUDGET_MS)
     for (let page = 1; page <= MR_FILES_MAX_PAGES && files.length < MAX_MR_FILES; page += 1) {
       // A host that clamps per_page=100 names more pages before 100 files are read.
@@ -117,11 +124,15 @@ export async function fetchMRFiles(
         )
         rows = parseGlabJsonList<RawMRFile>(body)
         nextPage = headers['x-next-page']
+        total = parseGlabPaginationHeader(headers['x-total'], 0) ?? total
+        totalPages = parseGlabPaginationHeader(headers['x-total-pages'], 1) ?? totalPages
+        incomplete = nextPage === String(page + 1) || totalPages > page
       } catch (error) {
         if (page === 1) {
           throw error
         }
         // Files already read stay useful when a later page fails.
+        incomplete = true
         break
       }
       files.push(...rows)
@@ -131,12 +142,16 @@ export async function fetchMRFiles(
         break
       }
     }
-    return files.slice(0, MAX_MR_FILES)
+    incomplete ||= files.length < total
+    return files
   }
   const readChanges = async (): Promise<RawMRFile[]> => {
     // The legacy payload is the MR with its file entries under changes; it is not paginated.
-    const data: { changes?: RawMRFile[] } = JSON.parse((await read('changes')).body)
-    return (data.changes ?? []).slice(0, MAX_MR_FILES)
+    const data: { changes?: RawMRFile[]; overflow?: boolean } = JSON.parse(
+      (await read('changes')).body
+    )
+    incomplete = data.overflow === true
+    return data.changes ?? []
   }
   let files: RawMRFile[]
   if (changesRouteHosts.has(projectRef.host)) {
@@ -164,7 +179,8 @@ export async function fetchMRFiles(
     }
   }
   let diffCharacters = 0
-  return files
+  const visible = files
+    .slice(0, MAX_MR_FILES)
     .map(mapMRFile)
     .filter((file) => file.path)
     .map(({ diff, ...file }, index) => {
@@ -172,4 +188,8 @@ export async function fetchMRFiles(
       const keepDiff = index < MR_FILES_PAGE_SIZE || diffCharacters <= MAX_MR_DIFF_CHARACTERS
       return diff && keepDiff ? { ...file, diff } : file
     })
+  return {
+    files: visible,
+    ...(incomplete || visible.length < files.length ? { filesIncomplete: true } : {})
+  }
 }
