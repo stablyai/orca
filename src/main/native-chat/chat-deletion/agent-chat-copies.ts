@@ -9,7 +9,7 @@ import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { deleteHostAiVaultSessionsPermanently } from '../../ai-vault/deletion/host-session-delete'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
-import { assertClaudeProfileHistoryReadable } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { assertClaudeProfileHistoryScanned } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { listHostCodexRolloutHomes } from '../../codex/history/cleanup/codex-host-rollout-homes'
 import { createCodexRolloutHistoryReferencesClient } from '../../codex/history/cleanup/codex-rollout-history-references-client'
 import { codexRolloutThreadId } from '../../codex/history/cleanup/codex-rollout-names'
@@ -73,8 +73,8 @@ export async function deleteAgentCopies(
     )
   }
   const deleteClaude = async () => {
-    await assertClaudeProfileHistoryReadable('projects').catch(() => left.add('claude'))
     const roots = claudeProjectsRootDirs({})
+    await assertClaudeProfileHistoryScanned('projects', roots).catch(() => left.add('claude'))
     await deleteHostAiVaultSessionsPermanently(await copiesOf('claude', roots), isFree)
     return copiesOf('claude', roots)
   }

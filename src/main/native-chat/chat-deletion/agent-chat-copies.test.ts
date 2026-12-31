@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { readdir } from 'node:fs/promises'
@@ -99,17 +100,21 @@ it("deletes the Claude files when Codex's homes can't be read", async () => {
   expect(existsSync(first)).toBe(false)
 })
 
+/** Orca saw Claude Code use this folder. */
+const observe = (configDir: string) =>
+  installClaudeObservedConfigDirs(
+    new ClaudeObservedConfigDirs(join(home, 'observed.json'), () => ({
+      agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: configDir } }
+    }))
+  )
+
 it.skipIf(process.platform === 'win32')(
   "says that a chat may be left in a Claude home that can't be opened",
   async () => {
     const { first, run } = await setUp({ homes: [], protectedRoots: [] })
     const locked = join(home, 'locked')
     mkdirSync(join(locked, 'projects'), { recursive: true })
-    installClaudeObservedConfigDirs(
-      new ClaudeObservedConfigDirs(join(home, 'observed.json'), () => ({
-        agentDefaultEnv: { claude: { CLAUDE_CONFIG_DIR: locked } }
-      }))
-    )
+    observe(locked)
     chmodSync(locked, 0o000)
     try {
       expect(await run(['claude'])).toEqual(['claude'])
@@ -119,6 +124,20 @@ it.skipIf(process.platform === 'win32')(
     expect(existsSync(first)).toBe(false)
   }
 )
+
+it('says that a chat may be left behind a linked projects folder, unless it is read anyway', async () => {
+  const { run } = await setUp({ homes: [], protectedRoots: [] })
+  const [linked, elsewhere] = [join(home, 'linked'), join(home, 'elsewhere')]
+  mkdirSync(linked)
+  mkdirSync(elsewhere)
+  observe(linked)
+  symlinkSync(join(home, '.claude', 'projects'), join(linked, 'projects'), 'junction')
+  expect(await run(['claude'])).toEqual([])
+
+  rmSync(join(linked, 'projects'))
+  symlinkSync(elsewhere, join(linked, 'projects'), 'junction')
+  expect(await run(['claude'])).toEqual(['claude'])
+})
 
 it('never reads a Codex import folder inside WSL, and says that a chat may be left there', async () => {
   const inWsl = '\\\\wsl.localhost\\Ubuntu\\home\\scout\\.codex'

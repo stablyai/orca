@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { realpath } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isDirectory } from '../claude-profile-homes'
@@ -53,20 +53,29 @@ export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): s
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }
 
-/** Throws when one of those folders can't be checked, which `claudeProfileHistoryDirs` leaves out like a
- *  missing one. */
-export async function assertClaudeProfileHistoryReadable(
-  surface: 'projects' | 'transcripts'
+/** Throws when one of those folders can't be checked, or links to one that isn't in `scanned`:
+ *  `claudeProfileHistoryDirs` leaves both out like a missing one. */
+export async function assertClaudeProfileHistoryScanned(
+  surface: 'projects' | 'transcripts',
+  scanned: readonly string[]
 ): Promise<void> {
   const accountHomes = await installed?.accountHomesAsync({ strictErrors: true })
+  // A missing folder holds nothing, so null is covered too.
+  const covered = new Set([null, ...(await Promise.all(scanned.map(realPathUnlessAbsent)))])
   for (const dir of historyDirsIn(accountHomes, surface)) {
-    await lstat(dir).catch((error: unknown) => {
-      if (!isDefinitiveAbsence(error)) {
-        throw error
-      }
-    })
+    if (!covered.has(await realPathUnlessAbsent(dir))) {
+      throw new Error(`Claude history is not scanned: ${dir}`)
+    }
   }
 }
+
+const realPathUnlessAbsent = (path: string): Promise<string | null> =>
+  realpath(path).catch((error: unknown) => {
+    if (isDefinitiveAbsence(error)) {
+      return null
+    }
+    throw error
+  })
 
 const historyDirsIn = (accountHomes: readonly string[] = [], surface: string): string[] =>
   [installed?.userConfigDir(), ...(installedObserved?.list() ?? []), ...accountHomes].flatMap(
