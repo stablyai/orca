@@ -27,6 +27,7 @@ import type { PhoneOwnTool } from '../tools/bot-tool-operations'
 import type { IMessageCard } from '#shared/connector-imessage-contract'
 import type { ConnectorGitHubState } from '#shared/connector-bot-github-contract'
 import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
+import { AppLogo } from '../../components/icons/AppLogo'
 import { ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
@@ -41,7 +42,6 @@ import { slackRowFace } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 import type { PhoneLinearView } from './use-phone-connector-account'
 import { botMcpAppLine } from '#shared/bots/connectors/bot-app-lines'
-import { AppLogoMark } from './MobileBotAddConnector'
 
 const ICON = 20
 
@@ -335,7 +335,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
         rows.push(
           <ListRow
             key={entry.key}
-            leading={<AppLogoMark slug={connection.app} />}
+            leading={<AppLogo slug={connection.app} />}
             title={title}
             subtitle={
               problem
@@ -392,7 +392,7 @@ export function connectorRows(input: ConnectorRowsInput): ReactNode[] {
                   ? botMcpAppLine(entry.app, t)
                   : undefined
             }
-            leading={entry.app ? <AppLogoMark slug={entry.app.id} /> : undefined}
+            leading={entry.app ? <AppLogo slug={entry.app.id} /> : undefined}
             tool={entry.tool}
             problem={entry.problem}
             hostName={input.hostName}

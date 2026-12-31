@@ -15,6 +15,7 @@ import { MOBILE_AGENT_CATALOG } from '../../agents/mobile-agent-catalog'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { supportsTerminalAgentQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-commands'
+import { SheetSecondaryButton } from '../../components/sheets/SheetSecondaryButton'
 import { QuickCommandRow } from './QuickCommandRow'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
@@ -33,6 +34,8 @@ type ListProps = {
   loading: boolean
   disabled: boolean
   error: string | null
+  /** Reads the list again after a failed load. */
+  onRetry: (() => void) | null
   onQueryChange: (value: string) => void
   onLaunch: (command: TerminalQuickCommand) => void
   onEdit: (command: TerminalQuickCommand) => void
@@ -47,6 +50,7 @@ export function QuickCommandsList({
   loading,
   disabled,
   error,
+  onRetry,
   onQueryChange,
   onLaunch,
   onEdit,
@@ -73,10 +77,13 @@ export function QuickCommandsList({
       ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
+      {onRetry ? (
+        <SheetSecondaryButton label={t('common.retry', 'Retry')} onPress={onRetry} />
+      ) : null}
 
       {loading && !hasVisible ? <WaitSpinner style={styles.loading} /> : null}
 
-      {!loading && totalCount === 0 ? (
+      {!loading && !onRetry && totalCount === 0 ? (
         <Text style={styles.empty}>
           {t('session.quickCommandsList.emptyState', 'No quick commands yet.')}
         </Text>
