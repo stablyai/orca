@@ -83,10 +83,14 @@ it('gives main the text of this moment for each unsaved file, and the host that 
     useAppStore.getState().setEditorDraft(other.id, 'newer')
   )
   const respond = vi.fn()
+  await followWslMoveTypingLock({ phase: 'check', requestId: 'r0', reason: 'move' }, respond)
+  // The save under the lock still stores it, so a look must not have main compare it.
+  expect(respond.mock.calls[0][0].unsavedFiles[0]).toMatchObject({ inSession: true })
+  expect(respond.mock.calls[0][0].unsavedFiles[0]).not.toHaveProperty('text')
   await followWslMoveTypingLock({ phase: 'lock', requestId: 'r1', reason: 'late-rewrite' }, respond)
   stopEditor()
   stopFlush()
-  const { unsavedFiles } = respond.mock.calls[0][0]
+  const { unsavedFiles } = respond.mock.calls[1][0]
   expect(unsavedFiles).toMatchObject([
     { text: 'newer', hostId: executionHostId },
     { text: 'typed here' }

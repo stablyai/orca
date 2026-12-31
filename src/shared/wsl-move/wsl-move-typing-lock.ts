@@ -21,9 +21,9 @@ export type WslMoveUnsavedFile = {
   /** `editorFileKey` of the file. */
   fileKey: string
   path: string
-  /** False for text no session save carries, such as an edited diff. */
+  /** False for text no save carries, such as an edited diff. */
   inSession: boolean
-  /** Its text now, which main must hold before a reload; absent in a `check` for what a lock saves. */
+  /** Its text now, which main must hold before a reload; in a `check` only for what a lock could not save. */
   text?: string
   /** With `text`: the host whose session main keeps it in; absent for this computer's. */
   hostId?: ExecutionHostId
