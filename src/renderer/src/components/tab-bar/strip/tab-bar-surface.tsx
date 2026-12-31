@@ -6,6 +6,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { getDropIndicatorClasses } from './drop-indicator'
 import { TabStripScrollIndicator } from './TabStripScrollIndicator'
 import type { useTabStripOverflowNavigation } from './tab-strip-overflow-navigation'
 import type { useTabStripDragScrollHandlers } from './tab-strip-drag-scroll'
@@ -186,6 +187,13 @@ export function renderTabBarSurface(
                 />
               ) : null}
             </div>
+            {strip.edgeDropIndicator ? (
+              <div
+                aria-hidden
+                // Inset by the bar's own outward offset, so it lands just inside the strip's edge.
+                className={`pointer-events-none absolute inset-x-[calc(var(--tab-strip-gap)/2_+_2px)] inset-y-0 my-auto h-pill ${getDropIndicatorClasses(strip.edgeDropIndicator)}`}
+              />
+            ) : null}
             <TabStripScrollIndicator
               hasOverflow={tabStripOverflowState.hasOverflow}
               scrollContainerRef={tabStripRef}

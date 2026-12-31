@@ -1,5 +1,6 @@
 import type { WebContents } from 'electron'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Orca owns these frame-input sessions; hide their traffic from the agent's CDP client.
 
@@ -143,6 +144,37 @@ export function forgetGuestFrameSessions(webContents: WebContents): void {
   }
 }
 
+/**
+ * Opens a session that stays hidden from the agent's client. Chromium reports it while it takes the
+ * command, so the attach has to be listed as pending before it is sent.
+ */
+function attachHiddenSession(
+  sessions: FrameSessions,
+  send: GuestSessionCdpSender,
+  targetId: string,
+  onAttached: (sessionId: string) => void = () => {}
+): Promise<string | null> {
+  const attach = Promise.resolve()
+    .then(() => send('Target.attachToTarget', { targetId, flatten: true }))
+    .then((attached) => {
+      const sessionId = readString(isPlainRecord(attached) ? attached : null, 'sessionId')
+      if (sessionId) {
+        // Late sessions remain owned so their events stay hidden.
+        sessions.ownedSessionIds.add(sessionId)
+        onAttached(sessionId)
+      }
+      return sessionId
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (sessions.attachByTargetId.get(targetId) === attach) {
+        sessions.attachByTargetId.delete(targetId)
+      }
+    })
+  sessions.attachByTargetId.set(targetId, attach)
+  return attach
+}
+
 /** Share concurrent attaches and retain sessions that answer after the caller times out. */
 export async function frameSessionFor(
   webContents: WebContents,
@@ -154,27 +186,11 @@ export async function frameSessionFor(
   if (cached) {
     return cached
   }
-  let attach = sessions.attachByTargetId.get(targetId)
-  if (!attach) {
-    attach = send('Target.attachToTarget', { targetId, flatten: true })
-      .then((attached) => {
-        const sessionId = readString(
-          attached !== null && typeof attached === 'object'
-            ? Object.fromEntries(Object.entries(attached))
-            : null,
-          'sessionId'
-        )
-        if (sessionId) {
-          // Late sessions remain owned so their events stay hidden.
-          sessions.ownedSessionIds.add(sessionId)
-          sessions.sessionIdByTargetId.set(targetId, sessionId)
-        }
-        return sessionId
-      })
-      .catch(() => null)
-      .finally(() => sessions.attachByTargetId.delete(targetId))
-    sessions.attachByTargetId.set(targetId, attach)
-  }
+  const attach =
+    sessions.attachByTargetId.get(targetId) ??
+    attachHiddenSession(sessions, send, targetId, (sessionId) =>
+      sessions.sessionIdByTargetId.set(targetId, sessionId)
+    )
   return await settleWithin(attach, null)
 }
 
@@ -290,23 +306,7 @@ export async function attachOrcaPageSession(
     throw new Error('The page has no CDP target.')
   }
   const sessions = frameSessionsFor(webContents)
-  const attach = send('Target.attachToTarget', { targetId, flatten: true })
-    .then((attached) =>
-      readString(
-        attached !== null && typeof attached === 'object'
-          ? Object.fromEntries(Object.entries(attached))
-          : null,
-        'sessionId'
-      )
-    )
-    .catch(() => null)
-  // Chromium emits attachedToTarget before answering, so the pending attach hides it until then.
-  sessions.attachByTargetId.set(targetId, attach)
-  void attach.finally(() => {
-    if (sessions.attachByTargetId.get(targetId) === attach) {
-      sessions.attachByTargetId.delete(targetId)
-    }
-  })
+  const attach = attachHiddenSession(sessions, send, targetId)
   const sessionId = await withTimeout<string | null | typeof ATTACH_TIMED_OUT>(
     attach,
     PAGE_SESSION_ATTACH_TIMEOUT_MS,
@@ -316,7 +316,6 @@ export async function attachOrcaPageSession(
     // Nobody will own a session that answers late; end it, still hidden, when it does.
     void attach.then(async (late) => {
       if (late) {
-        sessions.ownedSessionIds.add(late)
         await send('Target.detachFromTarget', { sessionId: late }).catch(() => {})
         sessions.ownedSessionIds.delete(late)
       }
@@ -326,7 +325,6 @@ export async function attachOrcaPageSession(
   if (!sessionId) {
     throw new Error('The page refused another CDP session.')
   }
-  sessions.ownedSessionIds.add(sessionId)
   return sessionId
 }
 

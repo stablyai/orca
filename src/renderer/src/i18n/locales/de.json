@@ -19557,6 +19557,14 @@
           "pairedDescription": "Es kann sich erst wieder verbinden, wenn du es erneut koppelst.",
           "removed": "Smartphone entfernt",
           "notRemoved": "Smartphone konnte nicht entfernt werden"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca konnte keine Verbindung zum Relay-Dienst herstellen. Prüfe deine Netzwerkverbindung oder DNS, oder verwende LAN.",
+          "timeout": "Der Relay-Dienst hat nicht rechtzeitig geantwortet. Prüfe deine Netzwerkverbindung oder verwende LAN.",
+          "proxy": "Orca konnte deine Proxy-Einstellungen nicht anwenden und hat sich daher nicht mit Relay verbunden. Prüfe deine Proxy-Einstellungen oder verwende LAN.",
+          "serverError": "Der Relay-Dienst hat einen Fehler zurückgegeben (HTTP {{status}}). Versuche es später erneut oder verwende LAN.",
+          "connectionClosed": "Die Verbindung von Orca zum Relay-Dienst wurde geschlossen. Versuche es später erneut oder verwende LAN.",
+          "unknown": "Orca Relay ist momentan nicht verbunden. Versuche es später erneut oder verwende LAN."
         }
       },
       "gitlab": {
