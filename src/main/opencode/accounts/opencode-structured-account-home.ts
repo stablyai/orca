@@ -7,6 +7,7 @@ import {
   type ManagedDataAccountService
 } from '../../managed-data-accounts/service'
 import type { AcpAccountBinding } from '../../acp/launch/acp-account-binding'
+import { applyOpenCodeFolders, stripOpenCodeFolders } from './opencode-account-folders-config'
 
 type AccountReader = Pick<
   ManagedDataAccountService,
@@ -23,6 +24,7 @@ function restoredEnvironment(
   delete copy.ORCA_DATA_ACCOUNT_DATA_HOME
   delete copy.ORCA_DATA_ACCOUNT_STATE_HOME
   delete copy.ORCA_DATA_ACCOUNT_ORIGINAL_ENV
+  stripOpenCodeFolders(copy)
   return copy
 }
 
@@ -62,14 +64,15 @@ export function environmentForStructuredOpenCodeAccountHome(
   if (locator.kind === 'unmanaged') {
     return definedEnvironment(environment)
   }
+  const baseline = { ...environment }
   delete environment.XDG_DATA_HOME
   delete environment.XDG_STATE_HOME
   delete environment.OPENCODE_DB
   delete environment.OPENCODE_AUTH_CONTENT
-  return {
-    ...definedEnvironment(environment),
-    ...input.managedAccounts.environmentForAccount('opencode', locator.managedProfileId)
-  }
+  const selected = input.managedAccounts.environmentForAccount('opencode', locator.managedProfileId)
+  const result = { ...definedEnvironment(environment), ...selected }
+  applyOpenCodeFolders(result, selected, baseline, input.baseEnvironment)
+  return result
 }
 
 export function openCodeAcpAccountBinding(

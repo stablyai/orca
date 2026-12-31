@@ -20,11 +20,20 @@ import { getDefaultPiAgentDir } from '../../pi/managed-extensions/titlebar-exten
 import { __resetShellStartupEnvCache } from '../shell-startup/shell-startup-env'
 import { ptyHookSettings } from '../../agent-hooks/installation/agent-hook-host-settings'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
+import { pathToFileURL } from 'node:url'
+import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { environmentForStructuredOpenCodeAccountHome } from '../../opencode/accounts/opencode-structured-account-home'
+import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
+import {
+  openCodeDiscoveryConfigLocations,
+  openCodeLaunchConfigLocations
+} from '../../mcp-servers/agent-configs/opencode-mcp-config-locations'
+import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
 import { buildPtyHostEnv } from './assembly'
 import type { BuildPtyHostEnvOptions } from './types'
 
 const ISOLATED_ENV_KEYS =
-  'HOME USERPROFILE HOMEDRIVE HOMEPATH SHELL PATH XDG_CONFIG_HOME XDG_DATA_HOME CODEX_HOME CLAUDE_CONFIG_DIR OPENCODE_CONFIG_DIR OPENCODE_DB OPENCODE_AUTH_CONTENT ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR ORCA_OPENCODE_PLUGIN_API MIMOCODE_HOME MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_HOME ORCA_MIMOCODE_SOURCE_HOME ORCA_MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_SOURCE_CONFIG_DIR PI_CODING_AGENT_DIR ORCA_PI_SOURCE_AGENT_DIR ORCA_PI_CODING_AGENT_DIR ORCA_OMP_SOURCE_AGENT_DIR ORCA_OMP_CODING_AGENT_DIR ORCA_OMP_STATUS_EXTENSION PRIME_AGENT_CODING_AGENT_DIR ORCA_PRIME_AGENT_SOURCE_AGENT_DIR ORCA_PRIME_AGENT_STATUS_EXTENSION PI_CONFIG_DIR'.split(
+  'HOME USERPROFILE HOMEDRIVE HOMEPATH SHELL PATH XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME CODEX_HOME CLAUDE_CONFIG_DIR OPENCODE_CONFIG OPENCODE_CONFIG_DIR OPENCODE_DB OPENCODE_AUTH_CONTENT ORCA_OPENCODE_ACCOUNT_FOLDERS ORCA_OPENCODE_AGENT ORCA_OPENCODE_CONFIG_DIR ORCA_OPENCODE_SOURCE_CONFIG_DIR ORCA_OPENCODE_PLUGIN_API MIMOCODE_HOME MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_HOME ORCA_MIMOCODE_SOURCE_HOME ORCA_MIMOCODE_CONFIG_DIR ORCA_MIMOCODE_SOURCE_CONFIG_DIR PI_CODING_AGENT_DIR ORCA_PI_SOURCE_AGENT_DIR ORCA_PI_CODING_AGENT_DIR ORCA_OMP_SOURCE_AGENT_DIR ORCA_OMP_CODING_AGENT_DIR ORCA_OMP_STATUS_EXTENSION PRIME_AGENT_CODING_AGENT_DIR ORCA_PRIME_AGENT_SOURCE_AGENT_DIR ORCA_PRIME_AGENT_STATUS_EXTENSION PI_CONFIG_DIR'.split(
     ' '
   )
 
@@ -357,4 +366,271 @@ describe('local plugin selection', () => {
       verify()
     }
   )
+
+  function seedManagedOpenCodeAccount(active: boolean): {
+    id: string
+    data: string
+    state: string
+  } {
+    const id = 'aaaaaaaa-0000-4000-8000-000000000001'
+    const base = join(userData, 'managed-data-accounts', 'opencode')
+    const data = join(base, id, 'data')
+    const state = join(base, id, 'state')
+    mkdirSync(data, { recursive: true, mode: 0o700 })
+    mkdirSync(state, { recursive: true, mode: 0o700 })
+    writeFileSync(
+      join(base, 'accounts.json'),
+      JSON.stringify({
+        accounts: [{ id, label: 'Work', integrations: [], createdAt: 1 }],
+        activeAccountId: active ? id : null
+      }),
+      { mode: 0o600 }
+    )
+    return { id, data, state }
+  }
+
+  it('gives managed OpenCode accounts the folder-restore config with hooks on and off, keeps user OPENCODE_CONFIG, and gives System accounts nothing', async () => {
+    const account = seedManagedOpenCodeAccount(true)
+    const userState = join(root, 'xdg-state')
+    vi.stubEnv('XDG_STATE_HOME', userState)
+    vi.stubEnv('OPENCODE_DB', '/user/custom.db')
+    const expectedConfig = join(userData, 'opencode-account-folders', 'opencode.json')
+    const hooksOff: GlobalSettings = { ...selected(), agentStatusHooksEnabled: false }
+
+    for (const settings of [selected('opencode2'), hooksOff]) {
+      const env = launch(settings, { launchAgent: 'opencode2', launchCommand: 'opencode2' })
+      expect(env.OPENCODE_CONFIG).toBe(expectedConfig)
+      expect(existsSync(expectedConfig)).toBe(true)
+      expect(JSON.parse(env.ORCA_OPENCODE_ACCOUNT_FOLDERS ?? 'null')).toEqual({
+        userDataHome: xdgDataHome,
+        userStateHome: userState,
+        accountDataHome: account.data,
+        accountStateHome: account.state,
+        userDb: '/user/custom.db'
+      })
+    }
+
+    // User's own OPENCODE_CONFIG wins (from pane env or inherited process.env).
+    const userConfig = join(root, 'user-opencode.json')
+    const withExplicit = launch(
+      hooksOff,
+      { launchAgent: 'opencode2', launchCommand: 'opencode2' },
+      { OPENCODE_CONFIG: userConfig }
+    )
+    expect(withExplicit.OPENCODE_CONFIG).toBe(userConfig)
+    expect(withExplicit.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
+
+    // System account, other agents, and nested launches get nothing and drop our inherited values.
+    const inheritedOurs = {
+      OPENCODE_CONFIG: expectedConfig,
+      ORCA_OPENCODE_ACCOUNT_FOLDERS: '{"userDataHome":null}'
+    }
+    const systemEnv = launch(
+      selected('opencode2'),
+      { launchAgent: 'opencode2', launchCommand: 'opencode2' },
+      { ...inheritedOurs, ORCA_DATA_ACCOUNT_ID: 'system' }
+    )
+    expect(systemEnv.OPENCODE_CONFIG).toBeUndefined()
+    expect(systemEnv.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
+
+    const otherAgent = launch(selected('pi'), { launchAgent: 'claude' }, inheritedOurs)
+    expect(otherAgent.OPENCODE_CONFIG).toBeUndefined()
+    expect(otherAgent.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
+
+    // Chats and bots keep the private variable for managed accounts and strip it for System accounts.
+    const managedAccounts = getManagedDataAccountService()
+    const chatManaged = environmentForStructuredOpenCodeAccountHome(
+      { kind: 'opencode', locator: { kind: 'managed', managedProfileId: account.id } },
+      {
+        managedAccounts,
+        baseEnvironment: { XDG_DATA_HOME: xdgDataHome, XDG_STATE_HOME: userState }
+      }
+    )
+    const managedRemoved = scrubOpenCodeAcpEnvironment(chatManaged, inheritedOurs, userData)
+    expect(chatManaged.OPENCODE_CONFIG).toBe(expectedConfig)
+    expect(chatManaged.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeTruthy()
+    expect(managedRemoved).not.toContain('ORCA_OPENCODE_ACCOUNT_FOLDERS')
+    expect(managedRemoved).not.toContain('OPENCODE_CONFIG')
+
+    const chatSystem = environmentForStructuredOpenCodeAccountHome(
+      { kind: 'opencode', locator: { kind: 'unmanaged' } },
+      { managedAccounts, baseEnvironment: { ...inheritedOurs, XDG_DATA_HOME: xdgDataHome } }
+    )
+    const systemRemoved = scrubOpenCodeAcpEnvironment(chatSystem, inheritedOurs, userData)
+    expect(chatSystem.OPENCODE_CONFIG).toBeUndefined()
+    expect(chatSystem.ORCA_OPENCODE_ACCOUNT_FOLDERS).toBeUndefined()
+    expect(systemRemoved).toContain('ORCA_OPENCODE_ACCOUNT_FOLDERS')
+    expect(systemRemoved).toContain('OPENCODE_CONFIG')
+
+    // Our fixed config file is never offered as an editable user file.
+    const mcpCtx = {
+      env: { OPENCODE_CONFIG: expectedConfig },
+      homeDir: tempHome,
+      platform: process.platform
+    }
+    const discovered = await openCodeDiscoveryConfigLocations(mcpCtx, undefined, [])
+    expect(discovered.map((entry) => entry.path)).not.toContain(expectedConfig)
+    const launched = await openCodeLaunchConfigLocations(mcpCtx, { openCodeRelease: 2 })
+    expect(launched.map((entry) => entry.path)).not.toContain(expectedConfig)
+    expect(
+      openCodeModelConfigFiles({
+        env: { OPENCODE_CONFIG: expectedConfig },
+        homePath: tempHome,
+        directory: tempHome
+      })
+    ).not.toContain(expectedConfig)
+  })
+
+  it('loads the real server-only account folders plugin and restores process and shell XDG values', async () => {
+    const account = seedManagedOpenCodeAccount(true)
+    const env = launch(
+      { ...selected(), agentStatusHooksEnabled: false },
+      { launchAgent: 'opencode2', launchCommand: 'opencode2' }
+    )
+    const configPath = assertInsideRoot(env.OPENCODE_CONFIG)
+    const config = JSON.parse(readFileSync(configPath, 'utf8')) as { plugins: string[] }
+    expect(config.plugins).toEqual(['./plugin'])
+
+    const pluginDir = resolve(dirname(configPath), config.plugins[0]!)
+    const pkg = JSON.parse(readFileSync(join(pluginDir, 'package.json'), 'utf8')) as {
+      exports?: Record<string, string>
+    }
+    expect(pkg.exports?.['./server']).toBe('./server.js')
+    expect(pkg.exports?.['./tui']).toBeUndefined()
+
+    const serverEntry = resolve(pluginDir, pkg.exports!['./server']!)
+    const loadServer = async (
+      caseName: string,
+      processEnv: Record<string, string | undefined>
+    ): Promise<{
+      afterLoad: Record<string, string | undefined>
+      mod: { setup: (ctx: unknown) => Promise<() => Promise<void>> }
+    }> => {
+      const keys = [
+        'XDG_DATA_HOME',
+        'XDG_STATE_HOME',
+        'OPENCODE_DB',
+        'OPENCODE_CONFIG',
+        'ORCA_OPENCODE_ACCOUNT_FOLDERS'
+      ]
+      const saved = Object.fromEntries(keys.map((key) => [key, process.env[key]]))
+      try {
+        for (const key of keys) {
+          if (processEnv[key] === undefined) {
+            delete process.env[key]
+          } else {
+            process.env[key] = processEnv[key]
+          }
+        }
+        const url = `${pathToFileURL(serverEntry).href}?case=${caseName}`
+        const imported = (await import(/* @vite-ignore */ url)) as {
+          default: { setup: (ctx: unknown) => Promise<() => Promise<void>> }
+        }
+        return {
+          afterLoad: Object.fromEntries(keys.map((key) => [key, process.env[key]])),
+          mod: imported.default
+        }
+      } finally {
+        for (const key of keys) {
+          if (saved[key] === undefined) {
+            delete process.env[key]
+          } else {
+            process.env[key] = saved[key]
+          }
+        }
+      }
+    }
+
+    // 1. Restores set user values on load.
+    const setPayload = JSON.stringify({
+      userDataHome: '/user/data',
+      userStateHome: '/user/state',
+      accountDataHome: account.data,
+      accountStateHome: account.state,
+      userDb: '/user/db.sqlite'
+    })
+    const setRun = await loadServer('set', {
+      XDG_DATA_HOME: account.data,
+      XDG_STATE_HOME: account.state,
+      OPENCODE_DB: 'opencode.db',
+      OPENCODE_CONFIG: configPath,
+      ORCA_OPENCODE_ACCOUNT_FOLDERS: setPayload
+    })
+    expect(setRun.afterLoad.XDG_DATA_HOME).toBe('/user/data')
+    expect(setRun.afterLoad.XDG_STATE_HOME).toBe('/user/state')
+
+    // 2. Deletes XDG vars when user had them unset.
+    const unsetPayload = JSON.stringify({
+      userDataHome: null,
+      userStateHome: null,
+      accountDataHome: account.data,
+      accountStateHome: account.state,
+      userDb: null
+    })
+    const unsetRun = await loadServer('unset', {
+      XDG_DATA_HOME: account.data,
+      XDG_STATE_HOME: account.state,
+      OPENCODE_DB: 'opencode.db',
+      OPENCODE_CONFIG: configPath,
+      ORCA_OPENCODE_ACCOUNT_FOLDERS: unsetPayload
+    })
+    expect(unsetRun.afterLoad.XDG_DATA_HOME).toBeUndefined()
+    expect(unsetRun.afterLoad.XDG_STATE_HOME).toBeUndefined()
+
+    // 3. Leaves non-account folders untouched on load, and still registers the shell hook when already restored.
+    const otherRun = await loadServer('other', {
+      XDG_DATA_HOME: '/custom/data',
+      XDG_STATE_HOME: '/custom/state',
+      OPENCODE_DB: 'opencode.db',
+      OPENCODE_CONFIG: configPath,
+      ORCA_OPENCODE_ACCOUNT_FOLDERS: setPayload
+    })
+    expect(otherRun.afterLoad.XDG_DATA_HOME).toBe('/custom/data')
+    expect(otherRun.afterLoad.XDG_STATE_HOME).toBe('/custom/state')
+
+    let shellHandler: ((event: { env: Record<string, string | undefined> }) => void) | undefined
+    const dispose = await otherRun.mod.setup({
+      shell: {
+        hook: async (
+          name: string,
+          fn: (event: { env: Record<string, string | undefined> }) => void
+        ) => {
+          if (name === 'create.before') {
+            shellHandler = fn
+          }
+          return { dispose: async () => {} }
+        }
+      }
+    })
+    expect(shellHandler).toBeTypeOf('function')
+
+    const shellEvent = {
+      env: {
+        XDG_DATA_HOME: account.data,
+        XDG_STATE_HOME: account.state,
+        OPENCODE_DB: 'opencode.db',
+        OPENCODE_CONFIG: configPath,
+        ORCA_OPENCODE_ACCOUNT_FOLDERS: setPayload
+      } as Record<string, string | undefined>
+    }
+    shellHandler!(shellEvent)
+    expect(shellEvent.env).toEqual({
+      XDG_DATA_HOME: '/user/data',
+      XDG_STATE_HOME: '/user/state',
+      OPENCODE_DB: '/user/db.sqlite'
+    })
+
+    const unsetShellEvent = {
+      env: {
+        XDG_DATA_HOME: '/custom/data',
+        XDG_STATE_HOME: account.state,
+        OPENCODE_DB: 'opencode.db',
+        OPENCODE_CONFIG: configPath,
+        ORCA_OPENCODE_ACCOUNT_FOLDERS: unsetPayload
+      } as Record<string, string | undefined>
+    }
+    shellHandler!(unsetShellEvent)
+    expect(unsetShellEvent.env).toEqual({ XDG_DATA_HOME: '/custom/data' })
+    await dispose()
+  })
 })

@@ -1,5 +1,9 @@
 import { restoreOrStripOverlayEnv } from '#shared/agent-launch/startup/agent-overlay-env'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import {
+  OPENCODE_FOLDERS_ENV,
+  scrubOpenCodeFoldersAcp
+} from '../accounts/opencode-account-folders-config'
 import { isOpenCodeLegacySharedConfigDir } from '../status-hooks/legacy-shared-config-dir'
 
 const ORCA_ENV_PREFIXES = ['ORCA_OPENCODE_', 'ORCA_DATA_ACCOUNT_']
@@ -46,8 +50,12 @@ export function scrubOpenCodeAcpEnvironment(
       removed.push(key)
     }
   }
+  const keepFolders = scrubOpenCodeFoldersAcp(env, inherited, userDataPath, removed)
   for (const key of new Set([...Object.keys(env), ...Object.keys(inherited)])) {
-    if (ORCA_ENV_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+    if (
+      (!keepFolders || key !== OPENCODE_FOLDERS_ENV) &&
+      ORCA_ENV_PREFIXES.some((prefix) => key.startsWith(prefix))
+    ) {
       delete env[key]
       removed.push(key)
     }

@@ -1,6 +1,7 @@
 import { join, resolve } from 'node:path'
 import { resolveOpenCodeConfigDirectory } from '#shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { userOpenCodeConfig } from '../accounts/opencode-account-folders-config'
 import { ancestry } from '../../native-chat/agent-model-catalog/agent-project-model-override'
 
 type ModelConfigFilesInput = {
@@ -51,7 +52,10 @@ export function openCodeUserConfigFiles(
 export function openCodeModelConfigFiles(input: ModelConfigFilesInput): string[] {
   const { env, homePath, directory } = input
   const configDirectory = readEnvironmentVariable(env, 'OPENCODE_CONFIG_DIR')?.trim()
-  const explicit = readEnvironmentVariable(env, 'OPENCODE_CONFIG')?.trim()
+  const explicit = userOpenCodeConfig(
+    readEnvironmentVariable(env, 'OPENCODE_CONFIG')?.trim(),
+    directory
+  )
   const globalDirectory = resolveOpenCodeConfigDirectory(env, homePath, OPENCODE_LAYOUT.app)
   // Root-to-leaf matches upstream merge precedence: direct project files first, then `.opencode` dirs.
   const ancestors = ancestry(directory).toReversed()

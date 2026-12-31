@@ -2,6 +2,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { withCodexTerminalServerIsolationEnv } from '#shared/agent-launch/startup/codex-terminal-server-isolation'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../../opencode/status-hooks/legacy-shared-config-dir'
+import { ownOpenCodeFolderDeletes } from '../../../opencode/accounts/opencode-account-folders-config'
 import { LEGACY_TERMINAL_SHIM_REMOTE_ENV_KEYS } from '../../../pty/shell-startup/legacy-terminal-shim-dir'
 import { FIGTERM_SESSION_ENV_KEYS } from '../../../pty/shell-startup/figterm-session-env'
 import { PI_PROCESS_OWNER_ENV_KEYS } from '../../../pty/shell-startup/pi-process-owner-env'
@@ -51,7 +52,10 @@ export function assemblePtySpawnEnvDeletions(input: {
       input.isDaemonHostSpawn ? getInheritedAgentHookEnvKeysToDelete(env) : [],
       // The daemon must judge its own inherited value; main may have a different config.
       !input.connectionId && !input.isDaemonHostSpawn
-        ? getLegacyOpenCodeEnvKeysToDelete(env, getAppEnvironment().getPath('userData'))
+        ? [
+            ...getLegacyOpenCodeEnvKeysToDelete(env, getAppEnvironment().getPath('userData')),
+            ...ownOpenCodeFolderDeletes(env, getAppEnvironment().getPath('userData'))
+          ]
         : [],
       // Local/relay providers also merge ambient env, so remove inherited session stamps on every path.
       getInheritedAgentSessionStampEnvKeysToDelete(env),

@@ -12,6 +12,11 @@ import {
   SYSTEM_DATA_ACCOUNT_RESUME_ID
 } from '../../shared/agent-launch/environment/managed-data-account-resume'
 
+import {
+  applyOpenCodeFolders,
+  stripOpenCodeFolders
+} from '../opencode/accounts/opencode-account-folders-config'
+
 export function applyManagedDataAccountEnvironment(
   environment: Record<string, string>,
   options: { launchAgent?: TuiAgent; launchCommand?: string; isWsl?: boolean }
@@ -20,6 +25,7 @@ export function applyManagedDataAccountEnvironment(
   delete environment[MANAGED_DATA_ACCOUNT_RESUME_ENV]
   const service = getManagedDataAccountService()
   service.restoreOriginalEnvironment(environment)
+  stripOpenCodeFolders(environment)
   const inherited = { ...process.env }
   service.restoreOriginalEnvironment(inherited)
   for (const key of MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS) {
@@ -47,6 +53,7 @@ export function applyManagedDataAccountEnvironment(
     }
     return {}
   }
+  const baseline = { ...environment }
   service.captureOriginalEnvironment(environment, selected)
   Object.assign(environment, selected)
   environment.ORCA_DATA_ACCOUNT_DATA_HOME = selected.XDG_DATA_HOME
@@ -59,6 +66,7 @@ export function applyManagedDataAccountEnvironment(
     // Clear overrides that could bypass the selected profile's credentials.
     environment.OPENCODE_AUTH_CONTENT = ''
     environment.OPENCODE_DB = 'opencode.db'
+    applyOpenCodeFolders(environment, selected, baseline, process.env)
   } else if (provider === 'muse') {
     environment.TBH_CREDENTIAL_BACKEND = 'file'
     environment.META_API_KEY = ''
