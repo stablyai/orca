@@ -252,7 +252,7 @@ it.each([
   { prompted: false, end: 'exits' },
   { prompted: true, end: 'exits' },
   { prompted: true, end: 'ends its turn' },
-  { prompted: true, end: 'has its turn cut off' },
+  { prompted: true, end: 'ends its turn without a known result' },
   { prompted: true, end: 'loses its Run' }
 ])(
   'holds an ask while its terminal coordinator asks a person (prompt first: $prompted), until it $end',
@@ -266,7 +266,7 @@ it.each([
       awaitsPerson: false,
       takesInput: true,
       working: true,
-      cutOff: false
+      succeeded: false
     }
     const prompt = { ...working, awaitsPerson: true, takesInput: false, working: false }
     let terminal: ReturnType<QuestionPartyReads['terminal']> = prompted ? prompt : working
@@ -300,7 +300,7 @@ it.each([
       terminal = null
       reconciler.ptyChanged('pty_coord')
     } else if (end.includes('turn')) {
-      terminal = { ...working, working: false, cutOff: end !== 'ends its turn' }
+      terminal = { ...working, working: false, succeeded: end === 'ends its turn' }
       reconciler.terminalChanged('terminal:term_coord', false)
     } else {
       db.runBindings.bindRun({
@@ -322,7 +322,7 @@ async function recordTurn(
   rig: QueuedMessageTestRig,
   id: string,
   state: 'running' | 'completed' | 'interrupted',
-  outcome?: 'failure'
+  outcome?: 'success' | 'failure'
 ): Promise<void> {
   await rig.journal().appendItem(
     { provider: 'codex', threadId: HOST_TEST_THREAD, turnId: `turn-of-${id}`, ordinal: 0 },
@@ -342,6 +342,7 @@ async function recordTurn(
 it.each([
   { end: 'answers', stillThere: true },
   { end: 'answers, but that turn fails', stillThere: false },
+  { end: 'answers, but no result is recorded', stillThere: false },
   { end: 'answers, but the agent dies', stillThere: false },
   { end: 'skips it', stillThere: true },
   { end: 'skips it while the bot is paused', stillThere: false },
@@ -416,7 +417,7 @@ it.each([
       },
       { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
     )
-    await recordTurn(rig, first, 'completed')
+    await recordTurn(rig, first, 'completed', 'success')
     await decided()
     expect(told()).toBeNull()
 
@@ -426,8 +427,8 @@ it.each([
       await decided()
       expect(told()).toBeNull()
       const died = end.endsWith('dies')
-      const failed = end.endsWith('fails') ? 'failure' : undefined
-      await recordTurn(rig, answer, died ? 'interrupted' : 'completed', failed)
+      const outcome = stillThere ? 'success' : end.endsWith('fails') ? 'failure' : undefined
+      await recordTurn(rig, answer, died ? 'interrupted' : 'completed', outcome)
       await decided()
     } else if (end.startsWith('skips it')) {
       await rig.host.mutations.skipAsyncQuestions(DOCS_CHAT, card.itemId)

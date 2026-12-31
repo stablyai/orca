@@ -64,7 +64,7 @@ export function installQuestionReconciler(
           return true
         }
         const last = state.latestRequest
-        return last?.turnState === 'completed' && last.outcome !== 'failure' ? false : 'cut-off'
+        return last?.turnState === 'completed' && last.outcome === 'success' ? false : null
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))

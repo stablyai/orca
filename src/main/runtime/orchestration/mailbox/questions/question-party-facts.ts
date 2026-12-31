@@ -15,15 +15,16 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 export type QuestionPartyReads = {
   /** The chat running this lineage root's conversation now. */
   liveSession(root: string): string
-  /** Its lead turn runs now, waits on a person or was cut off (failed, stopped, its agent died);
-   *  null when the chat isn't loaded here. */
-  chatRunning(sessionId: string): Promise<boolean | 'awaits-person' | 'cut-off' | null>
+  /** Its lead turn runs now, or waits on a person; false only once it is recorded as a success,
+   *  null for any other end or when the chat isn't loaded here. */
+  chatRunning(sessionId: string): Promise<boolean | 'awaits-person' | null>
   /** The chat a structured delivery pass would send this mailbox's mail to now, if it can take it. */
   chatReceiving(mailbox: string): string | null
   chatHandingOver(mailbox: string): boolean
   /** A live terminal agent: its pty, panes, whether typed input would answer a prompt, whether a
    *  person is being asked (its hook says so before the prompt is painted), whether delivery would
-   *  type into it now (an agent that exited to its shell would not), its hook phase, and whether its last turn was cut off (failed or stopped). */
+   *  type into it now (an agent that exited to its shell would not), its hook phase, and
+   *  whether its last turn is recorded as a success. */
   terminal(handle: string): {
     ptyId: string
     paneKeys: readonly string[]
@@ -31,7 +32,7 @@ export type QuestionPartyReads = {
     awaitsPerson: boolean
     takesInput: boolean
     working: boolean
-    cutOff: boolean
+    succeeded: boolean
   } | null
   terminalHandingOver(ptyId: string): boolean
   /** False while the bot list isn't loaded. */
@@ -115,7 +116,7 @@ export async function readQuestionPartyFacts(
         }
         if (takesMail) {
           ptys.set(party, terminal.ptyId)
-          if (!terminal.cutOff) {
+          if (terminal.succeeded) {
             resting.add(party)
           }
           mailboxes.set(party, [handle, ...ownedMailboxes])

@@ -21,8 +21,8 @@ export type QuestionPartyFacts = {
   awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
-  /** Its turn ended on its own and it still takes this mailbox's mail, so it may answer later (say,
-   *  once its user has). Unreadable → false. */
+  /** Its last turn is recorded as a success and it still takes this mailbox's mail, so it may
+   *  answer later (say, once its user has). Unknown → false. */
   stillReads(party: string, mailbox: string): boolean
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
    *  `finally`), so no durable row can hold a question after its handover settled or failed. */
@@ -38,7 +38,7 @@ export type QuestionNotice = {
   messageId: string
   taker: string
   kind: QuestionKind
-  /** Its taker only ended its turn and may still answer. */
+  /** Its taker's turn succeeded and it may still answer. */
   takerStillReads: boolean
 }
 
