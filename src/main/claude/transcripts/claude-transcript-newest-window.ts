@@ -1,3 +1,9 @@
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  claudeTranscriptAssistantIdentities,
+  isSavedClaudeReply
+} from './claude-reused-message-ids'
 import { HISTORY_CATCH_UP_MAX_OPERATIONS } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
 import {
   claudeTranscriptPromptUuids,
@@ -45,16 +51,30 @@ export function newestClaudeTranscriptWindow(
 /** Imported rows land below every saved one, so a window starts at the newest turn the chat holds. */
 export function claudeTranscriptWindowFromHeldTurn(
   rows: readonly Record<string, unknown>[],
-  items: Pick<ClaudeTranscriptItemReader, 'saved' | 'localPrompt'>,
+  items: Pick<ClaudeTranscriptItemReader, 'peek' | 'localPrompt'>,
   rowKeys: ClaudeTranscriptRowKeys
 ): readonly Record<string, unknown>[] {
   const held = rows.findLastIndex(
     (row) =>
-      rowKeys.get(row)?.some((key) => items.saved(key)) ||
-      claudeTranscriptPromptUuids(row).some((uuid) => items.localPrompt(uuid))
+      rowKeys.get(row)?.some((key) => {
+        const item = items.peek(key)
+        return item && !isOtherReply(row, key, item.body)
+      }) || claudeTranscriptPromptUuids(row).some((uuid) => items.localPrompt(uuid))
   )
   const start = turnStart(rows, held)
   return start === -1 ? rows : rows.slice(start)
+}
+
+/** Whether the item saved under `key` is another reply's: its source block, under a reused id. */
+function isOtherReply(
+  row: Record<string, unknown>,
+  key: string,
+  saved: AgentJournalItemBody
+): boolean {
+  const frame = row.type === 'assistant' ? claudeTranscriptRowFrame(row) : null
+  const envelope = frame && readClaudeMessageEnvelope(frame)
+  const source = envelope && claudeTranscriptAssistantIdentities(envelope, row).source
+  return !!source && agentJournalItemKey(source) === key && !isSavedClaudeReply(saved, envelope)
 }
 
 /** Where the import plan starts the turn of the row at `index`: its prompt, a hidden delivery
