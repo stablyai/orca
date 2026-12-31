@@ -1,8 +1,8 @@
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
-import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionCommandTurnIdentity } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { QueuedMessageRow, QueuedMessageState } from './queued-messages/queued-message-table'
 import {
   extractJournalQueueCardOwner,

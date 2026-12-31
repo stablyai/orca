@@ -6,7 +6,7 @@ import { visibleWithOverflow } from '#shared/list-overflow'
 
 const VISIBLE_COMPUTER_LIMIT = 6
 
-export type SessionSearchServerRowEntry = { id: string; node: React.ReactNode }
+type SessionSearchServerRowEntry = { id: string; node: React.ReactNode }
 
 export function SessionSearchComputerList({
   local,

@@ -31,7 +31,7 @@ import {
 } from './structured-agent-session-replacement-catch-up'
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
-export type StructuredAgentSessionRideAlong = {
+type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
@@ -200,6 +200,11 @@ export function structuredAgentSessionRideAlong(
       }
     },
     taken: async (fence) => {
+      // The turn reached the agent even if the host couldn't record it.
+      const unrecorded = (error: unknown): never => {
+        plan?.uncertain?.()
+        throw error
+      }
       if (catchUp) {
         await markReplacementCaughtUp(
           ctx.journal,
@@ -207,7 +212,7 @@ export function structuredAgentSessionRideAlong(
           submission.clientMessageId,
           fence,
           ctx.catchUpFailures
-        )
+        ).catch(unrecorded)
       }
       const writeReceipt = ctx.recordRanOptions?.instructions
       const compacted =
@@ -223,7 +228,7 @@ export function structuredAgentSessionRideAlong(
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
         (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
-          ? await writeReceipt(key, context, botContextKeys)
+          ? await writeReceipt(key, context, botContextKeys).catch(unrecorded)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

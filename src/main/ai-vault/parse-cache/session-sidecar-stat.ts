@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Track sidecars separately so transcript byte offsets and read failures remain independent.
 

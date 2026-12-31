@@ -71,6 +71,7 @@ const APPROVALS = [
 ]
 
 const card = (page) => page.getByTestId('native-chat-approval-card')
+const dock = (page) => page.getByTestId('group-approval-dock')
 const nameLine = (page) => page.getByRole('button', { name: 'Pending requests' })
 const button = (page, name) => page.getByRole('button', { name, exact: true }).first()
 
@@ -108,13 +109,20 @@ async function showPrompt(ctx, body) {
       }
     }
   })
-  await twoFrames(ctx.page)
+  // The card eases open, and takes no tap until it has, which a slow machine reaches late.
+  await ctx.page.waitForTimeout(450)
+  await ctx.page.waitForFunction(() => {
+    const control = document.querySelector(
+      '[data-testid="group-approval-dock"] :is(button, [role="button"], [role="radio"])'
+    )
+    return control === null || getComputedStyle(control).pointerEvents !== 'none'
+  })
 }
 
 /** As a phone's text zoom does: every text in the room grows, the boxes do not. */
 async function enlargeText(page) {
-  await nameLine(page).evaluate((line) => {
-    const texts = [...line.parentElement.parentElement.querySelectorAll('*')].filter(
+  await dock(page).evaluate((node) => {
+    const texts = [...node.parentElement.querySelectorAll('*')].filter(
       (node) =>
         node instanceof HTMLElement &&
         [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE)
@@ -162,11 +170,11 @@ async function assertWhole(locator, label, keyboardInset) {
 }
 
 async function assertLimit(page, label, share) {
-  const { dock, room } = await nameLine(page).evaluate((line) => ({
-    dock: line.parentElement.getBoundingClientRect().height,
-    room: line.parentElement.parentElement.getBoundingClientRect().height
+  const { height, room } = await dock(page).evaluate((node) => ({
+    height: node.getBoundingClientRect().height,
+    room: node.parentElement.getBoundingClientRect().height
   }))
-  assert.ok(dock <= room * share + 1, `${label}: card area ${dock}px of ${room}px`)
+  assert.ok(height <= room * share + 1, `${label}: card area ${height}px of ${room}px`)
 }
 
 async function readScroll(page) {

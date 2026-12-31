@@ -14,7 +14,7 @@ import {
 } from '@/store/native-chat/prompts/native-chat-prompt-dismissals'
 import type { InteractivePromptCard } from '#shared/native-chat/input/native-chat-interactive-prompt'
 
-export type NativeChatPromptCardPresentation = {
+type NativeChatPromptCardPresentation = {
   /** The card that owns the input region now; null leaves it to the composer. */
   card: InteractivePromptCard
   /** The occurrence the user collapsed to a strip above the composer. */

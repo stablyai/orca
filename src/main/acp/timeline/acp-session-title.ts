@@ -1,4 +1,4 @@
-import { normalizeAgentSessionConversationName } from '../../../shared/agent-session/conversation-naming/agent-session-conversation-name'
+import { normalizeAgentSessionConversationName } from '#shared/agent-session/conversation-naming/agent-session-conversation-name'
 import type { AgentSessionUserNameExpectation } from '../../runtime/agent-session/records/agent-session-record-conversation-name'
 import type { ContentBlock, SessionUpdate } from '../generated/acp-protocol.generated'
 import type { AcpStructuredSessionAdapterDeps } from '../session/acp-structured-session-adapter-deps'

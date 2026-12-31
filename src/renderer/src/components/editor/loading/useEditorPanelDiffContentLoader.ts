@@ -27,18 +27,15 @@ import {
   isWslDistroNotRunningRefusal,
   wslBridgeOfflineRefusal,
   wslNotRunningRefusalDistro
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+} from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import {
-  getGitDiffEncodingOptions,
-  gitDiffEncodingKey
-} from '../../../../../shared/git/diff/git-diff-encoding'
-import { findTaskFolderGitMemberForPath } from '../../../../../shared/project/task-folder/task-folder-git-member-path'
+import { getGitDiffEncodingOptions, gitDiffEncodingKey } from '#shared/git/diff/git-diff-encoding'
+import { findTaskFolderGitMemberForPath } from '#shared/project/task-folder/task-folder-git-member-path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   observeExternalReadError as noteExtErr,
   observeExternalReadSuccess as noteExtOk

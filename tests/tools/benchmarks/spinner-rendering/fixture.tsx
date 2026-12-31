@@ -3,13 +3,10 @@ import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import { AgentStateDot } from '../../../../src/renderer/src/components/agent/status/AgentStateDot'
 import { AgentWorkingSpinner } from '../../../../src/renderer/src/components/agent/status/AgentWorkingSpinner'
-import { getDefaultSettings } from '../../../../src/shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { ignoreAnimationIterationEvents } from '../../../../src/renderer/src/app-shell/startup/ignore-animation-iteration-events'
 import { useAppStore } from '../../../../src/renderer/src/store'
-import {
-  UI_ZOOM_MIN,
-  UI_ZOOM_MAX
-} from '../../../../src/shared/app-lifecycle/windows/ui-zoom-level'
+import { UI_ZOOM_MIN, UI_ZOOM_MAX } from '#shared/app-lifecycle/windows/ui-zoom-level'
 import './fixture.css'
 
 type FixtureOptions = {

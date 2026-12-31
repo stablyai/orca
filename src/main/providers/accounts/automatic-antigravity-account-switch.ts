@@ -4,8 +4,8 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
-import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+} from '#shared/settings/host-owned-settings'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
 import { readAgySwitchBackups } from '../../antigravity/accounts/agy-quota-group'
 import { antigravityChatSignIn } from '../../antigravity/chat/antigravity-chat-account'
 import { antigravitySignInHoldsNativeLogin } from '../../antigravity/chat/antigravity-chat-sign-in'

@@ -10,12 +10,14 @@ import {
   type SetStateAction
 } from 'react'
 import { hashKey, useQueryClient } from '@tanstack/react-query'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
-import { defineHostQuery, useHostQuery } from '../query/host-query'
+import { useClientState } from '../query/host-mutation'
+import { defineHostQuery, prefetchHostQuery, useHostQuery } from '../query/host-query'
+import { setScreenReadAhead } from '../query/screen-read-ahead'
 import { useHostEventRouter } from '../query/host-event-router'
 import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
@@ -27,10 +29,11 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
-import { useRowsWithPausedBots } from './use-paused-automation-bots'
+import { useRowsWithBots } from './use-automation-bots'
+import { automationCatalogStorage } from './automation-catalog-storage'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
-type AutomationCatalog = {
+export type AutomationCatalog = {
   rows: MobileAutomationRow[]
   capabilities: readonly string[]
   // The connection the rows were read on.
@@ -59,7 +62,7 @@ async function readAutomationCatalog(
 }
 
 const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
-  family: 'automation.list',
+  ...automationCatalogStorage,
   fetch: (client) => readAutomationCatalog(client),
   // Mounts revalidate: events missed while no screen held the router never marked it stale.
   staleTime: 0,
@@ -68,6 +71,10 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
   refetchOnWindowFocus: true,
   signal: { events: ['automationsChanged'] }
 })
+
+setScreenReadAhead('automations', (queryClient, host) =>
+  prefetchHostQuery(queryClient, automationCatalogQuery, host, PAIRED_TARGET, NO_INPUT)
+)
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
   ...automationCatalogQuery,
@@ -111,7 +118,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { enabled: !server || reading, refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const rows = useRowsWithPausedBots(
+  const rows = useRowsWithBots(
     hostId,
     !server || reading ? client : null,
     catalog.data?.rows ?? NO_ROWS,
@@ -122,7 +129,7 @@ export function useAutomationCatalog(
   // The automation of the last action; null for one not created yet.
   const [actedOn, setActedOn] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [connected, setConnected] = useState(client?.getState() === 'connected')
+  const connected = useClientState(client) === 'connected'
   const latestClient = useRef(client)
   useLayoutEffect(() => {
     latestClient.current = client
@@ -138,10 +145,8 @@ export function useAutomationCatalog(
 
   useEffect(() => {
     mounted.current = true
-    setConnected(client?.getState() === 'connected')
     const stopState = client?.onStateChange(() => {
       epoch.current++
-      setConnected(client.getState() === 'connected')
     })
     return () => {
       mounted.current = false
@@ -193,6 +198,37 @@ export function useAutomationCatalog(
     [client, queryClient, queryKey, tapKey, setActionWarning]
   )
 
+  /** Sends a write and hands its answer to `accept`; resolves to why it failed, null once saved or the
+   *  screen is gone. */
+  async function send<T>(
+    action: (port: RpcClient, current: () => boolean) => Promise<T>,
+    accept: (value: T) => void
+  ): Promise<ActionWarning | null> {
+    if (!client) {
+      return { failure: new Error('Disconnected') }
+    }
+    const at = epoch.current
+    const generation = client.getGeneration?.()
+    const current = () =>
+      mounted.current &&
+      latestClient.current === client &&
+      at === epoch.current &&
+      generation === client.getGeneration?.()
+    try {
+      const value = await action(client, current)
+      if (current()) {
+        accept(value)
+        return null
+      }
+      return mounted.current ? OUTCOME_UNKNOWN : null
+    } catch (failure) {
+      return current() ? { failure } : mounted.current ? OUTCOME_UNKNOWN : null
+    } finally {
+      // Replaces any list read sent before the write, which would land over the accepted rows.
+      void queryClient.refetchQueries({ queryKey, exact: true })
+    }
+  }
+
   async function perform<T>(
     automationId: string | null,
     action: (port: RpcClient, current: () => boolean) => Promise<T>,
@@ -205,35 +241,18 @@ export function useAutomationCatalog(
     setBusy(true)
     setActedOn(automationId)
     setActionWarning(null)
-    const at = epoch.current
-    const generation = client.getGeneration?.()
-    const current = () =>
-      mounted.current &&
-      latestClient.current === client &&
-      at === epoch.current &&
-      generation === client.getGeneration?.()
-    try {
-      const value = await action(client, current)
-      if (current()) {
-        accept(value)
-      } else if (mounted.current) {
-        setActionWarning(OUTCOME_UNKNOWN)
+    const warning = await send(action, accept)
+    locked.current = false
+    if (!mounted.current) {
+      return
+    }
+    setBusy(false)
+    if (warning) {
+      // An unknown outcome may have landed, so only a known failure buzzes.
+      if (warning !== OUTCOME_UNKNOWN) {
+        triggerError()
       }
-    } catch (failure) {
-      if (mounted.current) {
-        // An unknown outcome may have landed, so only a known failure buzzes.
-        if (current()) {
-          triggerError()
-        }
-        setActionWarning(current() ? { failure } : OUTCOME_UNKNOWN)
-      }
-    } finally {
-      locked.current = false
-      // Replaces any list read sent before the write, which would land over the accepted rows.
-      void queryClient.refetchQueries({ queryKey, exact: true })
-      if (mounted.current) {
-        setBusy(false)
-      }
+      setActionWarning(warning)
     }
   }
   // Reads while disconnected fail fast; the screen already says it is offline.
@@ -284,6 +303,7 @@ export function useAutomationCatalog(
       )
     },
     refresh,
+    send,
     perform
   }
 }
@@ -297,8 +317,9 @@ export function useStartOnAutomation(
   automationId: string | undefined,
   open: (row: MobileAutomationRow) => void
 ): boolean {
-  // A cached list from an earlier visit may predate the automation, so only a newer read settles it.
-  const ask = useRef(automationId ? { id: automationId, after: catalog.revision } : null)
+  // A list from an earlier visit or launch may predate the automation, so only a read since this opened settles it.
+  const [openedAt] = useState(() => Date.now())
+  const ask = useRef(automationId ? { id: automationId, after: openedAt } : null)
   const [missing, setMissing] = useState(false)
   useEffect(() => {
     const pending = ask.current
@@ -306,7 +327,7 @@ export function useStartOnAutomation(
       return
     }
     const found = catalog.rows.find((entry) => entry.automation.id === pending.id)
-    if (found || catalog.revision > pending.after) {
+    if (found || catalog.revision >= pending.after) {
       ask.current = null
       if (found) {
         open(found)

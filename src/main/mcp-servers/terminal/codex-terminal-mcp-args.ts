@@ -1,9 +1,9 @@
 // A Codex terminal's servers from the host list as `-c mcp_servers.<name>.*` overrides: dotted keys
 // add to the user's servers instead of replacing them, and the relay token is named by its variable
 // (`bearer_token_env_var`), so the command line, which lands in shell history, never holds it.
-import type { BotToolServer } from '../../../shared/bot-tools'
-import type { AgentStartupShell } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { MCP_TOKEN_ENV } from '../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { BotToolServer } from '#shared/bot-tools'
+import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { MCP_TOKEN_ENV } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 /** The relay's header, as a terminal launch's servers name the token (session-mcp-tools.ts). */
 export const RELAY_AUTHORIZATION = `Bearer \${${MCP_TOKEN_ENV}}`

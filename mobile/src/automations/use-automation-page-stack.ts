@@ -5,7 +5,7 @@ import type { MobileAutomationRow, MobileAutomationRun } from './automation-repl
 import type { AutomationRunScope } from './use-automation-runs'
 
 // A run page sits over the list (from the Runs tab) or over the automation it belongs to.
-export type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
+type OpenedAutomationRun = { run: MobileAutomationRun; scope: AutomationRunScope }
 type StackView = 'list' | 'detail' | 'run-over-list' | 'run-over-detail'
 
 /** Automations' pages pushed like MCP's: list → automation → run, each keeping its own scroll.
@@ -144,7 +144,6 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     detailCovered,
     detailVisit,
     openDetail,
-    closeDetail,
     leaveDetail: onLeave ?? closeDetail,
     openRun,
     openDetailRun,

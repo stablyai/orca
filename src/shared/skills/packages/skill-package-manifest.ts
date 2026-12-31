@@ -31,7 +31,7 @@ export const SkillPackageFileSchema = lazyZodSchema(() =>
 
 export type SkillPackageFile = z.infer<typeof SkillPackageFileSchema>
 
-const SkillPackageManifestV1Schema = lazyZodSchema(() =>
+export const SkillPackageManifestV1Schema = lazyZodSchema(() =>
   z
     .object({
       schemaVersion: z.literal(SKILL_PACKAGE_SCHEMA_VERSION),

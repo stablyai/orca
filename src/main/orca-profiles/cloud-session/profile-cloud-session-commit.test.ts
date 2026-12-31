@@ -6,7 +6,7 @@ import {
   getSecretStore,
   setSecretStore,
   type SecretSealing
-} from '../../../shared/secure-storage/secret-store'
+} from '#shared/secure-storage/secret-store'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import type { ActiveOrcaProfileState } from '../profile-index-store'
@@ -69,7 +69,7 @@ import {
 } from '../cloud-auth/profile-cloud-connect-attempts'
 import { OrcaAccountService } from '../orca-account-service'
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
-import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
+import { agentCliPolicy } from '#shared/updater/agent-cli-update-mode'
 import {
   readCloudSession,
   signInCloudSession,
@@ -215,6 +215,30 @@ describe('commitExchangedCloudSession', () => {
     expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('unreadable')
     expect((await signOutCurrentOrcaProfile(userDataPath)).auth.state).toBe('local')
     expect(await revokedTokens()).toEqual(['a-token'])
+  })
+
+  it('does not restore a temporary session when sign-out never reached the desktop', async () => {
+    clearOrcaCloudSession(profileId, userDataPath)
+    let retained: string | null = null
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => false,
+      encryptStringAsync: async () => {
+        throw new Error('no keyring')
+      },
+      sessionMemory: {
+        read: async () => retained,
+        write: async (_, value) => {
+          retained = value
+        },
+        delete: () => {}
+      }
+    })
+    expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('committed')
+    expect(retained).toContain('b-token')
+    await signOutCurrentOrcaProfile(userDataPath)
+    expect(retained).toContain('b-token')
+    expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('missing')
   })
 
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {

@@ -8,6 +8,7 @@ import { usageReadError } from '../../service/target-usage-read-error'
 import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
 import { fetchGrokRateLimits } from './grok-fetcher'
 import {
+  grokRefusedPlanUsage,
   grokRejectedUsageCommand,
   grokUsageResult,
   parseGrokCliUsageStdout
@@ -19,8 +20,6 @@ const NO_CLI = 'no-cli'
 const NO_USAGE_COMMAND = 'no-usage-command'
 const WSL_USAGE_TIMEOUT_MS = 25_000
 const MAX_OUTPUT_BYTES = 64 * 1024
-// Depends on the account's plan, not on the CLI's version.
-const PLAN_USAGE_REFUSAL = /can['\u2019]?t show your plan['\u2019]?s usage here/i
 
 // Why check --help first: a Grok CLI without `usage` would take the word as a prompt and start a session.
 // Why skip /mnt/<drive>: a Windows Grok on the interop PATH would report the Windows account.
@@ -88,7 +87,7 @@ export function parseGrokWslUsage(
   }
   if (result.code && !result.timedOut) {
     const failure = `${result.stderr}\n${output}`
-    if (PLAN_USAGE_REFUSAL.test(failure) || grokRejectedUsageCommand(failure)) {
+    if (grokRefusedPlanUsage(failure) || grokRejectedUsageCommand(failure)) {
       return grokUsageResult('unavailable', null, { unsupportedUsage: true })
     }
   }

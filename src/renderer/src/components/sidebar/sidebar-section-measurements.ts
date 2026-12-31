@@ -1,7 +1,4 @@
-import {
-  SIDEBAR_BOTS_MIN_HEIGHT,
-  computeSidebarBotsMaxHeight
-} from '../../../../shared/sidebar-bots-height'
+import { SIDEBAR_BOTS_MIN_HEIGHT, computeSidebarBotsMaxHeight } from '#shared/sidebar-bots-height'
 
 const PROJECTS_LIST_SELECTOR = ':scope > [data-sidebar-projects-list]:not(.hidden)'
 

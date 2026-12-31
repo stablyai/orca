@@ -1,14 +1,14 @@
 import { TerminalEventStreamIds } from '../frames/terminal-event-stream-ids'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { pairingEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike
-} from '../../../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   encodeTerminalStreamFrame,
   type TerminalStreamOpcode
-} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   recordE2eRemoteStreamFrame,
   recordE2eRemoteTransportSubscribe,
@@ -134,13 +134,16 @@ export abstract class RemoteRuntimeTerminalMultiplexerBase {
     const connectPromise = new Promise<void>((resolve, reject) => {
       this.readyResolver = resolve
       this.readyRejecter = reject
+      const previewTerminal = window.api.runtimeEnvironments.previewOnly
+        ? this.streams.values().next().value?.terminal
+        : undefined
       recordE2eRemoteTransportSubscribe()
       void window.api.runtimeEnvironments
         .subscribe(
           {
             selector: this.environmentId,
             method: 'terminal.multiplex',
-            params: {},
+            params: previewTerminal ? { previewTerminal } : {},
             timeoutMs: 15_000,
             expectedEnvironmentPairingRevision: this.environmentRevision
           },

@@ -1,5 +1,5 @@
-import type { IssueSourcePreference } from '../../../shared/repository/repo-types'
-import type { GitLabMRUpdate, GitLabMRUpdateResult } from '../../../shared/gitlab/gitlab-types'
+import type { IssueSourcePreference } from '#shared/repository/repo-types'
+import type { GitLabMRUpdate, GitLabMRUpdateResult } from '#shared/gitlab/gitlab-types'
 import { acquire, release } from '../requests/glab-request-admission'
 import { classifyGlabError } from '../requests/glab-error-classification'
 import { glabHostnameArgs, glabProjectExecOptions } from '../projects/gitlab-project-ref-resolution'
@@ -10,11 +10,8 @@ import { encodedProject } from '../projects/project-path-encoding'
 import { stripGitLabDraftTitlePrefix } from './merge-request-draft-title'
 import { resolveExactGitLabReviewProject, withProjectRef } from './merge-request-project-resolution'
 import { mergeRequestSetDraft } from './merge-request-ready'
-import {
-  codeHostFailure,
-  classifiedFailure
-} from '../../../shared/source-control/code-host-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { codeHostFailure, classifiedFailure } from '#shared/source-control/code-host-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 import {
   DESCRIPTION_NOT_SAVED,

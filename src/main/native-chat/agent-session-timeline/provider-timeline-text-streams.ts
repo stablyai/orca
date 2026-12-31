@@ -2,7 +2,7 @@
 // Flush text at event barriers or coalescing windows. Recheck turn settlement on every write,
 // retaining stopped keys until their boundary so trailing deltas cannot escape into thread messages.
 
-import type { AgentJournalProducerLinkage } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalProducerLinkage } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createAgentSessionDeltaCoalescer,
   type AgentSessionDeltaCoalescerDeps

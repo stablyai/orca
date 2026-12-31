@@ -1,10 +1,10 @@
-import { buildPosixCommandPathLookupScript } from '../../shared/shell/command-resolution/posix-command-path-lookup'
+import { buildPosixCommandPathLookupScript } from '#shared/shell/command-resolution/posix-command-path-lookup'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../shared/shell/wsl/wsl-login-shell-command'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 
 export const WSL_CODEX_AVAILABILITY_TIMEOUT_MS = 5_000
 export const WSL_CODEX_NOT_FOUND_MESSAGE = 'Codex CLI not found in the WSL login-shell PATH.'

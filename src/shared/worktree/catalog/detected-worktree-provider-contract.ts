@@ -42,7 +42,7 @@ export type HostQualifiedKnownWorktreeResult =
     }
 
 /** Off-host metadata is outside gcStaleWorktreeMeta’s local/local authority; only an authoritative host scan can retire it. */
-export type OffHostExecutionHostId = Extract<ExecutionHostId, `ssh:${string}` | `runtime:${string}`>
+type OffHostExecutionHostId = Extract<ExecutionHostId, `ssh:${string}` | `runtime:${string}`>
 
 export type ForgetRemovedWorktreesForExecutionHostArgs = {
   repoId: string
@@ -55,7 +55,7 @@ export type ForgetRemovedWorktreesForExecutionHostResult = {
   forgottenWorktreeIds: string[]
 }
 
-export type AuthoritativeDetectedWorktreeHost =
+type AuthoritativeDetectedWorktreeHost =
   | {
       kind: 'local'
       executionHostId: typeof LOCAL_EXECUTION_HOST_ID

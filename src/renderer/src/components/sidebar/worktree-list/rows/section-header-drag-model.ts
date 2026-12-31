@@ -1,8 +1,5 @@
 import type React from 'react'
-import {
-  getHeaderDragRepo,
-  type GroupHeaderRow
-} from '../../../../../../shared/sidebar-list/row-types'
+import { getHeaderDragRepo, type GroupHeaderRow } from '#shared/sidebar-list/row-types'
 import {
   getRootProjectHeaderKey,
   getRootProjectHeaderOccurrenceKey

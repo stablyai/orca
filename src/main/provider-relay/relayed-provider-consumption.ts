@@ -1,5 +1,5 @@
 import type { Readable } from 'node:stream'
-import type { NdjsonRejectedRecord } from '../../shared/json-stream/main-process-ndjson-framer'
+import type { NdjsonRejectedRecord } from '#shared/json-stream/main-process-ndjson-framer'
 
 /** Lines handed on before any reader claimed them; past this, acks follow what was handed on. */
 const MAX_UNCLAIMED_LINES = 4_096
