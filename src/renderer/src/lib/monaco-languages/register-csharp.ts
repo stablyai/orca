@@ -4,20 +4,27 @@ type MonarchLanguage = Monaco.languages.IMonarchLanguage
 
 // Monaco misses C# 8+ `@$"` verbatim interpolated strings and C# 11+ raw string literals (`"""` / `$"""`).
 function withCSharpRawAndVerbatimStrings(language: MonarchLanguage): MonarchLanguage {
+  // Identifiers and whitespace never start a string, so matching them first keeps ordinary code fast.
+  const [identifiers, whitespace, ...rest] = language.tokenizer.root
   return {
     ...language,
     tokenizer: {
       ...language.tokenizer,
       root: [
+        identifiers,
+        whitespace,
         [/@\$"/, { token: 'string.quote', next: '@litinterpstring' }],
+        // The `$` bound keeps long `$` runs linear.
         [
-          /(\$*)("{3,})([ \t]*)$/,
-          ['string.quote', { token: 'string.quote', next: '@rawstring.$2' }, '']
+          /\${0,9}("{3,})[ \t]*/,
+          {
+            cases: {
+              '@eos': { token: 'string.quote', next: '@rawstring.$1' },
+              '@default': { token: 'string.quote', next: '@rawstringLine.$1' }
+            }
+          }
         ],
-        [/\$*("{3,})/, { token: 'string.quote', next: '@rawstringLine.$1' }],
-        // Consume failed `$$` runs at once so raw-string openers don't retry at every suffix.
-        [/\$\$+/, ''],
-        ...language.tokenizer.root
+        ...rest
       ],
       rawstring: [
         [/^([ \t]*)($S2)/, ['', { token: 'string.quote', next: '@pop' }]],
