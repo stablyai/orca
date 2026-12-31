@@ -21,6 +21,7 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import type { AgentBrowserCommandExecutor } from '../command-queue/agent-browser-command-executor'
 import type { AgentBrowserElementCalls } from './agent-browser-element-calls'
+import { dragElement } from './agent-browser-element-drag'
 import type { AgentBrowserKeyCommands } from './agent-browser-key-commands'
 
 // What agent-browser scrolls when no amount is given.
@@ -100,8 +101,7 @@ export class AgentBrowserElementCommands {
       worktreeId,
       browserPageId,
       async (sessionName) => {
-        // agent-browser replies `{ dragged: true, source, target }`.
-        await this.executor.execAgentBrowser(sessionName, ['drag', from, to])
+        await dragElement(this.executor, this.elementCalls, sessionName, from, to)
         return { dragged: { from, to } }
       },
       { elements: [from, to] }

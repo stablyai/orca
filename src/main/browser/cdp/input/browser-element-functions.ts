@@ -135,3 +135,27 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
   }
   return { value };
 }`
+
+// Scrolls the element into view unless its middle is, and returns that point, counted from the page.
+export const ELEMENT_MIDDLE_FUNCTION = `function () {
+  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).includes(node);
+  const locate = () => {
+    const box = this.getBoundingClientRect();
+    let x = box.x + box.width / 2;
+    let y = box.y + box.height / 2;
+    let inView = isInView(this, x, y);
+    let frame = this.ownerDocument.defaultView.frameElement;
+    for (; frame; frame = frame.ownerDocument.defaultView.frameElement) {
+      const outer = frame.getBoundingClientRect();
+      const scale = outer.width / frame.offsetWidth || 1;
+      x = outer.x + (frame.clientLeft + x) * scale;
+      y = outer.y + (frame.clientTop + y) * scale;
+      inView &&= isInView(frame, x, y);
+    }
+    return { x, y, inView };
+  };
+  const place = locate();
+  if (place.inView) return place;
+  this.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' });
+  return locate();
+}`
