@@ -200,7 +200,9 @@ export function codexTurnParams(
       }
     }
   }
-  const blocks = (fits ? apart.blocks : mail && body.beside?.blocks) ?? body.blocks
+  const blocks = apart
+    ? [...(fits ? [] : [{ type: 'text' as const, text: apart.text ?? '' }]), ...apart.blocks]
+    : ((mail && body.beside?.blocks) ?? body.blocks)
   // A set replaces the last one, so each carries the last standing entries along; Codex skips a repeat.
   const kept = apart ? host.sentStanding?.entries : earlier
   const additionalContext: typeof mail = apart || mail ? { ...mail, ...kept } : null

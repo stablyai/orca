@@ -191,13 +191,17 @@ it.each([
 ])('sends %s along with later mail, word for word', async (_name, soul, entry, inMessage) => {
   const host = codex('0.175.0')
   const changed = await sent(host, mail({}), 'codex', {
-    text: `${soul}\n\nMEMORY`,
-    standing: { text: soul, rest: 'MEMORY' },
+    text: `OLD RULES\n\n${soul}\n\nMEMORY`,
+    standing: { text: soul, rules: 'OLD RULES', rest: 'MEMORY' },
     given: () => {}
   })
   expect(changed.additionalContext?.orca_soul?.value).toContain(entry)
   expect(words(changed)[0]).toContain(inMessage)
-  expect(words(changed)[1]).not.toContain('It keeps tabs.')
+  expect(words(changed).join()).toContain('MEMORY')
+  // A copy in the message would stay in the chat after every compaction.
+  expect(words(changed).join()).not.toContain('OLD RULES')
+  expect(changed.additionalContext?.orca_rules?.value).toContain('OLD RULES')
+  expect(words(changed).join()).not.toContain('It keeps tabs.')
   expect(mailText(changed)).toHaveLength(1)
 
   const later = await sent(host, mail({ id: 'msg_2' }))
