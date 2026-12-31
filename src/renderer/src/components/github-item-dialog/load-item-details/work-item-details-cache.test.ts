@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
 } from '#shared/github/work-items/work-item-types'
+import { getCheckDetailsPromptKey } from '#shared/source-control/checks/pr-checks-fix-prompt'
 import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
+import {
+  beginGitHubChecksTabDetails,
+  createGitHubChecksTabState,
+  settleGitHubChecksTabDetails
+} from '@/components/github/github-checks-tab-state'
+import { getCheckDetailsKey as getPRKey } from '@/components/github/pr-check-presentation'
+import { getCheckDetailsKey as getSidebarKey } from '@/components/right-sidebar/checks-panel/presentation/check-details-model'
+import { buildCheckRunDetailsTabId } from '@/store/slices/editor/checks/check-run-details-tab'
 import {
   patchCachedPRChecks,
   patchCachedWorkItemBody,
@@ -53,6 +63,63 @@ describe('patchCachedWorkItemBody', () => {
     ensureWorkItemDetailsFetch(KEY, async () => prDetails('new'))
     expect(workItemDetailsCache.get(KEY)?.pending).toBeDefined()
   })
+})
+
+describe('workflow jobs without check run IDs', () => {
+  const run = 'https://github.com/stablyai/orca/actions/runs/1234'
+  const first: PRCheckDetail = {
+    workflowRunId: 1234,
+    name: 'test',
+    url: `${run}/job/567`,
+    status: 'completed',
+    conclusion: 'failure'
+  }
+
+  function details(check: PRCheckDetail, summary: string): PRCheckRunDetails {
+    return {
+      ...check,
+      detailsUrl: null,
+      startedAt: null,
+      completedAt: null,
+      title: null,
+      summary,
+      text: null,
+      annotations: [],
+      jobs: []
+    }
+  }
+
+  it.each([
+    { difference: 'URL', second: { ...first, url: `${run}/job/568` } },
+    { difference: 'name', second: { ...first, name: 'lint' } }
+  ])(
+    'keeps out-of-order results and tabs separate when only the $difference differs',
+    ({ second }) => {
+      const firstKey = getPRKey(first)
+      const secondKey = getPRKey(second)
+      let state = createGitHubChecksTabState([first, second], KEY)
+      state = beginGitHubChecksTabDetails(state, firstKey, 1)
+      state = beginGitHubChecksTabDetails(state, secondKey, 2)
+      state = settleGitHubChecksTabDetails(state, secondKey, 2, {
+        loading: false,
+        details: details(second, 'second result'),
+        error: null
+      })
+      state = settleGitHubChecksTabDetails(state, firstKey, 1, {
+        loading: false,
+        details: details(first, 'first result'),
+        error: null
+      })
+
+      expect(state.detailsByCheckKey[firstKey].details?.summary).toBe('first result')
+      expect(state.detailsByCheckKey[secondKey].details?.summary).toBe('second result')
+      expect(buildCheckRunDetailsTabId('wt', first)).not.toBe(
+        buildCheckRunDetailsTabId('wt', second)
+      )
+      expect(getSidebarKey(KEY, first, 0)).not.toBe(getSidebarKey(KEY, second, 0))
+      expect(getCheckDetailsPromptKey(first, 0)).not.toBe(getCheckDetailsPromptKey(second, 0))
+    }
+  )
 })
 
 describe('patchCachedPRChecks', () => {
