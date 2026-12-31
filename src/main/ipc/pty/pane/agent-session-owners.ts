@@ -7,8 +7,6 @@ import { ClaimedAgentPtyOwnerRegistry } from '#shared/agent-session/lifecycle/le
 import { isPtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistryPart } from '../../../runtime/terminal/lifecycle/pty-registry-part'
-import { providerSnapshotLead } from '../../../runtime/terminal/output/provider-sequence-reconciliation'
-import { savedScreenText } from '../../../runtime/terminal/output/tail/terminal-tail-restore-seed'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -27,7 +25,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
 ): void {
   const text =
     typeof result.snapshot === 'string' && result.snapshot.length > 0
-      ? savedScreenText(result.snapshot)
+      ? result.snapshot
       : typeof result.coldRestore?.scrollback === 'string' &&
           result.coldRestore.scrollback.length > 0
         ? result.coldRestore.scrollback
@@ -40,8 +38,7 @@ export function seedTerminalRestoreRecordsFromSpawnResult(
       : undefined
   if (text !== undefined || lastTitle !== undefined) {
     runtime?.parts.screens.seedTerminalRestoreTail(result.id, {
-      ...(text !== undefined ? { text } : {}),
-      ...(result.providerSequence ? { lead: providerSnapshotLead(result.providerSequence) } : {}),
+      ...(text !== undefined ? { text, isScreen: text === result.snapshot } : {}),
       ...(lastTitle !== undefined ? { lastTitle } : {})
     })
   }

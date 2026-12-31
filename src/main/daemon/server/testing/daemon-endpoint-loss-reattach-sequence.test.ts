@@ -305,14 +305,17 @@ describe.skipIf(process.platform === 'win32')(
       }
     )
 
-    it.each(['arrives late', 'is lost with its stream'])(
-      'stores output once when the restored copy holds it and it %s',
-      async (fate) => {
+    it.each([
+      ['arrives late', 'two\r\ngone\r\n\x1b[2J', ['gone']],
+      ['is lost with its stream', 'two\r\n', []]
+    ])(
+      'keeps output that the restored copy got first and that %s',
+      async (fate, during, onlyLive) => {
         const fullRow = 'X'.repeat(80)
-        await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', 'two\r\n'])
+        await restartDuringOutput(false, [`${'one\r\n'.repeat(30)}${fullRow}`, '', during])
         heldOutput = []
         const result = await attachMain()
-        expect(result.snapshot).toContain('two')
+        expect(result.providerSequence?.snapshotValue).toBeGreaterThan(0)
         if (fate === 'arrives late') {
           for (const { release } of heldOutput) {
             release()
@@ -320,11 +323,15 @@ describe.skipIf(process.platform === 'win32')(
           heldOutput = null
         } else {
           heldOutput = null
-          runtime.parts.recovery.notePtyEndpointLoss(ptyId, result.providerSequence!.connection)
+          const lost = new Promise<number | undefined>((resolve) => {
+            adapter.onWriteUnavailable((payload) => resolve(payload.lostConnection))
+          })
+          destroyActiveDaemonSockets(server, 'stream')
+          runtime.parts.recovery.notePtyEndpointLoss(ptyId, await lost)
           await attachMain()
         }
         sub.emitOutput('three\r\n')
-        const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, 'three', '']
+        const lines = [...Array<string>(30).fill('one'), `${fullRow}two`, ...onlyLive, 'three', '']
         await expect.poll(savedLines).toEqual(lines)
       }
     )

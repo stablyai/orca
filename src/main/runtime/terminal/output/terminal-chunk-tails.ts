@@ -20,26 +20,8 @@ import {
 } from './tail/terminal-tail-state'
 import { normalizeTerminalChunk, PENDING_CURSOR_JUMP } from './terminal-ansi-normalization'
 
-type OutputChunk = { ptyId: string; data: string; at: number; seq: number; rawLength: number }
+type OutputChunk = { ptyId: string; data: string; at: number }
 type NormalizedChunk = ReturnType<typeof normalizeTerminalChunk>
-
-/** How much of the chunk the saved lines already hold. */
-function savedLength(
-  pty: RuntimePtyWorktreeRecord | null,
-  { data, seq, rawLength }: OutputChunk
-): number {
-  const covered = (pty?.tailSavedThrough ?? 0) - (seq - rawLength)
-  if (covered <= 0) {
-    return 0
-  }
-  // A rewritten chunk has no place to cut: a repeated line beats a lost one.
-  return covered >= rawLength ? data.length : data.length === rawLength ? covered : 0
-}
-
-function normalizePastSaved(data: string, pendingAnsi: string, saved: number): NormalizedChunk {
-  const { pendingAnsi: pending } = normalizeTerminalChunk(data.slice(0, saved), pendingAnsi)
-  return normalizeTerminalChunk(data.slice(saved), pending)
-}
 
 /** Appends each chunk to the last lines kept for a terminal, and to those of the panes showing it. */
 export class TerminalChunkTails {
@@ -51,16 +33,15 @@ export class TerminalChunkTails {
     private readonly shellCommandMarks: ShellCommandMarks
   ) {}
 
-  record(chunk: OutputChunk): void {
+  record(ptyId: string, data: string, at: number): void {
     const { records, registry } = this.deps
-    const { ptyId, data } = chunk
+    const chunk: OutputChunk = { ptyId, data, at }
     const pty = registry().ensurePtyRecord(ptyId)
     const leaves = records.getLeavesForPty(ptyId)
     const pendingAnsiBefore = pty?.tailPendingAnsi ?? null
     // Compared before the PTY's tail moves on.
     const mirrorsPty = pty && leaves.length > 0 ? prepareLeafTailMirrorMatches(pty, leaves) : null
-    const saved = savedLength(pty, chunk)
-    const normalized = pty ? this.appendToPty(pty, chunk, saved) : null
+    const normalized = pty ? this.appendToPty(pty, chunk) : null
     for (const [index, leaf] of leaves.entries()) {
       this.markPaneAlive(leaf, pty, chunk)
       if (pty && mirrorsPty?.[index]) {
@@ -73,11 +54,7 @@ export class TerminalChunkTails {
       ensureOwnedTailRings(leaf)
       // The same carried escape prefix normalizes the same chunk identically.
       const reusable = pendingAnsiBefore === leaf.tailPendingAnsi ? normalized : null
-      this.appendToLeaf(
-        leaf,
-        reusable ?? normalizePastSaved(data, leaf.tailPendingAnsi, saved),
-        chunk
-      )
+      this.appendToLeaf(leaf, reusable ?? normalizeTerminalChunk(data, leaf.tailPendingAnsi), chunk)
     }
   }
 
@@ -98,8 +75,7 @@ export class TerminalChunkTails {
 
   private appendToPty(
     pty: RuntimePtyWorktreeRecord,
-    { ptyId, data, at }: OutputChunk,
-    saved: number
+    { ptyId, data, at }: OutputChunk
   ): NormalizedChunk {
     this.deps.records.terminalIdentity.setPtyConnected(pty, true)
     pty.disconnectedAt = null
@@ -108,15 +84,14 @@ export class TerminalChunkTails {
     if (normalized.text) {
       pty.lastTextOutputAt = at
     }
-    const unsaved = saved ? normalizePastSaved(data, pty.tailPendingAnsi, saved) : normalized
-    pty.tailPendingAnsi = unsaved.pendingAnsi
+    pty.tailPendingAnsi = normalized.pendingAnsi
     this.shellCommandMarks.notePaintMarks(
       ptyId,
       observeTerminalCommandPaint(pty, data, normalized.text, at)
     )
-    appendToTail(pty, unsaved)
+    appendToTail(pty, normalized)
     this.deps.input.waitBlockedChecks.schedule(ptyId, normalized.text, at)
-    return unsaved
+    return normalized
   }
 
   private markPaneAlive(
