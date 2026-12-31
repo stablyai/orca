@@ -44,6 +44,8 @@ function readBlock(
   rendered.append(element.cloneNode(true))
   // The note cards in a block repeat their quotes.
   rendered.querySelectorAll('.markdown-annotation-controls').forEach((node) => node.remove())
+  // Cells render with nothing between them, so their words would join.
+  rendered.querySelectorAll('th, td').forEach((cell) => cell.append(' '))
   const source = sourceLines.slice(startLine - 1, endLine).join('\n')
   return [rendered.textContent, source].map((original) => ({
     original,
