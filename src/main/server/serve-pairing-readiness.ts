@@ -30,7 +30,7 @@ export async function buildServePairingReadiness(
     ? ({
         available: false,
         reason: 'disabled_by_operator',
-        guidance: `Run \`${cliName} pair\` on this computer to pair a client; the server doesn't need a restart.`
+        guidance: `To pair later without restarting, run \`${cliName} pair\`.`
       } as const)
     : rpc.createPairingOffer({
         address: pairingAddress,

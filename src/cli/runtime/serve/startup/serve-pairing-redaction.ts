@@ -3,7 +3,7 @@ import type { superviseForegroundServe } from '../updates/serve-update-superviso
 import { createInterface } from 'node:readline'
 import { appCliName } from '../../app-launch/serve-app-launcher'
 
-export const PAIRING_HIDDEN_LINE = `Pairing URL: hidden because this supervised server is not writing to a terminal. Pair from the desktop app, or run \`${appCliName(process.platform)} pair\` on this computer.`
+export const PAIRING_HIDDEN_LINE = `Pairing URL: hidden because this supervised server is not writing to a terminal. Pair clients with \`${appCliName(process.platform)} pair\` while it runs, or from the desktop app.`
 
 /** Remove readiness pairing secrets, retaining state for multiline QR output. */
 export function createPairingRedactor(): (line: string) => string | null {
