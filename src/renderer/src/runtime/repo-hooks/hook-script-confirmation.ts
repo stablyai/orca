@@ -31,12 +31,7 @@ export {
 } from './hook-trust-prompt-queue'
 
 export type HookTrustContext = 'workspace' | 'vm' | 'automation'
-export type SkippedSetupReview =
-  | 'created-branch'
-  | 'automation'
-  | 'deleted-archive'
-  | 'changed-archive'
-  | 'settings'
+export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-archive' | 'settings'
 
 function usesVersionedHookTrust(
   state: Pick<AppState, 'repos'>,
@@ -153,7 +148,7 @@ export async function confirmScriptContent(
   hostId?: ExecutionHostId,
   isCancelled: () => boolean = NEVER_CANCEL_TRUST_CHECK,
   signal?: AbortSignal,
-  skippedSetupReview?: SkippedSetupReview,
+  skippedSetupReview?: SkippedSetupReview | 'changed-archive',
   context: HookTrustContext = 'workspace',
   inspectedHostId: ExecutionHostId | undefined = hostId,
   effectiveTrustedOrcaHooks?: PersistedTrustedOrcaHooks,

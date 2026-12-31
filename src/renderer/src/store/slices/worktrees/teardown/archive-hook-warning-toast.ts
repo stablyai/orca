@@ -255,18 +255,16 @@ export async function prepareWorktreeArchiveHookRemoval(
 }> {
   const archiveApproval: HookTrustApproval = forgetLocalOnly
     ? { decision: 'skip' }
-    : await ensureHooksApproved(
-        get,
-        repoId,
-        'archive',
-        hostId,
-        runtimeEnvironmentId,
-        undefined,
-        undefined,
-        undefined,
-        'workspace',
-        changedSinceApproval ? 'changed-archive' : undefined
-      )
+    : changedSinceApproval
+      ? await reviewOrcaYamlApproval(
+          get,
+          repoId,
+          'archive',
+          hostId,
+          'changed-archive',
+          runtimeEnvironmentId
+        )
+      : await ensureHooksApproved(get, repoId, 'archive', hostId, runtimeEnvironmentId)
   // Only "Don't run" deletes without the new script; an unanswered question keeps the workspace.
   if (
     changedSinceApproval &&
