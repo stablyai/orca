@@ -136,12 +136,10 @@ export function markMobileNativeChatRows(
   return { box, rows, under: end - bottom + lowered }
 }
 
-/** How much came in under the highest noted row still drawn. */
-function growthOf({ box, rows }: Marks): number {
-  const kept = [...rows].findLast(([row]) => row.parentElement === box)
-  return kept
-    ? box.getBoundingClientRect().bottom - kept[0].getBoundingClientRect().top - kept[1]
-    : 0
+/** How much came in under the highest row noted both times. Read from the notes: the rows may be sliding now. */
+function growthOf(before: Marks, after: Marks): number {
+  const kept = [...before.rows.keys()].findLast((row) => after.rows.has(row))
+  return kept ? (after.rows.get(kept) ?? 0) - (before.rows.get(kept) ?? 0) : 0
 }
 
 /**
@@ -197,7 +195,7 @@ export function createMobileNativeChatFollowGlide(): MobileNativeChatFollowGlide
         return
       }
       const { box } = marks
-      const grown = growthOf(before)
+      const grown = growthOf(before, marks)
       const under = marks.under - before.under
       const furthest = Math.max(Math.abs(rows.offset() + grown), Math.abs(chat.offset() + under))
       if (furthest > scroller.clientHeight * MAX_VIEW_SHARE) {
