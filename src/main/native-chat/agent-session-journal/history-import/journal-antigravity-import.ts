@@ -84,7 +84,10 @@ export async function prepareAntigravityImport(
         signal?.throwIfAborted()
         const record = parseJsonObject(line)
         if (pending) {
-          if (!record || !antigravityDiscardsStep(record, pending.step)) {
+          if (record && antigravityDiscardsStep(record, pending.step)) {
+            collector.recordDiscardedAttempt(pending.item)
+            decoded++
+          } else {
             keep(pending.item)
           }
           pending = undefined

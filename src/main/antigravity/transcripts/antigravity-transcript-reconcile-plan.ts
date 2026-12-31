@@ -29,7 +29,6 @@ import {
 import {
   antigravityRewindIsConfirmed,
   type AntigravityJournalTurn,
-  type DecodedAntigravityStep,
   type AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
 
@@ -74,6 +73,7 @@ function needsContinuedOutsideDivider({
   return hasKeptRows && !continuesImportedTurn
 }
 
+type DiscardedStep = NonNullable<AntigravityTranscriptTurn['discarded']>[number]
 type DiscardRow = { itemId: string; revision: number }
 type DiscardInput = Omit<
   AntigravityReconcilePlanInput,
@@ -85,12 +85,12 @@ type DiscardInput = Omit<
 async function nativeDiscardRows(
   input: DiscardInput,
   turn: AntigravityJournalTurn,
-  step: DecodedAntigravityStep
+  step: DiscardedStep
 ): Promise<DiscardRow[]> {
   const { sessionId, providerSessionId, baseline, settledTurnItemId } = input
   const scheme = createLegacyProviderTimelineIdentityScheme({ agent: 'antigravity', sessionId })
-  const messageId = step.recordId.replace('step:', 'step-')
-  const read = async (channel: 'assistant' | 'reasoning') => {
+  const read = async (channel: 'assistant' | 'reasoning', recordId = step.recordId) => {
+    const messageId = recordId.replace('step:', 'step-')
     const key = agentJournalItemKey(
       scheme.item({
         namespace: providerSessionId,
@@ -131,6 +131,10 @@ async function nativeDiscardRows(
   if (hasNonText || !text || text !== step.fullText) {
     return []
   }
+  // The journal may have missed the later answer; then this attempt is all it has.
+  if (!(await read('assistant', step.replacedBy))) {
+    return []
+  }
   const rows: DiscardRow[] = [reply]
   const reasoning = await read('reasoning')
   if (reasoning?.turnItemId === reply.turnItemId) {
@@ -159,15 +163,16 @@ export async function planDiscardedAttempts(input: DiscardInput): Promise<Histor
     for (const step of discarded) {
       input.check()
       if (turn.importedOnly) {
-        const identity = {
+        const imported = {
           provider: 'legacy',
           agent: 'antigravity',
-          sessionId: providerSessionId,
-          recordId: step.recordId
+          sessionId: providerSessionId
         } as const
+        const identity = { ...imported, recordId: step.recordId }
         const canonicalItemId = agentJournalItemKey(identity)
         const kept = baseline.keptStepRevisions.get(canonicalItemId)
-        if (kept?.bodyDigest === step.bodyDigest) {
+        const answerKey = agentJournalItemKey({ ...imported, recordId: step.replacedBy })
+        if (kept?.bodyDigest === step.bodyDigest && baseline.keptStepRevisions.has(answerKey)) {
           batches.revise(
             { kind: 'tombstone', identity },
             { canonicalItemId, revision: kept.revision }

@@ -45,8 +45,7 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
     },
     assistants: [],
     hasAssistText: false,
-    fullAssistDigest: null,
-    boundedAssistDigest: null
+    assistDigests: []
   }))
 
   const result = matchAntigravityTranscript(journal, recorded)
@@ -55,7 +54,7 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
   expect(result.journalTurns).toHaveLength(72)
   expect(prompts).toBeLessThanOrEqual(72)
 
-  const repliedStep = { ...recorded[0]!, hasAssistText: true, fullAssistDigest: digest }
+  const repliedStep = { ...recorded[0]!, hasAssistText: true, assistDigests: [digest] }
   expect(
     matchAntigravityTranscript(
       Array.from({ length: 800 }, (_, i) => ({

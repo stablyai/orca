@@ -33,18 +33,19 @@ export type DecodedAntigravityStep = {
   contextStripped?: true
   altFullText?: string
   observedAt?: number
-  /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
-  afterSystemMessage?: true
+  /** Which SYSTEM_MESSAGE wakeup of its turn this step followed; such a step must not join the user's owner turn. */
+  afterSystemMessage?: number
   discarded?: true
 }
 
 export type AntigravityTranscriptTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
-  discarded?: DecodedAntigravityStep[]
+  /** Attempts agy discarded and then answered again, with the record id of that later answer. */
+  discarded?: (DecodedAntigravityStep & { replacedBy: string })[]
   hasAssistText: boolean
-  fullAssistDigest: string | null
-  boundedAssistDigest: string | null
+  /** Full and bounded reply text, also with the discarded attempts that older imports still hold. */
+  assistDigests: readonly string[]
 }
 
 export type PositionedJournalItem = Pick<AgentJournalRenderItem, 'sequence' | 'sequenceIndex'>
@@ -149,8 +150,8 @@ export function antigravityAssistantsMatch(
   return (
     journalTurn.hasAssistText === transcriptTurn.hasAssistText &&
     (!journalTurn.hasAssistText ||
-      journalTurn.assistTextDigest === transcriptTurn.fullAssistDigest ||
-      journalTurn.assistTextDigest === transcriptTurn.boundedAssistDigest)
+      (journalTurn.assistTextDigest !== null &&
+        transcriptTurn.assistDigests.includes(journalTurn.assistTextDigest)))
   )
 }
 

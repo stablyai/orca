@@ -12,7 +12,7 @@ import type {
 type RawTurn = {
   user: DecodedAntigravityStep | null
   assistants: DecodedAntigravityStep[]
-  sawSystemMessage?: true
+  systemMessages?: number
   finalized?: AntigravityTranscriptTurn
 }
 type SeenLoc = { turnIndex: number; assistantIndex?: number }
@@ -72,7 +72,7 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
     patched = {
       user: orig.user,
       assistants: [...orig.assistants],
-      ...(orig.sawSystemMessage ? { sawSystemMessage: true as const } : {})
+      ...(orig.systemMessages ? { systemMessages: orig.systemMessages } : {})
     }
     patchedTurns.set(index, patched)
   }
@@ -80,23 +80,10 @@ function mutableOverlayTurn(overlay: TranscriptReadOverlay, index: number): RawT
 }
 
 export function recordTranscriptSystemMessage(overlay: TranscriptReadOverlay): void {
-  const { base, patchedTurns, appendedTurns } = overlay
-  const baseCount = base.rawTurns.length
-  const total = baseCount + appendedTurns.length
-  if (total === 0) {
-    return
-  }
-  const tailIndex = total - 1
-  const existing =
-    tailIndex < baseCount
-      ? (patchedTurns.get(tailIndex) ?? base.rawTurns[tailIndex])
-      : appendedTurns[tailIndex - baseCount]
-  if (existing?.sawSystemMessage) {
-    return
-  }
-  const current = mutableOverlayTurn(overlay, tailIndex)
+  const total = overlay.base.rawTurns.length + overlay.appendedTurns.length
+  const current = total === 0 ? undefined : mutableOverlayTurn(overlay, total - 1)
   if (current) {
-    current.sawSystemMessage = true
+    current.systemMessages = (current.systemMessages ?? 0) + 1
   }
 }
 
@@ -115,7 +102,7 @@ export function recordTranscriptStep(
     } else if (turn && existing.assistantIndex !== undefined && step.role === 'assistant') {
       const prev = turn.assistants[existing.assistantIndex]
       turn.assistants[existing.assistantIndex] = prev?.afterSystemMessage
-        ? { ...step, afterSystemMessage: true }
+        ? { ...step, afterSystemMessage: prev.afterSystemMessage }
         : step
       turn.finalized = undefined
     }
@@ -136,7 +123,9 @@ export function recordTranscriptStep(
       return created
     })()
   addedRecordIds.set(step.recordId, { turnIndex, assistantIndex: current.assistants.length })
-  current.assistants.push(current.sawSystemMessage ? { ...step, afterSystemMessage: true } : step)
+  current.assistants.push(
+    current.systemMessages ? { ...step, afterSystemMessage: current.systemMessages } : step
+  )
   current.finalized = undefined
 }
 
@@ -164,6 +153,39 @@ export function commitTranscriptOverlay(overlay: TranscriptReadOverlay): Transcr
   return base
 }
 
+/** An attempt stays an ordinary reply until a later one after the same wakeup replaces it. */
+function splitReplacedAttempts(
+  steps: readonly DecodedAntigravityStep[]
+): Pick<AntigravityTranscriptTurn, 'assistants' | 'discarded'> {
+  if (!steps.some((step) => step.discarded)) {
+    return { assistants: [...steps] }
+  }
+  const assistants: DecodedAntigravityStep[] = []
+  const discarded: NonNullable<AntigravityTranscriptTurn['discarded']> = []
+  const laterReply = new Map<number | undefined, string>()
+  for (const step of steps.toReversed()) {
+    const replacedBy = step.discarded && laterReply.get(step.afterSystemMessage)
+    if (replacedBy) {
+      discarded.push({ ...step, replacedBy })
+      continue
+    }
+    assistants.push(step)
+    if (!step.discarded && step.fullText) {
+      laterReply.set(step.afterSystemMessage, step.recordId)
+    }
+  }
+  assistants.reverse()
+  discarded.reverse()
+  return { assistants, ...(discarded.length ? { discarded } : {}) }
+}
+
+function assistTextDigests(steps: readonly DecodedAntigravityStep[]): string[] {
+  const texts = [steps.map((step) => step.fullText), steps.map((step) => step.boundedText)].map(
+    (parts) => normalizeAntigravityText(parts.filter(Boolean).join('\n'))
+  )
+  return [...new Set(texts)].filter(Boolean).map(digestAntigravityText)
+}
+
 export function materializeTranscriptTurns(
   overlay: TranscriptReadOverlay
 ): AntigravityTranscriptTurn[] {
@@ -178,19 +200,15 @@ export function materializeTranscriptTurns(
       continue
     }
     if (!turn.finalized) {
-      const assistants = turn.assistants.filter((step) => !step.discarded)
-      const discarded = turn.assistants.filter((step) => step.discarded)
-      const join = (pick: (e: DecodedAntigravityStep) => string) =>
-        normalizeAntigravityText(assistants.map(pick).filter(Boolean).join('\n'))
-      const fullAssist = join((e) => e.fullText)
-      const boundedAssist = join((e) => e.boundedText)
+      const split = splitReplacedAttempts(turn.assistants)
+      const assistDigests = assistTextDigests(split.assistants)
       turn.finalized = {
         user: turn.user,
-        assistants,
-        ...(discarded.length ? { discarded } : {}),
-        hasAssistText: fullAssist.length > 0 || boundedAssist.length > 0,
-        fullAssistDigest: fullAssist.length > 0 ? digestAntigravityText(fullAssist) : null,
-        boundedAssistDigest: boundedAssist.length > 0 ? digestAntigravityText(boundedAssist) : null
+        ...split,
+        hasAssistText: assistDigests.length > 0,
+        assistDigests: split.discarded
+          ? [...assistDigests, ...assistTextDigests(turn.assistants)]
+          : assistDigests
       }
     }
     // Detach the returned turn and assistants array so callers cannot mutate cached state.

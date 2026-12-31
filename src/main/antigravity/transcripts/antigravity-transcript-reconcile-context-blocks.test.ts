@@ -267,6 +267,144 @@ it.each([
   expect(assistantTexts(await harness.readItems(opened.journal))).toEqual(replies)
 })
 
+const wakeupLine = (stepIndex: number) =>
+  JSON.stringify({
+    step_index: stepIndex,
+    source: 'SYSTEM',
+    type: 'SYSTEM_MESSAGE',
+    status: 'DONE',
+    content: 'A background task finished.'
+  })
+
+it.each([
+  { name: 'at the end of the chat', tail: [], replies: ['Draft'] },
+  {
+    name: 'before the next prompt',
+    tail: [userLine(3, 'Next'), replyLine(4, 'Done')],
+    replies: ['Draft', 'Done']
+  },
+  {
+    name: 'twice without an answer',
+    tail: [limited(3, 'Second'), discard(4)],
+    replies: ['Draft', 'Second']
+  },
+  {
+    name: 'before an unrelated wakeup reply',
+    tail: [wakeupLine(3), replyLine(4, 'Task done')],
+    replies: ['Draft', 'Task done']
+  },
+  {
+    name: 'between two wakeups',
+    tail: [
+      replyLine(3, 'Blue'),
+      wakeupLine(4),
+      limited(5, 'Woken'),
+      discard(6),
+      wakeupLine(7),
+      replyLine(8, 'Task done')
+    ],
+    replies: ['Blue', 'Woken', 'Task done']
+  }
+])('keeps an Antigravity attempt discarded $name', async ({ tail, replies }) => {
+  const harness = await setupAntigravityReconcileHarness('unanswered-discard')
+  await harness.writeTranscript([
+    userLine(0, 'Long report'),
+    limited(1, 'Dra'),
+    limited(1, 'Draft'),
+    discard(2),
+    ...tail
+  ])
+  const imported = await prepareAntigravityImport(
+    TEST_PROVIDER_SESSION_ID,
+    { filePath: harness.transcriptPath },
+    LEGACY_IMPORT_BLOCK_LIMITS,
+    HISTORY_CATCH_UP_MAX_IMPORT_BYTES
+  )
+  // An import lists every snapshot of a kept step; the journal stores them as one row.
+  expect(imported.ok && assistantTexts(imported.items)).toEqual(
+    replies[0] === 'Draft' ? ['Dra', ...replies] : replies
+  )
+  const opened = await harness.openAtRest()
+  expect(assistantTexts(await harness.readItems(opened.journal))).toEqual(replies)
+  if (tail.length === 0) {
+    await appendFile(harness.transcriptPath, `${replyLine(3, 'Blue')}\n`)
+    await harness.refreshAtRest(opened)
+    expect(assistantTexts(await harness.readItems(opened.journal))).toEqual(['Blue'])
+  }
+})
+
+it('removes only the discarded attempt from a chat that already imported it', async () => {
+  const harness = await setupAntigravityReconcileHarness('older-import')
+  const lines = [
+    userLine(0, 'First'),
+    replyLine(1, 'One'),
+    userLine(2, 'Q'),
+    limited(3, 'Blue'),
+    replyLine(5, 'Blue')
+  ]
+  await harness.writeTranscript(lines)
+  const opened = await harness.openAtRest()
+  const before = await harness.readItems(opened.journal)
+  expect(assistantTexts(before)).toEqual(['One', 'Blue', 'Blue'])
+  await harness.writeTranscript([...lines.slice(0, 4), discard(4), lines[4]!], 1)
+  await harness.refreshAtRest(opened)
+  expect((await harness.readItems(opened.journal)).map((item) => item.itemId)).toEqual(
+    before.map((item) => item.itemId).filter((id) => !id.endsWith('step%3A3'))
+  )
+})
+
+it('keeps a live Antigravity attempt until the chat holds its answer', async () => {
+  const sessionId = 'native-unanswered-discard'
+  const harness = await setupAntigravityReconcileHarness(sessionId)
+  const live = await harness.openForWrite()
+  const { turnItem } = await seedTurn(live, sessionId, 1, 'Q', 'Checking.', 'read_file')
+  const writeStep = (step: number, text: string) =>
+    live.appendItem(
+      {
+        provider: 'legacy',
+        agent: 'antigravity',
+        sessionId,
+        recordId: `item:p:${TEST_PROVIDER_SESSION_ID}:${TEST_PROVIDER_SESSION_ID}/${encodeURIComponent(`message:["step-${step}","assistant"]`)}`
+      },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+      { fence: 1, turnScope: { kind: 'turn', turnItemId: turnItem.itemId } }
+    )
+  await writeStep(1, 'Draft')
+  const observer = observeAntigravityTurnRetries({
+    launch: { args: ['--gemini-dir', harness.geminiHome], env: {} },
+    providerSessionId: TEST_PROVIDER_SESSION_ID,
+    now: () => TEST_NOW,
+    publish: () => {}
+  })!
+  try {
+    observer.progress('step-1')
+    const history = {
+      sessionId,
+      sink: createAtRestHistorySink({ journal: live, record: { currentFence: 1 } }),
+      turnId: `p:${TEST_PROVIDER_SESSION_ID}:prompt:op-1`,
+      assertCurrent: () => {}
+    }
+    const settle = async (lines: readonly string[]) => {
+      await harness.writeTranscript(lines)
+      await appendFile(join(harness.logsDir, 'transcript.jsonl'), `${lines.at(-1)}\n`)
+      await observer.settled?.(history)
+      return assistantTexts(await harness.readItems(live))
+    }
+    // The discard notice lies past the first 2 MiB read of the turn's log.
+    const filler = JSON.stringify({ type: 'TOOL_RESULT', content: 'x'.repeat(1024 * 1024) })
+    await appendFile(join(harness.logsDir, 'transcript.jsonl'), `${filler}\n`.repeat(3))
+    const discarded = [userLine(0, 'Q'), limited(1, 'Draft'), discard(2)]
+    expect(await settle(discarded)).toEqual(['Checking.', 'Draft'])
+    const answered = [...discarded, replyLine(3, 'Blue')]
+    expect(await settle(answered)).toEqual(['Checking.', 'Draft'])
+    await writeStep(3, 'Blue')
+    expect(await settle(answered)).toEqual(['Checking.', 'Blue'])
+  } finally {
+    observer.dispose()
+    await live.close()
+  }
+})
+
 it('preserves pre-#60026 glued Orca context turns, strips prefixes on import, and stays aligned with raw native prompts', async () => {
   const sessionId = 'session-60491-glued-and-import-cleanup'
   const harness = await setupAntigravityReconcileHarness(sessionId)

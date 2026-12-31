@@ -168,14 +168,64 @@ export function createAntigravityImportCollector(providerSessionId: string, reta
   const window = createNewestItemWindow(retainedBytes)
   let currentTurn: StreamingTurn | null = null
   let sawSystemMessage = false
+  let turnStepKeys = new Map<string, string[]>()
+  /** Discarded attempts of this turn that no later reply has replaced yet. */
+  let unansweredAttempts: string[] = []
+
+  const pushStep = (item: JournalReplacementItem): void => {
+    const stepId = agentJournalItemKey(item.identity)
+    const windowKey = window.push(item)
+    const snapshots = turnStepKeys.get(stepId)
+    if (snapshots) {
+      snapshots.push(windowKey)
+    } else {
+      turnStepKeys.set(stepId, [windowKey])
+    }
+  }
+  const addReply = (item: JournalReplacementItem): void => {
+    if (!currentTurn || sawSystemMessage) {
+      pushStep({ ...item, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
+      return
+    }
+    if (currentTurn.turnItemId === null) {
+      const turnIdentity = antigravityImportedTurnIdentity(
+        providerSessionId,
+        currentTurn.userRecordId
+      )
+      const turnItemId = agentJournalItemKey(turnIdentity)
+      currentTurn.turnItemId = turnItemId
+      const completedAt = item.observedAt ?? currentTurn.startedAt
+      window.push({
+        identity: turnIdentity,
+        body: antigravityImportedTurnBody({
+          providerSessionId,
+          userRecordId: currentTurn.userRecordId,
+          userItemId: currentTurn.userItemId,
+          ...(currentTurn.startedAt !== undefined ? { startedAt: currentTurn.startedAt } : {}),
+          ...(completedAt !== undefined ? { completedAt } : {})
+        }),
+        ownerFence: 0,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        ...(currentTurn.startedAt !== undefined ? { observedAt: currentTurn.startedAt } : {})
+      })
+    }
+    pushStep({ ...item, turnScope: { kind: 'turn', turnItemId: currentTurn.turnItemId } })
+  }
 
   return {
     recordSystemMessage(): void {
       sawSystemMessage = true
+      unansweredAttempts = []
+    },
+    recordDiscardedAttempt(item: JournalReplacementItem): void {
+      addReply(item)
+      unansweredAttempts.push(agentJournalItemKey(item.identity))
     },
     recordItem(item: JournalReplacementItem): void {
       if (item.body.kind === 'message' && item.body.role === 'user') {
         sawSystemMessage = false
+        turnStepKeys = new Map()
+        unansweredAttempts = []
         currentTurn =
           item.identity.provider === 'legacy'
             ? {
@@ -188,33 +238,12 @@ export function createAntigravityImportCollector(providerSessionId: string, reta
         window.push({ ...item, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
         return
       }
-      if (!currentTurn || sawSystemMessage) {
-        window.push({ ...item, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
-        return
+      for (const stepId of unansweredAttempts) {
+        turnStepKeys.get(stepId)?.forEach(window.remove)
+        turnStepKeys.delete(stepId)
       }
-      if (currentTurn.turnItemId === null) {
-        const turnIdentity = antigravityImportedTurnIdentity(
-          providerSessionId,
-          currentTurn.userRecordId
-        )
-        const turnItemId = agentJournalItemKey(turnIdentity)
-        currentTurn.turnItemId = turnItemId
-        const completedAt = item.observedAt ?? currentTurn.startedAt
-        window.push({
-          identity: turnIdentity,
-          body: antigravityImportedTurnBody({
-            providerSessionId,
-            userRecordId: currentTurn.userRecordId,
-            userItemId: currentTurn.userItemId,
-            ...(currentTurn.startedAt !== undefined ? { startedAt: currentTurn.startedAt } : {}),
-            ...(completedAt !== undefined ? { completedAt } : {})
-          }),
-          ownerFence: 0,
-          turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-          ...(currentTurn.startedAt !== undefined ? { observedAt: currentTurn.startedAt } : {})
-        })
-      }
-      window.push({ ...item, turnScope: { kind: 'turn', turnItemId: currentTurn.turnItemId } })
+      unansweredAttempts = []
+      addReply(item)
     },
     items(): JournalReplacementItem[] {
       const seenUserIds = new Set<string>()

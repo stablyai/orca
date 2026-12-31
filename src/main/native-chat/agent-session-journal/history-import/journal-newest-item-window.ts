@@ -22,7 +22,15 @@ export function createNewestItemWindow(maxBytes: number) {
     trim()
   }
   return {
-    push: (item: JournalReplacementItem) => store(`#${sequence++}`, item),
+    push: (item: JournalReplacementItem) => {
+      const key = `#${sequence++}`
+      store(key, item)
+      return key
+    },
+    remove: (key: string) => {
+      bytes -= entries.get(key)?.bytes ?? 0
+      entries.delete(key)
+    },
     upsert: (key: string, item: JournalReplacementItem, extraBytes = 0) =>
       store(key, item, Buffer.byteLength(key) + extraBytes),
     get: (key: string) => entries.get(key)?.item,

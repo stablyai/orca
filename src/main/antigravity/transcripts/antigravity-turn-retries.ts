@@ -308,17 +308,21 @@ export const observeAntigravityTurnRetries: AcpTurnRetryObserverFactory = (input
         return
       }
       try {
-        history.assertCurrent()
         // Progress seeks past retry hints. Recheck this turn's compact log once for an explicit discard.
-        const { lines } = await readAppendedLinesResult(transcriptPath, {
-          ...emptyFileTail(),
-          offset: turnStart
-        })
-        if (lines.some((line) => line.includes('A response attempt was discarded'))) {
-          const { reconcileAntigravityDiscardedReplies } =
-            await import('./antigravity-transcript-reconcile')
-          await reconcileAntigravityDiscardedReplies(history, providerSessionId, transcriptPath)
-        }
+        const settledTail = { ...emptyFileTail(), offset: turnStart }
+        const { size: end } = await stat(transcriptPath)
+        let previousOffset: number
+        do {
+          history.assertCurrent()
+          previousOffset = settledTail.offset
+          const { lines } = await readAppendedLinesResult(transcriptPath, settledTail)
+          if (lines.some((line) => line.includes('A response attempt was discarded'))) {
+            const { reconcileAntigravityDiscardedReplies } =
+              await import('./antigravity-transcript-reconcile')
+            await reconcileAntigravityDiscardedReplies(history, providerSessionId, transcriptPath)
+            return
+          }
+        } while (settledTail.offset > previousOffset && settledTail.offset < end)
       } catch {
         // An unavailable transcript or a changed owner can still reconcile at rest.
       }
