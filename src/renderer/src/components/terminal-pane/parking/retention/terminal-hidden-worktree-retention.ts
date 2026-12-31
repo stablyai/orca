@@ -14,8 +14,8 @@ import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { createWorktreeTabBucketProjection } from '@/lib/workspace/tabs/worktree-tab-bucket-projection'
 
 // Budget hidden worktrees by count and absolute TTL: measured pane heap grows with scrollback. Last-active exempts only the cap; unrestorable live tabs must remain mounted, and scrollback depth is unbounded, so force-park may free nothing.
-const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 4
-export const TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS = 15 * 60_000
+const TERMINAL_HIDDEN_WORKTREE_RETENTION_LIMIT = 2
+export const TERMINAL_HIDDEN_WORKTREE_RETENTION_TTL_MS = 5 * 60_000
 
 export function createTerminalWorktreeTopologyProjection(
   onInspectBucket?: (worktreeId: string) => void

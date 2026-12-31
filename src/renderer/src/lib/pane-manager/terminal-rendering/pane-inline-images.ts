@@ -12,9 +12,57 @@ import {
 } from './terminal-image-addon-loader'
 import { buildInlineImageAddonOptions } from './terminal-inline-image-options'
 import { repaintTerminalAfterImageAdded } from './terminal-image-added-repaint'
+import { isElementInVisiblePaneManager } from '../pane-manager-registry'
+
+// Cross-pane decoded RGBA budget across all live terminals (single pane still gets its full 32 MiB limit).
+const RENDERER_INLINE_IMAGE_STORAGE_BUDGET_MB = 48
 
 // Queue enabled panes opened before the lazy chunk resolves; onLoaded drains them.
 const panesAwaitingImageAddon = new Set<ManagedPaneInternal>()
+// LRU order of panes holding decoded inline images; oldest hidden panes reset first when over budget.
+const panesWithStoredImages = new Set<ManagedPaneInternal>()
+
+function enforceRendererInlineImageBudget(activePane: ManagedPaneInternal): void {
+  panesWithStoredImages.delete(activePane)
+  if ((activePane.imageAddon?.storageUsage ?? 0) > 0) {
+    panesWithStoredImages.add(activePane)
+  }
+  let totalMb = 0
+  for (const pane of panesWithStoredImages) {
+    const usage = pane.imageAddon?.storageUsage ?? 0
+    if (usage <= 0) {
+      panesWithStoredImages.delete(pane)
+      continue
+    }
+    totalMb += usage
+  }
+  if (totalMb <= RENDERER_INLINE_IMAGE_STORAGE_BUDGET_MB) {
+    return
+  }
+  const evictPass = (hiddenOnly: boolean): void => {
+    for (const pane of panesWithStoredImages) {
+      if (totalMb <= RENDERER_INLINE_IMAGE_STORAGE_BUDGET_MB) {
+        return
+      }
+      if (pane === activePane || !pane.imageAddon) {
+        continue
+      }
+      if (hiddenOnly && isElementInVisiblePaneManager(pane.container)) {
+        continue
+      }
+      const usage = pane.imageAddon.storageUsage ?? 0
+      try {
+        pane.imageAddon.reset()
+      } catch {}
+      panesWithStoredImages.delete(pane)
+      totalMb -= usage
+    }
+  }
+  evictPass(true)
+  if (totalMb > RENDERER_INLINE_IMAGE_STORAGE_BUDGET_MB) {
+    evictPass(false)
+  }
+}
 
 // Key by terminal: PTY public pane wrappers lack imageAddon and differ from internal panes.
 const terminalsRenderingInlineImages = new WeakMap<Terminal, ImageAddon>()
@@ -64,7 +112,9 @@ export function attachInlineImages(pane: ManagedPaneInternal): void {
     imageAddon = new ImageAddonConstructor(options)
     pane.terminal.loadAddon(imageAddon)
     pane.imageAddon = imageAddon
-    const repaint = repaintTerminalAfterImageAdded(pane.terminal, imageAddon)
+    const repaint = repaintTerminalAfterImageAdded(pane.terminal, imageAddon, () =>
+      enforceRendererInlineImageBudget(pane)
+    )
     if (repaint) {
       imageRepaintByPane.set(pane, repaint)
     }
@@ -85,6 +135,7 @@ export function attachInlineImages(pane: ManagedPaneInternal): void {
 
 export function detachInlineImages(pane: ManagedPaneInternal): void {
   panesAwaitingImageAddon.delete(pane)
+  panesWithStoredImages.delete(pane)
   pane.imageAttachmentDeferred = false
   terminalsRenderingInlineImages.delete(pane.terminal)
   imageRepaintByPane.get(pane)?.dispose()

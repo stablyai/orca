@@ -13,7 +13,8 @@ type ImageAddedSource = {
 /** Repaint after image registration: decoder placement can outlive parse/dirty tracking, and throttled or hidden windows may never run xterm’s deferred frame, leaving all but the cursor row stale. */
 export function repaintTerminalAfterImageAdded(
   terminal: RepaintableTerminal,
-  addon: ImageAddedSource
+  addon: ImageAddedSource,
+  onImageAdded?: () => void
 ): { dispose(): void } | null {
   if (typeof addon.onImageAdded !== 'function') {
     return null
@@ -40,7 +41,11 @@ export function repaintTerminalAfterImageAdded(
     }
   }
   const subscription = addon.onImageAdded(() => {
-    if (scheduled || disposed) {
+    if (disposed) {
+      return
+    }
+    onImageAdded?.()
+    if (scheduled) {
       return
     }
     // Coalesce each decoded burst into one microtask repaint outside addImage.

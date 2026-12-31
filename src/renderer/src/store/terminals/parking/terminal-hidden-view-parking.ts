@@ -6,13 +6,13 @@ import { isPanePtyOfWorktree } from '#shared/terminal/pty/lifecycle/moved-pty-wo
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
-// Hysteresis avoids quick-switch remounts; bounded hot-retain keeps recent worktrees warm. Reducing remount frequency matters more than replay size.
+// Hysteresis avoids quick-switch remounts; bounded hot-retain keeps active + last-active (exempt) + recent warm views without pinning dozens of live xterm buffers.
 export const TERMINAL_WORKTREE_COLD_PARK_DELAY_MS = 30_000
-export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 5 * 60_000
-export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 4
+export const TERMINAL_WORKTREE_HOT_RETAIN_MS = 2 * 60_000
+export const TERMINAL_WORKTREE_HOT_RETAIN_LIMIT = 2
 export const TERMINAL_TAB_COLD_PARK_DELAY_MS = 30_000
-export const TERMINAL_TAB_HOT_RETAIN_MS = 5 * 60_000
-const TERMINAL_TAB_HOT_RETAIN_LIMIT = 6
+export const TERMINAL_TAB_HOT_RETAIN_MS = 2 * 60_000
+const TERMINAL_TAB_HOT_RETAIN_LIMIT = 3
 
 // Pass test overrides explicitly to shorten hysteresis without module-level environment reads.
 export type TerminalColdParkPolicyOverrides = {
