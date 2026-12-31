@@ -37896,10 +37896,20 @@
     "description": "Aynı ana makinedeki bir çalışma alanını seçin."
   },
   "pullRequestSidebar": {
+    "changes": "Değişiklikler",
     "checksPassed": "{{count}} geçti",
+    "couldNotLoadChanges": "Değiştirilen dosyalar yüklenemedi",
     "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "loadingChangedFiles": "Değiştirilen dosyalar yükleniyor",
     "loadingChecks": "Kontroller yükleniyor",
+    "noChangedFiles": "Değiştirilen dosya yok",
     "noChecksYet": "Henüz kontrol yok",
-    "openOnProvider": "{{provider}} üzerinde aç"
+    "openOnProvider": "{{provider}} üzerinde aç",
+    "retry": "Yeniden dene",
+    "statusChangeFailed": "Durum değiştirilemedi",
+    "statusRefreshFailed": "Durum yenilenemedi",
+    "writePermissionDenied": "Bu {{review}} üzerinde değişiklik yapma izniniz yok.",
+    "writeUnreachable": "{{host}} ile bağlantı kurulamıyor.",
+    "writeFailureDetails": "Ayrıntılar"
   }
 }
