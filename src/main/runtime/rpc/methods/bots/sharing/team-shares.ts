@@ -17,6 +17,7 @@ import {
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { ownerOnly, requireTeamSharing } from '../access/caller-gates'
 import { removeBotShare } from '../../../../../bots/team-share/bot-share-access'
+import { withoutBotAccounts } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { sendBotInviteEmail } from '../../../../../bots/team-share/bot-invite-email'
 
 const OWNER_ONLY = 'Only your owner shares you with people, in Orca.'
@@ -96,7 +97,8 @@ async function emailInvites(
       emailed.push(invite.shareId)
     }
   }
-  return { bot: records.list().find((entry) => entry.id === bot.id) ?? bot, emailed }
+  const now = records.list().find((entry) => entry.id === bot.id) ?? bot
+  return { bot: withoutBotAccounts(context, now), emailed }
 }
 
 export const BOT_TEAM_SHARES_METHODS = [
@@ -149,7 +151,7 @@ export const BOT_TEAM_SHARES_METHODS = [
             }))
           ]
         }))
-        return { bot, emailed: false }
+        return { bot: withoutBotAccounts(context, bot), emailed: false }
       }
       // An account that answered, or was mailed, has nothing left to resend.
       const settled =
@@ -200,7 +202,7 @@ export const BOT_TEAM_SHARES_METHODS = [
         shareId,
         deviceId: context.pairedDeviceId ?? null
       })
-      return { bot }
+      return { bot: withoutBotAccounts(context, bot) }
     }
   })
 ]

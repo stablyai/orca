@@ -1,15 +1,32 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
-import { BotAccountsSchema } from '#shared/bots/settings/bot-accounts'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import { BotAccountsSchema, type BotAccounts } from '#shared/bots/settings/bot-accounts'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { SavedAccountProviders } from '../../saved-accounts/saved-account-providers'
 import { chosenAccountInputRefusal } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-chosen-account'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { chatNamingAgentTarget } from '../../runtime/agent-session/naming/structured-chat-naming-agent-launch'
+import { structuredChatNamingDeps } from '../../runtime/agent-session/naming/structured-chat-naming-runtime'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER
+} from '../../runtime/rpc/callers/rpc-caller-identity'
+import { BOT_LOOK_AROUND_METHODS } from '../../runtime/rpc/methods/bots/work/look-around'
+import { BOT_TEAM_SHARES_METHODS } from '../../runtime/rpc/methods/bots/sharing/team-shares'
+import { generateConversationNameFromContext } from '../../text-generation/commit-message-text-generation'
 import { changedBotAccounts, namedBotAccounts } from './bot-account-choices'
 import { BotSessionAccounts, type BotSessionAccountSources } from './bot-session-accounts'
+
+vi.mock('../../text-generation/commit-message-text-generation', async (original) => ({
+  ...(await original<object>()),
+  generateConversationNameFromContext: vi.fn()
+}))
+vi.mock('../team-share/team-sharing-switch', () => ({ teamSharingOn: () => true }))
 
 const home = (id: string): AgentSessionAccountHome => ({
   variable: 'ACME_HOME',
@@ -126,9 +143,132 @@ it('keeps the other providers refusing when one of an unreadable choice is set a
   const unreadable = BotAccountsSchema.parse('damaged')
   const change = (account: string | null) =>
     changedBotAccounts(unreadable, { provider: 'acme', account }, host, providers)
-  expect(change('one')).toEqual({ acme: 'one', other: null })
-  expect(change(null)).toEqual({ other: null })
+  expect(change('one')).toEqual({ acme: 'one', other: null, unrecognized: null })
+  expect(change(null)).toEqual({ other: null, unrecognized: null })
+
+  // The lost value may have named an account for an agent only a newer Orca ties to a provider.
+  const pinsNewerAgent = (accounts: BotAccounts | undefined) =>
+    new BotSessionAccounts({
+      bots: () => [{ id: 'bot', name: 'Bot', folderWorkspaceId: 'bot-home', accounts }],
+      accounts: host,
+      providers,
+      groupSeatBotId: () => undefined,
+      chatRoot: (id) => id,
+      workspaceOfSession: () => 'folder:bot-home',
+      dispatchOfWorker: () => undefined,
+      dispatchById: () => undefined
+    }).pins({
+      sessionId: 'chat',
+      provider: 'newer-agent',
+      location: { workspaceId: 'folder:bot-home', wslDistro: null }
+    })
+  expect(pinsNewerAgent(change('one'))).toBe(true)
+  const settle = (accounts: BotAccounts | undefined, provider: string) =>
+    changedBotAccounts(accounts, { provider, account: null }, host, providers)
+  const settled = settle(change('one'), 'unrecognized')
+  expect(settled).toEqual({ acme: 'one', other: null })
+  expect(pinsNewerAgent(settled)).toBe(false)
 })
+
+it('keeps the chosen accounts out of an agent’s and a plugin’s look at a changed bot', async () => {
+  const invite = { kind: 'invite' as const, shareId: 's1', email: 'sam@example.com', addedAt: 1 }
+  const bot = makeTestBot({ agent: 'claude', accounts: { claude: 'account-1' }, shares: [invite] })
+  const runtime = {
+    parts: {
+      bots: {
+        records: { assertEnabled: () => {}, list: () => [bot], update: async () => bot },
+        getConnectorCloud: () => null
+      }
+    }
+  }
+  const lookAround = BOT_LOOK_AROUND_METHODS.find(({ name }) => name === 'bots.lookAround.set')!
+  const resend = BOT_TEAM_SHARES_METHODS.find(({ name }) => name === 'bots.teamShares.resend')!
+  const answer = (method: { handler: unknown }, params: object, as: object) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these handlers read only the stubbed parts
+    (method.handler as (params: object, context: object) => Promise<{ bot: object }>)(
+      { botId: bot.id, ...params },
+      { runtime, ...as }
+    )
+  const look = { on: true, every: 'day', weekdaysOnly: false, focus: '' }
+  const plugin = { caller: DESKTOP_RPC_CALLER, plugin: { key: 'acme/demo', name: 'Demo' } }
+  const agents = await answer(lookAround, look, { caller: LOCAL_CLI_RPC_CALLER })
+  expect(agents.bot).toMatchObject({ id: bot.id })
+  expect(agents.bot).not.toHaveProperty('accounts')
+  expect((await answer(lookAround, look, plugin)).bot).not.toHaveProperty('accounts')
+  expect((await answer(resend, { shareId: 's1' }, plugin)).bot).not.toHaveProperty('accounts')
+  const owners = await answer(lookAround, look, { caller: DESKTOP_RPC_CALLER })
+  expect(owners.bot).toHaveProperty('accounts', { claude: 'account-1' })
+})
+
+it.each(['muse', 'claude'])(
+  'never names a %s chat on an account its bot no longer has',
+  async (provider) => {
+    const path = await mkdtemp(join(tmpdir(), 'orca-bot-account-'))
+    const accountHome: AgentSessionAccountHome =
+      provider === 'claude'
+        ? { variable: 'CLAUDE_CONFIG_DIR', path }
+        : { variable: 'XDG_DATA_HOME', path }
+    const generateText = vi.fn(async (_input: { shouldExecute?: () => boolean }) => 'Named')
+    const engine = vi.mocked(generateConversationNameFromContext)
+    engine.mockReset().mockResolvedValue({ success: true, name: 'Named' } as never)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only the adapter's generateText
+    setStructuredAgentSessionHost({ deps: { adapter: { generateText } } } as never)
+    let current = true
+    const generate = (resolved: 'account' | 'none', changes: boolean) => {
+      current = true
+      const { generate: name } = structuredChatNamingDeps(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these settings fall back to defaults
+        () => ({ getSettings: () => ({}) }) as never,
+        {
+          resolveWorkspace: async () => ({ path, executionHostId: LOCAL_EXECUTION_HOST_ID }),
+          resolveNamingEnvironment: async () => ({ CLAUDE_CODE_MANAGED_SETTINGS_PATH: path }),
+          getAgentEnvResolvers: () => undefined,
+          workerTaskTitle: () => null,
+          retitleOpenTab: () => {},
+          chosenAccounts: {
+            pins: () => resolved === 'account' || !current,
+            resolve: async () => {
+              current = !changes
+              return resolved === 'none'
+                ? null
+                : {
+                    accountId: 'one',
+                    moves: 'next-start',
+                    home: accountHome,
+                    current: () => current
+                  }
+            }
+          }
+        },
+        { warn: () => {}, error: () => {} } as never
+      )
+      const location = { workspaceId: 'ws', wslDistro: null }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these fields
+      const record = { sessionId: 'chat', provider, accountHome, location } as AgentSessionRecord
+      return name(record, 'fix the login button', () => true)
+    }
+    try {
+      // Changed while its account was being read, from one account or from the computer's.
+      await expect(generate('account', true)).resolves.toBeNull()
+      await expect(generate('none', true)).resolves.toBeNull()
+      expect(generateText).not.toHaveBeenCalled()
+      expect(engine).not.toHaveBeenCalled()
+
+      // Changed after that, while the agent that writes the name starts.
+      await expect(generate('account', false)).resolves.toEqual({ name: 'Named' })
+      const mayExecute =
+        provider === 'claude'
+          ? engine.mock.calls[0]?.[3]
+          : generateText.mock.calls[0]?.[0].shouldExecute
+      expect(mayExecute?.()).toBe(true)
+      current = false
+      expect(mayExecute?.()).toBe(false)
+    } finally {
+      setStructuredAgentSessionHost(null)
+      await rm(path, { recursive: true, force: true })
+    }
+  }
+)
 
 it('refuses a message when the choice changes while its account is being checked', async () => {
   let current = true
@@ -157,10 +297,14 @@ it('never names a chat with an API key that would replace its bot’s account', 
     const chosen: AgentSessionAccountHome = { variable: 'CLAUDE_CONFIG_DIR', path }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: naming reads only these fields
     const record = { provider: 'claude', accountHome: chosen } as AgentSessionRecord
+    // Else a policy on the computer running this decides the answer.
+    const managed = { CLAUDE_CODE_MANAGED_SETTINGS_PATH: path }
     const target = (env: Record<string, string>) =>
-      chatNamingAgentTarget(record, path, async () => env, {}, chosen)
+      chatNamingAgentTarget(record, path, async () => ({ ...managed, ...env }), {}, chosen)
     await expect(target({ ANTHROPIC_API_KEY: 'sk-test' })).resolves.toBeNull()
     await expect(target({})).resolves.toMatchObject({ env: { CLAUDE_CONFIG_DIR: path } })
+    await writeFile(join(path, 'managed-settings.json'), '{"apiKeyHelper":"print-key"}')
+    await expect(target({})).resolves.toBeNull()
   } finally {
     await rm(path, { recursive: true, force: true })
   }

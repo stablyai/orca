@@ -167,7 +167,7 @@ export class BotSessionAccounts implements ChosenSessionAccounts {
     const provider = savedAccountProviderOfAgent(agent, this.providers)
     if (!provider) {
       throw new BotAccountError(
-        `This bot has an account chosen in a newer Orca. Update Orca on this computer, or change the choice with orca bot set --account.`
+        `This bot has an account choice that this Orca can't match to its agent. Update Orca on this computer, or clear the choice that orca bot list shows, with orca bot set --account <name>=default.`
       )
     }
     const { label, sessions } = provider.entry

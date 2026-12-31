@@ -1,6 +1,7 @@
 // What a bot's owner can pick its accounts from on this host, and the check of what they picked.
 import {
   BOT_ACCOUNTS_UNREADABLE,
+  BOT_ACCOUNTS_UNRECOGNIZED,
   withBotAccount,
   type BotAccountEdit,
   type BotAccountProviderChoice,
@@ -75,6 +76,9 @@ export function namedBotAccounts(
   providers: SavedAccountProviders = SAVED_ACCOUNT_PROVIDERS
 ): { provider: string; account: string }[] {
   return Object.entries(accounts ?? {}).map(([provider, id]) => {
+    if (provider === BOT_ACCOUNTS_UNRECOGNIZED) {
+      return { provider, account: `unreadable; clear it with ${provider}=default` }
+    }
     if (id === null) {
       return { provider, account: 'unreadable; set it again' }
     }
@@ -104,7 +108,9 @@ export function changedBotAccounts(
   // An unreadable value is settled one provider at a time: the others keep refusing to start.
   const accounts =
     saved && provider !== BOT_ACCOUNTS_UNREADABLE && hasOwnProvider(saved, BOT_ACCOUNTS_UNREADABLE)
-      ? Object.fromEntries(Object.keys(providers).map((key) => [key, null]))
+      ? Object.fromEntries(
+          [...Object.keys(providers), BOT_ACCOUNTS_UNRECOGNIZED].map((key) => [key, null])
+        )
       : saved
   // Whatever is saved can be cleared, even for a provider this version doesn't know.
   if (

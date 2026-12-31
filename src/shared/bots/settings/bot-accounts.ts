@@ -10,6 +10,10 @@ export type BotAccounts = Record<string, string | null>
 /** The key a wholly unreadable value is kept under, so no provider reads as "never chosen". */
 export const BOT_ACCOUNTS_UNREADABLE = '*'
 
+/** What stays of an unreadable value once its known providers are settled one by one: it may have
+ *  named a provider only a newer Orca knows, so agents tied to no known one keep refusing. */
+export const BOT_ACCOUNTS_UNRECOGNIZED = 'unrecognized'
+
 function readBotAccounts(value: unknown): BotAccounts | undefined {
   if (value === undefined) {
     return undefined
