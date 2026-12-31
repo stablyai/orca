@@ -1,6 +1,6 @@
 // Decode Chromium’s raw POSIX waitpid status for display (61696 → exit 241); preserve the stored raw value.
 
-export type PosixWaitStatusDecode =
+type PosixWaitStatusDecode =
   | { kind: 'exited'; exitStatus: number }
   | { kind: 'signaled'; signal: number; signalName: string | null; coreDumped: boolean }
 

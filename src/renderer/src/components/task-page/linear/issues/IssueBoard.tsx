@@ -68,7 +68,7 @@ export function TaskPageLinearIssueBoard({
         // Inside the scroller so the header scrolls sideways with the rows; sticky so it stays on top.
         <div
           className={cn(
-            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:min-w-0 [&>span]:truncate',
+            'sticky top-0 z-30 grid h-8 items-center gap-3 border-b border-border/50 rail-page-row-gutter text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground max-lg:!hidden lg:grid-cols-[var(--linear-grid-template)] [&>span]:line-clamp-2 [&>span]:min-w-0 [&>span]:leading-3.5 [&>span]:wrap-break-word [&>span]:hyphens-auto',
             GITHUB_TASK_HEADER_SURFACE_CLASS,
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
@@ -110,7 +110,7 @@ export function TaskPageLinearIssueBoard({
           </p>
         </div>
       ) : activeLinearIssueError ? (
-        <div className="border-b border-border px-4 py-4 text-sm text-destructive">
+        <div className="border-b border-border rail-page-row-gutter py-4 text-sm text-destructive">
           {activeLinearIssueError}
         </div>
       ) : null}

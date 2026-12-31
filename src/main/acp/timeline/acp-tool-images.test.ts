@@ -2,10 +2,10 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { AgentJournalItemBodySchema } from '../../../shared/agent-session/journal/agent-session-journal-schemas'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { structuredAgentSessionToolCallBlock } from '../../../shared/agent-session/view/messages/structured-agent-session-tool-call-block'
-import { nativeChatToolRunViewedImages } from '../../../shared/native-chat/tools/native-chat-tool-viewed-images'
+import { AgentJournalItemBodySchema } from '#shared/agent-session/journal/agent-session-journal-schemas'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionToolCallBlock } from '#shared/agent-session/view/messages/structured-agent-session-tool-call-block'
+import { nativeChatToolRunViewedImages } from '#shared/native-chat/tools/native-chat-tool-viewed-images'
 import { markUnclaimedUploadForSweep } from '../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { agentSessionAttachmentStoreRoot } from '../../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { AgentSessionAttachmentStore } from '../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -17,6 +17,7 @@ import {
   closeTestJournalHostDatabases,
   openTestJournalHostDatabase
 } from '../../native-chat/agent-session-journal/store-lifecycle/journal-host-database-test-support'
+import { DEVIN_ACP_DIALECT } from '../acp-dialects/devin-dialect'
 import { OPENCODE_ACP_DIALECT } from '../acp-dialects/opencode-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -109,4 +110,43 @@ it('keeps a pathless tool image once, by reference, through journal, wire, previ
   ).toEqual([{ type: 'image-ref', path }])
 
   expectKeptFromSweep(completed, path!)
+})
+
+it('previews a raster file read reported by Devin', () => {
+  const path = 'C:\\repo\\shots\\grid.jpg'
+  const lane = new AcpTimelineTranslator({ sessionId: 's', dialect: DEVIN_ACP_DIALECT })
+  lane.openPrompt('p', 1)
+  // Captured from Devin CLI 3000.18.13: its display title is not the tool name.
+  toolBody(lane, {
+    sessionUpdate: 'tool_call',
+    toolCallId: 'read-image',
+    title: 'Read file',
+    kind: 'read',
+    locations: [{ path }],
+    rawInput: { file_path: path },
+    _meta: { 'cognition.ai/inferenceToolName': 'read' }
+  })
+  const completed = toolBody(lane, {
+    sessionUpdate: 'tool_call_update',
+    toolCallId: 'read-image',
+    status: 'completed',
+    _meta: { 'cognition.ai/inferenceToolName': 'read' }
+  })
+
+  expect(completed.name).toBe('read')
+  expect(
+    nativeChatToolRunViewedImages([structuredAgentSessionToolCallBlock(completed, 'item')])
+  ).toEqual([{ type: 'image-ref', path }])
+
+  const savedBeforeNormalization = {
+    kind: 'tool-call',
+    name: 'Read file',
+    input: { file_path: path },
+    state: 'completed'
+  } satisfies AgentJournalToolCallItem
+  expect(
+    nativeChatToolRunViewedImages([
+      structuredAgentSessionToolCallBlock(savedBeforeNormalization, 'item')
+    ])
+  ).toEqual([{ type: 'image-ref', path }])
 })

@@ -1,9 +1,9 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+} from '#shared/execution-host/execution-host'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 
 // Workspaces the user removed in this run, by host: a scan that omits one of these does prove it gone.
 const removedByHost = new Map<ExecutionHostId, Set<string>>()

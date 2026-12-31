@@ -14,7 +14,7 @@ import {
   writePersistedStateJson
 } from './persistence-test-harness'
 import { Store } from './loading-store/store'
-import { profileStateDatabaseFile } from '../../shared/orca-profiles/profile-state-storage-paths'
+import { profileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import {
   openProfileStateDatabase,
   openProfileStateDatabaseReadOnly
@@ -108,7 +108,7 @@ describe('existing-profile default cohorts', () => {
         dataFile(),
         JSON.stringify({
           ...legacyProfile(saved),
-          ui: { worktreeCardsIntroNoticeSeen: true, worktreeCardsUpdateNoticeSeen: false }
+          ui: { worktreeCardsIntroNoticeSeen: true }
         })
       )
       const location = offlineLocation()

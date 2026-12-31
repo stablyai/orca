@@ -3,11 +3,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BOTS_GROUP_KEY } from '../../../../shared/sidebar-list/sections/group-keys'
-import {
-  SIDEBAR_BOTS_MIN_HEIGHT,
-  SIDEBAR_THREADS_MIN_HEIGHT
-} from '../../../../shared/sidebar-bots-height'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import { SIDEBAR_BOTS_MIN_HEIGHT, SIDEBAR_THREADS_MIN_HEIGHT } from '#shared/sidebar-bots-height'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import {
@@ -166,11 +163,14 @@ export function holdSidebarBotsHeightForSearch(inside: Element): () => void {
 export function SidebarProjectsListSlot({
   botsShown,
   collapsed = false,
+  covered = false,
   children
 }: {
   botsShown: boolean
   /** Hidden, not unmounted, so the list keeps its scroll and open dialogs. */
   collapsed?: boolean
+  /** The tour's example is drawn in the list's place. */
+  covered?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
@@ -178,6 +178,7 @@ export function SidebarProjectsListSlot({
       data-sidebar-projects-list=""
       className={cn(
         'flex min-h-0 flex-1 flex-col',
+        covered && 'relative [&>:not([data-sidebar-view-example])]:invisible',
         botsShown &&
           '[[data-sidebar-content-viewport]:not(:has(>[data-sidebar-section-sized]))>&]:min-h-30',
         botsShown &&

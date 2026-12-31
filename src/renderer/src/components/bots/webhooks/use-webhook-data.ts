@@ -3,12 +3,14 @@
 import { useCallback, useSyncExternalStore } from 'react'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import { installWindowVisibilityTimeoutPoller } from '@/lib/window-activity/window-visibility-timeout-poller'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type {
-  WebhookCallRow,
-  WebhookSummary
-} from '../../../../../shared/rpc-contract/webhooks-params'
-import { callWebhookHost, webhookErrorCode, type WebhookErrorCode } from './webhook-host-client'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookCallRow, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
+import {
+  callWebhookHost,
+  webhookErrorCode,
+  webhooksUnsupported,
+  type WebhookErrorCode
+} from './webhook-host-client'
 
 // The fallback for a change botsChanged doesn't cover, such as a call the cloud is still holding.
 const REFRESH_MS = 30_000
@@ -19,7 +21,7 @@ const REREAD_COOLDOWN_MS = 1000
 /** How often "last call 4 min ago" labels move on. */
 export const WEBHOOK_AGO_TICK_MS = 30_000
 
-export type WebhookRead<T> =
+type WebhookRead<T> =
   | { status: 'loading' }
   /** refreshError: the latest read failed, so this is the last good answer. */
   | { status: 'ready'; value: T; refreshError: WebhookErrorCode | null }
@@ -49,7 +51,8 @@ export function notifyWebhooksChanged(): void {
 
 function nextRead<T>(previous: WebhookRead<T>, error: WebhookErrorCode): WebhookRead<T> {
   // A deleted hook is gone; any other failure keeps what was showing, with the reason beside it.
-  return previous.status === 'ready' && error !== 'webhook_not_found'
+  const gone = error === 'webhook_not_found' || error === 'webhook_gone_or_not_shared'
+  return previous.status === 'ready' && !gone
     ? { ...previous, refreshError: error }
     : { status: 'failed', error }
 }
@@ -68,9 +71,8 @@ function hostReads<T>(
       entry.read = { status: 'ready', value, refreshError: null }
       entry.unsupported = false
     } catch (error) {
-      const code = webhookErrorCode(error)
-      entry.read = nextRead(entry.read, code)
-      entry.unsupported = code === 'host_needs_update' || code === 'webhooks_unavailable'
+      entry.read = nextRead(entry.read, webhookErrorCode(error))
+      entry.unsupported = webhooksUnsupported(error)
     } finally {
       entry.loading = false
     }

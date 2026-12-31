@@ -1,32 +1,53 @@
+import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
+import { installBackendNotifications } from './backend-notifications'
+import type {
+  BackendStatusBarVisibilitySnapshot,
+  BackendWindowRestore
+} from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
-} from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-runtime-contract'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { registerBackendAccountsIpcHandlers } from './backend-accounts-ipc-registration'
 import { registerBackendCatalogIpcHandlers } from './backend-catalog-ipc-registration'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
 import { registerBackendCoreIpcHandlers } from './backend-core-ipc-registration'
+import { registerBackendUninstall } from './backend-uninstall-ipc-registration'
 import { registerBackendDesktopCoreCalls } from './backend-desktop-core-ipc-registration'
 import { registerBackendDesktopStateIpcHandlers } from './backend-desktop-state-ipc-registration'
 import { installBackendDesktopSync } from './backend-desktop-sync'
 import { registerBackendFilesystemIpcHandlers } from './backend-filesystem-ipc-registration'
 import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import {
+  createBackendLimitsWindowSync,
+  registerBackendLimitsIpcHandlers
+} from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
+import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
-import { installBackendPowerSignals } from './backend-power-signals'
+import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
+import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
+import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
+import type { BackendTelemetryHost } from './backend-telemetry-host'
+import { installBackendTeamRulesFeed } from './backend-team-rules-feed'
+import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 import { registerBackendTerminalServiceIpcHandlers } from './backend-terminal-service-ipc-registration'
 import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
+import { installBackendWindowRelays } from './backend-window-relays'
 import { installBackendWslReask } from './backend-wsl-reask'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
 export type RegisterBackendIpcRowsOptions = {
+  windowRestore?: BackendWindowRestore
   userDataPath: string
+  desktopPid?: number
   coreIpcHost: BackendCoreIpcHost
   runtime: OrcaRuntimeService
   store: Store
@@ -36,9 +57,12 @@ export type RegisterBackendIpcRowsOptions = {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
+  applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
+  telemetry?: BackendTelemetryHost
   awaitAfterProfileSave?: (pending: Promise<void>) => void
 }
 
@@ -48,6 +72,7 @@ export async function registerBackendIpcRows(
 ): Promise<(senderId: number) => void> {
   const {
     userDataPath,
+    desktopPid,
     coreIpcHost,
     runtime,
     store,
@@ -55,7 +80,10 @@ export async function registerBackendIpcRows(
     hostSend,
     callHost,
     notifyHost,
+    setWindowSurface,
+    applyStatusBarVisibility,
     registerCleanup,
+    telemetry,
     awaitAfterProfileSave
   } = options
   const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
@@ -71,9 +99,11 @@ export async function registerBackendIpcRows(
     callHost
   }
 
+  registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
-  registerCleanup(installBackendPowerSignals(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
+  registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
+  registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,
@@ -107,13 +137,49 @@ export async function registerBackendIpcRows(
       throw new AggregateError(failures, 'backend_watcher_cleanup_failed')
     }
   })
+  registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
+  registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendWindowGraphIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
+  const relays = installBackendWindowRelays({
+    runtime,
+    coreIpcHost,
+    callHost,
+    notifyHost,
+    setWindowSurface,
+    applyStatusBarVisibility,
+    syncLimitsWindows: services.accountServices
+      ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
+      : undefined
+  })
+  senderCleanups.push(relays.onSenderCleanup)
+  registerCleanup(relays.dispose)
+  relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))
+  registerCleanup(
+    registerBackendWindowGraphIpcHandlers({
+      ...ipcOptions,
+      onWindowLifecycle: relays.onWindowLifecycle
+    })
+  )
   registerCleanup(installBackendDesktopSync(ipcOptions, notifyHost))
-  registerCleanup(installBackendWindowHost(ipcOptions).dispose)
+  registerCleanup(installBackendNotifications(ipcOptions, notifyHost))
+  const windowHost = installBackendWindowHost({
+    windowRestore: options.windowRestore,
+    ...ipcOptions,
+    onWindowRowOpened: relays.ensureRow,
+    onRestoreFinished: relays.onRestoreFinished
+  })
+  registerCleanup(windowHost.dispose)
+  await windowHost.installed
   registerCleanup(registerBackendDesktopCoreCalls(ipcOptions))
+  registerBackendUninstall(ipcOptions)
+  if (telemetry) {
+    registerCleanup(
+      registerBackendTelemetryIpcHandlers({ store, registrar: coreIpcHost.registrar, telemetry })
+    )
+  }
   registerBackendIntegrationIpcHandlers({
     ...ipcOptions,
     hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)

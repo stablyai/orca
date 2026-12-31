@@ -5,6 +5,7 @@ import {
   probeDaemonSocket as probeSocket
 } from '../../launch/daemon-launch-paths'
 import { legacyDaemonMayStillRun } from '../../launch/daemon-legacy-process-liveness'
+import { readDaemonPidRecordAsync } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonPtyAdapterOptions } from '../adapter/daemon-pty-adapter-options'
@@ -19,9 +20,9 @@ import {
 } from '../../protocol/daemon-protocol-version'
 import type { CrossProtocolHandoverOptions } from '../../launch/daemon-live-handover-gate'
 import { tryCrossProtocolDaemonHandover } from '../../launch/daemon-live-handover'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
-export type DiscoveredLegacyDaemonEndpoint = {
+type DiscoveredLegacyDaemonEndpoint = {
   protocolVersion: number
   socketPath: string
   tokenPath: string
@@ -181,7 +182,13 @@ export async function createLegacyDaemonAdapters(
         continue
       }
     }
-    const options = { ...endpoint, profileScope: runtimeDir, runtimeDir, historyPath }
+    const options = {
+      ...endpoint,
+      pidRecord: await readDaemonPidRecordAsync(endpoint.pidPath),
+      profileScope: runtimeDir,
+      runtimeDir,
+      historyPath
+    }
     const source = imported
     remaining.push(
       new DaemonPtyAdapter(

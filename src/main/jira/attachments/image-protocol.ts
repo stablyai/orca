@@ -1,4 +1,4 @@
-import { jiraImageReference } from '../../../shared/jira/jira-attachment-image'
+import { jiraImageReference } from '#shared/jira/jira-attachment-image'
 import type { AttachmentImageBytes } from './image-cache'
 
 export type JiraAttachmentImageReader = (

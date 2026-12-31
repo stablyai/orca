@@ -7,12 +7,12 @@ import {
   Terminal,
   Trash2
 } from 'lucide-react'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import { cn } from '@/lib/class-names'
 import { Button } from '../../../ui/button'
 import { HoverCardContent } from '../../../ui/hover-card'
 import { getWorkspaceSpaceBranchLabel } from '../workspace-space-format'
-import { formatBytes } from '../../../../../../shared/text/format-bytes'
+import { formatBytes } from '#shared/text/format-bytes'
 import { useTranslate } from '@/i18n/use-translate'
 import type { WorkspaceDecisionDetails } from './workspace-space-decision-details'
 import type { WorkspaceGitRefreshState } from '../manager/workspace-space-manager-state-types'
@@ -93,7 +93,8 @@ export function WorkspaceDecisionHoverCard({
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{worktree.displayName}</div>
             <div className="mt-0.5 truncate text-xs text-muted-foreground">
-              {worktree.repoDisplayName} · {formatBytes(worktree.sizeBytes)}
+              {worktree.repoDisplayName} ·{' '}
+              {worktree.status === 'ok' ? formatBytes(worktree.sizeBytes) : '—'}
             </div>
           </div>
           <WorkspaceSpaceStatusBadge worktree={worktree} decisionDetails={details} />
@@ -126,7 +127,7 @@ export function WorkspaceDecisionHoverCard({
             'auto.components.status.bar.WorkspaceSpaceManagerPanel.0bc756efaf',
             'Git changes'
           )}
-          value={getGitDecisionLabel(details, gitRefreshState, t)}
+          value={details.hasFolderOwner ? '—' : getGitDecisionLabel(details, gitRefreshState, t)}
           tone={
             (details.changedFileCount ?? 0) > 0 || gitRefreshState?.error ? 'warning' : 'default'
           }
@@ -143,7 +144,10 @@ export function WorkspaceDecisionHoverCard({
         <DecisionLine
           icon={<GitBranch />}
           label={t('auto.components.status.bar.WorkspaceSpaceManagerPanel.b9b4a3a25d', 'Branch')}
-          value={details.branchStatus ?? getWorkspaceSpaceBranchLabel(worktree, t)}
+          value={
+            details.branchStatus ??
+            getWorkspaceSpaceBranchLabel(worktree, t, details.inspectedBranch)
+          }
         />
         <DecisionLine
           icon={<GitPullRequest />}

@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 
@@ -6,6 +6,7 @@ import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 export function useBrowserAddressBarEscape({
   pageId,
   inputRef,
+  addressAtFocusRef,
   value,
   committedValue,
   open,
@@ -17,6 +18,7 @@ export function useBrowserAddressBarEscape({
 }: {
   pageId: string
   inputRef: RefObject<HTMLInputElement | null>
+  addressAtFocusRef: MutableRefObject<string | null | undefined>
   value: string
   /** What the bar shows when nobody is editing it: the page's address. */
   committedValue: string
@@ -63,6 +65,7 @@ export function useBrowserAddressBarEscape({
         closeSuggestions()
       } else if (inputInProgress) {
         typedValueRef.current = null
+        addressAtFocusRef.current = committedValue
         if (value === committedValue) {
           inputRef.current?.select()
         } else {
@@ -77,6 +80,7 @@ export function useBrowserAddressBarEscape({
       return true
     },
     [
+      addressAtFocusRef,
       closeSuggestions,
       committedValue,
       inputRef,

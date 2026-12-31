@@ -15,7 +15,7 @@ import {
   useWorkspaceEmojiShortcodeDataset
 } from '@/lib/workspace/display/workspace-emoji-shortcode-dataset'
 import { searchWorkspaceEmojiShortcodes } from '@/lib/workspace/display/workspace-emoji-shortcodes'
-import type { StandardEmojiShortcodeEntry } from '../../../../shared/text/emoji-shortcode-catalog'
+import type { StandardEmojiShortcodeEntry } from '#shared/text/emoji-shortcode-catalog'
 
 const SEARCH_LIMIT = 50
 

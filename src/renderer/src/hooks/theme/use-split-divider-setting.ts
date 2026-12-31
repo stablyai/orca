@@ -5,7 +5,8 @@ import {
   DEFAULT_TERMINAL_DIVIDER_DARK,
   DEFAULT_TERMINAL_DIVIDER_LIGHT
 } from '@/lib/terminal/appearance/terminal-theme'
-import { selectTerminalTheme } from '../../../../shared/terminal-themes/terminal-theme-selection'
+import { paintableColor } from '#shared/terminal-themes/terminal-color-overrides'
+import { selectTerminalTheme } from '#shared/terminal-themes/terminal-theme-selection'
 
 /**
  * A divider color changed from its default also paints tab-group splits, above any theme token;
@@ -22,9 +23,9 @@ export function useSplitDividerSetting(): void {
   )
   useEffect(() => {
     const style = document.documentElement.style
-    const value = color?.trim()
+    const value = paintableColor(color ?? '')
     const fallback = light ? DEFAULT_TERMINAL_DIVIDER_LIGHT : DEFAULT_TERMINAL_DIVIDER_DARK
-    if (value && value.toLowerCase() !== fallback && CSS.supports('color', value)) {
+    if (value && value.toLowerCase() !== fallback) {
       style.setProperty('--split-divider-setting', value)
     } else {
       style.removeProperty('--split-divider-setting')

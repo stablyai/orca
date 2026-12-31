@@ -2,7 +2,7 @@ import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-record
 import type { TerminalHandleRecord } from './terminal-handle-records'
 import type { TerminalIdentityReadContext } from '../query/terminal-identity-read-context'
 
-export type TerminalHandleLeavesHost = {
+type TerminalHandleLeavesHost = {
   getRecord(handle: string): TerminalHandleRecord | undefined
   getLeaf(tabId: string, leafId: string): RuntimeLeafRecord | undefined
   /** Restores a runtime-owned handle a renderer reload cleared. */
@@ -50,7 +50,8 @@ export class TerminalHandleLeaves {
     if (
       record.ptyId !== null &&
       (leaf.ptyId !== record.ptyId || leaf.ptyGeneration !== record.ptyGeneration) &&
-      !this.host.isSleptLeafBinding(handle, leaf)
+      !this.host.isSleptLeafBinding(handle, leaf) &&
+      !(leaf.ptyId === null && record.ptyId !== null)
     ) {
       throw new Error('terminal_handle_stale')
     }

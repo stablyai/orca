@@ -1,7 +1,7 @@
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   projectIdentityOf,
   workspaceIdentityOf,
@@ -9,13 +9,13 @@ import {
   type WindowClaims,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import { splitWorktreeId } from '../../../shared/worktree/id'
-import type { Worktree } from '../../../shared/worktree/types'
+} from '#shared/worktree/host-qualified-identity'
+import { splitWorktreeId } from '#shared/worktree/id'
+import type { Worktree } from '#shared/worktree/types'
 import { worktreeFromPairedOwnershipRow } from './paired-server-worktree-row'
 import type { WindowOwnershipService } from './window-ownership'
 import type { WindowMembershipInput } from './window-ownership-ports'

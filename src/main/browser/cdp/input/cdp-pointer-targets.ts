@@ -1,9 +1,9 @@
 import type { WebContents } from 'electron'
-import type { BrowserMouseModifier } from '../../../../shared/rpc-contract/browser/browser-params'
+import type { BrowserMouseModifier } from '#shared/rpc-contract/browser/browser-params'
 import {
   BROWSER_MOUSE_BUTTONS,
   type BrowserMouseButton
-} from '../../../../shared/browser/browser-mouse-buttons'
+} from '#shared/browser/browser-mouse-buttons'
 export type { BrowserMouseModifier }
 
 type CdpMouseButton = 'left' | 'middle' | 'right'
@@ -65,7 +65,7 @@ export function cdpMouseModifierMask(modifiers: BrowserMouseModifier[] | undefin
   return mask
 }
 
-export function readClickPoint(value: unknown, fallback: BrowserClickPoint): BrowserClickPoint {
+function readClickPoint(value: unknown, fallback: BrowserClickPoint): BrowserClickPoint {
   const point = value && typeof value === 'object' ? (value as Record<string, unknown>) : null
   const x = point?.x
   const y = point?.y
@@ -80,7 +80,7 @@ export function readClickPoint(value: unknown, fallback: BrowserClickPoint): Bro
   return { x, y, adjusted: point?.adjusted === true, handled: point?.handled === true }
 }
 
-export function mobileTouchClickExpression(
+function mobileTouchClickExpression(
   x: number,
   y: number,
   radius: number,

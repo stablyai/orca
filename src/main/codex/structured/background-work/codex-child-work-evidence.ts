@@ -2,7 +2,7 @@ import type { StructuredAgentSessionEndedEvent } from '../../../native-chat/agen
 import type {
   AgentChildWorkEvidence,
   AgentChildWorkLiveObservation
-} from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
+} from '#shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { CodexBackgroundCommandChange } from './codex-background-command-tracker'
 import type {
   CodexBackgroundTaskEvent,
@@ -46,7 +46,7 @@ type ChildFacts = {
   published?: string
 }
 
-export type CodexPendingChildWork = (observedAt: number) => AgentChildWorkEvidence
+type CodexPendingChildWork = (observedAt: number) => AgentChildWorkEvidence
 
 function ofTurn<T extends { turnId: string | null }>(fact: T | undefined, turnId: string) {
   return fact?.turnId === turnId ? fact : undefined

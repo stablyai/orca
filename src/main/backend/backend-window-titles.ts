@@ -1,8 +1,8 @@
 import type {
   BackendWindowHostAction,
   BackendWindowLabels
-} from '../../shared/backend/backend-window-host-contract'
-import type { WorkspaceIdentity } from '../../shared/window-ownership/window-claims'
+} from '#shared/backend/backend-window-host-contract'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { StateWriteOptions } from '../persistence/loading-store/profile-writing/write-scheduling'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installBotWindowTitleNeedsYouSync } from '../window/bot-window-title-needs-you'
@@ -17,13 +17,13 @@ export type BackendWindowTitlesStore = {
   ): () => void
 }
 
-export type BackendWindowTitlesDeps = {
+type BackendWindowTitlesDeps = {
   readonly runtime: OrcaRuntimeService
   readonly store?: BackendWindowTitlesStore
   readonly send: (action: BackendWindowHostAction) => void
 }
 
-export type BackendWindowTitlesPublisher = {
+type BackendWindowTitlesPublisher = {
   translateLabel(key: 'mainWindow' | 'floatingTerminal'): string
   formatClaimsOverflow(count: number): string
   onVisibility(nextLabels?: BackendWindowLabels, reconnected?: boolean): void
@@ -36,7 +36,7 @@ export function createBackendWindowTitles(
   deps: BackendWindowTitlesDeps
 ): BackendWindowTitlesPublisher {
   const { runtime, store, send } = deps
-  const own = runtime.windowOwnership
+  const own = runtime.parts.window.windowOwnership
   const needsYouByKey = new Map<string, WorkspaceIdentity>()
   let labels: BackendWindowLabels = {
     mainWindow: 'Main Window',

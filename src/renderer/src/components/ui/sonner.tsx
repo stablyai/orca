@@ -9,6 +9,7 @@ import { useRef, type SyntheticEvent } from 'react'
 import { Toaster as Sonner, type ToasterProps } from 'sonner'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { MODAL_OVERLAY_CHILD_SELECTOR } from '@/lib/overlay-interaction/body-overlay-attributes'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
   NOTIFICATION_CARD_STACK_BOTTOM,
   NOTIFICATION_CARD_STACK_HEIGHT_VAR
@@ -80,7 +81,7 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
   return (
     <div
       ref={wrapperRef}
-      data-toasts-raised={raised ? '' : undefined}
+      data-toasts-raised={raised ?? undefined}
       onPointerDownCapture={(event) => {
         if (
           event.target instanceof Element &&
@@ -92,6 +93,11 @@ const Toaster = ({ toastOptions, ...props }: ToasterProps) => {
           event.stopPropagation()
         } else {
           blockModalToastInteraction(event)
+        }
+      }}
+      onMouseDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-close-button]')) {
+          keepPaneFocusPressProps.onMouseDown(event)
         }
       }}
       onClickCapture={gateModalToastInteraction}

@@ -17,6 +17,7 @@ import type { TerminalQueries } from '../../terminal/query/terminal-queries-cont
 import type { TerminalRecords } from '../../terminal/records/terminal-records-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { ChatTabs } from './chat-tabs-contract'
+import type { Threads } from '../../threads/threads-contract'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
 import type { StructuredSessionCliWriterGuard } from './structured-session-cli-writer-guard'
 import type { StructuredSessionCreates } from './structured-session-creates'
@@ -39,6 +40,11 @@ export type StructuredChatHost = {
   ensureStructuredAgentSessionHost(request?: StructuredAgentSessionHostRequest): Promise<void>
   getStructuredAgentSessionCreateSupport: StructuredSessionCreates['support']
   supportsAutomationChat: AutomationChatSupport
+}
+
+/** A runtime that can start the chat host, for helpers that need no more of it. */
+export type ChatHostRuntime = {
+  parts: { chatHost: Pick<StructuredChatHost, 'ensureStructuredAgentSessionHost'> }
 }
 
 export type StructuredChatHostDeps = {
@@ -65,17 +71,5 @@ export type StructuredChatHostDeps = {
     'chatWorkerModelWait' | 'workerAutoReleaseActivity' | 'workerTurnStopReportDeps'
   >
   usageLimits: Late<AgentUsageLimits, 'usageLimitAutoContinueHostDeps'>
+  threads: Late<Threads, 'chatTabHidden'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const STRUCTURED_CHAT_HOST_API = [
-  'ensureStructuredAgentSessionHost',
-  'getStructuredAgentCliSourceRoute',
-  'getStructuredAgentSessionCreateSupport',
-  'resolveStructuredAgentAccountHome',
-  'resolveStructuredAgentSessionCreateIntent',
-  'structuredAgentModelCatalog',
-  'structuredAgentSessionLaunchSeedOptions',
-  'structuredResumeCheck',
-  'structuredSessionLocations'
-] as const

@@ -1,21 +1,17 @@
 import * as z from 'zod'
-import type { PersistedUIState } from '../../../src/shared/orca-profiles/persisted-ui-state-types'
-import type { RepoIcon } from '../../../src/shared/repository/appearance/repo-icon'
-import { keptCheckoutCertainty } from '../../../src/shared/worktree/create-types'
-import {
-  hostUnionArms,
-  salvagedOptional,
-  salvagingArray
-} from '../../../src/shared/validation/zod-salvage'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { RepoIcon } from '#shared/repository/appearance/repo-icon'
+import { keptCheckoutCertainty } from '#shared/worktree/create-types'
+import { hostUnionArms, salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import { NODE_PLATFORM_NAMES } from '../transport/connection/mobile-runtime-host-platform'
 
-export const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']>({
+const WORKSPACE_GROUP_BY_ARMS = hostUnionArms<PersistedUIState['groupBy']>({
   none: true,
   'workspace-status': true,
   repo: true,
   'pr-status': true
 })
-export const WORKSPACE_SORT_BY_ARMS = hostUnionArms<PersistedUIState['sortBy']>({
+const WORKSPACE_SORT_BY_ARMS = hostUnionArms<PersistedUIState['sortBy']>({
   name: true,
   smart: true,
   recent: true,

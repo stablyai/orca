@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/select'
 import { getJiraCreateAllowedValueLabel } from '@/components/task-page/jira/creation/task-page-jira-create-fields'
 import { useTranslate } from '@/i18n/use-translate'
-import type { JiraCreateField } from '../../../../../../shared/jira/jira-types'
+import type { JiraCreateField } from '#shared/jira/jira-types'
 
 /** A required custom field edited as a choice when Jira lists allowed values, else as text. */
 export function JiraIssueCreateField({

@@ -3,7 +3,7 @@ import type { AcpSessionModelDiscovery } from '../../acp/discovery/acp-model-dis
 import {
   agentArgTerminatorIndex,
   removeAgentArgOption
-} from '../../../shared/agent-session/options/launch/agent-session-option-agent-args'
+} from '#shared/agent-session/options/launch/agent-session-option-agent-args'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import { agyDiscoveryFolder, agyDiscoveryHomeArgs } from './agy-discovery-home'
 import { antigravityUserHome } from '../chat/antigravity-chat-user-skills'

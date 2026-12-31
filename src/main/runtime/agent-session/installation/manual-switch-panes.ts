@@ -27,7 +27,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   const { paneMover: mover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const scan = async () => {
     const changed = new Set<string | null>()
-    const off = runtime.watchPtyChanges((id) => changed.add(id))
+    const off = runtime.parts.records.watchPtyChanges((id) => changed.add(id))
     batch.release = () => {
       off()
       changed.add(null)
@@ -49,7 +49,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     throw new Error('Cannot verify terminal session holders')
   }
   const limited = (key: string) => {
-    const row = runtime.agentTransitions.latestRow(key)
+    const row = runtime.parts.agents.agentTransitions.latestRow(key)
     return !!row && !!terminal.limit?.(row, Date.now())
   }
   const chatsRunning = batch.running
@@ -62,7 +62,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return
     }
     const pane = terminal.paneForKey?.(paneKey)
-    const row = runtime.agentTransitions.latestRow(paneKey)
+    const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
     const excluded = row?.structuredHost || row?.providerSessionOnly
     if (!pane?.session || pane.agent !== provider || excluded) {
       return

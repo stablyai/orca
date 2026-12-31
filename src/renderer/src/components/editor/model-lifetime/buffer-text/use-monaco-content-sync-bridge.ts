@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, type MutableRefObject } from 'react'
 import type { editor } from 'monaco-editor'
 import { syncContentUpdate, type MonacoContentSyncMode } from './monaco-content-sync'
-import { getModelText } from './monaco-model-file-text'
+import { getModelText } from '@/lib/editor/monaco/monaco-model-file-text'
 import { isTabShowingDiskText, mayPushTabTextIntoModel } from './editor-stale-mount-guard'
 import {
   shouldIgnoreMonacoContentChange,
   withProgrammaticContentSync
 } from './monaco-programmatic-sync'
 
-export type MonacoContentSyncBridge = {
+type MonacoContentSyncBridge = {
   contentRef: MutableRefObject<string>
   lastSyncedContentRef: MutableRefObject<string>
   contentSyncModeRef: MutableRefObject<MonacoContentSyncMode>

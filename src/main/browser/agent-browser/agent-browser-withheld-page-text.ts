@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Pages whose text an action's effects must not return to the agent, such as a dialog showing a
 // secret the agent may click but must never read. Features register who decides; nothing else reads.
@@ -10,7 +10,7 @@ export type PageTextWithheldTarget = {
   unverifiedPageId?: boolean
 }
 
-export type PageTextWithheld = (page: PageTextWithheldTarget) => Promise<boolean>
+type PageTextWithheld = (page: PageTextWithheldTarget) => Promise<boolean>
 
 let decide: PageTextWithheld | null = null
 

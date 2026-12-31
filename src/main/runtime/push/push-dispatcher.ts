@@ -2,14 +2,13 @@
 import {
   allowsMobilePushDelivery,
   mobilePushAlertContent
-} from '../../../shared/notifications/mobile-push-alert'
-import type { MobileNotificationEvent } from './notifications/runtime-mobile-notification-controller'
-import { isAgentSessionQuestionAttentionKey } from '../../../shared/agent-session/view/agent-session-attention'
+} from '#shared/notifications/mobile-push-alert'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
+import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
+import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
 import {
   PushBurstSlots,
-  pushAlertId,
   pushBurstHolder,
-  pushBurstSubject,
   mirrorCoverage,
   type MirrorCoverage,
   type ExecutionHostPushCoverage
@@ -19,7 +18,7 @@ import { PushOutcomeCounters } from './push-outcome-counters'
 import type {
   PushCoverageRequest,
   PushCoverageResult
-} from '../../../shared/rpc-contract/notifications/notifications-params'
+} from '#shared/rpc-contract/notifications/notifications-params'
 import {
   buildMobilePushNotificationPayload,
   redactedMobilePushNotificationId,
@@ -50,7 +49,6 @@ type PushDispatcherOptions = {
   /** Test seam: lets a suite drive the single retry without real time. */
   scheduleRetry?: (run: () => void, delayMs: number) => void
   coverage?: ExecutionHostPushCoverage
-  onRegistrationsDropped?: () => void
 }
 
 export type { PushCoverageRequest }
@@ -62,16 +60,15 @@ export class PushDispatcher {
   private readonly slots = new PushBurstSlots()
   private readonly outcomes = new PushOutcomeCounters()
   private stopped = false
+  private readonly pendingMirrors = new Set<MobileNotificationEvent>()
   private readonly client: Pick<PushGatewayClient, 'send'>
   private readonly registry: PushDispatcherRegistry
   private readonly deliveryMode: MobilePushDeliveryMode
   private readonly scheduleRetry: (run: () => void, delayMs: number) => void
   private readonly coverage: ExecutionHostPushCoverage | undefined
-  private readonly onRegistrationsDropped: (() => void) | undefined
 
   constructor(options: PushDispatcherOptions) {
     this.coverage = options.coverage
-    this.onRegistrationsDropped = options.onRegistrationsDropped
     this.client = options.client
     this.registry = options.registry
     this.deliveryMode = options.deliveryMode ?? 'full'
@@ -89,12 +86,16 @@ export class PushDispatcher {
 
   stop(): void {
     this.stopped = true
+    this.pendingMirrors.clear()
     this.outcomes.flush()
   }
 
   enqueue(event: MobileNotificationEvent): void {
     if (this.stopped || this.deliveryMode === 'disabled') {
       return
+    }
+    if (event.type === 'dismiss') {
+      this.cancelPendingMirrors(event.dismissedDelivery ?? event)
     }
     const answer =
       event.type === 'notification' && this.coverage
@@ -104,11 +105,30 @@ export class PushDispatcher {
       this.send(event)
       return
     }
+    this.pendingMirrors.add(event)
     void answer.then((covered) => {
-      if (!this.stopped) {
+      if (this.pendingMirrors.delete(event) && !this.stopped) {
         this.send(event, covered)
       }
     })
+  }
+
+  // Why: a dismiss must not be followed by the alert it retires while that alert awaits coverage.
+  private cancelPendingMirrors(target: Partial<DeliveredNotificationIdentity>): void {
+    const { notificationId, notificationEpoch, notificationSeq } = target
+    if (!notificationId || !notificationEpoch || notificationSeq === undefined) {
+      return
+    }
+    for (const pending of this.pendingMirrors) {
+      if (
+        pending.notificationId === notificationId &&
+        pending.notificationEpoch === notificationEpoch &&
+        pending.notificationSeq !== undefined &&
+        pending.notificationSeq <= notificationSeq
+      ) {
+        this.pendingMirrors.delete(pending)
+      }
+    }
   }
 
   async coveredTokenDigests(request: PushCoverageRequest): Promise<PushCoverageResult> {
@@ -119,14 +139,14 @@ export class PushDispatcher {
 
   private send(event: MobileNotificationEvent, covered?: MirrorCoverage): void {
     try {
+      const alert =
+        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
+          ? this.slots.beginAlert(event)
+          : undefined
       const plan = this.planSend(event, covered)
       if (!plan) {
         return
       }
-      const alertId =
-        event.type === 'notification' && event.emittedAt !== undefined && !event.executionHost
-          ? pushAlertId(event)
-          : undefined
       for (const sound of [true, false]) {
         const targets = plan.targets.filter(
           (target) => (target.registration.filter.sound !== false) === sound
@@ -137,18 +157,18 @@ export class PushDispatcher {
             batch,
             { ...plan.notification, ...(!sound ? { sound: false } : {}) },
             0,
-            alertId ? 'request' : covered?.receipts
+            alert ? 'request' : covered?.receipts
           )
-          for (const { slot, registration } of batch) {
+          for (const { slots, registration } of batch) {
             const { registrationId, tokenDigest } = registration
-            if (slot && tokenDigest) {
+            if (slots && tokenDigest) {
               const receipt = queued.then((results) => {
                 const result = results.get(registrationId)
                 return (
                   result && { digest: tokenDigest, registrationId, receiptId: result.receiptId }
                 )
               })
-              this.slots.recordDelivery(slot, receipt, alertId)
+              this.slots.recordDelivery(slots, registrationId, receipt, alert)
             }
           }
         }
@@ -203,8 +223,8 @@ export class PushDispatcher {
         return [target]
       }
       const holder = pushBurstHolder(deviceId, registration.tokenDigest)
-      const slot = this.slots.reserve(holder, pushBurstSubject(event), event.emittedAt)
-      return slot ? [{ ...target, slot }] : []
+      const slots = this.slots.reserve(holder, event, event.emittedAt)
+      return slots ? [{ ...target, slots }] : []
     })
     if (targets.length === 0) {
       return null
@@ -269,9 +289,7 @@ export class PushDispatcher {
             this.outcomes.record(entry.status)
           }
         }
-        if (dropDeadPushRegistrations(this.registry, targets, result.results)) {
-          this.onRegistrationsDropped?.()
-        }
+        dropDeadPushRegistrations(this.registry, targets, result.results)
         return queued
       }
       this.outcomes.record(result.reason)

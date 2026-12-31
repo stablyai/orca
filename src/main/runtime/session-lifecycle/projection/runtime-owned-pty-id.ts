@@ -1,6 +1,6 @@
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { isServeMintedPtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import type { RuntimeMobileSessionTerminalTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { isServeMintedPtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 
 export function isSshOwnedPtyId(ptyId: string | null | undefined): boolean {
   return typeof ptyId === 'string' && parseAppSshPtyId(ptyId) !== null

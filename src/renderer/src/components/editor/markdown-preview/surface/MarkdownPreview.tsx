@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'react'
 import { VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
-import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
+import type { MarkdownDocument } from '#shared/file-listing/file-document'
 import { MarkdownPreviewSurface } from './MarkdownPreviewSurface'
 import { useViewerPendingFocus } from '../../commands/use-viewer-pending-focus'
 import type { MarkdownPreviewProps } from '../render-tree/markdown-preview-types'
@@ -12,6 +12,8 @@ import {
 } from '../render-tree/use-markdown-preview-components'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
+import { useMarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 import { useMarkdownPreviewReviewActions } from '../review/use-markdown-preview-review-actions'
 import { exceedsMarkdownRichModeSizeLimit } from '../../markdown/render-mode/markdown-rich-size-limit'
 import { useMarkdownPreviewDocument } from '../document-worker/use-markdown-preview-document'
@@ -21,7 +23,7 @@ import { useMarkdownPreviewViewport } from '../viewport/use-markdown-preview-vie
 import { readMarkdownPreviewChatSelection } from '../review/markdown-preview-chat-selection'
 import { SelectionAddToChatPopover } from '../../../native-chat/selection-quotes/SelectionAddToChatPopover'
 import { openAddToChatMenuAt } from '../../../native-chat/selection-quotes/add-to-chat-point-menu'
-import { formatNativeChatQuote } from '../../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { formatNativeChatQuote } from '#shared/native-chat/input/quotes/native-chat-quote-selection'
 
 const EMPTY_MARKDOWN_DOCUMENTS: MarkdownDocument[] = []
 
@@ -44,7 +46,7 @@ export default function MarkdownPreview({
 }: MarkdownPreviewProps): React.JSX.Element {
   const incomingLargePreview = exceedsMarkdownRichModeSizeLimit(content)
   const largeNavigationRef = useRef<VirtualMarkdownPreviewNavigation | null>(null)
-  const foundation = useMarkdownPreviewFoundation({
+  const documentFoundation = useMarkdownPreviewFoundation({
     content,
     filePath,
     sourceFileId,
@@ -55,17 +57,22 @@ export default function MarkdownPreview({
     markdownAnnotationsEnabled,
     largePreview: incomingLargePreview
   })
-  const { rootRef } = foundation
+  const { rootRef, commentOwner, renderedContent } = documentFoundation
   useViewerPendingFocus(focusPane, rootRef)
-  const largePreview = exceedsMarkdownRichModeSizeLimit(foundation.renderedContent)
+  const largePreview = exceedsMarkdownRichModeSizeLimit(renderedContent)
   const recordBeforeSwap = useCallback(() => {
     rootRef.current?.dispatchEvent(new Event(VIRTUALIZED_SCROLL_ANCHOR_RECORD_EVENT))
   }, [rootRef])
-  const documentState = useMarkdownPreviewDocument(
-    foundation.renderedContent,
-    largePreview,
-    recordBeforeSwap
-  )
+  const documentState = useMarkdownPreviewDocument(renderedContent, largePreview, recordBeforeSwap)
+  const displayedContent =
+    documentState.status === 'ready' ? documentState.content : renderedContent
+  const openNote = useMarkdownPreviewOpenNote({
+    noteKey: `markdown-preview-note:${scrollCacheKey}:${commentOwner ? diffCommentOwnerKey(commentOwner) : ''}`,
+    displayedContent,
+    rootRef,
+    largePreview
+  })
+  const foundation = { ...documentFoundation, ...openNote }
   const annotationsEnabled = markdownAnnotationsEnabled && !documentState.refreshing
   const largeDocument = documentState.status === 'ready' ? documentState.document : null
   const largeClient = documentState.status === 'ready' ? documentState.client : null
@@ -81,9 +88,12 @@ export default function MarkdownPreview({
     largeDocument,
     largeNavigationRef
   })
-  const reviewActions = useMarkdownPreviewReviewActions({ foundation, viewport })
-  const displayedContent =
-    documentState.status === 'ready' ? documentState.content : foundation.renderedContent
+  const reviewActions = useMarkdownPreviewReviewActions({
+    foundation,
+    viewport,
+    displayedContent,
+    markdownAnnotationsEnabled
+  })
   const annotationRenderers = useMarkdownPreviewAnnotationRenderers({
     foundation: { ...foundation, renderedContent: displayedContent },
     reviewActions,
@@ -95,6 +105,7 @@ export default function MarkdownPreview({
     foundation,
     viewport,
     filePath,
+    scrollCacheKey,
     onOpenDocument
   })
 
@@ -135,6 +146,15 @@ export default function MarkdownPreview({
           openAddToChatMenuAt({
             worktreeId: chatWorktreeId,
             quote: formatNativeChatQuote(text),
+            file:
+              chatRelativePath === null
+                ? undefined
+                : {
+                    path: chatRelativePath,
+                    // The selection's text starts with the path it was read under.
+                    quoteAs: (path) =>
+                      formatNativeChatQuote(`${path}${text.slice(chatRelativePath.length)}`)
+                  },
             launchSource: 'native_chat',
             x: button.left,
             y: button.bottom

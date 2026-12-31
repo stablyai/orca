@@ -7,13 +7,13 @@ import {
   toLinuxPath,
   toWindowsWslPath,
   toWindowsWslUncPath
-} from '../../../../shared/file-access/wsl-paths'
-import { readNodeFileHandleWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+} from '#shared/file-access/wsl-paths'
+import { readNodeFileHandleWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import {
   TERMINAL_KITTY_FILE_MAX_BYTES,
   type TerminalKittyFileRequest,
   type TerminalKittyFileResult
-} from '../../../../shared/terminal/images/terminal-kitty-file'
+} from '#shared/terminal/images/terminal-kitty-file'
 import { kittyTemporaryRoots } from './terminal-kitty-temporary-roots'
 
 export async function readTerminalKittyFile(
@@ -90,7 +90,7 @@ function kittyFileInsideRoot(root: string, path: string, wslOwned: boolean): boo
   return isDescendantOrEqual(path, root)
 }
 
-export function resolveKittyFilePath(path: string, wslDistro: string | null): string {
+function resolveKittyFilePath(path: string, wslDistro: string | null): string {
   if (!path || path.length > 4096 || path.includes('\0')) {
     throw new Error('Invalid Kitty image file path')
   }

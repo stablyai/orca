@@ -3,12 +3,13 @@ import type { useNativeChatProvisionalLaunch } from './host-access/use-native-ch
 import { useStructuredAgentSession } from './session/structured/use-structured-agent-session'
 import type { NativeChatStructuredViewProps } from './native-chat-view-types'
 import { structuredAgentSessionDraftScopeKey } from '@/store/native-chat/drafts/native-chat-draft-scope'
-import { nativeChatQueueFollowUps } from '../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { botQueueFollowUps } from '../../../../shared/bots/settings/bot-follow-up-behavior'
+import { useNativeChatQuestionAnswerDraftCleanup } from './prompts/native-chat-question-answer-draft'
+import { nativeChatQueueFollowUps } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { botQueueFollowUps } from '#shared/bots/settings/bot-follow-up-behavior'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useNativeChatTabVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
-import { chatPaneKey } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNativeChatRewindHost } from './messages/actions/use-native-chat-rewind-host'
 import {
@@ -45,5 +46,6 @@ export function useNativeChatStructuredSessionController(
     transportEnabled: provisionalLaunch.transportEnabled,
     ...(provisionalLaunch.launch ? { launch: provisionalLaunch.launch } : {})
   })
+  useNativeChatQuestionAnswerDraftCleanup(props.sessionId, controller)
   return { hostExecution, paneKey, composerRef, questionAnswerInputRef, focusComposer, controller }
 }

@@ -1,4 +1,4 @@
-import { REMOTE_SERVER_UPDATE_CAPABILITY } from '../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import { REMOTE_SERVER_UPDATE_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import type { Translate } from '../i18n/mobile-i18n'
 import type { HostUpdateSupport } from '../transport/connection/host-status-gates'
 

@@ -1,18 +1,18 @@
-import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { RuntimeSessionTabCloseReason } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   hasClosedTerminalTabRecord,
   recordClosedTerminalTabTombstone
-} from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
-import type { TerminalLayoutSnapshot } from '../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalSurfaceCloseTarget } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
+} from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
+import type { TerminalSurfaceCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import {
   closeTerminalTabInWorkspaceSession,
   type WorkspaceSessionTerminalTabCloseResult
-} from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+} from '#shared/workspace-session/workspace-session-terminal-tab-close'
 import { retireTerminalSurfaceFromPersistence } from './mobile-session-terminal-persistence-retirement'
-import { collectTerminalLayoutPaneLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectTerminalLayoutPaneLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { advanceTerminalTopologyRevision } from '../../../persistence/terminal-topology/pane-ownership/terminal-topology-membership'
 import type { DurableProfileStateMutation } from '../../../persistence/loading-store/store-runtime-state'
 import {
@@ -25,10 +25,7 @@ import {
 export type PaneCloseResolution = 'pane' | 'last-pane' | 'absent'
 
 /** Only positive evidence that this is the last pane widens a close to its tab; empty copies prove nothing. */
-export function resolvePaneClose(
-  leafIds: readonly string[] | null,
-  leafId: string
-): PaneCloseResolution {
+function resolvePaneClose(leafIds: readonly string[] | null, leafId: string): PaneCloseResolution {
   if (!leafIds?.includes(leafId)) {
     return 'absent'
   }
@@ -36,7 +33,7 @@ export function resolvePaneClose(
 }
 
 /** Every copy of a tab's panes main can read when it resolves a close it started. */
-export type TerminalCloseLayoutCopies = {
+type TerminalCloseLayoutCopies = {
   /** The desktop renderer lists the tab, so it owns the tab's panes. */
   rendererListsTab: boolean
   /** The tab's rows in the published session snapshot. */
@@ -72,17 +69,18 @@ export function resolveTerminalCloseTarget(
     : resolvePaneClose(readLayoutOwnerLeafIds(copies), target.leafId)
 }
 
-export type TerminalSurfaceCloseResult = WorkspaceSessionTerminalTabCloseResult & {
+type TerminalSurfaceCloseResult = WorkspaceSessionTerminalTabCloseResult & {
   resolution: PaneCloseResolution | 'tab'
 }
 
 /** Commit tab/pane removal and advance topology revision so stale saves cannot restore it. Pane closes never remove siblings; tab closes stamp the owning host partition. */
-export function closeTerminalSurfaceInWorkspaceSession(
+function closeTerminalSurfaceInWorkspaceSession(
   session: WorkspaceSessionState,
   worktreeId: string,
   target: TerminalSurfaceCloseTarget,
   options: {
     force?: boolean
+    equalize?: boolean
     paneIncarnationId?: string
     reason: RuntimeSessionTabCloseReason
     now?: number
@@ -100,13 +98,17 @@ export function closeTerminalSurfaceInWorkspaceSession(
     }
     // The pane's own binding is passed so the retirement's stale-binding fence always admits it;
     // the incarnation seen when the close was asked refuses a pane restarted since.
-    const retired = retireTerminalSurfaceFromPersistence(session, {
-      worktreeId,
-      parentTabId: target.tabId,
-      leafId: target.leafId,
-      ptyId: layout.ptyIdsByLeafId?.[target.leafId] ?? '',
-      ...(options.paneIncarnationId ? { incarnationId: options.paneIncarnationId } : {})
-    })
+    const retired = retireTerminalSurfaceFromPersistence(
+      session,
+      {
+        worktreeId,
+        parentTabId: target.tabId,
+        leafId: target.leafId,
+        ptyId: layout.ptyIdsByLeafId?.[target.leafId] ?? '',
+        ...(options.paneIncarnationId ? { incarnationId: options.paneIncarnationId } : {})
+      },
+      options.equalize
+    )
     return {
       session: retired,
       ptyIdsToKill: [],
@@ -140,6 +142,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
 
 /** How one close commits; `reason` is recorded only when the close resolves to the whole tab. */
 export type TerminalSurfaceCloseOptions = {
+  equalize?: boolean
   allowMissing?: boolean
   force?: boolean
   reason?: RuntimeSessionTabCloseReason
@@ -220,6 +223,7 @@ export function terminalSurfaceCloseMutation(
       }
       const result = closeTerminalSurfaceInWorkspaceSession(session, commit.worktreeId, target, {
         force: commit.options.force,
+        equalize: commit.options.equalize,
         paneIncarnationId,
         reason: commit.options.reason ?? 'user'
       })

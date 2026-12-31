@@ -5,10 +5,10 @@ import type {
   AgentJournalItemBody,
   AgentJournalMessageItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import type { BotMemoryChange } from '../../../shared/bot-memory-lines'
-import type { BotMemoryAfter } from '../../../shared/bots/turns/bot-memory-source'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { BotMemoryChange } from '#shared/bot-memory-lines'
+import type { BotMemoryAfter } from '#shared/bots/turns/bot-memory-source'
 import { botMemorySourcesOf, gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 import { botMemoryEditorSave } from './bot-memory-editor-save'
 import { createBotMemoryHistory } from './bot-memory-history'

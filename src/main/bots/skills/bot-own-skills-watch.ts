@@ -2,9 +2,9 @@
 import { watch } from 'node:fs'
 import { lstat, realpath } from 'node:fs/promises'
 import { join } from 'node:path'
-import { BOT_OWN_SKILLS_FOLDER } from '../../../shared/bots/sharing/bot-package'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { watchedDirectoryDeletionCheck } from '../../../shared/file-watch/windows-deleted-directory-watch'
+import { BOT_OWN_SKILLS_FOLDER } from '#shared/bots/sharing/bot-package'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { realFolderUnderRoot } from '../../filesystem/real-folder-under-root'
 import { isBotOwnSkillsSyncSuspended } from './bot-own-skills-suspend'
 import {
@@ -16,7 +16,7 @@ import {
   type SkillsDirIdentity
 } from './bot-own-skills-watch-store'
 
-export type BotSkillsWatchAttachHooks = {
+type BotSkillsWatchAttachHooks = {
   isCurrent: (entry: BotSkillsWatch, gen: number) => boolean
   botExists: (botId: string) => boolean
   removeWatch: (botId: string) => void
@@ -77,7 +77,7 @@ export function probeWatchedSkillsDir(
 }
 
 // 20 ms exceeds Windows' 15.625 ms NTFS clock tick so a post-attach write is never treated as pre-attach.
-export const WINDOWS_ACCESS_TICK_MARGIN_NS = 20_000_000n
+const WINDOWS_ACCESS_TICK_MARGIN_NS = 20_000_000n
 // FAT/exFAT leaves ChangeTime=0 (1601-01-01); libuv's 32-bit FILETIME-to-Unix wrap yields 1240428288s.
 const WINDOWS_ZERO_CTIME_WRAP_NS = 1_240_428_288_000_000_000n
 

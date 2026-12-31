@@ -2,7 +2,7 @@ import { webContents } from 'electron'
 import {
   BROWSER_EXTENSION_POPUP_REQUEST_CHANNEL,
   type BrowserExtensionPopupRequest
-} from '../../../../shared/browser/extensions/browser-extension-toolbar-types'
+} from '#shared/browser/extensions/browser-extension-toolbar-types'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'

@@ -1,4 +1,5 @@
 import {
+  PTY_FLOW_CONTROL_PROTOCOL_VERSION,
   SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION,
   supportsMode2031UnsubscribeFact
 } from '../../protocol/daemon-protocol-version'
@@ -13,7 +14,7 @@ export class DaemonPtyProducers {
   constructor(private readonly client: Pick<DaemonClient, 'protocolVersion' | 'notify'>) {}
 
   private get supportsFlowControl(): boolean {
-    return this.client.protocolVersion >= 19
+    return this.client.protocolVersion >= PTY_FLOW_CONTROL_PROTOCOL_VERSION
   }
 
   get canDelegateBackground(): boolean {

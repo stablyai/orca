@@ -46,12 +46,16 @@ export function WorkspaceTabDragLayer({
           hoveredTabInsertion: dragSplit.hoveredTabInsertion,
           setDragRootNode: dragSplit.setDragRootNode
         })}
-        {/* Unmount DragOverlay with activeDrag so dnd-kit's AnimationManager does not clone-and-teardown across extra commits when dropAnimation is null. */}
-        {dragSplit.activeDrag ? (
-          <DragOverlay dropAnimation={null}>
-            <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
-          </DragOverlay>
-        ) : null}
+        {/* A stable sibling keeps Chromium from restyling every pane on drag after MathML loads. */}
+        <div className="contents">
+          {/* Unmount DragOverlay on drop to skip dnd-kit's extra animation commits. */}
+          {dragSplit.activeDrag ? (
+            // The place under the pointer is hit-tested; the wrapper must not be what is hit.
+            <DragOverlay className="pointer-events-none" dropAnimation={null}>
+              <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
+            </DragOverlay>
+          ) : null}
+        </div>
         {dragSplit.hoveredDropTarget &&
         dragSplit.hoveredDropTarget.zone !== 'center' &&
         dragSplit.hoveredDropTarget.panelRect ? (

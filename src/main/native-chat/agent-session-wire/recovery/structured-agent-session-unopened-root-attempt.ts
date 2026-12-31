@@ -1,4 +1,4 @@
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import { currentPlacement } from '../../../provider-relay/provider-relay-placed-records'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'

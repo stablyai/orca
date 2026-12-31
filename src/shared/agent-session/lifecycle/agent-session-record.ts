@@ -1,3 +1,4 @@
+import { ChatMoveCut } from '../../native-chat/chat-move-reason'
 import { isAgentSessionId } from '../identity/agent-session-id'
 import { isOptionalUsageLimitContinueCancel } from './stopping/agent-session-usage-limit-continue'
 import type { AgentSessionDeathEvidence } from './leases/agent-session-death-evidence'
@@ -49,6 +50,7 @@ import {
   isAgentSessionOptions,
   type AgentSessionProviderSwitchFields
 } from './provider-switch/agent-session-provider-switch'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { isRecord } from '../../validation/record'
 import { isNonNegativeSafeInteger } from '../../validation/non-negative-safe-integer'
 export { isAgentSessionOptions }
@@ -66,9 +68,6 @@ export type AgentSessionExecutionLocation = {
   workspaceId: string
   workspaceKind: AgentSessionWorkspaceKind
 }
-
-/** Provider launch environment captured by the host when the session is created. */
-export type AgentSessionLaunchEnv = Record<string, string>
 
 /** Provider CLI arguments captured by the host when the session is created. */
 export type AgentSessionLaunchArgs = string[]
@@ -172,6 +171,14 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   lastTurn?: AgentSessionLastTurn
   launchArgs?: AgentSessionLaunchArgs
   /** The chat this one was forked from; the marker after its inherited history derives from it. */
+  /** The chat on another computer this one continues; rows up to `through` came along. */
+  movedFrom?: {
+    cut?: ChatMoveCut
+    installationId: string
+    sessionId: string
+    label: string
+    through?: AgentJournalCursor
+  }
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
@@ -188,8 +195,6 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
 const MAX_ID_LENGTH = 512
 /** A death evidence's `detail` past this fails a load, so whoever writes one cuts it here. */
 export const MAX_AGENT_SESSION_DEATH_DETAIL_CHARS = MAX_ID_LENGTH
-const MAX_LAUNCH_ENV_ENTRIES = 256
-const MAX_LAUNCH_ENV_VALUE_LENGTH = 65_536
 export { isAgentSessionId }
 
 const isBoundedString = (value: unknown, max: number): value is string =>
@@ -246,22 +251,6 @@ export function isAgentSessionProcessIdentity(
   )
 }
 
-export function isAgentSessionLaunchEnv(value: unknown): value is AgentSessionLaunchEnv {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return false
-  }
-  const entries = Object.entries(value)
-  return (
-    entries.length <= MAX_LAUNCH_ENV_ENTRIES &&
-    entries.every(
-      ([key, entry]) =>
-        isBoundedString(key, MAX_ID_LENGTH) &&
-        typeof entry === 'string' &&
-        entry.length <= MAX_LAUNCH_ENV_VALUE_LENGTH
-    )
-  )
-}
-
 function isAgentSessionDeathEvidence(value: unknown): value is AgentSessionDeathEvidence {
   if (typeof value !== 'object' || value === null) {
     return false
@@ -313,6 +302,20 @@ function isPersistedAgentSessionObservationLease(
 }
 
 /** Stored identity is independent of registrations; availability is checked only at start. */
+function isMovedFrom(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    isAgentSessionId(value.sessionId) &&
+    isBoundedString(value.installationId, MAX_ID_LENGTH) &&
+    isBoundedString(value.label, MAX_ID_LENGTH) &&
+    (value.cut === undefined || ChatMoveCut.safeParse(value.cut).success) &&
+    (value.through === undefined ||
+      (isRecord(value.through) &&
+        isBoundedString(value.through.epoch, MAX_ID_LENGTH) &&
+        isNonNegativeSafeInteger(value.through.sequence)))
+  )
+}
+
 export function isPersistedAgentSessionObservationRecord(
   value: unknown
 ): value is PersistedAgentSessionObservationRecord {
@@ -338,6 +341,7 @@ export function isPersistedAgentSessionObservationRecord(
       isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
     (record.conversationCommand === undefined ||
       isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+    (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
     hasValidOptionalConversationNamingFields(record) &&
     (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
     hasValidOptionalProviderSwitchFields(record) &&

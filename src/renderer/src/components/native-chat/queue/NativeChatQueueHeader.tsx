@@ -8,7 +8,7 @@ import { NativeChatPendingIcon } from './NativeChatPendingIcon'
 import {
   queueBatchBlockText,
   type AgentSessionQueueBatchBlock
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 
 export function NativeChatQueueHeader({
   foldRef,
@@ -52,16 +52,16 @@ export function NativeChatQueueHeader({
   const batchPending = queuePending === 'sendAll'
   const batchReason =
     sendAll?.block && !batchPending ? queueBatchBlockText(sendAll.block, t) : undefined
-  // Rows already show how many are queued; only a collapsed list needs the count.
+  const queued = t('components.native-chat.queuedMessages.queued', 'Queued')
   const hiddenCount = t('components.native-chat.queuedMessages.queuedCount', '{{count}} queued', {
     count,
     defaultValue_one: '{{count}} queued'
   })
   const state = pause
     ? t('components.native-chat.queuedMessages.paused', 'Paused')
-    : expanded && !limit
-      ? t('components.native-chat.queuedMessages.queued', 'Queued')
-      : hiddenCount
+    : count > 1
+      ? `${queued} • ${count}`
+      : queued
   const detail =
     limit === 'autoResumes'
       ? t('components.native-chat.queuedMessages.autoResumes', 'auto-resumes')
@@ -77,7 +77,10 @@ export function NativeChatQueueHeader({
   return (
     <div data-native-chat-dock-pinned>
       <div
-        className={cn('flex items-center gap-1 px-1.5', sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8')}
+        className={cn(
+          'flex select-none items-center gap-1 px-1.5',
+          sendAll ? 'min-h-8 flex-wrap py-1' : 'h-8'
+        )}
       >
         {count === 0 ? (
           // Only agent mail is waiting, drawn in the transcript: nothing to fold here.

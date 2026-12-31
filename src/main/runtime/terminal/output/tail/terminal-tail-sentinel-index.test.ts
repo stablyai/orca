@@ -51,6 +51,14 @@ describe('terminal tail sentinel index carried window', () => {
     }
   )
 
+  it('recognizes a prompt after an erase to the right of the written text', () => {
+    const sim = newSim()
+    feed(sim, `Build paused. Press${ESC}[C${ESC}[KEnter to continue.\n`)
+
+    expect(sim.lines.toArray()).toEqual(['Build paused. Press Enter to continue.'])
+    expect(getTerminalTailSentinelMatches(sim.lines)).toEqual([0])
+  })
+
   it('finds a match a redraw writes into rows the carried prefix does not cover', () => {
     const sim = saturatedSim()
     expect(tailMayContainBlockedSignal(sim.lines)).toBe(false)

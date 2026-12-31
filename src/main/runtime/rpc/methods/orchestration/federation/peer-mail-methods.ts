@@ -1,4 +1,5 @@
 import type { RpcContext } from '../../../core'
+import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { isGeneratedId } from '../../../../orchestration/db/generated-id'
@@ -23,7 +24,7 @@ import {
   PeerMailAckParams,
   PeerMailDeliverParams,
   PeerMailPullParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentId,
   isClientEnvironment
@@ -101,12 +102,12 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailDeliverParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
       const { runtime } = ctx
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       if (!isGeneratedId(params.messageId, 'msg')) {
         throw new OrchestrationError('invalid_argument', 'Mail between servers needs a message ID.')
       }
@@ -124,6 +125,14 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           `--on sends to one agent or bot on this server; ${params.to} is a mailbox. Nothing was delivered.`,
           NOTHING_DELIVERED
         )
+      }
+      // The sending Orca forgets a request it learns never arrived, so a refusal says so.
+      const refused = (error: unknown): never => {
+        throw error instanceof OrchestrationError &&
+          error.data === undefined &&
+          !db.inbox.getMessageById(params.messageId)
+          ? new OrchestrationError(error.code, error.message, NOTHING_DELIVERED)
+          : error
       }
       // A retry after a lost answer is acknowledged even if the recipient has since gone.
       const delivered = async (): Promise<{ message: { id: string; to: string } } | null> => {
@@ -157,12 +166,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
       const teammate = workspaceTeammateOf(ctx)
       const senderForSnapshot =
         teammate !== null ? stripPeerMailSenderBotIdentity(params.sender) : params.sender
-      const runtimeId =
-        typeof runtime.getRuntimeId === 'function' ? runtime.getRuntimeId() : undefined
+      const runtimeId = runtime.parts.host.getRuntimeId()
       const senderSnapshot = peerMailSenderSnapshot(params.senderLabel, senderForSnapshot, {
-        ownInstallationId: runtimeId
-          ? getPublishedHostDescriptor(runtimeId)?.installationId
-          : undefined,
+        ownInstallationId: getPublishedHostDescriptor(runtimeId)?.installationId,
         teammate: teammate !== null
       })
       const routed = await deliverPeerMailToBot(
@@ -171,7 +177,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         peerFingerprint,
         senderSnapshot,
         teammate
-      )
+      ).catch(refused)
       if (routed === 'delivered') {
         return { message: { id: params.messageId, to: params.to } }
       }
@@ -189,7 +195,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
             stored,
             takenByWaiter
           )
-      )
+      ).catch(refused)
       if (landed) {
         return landed
       }
@@ -201,7 +207,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailPullParams,
     handler: async (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
@@ -236,7 +242,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           asks && ctx.pairedDeviceId
             ? clientEnvironmentId(ctx.pairedDeviceId, asks.installationId)
             : null
-        const db = ctx.runtime.getOrchestrationDb()
+        const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
         if (clientEnvironment && asks) {
           forgetReplacedClientPairing(db, asks.installationId, peerFingerprint)
         }
@@ -248,7 +254,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         while (items.length === 0 && Date.now() < deadline && !ctx.signal?.aborted) {
           await waitForPeerMail(db.db, deadline - Date.now(), ctx.signal)
           items = pendingReplies(
-            ctx.runtime.getOrchestrationDb(),
+            ctx.runtime.parts.orchestration.getOrchestrationDb(),
             peerFingerprint,
             holdBack,
             clientEnvironment
@@ -258,7 +264,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           ...(params.checkWorkerReports && !ctx.signal?.aborted
             ? {
                 workerReports: await peerWorkerReports(
-                  ctx.runtime.getOrchestrationDb(),
+                  ctx.runtime.parts.orchestration.getOrchestrationDb(),
                   peerFingerprint
                 )
               }
@@ -288,11 +294,11 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
     access: { kind: 'localOnly', targets: {} },
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: { class: 'own', hostWindow: 'none' } },
+    callers: { phone: 'refused', teammate: MEMBER_OWN },
     params: PeerMailAckParams,
     handler: (params, ctx) => {
       const peerFingerprint = requireRuntimePairing(ctx)
-      const db = ctx.runtime.getOrchestrationDb()
+      const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
       for (const ack of params.acknowledgments) {
         const conversation = db.peerMail.getPeerMailConversation(ack.conversationId)
         if (!conversation || conversation.peer_fingerprint !== peerFingerprint) {

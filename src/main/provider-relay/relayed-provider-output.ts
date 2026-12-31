@@ -16,7 +16,7 @@ import {
 } from './relayed-provider-ack-cursor'
 import { RelayedProviderKeptLines, relayHandOffWaitMs } from './relayed-provider-kept-lines'
 import type { RelayedProviderContinuation } from './relayed-provider-continuation'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 export type { ProviderRelayAckFloor } from './relayed-provider-ack-cursor'
 
@@ -49,8 +49,9 @@ export class RelayedProviderOutput {
   /** Set when a replay may start inside an open item: items cut by that move to continuation rows. */
   private continuation: RelayedProviderContinuation | null = null
   private readonly consumption = new RelayedProviderConsumption(() => {
-    if (this.cursor.onTaken(this.consumption.upTo(this.pushedSeq))) {
-      this.scheduleAck()
+    const taken = this.consumption.upTo(this.pushedSeq)
+    if (this.cursor.onTaken(taken)) {
+      this.scheduleAck(this.cursor.reachedAsk(taken))
     }
   })
   /** The hook the stream's record reader calls (`claim`, then `taken` per record). */
@@ -267,10 +268,11 @@ export class RelayedProviderOutput {
     }
   }
 
-  scheduleAck(): void {
+  /** `now`: the daemon asked for this ack and may have paused the agent, so it skips the cadence. */
+  scheduleAck(now = false): void {
     const { signal } = this.ackEpoch
     if (
-      this.cancelAck ||
+      (this.cancelAck && !now) ||
       signal.aborted ||
       this.options.canScheduleAck?.() === false ||
       !this.cursor.needsAck(this.pushedSeq)
@@ -283,6 +285,10 @@ export class RelayedProviderOutput {
       }
       this.cancelAck = null
       void this.acks.ack(false, signal)
+    }
+    if (now) {
+      this.clearAckTimer()
+      return run()
     }
     this.cancelAck = this.options.scheduleAck?.(run) ?? scheduleOwnAck(run)
   }

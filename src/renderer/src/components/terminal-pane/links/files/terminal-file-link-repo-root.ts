@@ -1,5 +1,5 @@
-import type { ParsedTerminalFileLink } from '../../../../../../shared/terminal/links/terminal-links'
-import { toWorktreeRelativePath } from '../../../../../../shared/terminal/links/terminal-links'
+import type { ParsedTerminalFileLink } from '#shared/terminal/links/terminal-links'
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
 import { isRemoteRuntimeFileOperation } from '@/runtime/files/runtime-file-routing'
 import { joinPath } from '@/lib/path'
 import {
@@ -113,6 +113,20 @@ export function repoRootFileLinkHost(
 ): FileLinkHost | null {
   const candidates = repoRootCandidates(host)
   return candidates && cachedRepoRoot(candidates, cache)
+}
+
+/** Whether the host has answered for every `.git` marker that decides the root; until then it is a guess. */
+export function isRepoRootFileLinkHostKnown(
+  host: FileLinkHost,
+  cache?: TerminalPathExistsCache
+): boolean {
+  for (const { gitMarker } of repoRootCandidates(host)?.nested ?? []) {
+    const exists = cache && readTerminalPathExistenceIgnoringTtl(cache, gitMarker.cacheKey)
+    if (exists !== false) {
+      return exists === true
+    }
+  }
+  return true
 }
 
 /**

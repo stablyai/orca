@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto'
 import { access, mkdir, readdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
+import { getRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RepositoryMetadataOwner } from '../../workspaces/catalog/imported-folder-project-link'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { probeGitAvailability } from '../../git/command-runner/host-routing/git-availability'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
@@ -21,19 +22,23 @@ import {
 } from '../../git/repositories/cloning/repo-clone-path'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
+import { keepAddedProject } from '../../persistence/tracking-repos/project-add-claims'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import {
   repoCreateFailure,
   type RepoCreateFailure
-} from '../../../shared/repository/creation/repo-create-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { initializeCreatedGitRepo } from '../../runtime/repositories/repository-git-init'
 import { getDefaultCreateProjectParent } from '../../runtime/repositories/default-create-project-parent'
+import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
+
+type RepoCreateArgs = { parentPath: string; name: string; kind: 'git' | 'folder' }
 
 const GIT_AVAILABILITY_TIMEOUT_MS = 1500
 
@@ -61,8 +66,10 @@ export function registerRepoCreationHandlers(
     async (
       _event,
       args: { path: string; kind?: 'git' | 'folder'; displayName?: string }
-    ): Promise<{ repo: Repo } | { error: string }> => {
-      const result = await addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
+    ): Promise<{ repo: Repo; alreadyExisted: boolean } | { error: string }> => {
+      const result = await keepAddedProject(store, () =>
+        addLocalRepoFromPath(store, args.path, args.kind, args.displayName)
+      )
       if ('error' in result) {
         return result
       }
@@ -75,19 +82,15 @@ export function registerRepoCreationHandlers(
       notifyReposChanged(mainWindow)
       enqueueMetadata([result.repo])
       emitRepoAdded('folder_picker', result.alreadyExisted, result.repo.kind === 'git')
-      return { repo: result.repo }
+      return { repo: result.repo, alreadyExisted: result.alreadyExisted }
     }
   )
 
   // An initial commit gives Git projects the HEAD ref needed for worktrees.
-  ipc.handle(
-    'repos:create',
-    async (
-      _event,
-      args: { parentPath: string; name: string; kind: 'git' | 'folder' }
-    ): Promise<{ repo: Repo } | RepoCreateFailure> => {
+  ipc.handle('repos:create', (_event, args: RepoCreateArgs) =>
+    keepAddedProject(store, async (): Promise<{ repo: Repo } | RepoCreateFailure> => {
       const name = args.name?.trim() ?? ''
-      const parentPath = await withoutStrayTrailingSpace(
+      let parentPath = await withoutStrayTrailingSpace(
         withoutWin32Namespace(args.parentPath?.trimStart() ?? '')
       )
       // Untrusted IPC kinds must not skip Git initialization yet persist as Git projects.
@@ -108,6 +111,11 @@ export function registerRepoCreationHandlers(
         return repoCreateFailure('parentNotAbsolute')
       }
 
+      try {
+        parentPath = (await admitProjectFolder(store, parentPath, name)).folder
+      } catch (err) {
+        return { error: errorMessage(err) }
+      }
       const targetPath = join(parentPath, name)
       let targetPathKeys = await getSavedProjectPathKeys(targetPath)
       // This creates a folder on this machine, so a remote project at the same path is not it.
@@ -205,6 +213,13 @@ export function registerRepoCreationHandlers(
         kind: repoKind,
         executionHostId: LOCAL_EXECUTION_HOST_ID
       })
+      // Another add of the same project can finish during detection.
+      const lateWinner = store
+        .getRepos()
+        .find((r) => isTargetRepo(r) && getRepoKind(r) === repoKind)
+      if (lateWinner) {
+        return { repo: lateWinner }
+      }
       const repo: Repo = {
         id: randomUUID(),
         path: repoPath,
@@ -228,6 +243,6 @@ export function registerRepoCreationHandlers(
       notifyReposChanged(mainWindow)
       emitRepoAdded('folder_picker', false, repoKind === 'git')
       return { repo }
-    }
+    })
   )
 }

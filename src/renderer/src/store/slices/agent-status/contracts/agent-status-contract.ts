@@ -28,6 +28,8 @@ export type DropAgentStatusByWorktreeOptions = {
 export type DropAgentStatusOptions = {
   /** Pane death permits cutoff/manual-unread cleanup; row dismissal preserves them so later hooks cannot resurrect cleared history. */
   paneRemoved?: boolean
+  /** A person dismissed the row of this saved thread; its agent may still run in the pane. */
+  dismissedThread?: string
 }
 
 export type DropAgentStatusByTabPrefixOptions = {
@@ -54,6 +56,9 @@ export type AgentLaunchConfigRegistryEntry = {
 export type AgentStatusPayload = ParsedAgentStatusPayload & {
   paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
+  personSentAt?: AgentStatusEntry['personSentAt']
+  pendingPromptIds?: AgentStatusEntry['pendingPromptIds']
+  turnFaultId?: AgentStatusEntry['turnFaultId']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
   orchestration?: AgentStatusOrchestrationContext

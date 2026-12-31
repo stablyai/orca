@@ -6,7 +6,7 @@ import {
   reclaimExitedOwner
 } from './profile-state-access-owner'
 import { ProfileStateAccessError } from './profile-state-access-error'
-import { isFileMissing } from '../../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 export type ProfileStateRuntimeAdmission = {
   assertActive(): void

@@ -6,6 +6,7 @@ import { onTeamFeatureBlockChanged } from '../../orca-profiles/cloud-auth/active
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/orca-profiles/orca-cloud-team-policy'
 import type { OrcaRuntimeRpcServer } from '../rpc/server/runtime-rpc'
 import { RELAY_HOST_CLOSE_REASON } from '../../../shared/remote-runtime/relay/relay-host-close-reason'
+import type { ProxyLookupSession } from '../../network/electron-default-proxy-session'
 import type { MobileRelayStatusPublisher } from '../../../shared/remote-runtime/relay/mobile-relay-status'
 import type { DesktopRelayService } from './desktop-relay-service'
 import { createDesktopRelayServiceInstaller } from './desktop-relay-service-installer'
@@ -19,6 +20,7 @@ export type RelayHostOptions = {
   whenNetworkReady: Promise<unknown>
   /** Quitting or relaunching: nothing new starts. */
   isFenced: () => boolean
+  proxySession?: ProxyLookupSession
   onStatus: MobileRelayStatusPublisher
 }
 
@@ -53,6 +55,7 @@ export function installRelayHost(options: RelayHostOptions): RelayHost {
         authConfig: cloudAuth.config,
         userDataPath: options.userDataPath,
         appVersion: options.appVersion,
+        proxySession: options.proxySession,
         runtimeRpc: options.runtimeRpc,
         onStatus: (status, ...detail) => {
           recordRelayHistory('status', status)

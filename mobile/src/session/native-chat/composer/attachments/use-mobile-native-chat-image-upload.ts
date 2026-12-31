@@ -1,6 +1,6 @@
+import { countMobileNativeChatDraftImagesWithRecoverableSends } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatDraftDestination,
-  readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs,
   type MobileNativeChatDraftDestination
 } from '../drafts/mobile-native-chat-draft-inputs'
@@ -35,6 +35,7 @@ import {
   fitMobileAgentImages,
   MobileImageCountError
 } from '../../../../files/attachments/mobile-agent-image-fit'
+import { failToast } from '../../../../components/feedback/fail-toast'
 
 type CurrentRef<T> = { readonly current: T }
 type UploadedNativeChatImage = Omit<PendingNativeChatImage, 'id'>
@@ -95,12 +96,13 @@ export function useMobileNativeChatImageUpload(args: {
       const destination = mobileNativeChatDraftDestination(scope)
       const availableSlots = (): number =>
         AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-        readMobileNativeChatDraftInputs(destination.scope).images.length -
+        countMobileNativeChatDraftImagesWithRecoverableSends(destination.scope) -
         countNativeChatDraftImagesInFlight(destination.scope)
       // Refuse before opening the picker or mutating pending state when no slot is left.
       if (availableSlots() < 1) {
         onError?.()
-        showToast(
+        failToast(
+          showToast,
           translate(
             'chat.useImageUpload.imageCountLimit',
             'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -145,7 +147,9 @@ export function useMobileNativeChatImageUpload(args: {
               confirmTile: () => {
                 // Re-check in case the destination redirected to a fuller draft during save.
                 const otherInFlight = reservation.countOtherInFlight()
-                const draftCount = readMobileNativeChatDraftInputs(destination.scope).images.length
+                const draftCount = countMobileNativeChatDraftImagesWithRecoverableSends(
+                  destination.scope
+                )
                 if (
                   draftCount + otherInFlight + uploadedImages.length + 1 >
                   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT
@@ -183,7 +187,7 @@ export function useMobileNativeChatImageUpload(args: {
           const publishableSlots = Math.max(
             0,
             AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT -
-              readMobileNativeChatDraftInputs(destination.scope).images.length -
+              countMobileNativeChatDraftImagesWithRecoverableSends(destination.scope) -
               countNativeChatDraftImagesInFlight(destination.scope)
           )
           if (uploadedImages.length > publishableSlots) {
@@ -209,21 +213,24 @@ export function useMobileNativeChatImageUpload(args: {
         const message = errorMessage(uploadError)
         onError?.()
         if (connStateRef.current !== 'connected') {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.disconnected', 'Attach failed (disconnected)'),
             1500
           )
           return
         }
         if (uploadError instanceof ImageLibraryPermissionError) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.permissionDenied', 'Photo permission denied'),
             1500
           )
           return
         }
         if (uploadError instanceof MobileImageCountError) {
-          showToast(
+          failToast(
+            showToast,
             translate(
               'chat.useImageUpload.imageCountLimit',
               'Up to {{max}} images per message. Remove other images or split the screenshot.',
@@ -234,13 +241,14 @@ export function useMobileNativeChatImageUpload(args: {
           return
         }
         if (message === CLIPBOARD_IMAGE_TOO_LARGE_ERROR) {
-          showToast(
+          failToast(
+            showToast,
             translate('chat.useImageUpload.imageTooLarge', 'Image too large to attach'),
             1500
           )
           return
         }
-        showToast(translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
+        failToast(showToast, translate('chat.useImageUpload.attachFailed', 'Attach failed'), 1500)
       }
     },
     [
