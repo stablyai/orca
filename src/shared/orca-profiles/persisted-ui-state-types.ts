@@ -172,6 +172,9 @@ export type PersistedUIState = {
   workspaceBoardColumnWidth?: number
   /** Dragged height of the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
+  /** The Bots height was dragged to with the Projects list in view, so it may leave that list no room.
+   *  Absent on heights saved while they were only a cap. */
+  sidebarBotsHeightIsExact?: boolean
   sidebarThreadsHeight?: number | null
   /** The Threads height was dragged with the Projects list out of view, so it must leave that list room. */
   sidebarThreadsSizedWithoutProjects?: boolean
