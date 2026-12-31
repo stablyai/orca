@@ -1,6 +1,7 @@
 import type { GlobalSettings } from '../global-settings-types'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { normalizeUiLanguage } from '../../i18n/ui-language'
+import { isWorktreeLaunchProfiles } from '../../agent-launch/catalog/worktree-launch-profiles'
 
 type ValueCheck = (value: unknown) => boolean
 type StringSettingKey = {
@@ -235,6 +236,7 @@ const PORTABLE_SETTINGS = {
     words([null, 'auto'], ['blank', 'none'])
   ),
   agentDefaultSurface: setting('agents.openAs', oneOf('agentDefaultSurface')('chat', 'terminal')),
+  worktreeLaunchProfiles: setting('agents.worktreeLaunchProfiles', isWorktreeLaunchProfiles),
   nativeChatAutoName: setting('chat.autoName', bool),
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),

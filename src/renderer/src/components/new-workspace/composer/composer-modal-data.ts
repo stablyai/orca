@@ -39,6 +39,8 @@ export type ComposerModalData = {
   prefilledName?: string
   /** Unified sidebar only: the task typed for the agent. */
   initialPrompt?: string
+  /** A failed workspace create can reopen with its chosen launch profile. */
+  worktreeLaunchProfile?: string
   /** Unified sidebar only: opens as a new workspace, whatever the project has. */
   startsWorkspace?: boolean
   /** An explicit chat shortcut starts without a project. */

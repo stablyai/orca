@@ -43,6 +43,7 @@ import type {
   TaskViewPresetId
 } from '../ui-chrome/ui-chrome-types'
 import type { WorktreeVisibilityDefaults } from '../repository/repo-types'
+import type { WorktreeLaunchProfile } from '../agent-launch/catalog/worktree-launch-profiles'
 
 /** MiniMax account region used to select the quota endpoint. */
 export type MiniMaxEndpoint = 'overseas' | 'cn'
@@ -339,6 +340,7 @@ export type GlobalSettings = GlobalSettingsBase & {
   terminalHiddenOutputTailReplay?: boolean
   /** New-workspace agent: null chooses first detected, blank launches no agent, otherwise select that TuiAgent. */
   defaultTuiAgent: TuiAgent | 'blank' | null
+  worktreeLaunchProfiles?: WorktreeLaunchProfile[]
   /** @deprecated Retained for older peers; setup-only is now a per-create choice. */
   newWorkspaceSetupOnly?: boolean
   /** Agents hidden from picker/auto-launch; detection stays a raw PATH snapshot. */

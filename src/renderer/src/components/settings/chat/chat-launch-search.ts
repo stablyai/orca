@@ -19,6 +19,14 @@ export function getChatLaunchEntriesByKey(t: Translate = translate) {
         t
       )
     },
+    worktreeProfiles: {
+      targetSectionId: 'chat-worktree-launch-profiles',
+      title: t('settings.chat.launch.worktreeProfiles', 'Worktree launch profiles'),
+      description: t(
+        'settings.chat.launch.worktreeProfilesDescription',
+        'Add a named agent and draft prompt to the Create worktree menu. Each profile has a name, agent and prompt.'
+      )
+    },
     agents: {
       targetSectionId: 'chat-agent-launch',
       title: t('settings.chat.launch.agents', 'Default launch mode per agent'),

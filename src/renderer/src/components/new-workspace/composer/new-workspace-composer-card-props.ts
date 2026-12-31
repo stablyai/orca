@@ -5,6 +5,7 @@ import type {
   AgentPickerEntry
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker'
 import type { AgentComboboxSurfaceRows } from '@/components/agent/agent-combobox-surface-items'
+import type { AgentPickerChoice } from '@/components/agent/agent-picker-search-rows'
 import type { ComposerAgentRows } from '@/hooks/composer-state/card-projection/composer-agent-rows-target'
 import type RepoCombobox from '@/components/repo/RepoCombobox'
 import type { NewWorkspaceProjectOption } from '@/lib/workspace/creation/new-workspace-project-options'
@@ -76,6 +77,8 @@ export type NewWorkspaceComposerCardProps = {
   onSetDefaultAgent: (next: TuiAgent | 'blank') => void
   agentPickerDraft?: AgentPickerDraft
   agentSetupDisabled?: boolean
+  worktreeLaunchProfile?: string
+  worktreeLaunchProfileChoices?: readonly AgentPickerChoice[]
   onQuickAgentChange: (
     agent: TuiAgent | null,
     surface?: AgentComboboxSurfaceRows['surface'],

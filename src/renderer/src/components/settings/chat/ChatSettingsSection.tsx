@@ -10,12 +10,14 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { SourceControlAiSettingsPatch } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
 
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 import { getChatAppearanceSearchEntries } from '../appearance/chat/chat-appearance-search'
 import { ChatTurnActivitySetting } from './ChatTurnActivitySetting'
 import { getChatTurnActivityTitle } from './chat-turn-activity-search'
 import { getChatBehaviorTitle } from './chat-behavior-search'
 import { AgentDefaultSurfaceSection } from '../agents/surfaces/AgentDefaultSurfaceSection'
 import { ChatAgentLaunchSettings } from './ChatAgentLaunchSettings'
+import { WorktreeLaunchProfilesSetting } from './WorktreeLaunchProfilesSetting'
 import { getChatLaunchEntriesByKey } from './chat-launch-search'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
@@ -52,6 +54,10 @@ export function ChatSettingsSection({
   const title = t('settings.appearance.chat.title', 'Chat UI')
   const appearanceTitle = t('auto.components.settings.Settings.2b4474780a', 'Appearance')
   const launchEntries = getChatLaunchEntriesByKey(t)
+  const saveSettings =
+    updateSettings === appStoreActions.updateSettings
+      ? appStoreActions.updateSettingsOrThrow
+      : updateSettings
   const showAllBehavior = matchesSettingsSearch(query, [
     { title },
     { title: getChatBehaviorTitle(t) }
@@ -83,6 +89,16 @@ export function ChatSettingsSection({
                 forceVisible={matchesSettingsSearch(query, [{ title }])}
               >
                 <ChatAgentLaunchSettings settings={settings} updateSettings={updateSettings} />
+              </SearchableSetting>
+              <SearchableSetting
+                {...launchEntries.worktreeProfiles}
+                id={launchEntries.worktreeProfiles.targetSectionId}
+                forceVisible={matchesSettingsSearch(query, [{ title }])}
+              >
+                <WorktreeLaunchProfilesSetting
+                  profiles={settings.worktreeLaunchProfiles}
+                  onSave={(worktreeLaunchProfiles) => saveSettings({ worktreeLaunchProfiles })}
+                />
               </SearchableSetting>
             </>
           ) : null}

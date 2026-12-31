@@ -394,6 +394,7 @@ A missing line means the default.
 | -------------------------------------- | --------------------------------------------------------------- | ------------ |
 | `agents.defaultAgent`                  | `"auto"`, `"none"`, or an agent such as `"claude"` or `"codex"` | `"auto"`     |
 | `agents.openAs`                        | `"terminal"`, `"chat"`                                          | `"terminal"` |
+| `agents.worktreeLaunchProfiles`        | List of profiles with `name`, `agent` and `prompt`              | `[]`         |
 | `chat.autoName`                        | `true`, `false`                                                 | `true`       |
 | `chat.inlineVisuals`                   | `true`, `false`                                                 | `true`       |
 | `chat.linkIssueNumbers`                | `true`, `false`                                                 | `true`       |
@@ -405,3 +406,13 @@ A missing line means the default.
 | `chat.showOpenedPullRequests`          | `true`, `false`                                                 | `true`       |
 | `chat.showToolApps`                    | `true`, `false`                                                 | `true`       |
 | `chat.spellcheck`                      | `true`, `false`                                                 | `true`       |
+
+Edit launch profiles in **Settings → Chat UI → Worktree launch profiles**. They appear in the agent picker in the workspace creation dialog when the selected host can open the agent in Chat. Choosing a profile opens a chat with the prompt in the composer after you create the workspace. Review or edit the draft before sending it.
+
+```json
+{
+  "agents.worktreeLaunchProfiles": [
+    { "name": "Review", "agent": "codex", "prompt": "Review the changes in this workspace." }
+  ]
+}
+```

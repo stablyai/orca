@@ -1429,7 +1429,13 @@
         "cliDescription": "New agents open in the CLI by default.",
         "turnOn": "Turn on",
         "turnOff": "Turn off",
-        "toggle": "Use Chat UI by default"
+        "toggle": "Use Chat UI by default",
+        "worktreeProfilesJson": "Launch profiles in JSON",
+        "worktreeProfilesInvalid": "Enter a JSON list of profiles with a unique name, a known agent ID and a prompt.",
+        "worktreeProfilesSaveFailed": "Could not save worktree launch profiles.",
+        "worktreeProfilesSave": "Save profiles",
+        "worktreeProfiles": "Worktree launch profiles",
+        "worktreeProfilesDescription": "Add a named agent and draft prompt to the Create worktree menu. Each profile has a name, agent and prompt."
       },
       "customAcp": {
         "addButton": "Add agent",
