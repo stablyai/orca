@@ -1363,7 +1363,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Failed to trust archive script.",
       "keptUnconfirmed": "Couldn't check with Git, so Orca kept the workspace.",
-      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace."
+      "keptListed": "Git lists a checkout at this path, so Orca kept the workspace.",
+      "archiveScriptChanged": "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
     }
   },
   "webShell": {
@@ -5581,6 +5582,20 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "install": {
+      "title": "Install {{agent}} to start chatting",
+      "continueTitle": "Install {{agent}} to continue",
+      "install": "Install {{agent}}",
+      "installShort": "Install",
+      "tryAgain": "Try again",
+      "failedTitle": "Couldn't install {{agent}}",
+      "installing": "Installing {{agent}}",
+      "checkCommand": "Check its Command in Settings › Agents",
+      "orCheckCommand": "Or check its Command in Settings › Agents",
+      "website": "Opens {{agent}}'s website.",
+      "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+      "terminalShort": "Installs in a terminal"
     }
   },
   "sourceControl": {
@@ -6751,6 +6766,8 @@
       "loadGitLabTasksFailed": "Failed to load GitLab tasks",
       "loadGitHubTasksFailed": "Failed to load GitHub tasks",
       "loadLinearContextFailed": "Failed to load Linear context",
+      "linearCredentialLocked": "Could not decrypt saved Linear credential. Approve Keychain access or reconnect Linear.",
+      "loadLinearIssuesFailed": "Unable to load Linear issues. Try again.",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
       "updateIssueSourceFailed": "Failed to update issue source",
@@ -8727,6 +8744,7 @@
         "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
+        "appLimit": "This Slack workspace has reached its limit of apps. Make room by removing apps in Slack or upgrade the Slack plan, then try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
       },
       "setup": {
@@ -9843,6 +9861,7 @@
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "mailSenderNotConfirmed": "A new email matched this rule, but Orca could not confirm its sender from Gmail's checks, so it was skipped.",
       "chatMoveInProgress": "This chat is being moved. No message was sent.",
+      "gitIndexLocked": "Git's index.lock file is blocking this workspace, so Orca skipped this run. Wait for Git to finish. If no Git command is running here, delete the file and try again. To find it, run this in the workspace: git rev-parse --git-path index.lock",
       "sessionBusy": "Session busy",
       "precheckDidNotExit": "Precheck did not exit within {{seconds}} s.",
       "newWorkspaceDidNotStart": "The new workspace and its agent did not start within {{seconds}} s.",

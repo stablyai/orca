@@ -9,6 +9,7 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { errorMessage } from '#shared/errors/error-message'
+import { notePaneStartedOnServer } from '@/runtime/hosted-terminals/creation/pane-started-on-server'
 import { expectPaneToMountFocused } from '@/runtime/workspace-layout/intents/layout-owner-pane-intents'
 import { useAppStore } from '@/store/index'
 import { recordCreatedTerminalPaneSplit } from './terminal-pane-split-completion'
@@ -78,6 +79,7 @@ function sendPaneSplit(
 ): void {
   const { worktreeId, tabId, sourceLeafId, direction, telemetry } = request
   const newLeafId = mintStablePaneId()
+  notePaneStartedOnServer(newLeafId)
   const forgetFocus = request.keepSourceFocused
     ? () => {}
     : expectPaneToMountFocused(tabId, newLeafId)

@@ -1998,6 +1998,20 @@
       "wordsOnly": "Solo se admite texto. Cierra esta barra para enviar archivos al chat.",
       "noLongerOpen": "Ya no hace falta responder. Cierra esta barra para volver al chat.",
       "openInItems": "Abrir en Elementos"
+    },
+    "install": {
+      "title": "Instala {{agent}} para empezar a chatear",
+      "continueTitle": "Instala {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Reintentar",
+      "failedTitle": "No se pudo instalar {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Revisa su Comando en Ajustes › Agentes",
+      "orCheckCommand": "O revisa su Comando en Ajustes › Agentes",
+      "website": "Abre el sitio web de {{agent}}.",
+      "pairedTerminal": "Se instala en un terminal del equipo que ejecuta este chat.",
+      "terminalShort": "Se instala en un terminal"
     }
   },
   "common": {
@@ -3862,7 +3876,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Error al confiar en el script de archivado.",
       "keptUnconfirmed": "No se pudo verificar con Git, así que Orca conservó el espacio de trabajo.",
-      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo."
+      "keptListed": "Git registra un checkout en esta ruta, así que Orca conservó el espacio de trabajo.",
+      "archiveScriptChanged": "El script de archivado no se ejecutó: orca.yaml cambió después de que lo aprobaras. El espacio de trabajo se conservó. Elimínalo de nuevo para revisar el nuevo script."
     }
   },
   "navigation": {
@@ -6856,6 +6871,8 @@
       "loadGitLabTasksFailed": "Error al cargar las tareas de GitLab",
       "loadGitHubTasksFailed": "Error al cargar las tareas de GitHub",
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
+      "linearCredentialLocked": "No se pudo descifrar la credencial guardada de Linear. Permite el acceso al llavero o vuelve a conectar Linear.",
+      "loadLinearIssuesFailed": "No se pudieron cargar los issues de Linear. Inténtalo de nuevo.",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
       "updateIssueSourceFailed": "Error al actualizar la fuente de issues",
@@ -7319,6 +7336,7 @@
       "earlierRunQueued": "Una ejecución programada anterior aún esperaba para iniciarse, así que Orca omitió esta.",
       "mailSenderNotConfirmed": "Un correo nuevo coincidía con esta regla, pero Orca no pudo confirmar el remitente con las comprobaciones de Gmail, así que se omitió.",
       "chatMoveInProgress": "Se está trasladando este chat. No se envió ningún mensaje.",
+      "gitIndexLocked": "El archivo index.lock de Git está bloqueando este espacio de trabajo, así que Orca omitió esta ejecución. Espera a que Git termine. Si aquí no se está ejecutando ningún comando de Git, elimina el archivo e inténtalo de nuevo. Para encontrarlo, ejecuta esto en el espacio de trabajo: git rev-parse --git-path index.lock",
       "sessionBusy": "Sesión ocupada",
       "precheckDidNotExit": "La comprobación previa no terminó en {{seconds}} s.",
       "newWorkspaceDidNotStart": "El nuevo espacio de trabajo y su agente no se iniciaron en {{seconds}} s.",
@@ -10079,8 +10097,10 @@
         "slackRefusedReason": "Slack se negó a configurar la app: {{reason}}",
         "unknownBot": "Orca Cloud aún no conoce este bot. Vuelve a intentarlo en un minuto.",
         "wrongWorkspace": "La app de Slack de este bot está en otro espacio de trabajo. Primero quítala de Slack.",
+        "workspaceLimit": "Este bot ya está en {{count}} espacios de trabajo de Slack, el máximo posible. Quítalo de uno y vuelve a intentarlo.",
         "notInstalled": "Primero añade este bot a Slack.",
         "unreachable": "No se pudo conectar con Orca Cloud. Revisa tu conexión y vuelve a intentarlo.",
+        "appLimit": "Este espacio de trabajo de Slack ha alcanzado su límite de aplicaciones. Libera espacio quitando aplicaciones en Slack o mejora el plan de Slack, e inténtalo de nuevo.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "setup": {
