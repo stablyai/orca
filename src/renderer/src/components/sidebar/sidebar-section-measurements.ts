@@ -30,6 +30,10 @@ export function threadsSection(section: HTMLElement): HTMLElement | null {
   return section.hasAttribute('data-sidebar-threads-split') ? section : siblingSection(section)
 }
 
+export function botsSection(section: HTMLElement): HTMLElement | null {
+  return section.hasAttribute('data-sidebar-bots-split') ? section : siblingSection(section)
+}
+
 /** A folded section has no seam. */
 export function isSectionOpen(section: HTMLElement): boolean {
   return section.isConnected && section.querySelector(':scope > [role=separator]') !== null
