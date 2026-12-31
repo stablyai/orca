@@ -25,6 +25,7 @@ import {
   resolveExternalEditorLaunchSpec
 } from '../../external-editors/external-editor-launch'
 import { openHtmlFragmentInSystemBrowser } from '../../system/open-html-fragment-in-system-browser'
+import { openHtmlPreviewInSystemBrowser } from '../../system/open-html-preview-in-system-browser'
 import { resolveRemoteSshEditorLaunchSpec } from '../../external-editors/remote-ssh-editor-launch'
 import { resolveOpenInEditorCommand } from '../../external-editors/open-in-editor-command'
 import {
@@ -205,6 +206,10 @@ export function registerShellHandlers(
     const url = safeMailtoUrl(rawUrl)
     return url ? shell.openExternal(url) : undefined
   })
+
+  ipc.handle('shell:openHtmlPreview', (_event, html: unknown): Promise<boolean> =>
+    openHtmlPreviewInSystemBrowser(html)
+  )
 
   ipc.handle(
     'shell:openFilePath',

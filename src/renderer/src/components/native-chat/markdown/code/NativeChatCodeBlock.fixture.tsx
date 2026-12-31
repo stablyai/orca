@@ -13,12 +13,22 @@ const block = (code: string) => (
 )
 const showPreview = (frame: HTMLElement) =>
   [...frame.querySelectorAll<HTMLButtonElement>('[role="radio"]')].at(-1)?.click()
+const expandPreview = async (frame: HTMLElement) => {
+  showPreview(frame)
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  frame.querySelector<HTMLButtonElement>('[data-native-chat-html-preview-expand]')?.click()
+}
 
 export const code = defineFixture({ width: 560, render: () => block(page) })
 export const preview = defineFixture({
   width: 560,
   render: () => block(page),
   interact: showPreview
+})
+export const expandedPreview = defineFixture({
+  width: 560,
+  render: () => block(page),
+  interact: expandPreview
 })
 export const narrow = defineFixture({ width: 320, render: () => block(page) })
 export const narrowPreview = defineFixture({

@@ -40,6 +40,7 @@ export const SHELL_IPC_CHANNELS = [
   'shell:openForwardedUrl',
   'shell:openUrl',
   'shell:openMailto',
+  'shell:openHtmlPreview',
   'shell:openFilePath',
   'shell:openFileUri',
   'shell:pathsExist',

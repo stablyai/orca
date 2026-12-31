@@ -8,9 +8,18 @@ import { getCodeFenceLanguageLabel } from './code-fence-language-label'
 import { NativeChatCopyButton } from '../../messages/actions/NativeChatCopyButton'
 import { NativeChatMarkdownCodeBlockContext } from '../native-chat-markdown-code-block-context'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import { useNativeChatViewState } from '../../pane/ownership/native-chat-view-memory'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { NativeChatHighlightedCode } from './NativeChatHighlightedCode'
-import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtmlPreview'
-import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
+import {
+  DEFAULT_HTML_PREVIEW_HEIGHT,
+  EXPANDED_HTML_PREVIEW_HEIGHT,
+  NativeChatHtmlExpandButton,
+  NativeChatHtmlOpenBrowserButton,
+  NativeChatHtmlPreview,
+  NativeChatHtmlViewToggle
+} from './NativeChatHtmlPreview'
+import { isHtmlDocumentCodeBlock } from '#shared/markdown/html-document-fences'
 import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
 
@@ -31,7 +40,6 @@ export function NativeChatCodeBlock({
   /** Color only once on screen (an item's clamped, unvirtualized text); chat colors at once. */
   deferHighlight?: boolean
 }): React.JSX.Element {
-  const t = useTranslate()
   const code = extractCodeText(children)
   const { rowKey, growing } = useContext(NativeChatMarkdownCodeBlockContext)
   // Keep wrap state in the transcript store so windowing and streaming block recuts cannot reset it; never persist it.
@@ -46,23 +54,36 @@ export function NativeChatCodeBlock({
     blockKey && `code-preview:${blockKey}`,
     false
   )
+  const [customPreviewHeight, setCustomPreviewHeight] = useNativeChatViewState<number | undefined>(
+    blockKey && `code-preview-height:${blockKey}`,
+    undefined,
+    64
+  )
   const previewAvailable = !growing || fenceClosed
   const previewing = htmlDocument && previewAvailable && previewOpen
+  const previewHeight = customPreviewHeight ?? DEFAULT_HTML_PREVIEW_HEIGHT
+  const previewExpanded = previewHeight > DEFAULT_HTML_PREVIEW_HEIGHT
   // Find counts the page's source, so a match in it shows the source under the preview.
   const foundUnderPreview = useNativeChatFindInDrawnSource(previewing ? code : null)
   const sourceHidden = previewing && !foundUnderPreview
+  const canOpenHtmlInBrowser = htmlDocument && !isWebClientLocation()
   const content = useRef<HTMLPreElement | null>(null)
   const highlights = Boolean(language && code && !plain)
   const colored = useSeenOnScreen(content, highlights && deferHighlight && !sourceHidden)
   const actions = code ? (
-    <>
-      <NativeChatCodeWrapButton wrapped={wrapped} onToggle={() => setWrapped(!wrapped)} />
-      <NativeChatCopyButton
-        platformLineEndings
-        text={withoutRenderedCodeNewline(code)}
-        label={t('components.native-chat.copyCode', 'Copy code')}
-      />
-    </>
+    <NativeChatCodeBlockActions
+      code={code}
+      wrapped={wrapped}
+      onToggleWrap={() => setWrapped(!wrapped)}
+      sourceHidden={sourceHidden}
+      previewing={previewing}
+      previewExpanded={previewExpanded}
+      onToggleExpand={() =>
+        setCustomPreviewHeight(previewExpanded ? undefined : EXPANDED_HTML_PREVIEW_HEIGHT)
+      }
+      canOpenHtmlInBrowser={canOpenHtmlInBrowser}
+      previewAvailable={previewAvailable}
+    />
   ) : null
 
   return (
@@ -98,7 +119,13 @@ export function NativeChatCodeBlock({
           {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
         </div>
       ) : null}
-      {previewing ? <NativeChatHtmlPreview code={code} /> : null}
+      {previewing ? (
+        <NativeChatHtmlPreview
+          code={code}
+          height={previewHeight}
+          onHeightChange={setCustomPreviewHeight}
+        />
+      ) : null}
       <pre
         ref={content}
         data-native-chat-code-content
@@ -162,6 +189,48 @@ function useSeenOnScreen(node: React.RefObject<HTMLElement | null>, waits: boole
     })
   }, [node, waits, seen])
   return seen || !waits
+}
+
+function NativeChatCodeBlockActions({
+  code,
+  wrapped,
+  onToggleWrap,
+  sourceHidden,
+  previewing,
+  previewExpanded,
+  onToggleExpand,
+  canOpenHtmlInBrowser,
+  previewAvailable
+}: {
+  code: string
+  wrapped: boolean
+  onToggleWrap: () => void
+  sourceHidden: boolean
+  previewing: boolean
+  previewExpanded: boolean
+  onToggleExpand: () => void
+  canOpenHtmlInBrowser: boolean
+  previewAvailable: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {previewing ? (
+        <NativeChatHtmlExpandButton expanded={previewExpanded} onToggle={onToggleExpand} />
+      ) : null}
+      {!sourceHidden ? (
+        <NativeChatCodeWrapButton wrapped={wrapped} onToggle={onToggleWrap} />
+      ) : null}
+      {canOpenHtmlInBrowser ? (
+        <NativeChatHtmlOpenBrowserButton code={code} disabled={!previewAvailable} />
+      ) : null}
+      <NativeChatCopyButton
+        platformLineEndings
+        text={withoutRenderedCodeNewline(code)}
+        label={t('components.native-chat.copyCode', 'Copy code')}
+      />
+    </>
+  )
 }
 
 function NativeChatCodeWrapButton({

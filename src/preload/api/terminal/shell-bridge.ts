@@ -34,6 +34,9 @@ export const shellApi = {
 
   openMailto: (url: string): Promise<void> => ipcRenderer.invoke('shell:openMailto', url),
 
+  openHtmlPreview: (html: string): Promise<boolean> =>
+    ipcRenderer.invoke('shell:openHtmlPreview', html),
+
   openForwardedUrl: (request: ForwardedUrlOpenRequest): Promise<ForwardedUrlOpenResult> =>
     ipcRenderer.invoke('shell:openForwardedUrl', request),
 
