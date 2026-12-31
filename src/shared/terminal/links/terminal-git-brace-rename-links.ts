@@ -20,9 +20,10 @@ export function readGitPathField(lineText: string): { start: number; field: stri
   const summaryPrefix = SUMMARY_PREFIXES.find((prefix) => line.startsWith(prefix))
   if (summaryPrefix) {
     const similarity = SUMMARY_SIMILARITY.exec(line)
-    return similarity
-      ? { start: summaryPrefix.length, field: line.slice(summaryPrefix.length, similarity.index) }
-      : null
+    if (similarity) {
+      const start = summaryPrefix.length
+      return { start, field: line.slice(start, similarity.index) }
+    }
   }
   const fieldPrefix = SUMMARY_MODE_PREFIX.exec(line)?.[0]
   if (fieldPrefix) {
@@ -141,7 +142,7 @@ export function detectGitSinglePathLinks(lineText: string): ParsedTerminalFileLi
   }
   const destination = link(arrow + 4)
   // A stat row can name a literal file containing " => ". The longest existing path wins.
-  return SUMMARY_PREFIXES.some((prefix) => lineText.startsWith(prefix))
+  return SUMMARY_PREFIXES.includes(lineText.slice(0, start))
     ? [destination]
     : [link(0), destination]
 }
